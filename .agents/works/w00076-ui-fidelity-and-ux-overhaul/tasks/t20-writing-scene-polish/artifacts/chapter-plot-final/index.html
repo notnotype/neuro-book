@@ -450,22 +450,11 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
 .fg-bridge .lb{font-size:11px;color:var(--text-muted);white-space:nowrap;flex:none}
 .fg-bridge .qt{font-family:var(--font-emphasis);color:var(--text-secondary);font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fg-avoid{padding:6px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--warn) 6%,transparent);display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--warn)}
-.fg-diff-bar{
-  padding:7px 10px 7px 14px;border-bottom:1px solid var(--line);
-  background:color-mix(in srgb,var(--accent-main) 8%,transparent);
-  display:flex;align-items:center;gap:7px;font-size:12px;color:var(--accent-text);
-  animation:fadeSlideUp 180ms var(--ease);
-}
-.fg-diff-bar .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-main);flex:none}
-.fg-diff-bar .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fg-diff-bar .ib{width:22px;height:22px;font-size:12px;color:var(--accent-text)}
 
 .fg-scenes{display:flex;flex-direction:column}
 .fg-scene{position:relative;padding:12px 14px 12px;transition:background-color var(--fast)}
 .fg-scene+.fg-scene::before{content:"";position:absolute;left:14px;right:14px;top:0;height:1px;background:var(--line)}
 .fg-scene.is-ungrouped{background:color-mix(in srgb,var(--bg-subtle) 28%,transparent)}
-.fg-scene.scene-changed{animation:scenePulse 1.5s var(--ease)}
-@keyframes scenePulse{0%{background:color-mix(in srgb,var(--accent-main) 11%,transparent)}100%{background:transparent}}
 
 .fgs-hd{display:flex;align-items:center;gap:7px;margin-bottom:7px;min-height:22px}
 .fgs-num{width:20px;height:20px;border-radius:6px;background:var(--bg-subtle);font:600 12px/1 var(--font-serif);color:var(--text-secondary);display:inline-grid;place-items:center;flex:none}
@@ -498,7 +487,8 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
   transition:background-color var(--fast);
 }
 .fgs-beat:hover{background:var(--wash)}
-.fgs-beat.is-changed{background:color-mix(in srgb,var(--accent-main) 10%,transparent)}
+.fgs-beat.is-changed{background:color-mix(in srgb,var(--accent-main) 10%,transparent);animation:beatGlow 1.5s var(--ease)}
+@keyframes beatGlow{0%{background:color-mix(in srgb,var(--accent-main) 22%,transparent)}100%{background:color-mix(in srgb,var(--accent-main) 10%,transparent)}}
 .fgs-b-dot{width:5.5px;height:5.5px;border-radius:50%;flex:none;margin-top:8px;box-shadow:inset 0 0 0 1.4px var(--accent-main);background:var(--bg-panel)}
 .fgs-b-dot.wr{background:var(--ok);box-shadow:none}
 .fgs-b-dot.hub{width:6.5px;height:6.5px;margin-top:7.5px;background:var(--accent-main);box-shadow:none}
@@ -507,7 +497,6 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
 .fgs-b-txt{flex:1;min-width:0;font-size:13px;line-height:1.64;color:var(--text-main);word-break:break-word}
 .fgs-beat.is-hub .fgs-b-txt{font-weight:600}
 .fgs-b-loc{display:inline-block;margin-right:5px;padding:0 5px;border-radius:4px;background:var(--bg-subtle);color:var(--text-muted);font-size:11px;font-weight:400;line-height:1.5;vertical-align:1px}
-.fgs-chg-tag{flex:none;margin-top:3px;font-size:10px;font-weight:500;padding:1px 5px;border-radius:4px;background:var(--accent-bg);color:var(--accent-text);white-space:nowrap}
 .fgs-b-note-btn{
   width:20px;height:20px;border-radius:5px;display:inline-grid;place-items:center;flex:none;margin-top:1px;
   color:var(--text-muted);font-size:11px;opacity:0;transition:opacity var(--fast),background-color var(--fast),color var(--fast);
@@ -1107,8 +1096,8 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
     undoByCh: {},
     justSwapped: null,
     menuOpen: null,
-    /* 细纲实时联动高亮：记录刚刚变动过的节拍，切到细纲一眼看得出变了哪里 */
-    beatDiffByCh: {}, // { [chId]: { beatIds: Set<string>, labels: Map<string,string>, summary: string, seen: boolean } }
+    /* 细纲实时联动高亮：只记录刚刚变动过的节拍 id，切到细纲时仅把那几行轻轻亮一下，不加顶部提示条 */
+    beatDiffByCh: {}, // { [chId]: { beatIds: Set<string>, seen: boolean } }
     /* 作者注释行内编辑态：{ mode:'new'|'edit', noteId?, scope, anchorId, anchorLabel, draftText } */
     noteEditor: null,
   };
@@ -1119,11 +1108,11 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
-  function recordBeatDiff(ch, beatId, tag, summary) {
+  function recordBeatDiff(ch, beatId) {
+    if (!beatId) return;
     let entry = S.beatDiffByCh[ch.id];
-    if (!entry) entry = S.beatDiffByCh[ch.id] = { beatIds: new Set(), labels: new Map(), summary: '', seen: false };
-    if (beatId) { entry.beatIds.add(beatId); entry.labels.set(beatId, tag); }
-    entry.summary = summary;
+    if (!entry) entry = S.beatDiffByCh[ch.id] = { beatIds: new Set(), seen: false };
+    entry.beatIds.add(beatId);
     entry.seen = (S.pane === 'outline');
   }
 
@@ -1496,7 +1485,7 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
     ch.beats.forEach(e => {
       if (e.isNew) {
         if (job.isUpdate) e.justRevised = true;
-        recordBeatDiff(ch, e.id, '刚增', `已随粗纲拆出 ${job.incoming.length} 条新节拍`);
+        recordBeatDiff(ch, e.id);
       }
       e.justOrg = false; e.isNew = false;
     });
@@ -1900,7 +1889,6 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
     }
 
     const diff = S.beatDiffByCh[ch.id];
-    const diffHtml = diff?.summary ? `<div class="fg-diff-bar" role="status"><span class="dot"></span><span class="tx">${esc(diff.summary)}</span><button type="button" class="ib" data-act="dismiss-diff" title="收起提示"><svg class="ic"><use href="#i-x"/></svg></button></div>` : '';
 
     return `<div class="p-pane">
       <section class="ol-sheet">
@@ -1912,7 +1900,6 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
           <span class="sheet-tag">${tagHtml}</span>
           <span class="pickup-grip" aria-hidden="true"><svg class="ic"><use href="#i-grip"/></svg></span>
         </header>
-        ${diffHtml}
         ${out.prevBridge ? `<div class="fg-bridge"><span class="lb">接第 ${out.prevBridge.order} 章末${out.prevBridge.cast ? `（${esc(out.prevBridge.cast)}）` : ''}</span><span class="qt">“${esc(out.prevBridge.text)}”</span></div>` : ''}
         ${out.avoid.length ? `<div class="fg-avoid"><svg class="ic" style="font-size:12px"><use href="#i-eye-off"/></svg><span>${out.avoid.map(esc).join(' · ')}</span></div>` : ''}
         <div class="fg-scenes">
@@ -1927,7 +1914,6 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
 
   function renderOutlineSection(sec, diff) {
     const isAuto = sec.kind === 'auto';
-    const hasChanged = Boolean(diff && sec.beats.some(b => diff.beatIds.has(b.id)));
     const noteAnchorScope = isAuto ? 'group' : 'scene';
     const noteAnchorId = isAuto ? sec.key : sec.sceneId;
     const noteAnchorLabel = isAuto
@@ -1976,20 +1962,19 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
           <button type="button" class="fgs-note-btn ${edOpenHere ? 'active' : ''}" data-open-note-scope="scene" data-open-note-anchor="${esc(noteAnchorId)}" data-open-note-label="${esc(noteAnchorLabel)}" title="给这一场写一句作者注释"><svg class="ic" style="font-size:11px"><use href="#i-pen"/></svg>注</button>
         </div>`;
 
-    return `<div class="fg-scene ${isAuto ? 'is-auto' : ''} ${hasChanged ? 'scene-changed' : ''}">
+    return `<div class="fg-scene ${isAuto ? 'is-auto' : ''}">
       ${hdrHtml}
       <div class="fgs-beats">
         ${sec.beats.map(b => {
-          const chgTag = diff?.labels?.get(b.id) || '';
+          const isChanged = Boolean(diff?.beatIds?.has(b.id));
           const dotCls = ['fgs-b-dot', b.written ? 'wr' : '', b.hub ? 'hub' : '', b.isSec ? 'sec' : ''].filter(Boolean).join(' ');
           const showLoc = b.where && b.where !== sec.place;
           const bNotes = sec.beatNotesById.get(b.id) || [];
           const beatEdOpen = S.noteEditor && S.noteEditor.mode === 'new' && S.noteEditor.scope === 'beat' && S.noteEditor.anchorId === b.id;
           return `<div class="fgs-beat-wrap">
-            <div class="fgs-beat ${b.hub ? 'is-hub' : ''} ${chgTag ? 'is-changed' : ''}" data-jump-beat="${b.id}" title="点击去节拍修改原句">
+            <div class="fgs-beat ${b.hub ? 'is-hub' : ''} ${isChanged ? 'is-changed' : ''}" data-jump-beat="${b.id}" title="点击去节拍修改原句">
               <i class="${dotCls}"></i>
               <div class="fgs-b-txt">${showLoc ? `<span class="fgs-b-loc">${esc(b.where)}</span>` : ''}${esc(b.text)}</div>
-              ${chgTag ? `<span class="fgs-chg-tag">${esc(chgTag)}</span>` : ''}
               <button type="button" class="fgs-b-note-btn" data-open-note-scope="beat" data-open-note-anchor="${esc(b.id)}" data-open-note-label="${esc(b.text.slice(0, 14))}" title="给这条节拍写作者注释"><svg class="ic"><use href="#i-pen"/></svg></button>
             </div>
             ${(bNotes.length || beatEdOpen) ? `<div class="anote-stack is-beat-note">${bNotes.map(n => renderAuthorNoteSlip(n)).join('')}${beatEdOpen ? renderNoteEditorBox(S.noteEditor) : ''}</div>` : ''}
@@ -2413,7 +2398,6 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
         if (u) {
           Object.assign(ch, { beats:u.snapshot.beats, avoid:u.snapshot.avoid, roles:u.snapshot.roles, lastBeatDraft:u.snapshot.lastBeatDraft, leaf:u.snapshot.leaf });
           delete S.undoByCh[ch.id];
-          recordBeatDiff(ch, null, '', '已撤回上一次节拍改动，细纲已同步还原');
           renderAll(); toast('已撤回到上一步');
         }
       }
@@ -2427,7 +2411,6 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
       else if (act === 'cancel-add-beat') { S.addingBeat = false; renderPanel(); }
       else if (act === 'commit-add-beat') commitAddBeat();
       else if (act === 'edit-want') { if (S.editingWant) { const ed = document.getElementById('want-ed'); if (ed?.value.trim()) S.readersWant = ed.value.trim(); } S.editingWant = !S.editingWant; renderPanel(); }
-      else if (act === 'dismiss-diff') { delete S.beatDiffByCh[ch.id]; renderPanel(); }
       else if (act === 'save-note') saveNoteEditor();
       else if (act === 'cancel-note') { S.noteEditor = null; renderPanel(); }
       return;
@@ -2451,7 +2434,7 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
           r: b.sceneId === sc.id ? '当前' : sc.place,
           run: () => {
             b.sceneId = sc.id;
-            recordBeatDiff(ch, b.id, '换场', `已将「${b.text.slice(0,12)}」归入「${sc.title}」，细纲已当场重排`);
+            recordBeatDiff(ch, b.id);
             renderAll(); toast(`已归入「${sc.title}」，细纲已实时更新`);
           },
         }));
@@ -2461,7 +2444,7 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
           r: !b.sceneId ? '当前' : '',
           run: () => {
             b.sceneId = null;
-            recordBeatDiff(ch, b.id, '未归场', `已将「${b.text.slice(0,12)}」移出原场，细纲已同步更新`);
+            recordBeatDiff(ch, b.id);
             renderAll(); toast('已移为未归场，相关作者注释完好保留');
           },
         });
@@ -2469,7 +2452,7 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
       }
       else if (act === 'hub') {
         b.hub = !b.hub; b.editedByUser = true;
-        recordBeatDiff(ch, b.id, b.hub ? '标重点' : '改重点', `已更新节拍重点，细纲已同步`);
+        recordBeatDiff(ch, b.id);
         renderAll();
       }
       else if (act === 'prose') {
@@ -2479,11 +2462,9 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
         } else { b.written = !b.written; renderAll(); }
       } else if (act === 'del') {
         const snap = { beats: JSON.parse(JSON.stringify(ch.beats)), avoid:[...ch.avoid], roles:[...ch.roles], lastBeatDraft:ch.lastBeatDraft, leaf:ch.leaf };
-        const txt = b.text.slice(0, 14);
         ch.beats = ch.beats.filter(x => x.id !== b.id);
         S.expandedBeatId = null;
         S.undoByCh[ch.id] = { label:'已收起 1 条节拍', snapshot:snap };
-        recordBeatDiff(ch, null, '', `已收起「${txt}」，细纲已即时同步，作者注释不受影响`);
         renderAll();
       }
       return;
@@ -2557,7 +2538,7 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
     const ch = curCh(), b = ch.beats.find(x => x.id === bid), next = val.trim();
     if (b && next && next !== b.text) {
       b.text = next; b.editedByUser = true; b.justRevised = true;
-      recordBeatDiff(ch, b.id, '刚改', `已改「${next.slice(0, 14)}」，细纲已当场同步`);
+      recordBeatDiff(ch, b.id);
       toast('已改好这条节拍，细纲已同步更新');
     }
     S.editingBeatId = null; renderAll();
@@ -2567,7 +2548,7 @@ body.dragging-sash *{user-select:none!important;transition:none!important}
     if (!val) { S.addingBeat = false; renderPanel(); return; }
     const ch = curCh(), bt = buildBeat(val, ch.beats[ch.beats.length-1]?.id || null, false);
     bt.editedByUser = true; bt.isNew = false; ch.beats.push(bt);
-    recordBeatDiff(ch, bt.id, '刚增', `已新增「${bt.text.slice(0, 14)}」，细纲已同步`);
+    recordBeatDiff(ch, bt.id);
     S.addingBeat = false; renderAll();
   }
 
