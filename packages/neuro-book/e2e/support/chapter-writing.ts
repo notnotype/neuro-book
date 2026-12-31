@@ -70,8 +70,8 @@ export const prose = (page: Page): Locator => page.locator("[data-editor-prose]:
 export const paper = (page: Page): Promise<string[]> => prose(page).evaluate((element) => [...element.querySelectorAll<HTMLElement>("p")].map((item) => item.innerText.replaceAll("\u200b", "").trim()).filter((text) => text !== ""));
 export const cheat = (page: Page): Locator => page.locator("[data-plot-chapter-cheat]:visible");
 export const writeButton = (page: Page): Locator => cheat(page).locator('[data-cheat-next="prose"]');
-/** 底栏左边写着写到了哪一步。 */
-export const progress = (page: Page): Locator => cheat(page).locator("[data-cheat-write]");
+/** 底栏左边写着写到了哪一步；换一句话时旧的那句淡出，不算。 */
+export const progress = (page: Page): Locator => cheat(page).locator("[data-cheat-dock]:not(.cp-fade-leave-active) [data-cheat-write]");
 
 export async function goChapter(page: Page, chapter: string): Promise<void> {
     await page.locator(`[data-chapters-view] [data-chapter="${chapter}"]`).click();

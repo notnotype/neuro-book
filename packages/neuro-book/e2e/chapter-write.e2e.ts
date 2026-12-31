@@ -291,6 +291,6 @@ test("去写别的章：写好了有一条能点回来的通知；从稿纸点�
     await goChapter(page, "3");
     await taken(page);
     await expect.poll(() => paper(page)).toEqual(LINES);
-    await expect(cheat(page).locator("[data-cheat-write]")).toHaveAttribute("data-cheat-write", "done");
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "done");
     expect(await venue.disk()).toBe(`${DRAFT}\n`);
 });
