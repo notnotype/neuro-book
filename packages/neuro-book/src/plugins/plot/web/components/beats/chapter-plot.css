@@ -12,14 +12,15 @@
     --cp-lift: 0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 14%, transparent);
     --cp-paper: 0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 26%, transparent);
     --cp-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
-    /* 没有视角色的人物按名册里的先后取一档。 */
+    /* 没有视角色的人物各取一档（`tintsOf`）；最后一档是中性的，给名册里找不到的人。 */
     --cp-tint-0: #2b5f7e;
     --cp-tint-1: #9e5648;
     --cp-tint-2: #3b7367;
     --cp-tint-3: #7b5e96;
-    --cp-tint-4: #6b6456;
-    --cp-tint-5: #8b6d3c;
-    --cp-tint-6: #6d665c;
+    --cp-tint-4: #8b6d3c;
+    --cp-tint-5: #96496b;
+    --cp-tint-6: #4f5f9e;
+    --cp-tint-7: #6d665c;
 }
 
 :root[data-nb-appearance="dark"] .cp-scope {
@@ -28,9 +29,10 @@
     --cp-tint-1: #df9b8d;
     --cp-tint-2: #7ec2b4;
     --cp-tint-3: #ba9ed6;
-    --cp-tint-4: #ada597;
-    --cp-tint-5: #cfa968;
-    --cp-tint-6: #a8a094;
+    --cp-tint-4: #cfa968;
+    --cp-tint-5: #dd97b7;
+    --cp-tint-6: #9caae6;
+    --cp-tint-7: #a8a094;
 }
 
 /* 组标题 */

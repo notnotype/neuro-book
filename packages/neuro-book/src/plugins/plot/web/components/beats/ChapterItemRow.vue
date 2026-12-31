@@ -8,6 +8,7 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {BEAT_TEXT_MAX} from "../../../core/beats/beats";
 import {splitNames} from "../../beats/chapter-items";
 import type {ChapterItem, ItemLink, ItemMark, KnownName} from "../../beats/chapter-items";
+import {UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {PlotPerson} from "../../beats/chapter-people";
 import {chipValue} from "../../beats/item-patch";
 import type {PatchLook} from "../../beats/item-patch";
@@ -112,7 +113,7 @@ function onEditKey(event: KeyboardEvent): void {
 
 const hueOf = (id: string): Record<string, string> => {
     const person = props.people.get(id);
-    return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? 6)})`};
+    return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? UNKNOWN_TINT)})`};
 };
 function onRow(event: MouseEvent): void {
     if ((event.target as Element).closest("button, textarea") === null) emit("toggle");

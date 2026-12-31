@@ -5,8 +5,8 @@ import {computed, ref, watch} from "vue";
 import {DropdownMenu} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
-import {knowingMatrix, MATRIX_PEOPLE_MAX, personCard, relationsAmong} from "../../beats/chapter-people";
-import type {MatrixDegree, PlotPerson, Relation} from "../../beats/chapter-people";
+import {knowingMatrix, MATRIX_PEOPLE_MAX, personCard, relationsAmong, UNKNOWN_TINT} from "../../beats/chapter-people";
+import type {CardGoalStatus, MatrixDegree, PlotPerson} from "../../beats/chapter-people";
 import type {PeopleReads, ReadPhase} from "../../beats/chapter-plot-reads";
 import {usePlotText} from "../../text";
 import RelationMap from "./RelationMap.vue";
@@ -33,10 +33,11 @@ const emit = defineEmits<{"update:actor": [id: string | null]; "update:wholeBook
 
 const text = usePlotText();
 const DEGREE = {knows: "cheat.degree.knows", suspects: "cheat.degree.suspects", unaware: "cheat.degree.unaware", misbelieves: "cheat.degree.misbelieves", forgot: "cheat.degree.forgot"} as const satisfies Readonly<Record<MatrixDegree, string>>;
+const GOAL = {active: "cheat.goalActive", blocked: "cheat.goalBlocked", achieved: "cheat.goalAchieved"} as const satisfies Readonly<Record<CardGoalStatus, string>>;
 const LEGEND = ["knows", "suspects", "unaware", "misbelieves", "forgot"] as const;
 
 /** 名册里没有的人（刚删掉、还没读到）照样画得出来，只是没有自己的颜色。 */
-const personOf = (id: string): PlotPerson => props.people.get(id) ?? {id, name: props.data?.secrets.names[id]?.name ?? id, seal: (props.data?.secrets.names[id]?.name ?? id).slice(-1), tint: 6, hue: null};
+const personOf = (id: string): PlotPerson => props.people.get(id) ?? {id, name: props.data?.secrets.names[id]?.name ?? id, seal: (props.data?.secrets.names[id]?.name ?? id).slice(-1), tint: UNKNOWN_TINT, hue: null};
 const hueOf = (id: string): Record<string, string> => {
     const person = personOf(id);
     return {"--cp-person": person.hue ?? `var(--cp-tint-${String(person.tint)})`};
@@ -54,13 +55,6 @@ function togglePair(a: string, b: string): void {
     const same = pair.value !== null && [pair.value.a, pair.value.b].sort().join() === [a, b].sort().join();
     emit("update:actor", null);
     pair.value = same ? null : {a, b};
-}
-/** 一个方向一句话：怎么叫，什么态度。 */
-function relationLine(item: Relation): string {
-    const [from, to] = [personOf(item.from).name, personOf(item.to).name];
-    const rest = item.attitude ?? item.relation;
-    if (item.address !== null) return text(rest === null ? "cheat.lineCalls" : "cheat.lineCallsAnd", {from, to, address: item.address, rest: rest ?? ""});
-    return rest === null ? text("cheat.lineClash", {from, to}) : text("cheat.lineToward", {from, to, rest});
 }
 
 // ── 谁知道什么 ──
@@ -104,12 +98,9 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
         </template>
 
         <template v-else>
-            <section v-if="drawn.length > 2 || (drawn.length === 2 && relations.length > 0)" class="cpp-map" data-cheat-relations>
+            <section v-if="drawn.length > 1" class="cpp-map" data-cheat-relations>
                 <h3 class="cpp-map__head"><b>{{ text("cheat.relations") }}</b><span class="cpp-map__count">{{ text("cheat.peopleCount", {count: drawn.length}) }}</span><button v-if="props.wholeBook || props.data.main.length > 0" type="button" class="cpp-map__full nb-ui-focus-ring" data-cheat-whole-book :aria-pressed="props.wholeBook" @click="emit('update:wholeBook', !props.wholeBook)">{{ text(props.wholeBook ? "cheat.onlyChapter" : "cheat.wholeBook") }}</button></h3>
-                <div v-if="drawn.length > 2" class="cpp-map__draw"><RelationMap :people="drawn.map(personOf)" :relations="relations" :person="props.actor" :pair="pair" @person="(id) => emit('update:actor', props.actor === id ? null : id)" @pair="togglePair" /></div>
-                <ul v-else class="cpp-map__lines" data-cheat-relation-lines>
-                    <li v-for="item in relations" :key="`${item.from}>${item.to}`"><span>{{ relationLine(item) }}</span><span v-if="item.conflict && (item.address ?? item.attitude ?? item.relation) !== null" class="cpp-clash">{{ text("cheat.clash") }}</span></li>
-                </ul>
+                <div class="cpp-map__draw"><RelationMap :people="drawn.map(personOf)" :relations="relations" :person="props.actor" :pair="pair" @person="(id) => emit('update:actor', props.actor === id ? null : id)" @pair="togglePair" /></div>
                 <Transition name="nb-ui-expand">
                     <div v-if="pair !== null" class="nb-ui-expand"><div>
                         <div class="cpp-pair" data-cheat-pair>
@@ -154,7 +145,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
             <section v-for="card in cards" :key="card.id" class="cpp-card" :data-cheat-person-card="card.id">
                 <h4 class="cpp-card__head"><span class="cp-seal cpp-card__seal" :style="hueOf(card.id)" aria-hidden="true">{{ personOf(card.id).seal }}</span><b>{{ personOf(card.id).name }}</b><button type="button" class="cpp-card__go nb-ui-focus-ring" @click="emit('open-entry', card.id)"><span class="i-lucide-external-link" aria-hidden="true" />{{ text("cheat.openEntry") }}</button></h4>
                 <ul v-if="card.goals.length > 0" class="cpp-goals">
-                    <li v-for="goal in card.goals" :key="goal.id" :data-blocked="goal.blocked ? '' : undefined" data-cheat-goal><i aria-hidden="true" /><span class="cpp-goals__name">{{ goal.name }}</span><span class="cpp-goals__tag" :data-clash="goal.conflictWith === null ? undefined : ''">{{ goal.conflictWith === null ? text(goal.blocked ? "cheat.goalBlocked" : "cheat.goalActive") : text("cheat.clashWith", {name: goal.conflictWith}) }}</span></li>
+                    <li v-for="goal in card.goals" :key="goal.id" :data-status="goal.status" data-cheat-goal><i aria-hidden="true" /><span class="cpp-goals__name">{{ goal.name }}</span><span class="cpp-goals__tag" :data-clash="goal.conflictWith === null ? undefined : ''">{{ goal.conflictWith === null ? text(GOAL[goal.status]) : text("cheat.clashWith", {name: goal.conflictWith}) }}</span></li>
                 </ul>
                 <p v-else class="cp-none">{{ text("cheat.noGoals") }}</p>
                 <p v-for="mistake in card.mistakes" :key="mistake.point" class="cpp-belief" data-cheat-misbelief>{{ text("cheat.mistaken", {belief: mistake.belief}) }}</p>
@@ -227,25 +218,9 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     padding: 2px 6px 6px;
 }
 
-.cpp-map__lines {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    margin: 0;
-    padding: 3px 12px 11px;
-    font-size: 13px;
-    line-height: 1.55;
-    list-style: none;
-}
-
 .cpp-clash {
     color: var(--status-warning);
     font-weight: 500;
-}
-
-.cpp-map__lines .cpp-clash {
-    margin-inline-start: 6px;
-    font-size: 11.5px;
 }
 
 .cpp-pair {
@@ -562,8 +537,12 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     line-height: 1.4;
 }
 
-.cpp-goals li[data-blocked] {
+.cpp-goals li[data-status="blocked"] {
     background: color-mix(in srgb, var(--status-warning) 9%, transparent);
+}
+
+.cpp-goals li[data-status="achieved"] {
+    opacity: 0.65;
 }
 
 .cpp-goals i {
@@ -574,8 +553,12 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
     background: var(--accent-main);
 }
 
-.cpp-goals [data-blocked] i {
+.cpp-goals [data-status="blocked"] i {
     background: var(--status-warning);
+}
+
+.cpp-goals [data-status="achieved"] i {
+    background: var(--status-success);
 }
 
 .cpp-goals__name {

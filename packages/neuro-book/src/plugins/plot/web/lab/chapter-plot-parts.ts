@@ -42,7 +42,7 @@ export const chapterPlotParts = {
     list: (text: PlotText) => ({...base, items: ITEMS, patches: patches(text), quotes: new Map([["x-bottle", "小瓶滚下去，露出刻痕"]]), chapterLabel: (chapter: string) => `第${chapter}章`}),
     draft: () => base,
     meta: () => ({saveAvoid: () => Promise.resolve(null)}),
-    map: (count: 3 | 5) => {
+    map: (count: 2 | 3 | 5) => {
         const reads = readsOf(count);
         return {people: reads.map((read) => people.get(read.id) ?? {id: read.id, name: read.id, seal: read.id.slice(-1), tint: 3, hue: null}), relations: relationsAmong(reads)};
     },
@@ -72,9 +72,9 @@ export const chapterPlotParts = {
 };
 
 /** 五个人的图另添两个只和星瑕有来往的人。 */
-function readsOf(count: 3 | 5): readonly PersonRead[] {
+function readsOf(count: 2 | 3 | 5): readonly PersonRead[] {
     const three = Object.keys(PEOPLE).map((id): PersonRead => ({id, ...ABOUT[id]!, knowing: knowingOf(id)}));
-    if (count === 3) return three;
+    if (count <= 3) return three.slice(0, count);
     const extra = ["班主任", "掌柜"].map((id): PersonRead => ({id, goals: [], attitudes: [{object: "xia", 态度: "看着她长大", notReduced: false, 起因: null, 称呼: "星瑕同学", 关系: null, 备注: null}], knowing: []}));
     return [...three, ...extra];
 }

@@ -278,12 +278,13 @@ export const beatFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof RelationMap, "people" | "relations">>({
         component: "RelationMap",
         scenes: [
+            {id: "two", label: "两个人：左右各一个", input: {props: {person: null, pair: null}}},
             {id: "three", label: "三个人", input: {props: {person: null, pair: null}}},
             {id: "five", label: "五个人：线上的字只在选中时写", input: {props: {person: null, pair: null}}},
             {id: "person", label: "只看一个人", input: {props: {person: "xia", pair: null}}},
             {id: "three-english", label: "英文界面", input: {props: {person: null, pair: null}}},
         ],
-        load: async () => chapterPart((await import("../components/beats/RelationMap.vue")).default, (parts, _, scene) => parts.map(scene === "five" ? 5 : 3), ["person", "pair"]),
+        load: async () => chapterPart((await import("../components/beats/RelationMap.vue")).default, (parts, _, scene) => parts.map(scene === "five" ? 5 : scene === "two" ? 2 : 3), ["person", "pair"]),
     }),
     defineLabFixture<BeatPartOf<typeof ChapterPeoplePane, "data" | "people" | "present" | "itemsOf">>({
         component: "ChapterPeoplePane",

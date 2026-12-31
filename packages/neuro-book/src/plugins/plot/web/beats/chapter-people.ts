@@ -18,6 +18,8 @@ export interface PlotPerson {
 }
 
 export const PERSON_TINTS = 7;
+/** 名册里找不到的人用的颜色：中性的一档，不和认得出的人混。 */
+export const UNKNOWN_TINT = 7;
 /** 一张图、一排卡至多这么多人；再多的从菜单里一个个看。 */
 export const PEOPLE_MAX = 8;
 /** 知情表至多几个人的列、几行。 */
@@ -34,6 +36,20 @@ export function sealsOf(people: readonly {readonly id: string; readonly name: st
     const owners = new Map<string, number>();
     for (const item of chars) for (const char of new Set(item.chars)) owners.set(char, (owners.get(char) ?? 0) + 1);
     return new Map(chars.map((item) => [item.id, item.chars.findLast((char) => owners.get(char) === 1) ?? item.chars.at(-1) ?? "·"]));
+}
+
+/**
+ * 没有视角色的人各用哪一档颜色：由条目 id 定，哪一章看都一样，加人、删人也不换别人的；两个人撞上同一档时后一个顺延，
+ * 人比颜色多才重复。
+ */
+export function tintsOf(ids: readonly string[]): ReadonlyMap<string, number> {
+    const taken = new Set<number>();
+    return new Map(ids.map((id) => {
+        const own = [...id].reduce((sum, char) => (sum * 31 + char.codePointAt(0)!) % 9973, 7) % PERSON_TINTS;
+        const free = Array.from({length: PERSON_TINTS}, (_, step) => (own + step) % PERSON_TINTS).find((tint) => !taken.has(tint)) ?? own;
+        taken.add(free);
+        return [id, free];
+    }));
 }
 
 // ── 关系 ──
@@ -58,6 +74,9 @@ export interface PersonRead {
 }
 
 const live = (goal: AuthorGoal): boolean => goal.状态 === "active" || goal.状态 === "blocked";
+/** 人物卡上目标的先后：还在做的在前，做到了的垫底；别的状态（放弃、没开始）不列。 */
+const GOAL_ORDER = ["active", "blocked", "achieved"] as const;
+export type CardGoalStatus = (typeof GOAL_ORDER)[number];
 
 /** 这几个人之间的关系，一个方向一条；只有目标相撞、没写过关系的两个人也有一条。 */
 export function relationsAmong(reads: readonly PersonRead[]): readonly Relation[] {
@@ -124,18 +143,18 @@ export function knowingMatrix(output: AuthorOutputs["secrets"], people: readonly
 
 export interface PersonCard {
     readonly id: string;
-    readonly goals: readonly {readonly id: string; readonly name: string; readonly blocked: boolean; readonly conflictWith: string | null}[];
+    readonly goals: readonly {readonly id: string; readonly name: string; readonly status: CardGoalStatus; readonly conflictWith: string | null}[];
     readonly mistakes: readonly {readonly point: string; readonly belief: string}[];
 }
 
-/** 此刻进行与受挫的目标，相撞的写与谁；信错的事写他以为的那句。 */
+/** 此刻进行、受挫与已达成的目标，还在做的相撞了写与谁；信错的事写他以为的那句。 */
 export function personCard(read: PersonRead, nameOf: (id: string) => string | null): PersonCard {
     return {
         id: read.id,
-        goals: read.goals.filter(live).map((goal) => {
-            const holder = goal.conflicts.find((conflict) => conflict.holder !== null && conflict.holder !== read.id)?.holder ?? null;
-            return {id: goal.id, name: goal.name, blocked: goal.状态 === "blocked", conflictWith: holder === null ? null : nameOf(holder)};
-        }),
+        goals: GOAL_ORDER.flatMap((status) => read.goals.filter((goal) => goal.状态 === status).map((goal) => {
+            const holder = live(goal) ? (goal.conflicts.find((conflict) => conflict.holder !== null && conflict.holder !== read.id)?.holder ?? null) : null;
+            return {id: goal.id, name: goal.name, status, conflictWith: holder === null ? null : nameOf(holder)};
+        })),
         mistakes: read.knowing.flatMap((row) => (row.degree === "misbelieves" && row.belief !== null && row.belief.trim() !== "" ? [{point: row.point, belief: row.belief.trim()}] : [])),
     };
 }
@@ -151,14 +170,17 @@ export interface MapSpot {
 }
 
 /**
- * 三个人是一个三角：关系最多的在上面。四个人以上，关系最多的在正中，别的绕一圈；四个人时一圈只有三个，还是看得清。
+ * 两个人左右各一个，两条线上下弯开；三个人是一个三角：关系最多的在上面。四个人以上，关系最多的在正中，别的绕一圈；四个人时一圈只有三个，还是看得清。
  * 位置只由人数与先后定，选中谁、换不换数据都不挪。
  */
 export function mapLayout(people: readonly string[], relations: readonly Relation[]): {readonly height: number; readonly radius: number; readonly spots: ReadonlyMap<string, MapSpot>} {
     const weight = (id: string): number => relations.filter((item) => item.from === id || item.to === id).length;
     const center = people.reduce((best, id) => (weight(id) > weight(best) ? id : best), people[0]!);
     const rest = people.filter((id) => id !== center);
-    if (people.length <= 3) {
+    if (people.length <= 2) {
+        return {height: 136, radius: 18, spots: new Map(people.map((id, at) => [id, {x: at === 0 ? 44 : MAP_WIDTH - 44, y: 68, above: false}] as const))};
+    }
+    if (people.length === 3) {
         const corners: readonly MapSpot[] = [{x: 48, y: 170, above: false}, {x: MAP_WIDTH - 48, y: 170, above: false}];
         return {height: 208, radius: 17, spots: new Map([[center, {x: MAP_WIDTH / 2, y: 40, above: true}], ...rest.map((id, at) => [id, corners[at]!] as const)])};
     }

@@ -49,7 +49,7 @@ const edges = computed(() => {
         const [ux, uy] = [(to.x - from.x) / length, (to.y - from.y) / length];
         const [nx, ny] = [-uy, ux];
         // 两个方向都有时往两侧弯开，一个方向时略弯，看得出是一条有向的线。
-        const curve = both ? (count === 3 ? 48 : 34) : count === 3 ? 30 : 12;
+        const curve = both ? (count === 2 ? 64 : count === 3 ? 48 : 34) : count === 3 ? 30 : 12;
         const start = {x: from.x + ux * (radius + 3), y: from.y + uy * (radius + 3)};
         const end = {x: to.x - ux * (radius + 6), y: to.y - uy * (radius + 6)};
         const bend = {x: (start.x + end.x) / 2 + nx * curve, y: (start.y + end.y) / 2 + ny * curve};
@@ -57,7 +57,7 @@ const edges = computed(() => {
         const [tx, ty] = [(end.x - bend.x) / tip, (end.y - bend.y) / tip];
         const label = labelOf(relation);
         const width = pillWidth(label);
-        const off = count === 3 ? {x: both ? 11 : 12, y: both ? 8 : 2} : {x: both ? 3 : 0, y: both ? 3 : 0};
+        const off = count === 3 ? {x: both ? 11 : 12, y: both ? 8 : 2} : count > 3 && both ? {x: 3, y: 3} : {x: 0, y: 0};
         const n = (value: number): string => value.toFixed(1);
         const lit = props.pair !== null ? samePair(relation, props.pair.a, props.pair.b) : props.person !== null && (relation.from === props.person || relation.to === props.person);
         return [{

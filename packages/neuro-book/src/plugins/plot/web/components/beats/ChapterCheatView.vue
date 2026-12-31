@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或轻浮窗，IDE 模式里停靠或浮动。跟着正在编辑的章走，三页：写这章
+ * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或浮窗，IDE 模式里停靠或浮动。跟着正在编辑的章走，三页：写这章
  * （条目与草稿是同一张纸卡的两面）、人物、伏笔。合同见 docs/specs/plot/author-ui.md 输出 33 到 38。
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
@@ -19,13 +19,13 @@ import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 import {RECORD_IDS, ENTRY_TYPES} from "../../../shared/declarations";
 import type {PlotAuthorClient} from "../../author";
 import {useRealBeatEditHost} from "../../beats/beat-edit-host";
-import {paletteHueOf} from "../../beats/canon-bridge";
+import {swatchHueOf} from "../../beats/canon-bridge";
 import {parseBinderChapterId} from "../../beats/chapter-address";
 import {chapterPlace} from "../../beats/chapter-cheat";
 import {chapterDraftsOf} from "../../beats/chapter-draft-store";
 import {chapterItems, knownNames} from "../../beats/chapter-items";
 import type {ItemMark, KnownName, ProseSpot} from "../../beats/chapter-items";
-import {PERSON_TINTS, sealsOf} from "../../beats/chapter-people";
+import {sealsOf, tintsOf, UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {PlotPerson} from "../../beats/chapter-people";
 import {useChapterPlotReads} from "../../beats/chapter-plot-reads";
 import {snapshotName} from "../../beats/chapter-reads";
@@ -152,12 +152,14 @@ const readonlyReason = computed(() => {
 const snapshot = computed(() => props.beatsStore.snapshot.value);
 const hues = computed(() => new Map((snapshot.value?.recordsByKind[RECORD_IDS.perspective] ?? []).flatMap((record) => {
     const {link, color} = record.data as {readonly link?: {readonly kind?: string; readonly entry?: string}; readonly color?: string};
-    return record.deleted !== true && link?.kind === "person" && link.entry !== undefined ? [[link.entry, paletteHueOf(color)] as const] : [];
+    const hue = swatchHueOf(color);
+    return record.deleted !== true && link?.kind === "person" && link.entry !== undefined && hue !== null ? [[link.entry, hue] as const] : [];
 })));
 const people = computed<ReadonlyMap<string, PlotPerson>>(() => {
     const all = (snapshot.value?.entries ?? []).filter((entry) => entry.kind === ENTRY_TYPES.person || entry.kind === ENTRY_TYPES.organization);
     const seals = sealsOf(all);
-    return new Map(all.map((entry, at) => [entry.id, {id: entry.id, name: entry.name, seal: seals.get(entry.id)!, tint: at % PERSON_TINTS, hue: hues.value.get(entry.id) ?? null}]));
+    const tints = tintsOf(all.filter((entry) => !hues.value.has(entry.id)).map((entry) => entry.id));
+    return new Map(all.map((entry) => [entry.id, {id: entry.id, name: entry.name, seal: seals.get(entry.id)!, tint: tints.get(entry.id) ?? UNKNOWN_TINT, hue: hues.value.get(entry.id) ?? null}]));
 });
 const names = computed(() => knownNames(snapshot.value?.entries ?? []));
 const entryName = (id: string): string | null => snapshot.value?.entryById.get(id)?.name ?? null;
@@ -636,7 +638,7 @@ const headAt = computed(() => {
                                         <div v-if="aside !== null && leaf === 'items'" class="nb-ui-expand"><div>
                                             <div class="ccv-aside" role="group" :aria-label="text('cheat.asideHeading')" data-cheat-aside>
                                                 <p class="ccv-aside__head"><span>{{ text("cheat.asideHeading") }}</span><button type="button" class="ccv-aside__cancel nb-ui-focus-ring" data-cheat-aside-cancel @click="writes.cancelAside()">{{ text("cheat.asideCancel") }}</button><button type="button" class="ccv-aside__go nb-ui-focus-ring" data-cheat-aside-confirm @click="writes.confirmAside()">{{ text("cheat.asideConfirm") }}</button></p>
-                                                <p v-for="(line, at) in asideLines" :key="at" class="ccv-aside__line" data-cheat-aside-line><i :style="{background: people.get(line.entry)?.hue ?? `var(--cp-tint-${people.get(line.entry)?.tint ?? 6})`}" aria-hidden="true" /><span><b>{{ line.look.who }}</b>{{ text("cheat.asideField", {field: line.look.field}) }}<template v-if="line.look.before !== null && line.look.after !== null"> {{ line.look.after }} → {{ line.look.before }}</template><template v-else> {{ text("cheat.asideGone", {value: line.look.after ?? line.look.field}) }}</template></span></p>
+                                                <p v-for="(line, at) in asideLines" :key="at" class="ccv-aside__line" data-cheat-aside-line><i :style="{background: people.get(line.entry)?.hue ?? `var(--cp-tint-${people.get(line.entry)?.tint ?? UNKNOWN_TINT})`}" aria-hidden="true" /><span><b>{{ line.look.who }}</b>{{ text("cheat.asideField", {field: line.look.field}) }}<template v-if="line.look.before !== null && line.look.after !== null"> {{ line.look.after }} → {{ line.look.before }}</template><template v-else> {{ text("cheat.asideGone", {value: line.look.after ?? line.look.field}) }}</template></span></p>
                                             </div>
                                         </div></div>
                                     </Transition>

@@ -87,10 +87,10 @@ export interface WorldBeatsSnapshot {
 const SWATCH_HUE = new Map(PERSPECTIVE_SWATCHES.map((s) => [s.id, s.hue] as const));
 const NEUTRAL_HUE = "var(--text-muted)";
 
-export function paletteHueOf(color: string | null | undefined): string {
-    if (!color) return NEUTRAL_HUE;
-    return SWATCH_HUE.get(color) ?? NEUTRAL_HUE;
-}
+/** 视角色；没选过、或记着的不是色板里的一档时为 null。 */
+export const swatchHueOf = (color: string | null | undefined): string | null => SWATCH_HUE.get(color ?? "") ?? null;
+
+export const paletteHueOf = (color: string | null | undefined): string => swatchHueOf(color) ?? NEUTRAL_HUE;
 
 async function fetchAllPages<Item>(
     fetchPage: (cursor: string | undefined) => Promise<CanonResult<{readonly items: readonly Item[]; readonly cursor?: string; readonly version: number}>>,

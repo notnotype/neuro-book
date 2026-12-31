@@ -5,6 +5,7 @@ import {computed, nextTick, useTemplateRef, watch} from "vue";
 import {DRAFT_TEXT_MAX} from "../../../shared/chapter-draft";
 import {namesIn} from "../../beats/chapter-items";
 import type {KnownName} from "../../beats/chapter-items";
+import {UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {PlotPerson} from "../../beats/chapter-people";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
@@ -39,7 +40,7 @@ watch(() => props.highlight, (quote) => {
 }, {immediate: true});
 const tintOf = (name: KnownName): Record<string, string> => {
     const person = props.people.get(name.entry);
-    return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? 6)})`};
+    return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? UNKNOWN_TINT)})`};
 };
 defineExpose({focus: () => box.value?.focus({preventScroll: true})});
 </script>

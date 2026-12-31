@@ -341,7 +341,7 @@ describe("写这章：草稿", () => {
 });
 
 describe("人物与伏笔", () => {
-    it("两个人在场时写成字、不画图；误信的点开写他以为的那句；时刻写明到这一章开头", async () => {
+    it("两个人在场也画关系图，称呼和关系写在线上；误信的点开写他以为的那句；时刻写明到这一章开头", async () => {
         const world = await setupWorld();
         const seeded = await seed(world.other);
         const [jin, xia] = [seeded["tmp:jin"]!, seeded["tmp:xia"]!];
@@ -349,9 +349,9 @@ describe("人物与伏笔", () => {
         const shown = show(world, "2");
         await itemsAre(shown, ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"]);
         await shown.go("people");
-        await waitUntil("两个人的关系", () => shown.wrapper.find("[data-cheat-relation-lines]").exists(), WAIT);
-        expect(shown.wrapper.get("[data-cheat-relation-lines]").text()).toBe("星瑾叫星瑕“哥哥”，兄妹");
-        expect(shown.wrapper.find("[data-relation-map]").exists()).toBe(false);
+        await waitUntil("两个人的关系", () => shown.wrapper.find("[data-relation]").exists(), WAIT);
+        expect(shown.wrapper.findAll("[data-relation-person]").map((item) => item.attributes("data-relation-person")).sort()).toEqual([jin, xia].sort());
+        expect(shown.wrapper.get(`[data-relation="${jin}>${xia}"]`).text()).toContain("哥哥");
         expect(shown.wrapper.get("[data-cheat-knowing-when]").text()).toBe("到这一章开头");
         const secret = seeded["tmp:secret"]!;
         await shown.wrapper.get(`[data-cheat-secret="${secret}"]`).trigger("click");

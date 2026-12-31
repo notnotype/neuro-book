@@ -5,7 +5,7 @@ import {describe, expect, test} from "bun:test";
 import type {AuthorDecisionItem} from "../../core/author/decisions";
 import type {AuthorLedgerNode, AuthorLedgerRow} from "../../core/author/ledger";
 import type {AuthorOutputs} from "../author";
-import {knowingMatrix, mapLayout, MATRIX_ROWS_MAX, personCard, relationsAmong, sealsOf, shortAttitude} from "./chapter-people";
+import {knowingMatrix, mapLayout, MATRIX_ROWS_MAX, personCard, relationsAmong, sealsOf, shortAttitude, tintsOf, UNKNOWN_TINT} from "./chapter-people";
 import type {PersonRead} from "./chapter-people";
 import {chapterSeeds, dueDecisions, seedsWaiting} from "./chapter-seeds";
 
@@ -16,6 +16,16 @@ const person = (id: string, over: Partial<PersonRead> = {}): PersonRead => ({id,
 describe("人物", () => {
     test("印章取分得开的字，括号里的不算，外文名取首字母", () => {
         expect([...sealsOf([{id: "a", name: "星瑕"}, {id: "b", name: "星瑾"}, {id: "c", name: "魔法精灵（名字未定）"}, {id: "d", name: "Lena"}]).values()]).toEqual(["瑕", "瑾", "灵", "L"]);
+    });
+
+    test("没有视角色的人各有一种颜色：七个人以内不重，别人加进来、删掉都不换", () => {
+        const ids = ["e3", "e17", "e24", "e40", "e51", "e66", "e78"];
+        const tints = tintsOf(ids);
+        expect(new Set(tints.values()).size).toBe(ids.length);
+        expect(Math.max(...tints.values())).toBeLessThan(UNKNOWN_TINT);
+        expect([...tintsOf([...ids, "e90"])].slice(0, ids.length)).toEqual([...tints]);
+        // 单独在场时和一群人里是同一套规则：删掉排在后面的人不影响前面的。
+        expect([...tintsOf(ids.slice(0, 3))]).toEqual([...tints].slice(0, 3));
     });
 
     test("关系一个方向一条，只列图上的人；空的一行不画；目标相撞两个方向都标，没写关系也画一条", () => {
@@ -31,12 +41,16 @@ describe("人物", () => {
         expect([shortAttitude("还在生气，但没说"), shortAttitude("嘴上嫌弃心里惦记着"), shortAttitude(" "), shortAttitude(null)]).toEqual(["还在生气", "嘴上嫌弃心里…", null, null]);
     });
 
-    test("人物卡只列进行与受挫的目标，相撞的写与谁；信错的写他以为的那句", () => {
+    test("人物卡列进行、受挫与已达成的目标，做到了的垫底、不再写相撞；放弃的不列；信错的写他以为的那句", () => {
         const card = personCard(person("jin", {
-            goals: [goal("找哥哥", "active", ["xia"]), goal("上大学", "blocked"), goal("旧的", "achieved")],
+            goals: [goal("旧的", "achieved", ["xia"]), goal("找哥哥", "active", ["xia"]), goal("算了", "abandoned"), goal("上大学", "blocked")],
             knowing: [{point: "p", degree: "misbelieves", belief: "他不想回家", how: null, from: null, origin: null}, {point: "q", degree: "knows", belief: null, how: null, from: null, origin: null}],
         }), (id) => (id === "xia" ? "星瑕" : null));
-        expect(card.goals).toEqual([{id: "找哥哥", name: "找哥哥", blocked: false, conflictWith: "星瑕"}, {id: "上大学", name: "上大学", blocked: true, conflictWith: null}]);
+        expect(card.goals).toEqual([
+            {id: "找哥哥", name: "找哥哥", status: "active", conflictWith: "星瑕"},
+            {id: "上大学", name: "上大学", status: "blocked", conflictWith: null},
+            {id: "旧的", name: "旧的", status: "achieved", conflictWith: null},
+        ]);
         expect(card.mistakes).toEqual([{point: "p", belief: "他不想回家"}]);
     });
 
@@ -58,7 +72,7 @@ describe("人物", () => {
     });
 
     test("关系图：几个人都在框里、互不相叠", () => {
-        for (let count = 3; count <= 8; count += 1) {
+        for (let count = 2; count <= 8; count += 1) {
             const people = Array.from({length: count}, (_, at) => `p${String(at)}`);
             const {height, radius, spots} = mapLayout(people, []);
             const all = people.map((id) => spots.get(id)!);
