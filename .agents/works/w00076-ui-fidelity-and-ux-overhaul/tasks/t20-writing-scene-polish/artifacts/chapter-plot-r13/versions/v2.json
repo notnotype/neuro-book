@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r13",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "本章剧情 · 样子换回来",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "f1038447047339f9b20e4d5a057a6682bee8578ca5aa9b54b520fb5f418728b7",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "c/index.html",
+        "c/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-13",
+            "type": "single",
+            "label": "样子换回第九轮了。写和条目分开，用哪种分法？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：写是一页，条目是一页，翻过去"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：上面条目，下面草稿垫，条目少垫子就大（推荐）"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：写在中间的大稿纸上，右边只放条目"
+                },
+                {
+                    "value": "no",
+                    "label": "还是不行，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T06:37:42.152Z"
+}
