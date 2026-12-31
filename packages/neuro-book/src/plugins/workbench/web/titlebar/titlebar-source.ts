@@ -22,7 +22,7 @@ import type {ViewAction} from "../../shared/views";
 import type {SceneActionDecl} from "../../shared/scenes";
 
 import {OPEN_COMMANDS_ID} from "../commands/open-commands";
-import type {TitlebarBook} from "../contracts";
+import type {ItemMeasure, TitlebarBook} from "../contracts";
 import type {ActivityItemRegistry, ShownActivityItem} from "../items/activity-items";
 import type {ItemRegistry, StripEntry} from "../items/registry";
 import type {TitlebarBookSlot} from "./book-slot";
