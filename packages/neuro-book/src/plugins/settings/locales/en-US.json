@@ -28,6 +28,7 @@
     "places": {
         "appearance": "Appearance",
         "writing": "Writing & Editing",
+        "palette": "Text colours",
         "works": "Books",
         "models": "Providers & Models",
         "bots": "Bots",

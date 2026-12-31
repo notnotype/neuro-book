@@ -143,8 +143,9 @@
         "atEnd": "{{count}} per line, as wide as it goes",
         "unit": "ch",
         "end": "max",
-        "fits": "Room for {{count}} here",
-        "full": "Full"
+        "fits": "room for {{count}}",
+        "full": "Full",
+        "fitsFull": "Wider than this pane; showing {{count}} per line"
     },
     "annotations": {
         "zen": {
@@ -174,11 +175,13 @@
             "empty": "None yet",
             "failed": "Unavailable",
             "only": "Only",
-            "hint": "Click to hide, click again to show",
             "tabOnly": "This tab only, until you close it",
             "reset": "Reset",
             "saveFailed": "Could not save the setting",
-            "settings": "Colour and mark settings…"
+            "settings": "Colours and details…",
+            "hide": "Hide",
+            "show": "Show",
+            "tabOnlyShort": "This tab only"
         },
         "card": {
             "loading": "Reading “{{title}}”",
@@ -198,12 +201,19 @@
         "method": {
             "title": "Style",
             "speechWash": "Tint dialogue",
-            "nameWash": "Tint names"
+            "nameWash": "Tint names",
+            "speechWashNote": "Colour names",
+            "nameWashNote": "Colour dialogue",
+            "speechWashHint": "Who is speaking stands out; names only change colour.",
+            "nameWashHint": "Names stand out. Good for chapters that are mostly dialogue."
         },
         "schemes": {
             "title": "Palette",
             "cinnabar": "Cinnabar",
-            "amber": "Amber"
+            "amber": "Amber",
+            "cinnabarNote": "Brick-red names on a warm tint",
+            "amberNote": "Amber names on a straw tint",
+            "ownNote": "Saved by you"
         },
         "changed": "{{name}} (changed)",
         "strength": "Strength",
@@ -215,7 +225,16 @@
             "person": "People",
             "place": "Places",
             "organization": "Organisations",
-            "thing": "Things and ideas"
+            "thing": "Things and ideas",
+            "speechWashNote": "Tint behind dialogue",
+            "speechInkNote": "Dialogue text colour",
+            "nameWashNote": "Tint behind names",
+            "nameInkNote": "Name text colour",
+            "nameKindNote": "Set by kind below",
+            "personNote": "Characters",
+            "placeNote": "Locations",
+            "organizationNote": "Groups",
+            "thingNote": "Items and terms"
         },
         "strengthOf": "{{name}}: strength",
         "colorOf": "{{name}}: change colour",
@@ -224,7 +243,7 @@
         "restoreOne": "Restore {{name}}",
         "restoreTo": "Back to {{name}}",
         "save": {
-            "open": "Save as palette…",
+            "open": "Save as new…",
             "title": "Save as a palette",
             "name": "Palette name",
             "confirm": "Save",
@@ -237,18 +256,39 @@
         "removeHint": "If it is in use, the text goes back to Cinnabar.",
         "removeConfirm": "Delete",
         "sample": {
-            "quick": "[person:Mira] “Stay”",
             "method": "[person:Mira] said, “Buy what you like.”",
-            "scheme": "“A cake for [person:Mira].”",
-            "here": "“Pocket money,” [person:Mira] said. “Buy what you like, and never mind [person:Tomas].”",
-            "rest": "[person:Tomas] pushed [thing:the card] back. “[caution:Not one call.|Blames Mira]” The [place:bakery] was closing, and two of the [organization:Harbour Guild] still stood across the street.",
+            "scheme": "“A cake for [person:Mira], [quiet:whatever she likes|Planted].”",
+            "rest": "“[caution:All those years, not one call|Thinks Mira stayed away]”",
             "speech": "“Buy what you like.”",
-            "name": "[name:Mira] at the [name:bakery]",
-            "person": "[person:Mira] “for [person:Tomas]”",
-            "place": "[place:Bakery] “by the [place:old pier]”",
-            "organization": "[organization:Harbour Guild] “the [organization:Watch]”",
-            "thing": "[thing:The card] “this [thing:brass key]”"
-        }
+            "name": "[name:Mira] · “for [name:Tomas]”",
+            "person": "[person:Mira] · “about [person:Tomas]”",
+            "place": "[place:Bakery] · “at the [place:old pier]”",
+            "organization": "[organization:Harbour Guild] · “the [organization:Watch]”",
+            "thing": "[thing:The card] · “this [thing:brass key]”",
+            "mini": "“Hi, [person:Mira]”",
+            "narration": "[person:Mira] slipped past the [organization:Harbour Guild] and left [thing:the card] at the [place:bakery].",
+            "dialogue": "“Pocket money,” [person:Mira] said. “Whatever [person:Tomas] wants.”",
+            "schemeNarration": "[person:Mira] left [thing:the card] at the [place:bakery]."
+        },
+        "strengthAll": "Overall strength",
+        "strengthMarks": {
+            "light": "Light",
+            "middle": "Medium",
+            "strong": "Strong"
+        },
+        "byKindNote": "people, places, groups, things",
+        "more": "Other paragraphs and kinds",
+        "marksLink": {
+            "text": "What gets marked, and where cards appear:",
+            "open": "Text marks settings"
+        },
+        "recolor": "Colour",
+        "tag": {
+            "narration": "Narration",
+            "speech": "Dialogue",
+            "rest": "Others"
+        },
+        "pickHint": "Click dialogue or a name to change its colour"
     },
     "settingsSections": {
         "marks": {
@@ -334,7 +374,7 @@
                         "title": "Much lighter"
                     }
                 },
-                "description": "How strong the tint is away from the cursor"
+                "description": "Paragraphs away from the cursor; the one you’re writing stays full"
             }
         }
     }

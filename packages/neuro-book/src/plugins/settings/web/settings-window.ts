@@ -427,6 +427,7 @@ function arrange(sections: ReadonlyArray<CatalogSection>, own: ReadonlyArray<Cat
 const PLACE_ICONS: Readonly<Record<SettingsPlace, string>> = {
     appearance: "i-lucide-contrast",
     writing: "i-lucide-pen-line",
+    palette: "i-lucide-palette",
     works: "i-lucide-library",
     models: "i-lucide-boxes",
     bots: "i-lucide-bot",
@@ -841,9 +842,10 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
             for (const part of entry.sections) {
                 if (layer.value === "user" && !has(part, "user")) continue;
                 const partTitle = options.text.t(part.title);
-                // 分区与它所在的页同名时（一页只有它一个），上面已经列过。
-                if (!(entry.place !== null && partTitle === placeTitle) && matches(localizedText([part.title, part.description, ...part.keywords], options.text), asked)) {
-                    found.push({rank: named(part.title) ? 1 : 2, hit: {...tile, key: null, target: part.id, title: partTitle, note: entry.place === null ? text("window.wholePage") : placeTitle}});
+                // 分区与它所在的页同名（一页只有它一个）：名字对上时上面已经列过，靠说明与搜索词对上时在这里列成整页。
+                const whole = entry.place === null || partTitle === placeTitle;
+                if (!(entry.place !== null && whole && named(entry.title)) && matches(localizedText([part.title, part.description, ...part.keywords], options.text), asked)) {
+                    found.push({rank: named(part.title) ? 1 : 2, hit: {...tile, key: null, target: part.id, title: partTitle, note: whole ? text("window.wholePage") : placeTitle}});
                 }
                 for (const setting of [...settingsOf(part), ...part.pageSettings]) {
                     if (layer.value === "user" && !allows(setting, "user")) continue;

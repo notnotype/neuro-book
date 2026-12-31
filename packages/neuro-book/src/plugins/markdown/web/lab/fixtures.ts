@@ -110,8 +110,8 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof MarkCards>({
         component: "MarkCards",
         scenes: [
-            {id: "default", label: "两张内置的、一张能删的", input: {props: {label: "配色", selected: "amber", cards: [...BUILTIN_SCHEMES.map((scheme) => ({id: scheme.id, title: scheme.id === "amber" ? "琥珀" : "朱批", sample: CARD_SAMPLE, vars: markVars(DEFAULT_LOOK, "light", scheme)})), {id: MINE.id, title: MINE.name, sample: CARD_SAMPLE, vars: markVars(DEFAULT_LOOK, "light", MINE), removeLabel: "删除“旧信纸”"}]}}},
-            {id: "compact", label: "弹层里的小一档", input: {props: {label: "配色", compact: true, selected: "cinnabar", cards: BUILTIN_SCHEMES.map((scheme) => ({id: scheme.id, title: scheme.id === "amber" ? "琥珀" : "朱批", sample: "[person:星瑾]“别走”", vars: markVars(DEFAULT_LOOK, "light", scheme)}))}}},
+            {id: "default", label: "两张内置的、一张能删的", input: {props: {label: "配色", selected: "amber", cards: [...BUILTIN_SCHEMES.map((scheme) => ({id: scheme.id, title: scheme.id === "amber" ? "琥珀" : "朱批", samples: [CARD_SAMPLE], vars: markVars(DEFAULT_LOOK, "light", scheme)})), {id: MINE.id, title: MINE.name, samples: [CARD_SAMPLE], vars: markVars(DEFAULT_LOOK, "light", MINE), removeLabel: "删除“旧信纸”"}]}}},
+            {id: "compact", label: "弹层里的小一档", input: {props: {label: "配色", compact: true, selected: "cinnabar", cards: BUILTIN_SCHEMES.map((scheme) => ({id: scheme.id, title: scheme.id === "amber" ? "琥珀" : "朱批", samples: ["[person:星瑾]“别走”"], vars: markVars(DEFAULT_LOOK, "light", scheme)}))}}},
         ],
         load: async () => withText(createSubjectFixture<typeof MarkCards>((await import("nbook/plugins/markdown/web/components/annotations/MarkCards.vue")).default, {events: ["select", "remove"], frame: "w-full max-w-[520px] p-6"})),
     }),

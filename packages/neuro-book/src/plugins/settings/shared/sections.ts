@@ -49,7 +49,7 @@ export type SettingsSectionCategory = (typeof SETTINGS_SECTION_CATEGORIES)[numbe
  * 同一页的分区从上到下叠在一起；没写 `place` 的分区自己占一页，排在这几组之后。
  */
 export const SETTINGS_PLACE_GROUPS = [
-    ["appearance", "writing", "works"],
+    ["appearance", "writing", "palette", "works"],
     ["models", "bots", "skills", "external"],
     ["network", "privacy", "plugins", "advanced"],
     ["about"],

@@ -86,11 +86,22 @@ function stateOf(row: AnnotationRow): string {
 const dark = usePageDark();
 const varsOf = (look: MarkLook, scheme?: MarkScheme): Record<string, string> => markVars(look, dark.value ? "dark" : "light", scheme);
 const nameOf = (scheme: MarkScheme): string => scheme.name ?? t(`palette.schemes.${scheme.id as "cinnabar" | "amber"}`);
-const methods = computed(() => MARK_METHODS.map((method): MarkCard => ({id: method, title: t(`palette.method.${method}`), sample: t("palette.sample.quick"), vars: varsOf({...props.look, method})})));
-const schemes = computed(() => schemesOf(props.look).map((scheme): MarkCard => ({id: scheme.id, title: nameOf(scheme), sample: t("palette.sample.quick"), vars: varsOf(props.look, scheme)})));
+const methods = computed(() => MARK_METHODS.map((method): MarkCard => ({id: method, title: t(`palette.method.${method}`), note: t(`palette.method.${method}Note`), samples: [], vars: varsOf({...props.look, method})})));
+const schemes = computed(() => schemesOf(props.look).map((scheme): MarkCard => ({id: scheme.id, title: nameOf(scheme), samples: [t("palette.sample.mini")], vars: varsOf(props.look, scheme)})));
 /** 两样的浓淡在设置里可以各调各的；这里一起调，差着的时候取中间。 */
 const strength = computed(() => Math.round((props.look.speech + props.look.name) / 2 / STRENGTH_STEP) * STRENGTH_STEP);
 const both = (value: number | number[]): LookChange => ({speech: value as number, name: value as number});
+/** 滑杆下面的三档：点一下就到。 */
+const STRENGTHS = [{key: "light", value: STRENGTH_MIN}, {key: "middle", value: 100}, {key: "strong", value: STRENGTH_MAX}] as const;
+
+/** 标题旁边的一句：只在有话说时出现，占的是标题行本来空着的地方，下面几行不跟着挪。 */
+const aside = computed((): {readonly text: string; readonly full?: string; readonly action?: {readonly title: string; readonly run: () => void; readonly mark: string}} | null => {
+    if (props.enableFailed) return {text: t("annotations.menu.saveFailed")};
+    if (touched.value) return {text: t("annotations.menu.tabOnlyShort"), full: t("annotations.menu.tabOnly"), action: {title: t("annotations.menu.reset"), run: reset, mark: "reset"}};
+    const {value} = empty;
+    if (value === undefined) return null;
+    return {text: port.t(value.text), ...(value.action === undefined ? {} : {action: {title: port.t(value.action.title), run: () => leave(() => emit("execute", value.action!.command)), mark: "empty"}})};
+});
 
 const isSpeech = (row: AnnotationRow): boolean => (row.declaration.channel as string) === "speech";
 const sampleClass = (row: AnnotationRow): string => {
@@ -105,62 +116,66 @@ function leave(action: () => void): void {
 </script>
 
 <template>
-    <Popover v-model:open="open" align="end" :label="t('annotations.menu.title')" content-class="nb-ui-popover-surface--solid max-h-[min(680px,85vh)] w-[356px] overflow-y-auto rounded-[13px] p-1.5">
+    <Popover v-model:open="open" align="end" :label="t('annotations.menu.title')" content-class="nb-ui-popover-surface--solid max-h-[min(680px,85vh)] w-[356px] overflow-y-auto rounded-[13px] p-[7px]">
         <template #trigger>
             <IconButton size="sm" icon-class="i-lucide-baseline" class="annotations-menu__button" :class="{'annotations-menu__button--off': !on, 'annotations-menu__button--open': open}" :aria-label="t('annotations.menu.title')" :title="t('annotations.menu.title')" data-annotations-button :data-annotations-on="on ? '' : undefined" />
         </template>
-        <div data-annotations-menu>
-            <div class="flex h-9 items-center justify-between ps-[11px] pe-[9px]">
+        <div class="annotations-menu" data-annotations-menu>
+            <div class="annotations-menu__head">
                 <span class="annotations-menu__title">{{ t("annotations.menu.title") }}</span>
+                <span class="annotations-menu__aside" role="status" data-annotations-hint>
+                    <template v-if="aside !== null">
+                        <span class="annotations-menu__aside-text" :title="aside.full ?? aside.text">{{ aside.text }}</span>
+                        <button v-if="aside.action !== undefined" type="button" class="annotations-menu__link nb-ui-focus-ring-inset" :data-annotations-reset="aside.action.mark === 'reset' ? '' : undefined" :data-annotations-empty-action="aside.action.mark === 'empty' ? '' : undefined" @click="aside.action.run">{{ aside.action.title }}</button>
+                    </template>
+                </span>
                 <Switch size="sm" :model-value="on" :aria-label="t('annotations.menu.all')" data-annotations-all @update:model-value="toggleAll" />
             </div>
-            <div class="annotations-menu__look" data-annotations-look>
+
+            <div data-annotations-look>
                 <div class="annotations-menu__label"><span>{{ t("palette.method.title") }}</span></div>
-                <MarkCards compact :cards="methods" :selected="look.method" :label="t('palette.method.title')" data-mark-methods @select="(id) => emit('look', {method: MARK_METHODS.find((method) => method === id)!})" />
+                <MarkCards compact class="annotations-menu__cards" :cards="methods" :selected="look.method" :label="t('palette.method.title')" data-mark-methods @select="(id) => emit('look', {method: MARK_METHODS.find((method) => method === id)!})" />
                 <div class="annotations-menu__label">
                     <span>{{ t("palette.schemes.title") }}</span>
                     <button v-if="isTweaked(look)" type="button" class="annotations-menu__link nb-ui-focus-ring-inset" data-mark-restore @click="emit('look', withoutTweaks(look))">{{ t("palette.restoreTo", {name: nameOf(activeScheme(look))}) }}</button>
                 </div>
-                <MarkCards compact :cards="schemes" :selected="activeScheme(look).id" :label="t('palette.schemes.title')" data-mark-schemes @select="(id) => emit('look', switchScheme(look, id))" />
-                <div class="annotations-menu__setting" data-mark-strength>
-                    <span>{{ t("palette.strength") }}</span>
-                    <span class="annotations-menu__slider"><Slider :model-value="strength" :min="STRENGTH_MIN" :max="STRENGTH_MAX" :step="STRENGTH_STEP" :marks="[100]" :aria-label="t('palette.strength')" @update:model-value="(value) => emit('lookPreview', both(value))" @value-commit="(value) => emit('look', both(value))" /></span>
-                    <output>{{ strength }}%</output>
+                <MarkCards compact :columns="4" class="annotations-menu__cards" :cards="schemes" :selected="activeScheme(look).id" :label="t('palette.schemes.title')" data-mark-schemes @select="(id) => emit('look', switchScheme(look, id))" />
+                <div class="annotations-menu__strength" data-mark-strength>
+                    <div class="annotations-menu__strength-head"><span>{{ t("palette.strengthAll") }}</span><output>{{ strength }}%</output></div>
+                    <Slider size="sm" class="annotations-menu__slider" :model-value="strength" :min="STRENGTH_MIN" :max="STRENGTH_MAX" :step="STRENGTH_STEP" :aria-label="t('palette.strengthAll')" @update:model-value="(value) => emit('lookPreview', both(value))" @value-commit="(value) => emit('look', both(value))" />
+                    <div class="annotations-menu__ticks">
+                        <button v-for="{key, value} in STRENGTHS" :key="key" type="button" class="nb-ui-focus-ring-inset" :data-at="strength === value ? '' : undefined" :data-mark-strength-at="value" @click="emit('look', both(value))">{{ t(`palette.strengthMarks.${key}`) }}</button>
+                    </div>
                 </div>
-                <div class="annotations-menu__setting">
-                    <span>{{ t("palette.byKind") }}</span>
+                <div class="annotations-menu__line">
+                    <span class="annotations-menu__name">{{ t("palette.byKind") }}<small>{{ t("palette.byKindNote") }}</small></span>
                     <Switch size="sm" :model-value="look.byKind" :aria-label="t('palette.byKind')" data-mark-by-kind @update:model-value="(value) => emit('look', {byKind: value})" />
                 </div>
             </div>
-            <div v-for="row in rows" :key="row.id" class="annotations-menu__row group" :class="{'annotations-menu__row--dim': !on || !row.enabled || row.hidden}" :data-annotation-row="row.id">
+
+            <div class="annotations-menu__rule"></div>
+            <div v-for="row in rows" :key="row.id" class="annotations-menu__row" :class="{'annotations-menu__row--dim': !on || !row.enabled || row.hidden}" :data-annotation-row="row.id">
                 <button type="button" class="annotations-menu__toggle nb-ui-focus-ring-inset" :aria-pressed="on && row.enabled && !row.hidden" @click="toggle(row)">
                     <span class="annotations-menu__sample" aria-hidden="true">{{ row.declaration.sample.before === undefined ? "" : port.t(row.declaration.sample.before) }}<MarkedSample v-if="isSpeech(row)" :text="port.t(row.declaration.sample.text)" /><span v-else :class="sampleClass(row)">{{ port.t(row.declaration.sample.text) }}</span>{{ row.declaration.sample.after === undefined ? "" : port.t(row.declaration.sample.after) }}</span>
                     <span class="annotations-menu__name">{{ port.t(row.declaration.title) }}</span>
-                    <span class="annotations-menu__state" data-annotation-state>{{ stateOf(row) }}</span>
+                    <span class="annotations-menu__end">
+                        <span class="annotations-menu__state" data-annotation-state>{{ stateOf(row) }}</span>
+                        <span class="annotations-menu__verb" aria-hidden="true">{{ row.enabled && !row.hidden ? t("annotations.menu.hide") : t("annotations.menu.show") }}</span>
+                    </span>
                 </button>
                 <button v-if="row.enabled && rows.length > 1" type="button" class="annotations-menu__only nb-ui-focus-ring-inset" :aria-pressed="isOnly(row)" data-annotation-only @click="only(row)">{{ t("annotations.menu.only") }}</button>
             </div>
-            <div class="annotations-menu__hint" role="status" data-annotations-hint>
-                <span v-if="enableFailed">{{ t("annotations.menu.saveFailed") }}</span>
-                <template v-else-if="touched">
-                    <span>{{ t("annotations.menu.tabOnly") }}</span>
-                    <button type="button" class="annotations-menu__link nb-ui-focus-ring-inset" data-annotations-reset @click="reset">{{ t("annotations.menu.reset") }}</button>
-                </template>
-                <template v-else-if="empty !== undefined">
-                    <span>{{ port.t(empty.text) }}</span>
-                    <button v-if="empty.action !== undefined" type="button" class="annotations-menu__link nb-ui-focus-ring-inset" data-annotations-empty-action @click="leave(() => emit('execute', empty!.action!.command))">{{ port.t(empty.action.title) }}</button>
-                </template>
-                <span v-else>{{ t("annotations.menu.hint") }}</span>
-            </div>
-            <div class="annotations-menu__measure" data-annotations-line-chars>
-                <span class="i-lucide-ruler h-[15px] w-[15px] text-[var(--text-secondary)]" aria-hidden="true"></span>
-                <span class="annotations-menu__name">{{ t("measure.label") }}</span>
+
+            <div class="annotations-menu__rule"></div>
+            <div class="annotations-menu__line annotations-menu__line--icon" data-annotations-line-chars>
+                <span class="i-lucide-ruler annotations-menu__icon" aria-hidden="true"></span>
+                <span class="annotations-menu__name">{{ t("measure.label") }}<small v-if="typeof chars === 'number' && fits !== null && chars > fits" :title="t('measure.fitsFull', {count: fits})" data-annotations-fits>{{ t("measure.fits", {count: fits}) }}</small></span>
                 <LineCharsInput :value="chars" :full-text="t('measure.full')" :label="t('measure.label')" @update="(value) => emit('chars', value)" />
             </div>
-            <div v-if="typeof chars === 'number' && fits !== null && chars > fits" class="annotations-menu__fits" data-annotations-fits>{{ t("measure.fits", {count: fits}) }}</div>
-            <button type="button" class="annotations-menu__settings nb-ui-focus-ring-inset" data-annotations-settings @click="leave(() => emit('settings'))">
-                <span class="i-lucide-palette h-[15px] w-[15px] text-[var(--text-secondary)]" aria-hidden="true"></span>
-                {{ t("annotations.menu.settings") }}
+            <button type="button" class="annotations-menu__line annotations-menu__line--icon annotations-menu__settings nb-ui-focus-ring-inset" data-annotations-settings @click="leave(() => emit('settings'))">
+                <span class="i-lucide-palette annotations-menu__icon" aria-hidden="true"></span>
+                <span class="annotations-menu__name">{{ t("annotations.menu.settings") }}</span>
+                <span class="i-lucide-chevron-right annotations-menu__icon" aria-hidden="true"></span>
             </button>
         </div>
     </Popover>
@@ -175,68 +190,153 @@ function leave(action: () => void): void {
 .annotations-menu__button--off { opacity: 0.5; }
 .annotations-menu__button--open { background: var(--bg-hover); color: var(--text-main); }
 
+/* 尺寸照 w00076 t21 `marks-palette-r3` 的弹层。三段：怎么画、标了哪些、版面与去处，中间两条细线。 */
+.annotations-menu { font-size: 13px; }
+.annotations-menu__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 8px 0 10px;
+}
 .annotations-menu__title {
+    flex: none;
     font-family: var(--font-prose);
-    font-size: 15px;
-    font-weight: var(--weight-strong);
+    font-size: 14.5px;
+    font-weight: 600;
 }
+.annotations-menu__aside {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    color: var(--text-muted);
+    font-size: 11.5px;
+}
+.annotations-menu__aside-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.annotations-menu__link {
+    flex: none;
+    border-radius: 4px;
+    padding: 1px 4px;
+    color: var(--accent-text);
+    font-size: 11.5px;
+    line-height: 16px;
+    cursor: pointer;
+}
+.annotations-menu__link:hover { background: color-mix(in srgb, var(--text-main) 6%, transparent); }
 
-.annotations-menu__look {
-    display: grid;
-    padding: 0 11px 8px;
-}
 .annotations-menu__label {
     display: flex;
     align-items: center;
     justify-content: space-between;
     height: 28px;
+    padding: 1px 10px 0;
+    color: var(--text-muted);
+    font-size: 11.5px;
+}
+/* 右端的字贴着 10 像素的边，悬停的底往外多出 4 像素。 */
+.annotations-menu__label .annotations-menu__link { margin-inline-end: -4px; }
+.annotations-menu__cards { padding: 0 6px 6px; }
+
+.annotations-menu__strength { padding: 4px 10px 6px; }
+.annotations-menu__strength-head {
+    display: flex;
+    justify-content: space-between;
     color: var(--text-secondary);
     font-size: 12px;
+    line-height: 18px;
 }
-.annotations-menu__setting {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 12px;
-    height: 34px;
-    font-size: 13px;
-}
-.annotations-menu__setting > :nth-child(2):last-child { grid-column: 2 / -1; justify-self: end; }
-.annotations-menu__slider { width: 150px; }
-.annotations-menu__setting output {
-    width: 2.8em;
-    font-size: 12px;
+.annotations-menu__strength output {
+    color: var(--text-muted);
+    font-size: 11.5px;
     font-variant-numeric: tabular-nums;
-    text-align: end;
+}
+.annotations-menu__slider { height: 26px; }
+.annotations-menu__ticks {
+    display: flex;
+    justify-content: space-between;
+    margin-inline: -3px;
+}
+.annotations-menu__ticks button {
+    padding: 1px 3px;
+    border-radius: 4px;
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 16.5px;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.annotations-menu__ticks button:hover {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+.annotations-menu__ticks button[data-at] {
+    color: var(--accent-text);
+    font-weight: 500;
+}
+
+.annotations-menu__line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    padding-inline: 10px;
+}
+.annotations-menu__line--icon { grid-template-columns: 14px minmax(0, 1fr) auto; }
+.annotations-menu__line small {
+    margin-inline-start: 6px;
+    color: var(--text-muted);
+    font-size: 11.5px;
+}
+.annotations-menu__icon {
+    width: 14px;
+    height: 14px;
+    color: var(--text-muted);
+}
+.annotations-menu__settings {
+    border-radius: 8px;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.annotations-menu__settings:hover { background: color-mix(in srgb, var(--text-main) 5.5%, transparent); }
+
+.annotations-menu__rule {
+    height: 1px;
+    margin: 4px 10px;
+    background: var(--divider);
 }
 
 .annotations-menu__row {
     position: relative;
     border-radius: 8px;
 }
-.annotations-menu__row:is(:hover, :focus-within) { background: var(--bg-hover); }
-
+.annotations-menu__row:is(:hover, :focus-within) { background: color-mix(in srgb, var(--text-main) 5.5%, transparent); }
 .annotations-menu__toggle {
     display: grid;
-    grid-template-columns: 52px minmax(0, 1fr) auto;
+    grid-template-columns: 62px minmax(0, 1fr) auto;
     align-items: center;
     width: 100%;
-    height: 36px;
-    padding-inline: 11px;
+    height: 33px;
+    padding-inline: 10px;
     border-radius: inherit;
     text-align: start;
-    font-size: 13px;
     cursor: pointer;
 }
-
 .annotations-menu__sample {
     --nb-mark-focus: 1;
     overflow: hidden;
     font-family: var(--font-prose);
-    font-size: 14px;
-    /* 引号按半个字宽画：整字宽的引号会把样字顶到名称上。 */
-    font-feature-settings: "halt";
     font-weight: 500;
+    line-height: 24px;
     white-space: nowrap;
 }
 .annotations-menu__name {
@@ -245,77 +345,53 @@ function leave(action: () => void): void {
     white-space: nowrap;
 }
 .annotations-menu__sample,
-.annotations-menu__name { transition: opacity var(--motion-fast) var(--ease-layout); }
-.annotations-menu__row--dim :is(.annotations-menu__sample, .annotations-menu__name) { opacity: 0.5; }
-.annotations-menu__state { color: var(--text-secondary); font-size: 12px; }
+.annotations-menu__toggle .annotations-menu__name { transition: opacity var(--motion-fast) var(--ease-layout); }
+.annotations-menu__row--dim .annotations-menu__sample { opacity: 0.34; }
+.annotations-menu__row--dim .annotations-menu__toggle .annotations-menu__name { opacity: 0.6; }
+
+/* 指针或键盘到了这一行，条数的位置换成点下去会怎样；两样叠在同一格里，换的时候谁也不挪。 */
+.annotations-menu__end {
+    display: grid;
+    justify-items: end;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+.annotations-menu__end > * {
+    grid-area: 1 / 1;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+.annotations-menu__verb {
+    color: var(--accent-text);
+    opacity: 0;
+}
+@media (hover: hover) {
+    .annotations-menu__toggle:is(:hover, :focus-visible) .annotations-menu__state { opacity: 0; }
+    .annotations-menu__toggle:is(:hover, :focus-visible) .annotations-menu__verb { opacity: 1; }
+}
 
 /* 盖在条数左边，不占位：指针或键盘到了这一行才出现，出现时名称不跟着挪。 */
 .annotations-menu__only {
     position: absolute;
-    top: 5px;
-    right: 68px;
-    height: 26px;
-    padding-inline: 8px;
-    border-radius: 7px;
+    top: 4.5px;
+    right: 58px;
+    height: 24px;
+    padding-inline: 7px;
+    border-radius: 6px;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 11.5px;
     opacity: 0;
     cursor: pointer;
     transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
 }
 .annotations-menu__row:is(:hover, :focus-within) .annotations-menu__only,
 .annotations-menu__only[aria-pressed="true"] { opacity: 1; }
-.annotations-menu__only:hover { background: var(--bg-hover); color: var(--text-main); }
-@media (hover: none) { .annotations-menu__only { opacity: 1; } }
-
-.annotations-menu__hint {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-height: 30px;
-    padding: 5px 11px;
-    color: var(--text-secondary);
-    font-size: 12px;
+.annotations-menu__only:hover {
+    background: color-mix(in srgb, var(--text-main) 10%, transparent);
+    color: var(--text-main);
 }
-.annotations-menu__link {
-    flex: none;
-    border-radius: 5px;
-    padding-inline: 5px;
+.annotations-menu__only[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent-main) 11%, transparent);
     color: var(--accent-text);
-    cursor: pointer;
 }
-.annotations-menu__link:hover { text-decoration: underline; }
-
-.annotations-menu__measure {
-    display: grid;
-    grid-template-columns: 15px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 10px;
-    height: 40px;
-    /* 上面几组管标记，这一行管版面：隔开一点。 */
-    margin-top: 6px;
-    padding-inline: 11px;
-    font-size: 13px;
-}
-
-.annotations-menu__fits {
-    padding: 0 11px 6px;
-    color: var(--text-secondary);
-    font-size: 12px;
-    text-align: end;
-}
-
-.annotations-menu__settings {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    height: 34px;
-    padding-inline: 11px;
-    border-radius: 8px;
-    font-size: 13px;
-    cursor: pointer;
-}
-.annotations-menu__settings:hover { background: var(--bg-hover); }
+@media (hover: none) { .annotations-menu__only { opacity: 1; } }
 </style>

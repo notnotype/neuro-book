@@ -249,7 +249,7 @@ export const markdownBrowserPlugin: PluginDefinition = {
                 receivers: {[MARKDOWN_SYNTAXES_POINT]: catalog.receiver(), [MARKDOWN_ANNOTATIONS_POINT]: annotationCatalog.receiver()},
                 contributions: {
                     [MARKDOWN_ANNOTATIONS_POINT]: {[dialogueKind.id]: dialogue},
-                    [SETTINGS_PAGES_POINT]: {[PALETTE_SECTION]: settingsPage(() => import("./components/annotations/MarkPalettePage.vue"), () => ({look, settings: settings.status === "resolved" ? settings.instance : undefined}))},
+                    [SETTINGS_PAGES_POINT]: {[PALETTE_SECTION]: settingsPage(() => import("./components/annotations/MarkPalettePage.vue"), () => ({look, settings: settings.status === "resolved" ? settings.instance : undefined, openMarks: () => execute(OPEN_SETTINGS_COMMAND, {section: ANNOTATIONS_SECTION})}))},
                 },
             };
         },

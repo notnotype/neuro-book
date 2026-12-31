@@ -75,7 +75,7 @@ interface SettingsPageDeclaration {
     readonly layers?: ReadonlyArray<"user" | "project">;   // 在哪些标签下可用，缺省两者
     readonly keywords?: ReadonlyArray<Text>;               // 同上
 }
-type SettingsPlace = "appearance" | "writing" | "works" | "models" | "bots" | "skills" | "external" | "ask" | "network" | "privacy" | "plugins" | "advanced" | "about";
+type SettingsPlace = "appearance" | "writing" | "palette" | "works" | "models" | "bots" | "skills" | "external" | "ask" | "network" | "privacy" | "plugins" | "advanced" | "about";
 interface SettingsPageImplementation {
     load(): Promise<Component>;                    // 只取得组件定义；实例由窗口创建；props：{context: SettingsPageContext}
 }
@@ -176,7 +176,7 @@ function settingsChoicesEvent(providerId: string): string;
 
    | 组 | 页（`place`） |
    |---|---|
-   | 一 | 外观（`appearance`）、写作与编辑（`writing`）、作品（`works`） |
+   | 一 | 外观（`appearance`）、写作与编辑（`writing`）、正文配色（`palette`）、作品（`works`） |
    | 二 | 服务商与模型（`models`）、Bot（`bots`）、本领与联网（`skills`）、外部 Agent（`external`） |
    | 三 | 网络代理（`network`）、统计与隐私（`privacy`）、插件（`plugins`）、高级（`advanced`） |
    | 四 | 关于（`about`） |
@@ -227,7 +227,7 @@ function settingsChoicesEvent(providerId: string): string;
     - 所属入口受阻、激活失败时不可用（“无法加载选项：插件 X 没能启动”）；入口停止、交付撤回后不可用（“无法加载选项：插件 X 已停止”）；配置项引用了没有人提供的 id 时不可用（“无法加载选项：没有选项提供者 X”）。X 现在是插件 id，插件有显示名后换成显示名。
     - 当前值不在选项里时照常显示并标“已不存在”，值保留；值的校验只看 schema（`ui.forms` 输出 12）。
 21. **搜索**：左栏上方一个搜索框；焦点在窗口里时 `Mod+F` 聚焦它（拦住浏览器的查找；`Mod` 在 macOS 上是 Command、其它平台是 Ctrl，按物理键判断；输入法组字时、焦点在设置文件的文本框里时、焦点在窗口外时不拦）。不分大小写、按空白分词、每个词都要命中：
-    - 比对三种东西：固定的页的名字；分区的标题、说明与 `keywords`；配置项（含由 page 分区自己画的）的标题、说明、键与固定选项名（各语言的写法都比），动态选项的选项名不比。看着所有作品时，只能给单本书设的不列。
+    - 比对三种东西：固定的页的名字；分区的标题、说明与 `keywords`；配置项（含由 page 分区自己画的）的标题、说明、键与固定选项名（各语言的写法都比），动态选项的选项名不比。一页里只有一个同名的分区时，按名字只列一条，按它的说明与 `keywords` 对上时也列成整页。看着所有作品时，只能给单本书设的不列。
     - 有搜索词（去掉空白后非空）时目录让位给结果，每条两行：名字在上，所在的页在下（靠选项名命中时带上那个选项），命中的字标出来。先是名字对上的整页，再是标题对上的，最后是靠说明、键与选项对上的；同一档按左栏从上到下。
     - 边打字边落到第一处：右边跟着换成它所在的页，滚到那一项、亮一下。上下键换下一处，回车或点击去那一处；焦点与搜索词都留在输入框。眼前的页面有没保存的改动时不自己跳，回车或点了再走输出 22 的确认。
     - 结果数经状态行播报；没有命中时写“没有‘…’”与“看全部设置”，右边停在原处。只有空白的搜索词不算在搜索。
