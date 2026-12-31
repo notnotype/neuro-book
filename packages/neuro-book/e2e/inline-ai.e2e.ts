@@ -339,9 +339,6 @@ for (const [assist, name, seen] of [
 ] as const) test(name, async ({browser}) => {
     expect(await footOf(browser, assist)).toEqual(seen);
 });
-    expect(await footOf(browser, "light")).toEqual({foot: null, menu: true});
-    expect(await footOf(browser, "deep")).toEqual({foot: "beat", menu: true});
-});
 
 test("批注页边给本章剧情、搭子让位；哪样开着都不盖住稿纸，页边也不压着收起的搭子", async ({page}) => {
     await setAssist("light");
