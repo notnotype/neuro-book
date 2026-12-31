@@ -24,13 +24,12 @@ export const ANNOTATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration 
     keywords: [markdownRef("settingsSections.marks.keywords")],
 };
 
-/** 设置窗口里的“正文配色”：自己画的页面，下面与颜色有关的几项都指到这里。 */
+/** 设置窗口里的“正文配色”：自己占左栏固定的一页，下面与颜色有关的几项都指到这里。 */
 export const PALETTE_SECTION = "nbook.markdown.palette";
 export const PALETTE_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     icon: "i-lucide-palette",
     category: "app",
-    place: "writing",
-    order: 19,
+    place: "palette",
     layers: ["user"],
     ownHeadings: true,
     keywords: [markdownRef("settingsPages.palette.keywords")],
@@ -58,7 +57,7 @@ export const annotationSettings = defineSettings(PLUGIN, {
     "marks.enabled": {schema: Type.Boolean(), default: true, layers: ["user"], section: ANNOTATIONS_SECTION, order: 10},
     "marks.cardPlace": {schema: CardPlaceSchema, default: "right", layers: ["user"], section: ANNOTATIONS_SECTION, order: 30, choices: [{value: "right"}, {value: "beside"}, {value: "left"}]},
     "marks.comments": {schema: Type.Boolean(), default: true, layers: ["user"], section: ANNOTATIONS_SECTION, order: 400},
-    "marks.straightQuotes": {schema: Type.Boolean(), default: true, section: ANNOTATIONS_SECTION, order: 220},
+    "marks.straightQuotes": {schema: Type.Boolean(), default: true, section: ANNOTATIONS_SECTION, order: 95},
 });
 
 const MethodSchema = Type.Unsafe<MarkMethod>(Type.Union(MARK_METHODS.map((method) => Type.Literal(method))));
@@ -73,8 +72,8 @@ export const lookSettings = defineSettings(PLUGIN, {
     "marks.schemes": {...PALETTE, schema: Type.Array(Type.Object({id: SchemeId, name: Type.String({minLength: 1, maxLength: MAX_SCHEME_NAME * 2}), light: ColorsSchema, dark: ColorsSchema, strength: Type.Optional(StrengthPairSchema)}, {additionalProperties: false}), {maxItems: MAX_OWN_SCHEMES}), default: [], order: 40},
     "marks.ink": {...PALETTE, schema: Strength, default: DEFAULT_LOOK.speech, order: 50},
     "marks.wash": {...PALETTE, schema: Strength, default: DEFAULT_LOOK.name, order: 60},
-    "marks.byKind": {...PALETTE, schema: Type.Boolean(), default: DEFAULT_LOOK.byKind, order: 70},
-    "marks.rest": {...PALETTE, schema: RestSchema, default: DEFAULT_LOOK.rest, order: 80, choices: MARK_RESTS.map((value) => ({value}))},
+    "marks.byKind": {...PALETTE, description: markdownRef("settings.marks.byKind.description"), schema: Type.Boolean(), default: DEFAULT_LOOK.byKind, order: 70},
+    "marks.rest": {...PALETTE, description: markdownRef("settings.marks.rest.description"), schema: RestSchema, default: DEFAULT_LOOK.rest, order: 80, choices: MARK_RESTS.map((value) => ({value}))},
 });
 
 /** 引号里的对话。只看成对的引号，不分是谁说的。 */
@@ -82,7 +81,8 @@ export const dialogueKind = defineAnnotationKind({
     plugin: PLUGIN,
     name: "dialogue",
     channel: "speech",
-    order: 200,
+    // 排在设定名词（100 起）前面：对话是正文里最多的一种。
+    order: 90,
     described: {title: markdownRef("annotations.dialogue.switchTitle"), description: markdownRef("annotations.dialogue.switchHint")},
     sample: {text: markdownRef("annotations.dialogue.sample"), tone: "speech"},
     toggle: {name: "marks.dialogue", default: true},

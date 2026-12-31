@@ -7,10 +7,11 @@ import type BookSettingsPage from "nbook/plugins/settings/web/components/BookSet
 import type SettingsWindow from "nbook/plugins/settings/web/components/SettingsWindow.vue";
 import {SETTINGS_WINDOW_SCENES} from "./scene-settings";
 
-/** 固定的十二页在场景名里的叫法。 */
+/** 固定的十三页在场景名里的叫法。 */
 const PLACE_NAMES: Readonly<Record<(typeof SETTINGS_PLACES)[number], string>> = {
     appearance: "外观",
     writing: "写作与编辑",
+    palette: "正文配色",
     works: "作品",
     models: "服务商与模型",
     bots: "Bot",

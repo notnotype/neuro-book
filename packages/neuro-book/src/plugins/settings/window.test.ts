@@ -604,6 +604,7 @@ describe("搜索（输出 21）", () => {
             "x.notes.main": list({title: title("笔记"), groups: [{id: "editor", title: title("编辑器")}]}),
             "x.notes.page": pageSection({title: {"zh-CN": "模型服务", "en-US": "Model Providers"}, keywords: [{"zh-CN": "密钥", "en-US": "API key"}]}),
             "x.notes.user": pageSection({title: title("只给用户"), layers: ["user"], keywords: [title("密钥")]}),
+            "x.notes.works": pageSection({title: title("作品"), place: "works", keywords: [title("书架")]}),
         };
         const started = await start([contributor("x.notes", sections, toggle(), [tones, keyed, sized, onPage])], bound);
         const opened = windowFor(started.probe, bound);
@@ -647,6 +648,14 @@ describe("搜索（输出 21）", () => {
         expect(results(window)).toEqual([["x.notes.page", null], ["x.notes.user", null]]);
         window.search("fontfamily");
         expect(results(window)).toEqual([["x.notes.main", "x.notes/fontFamily"]]);
+    });
+
+    it("一页里只有一个同名的分区：按名字只列一条，按它的搜索词也找得到，两种都写成整页", async () => {
+        const window = await searching();
+        window.search("作品");
+        expect(window.hits.value.filter((hit) => hit.key === null)).toMatchObject([{title: "作品", note: t("window.wholePage")}]);
+        window.search("书架");
+        expect(window.hits.value).toMatchObject([{target: "x.notes.works", key: null, title: "作品", note: t("window.wholePage")}]);
     });
 
     it("搜索时右边不动；落到一条命中就去那一页并指出那一行、搜索词留着；清空搜索留在落到的地方；关窗口清空", async () => {

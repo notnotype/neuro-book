@@ -143,8 +143,9 @@
         "atEnd": "每行 {{count}} 字，到头了",
         "unit": "字",
         "end": "到头",
-        "fits": "这里放得下 {{count}} 字",
-        "full": "铺满"
+        "fits": "放得下 {{count}} 字",
+        "full": "铺满",
+        "fitsFull": "设的比这里放得下的多，现在按 {{count}} 字排"
     },
     "annotations": {
         "zen": {
@@ -174,11 +175,13 @@
             "empty": "还没有",
             "failed": "暂时标不出来",
             "only": "只看",
-            "hint": "点一下隐藏，再点显示",
             "tabOnly": "只影响这个标签页，关掉标签就恢复",
             "reset": "恢复",
             "saveFailed": "没能写进设置",
-            "settings": "配色与标记设置…"
+            "settings": "配色与详细设置…",
+            "hide": "隐藏",
+            "show": "显示",
+            "tabOnlyShort": "只在这个标签页"
         },
         "card": {
             "loading": "正在读取“{{title}}”",
@@ -198,16 +201,23 @@
         "method": {
             "title": "画法",
             "speechWash": "对话铺底",
-            "nameWash": "名词铺底"
+            "nameWash": "名词铺底",
+            "speechWashNote": "名词换字色",
+            "nameWashNote": "对话换字色",
+            "speechWashHint": "谁在说话一眼看得出，名字只换字色，满页也不花。",
+            "nameWashHint": "名字一眼找得到，适合整页都是对话的章节。"
         },
         "schemes": {
             "title": "配色",
             "cinnabar": "朱批",
-            "amber": "琥珀"
+            "amber": "琥珀",
+            "cinnabarNote": "赭红点名，暖灰衬对话",
+            "amberNote": "琥珀点名，米黄衬对话",
+            "ownNote": "自己存的"
         },
         "changed": "{{name}}（改过）",
         "strength": "浓淡",
-        "byKind": "按类分色",
+        "byKind": "按设定类型分色",
         "colors": "颜色与浓淡",
         "row": {
             "speech": "对话",
@@ -215,7 +225,16 @@
             "person": "人物",
             "place": "地点",
             "organization": "组织",
-            "thing": "物品与概念"
+            "thing": "物品与概念",
+            "speechWashNote": "引号里的字铺底",
+            "speechInkNote": "引号里的字换色",
+            "nameWashNote": "名字后面铺底",
+            "nameInkNote": "名字换字色",
+            "nameKindNote": "颜色在下面按类型改",
+            "personNote": "角色的名字与称呼",
+            "placeNote": "场所、地名与区域",
+            "organizationNote": "机构、势力与部门",
+            "thingNote": "道具与专有名词"
         },
         "strengthOf": "{{name}}的浓淡",
         "colorOf": "改{{name}}的颜色",
@@ -224,7 +243,7 @@
         "restoreOne": "还原{{name}}",
         "restoreTo": "还原为{{name}}",
         "save": {
-            "open": "存为一套…",
+            "open": "存为新一套…",
             "title": "存为一套配色",
             "name": "给这套配色起个名字",
             "confirm": "保存",
@@ -237,18 +256,39 @@
         "removeHint": "正在用这一套时，会换回朱批。",
         "removeConfirm": "删除",
         "sample": {
-            "quick": "[person:星瑾]“别走”",
             "method": "[person:星瑕]说：“以后想买什么就买。”",
-            "scheme": "“给[person:星瑾]买草莓蛋糕。”",
-            "here": "“零花钱。”[person:星瑕]说，“以后想买什么就买，不用替[person:星瑾]省着。”",
-            "rest": "[person:星瑾]把[thing:那张卡]推了回来：“[caution:你走的那几年，一个电话都没有。|以为哥哥不想回家]”[place:蛋糕店]快打烊了，[organization:星海会]的人还站在对街。",
+            "scheme": "“给[person:星瑾]买草莓蛋糕，[quiet:想买什么就买|埋下]。”",
+            "rest": "“[caution:你走的那几年，一个电话都没有|以为哥哥不想回家]。”",
             "speech": "“以后想买什么就买。”",
-            "name": "[name:星瑕]绕去[name:蛋糕店]",
-            "person": "[person:星瑕]“给[person:星瑾]”",
-            "place": "[place:蛋糕店]“在[place:旧码头]”",
-            "organization": "[organization:星海会]“[organization:巡夜队]”",
-            "thing": "[thing:那张卡]“这把[thing:铜钥匙]”"
-        }
+            "name": "[name:星瑕] · “给[name:星瑾]的卡”",
+            "person": "[person:星瑕] · “提到[person:星瑾]”",
+            "place": "[place:蛋糕店] · “提到[place:旧码头]”",
+            "organization": "[organization:星海会] · “提到[organization:巡夜队]”",
+            "thing": "[thing:那张卡] · “提到[thing:铜钥匙]”",
+            "mini": "“[person:星瑾]别走”",
+            "narration": "[person:星瑕]绕去[place:蛋糕店]，放下[thing:那张卡]，避开[organization:星海会]。",
+            "dialogue": "“零花钱。”[person:星瑕]说，“以后给[person:星瑾]买什么都行。”",
+            "schemeNarration": "[person:星瑕]绕去[place:蛋糕店]，放下[thing:那张卡]。"
+        },
+        "strengthAll": "整体浓淡",
+        "strengthMarks": {
+            "light": "淡",
+            "middle": "适中",
+            "strong": "浓"
+        },
+        "byKindNote": "人物、地点、组织、物品",
+        "more": "其余段落与按类型分色",
+        "marksLink": {
+            "text": "标哪些、小卡片出现在哪：",
+            "open": "正文标记设置"
+        },
+        "recolor": "改色",
+        "tag": {
+            "narration": "叙述",
+            "speech": "对话",
+            "rest": "其余"
+        },
+        "pickHint": "点样张里的对话或名字，直接改色"
     },
     "settingsSections": {
         "marks": {
@@ -260,7 +300,7 @@
     "settingsPages": {
         "palette": {
             "title": "正文配色",
-            "keywords": "对话颜色、名字颜色、朱批、琥珀、底色、浓淡、高亮"
+            "keywords": "对话颜色、名字颜色、朱批、琥珀、底色、浓淡、高亮、按类分色"
         }
     },
     "settings": {
@@ -318,8 +358,8 @@
                 "title": "设定名词的浓淡"
             },
             "byKind": {
-                "title": "按类分色",
-                "description": "人物、地点、组织、物品与概念各用一种颜色"
+                "title": "按设定类型分色",
+                "description": "人物、地点、组织、物品各用一色"
             },
             "rest": {
                 "title": "其余段落",
@@ -334,7 +374,7 @@
                         "title": "明显退后"
                     }
                 },
-                "description": "光标不在的段落底色有多浓"
+                "description": "光标离开以后的段落；正在写的那一段不变"
             }
         }
     }

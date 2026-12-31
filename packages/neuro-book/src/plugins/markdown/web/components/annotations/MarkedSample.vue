@@ -34,6 +34,8 @@ export default defineComponent({
 </script>
 
 <style scoped>
+/* 以全角引号开头的一行，不空出引号前面那半格：对话的底才和别的行对齐。 */
+.marked-sample { text-spacing-trim: trim-start; }
 /* 划线的几个字不拆行：小字按这个框定位，拆成两行时会落到别的字下面。 */
 .marked-sample__noted {
     position: relative;

@@ -183,7 +183,9 @@ test("藏起一类只管这个标签页：关掉再打开又标出来；去设�
     await expect(names(page)).toHaveText(["星瑕", "星瑾"]);
 
     await button(page).click();
+    // 弹层去的是“正文配色”，标哪些在它末尾那个去处里。
     await menu(page).locator("[data-annotations-settings]").click();
+    await page.locator("[data-mark-open-marks]").click();
     const setting = page.locator("[data-settings-row=\"nbook.canon/names.enabled\"]");
     await expect(setting).toBeVisible();
     await setting.getByRole("switch").click();
@@ -278,6 +280,8 @@ test("换画法、换配色、调浓淡、按类分色：在弹层里点一下�
     await menu(page).locator("[data-mark-by-kind]").click();
     await expect.poll(async () => (await drawn(name)).color).toBe(amber);
 
+    await menu(page).getByRole("button", {name: "淡", exact: true}).click();
+    await expect(menu(page).locator("[data-mark-strength] output")).toHaveText("60%");
     await menu(page).locator("[data-mark-strength] [role=\"slider\"]").press("End");
     await expect.poll(async () => (await drawn(name)).color).not.toBe(amber);
     await same();
