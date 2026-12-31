@@ -129,6 +129,8 @@ test("开关段首空两格，注音的词前后的字距不变：缩进只推�
     await expect.poll(first).not.toBe("0px");
     const on = await gaps();
     expect(on).toHaveLength(2);
+    // 读音比字宽一点时探到两边的字上方，不把它们推开。
+    expect(on.flat().filter((gap) => Math.abs(gap) > 1)).toEqual([]);
     await writeFile(settingsFile, JSON.stringify({"nbook.editor/markdown.firstLineIndent": false}));
     try {
         await expect.poll(first).toBe("0px");
@@ -217,17 +219,10 @@ test("停在名字上出小卡片：写着简介，不挡光标那一行与这�
     await expect(page.locator("[data-editor-tab][aria-selected=\"true\"]")).toContainText("星瑕");
 });
 
-test("小卡片选在稿纸右侧：放得下就在正文右边，窗口窄了回到名字旁边", async ({page}) => {
+test("小卡片缺省在稿纸右侧，不盖正文；窗口窄了放不下，出在名字旁边", async ({page}) => {
     await openChapter(page, "6");
-    await button(page).click();
-    await menu(page).locator("[data-annotations-settings]").click();
-    const setting = page.locator("[data-settings-row=\"nbook.markdown/marks.cardPlace\"]");
-    await setting.getByRole("combobox").or(setting.getByRole("radio", {name: "稿纸右侧"})).first().click();
-    const option = page.getByRole("option", {name: "稿纸右侧"});
-    if (await option.count() > 0) await option.click();
-    await page.keyboard.press("Escape");
     const name = washes(page).first();
-    for (const [width, side] of [[1920, "right"], [1100, "below"]] as const) {
+    for (const [width, side] of [[1440, "right"], [1100, "below"]] as const) {
         await page.setViewportSize({width, height: 900});
         await editor(page).locator("p").first().hover({position: {x: 400, y: 5}});
         await expect(card(page)).toHaveCount(0);
@@ -297,7 +292,7 @@ test("行下的小字：伏笔与信错了的写在自己那一行下面，开�
     await rm(settingsFile, {force: true});
 });
 
-test("行下的小字跟着打字走；点它出说明、不动光标；名字的卡片不把小字说过的再说一遍", async ({page}) => {
+test("行下的小字跟着打字走；点它出说明、不动光标", async ({page}) => {
     await openChapter(page, "2");
     const first = editor(page).locator("p").first();
     const plant = notes(page).filter({hasText: "第 3 章回收"}).first();

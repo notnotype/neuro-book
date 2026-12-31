@@ -60,6 +60,8 @@ const ADDRESSES: Readonly<Record<string, string | null>> = {
     "identity.外观": "look.外貌",
     "identity.谁知道": null,
 };
+/** 原型没写、正文里却在用的别名：没有它，正文里的“滤镜”认不出是哪一条。 */
+const ALIASES: Readonly<Record<string, readonly string[]>> = {认知滤镜: ["滤镜"]};
 /** 这本书专有、内置人物里没有的字段：在用到它的条目上声明。 */
 const OWN_FIELDS = ["身体", "样子", "态度"] as const;
 
@@ -133,7 +135,8 @@ function toBuiltin(sample: PrototypeSample): PrototypeSample {
                 if (put.after === null) return put;
                 const moved = readdress(put.after) as Record<string, unknown>;
                 if (put.ref.kind !== "entry") return {...put, after: moved};
-                const init = moved.init as {data: Record<string, PrototypeBlock>};
+                const original = moved.init as {name: string; aliases: readonly string[]; data: Record<string, PrototypeBlock>};
+                const init = {...original, aliases: [...original.aliases, ...(ALIASES[original.name] ?? [])]};
                 const {character, identity, plotline: _plotline, ...rest} = init.data;
                 const person = character ?? identity;
                 if (person === undefined) return {...put, after: {...moved, init: {...init, data: rest}}};

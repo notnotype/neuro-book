@@ -30,7 +30,7 @@ const PLUGIN = "nbook.markdown";
 export const annotationSettings = defineSettings(PLUGIN, {
     "marks.enabled": {schema: Type.Boolean(), default: true, layers: ["user"], section: ANNOTATIONS_SECTION, order: 10},
     "marks.wash": {schema: Level, default: "light", layers: ["user"], section: ANNOTATIONS_SECTION, order: 20, choices: LEVELS},
-    "marks.cardPlace": {schema: CardPlaceSchema, default: "beside", layers: ["user"], section: ANNOTATIONS_SECTION, order: 30, choices: [{value: "beside"}, {value: "right"}, {value: "left"}]},
+    "marks.cardPlace": {schema: CardPlaceSchema, default: "right", layers: ["user"], section: ANNOTATIONS_SECTION, order: 30, choices: [{value: "right"}, {value: "beside"}, {value: "left"}]},
     "marks.ink": {schema: Level, default: "light", layers: ["user"], section: ANNOTATIONS_SECTION, order: 210, choices: LEVELS},
     "marks.straightQuotes": {schema: Type.Boolean(), default: true, section: ANNOTATIONS_SECTION, order: 220},
 });

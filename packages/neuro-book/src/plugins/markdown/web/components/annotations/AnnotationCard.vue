@@ -92,7 +92,7 @@ const lineOf = (item: AnnotationCardItem): string => port.t(item.lead ?? item.ti
 }
 .annotation-card__title {
     overflow: hidden;
-    font: 600 13px/20px var(--font-display);
+    font: 600 13px/20px var(--font-prose);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -129,7 +129,7 @@ const lineOf = (item: AnnotationCardItem): string => port.t(item.lead ?? item.ti
     flex: none;
     margin-top: 5px;
     overflow: hidden;
-    font: 600 15.5px/1.38 var(--font-display);
+    font: 600 15.5px/1.38 var(--font-prose);
     text-wrap: pretty;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -156,7 +156,7 @@ const lineOf = (item: AnnotationCardItem): string => port.t(item.lead ?? item.ti
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.annotation-card__row--warn dt { color: var(--status-warning); font-weight: 600; }
+.annotation-card__row--warn dt { color: var(--nb-mark-rust); font-weight: 600; }
 .annotation-card__row--warn dd { color: var(--text-main); }
 
 .annotation-card__same {

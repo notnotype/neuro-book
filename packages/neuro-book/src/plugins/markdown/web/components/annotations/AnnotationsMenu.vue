@@ -93,7 +93,7 @@ function leave(action: () => void): void {
 </script>
 
 <template>
-    <Popover v-model:open="open" align="end" :label="t('annotations.menu.title')" content-class="max-h-[min(560px,80vh)] w-[308px] overflow-y-auto rounded-[13px] p-1.5">
+    <Popover v-model:open="open" align="end" :label="t('annotations.menu.title')" content-class="nb-ui-popover-surface--solid max-h-[min(560px,80vh)] w-[308px] overflow-y-auto rounded-[13px] p-1.5">
         <template #trigger>
             <slot v-if="$slots.trigger !== undefined" name="trigger" :menu="true" />
             <IconButton v-else size="sm" icon-class="i-lucide-baseline" class="annotations-menu__button" :class="{'annotations-menu__button--off': !on, 'annotations-menu__button--open': open}" :aria-label="t('annotations.menu.title')" :title="t('annotations.menu.title')" data-annotations-button :data-annotations-on="on ? '' : undefined" />
@@ -141,7 +141,7 @@ function leave(action: () => void): void {
 .annotations-menu__button--open { background: var(--bg-hover); color: var(--text-main); }
 
 .annotations-menu__title {
-    font-family: var(--font-display);
+    font-family: var(--font-prose);
     font-size: 15px;
     font-weight: var(--weight-strong);
 }
@@ -169,7 +169,7 @@ function leave(action: () => void): void {
     --nb-mark-wash-level: 1;
     --nb-mark-wash-focus: 1;
     overflow: hidden;
-    font-family: var(--font-display);
+    font-family: var(--font-prose);
     font-size: 14px;
     font-weight: 500;
     white-space: nowrap;

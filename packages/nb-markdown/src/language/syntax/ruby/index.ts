@@ -16,6 +16,7 @@ import {rubyLexing, type RubyStyle, type RubyToken} from "@notnotype/nb-markdown
 
 import {CODE_EXCLUSIVE} from "../types";
 import type {MarkdownSyntax, MarkWriter, TokenReader, WriteContext} from "../types";
+import {rubySpacingPlugin} from "./ruby-spacing";
 import {wholeRubyPlugin} from "./whole-ruby";
 
 declare module "@tiptap/core" {
@@ -82,7 +83,7 @@ export const MarkdownRuby = Mark.create({
         };
     },
     addProseMirrorPlugins() {
-        return [wholeRubyPlugin(this.type)];
+        return [wholeRubyPlugin(this.type), rubySpacingPlugin(this.type)];
     },
 });
 

@@ -36,6 +36,16 @@ describe("一个名字的小卡片", () => {
         expect(card.rows.map((row) => row.warn === true)).toEqual([false, true, false]);
     });
 
+    it("没填身份时取简介开头那个短说明，简介里不再说一遍；取不出就不写，也不写“人物”", () => {
+        const summary = "星瑕的妹妹，只认识“哥哥”，还在生他的气";
+        expect(nameCard(read(JIN, summary), JIN, ALL, null)).toMatchObject({kind: "星瑕的妹妹", lead: "只认识“哥哥”，还在生他的气"});
+        expect(nameCard(read(JIN, summary, {character: {身份: "高中生"}}), JIN, ALL, null)).toMatchObject({kind: "高中生", lead: summary});
+        for (const plain of ["替妹妹扛下一切的哥哥", "从小在海边的灯塔里长大的孩子，不爱说话"]) {
+            const card = nameCard(read(JIN, plain), JIN, ALL, null);
+            expect([card.kind, card.lead]).toEqual([undefined, plain]);
+        }
+    });
+
     it("没写简介不拿外貌顶上，直接是下面几行；什么都没写就只剩名字", () => {
         const card = nameCard(read(JIN, " ", {look: {外貌: "短发"}}), JIN, ALL, null);
         expect(card.lead).toBeUndefined();
