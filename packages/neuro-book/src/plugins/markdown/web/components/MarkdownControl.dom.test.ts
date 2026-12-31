@@ -829,7 +829,7 @@ describe("批注卡片（workbench.markdown-editing 输出 28–35）", () => {
         await leave(editor);
         await hover(editor, "己庚");
         expect(cardText()).toContain("第二条");
-        expect(cardText()).toContain("第 2 条，共 2 条");
+        expect(cardText()).toContain("2/2");
     });
 
     it("Esc 与输入收起卡片，同一次悬停不再弹；移出再移进才出", async () => {
