@@ -2,7 +2,7 @@
  * 行下的小字各放在哪（docs/specs/workbench/prose-marks.md 的“行下的小字”；定稿 w00076 t21 marks-text-r1/a 的 `drawMarks`）。只算几何，
  * 坐标以正文那一栏的左上角为原点；量文字在 `components/annotations/AnnotationNoteLayer.vue`。
  *
- * 小字写在命中最后一行的下面，用的是行与行之间本来空着的地方，正文不为它让位。同一行有几条时：放不下就从后往前换成短的，再放不下
+ * 小字写在命中最后一行的下面，用的是行与行之间本来空着的地方，正文不为它让位：行距紧时小字先往上贴着细线放，还写不下才缩小。同一行有几条时：放不下就从后往前换成短的，再放不下
  * 从后往前只留线，至少留一条；然后从左到右推开，再从栏的右边收回来。下一行有注音时读音正伸在这个地方，小字横着让开它。
  */
 
@@ -10,6 +10,8 @@
 const REFERENCE_FONT = 17;
 /** 小字的顶在行中线下面多少。 */
 const TOP = 12;
+/** 行距紧时最多抬到这里：小字的框顶刚好在字脚下面，字本身还在细线下面。 */
+const TIGHT_TOP = 10;
 /** 同一段里下面紧跟着一行字时往上贴这么多：小字离自己那一行近、离下一行远，看得出说的是谁。 */
 const LIFT = 1.5;
 const TEXT_SIZE = 11.5;
@@ -70,12 +72,18 @@ export interface NoteLayout {
     readonly spots: ReadonlyArray<NoteSpot>;
 }
 
-/** 小字的顶离行中线多远：字越大，字脚离行中线越远。 */
-export const noteTop = (fontSize: number): number => (TOP * fontSize) / REFERENCE_FONT;
+type Line = Pick<NoteMetrics, "fontSize" | "lineHeight">;
+
+const scaled = (value: number, fontSize: number): number => (value * fontSize) / REFERENCE_FONT;
+
+/** 小字的顶离行中线多远：字越大，字脚离行中线越远；下一行的字顶压过来时往上让。 */
+export function noteTop({fontSize, lineHeight}: Line): number {
+    return Math.min(scaled(TOP, fontSize), Math.max(scaled(TIGHT_TOP, fontSize), lineHeight - fontSize / 2 - TEXT_ROOM));
+}
 
 /** 一行里小字能用多高，决定它多大。 */
-export function noteSize({fontSize, lineHeight}: Pick<NoteMetrics, "fontSize" | "lineHeight">): NoteLayout["size"] {
-    const room = lineHeight - fontSize / 2 - noteTop(fontSize);
+export function noteSize({fontSize, lineHeight}: Line): NoteLayout["size"] {
+    const room = lineHeight - fontSize / 2 - noteTop({fontSize, lineHeight});
     const font = Math.min(TEXT_SIZE, Math.floor((TEXT_SIZE * room * 4) / TEXT_ROOM) / 4);
     return font < MIN_TEXT_SIZE ? null : {font, line: (15 * font) / TEXT_SIZE};
 }
@@ -91,7 +99,8 @@ interface Item {
 export function layoutNotes(metrics: NoteMetrics, asks: ReadonlyArray<NoteAsk>, readings: ReadonlyArray<Reading>, measure: (text: string) => number): NoteLayout {
     const size = noteSize(metrics);
     if (size === null) return {size, spots: []};
-    const widthOf = (text: string): number => Math.ceil((measure(text) * size.font) / TEXT_SIZE);
+    // 字缩小时内边距不跟着缩，整个按比例折算会少几个像素、把末尾的字截掉。
+    const widthOf = (text: string): number => Math.ceil(((measure(text) - BLEED * 2) * size.font) / TEXT_SIZE) + BLEED * 2;
     const rows: NoteAsk[][] = [];
     for (const ask of [...asks].sort((a, b) => a.middle - b.middle || a.left - b.left)) {
         const row = rows.at(-1);
@@ -99,7 +108,10 @@ export function layoutNotes(metrics: NoteMetrics, asks: ReadonlyArray<NoteAsk>, 
         else rows.push([ask]);
     }
     const spots = rows.flatMap((row) => {
-        const y = Math.round(Math.max(...row.map(({middle}) => middle)) + noteTop(metrics.fontSize) - (row.some(({followed}) => followed === true) ? LIFT : 0));
+        const top = noteTop(metrics);
+        // 已经抬到细线下面时不再往上贴。
+        const lift = row.some(({followed}) => followed === true) ? Math.min(LIFT, top - scaled(TIGHT_TOP, metrics.fontSize)) : 0;
+        const y = Math.round(Math.max(...row.map(({middle}) => middle)) + top - lift);
         const blocked = readings.filter((reading) => reading.top < y + size.line && reading.bottom > y).map(({left, right}) => ({left: left - READING_GAP, right: right + READING_GAP}));
         const items = row.sort((a, b) => a.left - b.left).map((ask): Item => ({ask, text: ask.text, width: widthOf(ask.text), x: ask.left - BLEED}));
         const kept = fit(items, metrics.width + BLEED * 2, widthOf);

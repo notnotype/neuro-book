@@ -1246,19 +1246,25 @@ onBeforeUnmount(() => {
     --markdown-padding-bottom: 120px;
     --markdown-padding-inline: 48px;
     --markdown-font-size: 17px;
-    --markdown-line-height: 1.95;
-    --markdown-block-gap: 1.1em;
+    --markdown-line-height: 1.8;
+    --markdown-block-gap: 0.8em;
+    /* 正文列表条与条之间。 */
+    --markdown-list-gap: 0.25em;
     --markdown-sheet-width: 268px;
 }
 
+/* 段首空两格时段落靠缩进分开，段距收窄，整章读起来成篇。禅模式另有自己的段距，写在后面盖过这里。 */
+.markdown-control-root[data-first-line-indent] {
+    --markdown-block-gap: 0.5em;
+}
+
 /*
- * 沉浸的稿纸（写作景，`editorImmersiveKey`）：缺省换成宋体，一行 34 字，行距在设置的数上再放 0.07（缺省 1.95 成 2.02）、字距不加（禅模式定稿）。
+ * 沉浸的稿纸（写作景，`editorImmersiveKey`）：缺省换成宋体，一行 34 字，字距不加（禅模式定稿）。行距就是设置的数，设置页的样张照它画。
  * 字体、字号、行距仍以设置为准：用户填了字体就用用户的，版心跟着字号走。强调与引文的楷体由 `nb-markdown` 给，两处相同。
  */
 .markdown-control-root[data-manuscript-paper] {
     --markdown-measure: calc(var(--markdown-font-size) * 34 + var(--markdown-padding-inline) * 2);
     --markdown-paper-font: var(--font-display);
-    --markdown-paper-leading: 0.07;
     --markdown-paper-tracking: normal;
 }
 
@@ -1381,9 +1387,10 @@ onBeforeUnmount(() => {
     --markdown-find-width: 296px;
     --zen-desk-color: var(--zen-desk, var(--bg-main));
     --zen-paper-color: var(--zen-paper, var(--panel-surface));
-    /* 定稿的稿面：行距比写作景收一点（缺省正好 2 倍），段距约 12 像素。字距与写作景相同，进出才不重新折行。 */
+    /* 定稿的稿面：行距在设置的数上放 0.2（缺省正好 2 倍），段距约 12 像素，列表条间距约 10 像素。字距与写作景相同，进出才不重新折行。 */
     --markdown-block-gap: 0.72em;
-    --markdown-paper-leading: 0.05;
+    --markdown-list-gap: 0.6em;
+    --markdown-paper-leading: 0.2;
     background: var(--zen-desk-color);
 }
 
@@ -1741,13 +1748,13 @@ onBeforeUnmount(() => {
 }
 
 /*
- * 列表项之间留半个段距（不看缩进开关）：比段落之间紧，几条短句仍读成一组；又要留得开，行下的小字写在这一条最后一行的下面，
- * 零间距时下一条会贴上它。下限 0.6em 是给段距较小的禅模式的：那里半个段距只剩不到 1px 的空。间距不跟小字开没开走，
+ * 列表项之间只隔一点（不看缩进开关）：比段落之间紧，几条短句仍读成一组；又不能是零，行下的小字写在这一条最后一行的下面，
+ * 下一条会贴上它。间距不跟小字开没开走，
  * 否则拨动小字时正文会跳（docs/specs/workbench/prose-marks.md 的“行下的小字”）。
  */
 .markdown-control :deep(.nb-prose-list li + li),
 .markdown-control :deep(.nb-prose-list li > :is(ul, ol)) {
-    margin-top: max(calc(var(--markdown-block-gap) / 2), 0.6em);
+    margin-top: var(--markdown-list-gap);
 }
 
 .markdown-control :deep(p.is-editor-empty:first-child::before) {

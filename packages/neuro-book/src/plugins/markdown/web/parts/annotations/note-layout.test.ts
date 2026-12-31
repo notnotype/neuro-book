@@ -24,8 +24,12 @@ describe("行下小字的排位", () => {
         expect(both[0]!.y).toBe(both[1]!.y);
     });
 
-    test("行距紧时小字先缩小，再紧就一条也不写", () => {
-        expect(noteSize({fontSize: 17, lineHeight: 32})?.font).toBeLessThan(11.5);
+    test("行距紧时小字先往上贴着字写，写不下才缩小，再紧就一条也不写", () => {
+        const at = (lineHeight: number) => layoutNotes({...METRICS, lineHeight}, [ask("a", 0, "埋下", {followed: true})], [], measure);
+        // 缺省行距（17 像素 1.8 倍）：抬到离行中线 10 像素，字只小一点，仍写得出。
+        expect([at(30.6).spots[0]!.y, at(30.6).size?.font]).toEqual([110, 11]);
+        expect(noteSize({fontSize: 17, lineHeight: 32})?.font).toBe(11.5);
+        expect(noteSize({fontSize: 17, lineHeight: 29})?.font).toBeLessThan(11);
         expect(noteSize({fontSize: 17, lineHeight: 25.5})).toBeNull();
         expect(layoutNotes({...METRICS, lineHeight: 25.5}, [ask("a", 0, "埋下")], [], measure).spots).toEqual([]);
     });

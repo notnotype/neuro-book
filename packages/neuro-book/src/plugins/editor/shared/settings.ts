@@ -195,10 +195,10 @@ export const CODE_FONT_SIZE_DEFAULT = 14;
 export const MARKDOWN_FONT_SIZE_MIN = 8;
 export const MARKDOWN_FONT_SIZE_MAX = 40;
 export const MARKDOWN_FONT_SIZE_DEFAULT = 17;
-/** 行距存整数百分比（195 是 1.95 倍）：设置窗口的数字框按 1 步进，小数没有步进；取值下限 120 避免注音与行内小块叠在上一行。 */
+/** 行距存整数百分比（180 是 1.8 倍）：设置窗口的数字框按 1 步进，小数没有步进；取值下限 120 避免注音与行内小块叠在上一行。 */
 export const MARKDOWN_LINE_HEIGHT_MIN = 120;
 export const MARKDOWN_LINE_HEIGHT_MAX = 300;
-export const MARKDOWN_LINE_HEIGHT_DEFAULT = 195;
+export const MARKDOWN_LINE_HEIGHT_DEFAULT = 180;
 
 /**
  * Markdown 编辑器纸面的排版（docs/specs/workbench/editor.md 输出 52）：字体、字号、行距、段首空两格。

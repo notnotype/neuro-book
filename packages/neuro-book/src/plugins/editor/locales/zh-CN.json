@@ -298,7 +298,7 @@
             },
             "lineHeight": {
                 "title": "行距",
-                "description": "字号的百分比，195 就是 1.95 倍",
+                "description": "字号的百分比，180 就是 1.8 倍",
                 "unit": "%"
             },
             "firstLineIndent": {
