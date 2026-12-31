@@ -304,6 +304,32 @@ describe("写这章：草稿", () => {
         await waitUntil("只看星瑕", () => shown.wrapper.findAll("[data-cheat-person-card]").map((item) => item.attributes("data-cheat-person-card")).join() === ids["tmp:xia"], WAIT);
     });
 
+    it("别处也改了这份草稿：条目面、别的页都看得见，写着两边各是什么，选了哪份就是哪份", async () => {
+        const world = await setupWorld();
+        await seed(world.other);
+        const shown = show(world, "2");
+        await itemsAre(shown, ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"]);
+        await shown.wrapper.get("[data-cheat-turn='draft']").trigger("click");
+        const box = () => shown.wrapper.get("[data-cheat-draft-text]");
+        await waitUntil("草稿能写了", () => shown.wrapper.find("[data-cheat-draft-text]").exists() && box().attributes("disabled") === undefined, WAIT);
+        const elsewhere = await world.client.draft!("put", {chapter: "2", base: null, patch: {text: "星瑕先上楼", target: 3000}});
+        expect(elsewhere.ok).toBe(true);
+        await box().setValue("星瑾先上楼");
+        await shown.wrapper.get("[data-cheat-turn='items']").trigger("click");
+        await waitUntil("列出两份", () => shown.wrapper.find("[data-cheat-draft-clash]").exists(), WAIT);
+        const side = (name: "mine" | "theirs"): string => shown.wrapper.get(`[data-cheat-clash-side='${name}'] mark`).text();
+        expect([side("mine"), side("theirs")]).toEqual(["瑾", "瑕"]);
+        // 目标字数只有那边填了，不是要选的。
+        expect(shown.wrapper.get("[data-cheat-draft-clash]").text()).not.toContain("3000");
+        await shown.go("people");
+        expect(shown.wrapper.find("[data-cheat-draft-clash]").exists()).toBe(true);
+        await shown.wrapper.get("[data-cheat-keep='theirs']").trigger("click");
+        await waitUntil("收起了", () => !shown.wrapper.find("[data-cheat-draft-clash]").exists());
+        await shown.go("write");
+        await shown.wrapper.get("[data-cheat-turn='draft']").trigger("click");
+        expect((box().element as HTMLTextAreaElement).value).toBe("星瑕先上楼");
+    });
+
     it("作用、目标字数、不能说破的与读者惦记：没填的不出现；填了重开还在，写进写作指示的别的项原样", async () => {
         const world = await setupWorld();
         await seed(world.other);

@@ -4,6 +4,7 @@ import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
 
 import {CHAPTER_ROLES, TARGET_WORDS_MAX} from "../../../shared/chapter-draft";
 import type {ChapterRole} from "../../../shared/chapter-draft";
+import {CHAPTER_ROLE_KEYS} from "../../labels";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
 
@@ -21,7 +22,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{"update:open": [open: boolean]; "update:roles": [roles: readonly ChapterRole[]]; "update:target": [target: number | null]}>();
 
 const text = usePlotText();
-const ROLE = {setup: "cheat.role.setup", transition: "cheat.role.transition", advance: "cheat.role.advance", payoff: "cheat.role.payoff", climax: "cheat.role.climax", wrapUp: "cheat.role.wrapUp"} as const satisfies Readonly<Record<ChapterRole, string>>;
 const filled = computed(() => props.roles.length > 0 || props.target !== null || props.avoid.length > 0);
 const box = useTemplateRef<HTMLElement>("box");
 watch(() => props.open, (open) => {
@@ -67,14 +67,14 @@ async function addRule(event: KeyboardEvent): Promise<void> {
     <div v-if="props.open || filled" ref="box" class="cms cp-scope" data-cheat-meta @keydown.esc.stop="emit('update:open', false)">
         <div class="cms-row">
             <span v-for="item in props.avoid" :key="item" class="cms-rule" data-cheat-avoid><span class="i-lucide-eye-off" aria-hidden="true" /><span class="sr-only">{{ text("cheat.avoid") }}</span>{{ item }}<button v-if="props.open" type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null || busy" :aria-label="text('cheat.avoidRemove', {text: item})" @click="putAvoid(props.avoid.filter((other) => other !== item))"><span class="i-lucide-x" aria-hidden="true" /></button></span>
-            <span v-if="props.roles.length > 0 && !props.open" class="cms-roles"><span class="cms-key">{{ text("cheat.roles") }}</span><span v-for="role in props.roles" :key="role" class="cms-chip" data-cheat-role>{{ text(ROLE[role]) }}</span></span>
+            <span v-if="props.roles.length > 0 && !props.open" class="cms-roles"><span class="cms-key">{{ text("cheat.roles") }}</span><span v-for="role in props.roles" :key="role" class="cms-chip" data-cheat-role>{{ text(CHAPTER_ROLE_KEYS[role]) }}</span></span>
             <button type="button" class="cms-edit nb-ui-focus-ring" :aria-expanded="props.open" data-cheat-meta-edit @click="emit('update:open', !props.open)">{{ text(props.open ? "cheat.done" : "cheat.edit") }}</button>
             <span v-if="props.target !== null && !props.open" class="cms-target" data-cheat-target>{{ text("cheat.words", {count: props.target}) }}</span>
         </div>
         <template v-if="props.open">
             <div class="cms-row" role="group" :aria-label="text('cheat.roles')">
                 <span class="cms-key">{{ text("cheat.roles") }}</span>
-                <button v-for="role in CHAPTER_ROLES" :key="role" type="button" class="cms-pick nb-ui-focus-ring" :aria-pressed="props.roles.includes(role)" :disabled="props.blocked !== null" :data-cheat-pick-role="role" @click="toggle(role)">{{ text(ROLE[role]) }}</button>
+                <button v-for="role in CHAPTER_ROLES" :key="role" type="button" class="cms-pick nb-ui-focus-ring" :aria-pressed="props.roles.includes(role)" :disabled="props.blocked !== null" :data-cheat-pick-role="role" @click="toggle(role)">{{ text(CHAPTER_ROLE_KEYS[role]) }}</button>
             </div>
             <label class="cms-row"><span class="cms-key">{{ text("cheat.targetWords") }}</span><input class="cms-input cms-input--number" inputmode="numeric" :value="words ?? props.target ?? ''" :aria-invalid="wrong || undefined" :disabled="props.blocked !== null" data-cheat-target-input @input="typeWords(($event.target as HTMLInputElement).value)" @blur="words = null"><span v-if="wrong" class="cms-failure">{{ text("cheat.targetRange", {max: TARGET_WORDS_MAX}) }}</span></label>
             <label class="cms-row"><span class="cms-key">{{ text("cheat.avoid") }}</span><input v-model="rule" class="cms-input" maxlength="200" :placeholder="text('cheat.avoidPlaceholder')" :disabled="props.blocked !== null || busy" data-cheat-avoid-input @keydown.enter="addRule"></label>

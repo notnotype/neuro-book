@@ -38,6 +38,7 @@ import {useChapterWrites} from "../../beats/use-chapter-writes";
 import {lineNameOf} from "../../labels";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
+import ChapterDraftClash from "./ChapterDraftClash.vue";
 import ChapterDraftLeaf from "./ChapterDraftLeaf.vue";
 import ChapterItemList from "./ChapterItemList.vue";
 import ChapterLoop from "./ChapterLoop.vue";
@@ -297,7 +298,7 @@ const draftState = computed<{readonly text: string; readonly tone: "ok" | "warn"
     if (now === null || now.phase === "reading") return {text: text("page.loading"), tone: undefined};
     if (now.phase === "unreadable") return {text: text("cheat.draftUnreadable"), tone: "warn"};
     if (now.saving === "failed") return {text: text("cheat.draftFailed", {reason: now.failure === null ? "" : formatBeatFailure(now.failure, snapshot.value)}), tone: "warn"};
-    if (now.saving === "conflict") return {text: text("cheat.draftConflict"), tone: "warn"};
+    if (now.saving === "conflict") return {text: text("cheat.draftUnsaved"), tone: "warn"};
     if (now.saving !== "idle") return {text: text("cheat.draftSaving"), tone: "busy"};
     return now.draft.text.trim() === "" ? {text: text("cheat.draftEmpty"), tone: undefined} : {text: text("cheat.draftSaved"), tone: "ok"};
 });
@@ -655,13 +656,14 @@ const headAt = computed(() => {
                 <OverlayScrollbar :target="scroller" />
             </div>
 
+            <ChapterDraftClash v-if="slot !== null && slot.theirs !== null" :mine="slot.draft" :theirs="slot.theirs" @keep="(choice) => drafts.resolve(chapter!.id, choice)" />
+
             <footer v-if="pane === 'write'" class="ccv-dock" role="status" data-cheat-dock>
                 <template v-if="reply !== null"><span class="ccv-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.canUndo" type="button" class="ccv-dock__act nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
-                <template v-else-if="leaf === 'draft'">
+                <template v-else-if="leaf === 'draft' || slot?.saving === 'failed'">
                     <span class="ccv-dock__state" :data-tone="draftState.tone" data-cheat-draft-state><i aria-hidden="true" /><span>{{ draftState.text }}</span></span>
                     <button v-if="slot?.saving === 'failed'" type="button" class="ccv-dock__act nb-ui-focus-ring" data-cheat-draft-retry @click="drafts.flush(chapter!.id)">{{ text("cheat.draftRetry") }}</button>
                     <button v-else-if="slot?.phase === 'unreadable'" type="button" class="ccv-dock__act nb-ui-focus-ring" data-cheat-draft-reread @click="drafts.open(chapter!.id)">{{ text("page.retry") }}</button>
-                    <template v-else-if="slot?.saving === 'conflict'"><button type="button" class="ccv-dock__act nb-ui-focus-ring" data-cheat-keep="mine" @click="drafts.resolve(chapter!.id, 'mine')">{{ text("cheat.keepMine") }}</button><button type="button" class="ccv-dock__act nb-ui-focus-ring" data-cheat-keep="theirs" @click="drafts.resolve(chapter!.id, 'theirs')">{{ text("cheat.keepTheirs") }}</button></template>
                 </template>
                 <span v-else class="ccv-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
             </footer>

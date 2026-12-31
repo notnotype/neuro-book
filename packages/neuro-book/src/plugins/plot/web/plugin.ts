@@ -79,7 +79,9 @@ import {arrangeStrandsOf, arrangeStrandsStore, memoryArrangeStrands} from "./bea
 import {createArrangeIsland} from "./beats/arrange-island";
 import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-address";
 import {chapterDigestSource} from "./beats/chapter-digest";
+import {chapterDraftsOf} from "./beats/chapter-draft-store";
 import {chapterEditSource} from "./beats/chapter-edits";
+import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
 import {inlineChapterSource} from "./beats/inline-chapter";
 import type {ProseSpot} from "./beats/chapter-items";
 import {createChapterNoteProviders} from "./chapter-notes";
@@ -638,6 +640,24 @@ export const plotBrowserPlugin: PluginDefinition = {
             const stopGuarding = guardCalendarDraft(calendarDraft, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, () => execute(OPEN_TIMELINE_COMMAND, {}));
             if (context.signal.aborted) stopGuarding();
             else context.signal.addEventListener("abort", stopGuarding, {once: true});
+            if (boundProject.status === "resolved" && boundProject.instance.project !== null && !context.signal.aborted) {
+                const keep = localDraftKeep(boundProject.instance.project.id);
+                const drafts = chapterDraftsOf(client, keep);
+                const stopDraftGuard = guardDrafts(drafts, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, (chapter) => {
+                    drafts.turn(chapter, "draft");
+                    execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
+                    if (!cheatShown.value) execute(TOGGLE_CHAPTER_CHEAT_COMMAND, {});
+                });
+                // 不等作者打开那一章：上次没存完的，连上就补存。
+                const stopRecover = watch(() => reads.connection.value, (now) => {
+                    if (now === "online") drafts.recover();
+                }, {immediate: true});
+                context.signal.addEventListener("abort", () => {
+                    stopDraftGuard();
+                    stopRecover();
+                    keep.close();
+                }, {once: true});
+            }
 
             const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
