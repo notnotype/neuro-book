@@ -62,7 +62,7 @@ const status = computed(() => {
         <p v-if="phase === 'loading'" class="export-page__state" role="status">{{ text('dialog.loading') }}</p>
         <p v-else-if="phase === 'error'" class="export-page__state" role="alert" data-export-error>
             {{ error }}
-            <Button size="xs" variant="secondary" data-export-retry @click="emit('retry')">{{ text('dialog.retry') }}</Button>
+            <Button size="sm" variant="paper" data-export-retry @click="emit('retry')">{{ text('dialog.retry') }}</Button>
         </p>
         <template v-else>
             <BookGroup bare :title="text('dialog.formatsLabel')">

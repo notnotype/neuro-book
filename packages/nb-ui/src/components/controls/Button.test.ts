@@ -37,6 +37,23 @@ describe("Button 的 danger-ghost 变体", () => {
     });
 });
 
+describe("Button 的 paper 变体", () => {
+    const classes = (props: Record<string, unknown>) => mount(Button, {props: {variant: "paper", ...props}, slots: {default: "上传封面…"}}).get("button").classes();
+
+    it("纸面底、有描边，不是次按钮的灰底；禁用时悬停不变底色", () => {
+        expect(classes({})).toContain("bg-[var(--bg-panel)]");
+        expect(classes({})).not.toContain("border-transparent");
+        expect(classes({})).toContain("disabled:hover:bg-[var(--bg-panel)]");
+    });
+
+    it("小号的圆角取中号那一档，别的尺寸照各自的档", () => {
+        const radius = (size: string) => classes({size}).filter((name) => name.startsWith("rounded-"));
+        expect(radius("sm")).toEqual(["rounded-[var(--radius-button-md)]"]);
+        expect(radius("xs")).toEqual(["rounded-[var(--radius-button-sm)]"]);
+        expect(radius("lg")).toEqual(["rounded-[var(--radius-button-lg)]"]);
+    });
+});
+
 describe("Button 禁用的主按钮与危险按钮", () => {
     const classes = (props: Record<string, unknown>) => mount(Button, {props, slots: {default: "保存"}}).classes();
     const usesAccent = (names: string[]) => names.some((name) => name.includes("--accent-main") || name.includes("--status-danger"));

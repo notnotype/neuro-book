@@ -84,7 +84,7 @@ watch(() => JSON.stringify(own.value.map(({setting}) => [setting.definition.key,
     <div class="book-settings" :data-book-settings="category === null ? 'categories' : category.id">
         <p v-if="notice !== null" class="book-settings__notice" role="alert">
             {{ notice.text }}
-            <Button v-if="notice.file" size="xs" variant="secondary" @click="host.leave(openFile)">{{ text('book.openFile') }}</Button>
+            <Button v-if="notice.file" size="sm" variant="paper" @click="host.leave(openFile)">{{ text('book.openFile') }}</Button>
         </p>
         <template v-if="category === null">
             <div class="book-settings__scope">
@@ -94,8 +94,8 @@ watch(() => JSON.stringify(own.value.map(({setting}) => [setting.definition.key,
             <BookGroup v-if="own.length > 0" :title="text('book.own', {count: own.length})" data-book-settings-own>
                 <template v-if="resettable.length > 0" #actions><button type="button" class="book-settings__link nb-ui-focus-ring" :disabled="notice !== null" data-book-settings-restore-all @click="model.restore(resettable)">{{ text('book.restoreAll') }}</button></template>
                 <BookRow v-for="row in own" :key="row.setting.definition.key" marked accent :title="row.title" :description="text('book.default', {value: row.everywhere})" :value="row.value" :data-book-settings-item="row.setting.definition.key">
-                    <Button size="xs" variant="ghost" :aria-label="`${text('book.edit')} ${row.title}`" @click="host.openSub(row.category.id, row.category.title)">{{ text('book.edit') }}</Button>
-                    <Button size="xs" variant="secondary" :disabled="notice !== null" :aria-label="`${text('book.restore')} ${row.title}`" data-book-settings-restore @click="model.restore([row.setting])">{{ text('book.restore') }}</Button>
+                    <Button size="sm" variant="ghost" :aria-label="`${text('book.edit')} ${row.title}`" @click="host.openSub(row.category.id, row.category.title)">{{ text('book.edit') }}</Button>
+                    <Button size="sm" variant="paper" :disabled="notice !== null" :aria-label="`${text('book.restore')} ${row.title}`" data-book-settings-restore @click="model.restore([row.setting])">{{ text('book.restore') }}</Button>
                 </BookRow>
             </BookGroup>
             <BookGroup :title="text('book.byCategory')" :note="own.length === 0 ? text('book.same') : text('book.countNote', {count: own.length})">
