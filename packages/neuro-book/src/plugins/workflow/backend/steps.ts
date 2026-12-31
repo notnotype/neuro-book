@@ -38,6 +38,7 @@ import type {
     FlowFindingInput,
     FlowModelReply,
     FlowModelRequest,
+    FlowPartialText,
     FlowSubagentExecutor,
     FlowSubagentReply,
     FlowSubagentRequest,
@@ -570,7 +571,7 @@ export class Execution {
             this.hooks.graph.updateNodeModel(nodeId, resolution.info.id, services.clock.now());
         }
 
-        let activeStream =
+        const activeStream =
             streamOpts === undefined
                 ? null
                 : this.hooks.streamHub.openDeltaStream({
@@ -581,6 +582,40 @@ export class Execution {
                     attemptId: `${this.#id}:0`,
                     streamId: `${stepKey}:0`,
                 });
+        let stripper = new ThinkTagStreamStripper();
+        /** 这次请求已经推给订阅者的文字。 */
+        let shown = "";
+        const show = (text: string): void => {
+            if (activeStream === null || text === "") return;
+            shown += text;
+            activeStream.push(text);
+            if (!inBatch) this.hooks.graph.appendNodeStream(nodeId, text, services.clock.now());
+        };
+        /** 把写到一半的文字交给流程留下来，只做一次。 */
+        let salvaged = request.salvage === undefined || activeStream === null;
+        const salvage = (reason: FlowPartialText["reason"], code: string | null): void => {
+            if (salvaged || this.#sealed) return;
+            salvaged = true;
+            const end = stripThink ? stripper.finish() : {tail: "", thinkLeak: false};
+            show(end.tail);
+            activeStream?.flush();
+            if (shown === "") return;
+            const snapshot = request.salvage!({text: shown, thinkLeak: end.thinkLeak, reason, code, resolvedModel: resolution.info.id});
+            if (snapshot === null) return;
+            const saved = this.hooks.putSnapshot(snapshot);
+            if (saved === null || inBatch) return;
+            this.hooks.graph.attachSnapshot(nodeId, saved, services.clock.now());
+            this.hooks.emitGraph(true);
+        };
+        // 停下的那一刻就留，不等请求收口：不理会中止信号的请求要拖到宽限期过后，那时步骤已经结束了。
+        const onStop = (): void => {
+            try {
+                salvage("stopped", null);
+            } catch {
+                // 存不进库时宿主已经记了诊断；停下照常进行。
+            }
+        };
+        signal.addEventListener("abort", onStop, {once: true});
 
         try {
             for (let resends = 0; ; resends += 1) {
@@ -590,9 +625,10 @@ export class Execution {
                 this.hooks.reserveCall();
 
                 if (resends > 0 && activeStream !== null) {
+                    shown = "";
                     activeStream.reset("attempt_replaced", `${this.#id}:${String(resends)}`, `${stepKey}:${String(resends)}`);
                 }
-                const stripper = new ThinkTagStreamStripper();
+                stripper = new ThinkTagStreamStripper();
 
                 if (streamOpts !== undefined) {
                     this.hooks.streamHub.emit(this.run, {
@@ -620,11 +656,7 @@ export class Execution {
                         (delta) => {
                             if (activeStream === null || this.#sealed || signal.aborted) return;
                             if (delta.part !== "text" || delta.text === "") return;
-                            const clean = stripThink ? stripper.push(delta.text) : delta.text;
-                            if (clean !== "") {
-                                activeStream.push(clean);
-                                if (!inBatch) this.hooks.graph.appendNodeStream(nodeId, clean, services.clock.now());
-                            }
+                            show(stripThink ? stripper.push(delta.text) : delta.text);
                         },
                         {session: cacheKey},
                     );
@@ -667,11 +699,7 @@ export class Execution {
                     let thinkLeak = false;
                     if (stripThink) {
                         if (activeStream !== null) {
-                            const tailResult = stripper.finish();
-                            if (tailResult.tail !== "") {
-                                activeStream.push(tailResult.tail);
-                                if (!inBatch) this.hooks.graph.appendNodeStream(nodeId, tailResult.tail, services.clock.now());
-                            }
+                            show(stripper.finish().tail);
                             activeStream.flush();
                         }
                         // 对完整文本用同一状态机统一清洗并核验是否存在未闭合/孤立 `<think>` 泄漏。
@@ -702,12 +730,17 @@ export class Execution {
 
                 const failure = response.error;
                 const waitMs = Math.max(RESEND_WAIT_MS, failure?.retryAfterMs ?? 0);
-                if (failure?.retryable !== true || resends >= MAX_RESENDS || waitMs > RESEND_WAIT_CAP_MS) {
+                const keepShown = !salvaged && shown !== "";
+                if (failure?.retryable !== true || keepShown || resends >= MAX_RESENDS || waitMs > RESEND_WAIT_CAP_MS) {
                     throw new FlowError(`model-${(failure?.kind ?? "provider").replaceAll("_", "-")}`, failure?.message);
                 }
                 await sleep(services.clock, waitMs, signal);
             }
+        } catch (error) {
+            if (!signal.aborted) salvage("failed", coded(error).code);
+            throw error;
         } finally {
+            signal.removeEventListener("abort", onStop);
             activeStream?.close();
         }
     }

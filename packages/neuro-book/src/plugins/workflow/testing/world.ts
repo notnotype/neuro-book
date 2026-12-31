@@ -214,7 +214,8 @@ export interface WorkflowWorld {
     readonly storePath: string;
     readonly agentTools: ReadonlyMap<string, CapturedAgentTool>;
     owner(id: string): Promise<{readonly flows: WorkflowHost; stop(): Promise<void>}>;
-    window(id: string): Promise<WorkflowClient>;
+    /** 一个窗口；`disconnect` 断开它与服务端的链路，`reconnect` 连回同一个服务端进程。 */
+    window(id: string): Promise<WorkflowClient & {disconnect(): void; reconnect(): Promise<void>}>;
     close(): Promise<void>;
 }
 
@@ -340,9 +341,9 @@ export async function workflowWorld(
                     }),
                 ],
             };
-            await settings.window(id, [page], {bound: false});
+            const opened = await settings.window(id, [page], {bound: false});
             if (captured === null) throw new Error("the test page did not activate");
-            return clientOf(captured);
+            return {...clientOf(captured), disconnect: () => opened.disconnect(), reconnect: async () => void (await opened.reconnect())};
         },
         close: async () => {
             for (const result of await settings.close()) {

@@ -20,6 +20,7 @@ import {DELTA_COALESCE_WINDOW_MS} from "./backend/stream-hub";
 import {FlowError, WORKFLOW_TOOL_IDS} from "./shared/contracts";
 import type {FlowDefinition, StreamEnvelope} from "./shared/contracts";
 import {failed, hanging, replied, streamed} from "./testing/model";
+import type {Reply} from "./testing/model";
 import {workflowWorld} from "./testing/world";
 
 const CRASH_ENTRY = join(import.meta.dir, "testing", "crash-entry.ts");
@@ -497,6 +498,168 @@ describe("Spec workflow.host 串行预算预占、花费记账、早停选稿与
         }
         expect(pages).toBeGreaterThan(2);
         expect(assembled).toBe(expectedFull);
+    });
+});
+
+describe("Spec workflow.host 写到一半的文字", () => {
+    /** 直出一步、流着写；`salvage` 为真时把半截稿留成候选。 */
+    const typingFlow = (salvage: boolean): FlowDefinition => ({
+        id: "test.writer.typing",
+        version: 1,
+        title: {"zh-CN": "边写边看", "en-US": "Typing"},
+        defaultDurability: "ephemeral-stream",
+        phases: {},
+        asks: {},
+        steps: {
+            write: {
+                kind: "model",
+                run: async (_in, ctx) => {
+                    const snapshot = (label: string, content: string) => ({
+                        snapshotId: `${ctx.run}:${label}`,
+                        parentSnapshotId: null,
+                        round: 0,
+                        label,
+                        content,
+                        contentHash: `hash-${content}`,
+                        gatePassed: true,
+                        status: "ready" as const,
+                    });
+                    const reply = await ctx.generate({
+                        role: "main",
+                        system: "s",
+                        user: "u",
+                        maxTokens: 512,
+                        stream: {},
+                        ...(salvage
+                            ? {salvage: ({text, reason, code, thinkLeak}) => ({...snapshot("half", text), metadata: {reason, code, thinkLeak}})}
+                            : {}),
+                    });
+                    await ctx.putSnapshot(snapshot("v0", reply.text));
+                    return null;
+                },
+            },
+        },
+        run: async (flow) => await flow.step("write", null),
+    });
+
+    /** 握在测试手里的一次模型请求：什么时候出字、什么时候断，都由测试说了算；不理会中止信号。 */
+    const heldReply = () => {
+        const opened = Promise.withResolvers<(text: string) => void>();
+        const closed = Promise.withResolvers<Reply>();
+        const reply: Reply = async (request, signal, onDelta, meta) => {
+            opened.resolve((text) => onDelta({part: "text", text}));
+            return await (await closed.promise)(request, signal, () => undefined, meta);
+        };
+        return {reply, opened: opened.promise, end: closed.resolve};
+    };
+
+    async function typing(salvage: boolean) {
+        const {world} = await createWorld();
+        const {flows} = await world.owner("writer");
+        flows.register(typingFlow(salvage));
+        const held = heldReply();
+        world.model.queue(held.reply);
+        const started = await flows.start({flow: "test.writer.typing", project: "book", requestId: "typing", input: null});
+        if (!started.ok) throw new Error(started.detail);
+        const {run} = started.value;
+        const type = await held.opened;
+        const read = async (snapshotId: string) => {
+            const page = await flows.readSnapshot({run, snapshotId});
+            return page.ok ? {text: page.value.slice, metadata: page.value.metadata} : page.code;
+        };
+        return {world, flows, run, type, held, read, settled: () => flows.settled(run, new AbortController().signal)};
+    }
+
+    it("输出 7：停下的那一刻就把写出来的字留成候选，请求不理会中止也一样；停下以后能采用它，迟到的字不再进来", async () => {
+        const {world, flows, run, type, read} = await typing(true);
+        type("<think>先想想</think>雨是在戌时");
+        type("落下来的。<thi");
+        const stopping = flows.stop(run);
+        type("迟到的字");
+        await waitUntil("半截稿登记了", async () => {
+            const found = await flows.get(run);
+            return found.ok && found.value.summary.snapshots.length === 1;
+        });
+        expect(await read(`${run}:half`)).toEqual({text: "雨是在戌时落下来的。<thi", metadata: {reason: "stopped", code: null, thinkLeak: false}});
+        world.clock.advance(ABORT_GRACE_MS);
+        const stopped = await stopping;
+        if (!stopped.ok) throw new Error(stopped.detail);
+        expect(stopped.value).toMatchObject({state: "paused", snapshots: [{label: "half", gatePassed: true}]});
+
+        const [half] = stopped.value.snapshots;
+        expect(await flows.select({run, snapshotId: half!.snapshotId, contentHash: half!.contentHash, expectedRevision: stopped.value.revision, commandId: "take"})).toMatchObject({ok: true});
+        expect(await flows.get(run)).toMatchObject({ok: true, value: {summary: {state: "completed", selectedSnapshotId: `${run}:half`}}});
+    });
+
+    it("输出 10：写到一半断了，本来会重发的失败也不重发，写出来的字留成候选；一个字都没写出来时照常重发", async () => {
+        const {world, flows, type, held, read, run, settled} = await typing(true);
+        type("雨是在戌时");
+        held.end(failed("network", {retryable: true}));
+        expect(await settled()).toMatchObject({ok: true, value: {state: "failed", error: "model-network", spend: {calls: 1}}});
+        expect(await read(`${run}:half`)).toMatchObject({text: "雨是在戌时", metadata: {reason: "failed", code: "model-network"}});
+
+        world.model.queue(failed("network", {retryable: true}), streamed(["写成了"]));
+        const again = await flows.start({flow: "test.writer.typing", project: "book", requestId: "again", concurrencyKey: "again", input: null});
+        if (!again.ok) throw new Error(again.detail);
+        await waitUntil("重发以后写完了", async () => {
+            world.clock.advance(1000);
+            const found = await flows.get(again.value.run);
+            return found.ok && found.value.summary.state === "completed";
+        });
+        expect(await flows.get(again.value.run)).toMatchObject({value: {summary: {spend: {calls: 2}, snapshots: [{label: "v0"}]}}});
+    });
+
+    it("输出 7：流程没说要留时，停下仍然丢弃半截文字", async () => {
+        const {world, flows, run, type} = await typing(false);
+        type("雨是在戌时");
+        const stopping = flows.stop(run);
+        world.clock.advance(ABORT_GRACE_MS);
+        expect(await stopping).toMatchObject({ok: true, value: {state: "paused", snapshots: []}});
+    });
+
+    it("输出 3：写了很久以后才接上来的订阅者，从头拿到整段文字，和之后的新字正好接上，不重不漏", async () => {
+        const {world, flows, run, type, held, settled} = await typing(false);
+        let written = "";
+        const write = (from: number, to: number): void => {
+            for (let line = from; line < to; line += 1) {
+                const text = `第${String(line)}句雨声。`;
+                written += text;
+                type(text);
+                if (line % 2 === 0) world.clock.advance(DELTA_COALESCE_WINDOW_MS);
+            }
+        };
+        // 收两遍：一位从头跟到尾，一位写了三百多句才来；最后一句还攒在合帧窗里没发出去。
+        const reader = () => {
+            const seen = {text: "", nextOffset: 0, gaps: 0, sizes: [] as number[]};
+            const stop = flows.onStream(run, (envelope) => {
+                seen.sizes.push(utf8ByteLength(JSON.stringify(envelope)));
+                if (envelope.frame.kind === "reset") Object.assign(seen, {text: "", nextOffset: 0});
+                if (envelope.frame.kind !== "delta") return;
+                const {offsetBytes, text} = envelope.frame.delta;
+                if (offsetBytes !== seen.nextOffset) seen.gaps += 1;
+                seen.text += text;
+                seen.nextOffset = offsetBytes + utf8ByteLength(text);
+            });
+            return {seen, stop};
+        };
+        const early = reader();
+        write(0, 6000);
+        const late = reader();
+        expect(late.seen.text).toBe(written);
+        write(6000, 6200);
+        held.end(streamed([""]));
+        await settled();
+        for (const {seen, stop} of [early, late]) {
+            stop();
+            expect(seen.text).toBe(written);
+            expect(seen.gaps).toBe(0);
+            expect(Math.max(...seen.sizes)).toBeLessThan(64 * 1024);
+        }
+
+        // 写完以后来的不再补发：整稿在快照里。
+        const after = reader();
+        after.stop();
+        expect(after.seen.text).toBe("");
     });
 });
 
