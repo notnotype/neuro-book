@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "rewrite-refs-r1",
+    "answerId": "20261231T022733277Z-74ee3a64",
+    "artifactVersion": 1,
+    "contentHash": "accefba8a15b31d77ee3d586f97eb3c0baa165b1a12db44870bd0187f5a5c0b5",
+    "submittedAt": "2026-12-31T02:27:28.330Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-refs-1": "no"
+    },
+    "comments": {
+        "t20-refs-1": "我感觉没必要用这个参考啊。你这个参考不如改成那个预设呢。因为我们这个改写框是要发给Agent的。哪些东西是发给LLM、哪些是我们处理的东西，这个参考都要全带，全部都要带着。所以你这里没必要让用户去做这个、选这个参考。"
+    },
+    "note": null
+}
