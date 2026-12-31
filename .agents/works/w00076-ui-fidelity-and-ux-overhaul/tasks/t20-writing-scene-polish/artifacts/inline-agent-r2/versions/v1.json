@@ -1,0 +1,54 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "行内编辑器第二轮",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "a38ac66d6b3eb342b580d7aa22fb889dc15f233a1c72163abe0f7d48ea4b5720",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-inline-agent-2",
+            "type": "single",
+            "label": "行内编辑器，用哪种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：收退都在底部那张纸条上"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：收退跟在字旁边，底部只剩一小条（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "各取一些，附言里写"
+                },
+                {
+                    "value": "no",
+                    "label": "都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T10:02:57.799Z"
+}
