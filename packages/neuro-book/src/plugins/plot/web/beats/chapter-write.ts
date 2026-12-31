@@ -106,7 +106,8 @@ export function useChapterWrite({text, writing, chapterId, activeDocument, beats
             if (state === null) return draft.value !== null && (beats.value ?? []).length > 0 && left.value === 0 ? {id: "done", text: text("cheat.write.done"), tone: "ok"} : null;
             if (state.phase === "writing") return {id: "writing", text: text("cheat.write.writing"), tone: "busy"};
             if (state.phase === "reviewing") return {id: "reviewing", text: text("cheat.write.reviewing"), tone: "busy"};
-            return state.text === "" ? {id: "failed", text: text("cheat.write.failed"), tone: "warn"} : {id: "ready", text: text("cheat.write.ready"), tone: "ok"};
+            if (state.text === "") return {id: "failed", text: text("cheat.write.failed"), tone: "warn"};
+            return {id: "ready", text: text(state.cut ? "cheat.write.cut" : "cheat.write.ready"), tone: "ok"};
         }),
     };
 }

@@ -188,6 +188,7 @@
             "writing": "Writing the chapter",
             "reviewing": "First draft done, reviewing",
             "ready": "Written, waiting for you",
+            "cut": "Stopped midway, waiting for you",
             "failed": "It didn’t work; see the bottom of the page",
             "done": "Every beat is in the text",
             "noFile": "This chapter has no text file yet; create one in the outline"

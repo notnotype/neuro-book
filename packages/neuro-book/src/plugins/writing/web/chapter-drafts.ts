@@ -6,7 +6,7 @@
  * 点的动作为什么没成。按章记，稿纸与细纲页两处用的是同一份。
  */
 
-import {computed, onScopeDispose, shallowRef, watch} from "@vue/reactivity";
+import {computed, effect, onScopeDispose, shallowReactive, shallowRef, watch} from "@vue/reactivity";
 import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
 
 import type {TextRef} from "@notnotype/nb-ui/text";
@@ -50,7 +50,7 @@ export interface ChapterDraftsOptions {
 }
 
 export interface ChapterDrafts extends ChapterDraftSource {
-    /** 这一章的稿纸此刻开着。 */
+    /** 这一章的稿纸此刻开着；响应式。 */
     onPaper(chapterId: string): boolean;
 }
 
@@ -66,7 +66,7 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
     /** 运行启动时的输入与写好的稿都不会变，读到了整个窗口共用。 */
     const inputs = shallowRef<ReadonlyMap<string, RunInput>>(new Map());
     const texts = shallowRef<ReadonlyMap<string, {readonly text: string; readonly cut: boolean}>>(new Map());
-    const papers = new Map<string, number>();
+    const papers = shallowReactive(new Map<string, number>());
 
     /** 跟着此刻看的那次运行：正在写的字，与它的输入、写好的稿。 */
     function follow(current: ComputedRef<FlowRunSummary | null>): Readonly<Ref<WorkflowRunHandle | null>> {
@@ -327,20 +327,40 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
     return {open, onPaper: (chapterId) => (papers.get(chapterId) ?? 0) > 0};
 }
 
-/** 一章写完、没写成时告诉作者；他正看着这一章的稿纸时不用。只说在这个窗口里看着它在写的那几次：重开窗口不翻旧账。 */
+/**
+ * 一章写完、没写成时告诉作者；他正看着这一章的稿纸时不用。只说在这个窗口里看着它在写的那几次：重开窗口不翻旧账。说过以后他自己回到了这一章，
+ * 或在别处收下、退回了，那句话就过时了，交 `moot` 收走。
+ */
 export function followFinished(options: {
     readonly runs: Readonly<Ref<readonly FlowRunSummary[]>>;
     readonly onPaper: (chapterId: string) => boolean;
     readonly finished: (run: FlowRunSummary, failure: TextRef | null) => void;
+    readonly moot: (run: string) => void;
 }): () => void {
     let writing = new Set<string>();
-    return watch(() => options.runs.value, (runs: readonly FlowRunSummary[]) => {
+    /** 说过、还没过时的几次。 */
+    const told = shallowReactive(new Set<string>());
+    const settled = (run: FlowRunSummary): boolean => run.state === "abandoned" || run.selectedSnapshotId !== null;
+    const stopTelling = watch(() => options.runs.value, (runs: readonly FlowRunSummary[]) => {
         for (const run of runs) {
             const chapter = chapterOfRun(run);
             // 作者自己停下、收下（选定）、退回的不用说。
-            if (chapter === null || !writing.has(run.run) || isWriting(run) || run.state === "paused" || run.state === "abandoned" || run.selectedSnapshotId !== null || options.onPaper(chapter)) continue;
+            if (chapter === null || !writing.has(run.run) || isWriting(run) || run.state === "paused" || settled(run) || options.onPaper(chapter)) continue;
+            told.add(run.run);
             options.finished(run, runFailure(run, bestOf(run) !== null)?.text ?? null);
         }
         writing = new Set(runs.filter((run) => chapterOfRun(run) !== null && isWriting(run)).map((run) => run.run));
     }, {immediate: true});
+    const clearing = effect(() => {
+        for (const run of options.runs.value) {
+            const chapter = chapterOfRun(run);
+            if (!told.has(run.run) || chapter === null || !(settled(run) || options.onPaper(chapter))) continue;
+            told.delete(run.run);
+            options.moot(run.run);
+        }
+    });
+    return () => {
+        stopTelling();
+        clearing.effect.stop();
+    };
 }

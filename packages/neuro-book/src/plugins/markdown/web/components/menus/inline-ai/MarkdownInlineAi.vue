@@ -13,6 +13,7 @@ import type zhCN from "../../../../locales/zh-CN.json";
 import MarkdownFloat from "../float/MarkdownFloat.vue";
 import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./entries";
 import type {InlineAiAction} from "./entries";
+import {stepToCaret} from "./follow-caret";
 import MarkdownAiAway from "./MarkdownAiAway.vue";
 import MarkdownAiBar from "./MarkdownAiBar.vue";
 import MarkdownAiCircle from "./MarkdownAiCircle.vue";

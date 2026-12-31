@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 照细纲写出的整章新稿：画在正文后面，底部停着同一个框（同名 .md）。 */
+import {BUILTIN_DIALECT_TABLE, countWords} from "@notnotype/nb-markdown-core";
 import {AlertDialog, Button, IconButton} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import type {Editor} from "@tiptap/core";
@@ -94,7 +95,8 @@ const paper = createChapterPaper({
 const {target, typing} = paper;
 /** 字还没放完时仍算在写：收下的按钮不先冒出来。 */
 const streaming = computed(() => state.value !== null && (state.value.phase !== "ready" || typing.value));
-const length = computed(() => [...(state.value?.text ?? "").replace(/\s+/gu, "")].length);
+/** 与目录、本章目标字数同一种数法。 */
+const length = computed(() => countWords(state.value?.text ?? "", BUILTIN_DIALECT_TABLE));
 const missing = computed(() => state.value?.text === "");
 
 /* ---------- 底部的框 ---------- */

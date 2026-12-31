@@ -158,7 +158,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
         const drafts = createChapterDrafts({session, runsUi, files, now: () => clock, report: () => undefined});
         const scope = effectScope();
         const open = (address: string | null = ADDRESS, paper = true): ChapterDraft => scope.run(() => drafts.open(ref(address), {paper}))!;
-        followFinished({runs: list, onPaper: drafts.onPaper, finished: (run: FlowRunSummary, failure: TextRef | null) => void notices.push(`${run.run} ${failure?.key ?? "写好了"}`)});
+        followFinished({runs: list, onPaper: drafts.onPaper, finished: (run: FlowRunSummary, failure: TextRef | null) => void notices.push(`${run.run} ${failure?.key ?? "写好了"}`), moot: (run) => void notices.push(`${run} 收走`)});
         return {session, open, handleOf, close: () => scope.stop()};
     };
     return {window, addRun, type, finish, edit, patch, log, starts, notices, refuse, runs, body: () => disk.text?.slice(HEAD.length) ?? null, remove: () => void (disk.text = null), later: (ms: number) => void (clock += ms)};
@@ -503,6 +503,23 @@ describe("写完了告诉作者", () => {
         view.close();
         w.finish(w.addRun(), "人走开以后写好的。");
         expect(w.notices).toHaveLength(3);
+    });
+
+    it("说过以后作者自己回到这一章，或在别处定下了，那一条收走，只收一次", async () => {
+        const w = world();
+        const view = w.window();
+        const back = w.addRun();
+        const settled = w.addRun({chapterId: "13"});
+        w.finish(back, "写好了。");
+        w.finish(settled, "写好了。");
+        expect(w.notices.splice(0)).toEqual([`${back} 写好了`, `${settled} 写好了`]);
+        view.open();
+        expect(w.notices.splice(0)).toEqual([`${back} 收走`]);
+        w.patch(settled, {state: "abandoned"});
+        expect(w.notices.splice(0)).toEqual([`${settled} 收走`]);
+        view.close();
+        w.patch(settled, {selectedSnapshotId: "v0"});
+        expect(w.notices).toEqual([]);
     });
 });
 

@@ -17,6 +17,7 @@ import {documentCoordinatorKey, editorFileTitlesKey} from "nbook/plugins/editor/
 import {filesKey} from "nbook/plugins/files/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
+import type {NotificationHandle} from "nbook/plugins/workbench/shared/contracts";
 import {workflowRunsUiKey} from "nbook/plugins/workflow/shared/contracts";
 import type {FlowRunSummary, WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 import {windowProjectKey} from "nbook/shared/projects";
@@ -87,20 +88,27 @@ export const writingBrowserPlugin: PluginDefinition = {
 
             /** 章名用标签上的写法；不认得时用文件名。 */
             const nameOf = (address: string): DisplayText => (titles.status === "resolved" ? titles.instance.of(address)?.title : undefined) ?? address.slice(address.lastIndexOf("/") + 1).replace(/\.md$/u, "");
+            /** 弹着的几条，按运行；还在读是哪一章时为 null。 */
+            const notices = new Map<string, NotificationHandle | null>();
             const finished = async (run: FlowRunSummary, failure: Parameters<Parameters<typeof followFinished>[0]["finished"]>[1]): Promise<void> => {
+                notices.set(run.run, null);
                 const handle = runsUi.track(run.run);
                 const input = await readRunInput(handle);
                 handle.release();
-                if (input === null || context.signal.aborted) return;
+                if (input === null || context.signal.aborted || !notices.has(run.run)) return;
                 const {address} = input.chapter;
-                notifications.notify({
+                notices.set(run.run, notifications.notify({
                     tone: failure === null ? "success" : "warning",
                     title: nameOf(address),
                     message: failure ?? writingText("finished.ready"),
                     ...(commands.status === "resolved" ? {action: {label: writingText("finished.open"), run: () => void commands.instance.execute(OPEN_COMMAND, {address, mode: "permanent"}, {source: "user"})}} : {}),
-                });
+                }));
             };
-            context.onStop(followFinished({runs: runsUi.runs, onPaper: drafts.onPaper, finished: (run, failure) => void finished(run, failure)}));
+            const moot = (run: string): void => {
+                notices.get(run)?.dismiss();
+                notices.delete(run);
+            };
+            context.onStop(followFinished({runs: runsUi.runs, onPaper: drafts.onPaper, finished: (run, failure) => void finished(run, failure), moot}));
             return {};
         },
     })],
