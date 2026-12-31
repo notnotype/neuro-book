@@ -12,7 +12,7 @@
 
 ### 改动
 
-- 改写的草稿画在正文原处：新写的字用 `<ins>`、换掉的用 `<del>`，都带 `data-draft-hunk` 与 `data-accepted`，对照时能用键盘走到；`streamInlineDraft` 每次按已经来的稿对着原文画，没写到的原文留着选中的底色。写新稿时仍只有光标处一条竖线，由宿主画 `inlineDraft()` 给的 `lines`（一段一项）。`openInlineDraft` 不再收 `host`，`labels` 改成 `{keepOriginal, takeChange}` 两句提示，另收 `at`（不取选区，开在这里）；`inlineDraft()` 的结果多了 `from`、`to`、`lines`、`plain` 与 `prose`（写新稿时收下以后算不算正文，宿主据此缩进）；一处改动的取舍经新的 `decideInlineDraft` 改，`plainInlineDraft` 切换只看新稿。改写盖着的几段退成淡墨（类名 `nb-inline-draft-block`），新字是正文的墨色，收下后慢慢回到一样。
+- 改写的草稿画在正文原处：新写的字用 `<ins>`、换掉的用 `<del>`，都带 `data-draft-hunk` 与 `data-accepted`，对照时能用键盘走到；`streamInlineDraft` 每次按已经来的稿对着原文画，没写到的原文留着选中的底色。写新稿时仍只有光标处一条竖线，由宿主画 `inlineDraft()` 给的 `lines`（一段一项）。`openInlineDraft` 不再收 `host`，`labels` 改成 `{keepOriginal, takeChange}` 两句提示，另收 `at`（不取选区，开在这里）；`inlineDraft()` 的结果多了 `from`、`to`、`lines`、`plain` 与 `prose`（写新稿时收下以后算不算正文，宿主据此缩进）；一处改动的取舍经新的 `decideInlineDraft` 改，`plainInlineDraft` 切换只看新稿。新字用改稿的笔色（样式变量 `--nb-inline-draft-pen`，缺省从 `--status-success` 来）垫一块淡底，删掉的字退淡、用同一支笔划一道，没动的字照旧；收下后新字慢慢干成正文的墨色。
 - 编辑器入口多了 `inlineDraftPlace` 与 `findInlineDraftPlace`：换文档前记下草稿开在哪，回来按原文找到那里再开。`reviewInlineDraft` 收 `cut`：停在半截的稿，没写到的原文照留，停在哪个字上都不重不漏。`openInlineDraft` 另收 `onBlocked`：作者往草稿盖着的原文里打字、没打进去时调用。
 - 改稿里拆段、并段只动那一个分界，没改到的字的注音、批注、加粗与强调都保留；`*…*`、`**…**` 读成强调与加粗，原文里本来就有的星号仍是字。`inlineDraft()` 的 `lines` 里加粗的一截带 `strong`；新导出 `draftPlain`，把一份稿读成去掉星号的纯文字。
 
