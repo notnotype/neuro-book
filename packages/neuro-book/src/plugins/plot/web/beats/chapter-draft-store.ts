@@ -11,6 +11,9 @@
 
 import {reactive} from "vue";
 
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
+
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 
 import {EMPTY_CHAPTER_DRAFT} from "../../shared/chapter-draft";
@@ -55,9 +58,9 @@ interface Backing {
     pending: ChapterDraftPatch;
     theirs: {readonly version: string | null; readonly draft: ChapterDraft} | null;
     /** 停笔的那一下，每打一个字重新数。 */
-    timer: ReturnType<typeof setTimeout> | null;
+    timer: (() => void) | null;
     /** 不停笔的上限，从第一个没存的字数起，中途不重数。 */
-    latest: ReturnType<typeof setTimeout> | null;
+    latest: (() => void) | null;
     /** 没存的字在本机留住了没有。 */
     kept: boolean;
     writing: Promise<void> | null;
@@ -103,7 +106,7 @@ const keysOf = (patch: ChapterDraftPatch): (keyof ChapterDraft)[] => Object.keys
 const pick = (draft: ChapterDraft, keys: readonly (keyof ChapterDraft)[]): ChapterDraftPatch => Object.fromEntries(keys.map((key) => [key, draft[key]]));
 const thrown = (error: unknown): CanonFailure => ({code: "external-failed", detail: error instanceof Error ? error.message : String(error)});
 
-export function createChapterDrafts(client: PlotAuthorClient, keep: DraftKeep | null = null): ChapterDrafts {
+export function createChapterDrafts(client: PlotAuthorClient, keep: DraftKeep | null = null, clock: RuntimeClock = systemClock): ChapterDrafts {
     const slots = reactive(new Map<string, DraftSlot>());
     let backings = new Map<string, Backing>();
 
@@ -121,8 +124,8 @@ export function createChapterDrafts(client: PlotAuthorClient, keep: DraftKeep | 
         back.kept = keep?.set(chapter, dirty(back) ? {base: back.version, before: pick(back.stored, keysOf(back.pending)), patch: back.pending} : null) ?? false;
     };
     const stopTimers = (back: Backing): void => {
-        if (back.timer !== null) clearTimeout(back.timer);
-        if (back.latest !== null) clearTimeout(back.latest);
+        back.timer?.();
+        back.latest?.();
         back.timer = null;
         back.latest = null;
     };
@@ -177,9 +180,9 @@ export function createChapterDrafts(client: PlotAuthorClient, keep: DraftKeep | 
         // 等作者选留哪一份的时候接着写的字留着，选完一起存。
         if (slot.saving === "conflict") return;
         slot.saving = back.writing === null ? "waiting" : "saving";
-        if (back.timer !== null) clearTimeout(back.timer);
-        back.timer = setTimeout(() => void flush(chapter), DRAFT_SAVE_DELAY_MS);
-        back.latest ??= setTimeout(() => void flush(chapter), DRAFT_SAVE_MAX_MS);
+        back.timer?.();
+        back.timer = clock.schedule(() => void flush(chapter), DRAFT_SAVE_DELAY_MS);
+        back.latest ??= clock.schedule(() => void flush(chapter), DRAFT_SAVE_MAX_MS);
     }
 
     function flush(chapter: string): Promise<void> {

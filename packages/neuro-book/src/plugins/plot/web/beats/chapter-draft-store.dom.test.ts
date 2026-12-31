@@ -5,8 +5,9 @@
 
 import {rm} from "node:fs/promises";
 
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it} from "vitest";
 
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import type {DelegatedRemoteAccess} from "@notnotype/nb-runtime/plugins";
 import type {WindowClose} from "nbook/shared/host";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -34,7 +35,6 @@ beforeEach(async () => {
     tmp = await createTestTmpRoot("neuro-book-plot", "chapter-draft-store");
 });
 afterEach(async () => {
-    vi.useRealTimers();
     localStorage.clear();
     await world?.close();
     world = null;
@@ -176,17 +176,16 @@ describe("窗口里的草稿", () => {
 
     it("一直不停笔也在两秒之内存一次，打字中途存不动屏幕上的字", async () => {
         const real = await open("w1");
-        const drafts = createChapterDrafts(real);
+        const clock = new ManualClock();
+        const drafts = createChapterDrafts(real, null, clock);
         await drafts.open("1");
-        vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
         let typed = "";
         // 每 100 毫秒一个字，一次都没停够 600 毫秒。
         for (let at = 0; at < DRAFT_SAVE_MAX_MS / 100; at += 1) {
             typed += "字";
             drafts.edit("1", {text: typed});
-            vi.advanceTimersByTime(100);
+            clock.advance(100);
         }
-        vi.useRealTimers();
         drafts.edit("1", {text: `${typed}，还在写`});
         expect(drafts.slot("1")!.draft.text).toBe(`${typed}，还在写`);
         await waitUntil("存过", async () => (await storedText(real, "1")).startsWith(typed), {timeoutMs: 5_000});
