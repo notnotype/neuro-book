@@ -22,9 +22,11 @@ const CHAPTERS = {
     4: "**星**瑕推开门，星瑾没有抬头。\n\n“你回来了。”星瑾说：“我以为‘明天’才到。”\n\n<ruby>星<rt>xīng</rt></ruby><ruby>瑕<rt>xiá</rt></ruby>把<ruby>彗<rt>huì</rt></ruby>星<ruby>徽章<rt>huīzhāng</rt></ruby>放在桌上，又看了一眼星瑾，灯影在墙上晃了晃，两个人谁也没有先开口，雨声一点一点大起来。\n\n他说：“半句没说完\n\n“好。”她应了一声。\n",
     5: "星瑕走了。\n",
     6: "星瑕与星瑾。\n",
+    7: "他端来一小碟<ruby>榨菜<rt>zhà cài</rt></ruby>放下。**再添一碗<ruby>粥<rt>zhōu</rt></ruby>吧。**\n",
 } as const;
 
 let tmp = "";
+let settingsFile = "";
 let server: ProductServer;
 
 test.beforeAll(async () => {
@@ -35,9 +37,10 @@ test.beforeAll(async () => {
     const {projectId} = JSON.parse(stdout) as {projectId: string};
     const binder = join(projectDir, "manuscripts.binder");
     for (const [id, text] of Object.entries(CHAPTERS)) await writeFile(join(binder, `0000${id}-第${id}章.md`), text);
-    await writeFile(join(binder, "binder.xml"), "<binder nextId=\"7\">\n<group title=\"卷一 入学\"><chapter id=\"1\"/><chapter id=\"2\"/><chapter id=\"3\"/></group>\n<group title=\"卷二 回家\"><chapter id=\"4\"/><chapter id=\"5\"/><chapter id=\"6\"/></group>\n</binder>\n");
+    await writeFile(join(binder, "binder.xml"), "<binder nextId=\"8\">\n<group title=\"卷一 入学\"><chapter id=\"1\"/><chapter id=\"2\"/><chapter id=\"3\"/></group>\n<group title=\"卷二 回家\"><chapter id=\"4\"/><chapter id=\"5\"/><chapter id=\"6\"/><chapter id=\"7\"/></group>\n</binder>\n");
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: projectDir}]}));
+    settingsFile = join(stateRoot, "settings.json");
     server = await startProductServer(stateRoot);
 });
 
@@ -102,6 +105,35 @@ test("名字跨粗体、跨注音都标出来，对话只染成对引号里的�
     expect(plain.length).toBe(marked.length);
     // 一段文字切成几个元素后，横向取整会差零点一像素；行高、行位变了远不止这么多。
     expect(Math.max(...plain.map((value, index) => Math.abs(value - marked[index]!)))).toBeLessThanOrEqual(0.2);
+});
+
+test("开关段首空两格，注音的词前后的字距不变：缩进只推这一段的第一行，不进注音里", async ({page}) => {
+    await openChapter(page, "7");
+    /** 每个注音的词与它左边、右边那个字隔多远。 */
+    const gaps = (): Promise<number[][]> => editor(page).locator("ruby").evaluateAll((items) => items.map((item) => {
+        const edge = (node: Node, at: number): DOMRect => {
+            const range = document.createRange();
+            range.setStart(node, at);
+            range.setEnd(node, at + 1);
+            return range.getBoundingClientRect();
+        };
+        const word = document.createRange();
+        word.selectNodeContents(item.querySelector(".nb-ruby-base")!);
+        const box = word.getBoundingClientRect();
+        const [before, after] = [item.previousSibling!, item.nextSibling!];
+        return [box.left - edge(before, before.textContent!.length - 1).right, edge(after, 0).left - box.right].map(Math.round);
+    }));
+    const first = (): Promise<string> => editor(page).locator("p").first().evaluate((item) => getComputedStyle(item).textIndent);
+    await expect.poll(first).not.toBe("0px");
+    const on = await gaps();
+    expect(on).toHaveLength(2);
+    await writeFile(settingsFile, JSON.stringify({"nbook.editor/markdown.firstLineIndent": false}));
+    try {
+        await expect.poll(first).toBe("0px");
+        expect(await gaps()).toEqual(on);
+    } finally {
+        await rm(settingsFile, {force: true});
+    }
 });
 
 test("打字跟着标、撤销只退打的字；文件里没有标记", async ({page}) => {
