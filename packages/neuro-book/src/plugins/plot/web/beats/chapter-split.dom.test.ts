@@ -376,8 +376,9 @@ it("改了几句再拆：拆的途中不问留不留；拆完才问，问着的�
     await waitUntil("又开始了", () => stand.started.length === 2);
     await waitUntil("说在比对", () => shown.wrapper.find("[data-cheat-split-progress]").exists());
     expect(shown.wrapper.get("[data-cheat-split-progress]").text()).toContain("你改过的节拍不动");
-    stand.writes('{"from":[2,2],"text":"月亮升起"}\n');
-    await waitUntil("冒出新的一条", () => lines(shown).length === 1);
+    // 照旧的那条已经在节拍里，不再画一遍。
+    stand.writes('{"from":[1,1],"text":"星瑕把钱都给了星瑾"}\n{"from":[2,2],"text":"月亮升起"}\n');
+    await waitUntil("冒出新的一条", () => lines(shown).join() === "月亮升起");
     expect(shown.wrapper.find("[data-cheat-split-gone]").exists()).toBe(false);
     stand.ready([beat("月亮升起来了", "月亮升起")], {seen: shown.store.snapshot.value!.changes.map((change) => change.id)});
     await waitUntil("拆完才问", () => shown.wrapper.find("[data-cheat-split-gone]").exists(), WAIT);
