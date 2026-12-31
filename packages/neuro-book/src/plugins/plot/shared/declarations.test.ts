@@ -21,7 +21,7 @@ describe("plot.beats 输入：插件记录、标注与调色板声明", () => {
         expect(PALETTE_COLORS).toEqual(["indigo", "jade", "ochre", "plum", "terracotta", "teal", "olive", "rose"]);
     });
 
-    test("三种插件记录与七种拍/讲述标注在真实世界里收合法载荷、拒非法载荷", () => {
+    test("三种插件记录与八种拍/讲述标注在真实世界里收合法载荷、拒非法载荷", () => {
         const w = new PlotWorld(["ch1", "ch2"]);
         const place = w.entry({type: "地点", parent: null, folder: "地点", order: 0, init: {name: "老宅", aliases: [], summary: "", text: [], data: {}}});
         const person = w.person("星瑕");
@@ -50,6 +50,7 @@ describe("plot.beats 输入：插件记录、标注与调色板声明", () => {
                 marks: [
                     {kind: MARK_IDS.tellingPerspective, version: 1, perspective: persp},
                     {kind: MARK_IDS.sceneBreak, version: 1, before: true},
+                    {kind: MARK_IDS.key, version: 1},
                 ],
             }],
         });

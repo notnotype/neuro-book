@@ -2,10 +2,13 @@
 
 import {describe, expect, test} from "bun:test";
 
+import {buildMarkRegistry} from "@notnotype/nb-canon";
 import type {ComponentDeclaration, TellingDraft} from "@notnotype/nb-canon";
 
+import {MARK_IDS, PLOT_MARKS, PLOT_PLUGIN_ID} from "../../shared/declarations";
+import {composeSetBeatText} from "./beats";
+import {composeMoveItemToChapter, composeReorderItem, composeSetAsideItem, composeSetItemKey, isKeyTelling} from "./chapter-items";
 import {chapter, PlotWorld} from "../../testing/world";
-import {composeMoveItemToChapter, composeReorderItem, composeSetAsideItem} from "./chapter-items";
 import {chapterTellingsView} from "./read";
 import type {BeatComposeResult, BeatWriteContext} from "./types";
 
@@ -97,5 +100,52 @@ describe("先收起", () => {
         write(composeSetAsideItem(ctx(), {chapter: "ch1", beatId: a}));
         expect([told("ch1"), told("ch2")]).toEqual([[], [a]]);
         expect(w.view().object({kind: "change", id: a})).not.toMatchObject({certainty: "idea"});
+    });
+});
+
+describe("重点", () => {
+    /** 某一章里标着重点的拍，按讲述数：一拍标了两次也看得出来。 */
+    const keys = (w: PlotWorld, id: string): string[] => chapterTellingsView(w.view(), id).filter((item) => isKeyTelling(item.telling)).map((item) => item.changeId);
+
+    test("设与取消只动这一章的那一次讲述；同一拍在别的章不受影响；原来就是那样时不写", () => {
+        const {w, ctx, write, told} = world();
+        const a = w.change(chapter("ch1"), {...plan, told: [outline("ch1", 1), outline("ch1", 2), outline("ch2")]});
+        write(composeSetItemKey(ctx(), {chapter: "ch1", beatId: a, on: true}));
+        expect([keys(w, "ch1"), keys(w, "ch2")]).toEqual([[a], []]);
+        expect(told("ch1")).toEqual([a, a]);
+        expect(composeSetItemKey(ctx(), {chapter: "ch1", beatId: a, on: true})).toMatchObject({ok: true, puts: []});
+        write(composeSetItemKey(ctx(), {chapter: "ch2", beatId: a, on: true}));
+        write(composeSetItemKey(ctx(), {chapter: "ch1", beatId: a, on: false}));
+        expect([keys(w, "ch1"), keys(w, "ch2")]).toEqual([[], [a]]);
+        expect(composeSetItemKey(ctx(), {chapter: "ch3", beatId: a, on: true})).toMatchObject({ok: false, code: "not-found"});
+    });
+
+    test("换次序、挪章时跟着走；先收起时一起去掉", () => {
+        const {w, ctx, write} = world();
+        const a = w.change(chapter("ch1", 1), {...plan, told: [outline("ch1", 1), outline("ch2")]});
+        const b = w.change(chapter("ch1", 2), {...plan, told: [outline("ch1", 2)]});
+        write(composeSetItemKey(ctx(), {chapter: "ch1", beatId: a, on: true}));
+        write(composeReorderItem(ctx(), {chapter: "ch1", beatId: a, before: null}));
+        expect(keys(w, "ch1")).toEqual([a]);
+        write(composeMoveItemToChapter(ctx(), {chapter: "ch1", beatId: a, to: "ch3", at: "start"}));
+        expect([keys(w, "ch1"), keys(w, "ch2"), keys(w, "ch3")]).toEqual([[], [], [a]]);
+        write(composeSetItemKey(ctx(), {chapter: "ch1", beatId: b, on: true}));
+        write(composeSetAsideItem(ctx(), {chapter: "ch1", beatId: b}));
+        expect(w.view().object({kind: "change", id: b})).toMatchObject({told: []});
+    });
+
+    test("不认识这种标志的旧版本：照常读、照常改字与挪章，标志原样留着，回到新版本还在", () => {
+        const {w, ctx, write, told} = world();
+        const a = w.change(chapter("ch1"), {...plan, text: "原来的字", told: [outline("ch1")]});
+        write(composeSetItemKey(ctx(), {chapter: "ch1", beatId: a, on: true}));
+        const now = w.world.options;
+        const known = PLOT_MARKS.filter((declaration) => declaration.id !== MARK_IDS.key);
+        w.world = w.world.withOptions({...now, marks: buildMarkRegistry(known.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})))});
+        expect(told("ch1")).toEqual([a]);
+        write(composeSetBeatText(ctx(), a, "旧版本改的字"));
+        write(composeMoveItemToChapter(ctx(), {chapter: "ch1", beatId: a, to: "ch2", at: "end"}));
+        w.world = w.world.withOptions({...w.world.options, marks: now.marks!});
+        expect(w.view().object({kind: "change", id: a})).toMatchObject({text: "旧版本改的字"});
+        expect(keys(w, "ch2")).toEqual([a]);
     });
 });

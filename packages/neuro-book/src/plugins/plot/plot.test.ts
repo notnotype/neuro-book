@@ -129,6 +129,7 @@ describe("剧情插件的声明", () => {
             MARK_IDS.guardAddress,
             MARK_IDS.guardReader,
             MARK_IDS.inScene,
+            MARK_IDS.key,
             MARK_IDS.labels,
             MARK_IDS.node,
             MARK_IDS.opening,

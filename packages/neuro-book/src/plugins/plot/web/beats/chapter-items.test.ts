@@ -37,6 +37,18 @@ describe("条目", () => {
         expect(itemEdges(items)).toEqual([{from: 0, to: 1}, {from: 1, to: 2}]);
     });
 
+    test("重点：作者设过的只看作者设的，别的章里设的不算；一条都没设时照规则，与没有这种标志的旧作品一样", () => {
+        const beats = [beat("a"), beat("b", ["a"]), beat("c", ["b"])];
+        const tellings = [telling("t1", "a", "2", 1), telling("t2", "b", "2", 2), telling("t3", "c", "2", 3), telling("t4", "a", "3", 1)];
+        const told = (id: string, ...at: readonly (readonly [chapter: string, key: boolean])[]): StoryChange => ({id, text: "", told: at.map(([chapter, key], n) => ({id: `${id}${String(n)}`, chapter, ...(key ? {marks: [{kind: MARK_IDS.key, version: 1}]} : {})}))}) as unknown as StoryChange;
+        const hubs = (chapter: string, changes: readonly StoryChange[]): (readonly [boolean, boolean])[] => chapterItems(chapter, source(beats, tellings, {changes})).map((item) => [item.hub, item.keyed] as const);
+        const ruled = [[false, false], [true, false], [false, false]] as const;
+        expect(hubs("2", [])).toEqual([...ruled]);
+        expect(hubs("2", [told("a", ["2", false], ["3", true]), told("b", ["2", false]), told("c", ["2", false])])).toEqual([...ruled]);
+        expect(hubs("2", [told("a", ["2", false]), told("b", ["2", false]), told("c", ["2", true])])).toEqual([[false, false], [false, false], [true, true]]);
+        expect(hubs("3", [told("a", ["2", true], ["3", false])])).toEqual([[false, false]]);
+    });
+
     test("哪一场、谁的视角：写了才有；视角就是唯一在场的那个人时不再说一遍", () => {
         const cast = (id: string, ...who: string[]): StoryChange => ({id, text: "", cast: who.map((person) => ({who: person, role: "present"})), told: []}) as unknown as StoryChange;
         const state = {perspectives: [{id: "p", name: "星瑕", hue: ""}], scenes: [{id: "s", title: "雨夜钟楼"}]} as unknown as Partial<BeatState>;

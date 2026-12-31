@@ -249,6 +249,38 @@ describe("写这章：条目", () => {
         await undo();
     });
 
+    it("设为重点：只有它加粗，再点取消回到按规则算的；设与取消都能撤回，先收起再撤回时标志还在", async () => {
+        const world = await setupWorld();
+        await seed(world.other);
+        const shown = show(world, "2");
+        const before = ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"];
+        await itemsAre(shown, before);
+        const hubs = (): string => shown.wrapper.findAll("[data-cheat-beat][data-hub]").map((item) => item.get("[data-cheat-toggle]").text()).join("、");
+        const hubsAre = (expected: string) => waitUntil(`重点是“${expected}”`, () => hubs() === expected, WAIT);
+        // 说完“已撤销”才算收回完：前一次没完时再按不算。
+        const undo = async (what: string): Promise<void> => {
+            shown.wrapper.get("[data-plot-chapter-cheat]").element.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true, cancelable: true}));
+            await waitUntil(`撤回了${what}`, () => shown.wrapper.find("[data-cheat-undo-notice]").exists() && shown.wrapper.get("[data-cheat-undo-notice]").text() === `已撤销：${what}`, WAIT);
+        };
+        await hubsAre("");
+        await pickMenu(lineMenu(shown, "拆开旧信"), "设为重点");
+        await hubsAre(before[0]!);
+        await undo("设为重点");
+        await hubsAre("");
+        await pickMenu(lineMenu(shown, "拆开旧信"), "设为重点");
+        await hubsAre(before[0]!);
+        await pickMenu(lineMenu(shown, "拆开旧信"), "先收起");
+        await itemsAre(shown, before.slice(1));
+        await hubsAre("");
+        await undo("先收起");
+        await itemsAre(shown, before);
+        await hubsAre(before[0]!);
+        await pickMenu(lineMenu(shown, "拆开旧信"), "取消重点");
+        await hubsAre("");
+        await undo("取消重点");
+        await hubsAre(before[0]!);
+    });
+
     it("记一条：排在末尾；没存的字留在原来那一章；写不进去时原因写在旁边、字不丢", async () => {
         const world = await setupWorld();
         await seed(world.other);

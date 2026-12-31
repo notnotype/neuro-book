@@ -413,7 +413,8 @@ function onAction(action: string, beat: string): void {
     } else if (action === "arrange") {
         select(beat);
         props.onOpenArrange(here);
-    } else if (action === "aside") void writes.setAside(beat);
+    } else if (action === "key") void writes.setKey(beat, !item.keyed);
+    else if (action === "aside") void writes.setAside(beat);
 }
 /** 收起以后变回去的每一处：这一拍改后的值写在前面。 */
 const asideLines = computed(() => (aside.value?.patches ?? []).map((patch) => ({entry: patch.entry, look: patchLook(patch, entryName, text)})));

@@ -80,6 +80,7 @@ owners:
 | `nbook.plot.ending` | 剧情变更 | `{}` | 无 |
 | `nbook.plot.tellingPerspective` | 讲述 | `{perspective}`：这条讲述的视角 | `perspective`：`record`，`recordKinds` 为 `nbook.plot.perspective` |
 | `nbook.plot.sceneBreak` | 讲述 | `{before}`：布尔，这条讲述之前断不断开；只在与缺省（输出 12）不同时存，剧情插件只写 `true` | 无 |
+| `nbook.plot.key` | 讲述 | `{}`：作者把这一拍设为这一章的重点（[`plot.author-ui`](author-ui.md) 输出 35） | 无 |
 
 读与写：
 
@@ -234,7 +235,8 @@ owners:
 
 ## 边界与兼容
 
-- 公开接口：插件记录种类 `nbook.plot.beatScene`、`nbook.plot.perspective`、`nbook.plot.label`，标注种类 `nbook.plot.inScene`、`nbook.plot.where`、`nbook.plot.labels`、`nbook.plot.opening`、`nbook.plot.ending`、`nbook.plot.tellingPerspective`、`nbook.plot.sceneBreak` 的载荷与版本；输出 19、20 的诊断 id 与判据。改载荷形状要升版本；内核对版本对不上的记录与标注只读。
+- 公开接口：插件记录种类 `nbook.plot.beatScene`、`nbook.plot.perspective`、`nbook.plot.label`，标注种类 `nbook.plot.inScene`、`nbook.plot.where`、`nbook.plot.labels`、`nbook.plot.opening`、`nbook.plot.ending`、`nbook.plot.tellingPerspective`、`nbook.plot.sceneBreak`、`nbook.plot.key` 的载荷与版本；输出 19、20 的诊断 id 与判据。改载荷形状要升版本；内核对版本对不上的记录与标注只读。
+- `nbook.plot.key` 是后加的，旧作品没有它，不用转换，读出来与以前一样。不认识它的旧版本照常读这一拍与讲述，改别的字段、挪章也写得进去，这条标注原样留着、不起作用；待处理的提示里多一条“有不认识的标记”。
 - Agent 经 eval 的 `canon` 对象写剧情变更时可以带这些标注（[`canon.agent-tools`](../canon/agent-tools.md) 输出 23c），也能新建、改、删、恢复这三种插件记录（同一 Spec 输出 23g）；校验只有内核的（种类、版本、schema、引用），剧情插件的规则（不变量、重名、删被用着的视角）不拦它们的写入，由输出 20 报出。
 - 依赖方向：`nbook.plot` → `nbook.canon`；内核不读这些记录与标注的意思。
 

@@ -71,6 +71,7 @@ function menuOf(item: ChapterItem, at: number): readonly DropdownMenuItemData[] 
         ...(props.quotes.has(item.beatId) ? [{id: "quote", label: text("cheat.menuQuote"), iconClass: "i-lucide-quote"}] : []),
         ...(item.state === "written" ? [{id: "prose", label: text("cheat.menuProse"), iconClass: "i-lucide-arrow-right"}] : []),
         write("more", text("cheat.editMore"), "i-lucide-square-pen"),
+        write("key", text(item.keyed ? "cheat.unsetKey" : "cheat.setKey"), item.keyed ? "i-lucide-star-off" : "i-lucide-star"),
         {id: "sep-1", label: "", separator: true},
         {...write("up", text("cheat.moveUp"), "i-lucide-arrow-up"), disabled: off !== null || at === 0, shortcut: "Alt+↑"},
         {...write("down", text("cheat.moveDown"), "i-lucide-arrow-down"), disabled: off !== null || at === props.items.length - 1, shortcut: "Alt+↓"},

@@ -8,7 +8,7 @@ import type {Ref} from "vue";
 
 import type {ChapterChange} from "../../core/author/chapter-changes";
 import {composeSetBeatText} from "../../core/beats/beats";
-import {becomesIdea, composeMoveItemToChapter, composeReorderItem, composeSetAsideItem} from "../../core/beats/chapter-items";
+import {becomesIdea, composeMoveItemToChapter, composeReorderItem, composeSetAsideItem, composeSetItemKey} from "../../core/beats/chapter-items";
 import {composeCreateBeatInChapter} from "../../core/beats/tellings";
 import type {PlotText} from "../text";
 import type {PlotBeatsSharedStore, WorldWriteRequest} from "./shared-store";
@@ -30,6 +30,8 @@ export interface ChapterWrites {
     saveText(beat: string, words: string): Promise<void>;
     reorder(beat: string, before: string | null): Promise<void>;
     moveTo(beat: string, to: string, at: "start" | "end", label: string): Promise<void>;
+    /** 设为这一章的重点，或取消。 */
+    setKey(beat: string, on: boolean): Promise<void>;
     setAside(beat: string): Promise<void>;
     confirmAside(): Promise<void>;
     cancelAside(): void;
@@ -204,6 +206,10 @@ export function useChapterWrites(options: {
         moveTo: async (beat, to, at, label) => {
             const chapter = chapterId.value;
             if (chapter !== null) await write(text("cheat.toOtherChapter"), text("cheat.movedTo", {chapter: label}), (ctx) => composeMoveItemToChapter(ctx, {chapter, beatId: beat, to, at}));
+        },
+        setKey: async (beat, on) => {
+            const chapter = chapterId.value;
+            if (chapter !== null) await write(text(on ? "cheat.setKey" : "cheat.unsetKey"), text(on ? "cheat.keySet" : "cheat.keyUnset"), (ctx) => composeSetItemKey(ctx, {chapter, beatId: beat, on}));
         },
         setAside,
         confirmAside: async () => {

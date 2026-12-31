@@ -6,6 +6,7 @@
 import type {StoryChange, TellingItem} from "@notnotype/nb-canon/schema";
 
 import type {ChapterChange, ChapterPatch} from "../../core/author/chapter-changes";
+import {isKeyTelling} from "../../core/beats/chapter-items";
 import type {Role} from "../../core/foreshadowing";
 import {ENTRY_TYPES, MARK_IDS} from "../../shared/declarations";
 import type {BeatIndex, BeatState} from "./story-beat-model";
@@ -57,8 +58,10 @@ export interface ChapterItem {
     readonly scene: string | null;
     /** 谁的视角；没写、或就是唯一在场的那个人时为 null：不用再说一遍。 */
     readonly pov: string | null;
-    /** 本章里承上启下的一条：节点画大、字加重。 */
+    /** 本章的重点：节点画大、字加重。作者设过的只看作者设的；一条都没设时，承上启下、改了态度的算。 */
     readonly hub: boolean;
+    /** 作者设的重点。 */
+    readonly keyed: boolean;
 }
 
 export interface ItemSource {
@@ -92,6 +95,7 @@ export function chapterItems(chapter: string, source: ItemSource): readonly Chap
             if (cause.crossWorld !== true && inChapter.has(cause.beatId)) effectsOf.set(cause.beatId, [...(effectsOf.get(cause.beatId) ?? []), beat.id]);
         }
     }
+    const keyed = new Set(source.changes.filter((change) => inChapter.has(change.id) && change.told.some((telling) => telling.chapter === chapter && isKeyTelling(telling))).map((change) => change.id));
     return order.map((beatId): ChapterItem => {
         const beat = index.beatById.get(beatId)!;
         const mine = here.filter((telling) => telling.beatId === beatId);
@@ -120,7 +124,8 @@ export function chapterItems(chapter: string, source: ItemSource): readonly Chap
             marks: marksOf(change, mineIds, nameOf),
             scene: beat.sceneId === undefined ? null : (index.sceneById.get(beat.sceneId)?.title ?? null),
             pov: cast.length === 1 && cast[0]!.name === pov ? null : pov,
-            hub: out >= 2 || (out >= 1 && causes.some((item) => item.here)) || patches.some(isAttitude),
+            hub: keyed.size > 0 ? keyed.has(beatId) : out >= 2 || (out >= 1 && causes.some((item) => item.here)) || patches.some(isAttitude),
+            keyed: keyed.has(beatId),
         };
     });
 }

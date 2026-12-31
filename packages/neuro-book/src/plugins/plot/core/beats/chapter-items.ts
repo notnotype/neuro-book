@@ -4,10 +4,11 @@
  * 一条是一拍，不是一次讲述：同一拍在一章里可以讲几次，界面只列一条、排在第一次讲到的地方。所以这里收拍的 id，由这里决定动哪几次讲述。
  */
 
-import type {StoryChangeDraft} from "@notnotype/nb-canon/schema";
+import type {StoryChangeDraft, Telling} from "@notnotype/nb-canon/schema";
 
 import {effectiveTellings} from "../change-index";
-import {failCompose, getChange} from "./helpers";
+import {MARK_IDS} from "../../shared/declarations";
+import {failCompose, getChange, replaceMark, setDraftMarks, WriteStage} from "./helpers";
 import {chapterTellingsView} from "./read";
 import {composeMoveTellings, composeUntellMany} from "./tellings";
 import type {BeatComposeResult, BeatWriteContext} from "./types";
@@ -59,4 +60,27 @@ export function composeSetAsideItem(ctx: BeatWriteContext, cmd: {readonly chapte
     const untold = composeUntellMany(ctx, items.map((item) => ({changeId: item.changeId, tellingId: item.telling.id})));
     if (!untold.ok || !becomesIdea(change, cmd.chapter)) return untold;
     return {...untold, puts: untold.puts.map((put) => (put.ref.kind === "change" && put.ref.id === change.id && put.after !== null ? {...put, after: {...(put.after as StoryChangeDraft), certainty: "idea" as const}} : put))};
+}
+
+/** 这一次讲述是作者设的重点。 */
+export const isKeyTelling = (telling: Pick<Telling, "marks">): boolean => (telling.marks ?? []).some((mark) => mark.kind === MARK_IDS.key);
+
+/**
+ * 设为这一章的重点，或取消。标在这一章的讲述上，不标在拍上：同一拍在别的章是不是重点各管各的，挪章时跟着走，先收起时一起没了。
+ * 设的时候标第一次讲述；取消时这一章的几次都去掉（换次序、并章以后它不一定还在第一次上）。
+ */
+export function composeSetItemKey(ctx: BeatWriteContext, cmd: {readonly chapter: string; readonly beatId: string; readonly on: boolean}): BeatComposeResult {
+    const items = chapterTellingsView(ctx.view, cmd.chapter).filter((item) => item.changeId === cmd.beatId);
+    if (items.length === 0) return failCompose("not-found", {change: cmd.beatId});
+    if (items.some((item) => isKeyTelling(item.telling)) === cmd.on) return NOOP;
+    const target = new Set(cmd.on ? [items[0]!.telling.id] : items.map((item) => item.telling.id));
+    const stage = new WriteStage(ctx.view);
+    const draft = stage.change(cmd.beatId)!;
+    draft.told = draft.told.map((telling) => {
+        if (telling.id === undefined || !target.has(telling.id)) return telling;
+        const next = {...telling};
+        setDraftMarks(next, replaceMark(telling.marks, MARK_IDS.key, cmd.on ? {kind: MARK_IDS.key, version: 1} : null));
+        return next;
+    });
+    return {ok: true, puts: stage.puts(), receipt: {}};
 }

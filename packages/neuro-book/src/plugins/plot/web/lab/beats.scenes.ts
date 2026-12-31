@@ -306,7 +306,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => chapterPart((await import("../components/beats/ChapterSeedsPane.vue")).default, (parts, _, scene) => parts.seeds(scene === "empty"), ["open-ledger", "open-decisions"]),
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterLoop, "reads" | "client" | "nameOf" | "onOpenModels" | "chapterId" | "outline" | "plannedWords">>({
+    defineLabFixture<BeatPartOf<typeof ChapterLoop, "state" | "chapterId" | "onOpenModels">>({
         component: "ChapterLoop",
         noInput: "读取与远程调用由夹具按场景给，两行的样子在 ChapterBrief 与 ChapterCheck 的场景里改",
         scenes: [
