@@ -376,7 +376,7 @@ test("关闭 dirty 标签先问：取消不关，不保存则丢弃；向右拆�
     await page.keyboard.type("！");
     await expect(page.locator("[data-editor-group]").first().locator("[data-editor-prose]")).toHaveText("第四章草稿！");
 
-    // 两组之间的分隔线：拖动它，左组变窄、右组变宽；刷新后宽度照旧。
+    // 两组之间的分隔线：拖动它，左组变窄、右组变宽；刷新后宽度照旧。分屏时每列最窄 360，只拖 60。
     const widths = () => page.locator("[data-editor-group]").evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().width)));
     const [left = 0, right = 0] = await widths();
     const sash = page.locator("[data-sash-kind=\"editors\"]");
@@ -385,15 +385,15 @@ test("关闭 dirty 标签先问：取消不关，不保存则丢弃；向右拆�
     if (box === null) throw new Error("分隔线没有盒");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 - 120, box.y + box.height / 2, {steps: 6});
+    await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2, {steps: 6});
     await page.mouse.up();
-    await expect.poll(widths).toEqual([left - 120, right + 120]);
+    await expect.poll(widths).toEqual([left - 60, right + 60]);
 
     await page.reload();
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-editor-group]")).toHaveCount(2);
-    await expect.poll(widths).toEqual([left - 120, right + 120]);
+    await expect.poll(widths).toEqual([left - 60, right + 60]);
     await expect(heads(page).first().locator("[data-editor-tab-label]")).toHaveText(["d.md"]);
     // 刷新丢掉了未保存的修改（不跨刷新保留草稿）：正文是磁盘上的。
     await expect(prose(page)).toHaveText("第四章");
