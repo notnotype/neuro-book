@@ -25,7 +25,7 @@ import type {AuthorExperienceItem} from "../core/author/experience";
 import {defaultPeople, secretsTable} from "../core/author/secrets";
 import type {SecretRow} from "../core/author/secrets";
 import type {BeatPlace} from "../core/beats/types";
-import {withheldOutlineNotes} from "../core/brief";
+import {withheldFromOutline} from "../core/brief";
 import {chapterOutline} from "../core/outline";
 import type {ChapterOutline, OutlineMember} from "../core/outline";
 import type {plotAuthorContract} from "../shared/author";
@@ -109,7 +109,7 @@ function nameOutline(names: NameTable, outline: ChapterOutline): void {
 }
 
 /**
- * 只用到世界的快照（规模脚本因此能在进程内的世界服务上直接量这些方法）。`instructionOf` 取一章的写作指示：细纲要说清哪条注释没给写手，
+ * 只用到世界的快照（规模脚本因此能在进程内的世界服务上直接量这些方法）。`instructionOf` 取一章的写作指示：细纲要说清哪条注释、哪一拍没给写手，
  * 得和简报用同一份指示判（补叙的章读的位置不同）。
  */
 export function remoteAuthor(canon: Pick<CanonProject, "snapshot">, instructionOf: (chapter: string) => InstructionSnapshot | undefined = () => undefined): RemoteImplementation<typeof plotAuthorContract> {
@@ -278,10 +278,10 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">, instructionO
             }),
             chapterOutline: ({chapter, line}) => read({position: {kind: "chapter", chapter, edge: "end", ...(line === undefined ? {} : {line})}, mode: "planned"}, ({view}, names) => {
                 const outline = chapterOutline(view, chapter);
-                const withheld = withheldOutlineNotes(view, chapter, instructionOf(chapter));
+                const {notes: withheld, beats: withheldBeats} = withheldFromOutline(view, chapter, instructionOf(chapter));
                 nameOutline(names, outline);
-                for (const {entries} of withheld) for (const id of entries) names.add(id);
-                return {...outline, withheld};
+                for (const {entries} of [...withheld, ...withheldBeats]) for (const id of entries) names.add(id);
+                return {...outline, withheld, withheldBeats};
             }),
             experience: (input) => paged(input, {method: "author.experience", person: input.person}, ({view, position, mode}) => {
                 if (!isEntry(view, input.person, PEOPLE)) return fail("not-found");

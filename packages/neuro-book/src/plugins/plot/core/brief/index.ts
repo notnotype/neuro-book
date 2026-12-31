@@ -19,15 +19,14 @@ import {DEFAULT_LIMITS, trim} from "./budget";
 import {defaultPovOf, framesOf, participantsOf, planReveals, plansOf, pointsBeforeWriting, type Participant} from "./context";
 import * as fixed from "./fixed";
 import {makeGate, participantGoalPoints, type Gate} from "./gate";
-import {placedNotes} from "../outline/notes";
 import {briefOutline} from "./outline";
-import type {WithheldNote} from "./outline";
+import type {OutlineFrame, WithheldBeat, WithheldNote} from "./outline";
 import {addressItems, allowedItems, decisionItems, foreshadowItems, peopleItems, planItems, readerItems, sceneItems, selfReportItems} from "./parts";
 import {buildSecrets, routeDecisions} from "./secrets";
 import type {BriefHint, BriefItem, BriefSection} from "./types";
 
 export type {BriefHint, BriefItem, BriefSection} from "./types";
-export type {WithheldNote} from "./outline";
+export type {WithheldBeat, WithheldNote} from "./outline";
 
 export interface BriefInput {
     readonly view: CanonReadView;
@@ -145,16 +144,20 @@ function gatedFrames(view: CanonReadView, chapter: string, instruction: Instruct
         const participants: readonly Participant[] = participantsOf(plans);
         const reveals = planReveals(plans);
         const points = [...new Set([...pointsBeforeWriting(frame, chapter, plans, "planned"), ...participantGoalPoints(frame, chapter, participants)])].sort();
-        const gate = makeGate({frame, chapter, plans, participants, reveals, points});
-        return {frame, plans, participants, reveals, points, gate};
+        const input = {frame, chapter, plans, participants, reveals, points};
+        const gate = makeGate(input);
+        const outline: OutlineFrame = {gate, plans: new Set(plans.map((plan) => plan.id)), widen: (more) => makeGate({...input, participants: [...participants, ...more], given: gate.shown})};
+        return {frame, plans, participants, reveals, points, gate, outline};
     });
 }
 
-/** 这一章的注释里，现在拼简报会扣下哪几条、因为什么：界面在那条注释旁边说清。 */
-export function withheldOutlineNotes(view: CanonReadView, chapter: string, instruction: InstructionSnapshot | undefined): readonly WithheldNote[] {
-    if (!placedNotes(view).byChapter.has(chapter)) return [];
+/** 这一章的细纲，现在拼简报会扣下哪几条注释、哪几拍的原话，因为什么：界面在它们旁边说清。 */
+export function withheldFromOutline(view: CanonReadView, chapter: string, instruction: InstructionSnapshot | undefined): {readonly notes: readonly WithheldNote[]; readonly beats: readonly WithheldBeat[]} {
     const framed = gatedFrames(view, chapter, instruction);
-    return typeof framed === "string" ? [] : briefOutline(framed.map((item) => item.gate), chapter).withheld;
+    if (typeof framed === "string") return {notes: [], beats: []};
+    // 上一章末尾只管衔接那一句，不影响注释与拍。
+    const {withheld, withheldBeats} = briefOutline(framed.map((item) => item.outline), chapter, null);
+    return {notes: withheld, beats: withheldBeats};
 }
 
 export function composeBrief(input: BriefInput): BriefResult | "chapter-not-found" | "line-not-found" {
@@ -174,8 +177,10 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
     if (framed.some(({frame}) => frame.flashbackMismatch === true)) {
         hints.push({code: "nbook.plot.instruction.flashbackMismatch", range: {from: chapter, to: chapter}});
     }
-    const computed = input.outline === undefined ? briefOutline(gates, chapter) : null;
+    const previousTail = previousTailOf(view, chapter, limits.previous ?? Infinity);
+    const computed = input.outline === undefined ? briefOutline(framed.map((item) => item.outline), chapter, previousTail) : null;
     for (const {note, reason} of computed?.withheld ?? []) hints.push({code: "nbook.plot.brief.noteWithheld", objects: [{kind: "record", id: note}], range: {from: chapter, to: chapter}, reason});
+    for (const {beat} of computed?.withheldBeats ?? []) hints.push({code: "nbook.plot.brief.beatWithheld", objects: [{kind: "change", id: beat}], range: {from: chapter, to: chapter}, reason: "name"});
     const outline = section("outline", fixed.TITLES.outline, computed?.items ?? lineItems(input.outline ?? ""));
     const common: BriefSection[] = [
         section("instruction", fixed.TITLES.instruction, instructionLines(gates, instruction)),
@@ -210,7 +215,6 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
         hints.push(...frameHints);
         return {label: frame.label, sections};
     });
-    const previousTail = previousTailOf(view, chapter, limits.previous ?? Infinity);
     const tail = previousTail === null ? [] : [{label: "上一章末尾", text: previousTail}];
     const closing: BriefSection[] = [{key: "previous", title: fixed.TITLES.previous, items: tail}, {key: "target", title: fixed.TITLES.target, items: [{label: "目标字数", text: String(input.targetWords), protect: true}]}];
     const text = render(common, parts, closing, omitted);

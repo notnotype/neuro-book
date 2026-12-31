@@ -39,8 +39,10 @@ export interface BriefBlock {
     readonly items: ReadonlyArray<{readonly name: string | null; readonly text: string}>;
 }
 
-/** 没给写手的注释另列（`BriefView.withheld`）：要在那条注释旁边说，不是一句“要留意的”。 */
-type NoteCode = Exclude<BriefHint["code"], "nbook.plot.brief.noteWithheld">;
+const WITHHELD_NOTE = "nbook.plot.brief.noteWithheld";
+const WITHHELD_BEAT = "nbook.plot.brief.beatWithheld";
+/** 没给写手的注释与拍另列（`BriefView.withheld`、`withheldBeats`）：要在它们旁边说，不是一句“要留意的”。 */
+type NoteCode = Exclude<BriefHint["code"], typeof WITHHELD_NOTE | typeof WITHHELD_BEAT>;
 
 export interface BriefNote {
     readonly code: NoteCode;
@@ -53,6 +55,8 @@ export interface BriefView {
     readonly notes: readonly BriefNote[];
     /** 没写进这份简报的细纲注释（记录 id）；为什么见 `chapterOutline` 的 `withheld`。 */
     readonly withheld: readonly string[];
+    /** 原话没写进这份简报细纲段的拍（变更 id）。 */
+    readonly withheldBeats: readonly string[];
     readonly omitted: readonly string[];
 }
 
@@ -71,11 +75,13 @@ export function briefView(brief: BriefOutput, nameOf: NameOf): BriefView {
         part: part.label,
         items: section.items.filter((item) => !FOR_WRITER.includes(item.text)).map(blockItem),
     })))).filter((block) => block.items.length > 0);
+    const withheld = (code: BriefHint["code"]): readonly string[] => brief.hints.flatMap((hint) => (hint.code === code ? (hint.objects ?? []).map((ref) => ref.id) : []));
     return {
         text: brief.text,
         blocks,
-        notes: brief.hints.flatMap((hint) => (hint.code === "nbook.plot.brief.noteWithheld" ? [] : [{code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)}])),
-        withheld: brief.hints.flatMap((hint) => (hint.code === "nbook.plot.brief.noteWithheld" ? (hint.objects ?? []).map((ref) => ref.id) : [])),
+        notes: brief.hints.flatMap((hint) => (hint.code === WITHHELD_NOTE || hint.code === WITHHELD_BEAT ? [] : [{code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)}])),
+        withheld: withheld(WITHHELD_NOTE),
+        withheldBeats: withheld(WITHHELD_BEAT),
         omitted: brief.record.omitted,
     };
 }
@@ -96,7 +102,8 @@ export interface ChapterBriefState {
 }
 
 interface BriefDraft {
-    outline?: string;
+    /** 作者自己改过的细纲；没改过、或改回了原样时没有。 */
+    outline?: string | undefined;
     /** 在简报里单独改过的字数；没改过时跟着这一章定的。 */
     targetWords?: number;
     result?: {readonly view: BriefView; readonly version: number; readonly outline: string | undefined; readonly targetWords: number};
@@ -163,7 +170,8 @@ export function useChapterBrief(options: {
         busy: computed(() => current.value?.busy ?? false),
         failure: computed(() => current.value?.failure ?? null),
         setOutline: (value) => {
-            if (chapterId.value !== null) draftOf(chapterId.value).outline = value;
+            // 改回框里原来那几行就是没改过：否则一直按作者另写的发，注释带不上。
+            if (chapterId.value !== null) draftOf(chapterId.value).outline = value === derivedOutline.value ? undefined : value;
         },
         setTargetWords: (value) => {
             if (chapterId.value !== null) draftOf(chapterId.value).targetWords = value;
