@@ -192,6 +192,8 @@
     :where(.nb-mark-ink) { color: var(--nb-mark-ink-of); }
     /* 作者手写了字色的字、链接与行内代码：不换色。 */
     :where(.nb-mark-own-ink) { color: inherit; }
+    /* 查找命中的底色深，上面的字换回正文色才看得清。查找的类名可能在里层、也可能在外层，两种都要写。 */
+    .nb-markdown-find, .nb-markdown-find :where(.nb-mark-name, .nb-mark-speech, .nb-mark-ink) { color: var(--text-main); }
 
     /*
      * 行下的细线。用文字装饰画：跟着字走、折行后每行各一条，不占高度。离字的距离按定稿量的（字号 17 像素时线顶在行中线下 10.5 像素）。
