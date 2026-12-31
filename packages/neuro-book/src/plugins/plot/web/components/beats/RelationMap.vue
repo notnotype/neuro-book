@@ -94,9 +94,9 @@ const nodes = computed(() => props.people.map((item) => {
             <polygon :points="edge.arrow" />
             <g v-if="edge.shown" class="rmap-label" :transform="`translate(${edge.at.x.toFixed(1)},${edge.at.y.toFixed(1)})`"><rect :x="-edge.width / 2" y="-9.5" :width="edge.width" height="19" rx="6" /><text text-anchor="middle" dy="3.5">{{ edge.label }}</text></g>
         </g>
-        <g v-for="node in nodes" :key="node.id" class="rmap-node" role="button" tabindex="0" :aria-label="node.name" :aria-pressed="props.person === node.id" :data-chosen="node.chosen ? '' : undefined" :data-dim="node.dim ? '' : undefined" :data-relation-person="node.id" :transform="`translate(${node.spot.x},${node.spot.y})`" @click="emit('person', node.id)" @keydown.enter.space.prevent="emit('person', node.id)">
+        <g v-for="node in nodes" :key="node.id" class="rmap-node" role="button" tabindex="0" :aria-label="node.name" :aria-pressed="props.person === node.id" :data-chosen="node.chosen ? '' : undefined" :data-dim="node.dim ? '' : undefined" :data-relation-person="node.id" :style="{'--cp-person': node.hue ?? `var(--cp-tint-${node.tint})`}" :transform="`translate(${node.spot.x},${node.spot.y})`" @click="emit('person', node.id)" @keydown.enter.space.prevent="emit('person', node.id)">
             <circle class="rmap-ring" :r="layout.radius + 3.5" />
-            <circle :r="layout.radius" :style="{fill: node.hue ?? `var(--cp-tint-${node.tint})`}" />
+            <circle class="rmap-disc" :r="layout.radius" />
             <text class="rmap-seal" text-anchor="middle" dy="4.5">{{ node.seal }}</text>
             <text class="rmap-name" text-anchor="middle" :y="node.nameY">{{ node.name }}</text>
         </g>
@@ -199,8 +199,13 @@ const nodes = computed(() => props.people.map((item) => {
     stroke: var(--accent-main);
 }
 
+.rmap-disc {
+    fill: var(--cp-person);
+}
+
 .rmap-seal {
-    fill: #fff;
+    /* 底深写白字，底浅写深字：和 `.cp-seal` 同一条。 */
+    fill: oklch(from var(--cp-person) clamp(0.18, (0.7 - l) * 1000, 1) 0 0);
     font: 600 12.5px var(--cp-serif);
 }
 
