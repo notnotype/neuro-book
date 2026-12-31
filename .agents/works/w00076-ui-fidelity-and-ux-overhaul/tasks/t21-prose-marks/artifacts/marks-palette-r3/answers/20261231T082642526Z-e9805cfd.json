@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-palette-r3",
+    "answerId": "20261231T082642526Z-e9805cfd",
+    "artifactVersion": 1,
+    "contentHash": "5039e52e710c1697ae9ed9bd9cc8a6683f74f4170816d2ebe1c6a5e02913bc84",
+    "submittedAt": "2026-12-31T08:26:37.265Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t21-palette3-default": "other"
+    },
+    "comments": {
+        "t21-palette3-default": "你这4种配色我感觉都不是很喜欢，特别是这个蓝色，感觉不太对劲。"
+    },
+    "note": null
+}
