@@ -4,7 +4,7 @@
  */
 
 import {execFile} from "node:child_process";
-import {mkdir, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {promisify} from "node:util";
 
@@ -52,8 +52,23 @@ test.afterAll(async () => {
 });
 
 const editor = (page: Page): Locator => page.locator("[data-editor-control=\"markdown\"] .ProseMirror:visible");
-const washes = (page: Page): Locator => editor(page).locator(".nb-mark-wash");
-const inks = (page: Page): Locator => editor(page).locator(".nb-mark-ink");
+const names = (page: Page): Locator => editor(page).locator(".nb-mark-name");
+/** 一句对话切成几片，中间的字又有里外两层：从开引号到闭引号并成一处，读音不算。 */
+const spoken = (page: Page): Promise<string[]> => editor(page).evaluate((root) => {
+    const out: string[] = [];
+    for (const piece of root.querySelectorAll(".nb-mark-speech")) {
+        if (piece.parentElement?.closest(".nb-mark-speech")) continue;
+        if (piece.classList.contains("nb-mark-speech-open")) out.push("");
+        out.push(`${out.pop() ?? ""}${piece.textContent ?? ""}`);
+    }
+    return out;
+});
+/** 一处标记此刻画成什么样：底有没有颜色、字是什么颜色。 */
+const drawn = (target: Locator): Promise<{filled: boolean; color: string}> => target.first().evaluate((item) => {
+    const {backgroundColor, backgroundImage, color} = getComputedStyle(item);
+    const alpha = [...`${backgroundColor} ${backgroundImage}`.matchAll(/(?:\/ |, )(0(?:\.\d+)?|1)\)/gu)].map((found) => Number(found[1]));
+    return {filled: alpha.some((value) => value > 0.01), color};
+});
 const button = (page: Page): Locator => page.locator("[data-annotations-button]:visible");
 const menu = (page: Page): Locator => page.locator("[data-annotations-menu]");
 
@@ -88,21 +103,21 @@ const layout = (page: Page): Promise<number[]> => editor(page).evaluate((root) =
 test("名字跨粗体、跨注音都标出来，对话只染成对引号里的字；开关标记，每个字与读音的位置都不变", async ({page}) => {
     await openChapter(page, "4");
     // 两种画法各有一段叠着，断言合起来的字。
-    await expect.poll(async () => (await washes(page).allInnerTexts()).join("|").replaceAll(/\s|[a-zāáǎàīíǐì]/gu, "")).toBe("星|瑕|星瑾|星瑾|星|瑕|星瑾");
-    await expect(inks(page)).toHaveText(["你回来了。", "我以为‘明天’才到。", "好。"]);
-    // 淡底真的有颜色，注音行里不从字框顶上画起。
-    const styles = await washes(page).evaluateAll((items) => items.map((item) => {
-        const style = getComputedStyle(item);
-        return {color: style.backgroundColor, image: style.backgroundImage, size: style.backgroundSize};
-    }));
-    expect(styles.filter(({image}) => image === "none").every(({color}) => /\/ 0\.\d+\)|, 0\.\d+\)/u.test(color))).toBe(true);
-    expect(styles.filter(({image}) => image !== "none").length).toBeGreaterThan(0);
+    await expect.poll(async () => (await names(page).allInnerTexts()).join("|").replaceAll(/\s|[a-zāáǎàīíǐì]/gu, "")).toBe("星|瑕|星瑾|星瑾|星|瑕|星瑾");
+    await expect.poll(() => spoken(page)).toEqual(["“你回来了。”", "“我以为‘明天’才到。”", "“好。”"]);
+    // 缺省的画法：对话铺底，字不换色；名字换字色，不铺底。
+    const body = editor(page).locator(".nb-mark-speech-fold");
+    const text = await editor(page).locator("p").first().evaluate((item) => getComputedStyle(item).color);
+    expect(await drawn(body)).toEqual({filled: true, color: text});
+    const name = await drawn(names(page));
+    expect(name.filled).toBe(false);
+    expect(name.color).not.toBe(text);
 
     const marked = await layout(page);
     await button(page).click();
     await menu(page).locator("[data-annotations-all]").click();
-    await expect(washes(page)).toHaveCount(0);
-    await expect(inks(page)).toHaveCount(0);
+    await expect(names(page)).toHaveCount(0);
+    expect(await spoken(page)).toEqual([]);
     const plain = await layout(page);
     expect(plain.length).toBe(marked.length);
     // 一段文字切成几个元素后，横向取整会差零点一像素；行高、行位变了远不止这么多。
@@ -142,28 +157,28 @@ test("开关段首空两格，注音的词前后的字距不变：缩进只推�
 
 test("打字跟着标、撤销只退打的字；文件里没有标记", async ({page}) => {
     await openChapter(page, "5");
-    await expect(washes(page)).toHaveText(["星瑕"]);
+    await expect(names(page)).toHaveText(["星瑕"]);
     await editor(page).click();
     await page.keyboard.press("Control+End");
     await page.keyboard.type("星瑾说：“等我”");
-    await expect(washes(page)).toHaveText(["星瑕", "星瑾"]);
-    await expect(inks(page)).toHaveText(["等我"]);
+    await expect(names(page)).toHaveText(["星瑕", "星瑾"]);
+    await expect.poll(() => spoken(page)).toEqual(["“等我”"]);
     await page.keyboard.press("Control+z");
     await expect(editor(page)).toHaveText("星瑕走了。");
-    await expect(washes(page)).toHaveText(["星瑕"]);
+    await expect(names(page)).toHaveText(["星瑕"]);
 });
 
 test("藏起一类只管这个标签页：关掉再打开又标出来；去设置关掉，正文跟着撤", async ({page}) => {
     await openChapter(page, "6");
-    await expect(washes(page)).toHaveText(["星瑕", "星瑾"]);
+    await expect(names(page)).toHaveText(["星瑕", "星瑾"]);
     await button(page).click();
     await menu(page).locator("[data-annotation-row=\"nbook.canon.names\"] button").first().click();
-    await expect(washes(page)).toHaveCount(0);
+    await expect(names(page)).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.locator("[data-editor-tab][aria-selected=\"true\"]").press("Delete");
     await expect(editor(page)).toHaveCount(0);
     await page.locator("[data-chapters-view] [data-chapter=\"6\"]").click();
-    await expect(washes(page)).toHaveText(["星瑕", "星瑾"]);
+    await expect(names(page)).toHaveText(["星瑕", "星瑾"]);
 
     await button(page).click();
     await menu(page).locator("[data-annotations-settings]").click();
@@ -171,12 +186,12 @@ test("藏起一类只管这个标签页：关掉再打开又标出来；去设�
     await expect(setting).toBeVisible();
     await setting.getByRole("switch").click();
     await page.keyboard.press("Escape");
-    await expect(washes(page)).toHaveCount(0);
+    await expect(names(page)).toHaveCount(0);
 
     // 设置里没打开的，在随手开关里点一下就打开。
     await button(page).click();
     await menu(page).locator("[data-annotation-row=\"nbook.canon.names\"] button").first().click();
-    await expect(washes(page)).toHaveText(["星瑕", "星瑾"]);
+    await expect(names(page)).toHaveText(["星瑕", "星瑾"]);
 });
 
 const card = (page: Page): Locator => page.locator("[data-annotation-card]");
@@ -195,7 +210,7 @@ test("停在名字上出小卡片：写着简介，不挡光标那一行与这�
     const second = editor(page).locator("p").nth(1);
     await second.click();
     await page.keyboard.press("End");
-    const name = editor(page).locator("p").nth(2).locator(".nb-mark-wash").first();
+    const name = editor(page).locator("p").nth(2).locator(".nb-mark-name").first();
     await name.hover();
     await expect(card(page)).toHaveAttribute("data-state", "ready");
     await expect(card(page)).toContainText("星瑕");
@@ -221,7 +236,7 @@ test("停在名字上出小卡片：写着简介，不挡光标那一行与这�
 
 test("小卡片缺省在稿纸右侧，不盖正文；窗口窄了放不下，出在名字旁边", async ({page}) => {
     await openChapter(page, "6");
-    const name = washes(page).first();
+    const name = names(page).first();
     for (const [width, side] of [[1440, "right"], [1100, "below"]] as const) {
         await page.setViewportSize({width, height: 900});
         await editor(page).locator("p").first().hover({position: {x: 400, y: 5}});
@@ -231,15 +246,111 @@ test("小卡片缺省在稿纸右侧，不盖正文；窗口窄了放不下，�
     }
 });
 
-test("暗色里标记换成暗色那一套颜色：台词比纸面亮，看得清", async ({page}) => {
+test("换画法、换配色、调浓淡、按类分色：在弹层里点一下就变，每个字的位置都不动；分屏一起变，重开还在", async ({page}) => {
     await openChapter(page, "4");
-    await expect(inks(page).first()).toBeVisible();
-    const inkOf = (): Promise<string> => inks(page).first().evaluate((item) => getComputedStyle(item).getPropertyValue("--nb-mark-ink").trim());
-    const before = await page.locator("html").getAttribute("data-nb-appearance");
-    const seen = {[before!]: await inkOf()};
-    await page.evaluate((now) => document.documentElement.setAttribute("data-nb-appearance", now), before === "dark" ? "light" : "dark");
-    seen[before === "dark" ? "light" : "dark"] = await inkOf();
-    expect(seen).toEqual({light: "#1f5f58", dark: "#9fd2c6"});
+    await expect.poll(() => spoken(page)).toHaveLength(3);
+    const name = names(page).first();
+    const body = editor(page).locator(".nb-mark-speech-fold").first();
+    const before = {places: await layout(page), name: await drawn(name), body: await drawn(body)};
+    const same = async (): Promise<void> => {
+        const now = await layout(page);
+        expect(now.length).toBe(before.places.length);
+        expect(Math.max(...now.map((value, index) => Math.abs(value - before.places[index]!)))).toBeLessThanOrEqual(0.2);
+    };
+    await button(page).click();
+    await menu(page).locator("[data-mark-card=\"nameWash\"]").click();
+    await expect.poll(async () => [(await drawn(name)).filled, (await drawn(body)).filled]).toEqual([true, false]);
+    expect((await drawn(name)).color).toBe(before.body.color);
+    expect((await drawn(body)).color).not.toBe(before.body.color);
+    await same();
+
+    await menu(page).locator("[data-mark-card=\"speechWash\"]").click();
+    await menu(page).locator("[data-mark-card=\"amber\"]").click();
+    await expect.poll(async () => (await drawn(name)).color).not.toBe(before.name.color);
+    const amber = (await drawn(name)).color;
+    await same();
+
+    // 两类名字原来一个颜色，打开以后不一样。
+    await menu(page).locator("[data-mark-by-kind]").click();
+    await expect.poll(async () => (await drawn(name)).color).toBe(before.name.color);
+    await menu(page).locator("[data-mark-by-kind]").click();
+    await expect.poll(async () => (await drawn(name)).color).toBe(amber);
+
+    await menu(page).locator("[data-mark-strength] [role=\"slider\"]").press("End");
+    await expect.poll(async () => (await drawn(name)).color).not.toBe(amber);
+    await same();
+    const strong = (await drawn(name)).color;
+    await page.reload();
+    await expect.poll(async () => (await drawn(name)).color).toBe(strong);
+
+    // 分成两栏：在右边那一栏的弹层里换，左边的正文跟着变。
+    await page.locator("[data-editor-group-head-active]").getByRole("button", {name: "向右拆分编辑器"}).click();
+    const both = page.locator("[data-editor-control=\"markdown\"] .ProseMirror:visible");
+    await expect(both).toHaveCount(2);
+    const colors = async (): Promise<ReadonlyArray<string>> => Promise.all([0, 1].map(async (at) => (await drawn(both.nth(at).locator(".nb-mark-name"))).color));
+    await expect.poll(colors).toEqual([strong, strong]);
+    await button(page).last().click();
+    await menu(page).locator("[data-mark-card=\"cinnabar\"]").click();
+    await expect.poll(async () => (await colors()).every((color) => color !== strong)).toBe(true);
+    expect(new Set(await colors()).size).toBe(1);
+    await rm(settingsFile, {force: true});
+});
+
+test("老设置照样读：浓淡存的是“标准”“轻”两个词的，按原来的深浅画，不报错；调过以后写成数", async ({page}) => {
+    await writeFile(settingsFile, JSON.stringify({"nbook.markdown/marks.wash": "standard", "nbook.markdown/marks.ink": "light"}));
+    await openChapter(page, "6");
+    await button(page).click();
+    await expect(menu(page).locator("[data-mark-strength] output")).toHaveText("110%");
+    await menu(page).locator("[data-mark-strength] [role=\"slider\"]").press("ArrowRight");
+    await expect.poll(async () => JSON.parse(await readFile(settingsFile, "utf8")) as unknown).toEqual({"nbook.markdown/marks.wash": 115, "nbook.markdown/marks.ink": 115});
+    await rm(settingsFile, {force: true});
+});
+
+test("设置里的“正文配色”和弹层是同一份：改名字的颜色正文跟着变，存成一套后弹层里也有；删掉换回朱批", async ({page}) => {
+    await openChapter(page, "6");
+    const before = (await drawn(names(page))).color;
+    await button(page).click();
+    await menu(page).locator("[data-annotations-settings]").click();
+    const palette = page.locator("[data-mark-palette]");
+    await expect(palette).toBeVisible();
+    await expect(palette.locator("[data-mark-kinds]")).toHaveCount(0);
+    await palette.locator("[data-mark-row=\"name\"] [data-mark-color]").click();
+    const picker = page.locator("[data-mark-picker]");
+    await picker.getByRole("textbox").fill("#335511");
+    await picker.getByRole("textbox").press("Enter");
+    await expect.poll(async () => (await drawn(names(page))).color).not.toBe(before);
+    await expect(palette.locator("[data-mark-using]")).toContainText("改过");
+    await page.keyboard.press("Escape");
+    await expect(picker).toHaveCount(0);
+
+    await palette.locator("[data-mark-save]").click();
+    await page.locator("[data-mark-save-name] input, input[data-mark-save-name]").fill("松烟");
+    await page.keyboard.press("Enter");
+    await expect(palette.locator("[data-mark-using]")).toHaveText("松烟");
+    await palette.locator("[data-mark-by-kind] [role=\"switch\"]").click();
+    await expect(palette.locator("[data-mark-kinds] [data-mark-row]")).toHaveCount(4);
+    await palette.locator("[data-mark-by-kind] [role=\"switch\"]").click();
+    await expect(palette.locator("[data-mark-kinds]")).toHaveCount(0);
+
+    await page.locator("[data-dialog-surface]:has([data-settings-window])").getByRole("button", {name: "关闭"}).click();
+    await button(page).click();
+    await expect(menu(page).locator("[data-mark-card=\"own-1\"]")).toHaveAttribute("aria-checked", "true");
+    await menu(page).locator("[data-annotations-settings]").click();
+    await palette.locator("[data-mark-card-remove=\"own-1\"]").click();
+    await page.getByRole("alertdialog").getByRole("button", {name: "删除"}).click();
+    await expect(palette.locator("[data-mark-using]")).toHaveText("朱批");
+    await expect.poll(async () => (await drawn(names(page))).color).toBe(before);
+    await rm(settingsFile, {force: true});
+});
+
+test("亮暗各用自己那一套颜色：切过去就换，不用重新打开", async ({page}) => {
+    await openChapter(page, "4");
+    await expect.poll(() => spoken(page)).toHaveLength(3);
+    const colorIn = async (appearance: string): Promise<string> => {
+        await page.evaluate((now) => document.documentElement.setAttribute("data-nb-appearance", now), appearance);
+        return (await drawn(names(page))).color;
+    };
+    expect({light: await colorIn("light"), dark: await colorIn("dark")}).toEqual({light: "rgb(166, 56, 41)", dark: "rgb(235, 138, 118)"});
 });
 
 const notes = (page: Page): Locator => page.locator("[data-editor-control=\"markdown\"] [data-prose-note]:visible");
@@ -267,8 +378,8 @@ test("行下的小字：伏笔与信错了的写在自己那一行下面，开�
     await expect(notes(page).filter({hasText: "埋下"}).first()).toBeVisible();
     expect(await misplaced(page)).toEqual([]);
     // 线只用文字装饰画，告诫是虚线。
-    const drawn = await editor(page).locator(".nb-mark-note").evaluateAll((items) => items.map((item) => getComputedStyle(item)).map(({textDecorationLine, textDecorationStyle}) => `${textDecorationLine} ${textDecorationStyle}`));
-    expect(new Set(drawn)).toEqual(new Set(["underline solid", "underline dashed"]));
+    const lines = await editor(page).locator(".nb-mark-note").evaluateAll((items) => items.map((item) => getComputedStyle(item)).map(({textDecorationLine, textDecorationStyle}) => `${textDecorationLine} ${textDecorationStyle}`));
+    expect(new Set(lines)).toEqual(new Set(["underline solid", "underline dashed"]));
 
     const marked = await layout(page);
     await button(page).click();

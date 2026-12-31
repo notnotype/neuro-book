@@ -328,7 +328,7 @@ test("禅模式里改稿照常：小卡、选中菜单、改写框各在各的�
     await expect(bar).toBeVisible();
 
     // 停在名字上出小卡；接着选字，小卡当场收，菜单贴着选中的字。
-    const name = prose(page).locator(".nb-mark-wash").first();
+    const name = prose(page).locator(".nb-mark-name").first();
     const card = page.locator("[data-annotation-card]");
     await name.hover();
     await expect(card).toHaveAttribute("data-state", "ready");
