@@ -115,6 +115,23 @@ describe("拆出节拍", () => {
         expect(shown.store.snapshot.value!.changes.filter((change) => change.text === "星瑕把钱都给了星瑾").at(-1)!.patches).toEqual([]);
     });
 
+    it("撤回以后再拆：“已撤销”那句说的是更早的事，拆完说的是这一次", async () => {
+        const {shown, stand, ids, click} = await open();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("开始了", () => stand.started.length === 1);
+        stand.ready(pay(ids));
+        await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
+        await click("[data-cheat-split-undo]");
+        await waitUntil("说撤回了", () => shown.items().length === 0 && shown.wrapper.find("[data-cheat-undo-notice]").exists(), WAIT);
+        await click('[data-cheat-turn="draft"]');
+        await click('[data-cheat-split="split"]');
+        await waitUntil("又开始了", () => stand.started.length === 2);
+        stand.ready(pay(ids));
+        await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
+        await waitUntil("说拆了几条", () => shown.wrapper.find("[data-cheat-split-done]").exists());
+        expect(said(shown)).toBe("拆出 2 条 · 1 条改设定");
+    });
+
     it("那一句没人理过一会儿自己收起；没拆出东西的几句记下来，下次不送", async () => {
         const {shown, stand, click, drafts, step} = await open({draft: "星瑕走了。这里要虐一点"});
         await click('[data-cheat-split="split"]');
@@ -430,6 +447,13 @@ it("看着节拍时粗纲有了新内容：底栏当场给“更新节拍”", a
     expect(leaf(shown)).toBe("items");
     const badge = () => shown.wrapper.find('[data-cheat-turn="draft"] [data-cheat-back-badge]');
     expect(badge().text()).toBe("有新改动");
+    // 接着做的只有一步：粗纲的底栏给了“更新节拍”，面板不再另给一枚；翻到粗纲也一样。
+    const steps = () => [shown.wrapper.findAll("[data-cheat-split]").map((step) => step.text()), shown.wrapper.findAll("[data-cheat-next]").length];
+    expect(steps()).toEqual([["更新节拍"], 0]);
+    await click('[data-cheat-turn="draft"]');
+    await waitUntil("翻到粗纲", () => leaf(shown) === "draft");
+    expect(steps()).toEqual([["更新节拍"], 0]);
+    await click('[data-cheat-turn="items"]');
     await click('[data-cheat-split="split"]');
     await waitUntil("又开始了", () => stand.started.length === 2);
     await waitUntil("拆着就不带小标", () => !badge().exists());
