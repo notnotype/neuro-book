@@ -35,7 +35,7 @@ try {
     });
     const entry = view.entries().find((item) => item.init.name === person)!;
     const found = view.entry(entry.id, {kind: "chapter", chapter, edge: "end"}, "planned");
-    if (found !== null && "code" in found) throw new Error(`读不出 ${person}：${found.code}`);
+    if (found === null || typeof found === "string") throw new Error(`读不出 ${person}：${found ?? "没有"}`);
     console.log(JSON.stringify({beats, value: valueAt(found, path).value ?? null}));
 } finally {
     await host.stop();
