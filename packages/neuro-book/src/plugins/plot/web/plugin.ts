@@ -88,6 +88,7 @@ import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
 import {chapterBeatFilter} from "./beats/chapter-line";
 import {inlineChapterSource} from "./beats/inline-chapter";
 import type {ProseSpot} from "./beats/chapter-items";
+import type {ChapterWriting} from "./beats/chapter-write";
 import type {DraftPlace} from "./beats/draft-place";
 import {createChapterNoteProviders} from "./chapter-notes";
 import {entryCautionSource} from "./entry-caution";
@@ -441,6 +442,14 @@ export const plotBrowserPlugin: PluginDefinition = {
                 const release = inlineAi.instance.registerChapterSource(inlineChapterSource({reads, client, beatsStore, text}));
                 context.signal.addEventListener("abort", release, {once: true});
             }
+            const writing: ChapterWriting | null = inlineAi.status !== "resolved" ? null : {
+                enabled: computed(() => inlineAi.instance.assist.value !== "manual"),
+                open: (address) => inlineAi.instance.chapterDraft(address),
+                show: async (chapter) => {
+                    const done = await commands?.execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
+                    return done?.ok === true && (done.value as {readonly opened: boolean}).opened;
+                },
+            };
             const stateText = (key: string): string => {
                 if (stateService === null) return "";
                 const read = stateService.read(key);
@@ -728,6 +737,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
                                 onOpenModels: openModels,
+                                writing,
                             };
                             return () => {
                                 const headSlots = viewHeadOf(props.context)?.slots.value ?? null;

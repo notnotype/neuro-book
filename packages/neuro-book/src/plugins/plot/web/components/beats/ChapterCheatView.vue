@@ -25,6 +25,8 @@ import {chapterItems} from "../../beats/chapter-items";
 import type {ItemMark, KnownName, ProseSpot} from "../../beats/chapter-items";
 import {UNKNOWN_TINT} from "../../beats/chapter-people";
 import {beatsSeen, chapterLineOf, stateSeen} from "../../beats/chapter-line";
+import {useChapterWrite} from "../../beats/chapter-write";
+import type {ChapterWriting} from "../../beats/chapter-write";
 import {useChapterLoop} from "../../beats/chapter-loop";
 import type {LoopNotice} from "../../beats/chapter-loop";
 import {useChapterPlotReads} from "../../beats/chapter-plot-reads";
@@ -96,7 +98,9 @@ const props = withDefaults(defineProps<{
     draftPlace?: DraftPlace | null;
     /** 这位作者记过第一章没有；没给就不画指引。 */
     firstChapter?: FirstChapter | null;
-}>(), {onOpenChapter: undefined, onOpenEntry: undefined, onOpenSecrets: undefined, headSlots: null, follow: null, draftPlace: null, firstChapter: null});
+    /** 从细纲写出正文；宿主没有写作能力时为 null，不画那个按钮。 */
+    writing?: ChapterWriting | null;
+}>(), {writing: null, onOpenChapter: undefined, onOpenEntry: undefined, onOpenSecrets: undefined, headSlots: null, follow: null, draftPlace: null, firstChapter: null});
 
 const text = usePlotText();
 const port = useText();
@@ -544,11 +548,25 @@ const outlineCount = computed(() => {
     const count = (outlineView.value.data?.groups ?? []).reduce((sum, group) => sum + group.beats.length, 0);
     return count === 0 ? null : outlineScenes.value === 0 ? text("cheat.count", {count}) : text("cheat.outline.scenes", {scenes: outlineScenes.value, count});
 });
+/** 细纲里算数的节拍；设想、待定的不写，也就不等它。 */
+const outlined = computed(() => {
+    const outline = outlineReads.value.value;
+    if (outline === null || outline.chapter !== chapterId.value) return null;
+    const done = new Set(items.value.filter((item) => item.state === "written").map((item) => item.beatId));
+    return outline.groups.flatMap((group) => group.beats.flatMap((beat) => (beat.idea || beat.held ? [] : [{id: beat.beat, written: done.has(beat.beat)}])));
+});
+const {write, label: writeLabel, status: writeStatus} = useChapterWrite({
+    text, writing: props.writing, chapterId, beats: outlined,
+    address: computed(() => props.activeDocument.value || null),
+    target: computed(() => slot.value?.draft.target ?? null),
+});
+const writeWays = computed<DropdownMenuItemData[]>(() => [{id: "review", label: text("cheat.write.review"), description: text("cheat.write.reviewNote"), iconClass: "i-lucide-spell-check"}]);
 /** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
-const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : "count"));
+const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : pane.value === "outline" && writeStatus.value !== null ? `write:${writeStatus.value.id}` : "count"));
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && items.value.length > 0));
 const next = computed(() => {
+    if (pane.value === "outline") return writeLabel.value === null ? null : {id: "prose", label: writeLabel.value, run: () => write()};
     if (pane.value !== "write") return null;
     if (leaf.value === "items") return items.value.length === 0 ? null : {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")};
     return items.value.length === 0 ? {id: "note", label: text("cheat.noteFirst"), run: noteFirst} : null;
@@ -904,10 +922,19 @@ const headAt = computed(() => {
                             <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
                                 <template v-if="reply !== null"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
                                 <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" />
+                                <span v-else-if="pane === 'outline' && writeStatus !== null" class="cp-dock__state" :data-tone="writeStatus.tone" :data-cheat-write="writeStatus.id"><i aria-hidden="true" /><span>{{ writeStatus.text }}</span></span>
                                 <span v-else class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
                             </div>
                         </Transition>
-                        <Transition name="cp-fade"><button v-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :data-cheat-next="next.id" @click="next.run()">{{ next.label }}</button></Transition>
+                        <Transition name="cp-fade">
+                            <span v-if="next?.id === 'prose'" key="prose" class="cp-dock__write">
+                                <DropdownMenu :items="writeWays" align="end" @select="write(true)">
+                                    <button type="button" class="cp-dock__ways nb-ui-focus-ring" :disabled="isReadonly" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
+                                </DropdownMenu>
+                                <button type="button" class="cp-dock__go cp-dock__go--main nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" data-cheat-next="prose" @click="next.run()"><span class="i-lucide-feather" aria-hidden="true" />{{ next.label }}</button>
+                            </span>
+                            <button v-else-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :data-cheat-next="next.id" @click="next.run()">{{ next.label }}</button>
+                        </Transition>
                     </footer>
                 </div></div>
             </Transition>

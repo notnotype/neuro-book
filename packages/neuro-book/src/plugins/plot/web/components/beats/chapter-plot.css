@@ -283,9 +283,53 @@
     background: color-mix(in srgb, var(--bg-panel) 94%, var(--text-main));
 }
 
-.cp-dock > .cp-dock__go.cp-fade-leave-active {
+.cp-dock > :is(.cp-dock__go, .cp-dock__write).cp-fade-leave-active {
     right: 12px;
     left: auto;
+}
+
+/* 这一页真正要做的那件事：比“接着做”重一档；旁边的小箭头是同一件事的另一种做法，平时只有一个浅浅的记号。 */
+.cp-dock__write {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: auto;
+}
+
+.cp-dock__go--main {
+    gap: 6px;
+    margin-inline-start: 0;
+    padding: 0 13px 0 11px;
+    background: var(--accent-main);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+    color: var(--text-inverse);
+    font-weight: 600;
+}
+
+.cp-dock__go--main:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent-main) 88%, var(--text-main));
+}
+
+.cp-dock__go--main > span,
+.cp-dock__ways > span {
+    width: 13px;
+    height: 13px;
+}
+
+.cp-dock__ways {
+    display: grid;
+    width: 24px;
+    height: 30px;
+    border-radius: 8px;
+    color: var(--text-muted);
+    place-items: center;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cp-dock__ways:is(:hover:not(:disabled), [data-state="open"]) {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
 }
 
 .cp-dock__reply {
