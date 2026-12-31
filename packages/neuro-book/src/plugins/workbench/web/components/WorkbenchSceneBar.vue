@@ -287,7 +287,7 @@ function onMode(value: unknown): void {
     font-size: 10.4px;
 }
 
-:is([data-tier="medium", [data-tier="compact"]) .scene-bar__tools {
+:is([data-tier="medium"], [data-tier="compact"]) .scene-bar__tools {
     margin-inline: 10px;
 }
 
@@ -564,7 +564,6 @@ function onMode(value: unknown): void {
     .scene-bar__ide,
     .scene-bar__capsule,
     .scene-bar__chevron,
-    .scene-bar__dot,
     .scene-bar__scene-icon {
         transition: none;
     }
