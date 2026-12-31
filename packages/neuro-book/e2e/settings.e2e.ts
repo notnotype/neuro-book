@@ -626,7 +626,9 @@ test("关闭按钮浮在右上角、与标题同一条中线：宽窗口、内�
     });
     const openAt = async (width: number): Promise<void> => {
         await page.setViewportSize({width, height: 760});
-        await workbenchGear(page).click();
+        // 窄到标题栏放不下齿轮时走快捷键。
+        if (width < 700) await pressOpenSettings(page);
+        else await workbenchGear(page).click();
         await expect(dialog).toBeVisible();
         await dialog.evaluate((element) => Promise.all(element.getAnimations({subtree: true}).map((animation) => animation.finished)));
     };
@@ -875,7 +877,10 @@ test("左栏：自上而下是搜索框、范围两块、四组十二页，最�
 test("窄窗口：左栏变成顶上两行，搜索框与范围两块并排、各页横排一行；宽了再回到竖排", async ({page}) => {
     await page.setViewportSize({width: 560, height: 700});
     await open(page, "/?project=book");
-    await workbenchGear(page).click();
+    // 这么窄的标题栏放不下齿轮：“软件设置”在 ☰ 里。
+    await expect(workbenchGear(page)).toHaveCount(0);
+    await page.locator("button[data-titlebar-menu-entry]").click();
+    await page.getByRole("menuitem", {name: "软件设置"}).click();
     await expect(settingsWindow(page)).toBeVisible();
     const dialog = page.getByRole("dialog");
     expect((await dialog.boundingBox())!.width).toBeLessThan(600);
