@@ -5,6 +5,8 @@
 
 import type {DeepReadonly} from "vue";
 
+import {compareIds} from "@notnotype/nb-canon/schema";
+
 import type {AuthorLedgerRow} from "../../core/author/ledger";
 import type {AuthorDegree} from "../../core/author/knowing";
 import type {SecretRow} from "../../core/author/secrets";
@@ -32,7 +34,7 @@ export interface CheatBeat {
 export function chapterBeats(state: BeatState, index: BeatIndex, chapterId: string): readonly CheatBeat[] {
     return state.tellings
         .filter((telling) => telling.chapterId === chapterId && index.beatById.has(telling.beatId))
-        .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
+        .sort((a, b) => a.order - b.order || compareIds(a.id, b.id))
         .map((telling, at): CheatBeat => {
             const beat = index.beatById.get(telling.beatId)!;
             const perspective = index.perspectiveById.get(telling.perspectiveId);

@@ -11,6 +11,7 @@ import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 
 import {isPositionFailure} from "../core/change-index";
 import {chapterChanges} from "../core/author/chapter-changes";
+import type {ChapterPatch} from "../core/author/chapter-changes";
 import {chapterNotes} from "../core/author/chapter-notes";
 import {authorDecisions} from "../core/author/decisions";
 import type {AuthorDecisionItem} from "../core/author/decisions";
@@ -23,6 +24,9 @@ import type {AuthorLedgerRow} from "../core/author/ledger";
 import type {AuthorExperienceItem} from "../core/author/experience";
 import {defaultPeople, secretsTable} from "../core/author/secrets";
 import type {SecretRow} from "../core/author/secrets";
+import type {BeatPlace} from "../core/beats/types";
+import {chapterOutline} from "../core/outline";
+import type {ChapterOutline, OutlineMember} from "../core/outline";
 import type {plotAuthorContract} from "../shared/author";
 import {ENTRY_TYPES} from "../shared/declarations";
 import {digest, fail, fitted, latest, lineViewOf, pagedList} from "./results";
@@ -66,6 +70,39 @@ function nameGoals(names: NameTable, group: Pick<AuthorHolder, "holder" | "goals
     for (const attitude of group.attitudes) {
         names.add(attitude.object);
         names.add(attitude.起因);
+    }
+}
+
+/** 一拍的设定变化里引用到的条目；列表的行与引用的值多半是条目的 id，不是条目的，名字表里自然没有。 */
+function namePatches(names: NameTable, patches: readonly ChapterPatch[]): void {
+    for (const patch of patches) {
+        names.add(patch.entry);
+        for (const value of [patch.element, patch.before, patch.after]) if (typeof value === "string") names.add(value);
+    }
+}
+
+function nameOutline(names: NameTable, outline: ChapterOutline): void {
+    const members = (list: readonly OutlineMember[]): void => {
+        for (const member of list) for (const id of [member.who, member.as]) names.add(id);
+    };
+    const places = (list: readonly BeatPlace[]): void => {
+        for (const place of list) if ("entry" in place) names.add(place.entry);
+    };
+    if (outline.join?.last != null) {
+        members(outline.join.last.present);
+        places(outline.join.last.places);
+    }
+    for (const group of outline.groups) {
+        members([...group.present, ...group.mentioned]);
+        places(group.places);
+        names.add(group.perspective?.person);
+        for (const item of group.knowing) for (const id of [item.point, ...item.people.map((row) => row.person)]) names.add(id);
+        for (const beat of group.beats) {
+            namePatches(names, beat.patches);
+            for (const item of beat.learns) for (const id of [item.person, item.point]) names.add(id);
+            for (const item of beat.reveals) names.add(item.point);
+            for (const item of beat.seeds) names.add(item.foreshadow);
+        }
     }
 }
 
@@ -231,14 +268,13 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
             }),
             chapterChanges: ({chapter, line}) => read({position: {kind: "chapter", chapter, edge: "end", ...(line === undefined ? {} : {line})}, mode: "planned"}, ({view}, names) => {
                 const items = chapterChanges(view, chapter);
-                for (const {patches} of items) {
-                    for (const patch of patches) {
-                        names.add(patch.entry);
-                        // 列表的行与引用的值多半是条目的 id；不是条目的，名字表里自然没有。
-                        for (const value of [patch.element, patch.before, patch.after]) if (typeof value === "string") names.add(value);
-                    }
-                }
+                for (const {patches} of items) namePatches(names, patches);
                 return {items};
+            }),
+            chapterOutline: ({chapter, line}) => read({position: {kind: "chapter", chapter, edge: "end", ...(line === undefined ? {} : {line})}, mode: "planned"}, ({view}, names) => {
+                const outline = chapterOutline(view, chapter);
+                nameOutline(names, outline);
+                return {...outline};
             }),
             experience: (input) => paged(input, {method: "author.experience", person: input.person}, ({view, position, mode}) => {
                 if (!isEntry(view, input.person, PEOPLE)) return fail("not-found");

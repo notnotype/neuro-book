@@ -252,7 +252,10 @@ export function defaultSceneBreakBetween(
 
 /**
  * 推导某一章在当前线视图里的全部故事讲述及其视角与分场状态（输出 12）。
- * 跳过已撤销、落选备选上的拍与读取位置讲述；章首第一条讲述恒不断开。
+ * 跳过已撤销、落选备选上的拍、分叉与读取位置讲述；章首第一条讲述恒不断开。
+ *
+ * 一章讲到哪些拍、按什么次序，以这里为准：“本章剧情”（`web/beats/chapter-items.ts`）与细纲（`core/outline`）列的必须是同一批、同一个次序
+ * （`web/beats/outline-items.test.ts` 守着）。
  */
 export function chapterTellingsView(view: CanonReadView, chapter: string): ChapterTellingView[] {
     const discarded = discardedBeatIds(view);
@@ -266,7 +269,8 @@ export function chapterTellingsView(view: CanonReadView, chapter: string): Chapt
 
     const raw: {change: StoryChange; telling: Telling}[] = [];
     for (const beat of view.changes({inView: view.line, discarded: false})) {
-        if (beat.status === "undone" || discarded.has(beat.id)) continue;
+        // 分叉可以有讲述，但它是线的岔口，不是一拍，两个界面都不列。
+        if (beat.status === "undone" || beat.nature === "fork" || discarded.has(beat.id)) continue;
         for (const telling of beat.told) {
             if (!isStoryTelling(telling) || telling.chapter !== chapter) continue;
             raw.push({change: beat, telling});
@@ -500,6 +504,11 @@ function timeSeparatesBeats(
         if (bStartLo - aEndHi > ticksPerDay || aStartLo - bEndHi > ticksPerDay) return true;
     }
     return false;
+}
+
+/** 两拍一定不在一天之内（输出 10 的时间条件）：细纲给没归场的拍分组时与“合成一场”的提示用同一条判据。 */
+export function certainlyDaysApart(view: CanonReadView, a: StoryChange, b: StoryChange): boolean {
+    return timeSeparatesBeats(view, a, b, ticksPerDayOf(view), calendarLengthsOf(view).months);
 }
 
 /**
