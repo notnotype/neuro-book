@@ -49,7 +49,7 @@ describe("分场", () => {
         const scene = w.record(RECORD_IDS.beatScene, {title: "茶馆夜谈", place: {label: "茶馆"}});
         w.tell("1", "进门", {marks: [inScene(scene)]});
         w.tell("1", "落座", {marks: [inScene(scene)]});
-        w.tell("1", "回家");
+        w.tell("1", "回家", {cast: [present(w.person("星瑕"))]});
         w.tell("1", "睡下");
         const {groups} = read(w);
         expect(groups.map(({kind, scene: id, title, places, beats}) => ({kind, id, title, places, beats: beats.map((beat) => beat.text)}))).toEqual([
@@ -64,7 +64,7 @@ describe("分场", () => {
         const w = book();
         const scene = w.record(RECORD_IDS.beatScene, {title: "对峙"});
         w.tell("1", "拔剑", {marks: [inScene(scene)]});
-        w.tell("1", "窗外下雨");
+        w.tell("1", "窗外有人走过", {cast: [present(w.person("路人"))]});
         w.tell("1", "收剑", {marks: [inScene(scene)]});
         const {groups} = read(w);
         expect(groups.map((group) => group.continued)).toEqual([false, false, true]);
@@ -94,34 +94,65 @@ describe("分场", () => {
 
     test("没归场的：换了视角、作者手动断开、时间一定隔了一天以上都断", () => {
         const w = book();
+        const cast = [present(w.person("星瑕"))];
         const [a, b] = [w.record(RECORD_IDS.perspective, {name: "甲", color: "indigo", order: 0}), w.record(RECORD_IDS.perspective, {name: "乙", color: "jade", order: 1})];
-        w.tell("1", "甲看", {told: [seenBy(a)]});
-        w.tell("1", "没写视角");
-        w.tell("1", "乙看", {told: [seenBy(b)]});
-        w.tell("1", "手动断开", {told: [{kind: MARK_IDS.sceneBreak, version: 1, before: true}]});
+        w.tell("1", "甲看", {cast, told: [seenBy(a)]});
+        w.tell("1", "没写视角", {cast});
+        w.tell("1", "乙看", {cast, told: [seenBy(b)]});
+        w.tell("1", "手动断开", {cast, told: [{kind: MARK_IDS.sceneBreak, version: 1, before: true}]});
         expect(texts(read(w))).toEqual([["甲看", "没写视角"], ["乙看"], ["手动断开"]]);
 
-        const first = w.tell("2", "当天");
-        const same = w.tell("2", "同一天", {when: [{kind: "after", of: first, gap: {min: 0, max: 0, unit: "day"}, basis: {kind: "author"}}]});
-        w.tell("2", "五天后", {when: [{kind: "after", of: same, gap: {min: 5, max: 5, unit: "day"}, basis: {kind: "author"}}]});
+        const first = w.tell("2", "当天", {cast});
+        const same = w.tell("2", "同一天", {cast, when: [{kind: "after", of: first, gap: {min: 0, max: 0, unit: "day"}, basis: {kind: "author"}}]});
+        w.tell("2", "五天后", {cast, when: [{kind: "after", of: same, gap: {min: 5, max: 5, unit: "day"}, basis: {kind: "author"}}]});
         expect(texts(read(w, "2"))).toEqual([["当天", "同一天"], ["五天后"]]);
     });
 
     test("补叙单独成组并标明；后来又提一次前面的拍，不把中间顺着讲的拍断开", () => {
         const w = book();
-        w.tell("1", "起床", {key: 9});
-        w.tell("1", "早餐", {key: 10});
-        w.tell("1", "三年前被软禁", {key: 1});
-        w.tell("1", "出门", {key: 11});
+        const cast = [present(w.person("星瑕"))];
+        w.tell("1", "起床", {key: 9, cast});
+        w.tell("1", "早餐", {key: 10, cast});
+        w.tell("1", "三年前被软禁", {key: 1, cast});
+        w.tell("1", "出门", {key: 11, cast});
         const {groups} = read(w);
         expect(groups.map((group) => [group.time, group.beats.map((beat) => beat.text)])).toEqual([["main", ["起床", "早餐"]], ["flashback", ["三年前被软禁"]], ["main", ["出门"]]]);
 
-        const early = w.tell("2", "办卡", {key: 1});
-        w.tell("2", "回家", {key: 2});
-        w.tell("2", "吵架", {key: 3});
+        const early = w.tell("2", "办卡", {key: 1, cast});
+        w.tell("2", "回家", {key: 2, cast});
+        w.tell("2", "吵架", {key: 3, cast});
         const stored = w.world.data.changes.get(early)!;
         w.publish([{ref: {kind: "change", id: early}, after: {...stored, told: [...stored.told, outline("3", 1)]}}]);
         expect(texts(read(w, "2"))).toEqual([["办卡", "回家", "吵架"]]);
+    });
+
+    test("没有人在场、也没写地点的拍不断开：跟着前面那一组，排在章首跟后面那一组；预叙标在它自己身上", () => {
+        const w = book();
+        const [xia, jin] = [w.person("星瑕"), w.person("星瑾")];
+        w.tell("1", "章首的伏笔", {key: 90});
+        w.tell("1", "办卡", {key: 1, cast: [present(xia)], marks: [at("银行")]});
+        w.tell("1", "淡金色的头发", {key: 91});
+        w.tell("1", "取钱", {key: 2, cast: [present(xia)], marks: [at("银行")]});
+        w.tell("1", "回房", {key: 3, cast: [present(jin)], marks: [at("家")]});
+        const {groups} = read(w);
+        expect(groups.map((group) => [group.time, group.places, group.beats.map((beat) => [beat.text, beat.time, beat.aside])])).toEqual([
+            ["main", [{label: "银行"}], [["章首的伏笔", "foreshadow", true], ["办卡", "main", false], ["淡金色的头发", "foreshadow", true], ["取钱", "main", false]]],
+            ["main", [{label: "家"}], [["回房", "main", false]]],
+        ]);
+    });
+
+    test("挂着讲的拍插在作者的一场中间，不把那一场切成两段；作者把它归进别的场时照作者的", () => {
+        const w = book();
+        const [duel, other] = [w.record(RECORD_IDS.beatScene, {title: "对峙"}), w.record(RECORD_IDS.beatScene, {title: "回忆"})];
+        w.tell("1", "拔剑", {marks: [inScene(duel)]});
+        w.tell("1", "风声");
+        w.tell("1", "收剑", {marks: [inScene(duel)]});
+        w.tell("1", "旧伤", {marks: [inScene(other)]});
+        const {groups} = read(w);
+        expect(groups.map((group) => [group.title, group.continued, group.beats.map((beat) => [beat.text, beat.aside])])).toEqual([
+            ["对峙", false, [["拔剑", false], ["风声", true], ["收剑", false]]],
+            ["回忆", false, [["旧伤", false]]],
+        ]);
     });
 
     test("同一拍讲几次只列一次，记下讲了几次", () => {

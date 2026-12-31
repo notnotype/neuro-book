@@ -28,6 +28,8 @@ export interface ItemGroup {
     /** 作者定的一场戏；临时归在一起的为 null。 */
     readonly scene: string | null;
     readonly items: readonly OutlineItem[];
+    /** 挂在这一组里讲、自己看不出场面的拍。 */
+    readonly asides: ReadonlySet<string>;
 }
 
 function outlineItems(view: CanonReadView, chapter: string): OutlineItem[] {
@@ -79,12 +81,17 @@ function tellsAhead(view: CanonReadView, beat: string): boolean {
 const presentKeys = (change: StoryChange): readonly string[] =>
     (change.cast ?? []).flatMap((member) => (member.role !== "present" ? [] : member.who !== undefined ? [member.who] : member.label !== undefined ? [`label:${member.label}`] : []));
 
+/**
+ * 没有人在场、也没写地点的拍：多半是伏笔、氛围这类挂在别处讲的，看不出换了一场。它不断开，也不参与判断后面断不断；归了场的照作者的场。
+ */
+const isAside = (item: OutlineItem): boolean => item.first.sceneId === null && presentKeys(item.change).length === 0 && explicitBeatPlaceOf(item.change) === null;
+
 /** 一组走到此刻各样东西最后一次写明的值：没写的拍沿用前面的，不当成换了。 */
 interface Known {
-    place: BeatPlace | null;
-    perspective: string | null;
-    time: OutlineTime | null;
-    present: readonly string[];
+    readonly place: BeatPlace | null;
+    readonly perspective: string | null;
+    readonly time: OutlineTime | null;
+    readonly present: readonly string[];
 }
 
 function changed(known: Known, item: OutlineItem): boolean {
@@ -108,24 +115,39 @@ function learn(known: Known, item: OutlineItem): Known {
 
 const NOTHING: Known = {place: null, perspective: null, time: null, present: []};
 
+/** 正在往里放拍的一组。 */
+interface OpenGroup {
+    readonly items: OutlineItem[];
+    readonly asides: Set<string>;
+    /** 组里最后一条看得出场面的拍；还只有挂着讲的拍时为 null，后面来的那一条不断开，由它定这一组是哪一场。 */
+    last: OutlineItem | null;
+    known: Known;
+}
+
+function staysIn(view: CanonReadView, group: OpenGroup, item: OutlineItem): boolean {
+    if (item.first.explicitBreak) return false;
+    if (group.last === null || isAside(item)) return true;
+    const {first} = group.last;
+    if (first.sceneId === null && item.first.sceneId === null) return !changed(group.known, item) && !certainlyDaysApart(view, group.last.change, item.change);
+    return !defaultSceneBreakBetween(first.sceneId, first.perspectiveId, item.first.sceneId, item.first.perspectiveId);
+}
+
 /** 一章的几组，按讲述次序；空章是空的。 */
 export function outlineGroups(view: CanonReadView, chapter: string): readonly ItemGroup[] {
-    const groups: {readonly scene: string | null; readonly items: OutlineItem[]}[] = [];
-    let known = NOTHING;
+    const groups: OpenGroup[] = [];
     for (const item of outlineItems(view, chapter)) {
-        const group = groups.at(-1);
-        const before = group?.items.at(-1);
-        const scene = item.first.sceneId;
-        const breaks = group === undefined || before === undefined || item.first.explicitBreak || (group.scene === null && scene === null
-            ? changed(known, item) || certainlyDaysApart(view, before.change, item.change)
-            : defaultSceneBreakBetween(before.first.sceneId, before.first.perspectiveId, scene, item.first.perspectiveId));
-        if (breaks) {
-            groups.push({scene, items: [item]});
-            known = learn(NOTHING, item);
+        let group = groups.at(-1);
+        if (group === undefined || !staysIn(view, group, item)) {
+            group = {items: [], asides: new Set(), last: null, known: NOTHING};
+            groups.push(group);
+        }
+        group.items.push(item);
+        if (isAside(item)) {
+            group.asides.add(item.change.id);
         } else {
-            group.items.push(item);
-            known = learn(known, item);
+            group.last = item;
+            group.known = learn(group.known, item);
         }
     }
-    return groups;
+    return groups.map(({items, asides, last}) => ({scene: last?.first.sceneId ?? null, items, asides}));
 }

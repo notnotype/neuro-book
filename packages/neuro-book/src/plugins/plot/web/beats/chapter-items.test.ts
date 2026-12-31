@@ -28,6 +28,11 @@ describe("条目", () => {
         expect(items.map((item) => [item.beatId, item.tellingId])).toEqual([["b", "t1"], ["a", "t2"]]);
     });
 
+    test("章里第几并列时按讲述的号码排，不按字母：t9 在 t10 前面", () => {
+        const items = chapterItems("2", source([beat("a"), beat("b")], [telling("t10", "a", "2", 1), telling("t9", "b", "2", 1)]));
+        expect(items.map((item) => item.beatId)).toEqual(["b", "a"]);
+    });
+
     test("前因后果：在本章的连线，别的章的写章号，哪儿都没讲的没有章号；承上启下的一条加重", () => {
         const beats = [beat("old"), beat("dark"), beat("a", ["old", "dark"]), beat("b", ["a"]), beat("c", ["b"]), beat("next", ["c"])];
         const items = chapterItems("2", source(beats, [telling("t0", "old", "1", 1), telling("t1", "a", "2", 1), telling("t2", "b", "2", 2), telling("t3", "c", "2", 3), telling("t4", "next", "3", 1)]));

@@ -3,6 +3,7 @@
  * 不存东西；没有的不画、不编。
  */
 
+import {compareIds} from "@notnotype/nb-canon/schema";
 import type {StoryChange, TellingItem} from "@notnotype/nb-canon/schema";
 
 import type {ChapterChange, ChapterPatch} from "../../core/author/chapter-changes";
@@ -80,7 +81,7 @@ export function chapterItems(chapter: string, source: ItemSource): readonly Chap
     const changeById = new Map(source.changes.map((change) => [change.id, change]));
     const patchesOf = new Map(source.patches.map((item) => [item.change, item.patches]));
     const located = new Map(source.tellings.map((item) => [item.telling.id, item]));
-    const here = state.tellings.filter((telling) => telling.chapterId === chapter && index.beatById.has(telling.beatId)).sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
+    const here = state.tellings.filter((telling) => telling.chapterId === chapter && index.beatById.has(telling.beatId)).sort((a, b) => a.order - b.order || compareIds(a.id, b.id));
     const order = [...new Set(here.map((telling) => telling.beatId))];
     const inChapter = new Set(order);
     const nameOf = (id: string): string | null => entries.get(id)?.name ?? null;

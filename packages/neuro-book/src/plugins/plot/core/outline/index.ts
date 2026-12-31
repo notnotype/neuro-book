@@ -70,6 +70,8 @@ export interface OutlineBeat {
     readonly idea: boolean;
     readonly held: boolean;
     readonly time: OutlineTime | null;
+    /** 没有人在场、也没写地点，跟着这一组排的（伏笔、氛围这类挂在别处讲的）：这一组是一场戏时，它不是那一场的拍。 */
+    readonly aside: boolean;
     /** 在这一章讲了几次。 */
     readonly told: number;
     /** 这一拍自己写的地点；没写时为 null，不替它补上一场的。 */
@@ -153,11 +155,11 @@ export function chapterOutline(view: CanonReadView, chapter: string): ChapterOut
                     continued,
                     ...headOf(view, group),
                     scene: group.scene,
-                    time: group.items.find((item) => item.time !== null)?.time ?? null,
+                    time: staged(group).find((item) => item.time !== null)?.time ?? null,
                     perspective: perspectiveOf(group),
                     mentioned: membersOf(group.items, "mentioned"),
                     knowing: knowingOf(view, chapter, group),
-                    beats: group.items.map((item) => beatOf(view, chapter, item, patches.get(item.change.id) ?? [], causesOf(view, chapter, item.change, here, visible))),
+                    beats: group.items.map((item) => beatOf(view, group.asides.has(item.change.id), item, patches.get(item.change.id) ?? [], causesOf(view, chapter, item.change, here, visible))),
                 };
             }),
         };
@@ -166,7 +168,7 @@ export function chapterOutline(view: CanonReadView, chapter: string): ChapterOut
 
 /** 同一场在一章里断成几段时，按第几段区分；临时的一组按第一拍认。 */
 function keyOf(group: ItemGroup, seen: Set<string>): {readonly key: string; readonly continued: boolean} {
-    if (group.scene === null) return {key: `loose:${group.items[0]!.change.id}`, continued: false};
+    if (group.scene === null) return {key: `loose:${staged(group)[0]!.change.id}`, continued: false};
     let part = 1;
     while (seen.has(`scene:${group.scene}:${String(part)}`)) part += 1;
     const key = `scene:${group.scene}:${String(part)}`;
@@ -175,6 +177,12 @@ function keyOf(group: ItemGroup, seen: Set<string>): {readonly key: string; read
 }
 
 // ── 一组 ──
+
+/** 看得出这一组是什么场面的拍；全是挂着讲的时就用它们自己。 */
+const staged = (group: ItemGroup): readonly OutlineItem[] => {
+    const found = group.items.filter((item) => !group.asides.has(item.change.id));
+    return found.length > 0 ? found : group.items;
+};
 
 function headOf(view: CanonReadView, group: ItemGroup): Pick<OutlineGroup, "kind" | "title" | "places" | "present"> {
     const places = new Map<string, BeatPlace>();
@@ -192,7 +200,7 @@ function headOf(view: CanonReadView, group: ItemGroup): Pick<OutlineGroup, "kind
 }
 
 function perspectiveOf(group: ItemGroup): OutlineGroup["perspective"] {
-    const found = group.items.find((item) => item.first.perspective !== null)?.first.perspective ?? null;
+    const found = staged(group).find((item) => item.first.perspective !== null)?.first.perspective ?? null;
     if (found === null) return null;
     const {link} = found.data;
     return {id: found.id, name: found.data.name, person: link?.kind === "person" ? link.entry : null};
@@ -217,7 +225,7 @@ const degreeOf = (row: KnowingRow | null): OutlineDegree => ({degree: row?.程�
 
 /** 走进这一组之前的那一刻：第一条排了先后的拍之前；都没排时按章开头。 */
 function entryOf(view: CanonReadView, chapter: string, group: ItemGroup): ReadPosition {
-    for (const {change} of group.items) {
+    for (const {change} of staged(group)) {
         const before: ReadPosition = {kind: "before", change: change.id};
         if (positionKeyOf(view, before) !== null) return before;
     }
@@ -247,7 +255,7 @@ function knowingOf(view: CanonReadView, chapter: string, group: ItemGroup): read
 
 // ── 一拍 ──
 
-function beatOf(view: CanonReadView, chapter: string, item: OutlineItem, patches: readonly ChapterPatch[], causes: readonly OutlineCause[]): OutlineBeat {
+function beatOf(view: CanonReadView, aside: boolean, item: OutlineItem, patches: readonly ChapterPatch[], causes: readonly OutlineCause[]): OutlineBeat {
     const {change, first, tellings} = item;
     const marks = tellings.flatMap((told) => told.telling.marks ?? []);
     const written = tellings.some((told) => told.telling.source === "chapter" && told.located.kind === "found");
@@ -261,6 +269,7 @@ function beatOf(view: CanonReadView, chapter: string, item: OutlineItem, patches
         idea: change.certainty === "idea",
         held: change.status === "held",
         time: item.time,
+        aside,
         told: tellings.length,
         place: place.inherited ? null : place.place,
         present: membersOf([item], "present"),
