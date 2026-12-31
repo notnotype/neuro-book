@@ -172,7 +172,7 @@ const MENUS = computed<MenuGroup[]>(() => {
 });
 
 const LEADING_ITEMS = computed<StripEntry[]>(() => [{
-    id: "nbook.canon.line",
+    id: "nbook.canon.pinned-line",
     title: english ? "Story Line" : "故事线",
     alignment: "left",
     order: 10,

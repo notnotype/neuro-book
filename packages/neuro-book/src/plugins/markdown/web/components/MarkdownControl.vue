@@ -1204,13 +1204,12 @@ onBeforeUnmount(() => {
     padding-inline-end: min(var(--workbench-float-reserve, 0px), max(0px, 100% - 480px));
 }
 
-/* 盖着薄纸时同样让开：有地方就让出整张纸宽，稿纸不变窄；放不下的部分由薄纸盖在上面（`MarkdownCommentMargin`）。同时开着轻浮窗时薄纸在窗的左边，两份宽一起让。 */
-.markdown-control-root[data-sheet-open] .markdown-control__scroller {
-    padding-inline-end: min(calc(var(--markdown-sheet-width) + var(--workbench-float-reserve, 0px)), max(0px, 100% - var(--markdown-measure)));
-}
-
-/* 铺满时版心没有可让的余量：右边盖着薄纸就照薄纸的宽让，编辑区太窄时仍至少留 480px 给正文。 */
-.markdown-control-root[data-line-width="full"][data-sheet-open] .markdown-control__scroller {
+/*
+ * 盖着薄纸时让出整张纸宽：版心放得下就不变窄，放不下时稿纸收窄到 480px 为止（一行字少几个，也不让薄纸压住行尾），再不够才由薄纸
+ * 盖在上面（`MarkdownCommentMargin`）。同时开着轻浮窗时薄纸在窗的左边，两份宽一起让。
+ */
+.markdown-control-root[data-sheet-open] .markdown-control__scroller,
+.markdown-control-root[data-line-width][data-sheet-open] .markdown-control__scroller {
     padding-inline-end: min(calc(var(--markdown-sheet-width) + var(--workbench-float-reserve, 0px)), max(0px, 100% - 480px));
 }
 

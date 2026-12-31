@@ -265,7 +265,7 @@ describe("WorkbenchTitleBar", () => {
             {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"},
         ];
         const action = {id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 3, dot: false, disabledReason: null};
-        const line: StripEntry = {id: "nbook.canon.line", title: "故事线", alignment: "left", order: 10, priority: 50, command: {id: "nbook.canon.unpin-line", args: {}}, dismisses: true, text: "在看「回溯以后」", tooltip: null, state: "warning", icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null, disabledReason: null};
+        const line: StripEntry = {id: "nbook.canon.pinned-line", title: "故事线", alignment: "left", order: 10, priority: 50, command: {id: "nbook.canon.unpin-line", args: {}}, dismisses: true, text: "在看「回溯以后」", tooltip: null, state: "warning", icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null, disabledReason: null};
         const mountScene = (extra: Record<string, unknown> = {}) => mount(WorkbenchTitleBar, {
             props: {project: "星瑕", menus, searchShortcut: null, layout, items: [line], shelf: "回到书架", mode: "scene" as const, scenes, activeSceneId: "nbook.scene.writing", sceneActions: [action], appearance: "light" as const, settings: {open: false}, ...extra},
             global: {provide: provideText(workbenchTestText("zh-CN"))},
@@ -344,7 +344,7 @@ describe("WorkbenchTitleBar", () => {
             const dropdown = wrapper.get("[data-titlebar-scene-dropdown]");
             expect(dropdown.text()).toContain("写作");
             expect(wrapper.get("[data-titlebar-project]").text()).toContain("星瑕");
-            expect(wrapper.get('[data-titlebar-leading="nbook.canon.line"]').text()).toContain("回溯以后");
+            expect(wrapper.get('[data-titlebar-leading="nbook.canon.pinned-line"]').text()).toContain("回溯以后");
 
             // 放宽到 1020px：6 景完整平铺展开
             await wrapper.setProps({width: 1020});
@@ -383,10 +383,10 @@ describe("WorkbenchTitleBar", () => {
 
         it("左侧：作品名干净置首，固定看着的线写出线名、点了发 run-item，换到 IDE 模式后不画", async () => {
             const wrapper = mountScene();
-            const capsule = wrapper.get('[data-titlebar-leading="nbook.canon.line"]');
+            const capsule = wrapper.get('[data-titlebar-leading="nbook.canon.pinned-line"]');
             expect(capsule.attributes("aria-label")).toBe("故事线：在看「回溯以后」");
             await capsule.trigger("click");
-            expect(wrapper.emitted("run-item")).toEqual([["nbook.canon.line"]]);
+            expect(wrapper.emitted("run-item")).toEqual([["nbook.canon.pinned-line"]]);
             await wrapper.setProps({mode: "ide"});
             expect(wrapper.find("[data-titlebar-leading]").exists()).toBe(false);
             expect(wrapper.text()).not.toContain("回溯以后");

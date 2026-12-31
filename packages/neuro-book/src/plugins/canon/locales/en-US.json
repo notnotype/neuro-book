@@ -793,7 +793,7 @@
         }
     },
     "titlebarItems": {
-        "line": {
+        "pinned-line": {
             "title": "Story line",
             "text": "Viewing “{{name}}”",
             "tooltip": "Click to stop viewing this storyline"
