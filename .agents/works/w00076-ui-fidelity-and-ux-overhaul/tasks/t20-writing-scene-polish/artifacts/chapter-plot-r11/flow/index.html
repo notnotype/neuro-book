@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>写这章 · 第十一轮交互流程图（一整块原话 → 高级条目，无对照）</title>
+<style>
+:root{
+  --bg-app:#f5f2eb;--bg-sidebar:#efeae0;--bg-panel:#fdfcf9;--bg-subtle:#f3efe7;
+  --text-main:#2c2825;--text-secondary:#5b544d;--text-muted:#857d74;--text-inverse:#fdfcf9;
+  --accent-main:#2b5f7e;--accent-text:#24526e;--accent-bg:color-mix(in srgb,#2b5f7e 11%,transparent);
+  --warn:#b35f24;--ok:#2f7a53;--danger:#b3443a;
+  --p-xia:#2b5f7e;--p-jin:#9e5648;
+  --border:color-mix(in srgb,#2c2825 10%,transparent);
+  --card:0 1px 2px color-mix(in srgb,#2c2825 7%,transparent),0 0 0 1px color-mix(in srgb,#2c2825 8%,transparent);
+  --font-ui:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  --font-serif:"Noto Serif CJK SC","Songti SC",serif;
+}
+:root[data-dark]{
+  --bg-app:#181614;--bg-sidebar:#1f1c19;--bg-panel:#26231f;--bg-subtle:#2e2a25;
+  --text-main:#eae5dc;--text-secondary:#bab2a6;--text-muted:#8c8479;--text-inverse:#181614;
+  --accent-main:#74aecf;--accent-text:#8fc3e0;--accent-bg:color-mix(in srgb,#74aecf 16%,transparent);
+  --warn:#df9a5b;--ok:#6eb98e;--danger:#e07a70;
+  --p-xia:#76b0d1;--p-jin:#df9b8d;
+  --border:color-mix(in srgb,#eae5dc 11%,transparent);
+  --card:0 1px 3px rgba(0,0,0,.36),0 0 0 1px color-mix(in srgb,#eae5dc 9%,transparent);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg-app);color:var(--text-main);font:12px/1.45 var(--font-ui);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1440px;height:100vh;min-height:820px;margin:0 auto;padding:14px 18px 14px;display:flex;flex-direction:column;gap:12px}
+.hd{display:flex;align-items:center;gap:14px;flex:none}
+.hd h1{font:600 18px/1.2 var(--font-serif);letter-spacing:.2px;white-space:nowrap}
+.rules{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rule-pill{font-size:11.5px;color:var(--text-secondary);background:var(--bg-panel);padding:4px 10px;border-radius:99px;box-shadow:var(--card);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.rule-pill b{color:var(--text-main);font-weight:600}
+.theme-btn{margin-left:auto;height:28px;padding:0 11px;border-radius:8px;border:0;background:var(--bg-panel);color:var(--text-main);font:500 12px var(--font-ui);box-shadow:var(--card);cursor:pointer;white-space:nowrap}
+.sec-lbl{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;color:var(--text-muted);flex:none}
+.sec-lbl span.line{flex:1;height:1px;background:var(--border)}
+.main-track{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;flex:1;min-height:0;align-items:stretch}
+.step{position:relative;display:flex;flex-direction:column;gap:7px;min-width:0}
+.step:not(:last-child)::after{content:"→";position:absolute;right:-14px;top:44%;transform:translateY(-50%);font-size:13px;font-weight:600;color:var(--text-muted);pointer-events:none}
+.st-top{display:flex;align-items:center;gap:6px;flex:none}
+.st-no{width:19px;height:19px;border-radius:50%;background:var(--accent-bg);color:var(--accent-text);font:600 11px/19px var(--font-ui);text-align:center;flex:none}
+.st-top b{font-size:13px;font-weight:600;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 第十一轮小截面：顶头二（页签当头 + 章名写在纸顶、右端「条目 / 原话」） */
+.mini-pan{flex:1;min-height:0;border-radius:11px;background:var(--bg-sidebar);box-shadow:var(--card);display:flex;flex-direction:column;overflow:hidden}
+.m-top{height:24px;padding:0 6px 0 5px;display:flex;align-items:center;gap:2px;flex:none}
+.m-top .mt{font-size:9px;padding:2px 5px;border-radius:4px;color:var(--text-secondary);white-space:nowrap}
+.m-top .mt.on{background:var(--bg-panel);color:var(--text-main);font-weight:600;box-shadow:0 0 0 1px var(--border)}
+.m-top .m-win{margin-left:auto;font-size:9px;letter-spacing:2px;color:var(--text-secondary)}
+.m-sheet{margin:0 6px 5px;border-radius:8px;background:var(--bg-panel);box-shadow:0 0 0 1px var(--border);flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.m-shdr{height:23px;padding:0 6px 0 8px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:4px;flex:none}
+.m-ch{font:600 10.5px/1 var(--font-serif);color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-ch em{font-style:normal;font-weight:400;font-size:8.5px;color:var(--text-secondary);margin-right:3px}
+.m-lens{display:inline-flex;gap:1px;margin-left:auto;flex:none}
+.m-lens span{font-size:8.5px;padding:1px 4px;border-radius:4px;color:var(--text-secondary)}
+.m-lens span.on{background:var(--bg-subtle);color:var(--text-main);font-weight:600;box-shadow:inset 0 0 0 1px var(--border)}
+.m-body{padding:6px 8px;flex:1;min-height:0;display:flex;flex-direction:column;gap:5px;overflow:hidden;font-size:10px;line-height:1.45}
+.m-prose{font-size:10px;line-height:1.65;color:var(--text-main)}
+.m-prose mark{background:color-mix(in srgb,var(--accent-main) 18%,transparent);color:var(--text-main);border-radius:2px;padding:0 1px}
+.m-prep{padding:3px 7px;border-bottom:1px solid var(--border);font-size:9px;color:var(--accent-text);display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.m-prep i{width:5px;height:5px;border-radius:50%;background:var(--accent-main);flex:none}
+.m-live{padding:4px 7px;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--bg-subtle) 50%,transparent);font-size:9px;line-height:1.5;color:var(--text-secondary)}
+.m-live mark{background:color-mix(in srgb,var(--accent-main) 24%,transparent);color:var(--text-main);border-radius:2px}
+.m-crown{padding:4px 7px;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--bg-subtle) 45%,transparent);font-size:9px;display:flex;flex-direction:column;gap:2px}
+.m-crown b{font-family:var(--font-serif);color:var(--text-main);font-weight:500}
+.m-crown .cr-a{color:var(--warn)}
+.m-row{padding:3px 0;display:flex;flex-direction:column;gap:2.5px}
+.m-row+.m-row{border-top:1px solid var(--border);padding-top:4px}
+.m-row.flash{background:color-mix(in srgb,var(--accent-main) 12%,transparent);padding:3px 4px;border-radius:5px}
+.m-rh{display:flex;align-items:center;gap:4px;font:600 10.5px/1.38 var(--font-serif);color:var(--text-main)}
+.m-nd{width:5.5px;height:5.5px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1.4px var(--accent-main)}
+.m-nd.ok{background:var(--ok);box-shadow:none}
+.m-nd.warn{box-shadow:inset 0 0 0 1.4px var(--warn)}
+.m-q{margin-left:auto;width:13px;height:13px;border-radius:50%;background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn);font:700 9px var(--font-ui);display:grid;place-items:center;flex:none}
+.m-vis{display:flex;gap:5px;flex-wrap:wrap;padding-left:10px;align-items:center;font-size:9px;color:var(--text-secondary)}
+.m-who{display:inline-flex;align-items:center;gap:3px}
+.m-who i{width:5px;height:5px;border-radius:50%;background:var(--pc)}
+.m-tok{font-size:8.5px;padding:0 4px;height:14px;line-height:14px;border-radius:4px;background:var(--bg-subtle);color:var(--text-secondary)}
+.m-tok.warn{background:color-mix(in srgb,var(--warn) 13%,transparent);color:var(--warn)}
+.m-tok.acc{background:var(--accent-bg);color:var(--accent-text)}
+.m-tok.dash{border:1px dashed var(--accent-main);background:transparent;color:var(--accent-text)}
+.m-presave{margin-top:auto;padding:5px 6px;border-radius:6px;background:var(--bg-subtle);border:1px solid var(--border);display:flex;flex-direction:column;gap:3px}
+.m-presave b{font-size:9px;color:var(--text-main)}
+.m-ps-r{display:flex;align-items:center;gap:4px;font-size:8.5px;color:var(--text-secondary)}
+.m-ps-r span.dn{color:var(--warn);font-weight:600}
+.m-ps-r i{margin-left:auto;font-style:normal;padding:0 4px;border-radius:3px;background:var(--bg-panel);color:var(--text-muted)}
+.m-dock{flex:none;padding:3px 6px 4px;border-top:1px solid var(--border);background:var(--bg-sidebar);display:flex;flex-direction:column;gap:3px}
+.m-cmd{height:19px;padding:0 6px;border-radius:5px;background:var(--bg-panel);box-shadow:0 0 0 1px var(--border);display:flex;align-items:center;justify-content:space-between;font-size:9px;color:var(--text-muted)}
+.m-cmd.filled{color:var(--text-main)}
+.m-cmd i{width:12px;height:12px;border-radius:3px;background:var(--accent-main);color:var(--text-inverse);font-style:normal;font-size:8.5px;display:grid;place-items:center}
+.m-dbar{height:23px;display:flex;align-items:center;gap:4px}
+.m-st{font-size:9px;color:var(--text-muted);display:inline-flex;align-items:center;gap:4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-st i{width:5px;height:5px;border-radius:50%;flex:none;background:var(--text-muted)}
+.m-st.ok i{background:var(--ok)}.m-st.warn{color:var(--warn)}.m-st.warn i{background:var(--warn)}.m-st.err{color:var(--danger)}.m-st.err i{background:var(--danger)}.m-st.busy i{background:var(--accent-main)}
+.m-rep{font-size:9px;color:var(--accent-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-undo{font-size:8.5px;padding:1px 4px;border-radius:4px;background:var(--bg-panel);color:var(--text-main);box-shadow:0 0 0 1px var(--border);flex:none}
+.m-pri{margin-left:auto;height:19px;padding:0 6px;border-radius:5px;background:transparent;color:var(--accent-text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-main) 50%,transparent);font-size:9px;font-weight:500;display:inline-flex;align-items:center;white-space:nowrap;flex:none}
+.m-pri.fill{background:var(--accent-main);color:var(--text-inverse);box-shadow:none}
+.m-pri.sub{background:var(--bg-panel);color:var(--text-main);box-shadow:0 0 0 1px var(--border)}
+.m-pri.none{background:none;box-shadow:none;color:var(--text-muted);font-weight:400;padding:0}
+.st-meta{background:var(--bg-panel);border-radius:8px;padding:6px 8px;box-shadow:var(--card);display:grid;grid-template-columns:36px 1fr;gap:2px 5px;font-size:10.5px;line-height:1.4;flex:none}
+.st-meta dt{color:var(--text-muted)}
+.st-meta dd{color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-meta dd b{color:var(--accent-text);font-weight:600}
+.branches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;flex:none;height:218px}
+.br{display:grid;grid-template-columns:236px 1fr;gap:10px;background:var(--bg-panel);border-radius:11px;padding:8px;box-shadow:var(--card);min-width:0}
+.br-info{display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0;padding:2px 4px}
+.br-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--accent-text)}
+.br-tag.err{color:var(--danger)}.br-tag.nm{color:var(--text-secondary)}
+.br-info h2{font-size:13.5px;font-weight:600;color:var(--text-main)}
+.br-kv{display:grid;grid-template-columns:42px 1fr;gap:3px 6px;font-size:11.5px;line-height:1.45}
+.br-kv dt{color:var(--text-muted)}.br-kv dd{color:var(--text-secondary)}
+.br-kv dd b{color:var(--text-main);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hd">
+    <h1>写这章 · 整段原话 → 高级条目</h1>
+    <div class="rules">
+      <span class="rule-pill"><b>顶头二</b>页签当头，章名与「条目 / 原话」写在纸顶</span>
+      <span class="rule-pill"><b>写是一整块文字</b>想到什么写什么，分条交给 AI，原话永不动</span>
+      <span class="rule-pill"><b>无「对照」</b>已存进剧情即安静待命，正文定位只标小绿点</span>
+    </div>
+    <button class="theme-btn" id="darkBtn">切换暗色</button>
+  </header>
+
+  <div class="sec-lbl"><span>主线六步（随手写一段 → 整理中反亮原话 → 看丰富条目 → 说一句来改 → 存前看变化 → 已存安静待命）</span><span class="line"></span></div>
+
+  <section class="main-track" aria-label="主线六步">
+    <article class="step">
+      <div class="st-top"><span class="st-no">1</span><b>随手写一段</b></div>
+      <div class="mini-pan">
+        <div class="m-top"><span class="mt on">写这章</span><span class="mt">人物</span><span class="mt">伏笔</span><span class="m-win">… ×</span></div>
+        <div class="m-sheet">
+          <div class="m-shdr"><span class="m-ch"><em>04</em>家长会与旧账 ⌄</span></div>
+          <div class="m-body">
+            <div class="m-prose">这章先让星瑕去开家长会，走廊里撞见当年经手她档案的旧部下，她得撑住滤镜。散会后去便利店给星瑾挑创可贴。父母的事先别说破，读者还惦记魔偶。</div>
+          </div>
+        </div>
+        <div class="m-dock"><div class="m-dbar"><span class="m-st"><i></i>草稿已存，还没整理</span><span class="m-pri fill">整理</span></div></div>
+      </div>
+      <dl class="st-meta"><dt>作者</dt><dd>像稿纸一样整段随手写</dd><dt>面板</dt><dd>无圆点无分行，底标认出词</dd><dt>主按钮</dt><dd><b>整理</b></dd></dl>
+    </article>
+
+    <article class="step">
+      <div class="st-top"><span class="st-no">2</span><b>整理中（反亮原话）</b></div>
+      <div class="mini-pan">
+        <div class="m-top"><span class="mt on">写这章</span><span class="mt">人物</span><span class="mt">伏笔</span><span class="m-win">… ×</span></div>
+        <div class="m-sheet">
+          <div class="m-shdr"><span class="m-ch"><em>04</em>家长会与旧账 ⌄</span></div>
+          <div class="m-prep"><i></i><span>2 条里好了 1 条 · 2 秒</span></div>
+          <div class="m-live"><mark>走廊里撞见旧部下，她得撑住滤镜</mark>。散会后去便利店给星瑾挑创可贴…</div>
+          <div class="m-body">
+            <div class="m-row">
+              <div class="m-rh"><i class="m-nd"></i><span>家长会撞见旧部下，撑住滤镜</span></div>
+              <div class="m-vis"><span class="m-who" style="--pc:var(--p-xia)"><i></i>星瑕</span><span class="m-tok dash">+ 新人物·旧部下</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="m-dock"><div class="m-dbar"><span class="m-st busy"><i></i>1 / 2 条</span><span class="m-pri sub">停下</span></div></div>
+      </div>
+      <dl class="st-meta"><dt>作者</dt><dd>看着原话逐段亮起、条目长出</dd><dt>面板</dt><dd>上写整句、底栏只写 1 / 2 条</dd><dt>主按钮</dt><dd><b>停下</b></dd></dl>
+    </article>
+
+    <article class="step">
+      <div class="st-top"><span class="st-no">3</span><b>看条目（丰富有主次）</b></div>
+      <div class="mini-pan">
+        <div class="m-top"><span class="mt on">写这章</span><span class="mt">人物</span><span class="mt">伏笔</span><span class="m-win">… ×</span></div>
+        <div class="m-sheet">
+          <div class="m-shdr"><span class="m-ch"><em>04</em>家长会与旧账 ⌄</span><span class="m-lens"><span class="on">条目</span><span>原话</span></span></div>
+          <div class="m-crown"><b>读者惦记：房里那只魔偶</b><span class="cr-a">⊘ 父母的事这章先别说破</span></div>
+          <div class="m-body">
+            <div class="m-row">
+              <div class="m-rh"><i class="m-nd warn"></i><span>家长会撞见旧部下，撑住滤镜</span><span class="m-q">?</span></div>
+              <div class="m-vis"><span class="m-who" style="--pc:var(--p-xia)"><i></i>星瑕</span><span class="m-tok warn">魔力↘</span></div>
+            </div>
+            <div class="m-row">
+              <div class="m-rh"><i class="m-nd"></i><span>散会后去便利店挑创可贴</span></div>
+              <div class="m-vis"><span class="m-who" style="--pc:var(--p-jin)"><i></i>星瑾</span></div>
+            </div>
+            <div style="margin-top:auto;font-size:8.5px;color:var(--text-muted)">这章像是 <u>铺垫</u>、<u>推进</u></div>
+          </div>
+        </div>
+        <div class="m-dock">
+          <div class="m-cmd"><span>说一句来改…</span></div>
+          <div class="m-dbar"><span class="m-st warn"><i></i>2 条，1 处要你定</span><span class="m-pri">存进剧情</span></div>
+        </div>
+      </div>
+      <dl class="st-meta"><dt>作者</dt><dd>点一条看出处、因果、就地改</dd><dt>面板</dt><dd>宋体立主角，静置主按钮描边</dd><dt>主按钮</dt><dd><b>存进剧情</b></dd></dl>
+    </article>
+
+    <article class="step">
+      <div class="st-top"><span class="st-no">4</span><b>说一句来改</b></div>
+      <div class="mini-pan">
+        <div class="m-top"><span class="mt on">写这章</span><span class="mt">人物</span><span class="mt">伏笔</span><span class="m-win">… ×</span></div>
+        <div class="m-sheet">
+          <div class="m-shdr"><span class="m-ch"><em>04</em>家长会与旧账 ⌄</span><span class="m-lens"><span class="on">条目</span><span>原话</span></span></div>
+          <div class="m-body">
+            <div class="m-row flash">
+              <div class="m-rh"><i class="m-nd"></i><span>家长会撞见旧部下，对方其实没认出她</span></div>
+              <div class="m-vis"><span class="m-who" style="--pc:var(--p-xia)"><i></i>星瑕</span><span class="m-tok dash">+ 新人物·旧部下</span></div>
+            </div>
+            <div class="m-row">
+              <div class="m-rh"><i class="m-nd"></i><span>散会后去便利店挑创可贴</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="m-dock">
+          <div class="m-cmd filled"><span>旧部下其实没认出来</span><i>↑</i></div>
+          <div class="m-dbar"><span class="m-rep">改好了：没认出她</span><span class="m-undo">撤回</span><span class="m-pri fill">存进剧情</span></div>
+        </div>
+      </div>
+      <dl class="st-meta"><dt>作者</dt><dd>说一句或点条目直接改字</dd><dt>面板</dt><dd>当场改条目与组件，原话不动</dd><dt>主按钮</dt><dd><b>存进剧情</b></dd></dl>
+    </article>
+
+    <article class="step">
+      <div class="st-top"><span class="st-no">5</span><b>存之前看变化</b></div>
+      <div class="mini-pan">
+        <div class="m-top"><span class="mt on">写这章</span><span class="mt">人物</span><span class="mt">伏笔</span><span class="m-win">… ×</span></div>
+        <div class="m-sheet">
+          <div class="m-shdr"><span class="m-ch"><em>04</em>家长会与旧账 ⌄</span><span class="m-lens"><span class="on">条目</span><span>原话</span></span></div>
+          <div class="m-body">
+            <div class="m-row">
+              <div class="m-rh"><i class="m-nd"></i><span>家长会撞见旧部下，撑住滤镜</span></div>
+              <div class="m-vis"><span class="m-tok warn">魔力 3110↘2960</span></div>
+            </div>
+            <div class="m-presave">
+              <b>存进剧情会改这些设定</b>
+              <div class="m-ps-r"><span>星瑕魔力 3,110 → <span class="dn">2,960</span></span><i>去掉</i></div>
+            </div>
+          </div>
+        </div>
+        <div class="m-dock"><div class="m-dbar"><span class="m-st warn"><i></i>核对这 1 处变化</span><span class="m-pri fill">确认存进剧情</span></div></div>
+      </div>
+      <dl class="st-meta"><dt>作者</dt><dd>逐条核对或去掉设定数值变化</dd><dt>面板</dt><dd>有数值改动列在纸下半部</dd><dt>主按钮</dt><dd><b>确认存进剧情</b></dd></dl>
+    </article>
+
+    <article class="step">
+      <div class="st-top"><span class="st-no">6</span><b>已存 · 安静写作</b></div>
+      <div class="mini-pan">
+        <div class="m-top"><span class="mt on">写这章</span><span class="mt">人物</span><span class="mt">伏笔</span><span class="m-win">… ×</span></div>
+        <div class="m-sheet">
+          <div class="m-shdr"><span class="m-ch"><em>02</em>用钱说话 ⌄</span><span class="m-lens"><span class="on">条目</span><span>原话</span></span></div>
+          <div class="m-body">
+            <div class="m-row">
+              <div class="m-rh"><i class="m-nd ok"></i><span>办卡存两万给星瑾当零花钱</span></div>
+              <div class="m-vis"><span class="m-who" style="--pc:var(--p-xia)"><i></i>星瑕</span><span class="m-tok warn">存款↘</span></div>
+            </div>
+            <div class="m-row">
+              <div class="m-rh"><i class="m-nd ok"></i><span>订草莓蛋糕写“给星瑾”</span></div>
+              <div class="m-vis"><span class="m-who" style="--pc:var(--p-xia)"><i></i>星瑕</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="m-dock">
+          <div class="m-cmd"><span>说一句来改…</span></div>
+          <div class="m-dbar"><span class="m-st ok"><i></i>已存进剧情 · 正文已有 5 条</span><span class="m-pri none">无</span></div>
+        </div>
+      </div>
+      <dl class="st-meta"><dt>作者</dt><dd>安心写正文，点条目可跳正文</dd><dt>面板</dt><dd>有正文定位标绿点，不做对照</dd><dt>主按钮</dt><dd>无</dd></dl>
+    </article>
+  </section>
+
+  <div class="sec-lbl"><span>三条分支（改原话再整理不串位 · 出错 · 没接模型）</span><span class="line"></span></div>
+
+  <section class="branches" aria-label="三条分支">
+    <article class="br">
+      <div class="mini-pan">
+        <div class="m-top"><span class="mt on">写这章</span><span class="mt">人物</span><span class="mt">伏笔</span><span class="m-win">… ×</span></div>
+        <div class="m-sheet">
+          <div class="m-shdr"><span class="m-ch"><em>04</em>家长会与旧账 ⌄</span><span class="m-lens"><span class="on">条目</span><span>原话</span></span></div>
+          <div class="m-prep" style="background:var(--accent-bg)"><span>新增 1 条，原话没再提 1 条</span></div>
+          <div class="m-body">
+            <div class="m-row"><div class="m-rh"><i class="m-nd"></i><span>星瑕先去买早饭</span></div></div>
+            <div class="m-row"><div class="m-rh"><i class="m-nd warn"></i><span>挑创可贴（原话没再提，留着吗？）</span></div></div>
+          </div>
+        </div>
+        <div class="m-dock"><div class="m-dbar"><span class="m-st warn"><i></i>原话改过了</span><span class="m-pri fill">重新整理</span></div></div>
+      </div>
+      <div class="br-info">
+        <span class="br-tag">分支 1 · 按出处对齐，绝不按序号串位</span>
+        <h2>改原话再整理</h2>
+        <dl class="br-kv">
+          <dt>触发</dt><dd>切回「原话」中间插一句或删一句，再点「重新整理」</dd>
+          <dt>面板</dt><dd>未改的条目不动；原话删掉的留着问「先收起 / 留着」</dd>
+          <dt>主按钮</dt><dd><b>重新整理</b> → 顶条说明新增/改了/没再提各几条</dd>
+        </dl>
+      </div>
+    </article>
+
+    <article class="br">
+      <div class="mini-pan">
+        <div class="m-top"><span class="mt on">写这章</span><span class="mt">人物</span><span class="mt">伏笔</span><span class="m-win">… ×</span></div>
+        <div class="m-sheet">
+          <div class="m-shdr"><span class="m-ch"><em>04</em>家长会与旧账 ⌄</span></div>
+          <div class="m-body">
+            <div class="m-prose">这章先让星瑕去开家长会，走廊里撞见旧部下…</div>
+          </div>
+        </div>
+        <div class="m-dock"><div class="m-dbar"><span class="m-st err"><i></i>没连上，原话都在</span><span class="m-pri fill">再试一次</span></div></div>
+      </div>
+      <div class="br-info">
+        <span class="br-tag err">分支 2 · 整理请求失败</span>
+        <h2>出错</h2>
+        <dl class="br-kv">
+          <dt>触发</dt><dd>模型超时或网络断开</dd>
+          <dt>面板</dt><dd>不弹红框卡；整段原话一字不丢，底栏左侧告知</dd>
+          <dt>主按钮</dt><dd><b>再试一次</b> → 重跑刚才的整理</dd>
+        </dl>
+      </div>
+    </article>
+
+    <article class="br">
+      <div class="mini-pan">
+        <div class="m-top"><span class="mt on">写这章</span><span class="mt">人物</span><span class="mt">伏笔</span><span class="m-win">… ×</span></div>
+        <div class="m-sheet">
+          <div class="m-shdr"><span class="m-ch"><em>04</em>家长会与旧账 ⌄</span></div>
+          <div class="m-body">
+            <div class="m-prose">这章先让星瑕去开家长会，散会后给星瑾挑创可贴…</div>
+          </div>
+        </div>
+        <div class="m-dock"><div class="m-dbar"><span class="m-st"><i></i>未接模型，照常可写</span><span class="m-pri">接上模型</span></div></div>
+      </div>
+      <div class="br-info">
+        <span class="br-tag nm">分支 3 · 未配置模型</span>
+        <h2>没接模型</h2>
+        <dl class="br-kv">
+          <dt>触发</dt><dd>本地离线或未填模型密钥</dd>
+          <dt>面板</dt><dd>照常写整段原话，底部即时标出「认出了」的人与物</dd>
+          <dt>主按钮</dt><dd><b>接上模型</b> → 打开模型设置</dd>
+        </dl>
+      </div>
+    </article>
+  </section>
+</div>
+<script>
+const btn = document.getElementById('darkBtn');
+btn.addEventListener('click', () => {
+  const dark = document.documentElement.toggleAttribute('data-dark');
+  btn.textContent = dark ? '切换亮色' : '切换暗色';
+});
+</script>
+</body>
+</html>

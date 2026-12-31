@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情 · 写一段，AI 分条</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-11" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：像书页上的编排，事情那句是大字，人物和变化退到下面（推荐）|b:乙：一条一张小卡，带序号和人物头像|tweak:方向对了，还有地方要改，附言里写|no:方向不对，附言里写" data-nbdev-recommend="a">
+<h2>写一整块文字，AI 整理成条目：条目用哪种样子？</h2><p data-nbdev-desc>先点深色条里的“空章”，在右边随便写一段混着好几件事的话（或点“混写段”用现成的），再点右下角“整理”：看它一边读一边把对应的字点亮，条目一条一条长出来。整理完点“原话”，你写的一个字没动。然后点“条目甲、条目乙”切着看样子，点“章”后面的 1 到 5 和“30条”看多和少的时候。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">新稿</button><button type="button" class="tab" role="tab" aria-selected="false">流程图</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="v1/index.html" data-height="900" data-title="新稿"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="flow/index.html" data-height="900" data-title="流程图"></div></div></div></section>
+<details data-nbdev-archive><summary>附：和上一版比</summary><table><tr><td>骨架</td><td>回到第九轮：写的时候是一整块文字，分条是 AI 的事。</td></tr><tr><td>对照</td><td>整个删掉。</td></tr><tr><td>再整理一次</td><td>没改的条目不动；会说明新增几条；原话里删掉的，先问你那一条留不留。</td></tr><tr><td>说一句来改</td><td>改完那一条当场就变，能撤回。</td></tr><tr><td>左边目录</td><td>换成真机现在的样子：小圆环加“还差几拍”，没有短条，点开直接列全。</td></tr><tr><td>真机分批</td><td>先做看和写（不用 AI），再做整理。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
