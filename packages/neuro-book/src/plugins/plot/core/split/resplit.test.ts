@@ -7,7 +7,7 @@ import {describe, expect, test} from "bun:test";
 
 import {MARK_IDS} from "../../shared/declarations";
 import {SAVINGS, splitWorld} from "../../testing/split-world";
-import {composeSetBeatText} from "../beats/beats";
+import {composeDeleteBeat, composeSetBeatText} from "../beats/beats";
 import {composeSetAsideItem} from "../beats/chapter-items";
 import {composeDropPatch, composeRemoveBeats, goneBeats} from "./compose";
 
@@ -114,6 +114,18 @@ describe("不会停在“更新节拍”", () => {
         expect([texts(), pending(now)]).toEqual([["她走了"], []]);
     });
 
+    test("一句话的两条删了一条，那句话改过又改回原样：还在的那条跟着改回来，删掉的不回来", () => {
+        const {split, texts, pending, write, ctx, beats} = splitWorld();
+        const lines = (sum: string) => [{from: [1, 1], text: "陈屿翻墙进了后院"}, {from: [1, 1], text: `陈屿留给星瑕${sum}块`}];
+        const [before, after] = ["陈屿清早翻墙进了后院又在石桌上留给星瑕三百块", "陈屿清早翻墙进了后院又在石桌上留给星瑕五百块"];
+        split(before, lines("三百"));
+        write(composeSetAsideItem(ctx(), {chapter: "ch1", beatId: beats()[0]!.id}));
+        split(after, lines("五百"));
+        expect(texts()).toEqual(["陈屿留给星瑕五百块"]);
+        split(before, lines("三百"));
+        expect([texts(), pending(before)]).toEqual([["陈屿留给星瑕三百块"], []]);
+    });
+
     test("同一句话写了两遍：第二遍也拆得出，不会一直剩着", () => {
         const {split, texts, pending} = splitWorld();
         split("她笑了。她走了", [{from: [1, 1], text: "星瑕笑了"}, {from: [2, 2], text: "星瑕走了"}]);
@@ -131,6 +143,18 @@ describe("不会停在“更新节拍”", () => {
         split(text, lines, {again: true});
         expect([texts(), pending(text)]).toEqual([["甲去车站", "乙买票"], []]);
     });
+});
+
+test.each(["移出", "删掉"] as const)("前面有节拍%s过：新的几条照样落在粗纲里的位置", (how) => {
+    const {split, texts, write, ctx, beats} = splitWorld();
+    const sentences = ["甲去了车站", "乙买了票", "丙回了家", "丁关了灯"];
+    const all = (list: readonly string[]) => list.map((text, at) => ({from: [at + 1, at + 1], text}));
+    split(sentences.join("。"), all(sentences));
+    const second = beats()[1]!.id;
+    write(how === "移出" ? composeSetAsideItem(ctx(), {chapter: "ch1", beatId: second}) : composeDeleteBeat(ctx(), second));
+    const now = ["乙买了票", "戊在门口等", "丙回了家", "己打来电话", "丁关了灯"];
+    split(["甲去了车站", ...now].join("。"), [{from: [3, 3], text: "戊在门口等"}, {from: [5, 5], text: "己打来电话"}]);
+    expect(texts()).toEqual(["甲去了车站", ...now.slice(1)]);
 });
 
 describe("拆的途中作者动了", () => {

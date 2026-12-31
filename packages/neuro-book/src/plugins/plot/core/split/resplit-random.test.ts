@@ -2,7 +2,7 @@
  * 随便改粗纲再拆（docs/specs/plot/split.md 输出 4、5）：改、加、删、换、调换句子，中间作者随手动几条节拍，每次更新以后都核对一遍。
  *
  * 对不对由这里自己记账判断，不调用拆分的任何规则：每句话该有哪几条节拍、各动了哪些设定，写在 `FACTS` 里；作者做过什么，记在那一条上。
- * 模型是假的，照 `FACTS` 回话，用不用 `same` 随机。种子固定 40 个，改了拆分的规则时把 `SEEDS` 临时放大十倍再跑一遍。
+ * 模型是假的，照 `FACTS` 回话，用不用 `same` 随机。种子固定，改了拆分的规则时把 `SEEDS` 临时放大十倍再跑一遍。
  */
 
 import {expect, test} from "bun:test";
@@ -16,6 +16,8 @@ import {composeSetAsideItem} from "../beats/chapter-items";
 import {composeDropPatch, composeKeepBeats, composeRemoveBeats, goneBeats} from "./compose";
 
 const SEEDS = 40;
+/** 放大跑时抓到过错的几个，一直留着。 */
+const CAUGHT = [101, 145, 159, 535] as const;
 const ROUNDS = 7;
 
 type Slot = "陈屿存款" | "星瑕存款" | "陈屿样子" | "星瑕样子" | "星瑕对陈屿" | "陈屿对星瑕" | "星瑕知情" | "陈屿生死";
@@ -278,4 +280,4 @@ function run(seed: number): void {
     }
 }
 
-test.each(Array.from({length: SEEDS}, (_none, index) => index + 1))("种子 %i：作者改过的不变，没动过的照新的说法，设定和直接拆新粗纲一样，不重复，也不会一直要更新", (seed) => run(seed), 60_000);
+test.each([...Array.from({length: SEEDS}, (_none, index) => index + 1), ...CAUGHT])("种子 %i：作者改过的不变，没动过的照新的说法，设定和直接拆新粗纲一样，不重复，也不会一直要更新", (seed) => run(seed), 60_000);

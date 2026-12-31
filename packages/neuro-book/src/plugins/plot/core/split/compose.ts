@@ -234,16 +234,13 @@ export function composeSplit(ctx: BeatWriteContext, cmd: SplitWrite): SplitCompo
 
     const added: SplitReport["added"][number][] = [];
     const items = new Map(fresh.map((item) => [landed.get(item.nth)!, item] as const));
-    let order = 0;
+    const orders = placeOrders(view, cmd.chapter, sequence);
     let perspective = sequence.find((item) => item.told !== null)?.told?.perspectiveId ?? null;
     for (const [index, item] of sequence.entries()) {
         if (item.told !== null) {
-            // 每插一条，内核把它后面的讲述都往后推一位；删过节拍的章次序号中间有空，不能照个数数。
-            order = item.told.telling.order === undefined ? order + 1 : item.told.telling.order + added.length;
             perspective = item.told.perspectiveId;
             continue;
         }
-        order += 1;
         const {beat, nth} = items.get(item.id)!;
         const refused = refusedOf(items.get(item.id)!);
         const built = composeCreateBeat(ctx, {id: item.id, text: beat.text, cast: castOf(beat), causedBy: causesOf(beat, item.id).map((change) => ({change})), ...(beat.place === null ? {} : {place: beat.place})});
@@ -253,7 +250,7 @@ export function composeSplit(ctx: BeatWriteContext, cmd: SplitWrite): SplitCompo
         put.patches = patchesOf(items.get(item.id)!, refused);
         const seeds = seedsOf(beat);
         const marks = [...(perspective === null ? [] : [{kind: MARK_IDS.tellingPerspective, version: 1, perspective}]), ...seeds];
-        put.told = [{source: "outline", chapter: cmd.chapter, order, anchor: truncateUtf16(beat.text, 80), ...(marks.length === 0 ? {} : {marks})} satisfies TellingDraft];
+        put.told = [{source: "outline", chapter: cmd.chapter, order: orders.get(item.id)!, anchor: truncateUtf16(beat.text, 80), ...(marks.length === 0 ? {} : {marks})} satisfies TellingDraft];
         // 前后两条在同一场戏里：中间这一条也在那一场里。
         const scene = sceneBetween(view, sequence, index);
         setDraftMarks(put, [...(put.marks ?? []), ...(scene === null ? [] : [{kind: MARK_IDS.inScene, version: 1, scene}])]);
@@ -389,6 +386,41 @@ function refit(view: CanonReadView, stage: WriteStage, order: readonly string[],
 function seal(target: StoryChangeDraft): void {
     const mark = draftMarkOf(target)!;
     setDraftMarks(target, replaceMark(target.marks, MARK_IDS.fromDraft, draftMark({...mark, wrote: wroteDigest(target)})));
+}
+
+/**
+ * 新的几条各给第几号，写进去以后正好在 `sequence` 里的位置上。内核遇到撞号时把后面的往后挪，挪的时候删掉的、收起的节拍也占着号，
+ * 所以照内核挪动的规则（`telling-writes.ts`）从头推一遍，不能只看还在的几条。
+ */
+function placeOrders(view: CanonReadView, chapter: string, sequence: readonly {readonly id: string; readonly told: {readonly telling: {readonly id: string}} | null}[]): ReadonlyMap<string, number> {
+    const after = new Map<string | null, string[]>();
+    let previous: string | null = null;
+    for (const {id, told} of sequence) {
+        if (told !== null) previous = told.telling.id;
+        else after.set(previous, [...(after.get(previous) ?? []), id]);
+    }
+    const orders = new Map<string, number>();
+    const taken = new Set<number>();
+    const place = (behind: string | null, at: number): void => {
+        for (const id of after.get(behind) ?? []) {
+            do at += 1; while (taken.has(at));
+            taken.add(at);
+            orders.set(id, at);
+        }
+    };
+    place(null, 0);
+    const members = view.allChanges().flatMap((change) => change.told).filter((telling) => telling.chapter === chapter).map((telling) => ({id: telling.id, order: telling.order ?? 0})).sort((a, b) => a.order - b.order);
+    let floor = Number.NEGATIVE_INFINITY;
+    for (const {id, order} of members) {
+        let now = order;
+        if (taken.has(order) || order < floor) {
+            now = Math.max(order, floor);
+            while (taken.has(now)) now += 1;
+            floor = now + 1;
+        } else floor = Number.NEGATIVE_INFINITY;
+        place(id, now);
+    }
+    return orders;
 }
 
 /** 前因在故事里要早于它；有一边没排先后时不拦，由内核排。 */
