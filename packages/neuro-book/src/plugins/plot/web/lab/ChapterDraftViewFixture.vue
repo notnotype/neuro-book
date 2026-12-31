@@ -23,6 +23,6 @@ onUnmounted(() => store.dispose());
 
 <template>
     <div class="h-[min(420px,80dvh)] w-full bg-[var(--bg-sidebar)]">
-        <ChapterDraftView data-lab-subject :reads="reads" :client="client" :beats-store="store" :active-document="editing.document" :place="place" />
+        <ChapterDraftView data-lab-subject :reads="reads" :client="client" :beats-store="store" :active-document="editing.document" :place="place" :on-open-models="() => undefined" />
     </div>
 </template>

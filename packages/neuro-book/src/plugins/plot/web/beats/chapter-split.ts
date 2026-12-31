@@ -364,6 +364,8 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         startedAt.set(chapter, clock.now());
         const old = following.value.get(chapter)?.run;
         set(chapter, {kind: "running", count: 0, latest: ""});
+        // 纸没指定哪一面时，有了节拍就自己翻过去：开拆时定在粗纲，翻不翻由写完那一刻看粗纲有没有改过。
+        if (drafts.slot(chapter)?.leaf === null) drafts.turn(chapter, "draft");
         try {
             // 只回了一半的那份不要了，重新拆。
             if (old !== undefined) {

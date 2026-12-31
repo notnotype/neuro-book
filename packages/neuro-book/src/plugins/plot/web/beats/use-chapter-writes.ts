@@ -51,6 +51,8 @@ export interface ChapterWrites {
     step(kind: "undo" | "redo"): Promise<void>;
     /** 离开一章（换章、关面板）：正在改的那句存下，回话与要核对的收起；记一条里没存的字留在原来那一章。 */
     leave(): void;
+    /** 底栏上那句回话说完了：作者已经接着做别的。 */
+    hush(): void;
     reset(): void;
 }
 
@@ -271,6 +273,10 @@ export function useChapterWrites(options: {
         addNew,
         step,
         leave,
+        hush: () => {
+            failure.value = null;
+            stepped.value = null;
+        },
         reset: () => {
             typing = null;
             leave();

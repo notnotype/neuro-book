@@ -12,6 +12,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {publish} from "nbook/plugins/canon/testing/world-fixtures";
 import {provideText} from "nbook/shared/testing/text-port";
 
+import {MARK_IDS} from "../../shared/declarations";
 import {drafts} from "../../testing/world";
 import type {PlotAuthorClient} from "../author";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
@@ -338,7 +339,10 @@ describe("粗纲", () => {
         const world = await setupWorld();
         const ids = await seed(world.other);
         const beat = ids["tmp:b2"]!;
-        expect((await world.client.draft!("put", {chapter: "2", base: null, patch: {text: "星瑕先上楼。旧信拆开了", sources: [{beat, quote: "旧信拆开了", at: 6}]}})).ok).toBe(true);
+        expect((await world.client.draft!("put", {chapter: "2", base: null, patch: {text: "星瑕先上楼。旧信拆开了"}})).ok).toBe(true);
+        await publish(world.other.canon, [{ref: {kind: "change", id: beat}, after: drafts.change(beat, {kind: "chapter", chapter: "2", key: 1}, {
+            text: "星瑕拆开旧信", cast: present(ids["tmp:xia"]!), causedBy: [{change: ids["tmp:b1"]!}], told: [told("2", 1)], marks: [{kind: MARK_IDS.fromDraft, version: 1, chapter: "2", quote: "旧信拆开了"}],
+        })}]);
         const place = ref<DraftPlace>({form: "stacked", mainDocked: true, dockable: true, arrange: (form) => void (place.value = {...place.value, form})});
         const shown = show(world, "2", place);
         const items = ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"];

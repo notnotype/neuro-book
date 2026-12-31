@@ -26,7 +26,9 @@ const props = withDefaults(defineProps<{
     blocked?: string | null;
     /** 对上以后有地方去看细纲。 */
     outline?: boolean;
-}>(), {blocked: null, outline: false});
+    /** 左边那句由外面说（刚撤回了什么），这里只留接着做的那一步。 */
+    replied?: boolean;
+}>(), {blocked: null, outline: false, replied: false});
 const emit = defineEmits<{outline: []; /** 去设置里接模型。 */ models: []}>();
 
 const text = usePlotText();
@@ -100,7 +102,7 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
 </script>
 
 <template>
-    <span class="cp-dock__state" :data-tone="said.tone" :title="said.detail === undefined ? said.text : undefined" data-cheat-draft-state><i aria-hidden="true" /><Transition name="cp-fade"><span :key="said.id" class="cdd-said">{{ said.text }}<span v-if="said.detail" class="cdd-detail" data-cheat-split-latest>{{ said.detail }}</span></span></Transition></span>
+    <span v-if="!props.replied" class="cp-dock__state" :data-tone="said.tone" :title="said.detail === undefined ? said.text : undefined" data-cheat-draft-state><i aria-hidden="true" /><Transition name="cp-fade"><span :key="said.id" class="cdd-said">{{ said.text }}<span v-if="said.detail" class="cdd-detail" data-cheat-split-latest>{{ said.detail }}</span></span></Transition></span>
     <button v-if="slot?.saving === 'failed'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-retry @click="props.drafts.flush(props.chapterId)">{{ text("cheat.draftRetry") }}</button>
     <button v-else-if="slot?.phase === 'unreadable'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-reread @click="props.drafts.open(props.chapterId)">{{ text("page.retry") }}</button>
     <button v-else-if="trouble === null && (props.split.state.value.kind === 'half' || said.id === 'passed' && next?.id !== 'again')" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" data-cheat-split-again @click="props.split.start(true)">{{ text("cheat.split.again") }}</button>

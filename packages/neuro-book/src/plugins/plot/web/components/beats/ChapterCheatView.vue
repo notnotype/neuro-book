@@ -563,7 +563,17 @@ const outlineCount = computed(() => {
 /** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
 /** 拆到一半、没拆成的，看着节拍时底栏也说。 */
 const splitting = computed(() => !["idle", "done", "stopped"].includes(splitState.value.kind));
-const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` : splitDone.value !== null ? `split:${splitDone.value.revision ?? ""}` : !detached.value && splitting.value ? "draft" : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : "count"));
+const drafting = computed(() => !detached.value && leaf.value === "draft" && pane.value === "write");
+const dock = computed(() => {
+    if (!detached.value && splitting.value) return "draft";
+    if (reply.value !== null) return drafting.value ? "draft" : `reply:${reply.value.text}`;
+    if (splitDone.value !== null) return `split:${splitDone.value.revision ?? ""}`;
+    return drafting.value || (!detached.value && slot.value?.saving === "failed") ? "draft" : "count";
+});
+/** 回话画在左边。粗纲开着时按钮照旧在：“已撤销”那句会一直留着，不能把“拆出节拍”挡掉。 */
+const replied = computed(() => reply.value !== null && !(dock.value === "draft" && splitting.value));
+// 又开拆了：上一句回话说的已经是更早的事。
+watch(() => splitState.value.kind === "running", (running) => running && writes.hush());
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && items.value.length > 0));
 const next = computed(() => {
@@ -907,7 +917,7 @@ const headAt = computed(() => {
                                 </template>
                             </div>
                         </Transition>
-                        <Transition :css="false" v-bind="ROW_MOTION"><ChapterFirstGuide v-if="guided" :at="guideAt" @go="(to) => (to === 'draft' ? writeDraft() : noteFirst())" /></Transition>
+                        <Transition :css="false" v-bind="ROW_MOTION"><ChapterFirstGuide v-if="guided" :at="guideAt" :split="split.available" @go="(to) => (to === 'draft' ? writeDraft() : noteFirst())" /></Transition>
                     </div>
                 </div>
                 <OverlayScrollbar :target="scroller" />
@@ -926,10 +936,10 @@ const headAt = computed(() => {
                     <footer class="cp-dock">
                         <Transition name="cp-fade">
                             <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
-                                <template v-if="reply !== null"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
-                                <ChapterSplitNote v-else-if="splitDone !== null" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="stepHistory('undo')" />
-                                <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" outline @outline="showPane('outline')" @models="props.onOpenModels()" />
-                                <span v-else class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
+                                <template v-if="reply !== null && replied"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
+                                <ChapterSplitNote v-else-if="splitDone !== null && dock !== 'draft'" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="stepHistory('undo')" />
+                                <ChapterDraftDock v-if="dock === 'draft'" :replied="replied" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" outline @outline="showPane('outline')" @models="props.onOpenModels()" />
+                                <span v-else-if="dock === 'count'" class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
                             </div>
                         </Transition>
                         <Transition name="cp-fade"><button v-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :data-cheat-next="next.id" @click="next.run()">{{ next.label }}</button></Transition>
