@@ -351,6 +351,7 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
 
 /** 片 7a 新增的键（见文件头）。 */
 const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
+    "settings.zenLineChars.title": {"zh-CN": "禅模式每行字数", "en-US": "Zen mode line width"},
     "settingsSections.drag.title": {"zh-CN": "拖标签和面板", "en-US": "Dragging Tabs and Panels"},
     "settingsSections.drag.keywords.details": {"zh-CN": "拖动细项、拖动的卡片多久重新排版一次", "en-US": "dragging details, drag card"},
     "settingsSections.drag.keywords.sectors": {"zh-CN": "落点分区、分屏", "en-US": "drop sectors, split"},

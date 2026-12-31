@@ -154,8 +154,17 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
     user-select: none;
 }
 
+/* 段距与稿纸一致（`MarkdownControl.vue` 的 `--markdown-block-gap`），样张才和真机一个样子。 */
 .typography-page__text p {
     margin: 0;
+}
+
+.typography-page__text p + p {
+    margin-top: 0.8em;
+}
+
+.typography-page__text[data-first-line-indent] p + p {
+    margin-top: 0.5em;
 }
 
 .typography-page__text[data-first-line-indent] p {

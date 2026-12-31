@@ -77,6 +77,48 @@ describe("哪些列表跟着缩进", () => {
     });
 });
 
+describe("有序列表的序号", () => {
+    /** 每条有序列表项写着的序号与它自己的字，按文档顺序。 */
+    const numbers = (editor: Editor): string[] => [...editor.view.dom.querySelectorAll<HTMLElement>("ol > li")].map((item) => `${String(item.dataset.nbListNumber)}.${item.querySelector("p")?.textContent ?? ""}`);
+    /** 光标放到写着 `text` 的那一条末尾。 */
+    const caretAfter = (editor: Editor, text: string): void => {
+        editor.state.doc.descendants((node, pos) => {
+            if (node.isText && node.text === text) editor.commands.setTextSelection(pos + text.length);
+        });
+    };
+
+    it("加一条再撤销，后面的仍连着", () => {
+        const {editor} = open("1. 一\n2. 二\n3. 三\n");
+        caretAfter(editor, "一");
+        editor.commands.splitListItem("listItem");
+        expect(numbers(editor)).toEqual(["1.一", "2.", "3.二", "4.三"]);
+        editor.commands.undo();
+        expect(numbers(editor)).toEqual(["1.一", "2.二", "3.三"]);
+    });
+
+    it("删一条再撤销", () => {
+        const {editor} = open("1. 一\n2. 二\n3. 三\n");
+        const list = editor.state.doc.firstChild!;
+        const from = 1 + list.child(0).nodeSize;
+        editor.commands.deleteRange({from, to: from + list.child(1).nodeSize});
+        expect(numbers(editor)).toEqual(["1.一", "2.三"]);
+        editor.commands.undo();
+        expect(numbers(editor)).toEqual(["1.一", "2.二", "3.三"]);
+    });
+
+    it("从别的数起头的接着那个数；套在里面的各数各的，任务与圆点列表不写", () => {
+        const {editor, save} = open("7. 一\n   1. 内一\n   2. 内二\n8. 二\n   - 圆\n");
+        expect(numbers(editor)).toEqual(["7.一", "1.内一", "2.内二", "8.二"]);
+        expect(editor.view.dom.querySelectorAll("ul > li[data-nb-list-number]")).toHaveLength(0);
+        caretAfter(editor, "内一");
+        editor.commands.splitListItem("listItem");
+        expect(numbers(editor)).toEqual(["7.一", "1.内一", "2.", "3.内二", "8.二"]);
+        editor.commands.undo();
+        expect(numbers(editor)).toEqual(["7.一", "1.内一", "2.内二", "8.二"]);
+        expect(save()).toBe("7. 一\n   1. 内一\n   2. 内二\n8. 二\n   - 圆\n");
+    });
+});
+
 describe("段首自己有空白", () => {
     it("全角空格、不换行空格开头的段落不再缩进，原文不变", () => {
         const source = "　　甲\n\n&nbsp;&nbsp;乙\n\n丙　丁\n";

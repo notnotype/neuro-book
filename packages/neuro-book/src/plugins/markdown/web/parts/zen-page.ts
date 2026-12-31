@@ -59,6 +59,10 @@ export interface ZenPage {
     /** 作者自己动了滚动位置（滚轮、触摸、拖滚动条）。 */
     browse(): void;
     composed(): void;
+    /** 记下正在看的那一行（拖版心的把手时用）；之后每次改了版心调 `repin` 把它放回原来的高度，松手调 `unpin`。 */
+    pin(): void;
+    repin(): void;
+    unpin(): void;
     /** 光标放回刚才写的地方并滚过去。没有可回的地方时交回 false。 */
     returnToWriting(): boolean;
 }
@@ -211,7 +215,7 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
      * 同步的监听：进出禅模式的那一刻先量，此时外壳、标签条与稿纸的 DOM 都还是旧的。换成 `pre` 就晚了：外壳在上层，先更新，
      * 轮到这里量的时候标题栏已经收掉，那一行已经挪过了。
      */
-    watch(() => (zen.value === null ? "" : `${zen.value.paper}|${String(zen.value.centerLine)}`), async (next, previous) => {
+    watch(() => (zen.value === null ? "" : `${zen.value.paper}|${String(zen.value.centerLine)}|${String(zen.value.chars)}`), async (next, previous) => {
         if (!options.visible()) return;
         const before = anchorNow();
         const from = center(paper.value);
@@ -336,6 +340,13 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
             stopGlide();
             browsing.value = true;
         },
+        pin: () => {
+            release();
+            stopGlide();
+            anchor = anchorNow();
+        },
+        repin: settle,
+        unpin: release,
         composed: () => {
             // ProseMirror 在组字结束之后的一小会儿才读进最后的字、放下“组字中”。
             const retry = (left: number): void => {

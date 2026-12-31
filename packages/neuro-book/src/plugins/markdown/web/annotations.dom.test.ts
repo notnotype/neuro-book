@@ -260,7 +260,7 @@ describe("随手开关与设置", () => {
         await openMenu(shown);
         click(`[data-annotation-row="${timeKind.id}"] button`);
         await shown.settledTo([]);
-        const page: EditorZen = {paper: "standard", focusParagraph: false, centerLine: false, marksHidden: true, lead: 84};
+        const page: EditorZen = {paper: "standard", chars: null, setWidth: () => undefined, focusParagraph: false, centerLine: false, marksHidden: true, lead: 84};
         zen.value = page;
         await nextTick();
         expect([shown.marked(), shown.marked("ink")]).toEqual([[], []]);

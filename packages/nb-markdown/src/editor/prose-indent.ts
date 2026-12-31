@@ -50,17 +50,24 @@ function indentable(paragraph: PMNode): boolean {
     return !(first?.isText === true && OWN_INDENT.test(first.text ?? "")) && !imageOnly(paragraph);
 }
 
-/** 有序列表最大序号的位数：样式按它给序号留列宽，两位数起整个列表的文字一起往右。 */
-function digitsOf(list: PMNode, pos: number): Decoration {
-    const last = Number(list.attrs.start ?? 1) + list.childCount - 1;
-    return Decoration.node(pos, pos + list.nodeSize, {style: `--nb-list-digits: ${String(String(last).length)}`});
+/**
+ * 有序列表给样式画序号用的两样：最大序号的位数（按它留列宽，两位数起整个列表的文字一起往右），与每一条自己的序号。
+ * 序号写在列表项上而不让样式用 `counter(list-item)`：删掉一条（撤销“加一条”也是）之后，Chrome 不更新后面几条伪元素里的计数。
+ */
+function numberList(list: PMNode, pos: number, out: Decoration[]): void {
+    const start = Number(list.attrs.start ?? 1);
+    out.push(Decoration.node(pos, pos + list.nodeSize, {style: `--nb-list-digits: ${String(String(start + list.childCount - 1).length)}`}));
+    list.forEach((item, offset, index) => {
+        const from = pos + 1 + offset;
+        out.push(Decoration.node(from, from + item.nodeSize, {"data-nb-list-number": String(start + index)}));
+    });
 }
 
 function decorateList(list: PMNode, pos: number, out: Decoration[]): void {
     out.push(Decoration.node(pos, pos + list.nodeSize, {class: PROSE_LIST_CLASS}));
-    if (list.type.name === "orderedList") out.push(digitsOf(list, pos));
+    if (list.type.name === "orderedList") numberList(list, pos, out);
     list.descendants((node, offset) => {
-        if (node.type.name === "orderedList") out.push(digitsOf(node, pos + 1 + offset));
+        if (node.type.name === "orderedList") numberList(node, pos + 1 + offset, out);
         return !node.isTextblock;
     });
 }

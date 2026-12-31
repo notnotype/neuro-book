@@ -18,11 +18,13 @@ import ImagePreviewDialog from "nbook/ui/media/ImagePreviewDialog.vue";
 import {codecFor, frontmatterOf, isWholeFrontmatter} from "@notnotype/nb-markdown/language";
 import type {MarkdownCodec, MarkdownLanguage, SourceMap} from "@notnotype/nb-markdown/language";
 
-import {editorEdgeTakenKey, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, editorZenKey, markdownEditorOptionsKey} from "nbook/plugins/editor/shared/contracts";
+import {editorEdgeTakenKey, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, editorZenKey, markdownEditorOptionsKey, markdownLineCharsWriterKey} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlHandle, EditorEditing, EditorZen, EditorOutline, TextEditorBinding, ViewStateSlot} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlEmits} from "nbook/plugins/editor/web/control";
 import type {DisplayLocale} from "nbook/shared/localized-text";
 import {describeRawHitInProse} from "nbook/shared/prose-spans";
+import {LINE_CHARS_IDE, LINE_CHARS_WRITING} from "nbook/shared/line-chars";
+import type {LineChars} from "nbook/shared/line-chars";
 
 import {NBOOK_IMAGE_MISSING, nbookChips} from "../host";
 import {markdownMediaKey} from "../media";
@@ -33,6 +35,7 @@ import {MARGIN_GAP, MARGIN_WIDTH} from "./menus/comments/margin-layout";
 import {languageFor} from "../language-registry";
 import {usePropertiesOpen} from "../properties-open";
 import MarkdownFindBar from "./find/MarkdownFindBar.vue";
+import MeasureHandles from "./MeasureHandles.vue";
 import MarkdownMenus from "./menus/MarkdownMenus.vue";
 import MarkdownToolbar from "./menus/MarkdownToolbar.vue";
 import AnnotationCardLayer from "./annotations/AnnotationCardLayer.vue";
@@ -43,7 +46,7 @@ import type {AnnotationTabState} from "../parts/annotations/useAnnotations";
 import "../parts/annotations/annotations.css";
 import {markdownAssetsKey} from "../parts/asset-urls";
 import {markdownPaperEdgeKey} from "../parts/paper-edge";
-import {focusEditorFromBlankArea, useMarkdownPlaceholder} from "../parts/placeholder";
+import {focusEditorFromBlankArea, selectBeside, useMarkdownPlaceholder} from "../parts/placeholder";
 import {markdownReportKey} from "../parts/report";
 import {markdownStickersKey} from "../parts/stickers";
 import {glowBoxes} from "../parts/reveal-glow";
@@ -86,12 +89,30 @@ const paperStyle = computed(() => {
     };
 });
 const showProperties = computed(() => paperOptions?.value.showProperties ?? true);
-const lineWidth = computed(() => paperOptions?.value.lineWidth ?? "standard");
+const writeLineChars = inject(markdownLineCharsWriterKey, null);
+/** 没有设置可写时（Lab、组件测试）把手改出来的值只记在这里。 */
+const ownChars = ref<LineChars | null>(null);
+/** 松手后到设置生效前的值。 */
+const draggedChars = ref<LineChars | null>(null);
+const draggingMeasure = ref(false);
+/** 平时（禅模式外）用的字数；没设过时按场合取缺省。 */
+const settingChars = computed<LineChars>(() => ownChars.value ?? paperOptions?.value.lineWidth ?? (immersive.value ? LINE_CHARS_WRITING : LINE_CHARS_IDE));
+/** 写在根上的每行字数；null 是禅模式里跟着档位走。 */
+const measureChars = computed<LineChars | null>(() => draggedChars.value ?? (zen.value === null ? settingChars.value : zen.value.chars));
+/** 禅模式三档的版心是几个字号宽（定稿的比例）。 */
+const ZEN_MEASURE = {narrow: 29.4, standard: 34, wide: 40} as const;
+const zenStyle = computed(() => (zen.value === null ? undefined : {"--zen-lead": `${String(zen.value.lead)}px`, "--zen-measure": typeof measureChars.value === "number" ? measureChars.value : ZEN_MEASURE[zen.value.paper]}));
+/** 正文一个字（含字距）多宽、稿纸两边留白共多宽、编辑区此刻放得下几个字（量不出时为 null）。把手与“每行字数”弹层都用这一份。 */
+const measureUnit = shallowRef<{readonly char: number; readonly padding: number; readonly fits: number | null}>({char: 0, padding: 0, fits: null});
 /** 段首空两格；没有注入时（Lab）跟设置的缺省一样开着。 */
 const firstLineIndent = computed(() => paperOptions?.value.firstLineIndent ?? true);
 const toolbarTarget = computed(() => (menus?.toolbarPlacement.value === "merged" ? (toolbarSlot?.value as HTMLElement | null | undefined) ?? null : null));
 const catalog = inject(syntaxCatalogKey, null);
 if (catalog === null) throw new Error("MarkdownControl 要由 nbook.markdown 交出的组件挂上：缺少方言目录（syntaxCatalogKey）");
+
+watch(() => [zen.value === null, zen.value?.paper, zen.value?.chars] as const, () => {
+    if (!draggingMeasure.value) draggedChars.value = null;
+});
 
 /** 停止输入这么久才把正文交给文档；保存、切换与离开之前会立即结算。 */
 const COMMIT_DELAY_MS = 150;
@@ -528,7 +549,7 @@ const commentCount = computed(() => {
     void editingVersion.value;
     return editor === null ? 0 : listComments(editor.state.doc).length;
 });
-const annotations = useAnnotations({notes: () => noteLayer.value, state: marksState, readonly: () => props.readonly, visible: () => props.visible, suspended: () => zen.value?.marksHidden === true, comments: () => commentCount.value, viewport: () => {
+const annotations = useAnnotations({measure: {chars: () => settingChars.value, fits: () => measureUnit.value.fits, set: (chars) => void writeChars(chars)}, notes: () => noteLayer.value, state: marksState, readonly: () => props.readonly, visible: () => props.visible, suspended: () => zen.value?.marksHidden === true, comments: () => commentCount.value, viewport: () => {
     const box = scroller.value;
     if (editor === null || box === null || box.clientHeight === 0) return null;
     const top = topBlock(editor, box);
@@ -831,8 +852,9 @@ const wide = ref(false);
 let measure = 720;
 let shellObserver: ResizeObserver | null = null;
 function updateWide(width: number): void {
+    if (draggingMeasure.value) return;
     // 版心在写作景里跟着字号算（`calc()`），变量本身读不出数，量排好的稿纸。
-    const limit = paper.value === null ? Number.NaN : lineWidth.value === "full" ? FULL_MEASURE_MIN : Number.parseFloat(getComputedStyle(paper.value).maxWidth);
+    const limit = paper.value === null ? Number.NaN : measureChars.value === "full" ? FULL_MEASURE_MIN : Number.parseFloat(getComputedStyle(paper.value).maxWidth);
     const appear = (Number.isFinite(limit) ? limit : measure) + MARGIN_SPACE + (immersive.value ? MARGIN_SIDE_IMMERSIVE : MARGIN_SIDE_MIN);
     wide.value = wide.value ? width >= appear - MARGIN_HIDE_SLACK : width >= appear;
 }
@@ -852,7 +874,7 @@ const toolbarMotion = computed(() => props.visible && toolbarSettled.value);
 const marginDrawn = computed(() => menus !== null && commentsShown.value && props.visible && menus.commentMargin.value && wide.value && sheet.value?.open !== true && edgeTaken?.value !== true);
 // 换行宽不改控件宽度，观察器不会响，自己重算一次。进出禅模式时各处的 DOM 正在一起变，当场去量会让浏览器多排一遍版，等到下一帧。
 let widthFrame = 0;
-watch([lineWidth, () => zen.value?.paper], () => {
+watch([measureChars, () => zen.value?.paper], () => {
     cancelAnimationFrame(widthFrame);
     widthFrame = requestAnimationFrame(() => {
         if (shell.value !== null) updateWide(shell.value.clientWidth);
@@ -870,6 +892,92 @@ watch(shell, (element) => {
     updateWide(element.clientWidth);
 }, {flush: "post"});
 onBeforeUnmount(() => shellObserver?.disconnect());
+
+/*
+ * 拖版心的把手（`MeasureHandles.md`）：拖着时只改稿纸，松手才写设置；正在看的那一行钉在原来高度。批注页边的有无在拖动中不变，
+ * 否则版心越宽页边越快收起，中线跟着跳。
+ */
+function refreshMeasureUnit(): void {
+    const box = scroller.value;
+    const sheetBox = paper.value;
+    const body = root.value?.querySelector<HTMLElement>(".markdown-control__prose");
+    if (box === null || sheetBox === null || body === null || body === undefined) return;
+    const text = getComputedStyle(body);
+    const sheetStyle = getComputedStyle(sheetBox);
+    const boxStyle = getComputedStyle(box);
+    const char = Number.parseFloat(text.fontSize) + (Number.parseFloat(text.letterSpacing) || 0);
+    const padding = (Number.parseFloat(sheetStyle.paddingInlineStart) || 0) + (Number.parseFloat(sheetStyle.paddingInlineEnd) || 0);
+    const room = box.clientWidth - (Number.parseFloat(boxStyle.paddingInlineStart) || 0) - (Number.parseFloat(boxStyle.paddingInlineEnd) || 0) - padding;
+    const fits = box.clientWidth > 0 && char > 0 ? Math.floor(room / char) : null;
+    const last = measureUnit.value;
+    if (last.char !== char || last.padding !== padding || last.fits !== fits) measureUnit.value = {char, padding, fits};
+}
+// 编辑区的内容宽一变（窗口、侧栏、页边与薄纸让位）观察器就响；字体、版心与场合换了而宽度不变时另行重量。
+let scrollerObserver: ResizeObserver | null = null;
+watch(scroller, (box) => {
+    scrollerObserver?.disconnect();
+    scrollerObserver = null;
+    if (box === null || typeof ResizeObserver !== "function") return;
+    scrollerObserver = new ResizeObserver(refreshMeasureUnit);
+    scrollerObserver.observe(box);
+}, {flush: "post"});
+onBeforeUnmount(() => scrollerObserver?.disconnect());
+watch([paperStyle, immersive, measureChars, () => zen.value?.paper, () => props.visible], refreshMeasureUnit, {flush: "post"});
+function onMeasureStart(): void {
+    refreshMeasureUnit();
+    draggingMeasure.value = true;
+    zenPage.pin();
+}
+/*
+ * 版心直接写在稿纸的 `max-width` 上，不改根上的 CSS 变量：根上的自定义属性一变，整篇正文都要重算样式，三万字的一章一次 70 到
+ * 100 毫秒，直接改稿纸约 12 毫秒。松手时再换回变量。
+ */
+function onMeasurePreview(chars: number, done: (cost: number) => void): void {
+    const started = performance.now();
+    const {char, padding} = measureUnit.value;
+    if (paper.value !== null) paper.value.style.maxWidth = `${String(chars * char + padding + 0.5)}px`;
+    zenPage.repin();
+    done(performance.now() - started);
+}
+async function writeChars(chars: LineChars | "default"): Promise<void> {
+    const shown = chars === "default" ? null : chars;
+    if (zen.value !== null) {
+        zen.value.setWidth({chars: shown});
+        return;
+    }
+    if (writeLineChars === null) {
+        ownChars.value = shown;
+        draggedChars.value = null;
+        return;
+    }
+    draggedChars.value = shown;
+    await writeLineChars(chars);
+    if (draggedChars.value === shown && !draggingMeasure.value) draggedChars.value = null;
+}
+async function onMeasureEnd(chars: number | null): Promise<void> {
+    draggingMeasure.value = false;
+    draggedChars.value = chars;
+    await nextTick();
+    paper.value?.style.removeProperty("max-width");
+    zenPage.repin();
+    zenPage.unpin();
+    if (chars !== null) void writeChars(chars);
+    if (shell.value !== null) updateWide(shell.value.clientWidth);
+}
+function onMeasureReset(): void {
+    if (zen.value !== null) {
+        zen.value.setWidth({paper: "standard", chars: null});
+        return;
+    }
+    void writeChars("default");
+}
+/** 在把手上单击（没拖）：和点在页边一样。 */
+function onMeasureTap(side: "left" | "right", y: number, extend: boolean): void {
+    const host = root.value;
+    if (editor === null || host === null) return;
+    const column = host.getBoundingClientRect();
+    selectBeside(editor, host, side === "left" ? column.left : column.right, y, extend);
+}
 
 const HIT_REVEAL_AT = 0.35;
 const HIT_REVEAL_EDGE = 24;
@@ -1185,7 +1293,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" @keydown="onFindKeys" @keydown.esc.capture="onCardEscape" class="markdown-control-root relative flex h-full w-full flex-col" :style="[paperStyle, annotations?.style.value, zen === null ? undefined : {'--zen-lead': `${String(zen.lead)}px`}]" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="zen === null ? lineWidth : undefined" :data-first-line-indent="firstLineIndent ? '' : undefined" :data-zen="zen === null ? undefined : zen.paper" :data-zen-center="zen?.centerLine ? '' : undefined" :data-paragraph-focus="paragraphFocus" :data-sight="zen?.centerLine && !zenPage.browsing.value && !severalParagraphs ? '' : undefined" :data-marks-hidden="zen?.marksHidden ? '' : undefined" :data-comments-hidden="commentsShown ? undefined : ''">
+    <div ref="shell" @keydown="onFindKeys" @keydown.esc.capture="onCardEscape" class="markdown-control-root relative flex h-full w-full flex-col" :style="[paperStyle, typeof measureChars === 'number' ? {'--markdown-line-chars': measureChars} : undefined, annotations?.style.value, zenStyle]" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="measureChars === null ? undefined : measureChars === 'full' ? 'full' : 'chars'" :data-first-line-indent="firstLineIndent ? '' : undefined" :data-zen="zen === null ? undefined : zen.paper" :data-zen-center="zen?.centerLine ? '' : undefined" :data-paragraph-focus="paragraphFocus" :data-sight="zen?.centerLine && !zenPage.browsing.value && !severalParagraphs ? '' : undefined" :data-marks-hidden="zen?.marksHidden ? '' : undefined" :data-comments-hidden="commentsShown ? undefined : ''">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
@@ -1204,6 +1312,7 @@ onBeforeUnmount(() => {
             <div ref="paper" class="markdown-control">
                 <div v-if="zen !== null" class="markdown-control__fade markdown-control__fade--top" aria-hidden="true"><span class="markdown-control__sight"></span></div>
                 <div v-if="zen !== null" ref="lampBox" class="markdown-control__lamp" :data-on="lit ? '' : undefined" aria-hidden="true"><span :style="{transform: `translateY(${lamp.top}px)`, height: `${lamp.height}px`}"></span></div>
+                <MeasureHandles v-if="props.visible" :scroller="scroller" :char="measureUnit.char" :fits="measureUnit.fits" @start="onMeasureStart" @preview="onMeasurePreview" @end="onMeasureEnd" @reset="onMeasureReset" @tap="onMeasureTap" />
                 <div ref="head" class="markdown-control__anchor"></div>
                 <MarkdownProperties v-if="showProperties && frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
                 <AnnotationNoteLayer v-if="annotations !== null" ref="noteLayer" :editor="currentEditor" :scroller="scroller" :version="annotations.noteVersion.value" @pick="annotations.hover.pick($event)" />
@@ -1247,29 +1356,33 @@ onBeforeUnmount(() => {
     --markdown-padding-bottom: 120px;
     --markdown-padding-inline: 48px;
     --markdown-font-size: 17px;
-    --markdown-line-height: 1.95;
-    --markdown-block-gap: 1.1em;
+    --markdown-line-height: 1.8;
+    --markdown-block-gap: 0.8em;
+    /* 正文列表条与条之间。 */
+    --markdown-list-gap: 0.25em;
     --markdown-sheet-width: 268px;
+    /* 一个字占多宽：字号加正文的字距（`.markdown-control__prose` 缺省 0.01em，写作景为 0）。版心按它乘字数。 */
+    --markdown-char: calc(var(--markdown-font-size) * 1.01);
+}
+
+/* 段首空两格时段落靠缩进分开，段距收窄，整章读起来成篇。禅模式另有自己的段距，写在后面盖过这里。 */
+.markdown-control-root[data-first-line-indent] {
+    --markdown-block-gap: 0.5em;
 }
 
 /*
- * 沉浸的稿纸（写作景，`editorImmersiveKey`）：缺省换成宋体，一行 34 字，行距在设置的数上再放 0.07（缺省 1.95 成 2.02）、字距不加（禅模式定稿）。
+ * 沉浸的稿纸（写作景，`editorImmersiveKey`）：缺省换成宋体，一行 34 字（别处 36，见 `settingChars`），字距不加（禅模式定稿）。行距就是设置的数，设置页的样张照它画。
  * 字体、字号、行距仍以设置为准：用户填了字体就用用户的，版心跟着字号走。强调与引文的楷体由 `nb-markdown` 给，两处相同。
  */
 .markdown-control-root[data-manuscript-paper] {
-    --markdown-measure: calc(var(--markdown-font-size) * 34 + var(--markdown-padding-inline) * 2);
+    --markdown-char: var(--markdown-font-size);
     --markdown-paper-font: var(--font-display);
-    --markdown-paper-leading: 0.07;
     --markdown-paper-tracking: normal;
 }
 
-/* 行宽档位（设置“正文行宽”）：按汉字个数算版心，跟着字号走；`standard` 不写，用上面的缺省。写在写作景后面，两处同样生效。 */
-.markdown-control-root[data-line-width="compact"] {
-    --markdown-measure: calc(var(--markdown-font-size) * 28 + var(--markdown-padding-inline) * 2);
-}
-
-.markdown-control-root[data-line-width="wide"] {
-    --markdown-measure: calc(var(--markdown-font-size) * 46 + var(--markdown-padding-inline) * 2);
+/* 每行几个字（设置“正文行宽”、稿纸两边的把手）：版心跟着字号走。写在写作景后面，两处同样生效。0.5px 给字距的小数留余量。 */
+.markdown-control-root[data-line-width="chars"] {
+    --markdown-measure: calc(var(--markdown-char) * var(--markdown-line-chars) + var(--markdown-padding-inline) * 2 + 0.5px);
 }
 
 .markdown-control-root[data-line-width="full"] {
@@ -1376,24 +1489,16 @@ onBeforeUnmount(() => {
  * （`--zen-lead`），所以同一个滚动位置上每一行都在原处。标准档的一行与写作景的标准行宽同样是 34 字，进出不重新折行；宽窄两档按定稿的比例。
  */
 .markdown-control-root[data-zen] {
-    --zen-measure: 34;
     --markdown-find-top: 56px;
     --markdown-find-end: 20px;
     --markdown-find-width: 296px;
     --zen-desk-color: var(--zen-desk, var(--bg-main));
     --zen-paper-color: var(--zen-paper, var(--panel-surface));
-    /* 定稿的稿面：行距比写作景收一点（缺省正好 2 倍），段距约 12 像素。字距与写作景相同，进出才不重新折行。 */
+    /* 定稿的稿面：行距在设置的数上放 0.2（缺省正好 2 倍），段距约 12 像素，列表条间距约 10 像素。字距与写作景相同，进出才不重新折行。 */
     --markdown-block-gap: 0.72em;
-    --markdown-paper-leading: 0.05;
+    --markdown-list-gap: 0.6em;
+    --markdown-paper-leading: 0.2;
     background: var(--zen-desk-color);
-}
-
-.markdown-control-root[data-zen="narrow"] {
-    --zen-measure: 29.4;
-}
-
-.markdown-control-root[data-zen="wide"] {
-    --zen-measure: 40;
 }
 
 /* 变量写在滚动容器上：左右留白随稿面宽度收窄，容器查询管不到容器自己。 */
@@ -1403,6 +1508,10 @@ onBeforeUnmount(() => {
     --markdown-padding-inline: 116px;
     --markdown-measure: calc(var(--markdown-font-size) * var(--zen-measure) + var(--markdown-padding-inline) * 2);
     scrollbar-color: transparent transparent;
+}
+
+.markdown-control-root[data-zen][data-line-width="full"] .markdown-control__scroller {
+    --markdown-measure: 100%;
 }
 
 .markdown-control-root[data-zen] .markdown-control__scroller:hover {
@@ -1726,7 +1835,7 @@ onBeforeUnmount(() => {
     position: absolute;
     top: 0;
     left: 0;
-    content: counter(list-item) ".";
+    content: attr(data-nb-list-number) ".";
     font-variant-numeric: tabular-nums;
     user-select: none;
 }
@@ -1742,13 +1851,13 @@ onBeforeUnmount(() => {
 }
 
 /*
- * 列表项之间留半个段距（不看缩进开关）：比段落之间紧，几条短句仍读成一组；又要留得开，行下的小字写在这一条最后一行的下面，
- * 零间距时下一条会贴上它。下限 0.6em 是给段距较小的禅模式的：那里半个段距只剩不到 1px 的空。间距不跟小字开没开走，
+ * 列表项之间只隔一点（不看缩进开关）：比段落之间紧，几条短句仍读成一组；又不能是零，行下的小字写在这一条最后一行的下面，
+ * 下一条会贴上它。间距不跟小字开没开走，
  * 否则拨动小字时正文会跳（docs/specs/workbench/prose-marks.md 的“行下的小字”）。
  */
 .markdown-control :deep(.nb-prose-list li + li),
 .markdown-control :deep(.nb-prose-list li > :is(ul, ol)) {
-    margin-top: max(calc(var(--markdown-block-gap) / 2), 0.6em);
+    margin-top: var(--markdown-list-gap);
 }
 
 .markdown-control :deep(p.is-editor-empty:first-child::before) {

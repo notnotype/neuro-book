@@ -24,8 +24,12 @@ const props = withDefaults(defineProps<{
     min?: string;
     max?: string;
     step?: string;
+    /** 值为空（或不是数字）时按加、减从这个数起；缺省从 `min`（加）或 `max`（减）起。 */
+    stepFrom?: string;
     size?: NumberInputSize;
     title?: string;
+    /** 值到 `max` 时框里显示的字（例如“铺满”），不改 `modelValue`。 */
+    maxText?: string;
 }>(), {
     modelValue: "",
     id: "",
@@ -40,7 +44,9 @@ const props = withDefaults(defineProps<{
     max: undefined,
     size: "md",
     step: "1",
+    stepFrom: undefined,
     title: undefined,
+    maxText: undefined,
 });
 
 const emit = defineEmits<{
@@ -76,6 +82,11 @@ const stepButtonSizeClass = computed(() => props.size === "sm"
     : "w-[calc(var(--control-h-md)-4px-var(--border-w)*2)]");
 const innerRadius = "rounded-[max(2px,calc(var(--radius-control)-2px-var(--border-w)))]";
 const stepButtonClass = "flex shrink-0 items-center justify-center text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)] not-disabled:active:scale-[0.93] not-disabled:active:bg-[color-mix(in_srgb,var(--text-main)_16%,transparent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:active:transform-none cursor-pointer transition-[background-color,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]";
+const shownValue = computed(() => {
+    if (props.maxText === undefined) return props.modelValue;
+    const max = maxNumber();
+    return max !== null && Number.parseFloat(props.modelValue) >= max ? props.maxText : props.modelValue;
+});
 const stepAmount = computed(() => {
     const parsed = Number.parseFloat(props.step || "1");
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
@@ -90,7 +101,8 @@ function updateValue(value: string): void {
 function stepValueBy(direction: StepDirection): void {
     if (props.disabled || props.readonly) return;
     const current = Number.parseFloat(props.modelValue);
-    const fallback = direction === "up" ? minNumber() ?? 0 : maxNumber() ?? 0;
+    const from = Number.parseFloat(props.stepFrom ?? "");
+    const fallback = Number.isFinite(from) ? from : direction === "up" ? minNumber() ?? 0 : maxNumber() ?? 0;
     const base = Number.isFinite(current) ? current : fallback;
     const delta = direction === "up" ? stepAmount.value : -stepAmount.value;
     emit("update:modelValue", formatSteppedNumber(clampNumber(base + delta)));
@@ -169,7 +181,7 @@ function decimalPlaces(value: string): number {
         </button>
         <input
             v-bind="splitAttrs.aria"
-            :value="props.modelValue"
+            :value="shownValue"
             :id="props.id || field?.inputId.value || undefined"
             :name="props.name || undefined"
             type="text"
