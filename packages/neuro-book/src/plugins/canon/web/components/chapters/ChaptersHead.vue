@@ -235,6 +235,18 @@ function closeFind(): void {
     color: var(--text-muted);
 }
 
+/* 27 一枚、隔 1，步距是 `TOOL_STEP`：装它们的那一格（自己的头与工作台面板头）间距都是 `--space-1`，多出的 3px 收回来。 */
+.chapters-head__tool {
+    width: 27px;
+    height: 27px;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+.chapters-head__tool + .chapters-head__tool {
+    margin-inline-start: calc(1px - var(--space-1));
+}
+
 /* 图标比标题退后一档；按下的开关用它自己的强调色。 */
 .chapters-head__tool:not([aria-pressed="true"], :hover) {
     color: var(--text-muted);
