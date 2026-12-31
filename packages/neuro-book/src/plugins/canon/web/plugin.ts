@@ -438,13 +438,13 @@ export const canonBrowserPlugin: PluginDefinition = {
                     settled.resolve(null);
                 }
             };
-            /** 点目录里的一拍：已写的在正文里选中它的原句，没写的把光标放到文末接着写。原句在正文里找不到了就只打开这一章。 */
+            /** 点目录里的一拍：已写的滚到正文里它的原句、让那一处亮一下，没写的把光标放到文末接着写。原句在正文里找不到了就只打开这一章。 */
             const openBeat = async (chapter: string, beat: ChapterBeat): Promise<boolean> => {
                 const address = await chapterAddress(chapter);
                 if (address === null || files.status !== "resolved") return false;
                 const read = beat.spot === undefined ? null : await files.instance.read(address);
                 const range = read?.ok === true && beat.spot !== undefined ? beatRange(read.value.text, beat.spot) : null;
-                const at = range !== null ? {revealHit: {...range, matchedText: beat.spot!.quote, matchCase: true}} : {reveal: beat.written ? "cursor" : "end"};
+                const at = range !== null ? {revealHit: {...range, matchedText: beat.spot!.quote, matchCase: true, glow: true}} : {reveal: beat.written ? "cursor" : "end"};
                 return (await commands?.execute(EDITOR_OPEN_COMMAND, {address, mode: "preview", ...at}))?.ok !== false;
             };
             const changePage = createChangePage({world: worldOf, call, notices, revert, execute, openChapter, entriesView: ENTRIES_VIEW_ID});

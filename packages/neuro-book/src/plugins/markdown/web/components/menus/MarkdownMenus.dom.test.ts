@@ -334,6 +334,60 @@ describe("选区菜单的一行（输出 6）", () => {
         expect(["bold", "ruby", "link", "comment", "clear-format"].map(pressed)).toEqual(["false", "false", "false", null, null]);
     });
 
+    it("Alt+F10 走进菜单，左右键与 End 在里面走、菜单留着；Esc 回正文，菜单还在；焦点去了别处就收起", async () => {
+        const {editor} = await open();
+        const bar = () => document.querySelector<HTMLElement>("[data-markdown-selection-menu]");
+        expect(keyDown(editor.view.dom, {key: "F10", altKey: true}).defaultPrevented).toBe(true);
+        await flushPromises();
+        const buttons = [...bar()!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+        expect(document.activeElement).toBe(buttons[0]!);
+        keyDown(document.activeElement!, {key: "ArrowRight"});
+        await flushPromises();
+        expect(document.activeElement).toBe(buttons[1]!);
+        keyDown(document.activeElement!, {key: "End"});
+        await flushPromises();
+        expect(document.activeElement).toBe(buttons.at(-1)!);
+        expect(bar()).not.toBeNull();
+        keyDown(document.activeElement!, {key: "Escape"});
+        await flushPromises();
+        expect(editor.view.hasFocus()).toBe(true);
+        expect(bar()).not.toBeNull();
+
+        keyDown(editor.view.dom, {key: "F10", altKey: true});
+        await flushPromises();
+        const outside = document.body.appendChild(document.createElement("button"));
+        outside.focus();
+        await flushPromises();
+        expect(bar()).toBeNull();
+    });
+
+    it("写批注：存下以后菜单收起，重新选才再出来；取消时回来", async () => {
+        const {editor, scroller} = await open();
+        const bar = () => document.querySelector<HTMLElement>("[data-markdown-selection-menu]");
+        const write = async (): Promise<HTMLTextAreaElement> => {
+            bar()!.querySelector<HTMLButtonElement>("[data-selection-item='comment'] button")!.click();
+            await flushPromises();
+            return document.querySelector<HTMLTextAreaElement>("textarea")!;
+        };
+        keyDown(await write(), {key: "Escape"});
+        await flushPromises();
+        expect(bar()).not.toBeNull();
+        const input = await write();
+        input.value = "这里再想想";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        keyDown(input, {key: "Enter", ctrlKey: true});
+        await flushPromises();
+        expect(document.querySelector("textarea")).toBeNull();
+        expect(editor.getHTML()).toContain("这里再想想");
+        expect(bar()).toBeNull();
+        scroller.dispatchEvent(new Event("pointerdown", {bubbles: true}));
+        editor.commands.setTextSelection(find(editor, "丙丁"));
+        window.dispatchEvent(new Event("pointerup"));
+        await flushPromises();
+        expect(bar()).not.toBeNull();
+    });
+
     it("按格式按钮：执行一次，焦点留在正文、菜单还在", async () => {
         const {editor, ran} = await open();
         document.querySelector<HTMLButtonElement>("[data-selection-item='strike'] button")!.click();

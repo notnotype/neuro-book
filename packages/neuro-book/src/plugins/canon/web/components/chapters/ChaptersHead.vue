@@ -10,6 +10,7 @@ import {IconButton} from "@notnotype/nb-ui/components";
 import SidebarFind from "nbook/ui/sidebar/SidebarFind.vue";
 
 import {useCanonText} from "../../text";
+import {volumeLabel} from "./chapters-outline";
 import ChaptersVolumePicker from "./ChaptersVolumePicker.vue";
 
 /** 面板头里的位置；`handle` 是面板头自己的标题按钮，选卷的菜单贴着它。 */
@@ -93,7 +94,7 @@ function closeFind(): void {
                 data-chapters-heading
                 @click="pressable && (picking = !picking)"
             >
-                <span class="chapters-head__title" :class="{'chapters-head__title--volume': volumeNow !== null}" :title="volumeNow?.title" data-chapters-title>{{ volumeNow?.title ?? text("chapterOutline.title") }}</span>
+                <span class="chapters-head__title" :class="{'chapters-head__title--volume': volumeNow !== null}" :title="volumeNow === null ? undefined : volumeLabel(volumeNow.title)" data-chapters-title>{{ volumeNow === null ? text("chapterOutline.title") : volumeLabel(volumeNow.title) }}</span>
                 <span v-if="props.ready && volumeNow === null" class="chapters-head__count" data-chapters-count>{{ text("chapterOutline.count", {count: props.total}) }}</span>
                 <span v-if="pickable" class="chapters-head__pick i-lucide-chevron-down" aria-hidden="true"></span>
             </component>
@@ -195,7 +196,7 @@ function closeFind(): void {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: var(--space-2);
+    gap: 7px;
     border-radius: var(--radius-control);
     white-space: nowrap;
 }
@@ -204,7 +205,8 @@ function closeFind(): void {
     flex: none;
     color: var(--text-main);
     font-family: var(--font-display);
-    font-size: var(--text-lg);
+    /* 目录的标题比别的头大一号（定稿 17px），字阶里没有这一档。 */
+    font-size: 17px;
     font-weight: var(--weight-strong);
     line-height: 24px;
 }

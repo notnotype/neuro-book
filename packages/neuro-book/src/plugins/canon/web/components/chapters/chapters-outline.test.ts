@@ -6,7 +6,7 @@ import {describe, expect, it} from "bun:test";
 
 import type {BinderNode, ChapterItem} from "@notnotype/nb-canon/schema";
 
-import {buildOutline, chapterOfAddress, chapterRowId, chaptersToRead, countChapters, formatCount, outlineRows, shortCount} from "./chapters-outline";
+import {buildOutline, chapterOfAddress, chapterRowId, chaptersToRead, countChapters, formatCount, outlineRows, shortCount, volumeLabel} from "./chapters-outline";
 
 const item = (id: string, index: number, title: string | null = null): ChapterItem => ({id, index, title, lines: []});
 const chapter = (id: string): BinderNode => ({kind: "chapter", id});
@@ -84,6 +84,13 @@ describe("chapterOfAddress", () => {
         expect(chapterOfAddress("project://manuscripts.binder/第二卷/00001-x.md")).toBe("1");
         expect(chapterOfAddress("user://manuscripts.binder/00001-x.md")).toBeNull();
         expect(chapterOfAddress("not an address")).toBeNull();
+    });
+});
+
+describe("volumeLabel", () => {
+    it("“第几卷”和卷名之间补中点；没有编号、只有编号、已经有中点的原样", () => {
+        expect(["第一卷 伪装日常", "第12卷　穹顶之下", "第一卷", "番外 夏天", "第一卷 · 伪装日常", "第一卷伪装"].map(volumeLabel))
+            .toEqual(["第一卷 · 伪装日常", "第12卷 · 穹顶之下", "第一卷", "番外 夏天", "第一卷 · 伪装日常", "第一卷伪装"]);
     });
 });
 

@@ -29,7 +29,7 @@ const props = defineProps<{
     /** 这一行最多能有多宽；放不下的从右往左收进“⋯”。 */
     room: number;
 }>();
-const emit = defineEmits<{(event: "prompt", action: PromptAction): void; (event: "ai", action: InlineAiAction): void; (event: "refocus"): void}>();
+const emit = defineEmits<{(event: "prompt", action: PromptAction): void; (event: "ai", action: InlineAiAction): void; (event: "refocus"): void; /** 焦点离开了其中一个按钮（可能到了旁边那个）。 */ (event: "left"): void}>();
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 const remembered = useMarkdownColors();
 
@@ -144,6 +144,23 @@ function onAi(id: string): void {
     emit("ai", id as InlineAiAction);
 }
 
+/** 左右键在这一行里走，Home、End 到两头；Esc 回正文（Alt+F10 进来，见 `MarkdownMenus.vue`）。下拉开着时键归下拉，它在 body 里。 */
+function onKeydown(event: KeyboardEvent): void {
+    if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        emit("refocus");
+        return;
+    }
+    const buttons = [...(row.value?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
+    const at = buttons.indexOf(document.activeElement as HTMLElement);
+    const to = {ArrowLeft: at <= 0 ? buttons.length - 1 : at - 1, ArrowRight: (at + 1) % buttons.length, Home: 0, End: buttons.length - 1}[event.key];
+    if (to === undefined || at < 0) return;
+    event.preventDefault();
+    buttons[to]?.focus({preventScroll: true});
+}
+defineExpose({focus: () => row.value?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({preventScroll: true})});
+
 const buttonTitle = (id: EditingActionId): string => {
     const shortcut = props.menus.shortcut(id);
     return shortcut === null ? props.menus.title(id) : `${props.menus.title(id)} (${shortcut})`;
@@ -151,7 +168,7 @@ const buttonTitle = (id: EditingActionId): string => {
 </script>
 
 <template>
-    <div ref="row" role="toolbar" aria-orientation="horizontal" :aria-label="props.menus.label('selection')" class="markdown-selection-menu" data-markdown-selection-menu>
+    <div ref="row" role="toolbar" aria-orientation="horizontal" :aria-label="props.menus.label('selection')" class="markdown-selection-menu" data-markdown-selection-menu data-markdown-menu-layer @keydown="onKeydown" @focusout="emit('left')">
         <div v-if="props.ai !== null" class="markdown-selection-menu__ai">
             <button type="button" class="markdown-selection-menu__rewrite nb-ui-focus-ring" :title="`${text('ai.rewrite')} (${props.ai.shortcut})`" data-inline-ai-entry="rewrite" @click="emit('ai', 'rewrite')">
                 <span class="i-lucide-sparkles" aria-hidden="true" />
@@ -250,7 +267,8 @@ const buttonTitle = (id: EditingActionId): string => {
     gap: 5px;
     padding: 0 6px 0 8px;
     border-radius: 6px 3px 3px 6px;
-    font-size: var(--text-sm);
+    /* 13px 字、15px 图标：这一行悬在 17px 的正文上，比界面别处小半档才不抢（定稿）。 */
+    font-size: 13px;
     font-weight: 600;
 }
 
@@ -288,7 +306,12 @@ const buttonTitle = (id: EditingActionId): string => {
     width: 28px;
     height: 30px;
     border-radius: 6px;
-    font-size: 15px;
+}
+
+/* 按图标自己的尺寸给：按钮里的图标按字号放大四分之一，写字号对不上定稿。 */
+.markdown-selection-menu :deep(.markdown-selection-menu__button [class*="i-lucide-"]) {
+    width: 15px;
+    height: 15px;
 }
 
 /* 收起来的格式里有此刻带着的。 */

@@ -79,6 +79,7 @@ const cardOpen = computed(() => prompting.value !== null || imageOpen.value || s
 /** 正文里的 AI（docs/specs/workbench/inline-ai.md）：没装那个插件、作者选了“纯手搓”时没有任何入口。 */
 const inlineAi = inject(markdownInlineAiKey, null);
 const aiLayer = useTemplateRef<InstanceType<typeof MarkdownInlineAi>>("aiLayer");
+const selectionMenu = useTemplateRef<InstanceType<typeof MarkdownSelectionMenu>>("selectionMenu");
 const aiActive = ref(false);
 const aiUndoable = ref(false);
 const slashOpen = ref(false);
@@ -105,7 +106,7 @@ const linkMixed = ref(false);
 const commentLayer = useTemplateRef<InstanceType<typeof MarkdownCommentLayer>>("commentLayer");
 /** 批注卡片在“写”：选区菜单不显示（同注音卡片开着）。 */
 const commentWriting = ref(false);
-const {visible: menuOpen, resume: resumeMenu} = useSelectionMenu(props, () => cardOpen.value || commentWriting.value);
+const {visible: menuOpen, resume: resumeMenu, dismiss: dismissMenu, recheck: recheckMenu} = useSelectionMenu(props, () => cardOpen.value || commentWriting.value);
 /** 文末带子上那一拍要留意的事：那一拍真的讲到在场的人还不知道的事才有。 */
 const footCaution = computed(() => cautionFor(chapter.value?.knowing.value ?? [], footBeat.value));
 /** 右键菜单开着：批注浮层不弹（点在批注文字上时光标会移进去）。 */
@@ -218,6 +219,12 @@ function onKeyDown(event: KeyboardEvent): void {
     const editor = props.editor;
     if (editor === null || props.readonly || event.isComposing) return;
     if (!(event.target instanceof Node) || !editor.view.dom.contains(event.target)) return;
+    // Alt+F10 走进选区菜单（富文本编辑器通用的键）。
+    if (event.key === "F10" && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && menuOpen.value) {
+        event.preventDefault();
+        selectionMenu.value?.focus();
+        return;
+    }
     // 改写与续写（Ctrl+J）：开着时再按是回到输入框（焦点已在改写框里时由它自己接）。开不了（代码块里、已在审阅）时不拦。
     if (aiEntries.value !== null && props.menus.keyMatches(INLINE_AI_KEY, event)) {
         if (aiLayer.value?.open({task: editor.state.selection.empty ? "continue" : "rewrite"}) === true) event.preventDefault();
@@ -444,6 +451,7 @@ defineExpose({
         :sheet="props.sheet"
         :rewrite-label="aiEnabled ? text('ai.fromComment') : null"
         @writing="(writing) => { commentWriting = writing; }"
+        @added="dismissMenu"
         @rewrite="rewriteFromComment"
     />
     <MarkdownTextPrompt
@@ -500,6 +508,7 @@ defineExpose({
     >
         <template #menu="{room}">
             <MarkdownSelectionMenu
+                ref="selectionMenu"
                 :editing="props.editing"
                 :menus="props.menus"
                 :readonly="props.readonly"
@@ -508,6 +517,7 @@ defineExpose({
                 @ai="(action) => aiLayer?.act(action)"
                 @prompt="(action) => (action === 'comment' ? commentLayer?.beginAdd() : openPrompt(action))"
                 @refocus="props.editor?.view.focus()"
+                @left="recheckMenu"
             />
         </template>
     </MarkdownInlineAi>

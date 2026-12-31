@@ -44,6 +44,9 @@ export const chapterRowId = (chapter: string): string => `chapter:${chapter}`;
 /** 一项在目录里的 id：卷是它的键，章是章行的 id。 */
 export const nodeId = (node: OutlineNode): string => (node.kind === "chapter" ? chapterRowId(node.chapter) : node.key);
 
+/** 卷名怎么显示：“第一卷 伪装日常”写成“第一卷 · 伪装日常”；别的名字原样。改名的输入框仍用原来的字。 */
+export const volumeLabel = (title: string): string => title.replace(/^(第[\d〇零一二两三四五六七八九十百千]+[卷部篇])\s+(?=[^\s·])/u, "$1 · ");
+
 /**
  * 章表加活页夹的卷折成树。活页夹里点名了但章表里没有的章不画（章表是读取层的结果，以它为准）；章表里有、活页夹没点名的章
  * 补在根的末尾：不让一章从目录里消失。没有卷时是平铺的章。

@@ -81,8 +81,18 @@ watch(() => props.streaming, async (streaming) => {
     await nextTick();
     if (mine) grab(streaming);
 }, {flush: "pre"});
+/** 替作者放过去的焦点不画圈（`data-quiet-focus`）：框刚变成结果，圈看着像已经按下。按了任何键或焦点走开就撤，键盘走回来照常画。 */
 function grab(streaming: boolean): void {
-    root.value?.querySelector<HTMLElement>(streaming ? "[data-inline-ai-stop]" : "[data-inline-ai-accept]:not(:disabled)")?.focus({preventScroll: true});
+    const button = root.value?.querySelector<HTMLElement>(streaming ? "[data-inline-ai-stop]" : "[data-inline-ai-accept]:not(:disabled)");
+    if (button == null) return;
+    const done = new AbortController();
+    const loud = (): void => {
+        button.removeAttribute("data-quiet-focus");
+        done.abort();
+    };
+    button.setAttribute("data-quiet-focus", "");
+    for (const name of ["keydown", "blur"]) button.addEventListener(name, loud, {signal: done.signal});
+    button.focus({preventScroll: true});
 }
 // 从写要求的那一张换过来：输入框随它没了，焦点接到“停下”。
 onMounted(() => {
@@ -176,6 +186,10 @@ function send(): void {
 </template>
 
 <style scoped>
+.markdown-ai-review :deep([data-quiet-focus]) {
+    outline-color: transparent !important;
+}
+
 .markdown-ai-review {
     display: flex;
     min-height: 0;

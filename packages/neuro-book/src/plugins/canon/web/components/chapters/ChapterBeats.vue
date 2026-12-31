@@ -137,18 +137,17 @@ function pressMark(event: MouseEvent): void {
     min-width: 0;
     height: 18px;
     align-items: center;
-    margin-inline-start: auto;
     gap: 5px;
     border-radius: 6px;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
 }
 
 /*
- * 点卡的别处是打开这一章，所以能展开拍的只有这一小块：宽只有内容那么宽、靠在行尾，不扩大可点范围，卡的正中间不落在它上面。
- * 悬停底往外让 4px，箭头与右上角的“更多”停在同一条线上。
+ * 点卡的别处是打开这一章，所以能展开拍的只有这一小块：宽只有内容那么宽、紧跟在字数后面，行尾空着的地方仍是打开这一章。
+ * 悬停底往外让 6px，圆环离字数的距离和不能按时一样。
  */
 .chapter-beats__mark--button {
-    margin-inline-end: -4px;
+    margin-inline-start: -6px;
     padding-inline: 6px 4px;
 }
 

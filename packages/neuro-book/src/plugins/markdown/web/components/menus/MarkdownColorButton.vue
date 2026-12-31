@@ -123,7 +123,11 @@ function pick(color: string | null): void {
     width: 25px;
     height: 30px;
     border-radius: 6px 3px 3px 6px;
-    font-size: 15px;
+}
+
+.markdown-color-button[data-compact] .markdown-color-button__main :deep([class*="i-lucide-"]) {
+    width: 15px;
+    height: 15px;
 }
 
 .markdown-color-button[data-compact] .markdown-color-button__bar {

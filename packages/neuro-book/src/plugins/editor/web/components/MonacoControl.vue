@@ -82,6 +82,9 @@ let applying = false;
 let unmounted = false;
 let unfollowTheme: (() => void) | null = null;
 let cursorTimer: ReturnType<typeof setTimeout> | null = null;
+/** 目录里点一拍时，原文亮这么久（docs/specs/workbench/editor.md 输出 81）。 */
+const REVEAL_GLOW_MS = 2000;
+let endGlow: () => void = () => undefined;
 /** 输入法正在组字：Monaco 把候选前的拼音直接写进模型并交出，“停手后”的自动保存据此顺延（输出 63）。 */
 let composing = false;
 
@@ -298,14 +301,27 @@ const handle: EditorControlHandle = {
         editor.revealLineInCenter(line);
         editor.focus();
     },
-    revealHit: ({rawStart, rawEnd}) => {
+    revealHit: ({rawStart, rawEnd, glow}) => {
         const model = editor?.getModel();
         if (editor === null || model === null || model === undefined) return;
         const rawText = bound?.text.value ?? valueOf(model);
         const start = rawOffsetToModelPosition(rawText, rawStart, model);
         const end = rawOffsetToModelPosition(rawText, Math.max(rawStart, rawEnd), model);
         const range = {startLineNumber: start.lineNumber, startColumn: start.column, endLineNumber: end.lineNumber, endColumn: end.column};
-        editor.setSelection(range);
+        if (glow === true) {
+            // 光标收在开头，不选中；亮的那一层用 Monaco 自己标行的样式，到时撤掉。
+            editor.setPosition(start);
+            endGlow();
+            const lit = editor.createDecorationsCollection([{range, options: {className: "rangeHighlight"}}]);
+            const timer = setTimeout(() => endGlow(), REVEAL_GLOW_MS);
+            endGlow = () => {
+                clearTimeout(timer);
+                lit.clear();
+                endGlow = () => undefined;
+            };
+        } else {
+            editor.setSelection(range);
+        }
         editor.revealRangeInCenter(range);
         editor.focus();
     },
@@ -373,6 +389,7 @@ watch(() => props.label, (label) => editor?.updateOptions({ariaLabel: label}));
 
 onBeforeUnmount(() => {
     unmounted = true;
+    endGlow();
     if (props.binding !== null) leave(props.binding);
     unfollowTheme?.();
     // 模型归视图状态槽，由编辑器区在标签关闭或淘汰时释放；这里只释放编辑器实例。

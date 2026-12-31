@@ -8,7 +8,7 @@ import {computed, inject, shallowRef, watch} from "vue";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {useCanonText} from "../../text";
-import {chapterRowId, chapterProgress, nodeId, outlineTotals} from "./chapters-outline";
+import {chapterRowId, chapterProgress, nodeId, outlineTotals, volumeLabel} from "./chapters-outline";
 import type {ChapterProgress, OutlineChapter, OutlineGroup, OutlineNode} from "./chapters-outline";
 import {excerpt, markMatch} from "./chapters-search";
 import type {Marked} from "./chapters-search";
@@ -87,7 +87,7 @@ const totalsOf = (node: OutlineGroup) => outlineTotals(node.children, tree.count
 const statsOf = (node: OutlineGroup): string => {
     const chapters = text("chapterOutline.volumeChapters", {count: node.chapters});
     const {words, complete} = totalsOf(node);
-    if (!complete || words === 0) return chapters;
+    if (!complete || node.chapters === 0) return chapters;
     return text("chapterOutline.volumeStats", {chapters, words: wordsSum(text, words)});
 };
 const draftedOf = (node: OutlineGroup): string => text("chapterOutline.volumeDrafted", {drafted: totalsOf(node).drafted, chapters: node.chapters});
@@ -154,7 +154,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
                     @click="tree.press(node.key, $event)"
                 >
                     <OutlineNameInput v-if="renaming(node)" class="chapters-volume__naming" kind="volume" :creating="false" />
-                    <span v-else class="chapters-volume__name">{{ renamedTo(node) ?? node.title }}</span>
+                    <span v-else class="chapters-volume__name">{{ volumeLabel(renamedTo(node) ?? node.title) }}</span>
                     <span class="chapters-volume__stats" data-volume-stats>{{ statsOf(node) }}</span>
                     <span class="chapters-volume__twisty i-lucide-chevron-down" data-tree-toggle aria-hidden="true"></span>
                 </div>

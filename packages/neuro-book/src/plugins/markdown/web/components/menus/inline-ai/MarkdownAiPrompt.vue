@@ -191,6 +191,7 @@ function move(by: number): void {
 
 /* 组件库的小号按钮字比定稿小一档。 */
 .markdown-ai-prompt__tail .markdown-ai-prompt__submit {
+    padding-inline: 11px;
     font-size: 12.5px;
     line-height: 18.75px;
 }

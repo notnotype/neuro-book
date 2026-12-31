@@ -68,6 +68,7 @@ function onSelect(id: string): void {
     height: 30px;
     padding-inline: 7px 5px;
     border-radius: 6px;
+    font-size: 13px;
     font-weight: 500;
 }
 

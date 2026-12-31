@@ -23,19 +23,22 @@ export function beatSpots(tellings: WorldBeatsSnapshot["tellings"]): ReadonlyMap
 
 export function chapterDigests(state: Pick<BeatState, "beats" | "tellings">, spots: ReturnType<typeof beatSpots> = new Map()): ReadonlyMap<string, ChapterDigest> {
     const textOf = new Map(state.beats.map((beat) => [beat.id, beat.text]));
-    const byChapter = new Map<string, Array<{readonly order: number; readonly id: string; readonly text: string; readonly written: boolean}>>();
+    const byChapter = new Map<string, Array<{readonly order: number; readonly id: string; readonly beat: string; readonly text: string; readonly written: boolean}>>();
     for (const telling of state.tellings) {
         const text = textOf.get(telling.beatId);
         if (text === undefined) continue;
         const list = byChapter.get(telling.chapterId) ?? [];
-        list.push({order: telling.order, id: telling.id, text: text.trim(), written: telling.writtenEffective === true});
+        list.push({order: telling.order, id: telling.id, beat: telling.beatId, text: text.trim(), written: telling.writtenEffective === true});
         byChapter.set(telling.chapterId, list);
     }
-    return new Map([...byChapter].map(([chapter, list]) => {
-        list.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+    return new Map([...byChapter].map(([chapter, tellings]) => {
+        tellings.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+        // 一拍可以在一章里分几处讲：只列一行，算一拍；有一处写进了正文就算写了，点它去第一处找得到的原句。
+        const told = Map.groupBy(tellings, (item) => item.beat);
+        const list = [...told.values()].map((times) => ({id: times[0]!.id, text: times[0]!.text, written: times.some((item) => item.written), times}));
         const line = list.map((item) => item.text).filter((text) => text !== "").slice(0, LINE_BEATS).join("；");
-        const beats = list.map(({id, text, written}): ChapterBeat => {
-            const spot = written ? spots.get(id) : undefined;
+        const beats = list.map(({id, text, written, times}): ChapterBeat => {
+            const spot = times.filter((item) => item.written).map((item) => spots.get(item.id)).find((found) => found !== undefined);
             return {id, text, written, ...(spot === undefined ? {} : {spot})};
         });
         return [chapter, {beats: list.length, written: list.filter((item) => item.written).length, line, list: beats}];

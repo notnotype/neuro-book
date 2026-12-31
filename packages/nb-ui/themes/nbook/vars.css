@@ -24,7 +24,7 @@
 
 /*
  * 字标所用的 Fraunces（可变字体：opsz 9–144、wght 100–900、SOFT、WONK），裁成拉丁子集随主题带着，许可见 assets/fonts/OFL-Fraunces.txt。
- * 它没有汉字：栈里排在中文宋体前面，拉丁字母与数字取它，汉字自然落到后面的宋体。
+ * 界面标题的数字与字母和汉字同取中文宋体，见下面的 --font-display；它只在没装 Noto、思源宋体时补拉丁字。
  */
 @font-face {
     font-family: "Fraunces";
@@ -42,10 +42,10 @@
     --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans CN", "Microsoft YaHei", system-ui, sans-serif;
     /*
      * 稿面用宋。界面用黑体、正文用宋体是中文出版的默认分工，也是「器械 / 稿面」两种材质的字面证据。
-     * 拉丁取品牌字标的 Fraunces（上面的 @font-face）；中文宋体按平台列全：Noto Serif CJK 在 Linux 常以 HK、TC、JP 的名字装，
-     * 只写 SC 会一个都命中不了而退成黑体。
+     * 思源、Noto 宋体自带的拉丁字和汉字是一套，数字夹在标题里不跳，所以排在最前（定稿）；Songti、SimSun 的拉丁字太弱，它们前面
+     * 先放 Fraunces。Noto Serif CJK 在 Linux 常以 HK、TC、JP 的名字装，只写 SC 会一个都命中不了而退成黑体。
      */
-    --font-display: "Fraunces", "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Noto Serif CJK TC", "Noto Serif CJK JP", "Songti SC", "STSong", "FZShuSong-Z01", "SimSun", serif;
+    --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Noto Serif CJK TC", "Noto Serif CJK JP", "Fraunces", "Songti SC", "STSong", "FZShuSong-Z01", "SimSun", serif;
     /* 正文/清样阅读字体：不把装饰性西文字标 Fraunces 排在最前，缺失中文宋体时统一退回 --font-ui，避免标点衬线与汉字黑体割裂。 */
     --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", var(--font-ui);
     --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
