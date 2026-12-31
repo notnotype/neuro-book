@@ -103,6 +103,9 @@
                 }
             }
         },
+        "zenLineChars": {
+            "title": "Zen mode line width"
+        },
         "zenFocusParagraph": {
             "title": "Light Only the Current Paragraph",
             "description": "Other paragraphs step back; scrolling back brings the page up again"

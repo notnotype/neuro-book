@@ -99,6 +99,8 @@
             "editor": {
                 "title": "编辑器",
                 "description": "标签与工具栏、自动保存、代码编辑器与插图",
+                "lineCharsFull": "铺满",
+                "lineCharsUnset": "缺省",
                 "groups": {
                     "tabs": "标签与工具栏",
                     "code": "代码编辑器",
@@ -305,21 +307,8 @@
                 "title": "段首空两格"
             },
             "lineWidth": {
-                "title": "正文行宽",
-                "choices": {
-                    "compact": {
-                        "title": "紧凑"
-                    },
-                    "standard": {
-                        "title": "标准"
-                    },
-                    "wide": {
-                        "title": "宽"
-                    },
-                    "full": {
-                        "title": "满宽"
-                    }
-                }
+                "title": "正文行宽（每行字数）",
+                "description": "没单独设过时，写作界面一行 34 字，IDE 布局 36 字"
             },
             "showProperties": {
                 "title": "显示文档属性"
@@ -667,7 +656,8 @@
         "lastEditMissing": "上次编辑的片段已不在原处：{{address}}",
         "unresolved": "有未裁决的输入：先在编辑区底部的提示里选择采用当前正文或保留本视图的内容",
         "unrepresentable": "这个视图有一块写不回 Markdown：先在编辑区底部的提示里定位并修改它，或采用当前正文",
-        "continueOutsideProject": "不能打开 {{address}}：继续写作只能打开项目里的文件"
+        "continueOutsideProject": "不能打开 {{address}}：继续写作只能打开项目里的文件",
+        "lineWidthFailed": "没能改正文行宽"
     },
     "refusal": {
         "currentUnresolved": "当前视图有未裁决的输入",

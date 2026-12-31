@@ -11,6 +11,8 @@ import type {Transaction} from "@tiptap/pm/state";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 
+import type {LineChars} from "nbook/shared/line-chars";
+
 import AnnotationsMenu from "../../components/annotations/AnnotationsMenu.vue";
 import ZenMarksMenu from "../../components/annotations/ZenMarksMenu.vue";
 import {annotationHostKey} from "./catalog";
@@ -66,7 +68,7 @@ export interface NoteLayerHandle {
     topics(): ReadonlySet<string>;
 }
 
-export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; /** 宿主把全部标记暂时收着（禅模式）。 */ readonly suspended: () => boolean; /** 这一章有几条批注。 */ readonly comments: () => number; readonly viewport: () => number | null; readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean; readonly notes: () => NoteLayerHandle | null}): AnnotationControls | null {
+export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; /** 宿主把全部标记暂时收着（禅模式）。 */ readonly suspended: () => boolean; /** 这一章有几条批注。 */ readonly comments: () => number; readonly viewport: () => number | null; readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean; readonly notes: () => NoteLayerHandle | null; /** “正文标记”弹层里的“每行字数”那一行。 */ readonly measure: {readonly chars: () => LineChars; /** 编辑区此刻放得下几个字；量不出时为 null。 */ readonly fits: () => number | null; readonly set: (chars: LineChars) => void}}): AnnotationControls | null {
     const host = inject(annotationHostKey, null);
     if (host === null) return null;
     const version = ref(0);
@@ -191,6 +193,9 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
                 },
                 onSettings: host.openSettings,
                 onExecute: host.execute,
+                chars: options.measure.chars(),
+                fits: options.measure.fits(),
+                onChars: options.measure.set,
             })),
         })),
     };
