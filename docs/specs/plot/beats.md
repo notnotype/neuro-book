@@ -228,7 +228,7 @@ owners:
 | `name-taken` | 视角或标签与别的没删除的重名 | 写原因，输入留着 |
 | `label-unknown` | 给拍写了不存在或已删除的标签 | 写原因，输入留着 |
 
-内核的拒收（`validation-failed` 的各码与别的失败码，[`canon.revisions`](../canon/revisions.md) “失败与恢复”）一律照原样转给界面，界面写内核给的原因；常见的有 `invalid-causal`、`causal-inverted`、`adjust-mismatch`、`invalid-certainty`、`candidate-certainty`、`invalid-telling`、`telling-ambiguous`、`invalid-change`（字数、前因条数超限）、`invalid-at`、`order-exhausted`、`line-out-of-bounds`、`line-ended`、`invalid-transition`、`version-conflict`、`too-large`、`ref-invalid`、`record-invalid`、`record-kind-unknown`、`record-version-unsupported`、`author-source-required`、`author-source-invalid`，还原时另有 `has-dependents`。不在这里列出的码同样照转，不当成“未知错误”。
+内核的拒收（`validation-failed` 的各码与别的失败码，[`canon.revisions`](../canon/revisions.md) “失败与恢复”）一律照原样转给界面，界面写成作者看得懂的一句，不露失败码；没有专门写法的，用内核给的说明，说明是内部写法时写“这次改动没有成功”；常见的有 `invalid-causal`、`causal-inverted`、`adjust-mismatch`、`invalid-certainty`、`candidate-certainty`、`invalid-telling`、`telling-ambiguous`、`invalid-change`（字数、前因条数超限）、`invalid-at`、`order-exhausted`、`line-out-of-bounds`、`line-ended`、`invalid-transition`、`version-conflict`、`too-large`、`ref-invalid`、`record-invalid`、`record-kind-unknown`、`record-version-unsupported`、`author-source-required`、`author-source-invalid`，还原时另有 `has-dependents`。不在这里列出的码同样照转，不当成“未知错误”。
 
 章操作一边成功、另一边失败时（输出 17）：不自动重试另一边；界面写清哪一边改了、哪一边没改，撤销栈里这一步按已成功的那一边记，撤销只补偿那一边。
 

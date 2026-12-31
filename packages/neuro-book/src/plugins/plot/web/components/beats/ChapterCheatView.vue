@@ -28,6 +28,8 @@ import type {ItemMark, KnownName, ProseSpot} from "../../beats/chapter-items";
 import {sealsOf, tintsOf, UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {PlotPerson} from "../../beats/chapter-people";
 import {beatsSeen, chapterLineOf, stateSeen} from "../../beats/chapter-line";
+import {useChapterLoop} from "../../beats/chapter-loop";
+import type {LoopNotice} from "../../beats/chapter-loop";
 import {useChapterPlotReads} from "../../beats/chapter-plot-reads";
 import {snapshotName} from "../../beats/chapter-reads";
 import {dueDecisions, seedsWaiting} from "../../beats/chapter-seeds";
@@ -36,7 +38,7 @@ import {formatBeatFailure} from "../../beats/canon-bridge";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {buildBeatIndex, buildWorldView, solveBeatTimes, type BeatState} from "../../beats/story-beat-model";
 import {useChapterWrites} from "../../beats/use-chapter-writes";
-import {lineNameOf} from "../../labels";
+import {lineNameOf, listOf} from "../../labels";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
 import ChapterDraftClash from "./ChapterDraftClash.vue";
@@ -83,6 +85,8 @@ const props = withDefaults(defineProps<{
 
 const text = usePlotText();
 const port = useText();
+
+const LOOP_NOTICE = {briefOutdated: "cheat.notice.briefOutdated", briefFailed: "cheat.notice.briefFailed", checkStale: "cheat.notice.checkStale", checkPending: "cheat.notice.checkPending", checkFailed: "cheat.notice.checkFailed"} as const satisfies Readonly<Record<LoopNotice["kind"], string>>;
 
 const EMPTY_BEAT_STATE: BeatState = {
     bookTitle: "",
@@ -318,6 +322,16 @@ async function instruct(patch: {readonly readerChange?: string; readonly avoid?:
     return failure === null ? null : formatBeatFailure(failure, snapshot.value);
 }
 
+// ── 写前简报与体检：收在“更多”里，过期了、有没处理的在按钮上给一个点 ──
+
+const loop = useChapterLoop({
+    reads: props.reads, client: props.client, chapterId,
+    derivedOutline: computed(() => items.value.map((item) => item.text).join("\n")),
+    nameOf: (target) => snapshotName(props.beatsStore, target),
+    plannedWords: computed(() => slot.value?.draft.target ?? null),
+});
+const loopNotice = computed(() => listOf(loop.notices.value.map((notice) => text(LOOP_NOTICE[notice.kind], notice.kind === "checkPending" ? {count: notice.count} : undefined)), text));
+
 /** 换章的那一下：章名亮一下，说明内容跟着换了；第一次出现不亮。 */
 const synced = ref(false);
 const metaOpen = ref(false);
@@ -453,9 +467,11 @@ const moreItems = computed<DropdownMenuItemData[]>(() => [
     {id: "net", label: text("cheat.locateNet"), iconClass: "i-lucide-network", disabled: items.value.length === 0},
     {id: "ledger", label: text("cheat.ledger"), iconClass: "i-lucide-flag"},
     ...(props.onOpenSecrets === undefined ? [] : [{id: "secrets", label: text("cheat.whoKnows"), iconClass: "i-lucide-users"}]),
-    {id: "loop", label: text(loopOpen.value && pane.value === "write" ? "cheat.closeLoop" : "cheat.openLoop"), iconClass: "i-lucide-scroll-text"},
+    {id: "loop", label: text(loopShown.value ? "cheat.closeLoop" : "cheat.openLoop"), iconClass: "i-lucide-scroll-text", ...(loopNotice.value === "" ? {} : {description: loopNotice.value})},
     ...(drafts.available ? [{id: "sep", label: "", separator: true}, {id: "meta", label: text("cheat.editMeta"), iconClass: "i-lucide-sliders-horizontal"}] : []),
 ]);
+const loopShown = computed(() => loopOpen.value && pane.value === "write");
+const moreLabel = computed(() => (loopNotice.value === "" ? text("cheat.more") : text("fmt.labeled", {label: text("cheat.more"), value: loopNotice.value})));
 const loopBox = useTemplateRef<HTMLElement>("loopBox");
 function onMore(id: string): void {
     if (id === "split") props.onOpenArrangeSplit(chapterId.value ?? undefined);
@@ -465,7 +481,7 @@ function onMore(id: string): void {
         const beat = expanded.value ?? items.value[0]?.beatId;
         if (beat !== undefined) onAction("net", beat);
     } else if (id === "loop") {
-        loopOpen.value = !(loopOpen.value && pane.value === "write");
+        loopOpen.value = !loopShown.value;
         showPane("write");
         if (loopOpen.value) void nextTick(() => loopBox.value?.scrollIntoView({block: "nearest"}));
     } else if (id === "meta") {
@@ -544,7 +560,7 @@ const headAt = computed(() => {
             </Teleport>
             <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
                 <DropdownMenu v-if="chapter !== null" root-class="ccv-more" :items="moreItems" align="end" @select="onMore">
-                    <button type="button" class="ccv-icon cp-scope nb-ui-focus-ring" :aria-label="text('cheat.more')" :title="text('cheat.more')" data-cheat-more><span class="i-lucide-ellipsis" aria-hidden="true" /></button>
+                    <button type="button" class="ccv-icon cp-scope nb-ui-focus-ring" :aria-label="moreLabel" :title="moreLabel" data-cheat-more><span class="i-lucide-ellipsis" aria-hidden="true" /><i v-if="loopNotice !== '' && !loopShown" class="ccv-icon__dot" aria-hidden="true" data-cheat-more-dot /></button>
                 </DropdownMenu>
             </Teleport>
         </header>
@@ -655,7 +671,7 @@ const headAt = computed(() => {
                                 </section>
                             </div>
                             <div v-if="loopOpen" ref="loopBox" class="ccv-loop" data-cheat-loop>
-                                <ChapterLoop :reads="props.reads" :client="props.client" :chapter-id="chapter.id" :outline="items.map((item) => item.text)" :planned-words="slot?.draft.target ?? null" :name-of="(target) => snapshotName(props.beatsStore, target)" :on-open-models="props.onOpenModels" />
+                                <ChapterLoop :state="loop" :chapter-id="chapter.id" :on-open-models="props.onOpenModels" />
                             </div>
                         </div>
                         <ChapterPeoplePane v-if="pane === 'people'" v-model:actor="actor" v-model:whole-book="wholeBook" :data="peopleReads.value.value" :phase="peopleReads.phase.value" :people="people" :present="present" :secret="secret" :items-of="itemsOf" @show-items="showItemsOf" @open-entry="(id) => props.onOpenEntry?.(id)" />
@@ -800,6 +816,7 @@ const headAt = computed(() => {
 }
 
 .ccv-icon {
+    position: relative;
     display: grid;
     width: 27px;
     height: 27px;
@@ -808,6 +825,16 @@ const headAt = computed(() => {
     border-radius: 8px;
     color: var(--text-secondary);
     transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.ccv-icon__dot {
+    position: absolute;
+    top: 4px;
+    inset-inline-end: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--status-warning);
 }
 
 .ccv-icon:hover,

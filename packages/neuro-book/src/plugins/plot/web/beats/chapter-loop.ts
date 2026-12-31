@@ -304,3 +304,35 @@ export function useChapterCheck(options: {readonly reads: CanonReads; readonly c
         },
     };
 }
+
+// ── 两件事合起来 ──
+
+/** 还没处理的发现：标成按决策处理过的、只是提示的不算。 */
+export const pendingFindings = (report: CheckReport | null): readonly CheckFinding[] => (report?.findings ?? []).filter((item) => item.handledBy === undefined && item.level === "pending");
+
+/** 收在“更多”里的简报与体检有什么要作者看的；`count` 是待处理的发现有几项。 */
+export type LoopNotice = {readonly kind: "briefOutdated" | "briefFailed" | "checkStale" | "checkFailed"} | {readonly kind: "checkPending"; readonly count: number};
+
+export interface ChapterLoopState {
+    readonly brief: ChapterBriefState;
+    readonly check: ChapterCheckState;
+    /** 没拼过、没体检过不算：那是还没到要做的时候。 */
+    readonly notices: ComputedRef<readonly LoopNotice[]>;
+}
+
+/** 在组件的 `setup` 里调用：“本章剧情”拿着它，收着的时候也看得出要不要点开。 */
+export function useChapterLoop(options: Parameters<typeof useChapterBrief>[0]): ChapterLoopState {
+    const brief = useChapterBrief(options);
+    const check = useChapterCheck(options);
+    const notices = computed((): readonly LoopNotice[] => {
+        const found: LoopNotice[] = [];
+        if (brief.failure.value !== null) found.push({kind: "briefFailed"});
+        else if (brief.outdated.value) found.push({kind: "briefOutdated"});
+        const count = pendingFindings(check.report.value).length;
+        if (check.phase.value === "stale") found.push({kind: "checkStale"});
+        else if (check.phase.value === "valid" && count > 0) found.push({kind: "checkPending", count});
+        else if (check.phase.value !== "running" && check.phase.value !== "unread" && check.failure.value !== null) found.push({kind: "checkFailed"});
+        return found;
+    });
+    return {brief, check, notices};
+}

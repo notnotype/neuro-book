@@ -54,7 +54,7 @@ export function formatCanonFailure(failure: CanonFailure): string {
 }
 
 /** 写入被拒时常碰到的几种，写成作者看得懂、知道下一步做什么的一句。 */
-const FAILURE_TEXTS = {
+export const FAILURE_TEXTS = {
     "version-conflict": "writeFailure.changed",
     "baseline-conflict": "writeFailure.changed",
     "value-conflict": "writeFailure.changed",
@@ -66,6 +66,9 @@ const FAILURE_TEXTS = {
     "world-locked": "writeFailure.locked",
     "world-read-only": "writeFailure.readOnly",
     busy: "writeFailure.busy",
+    unavailable: "writeFailure.offline",
+    disconnected: "writeFailure.offline",
+    "external-failed": "writeFailure.offline",
     "unknown-outcome": "writeFailure.unknown",
     "write-unknown": "writeFailure.unknown",
 } as const;

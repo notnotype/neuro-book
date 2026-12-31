@@ -11,10 +11,9 @@ import type {CheckRecord, PlotChecksOutputs} from "../../../shared/checks";
 import {ZERO_USAGE} from "../../../shared/checks";
 import type {PlotAuthorClient} from "../../author";
 import {sampleClient, sampleReads} from "../../lab/beat-sample";
-import {SAMPLE_REPORT, sampleLoop} from "../../lab/loop-sample";
+import {LoopHost, SAMPLE_REPORT, sampleLoop} from "../../lab/loop-sample";
 import {plotCatalogs} from "../../text";
 import ChapterCheck from "./ChapterCheck.vue";
-import ChapterLoop from "./ChapterLoop.vue";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
 const cleanups: Array<() => void> = [];
@@ -54,8 +53,8 @@ function checkService() {
 
 function open(service: ReturnType<typeof checkService>, onOpenModels: () => void = () => undefined) {
     const {reads} = sampleReads();
-    const wrapper = mount(ChapterLoop, {
-        props: {reads, client: {...sampleClient("sample"), brief: sampleLoop("none").brief, check: service.check}, chapterId: "1", outline: ["浓雾封港", "老周认出火漆"], nameOf: () => null, onOpenModels},
+    const wrapper = mount(LoopHost, {
+        props: {reads, client: {...sampleClient("sample"), brief: sampleLoop("none").brief, check: service.check}, chapterId: "1", outline: ["浓雾封港", "老周认出火漆"], onOpenModels},
         global: {provide: provideText(port)},
         attachTo: document.body,
     });
@@ -70,7 +69,7 @@ describe("写前简报", () => {
         const {reads} = sampleReads();
         const client = {...sampleClient("sample"), brief: sampleLoop("none").brief, check: checkService().check};
         const show = (chapterId: string) => {
-            const wrapper = mount(ChapterLoop, {props: {reads, client, chapterId, outline: ["浓雾封港"], nameOf: () => null, onOpenModels: () => undefined}, global: {provide: provideText(port)}, attachTo: document.body});
+            const wrapper = mount(LoopHost, {props: {reads, client, chapterId, outline: ["浓雾封港"], onOpenModels: () => undefined}, global: {provide: provideText(port)}, attachTo: document.body});
             cleanups.push(() => wrapper.unmount());
             return {wrapper, phase: () => wrapper.get("[data-chapter-brief]").attributes("data-brief-state")};
         };

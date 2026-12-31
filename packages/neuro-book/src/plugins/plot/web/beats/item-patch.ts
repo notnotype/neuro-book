@@ -2,6 +2,7 @@
 
 import type {ChangeValue, ChapterPatch} from "../../core/author/chapter-changes";
 import type {PlotText} from "../text";
+import {beatLocale} from "./beat-text";
 
 export interface PatchLook {
     /** 谁的哪一项。 */
@@ -20,10 +21,30 @@ export interface PatchLook {
 }
 
 const NUMBER = new Intl.NumberFormat("en-US", {useGrouping: false, maximumFractionDigits: 2});
-/** 上千的写成 k：小片只有几十像素宽，差不到一千时照写，不然改前改后看着一样。 */
-const compact = (value: number, apart: number): string => (Math.abs(value) >= 1000 && apart >= 1000 ? `${NUMBER.format(Math.round(value / 100) / 10)}k` : NUMBER.format(value));
+const TEN_THOUSAND = 10_000;
+/** 小数至多取到个位（万的四位小数）。 */
+const DIGITS_MAX = 4;
+/**
+ * 改前改后写成字：一万以上写“4.18 万”，一万以下写全数。小数先取两位，两边看着一样时再多取，两边同样多；末尾两边都是 0 的去掉。
+ * 差得比个位还小时两边都写全数。英文没有“万”，照写全数。
+ */
+function numberPair(before: number, after: number, text: PlotText): readonly [string, string] {
+    const large = (value: number): boolean => Math.abs(value) >= TEN_THOUSAND;
+    const full = [NUMBER.format(before), NUMBER.format(after)] as const;
+    if (!beatLocale().startsWith("zh") || (!large(before) && !large(after))) return full;
+    const at = (digits: number): readonly string[] => [before, after].filter(large).map((value) => (value / TEN_THOUSAND).toFixed(digits));
+    const alike = (digits: number): boolean => large(before) && large(after) && before !== after && at(digits)[0] === at(digits)[1];
+    let digits = 2;
+    while (digits < DIGITS_MAX && alike(digits)) digits += 1;
+    if (alike(digits)) return full;
+    while (digits > 0 && at(digits).every((value) => value.endsWith("0"))) digits -= 1;
+    const write = (value: number): string => (large(value) ? text("cheat.tenThousand", {value: (value / TEN_THOUSAND).toFixed(digits)}) : NUMBER.format(value));
+    return [write(before), write(after)];
+}
 /** 小片里一段字至多这么长；全文在展开后的一行里。 */
 const CHIP_TEXT_MAX = 8;
+/** 短到能整个写进小片、又不是一句话。 */
+const isShort = (value: string): boolean => [...value].length <= CHIP_TEXT_MAX && !/[，。！？；：“”…,.!?;:]/u.test(value);
 const clip = (value: string): string => ([...value].length <= CHIP_TEXT_MAX ? value : `${[...value].slice(0, CHIP_TEXT_MAX).join("")}…`);
 
 const GOAL = {active: "goals.status.active", blocked: "goals.status.blocked", achieved: "goals.status.achieved", abandoned: "goals.status.abandoned"} as const;
@@ -42,9 +63,9 @@ export function patchLook(patch: ChapterPatch, nameOf: (id: string) => string | 
 
     if (typeof patch.before === "number" && typeof patch.after === "number") {
         const top = Math.max(Math.abs(patch.before), Math.abs(patch.after), 1);
-        const apart = Math.abs(patch.after - patch.before);
+        const [before, after] = numberPair(patch.before, patch.after, text);
         const height = (value: number, least: number): number => Math.max(least, Math.round((Math.abs(value) / top) * 10));
-        return {...base, before: compact(patch.before, apart), after: compact(patch.after, apart), trend: patch.after === patch.before ? null : patch.after < patch.before ? "down" : "up", bars: [height(patch.before, 3), height(patch.after, 2)]};
+        return {...base, before, after, trend: patch.after === patch.before ? null : patch.after < patch.before ? "down" : "up", bars: [height(patch.before, 3), height(patch.after, 2)]};
     }
     // 改前读不出来的数只写哪一项：单写改后的数，看不出是涨是跌。
     if (typeof patch.after === "number") return {...base, after: null, chip: patch.label};
@@ -61,7 +82,12 @@ export function patchLook(patch: ChapterPatch, nameOf: (id: string) => string | 
         return {...base, before: null, after: text(patch.op === "listAdd" ? "cheat.listAdd" : "cheat.listRemove", {item}), chip: text(patch.op === "listAdd" ? "cheat.listAdd" : "cheat.listRemove", {item: clip(item)})};
     }
     const field = element === null ? patch.label : text("cheat.elementField", {item: element, field: patch.label});
-    if (patch.op === "note") return {...base, field, before: null, chip: base.after === null ? patch.label : text("cheat.noteChip", {field: patch.label, value: clip(base.after)}), warn: patch.path.endsWith("态度")};
+    if (patch.namespace === "rel" && patch.path.endsWith("态度")) {
+        const said = base.after;
+        // 整句截断了读不出意思：只说变了，全文在悬停与展开里。
+        return {...base, field, before: patch.op === "note" ? null : base.before, chip: said !== null && isShort(said) ? text("cheat.attitudeChip", {value: said}) : text("cheat.attitudeChanged"), warn: patch.op === "note"};
+    }
+    if (patch.op === "note") return {...base, field, before: null, chip: base.after === null ? patch.label : text("cheat.noteChip", {field: patch.label, value: clip(base.after)})};
     if (base.after === null) return {...base, field, before: null, chip: patch.label};
     if (base.before === null) return {...base, field, chip: text("cheat.noteChip", {field: patch.label, value: clip(base.after)})};
     return {...base, field, before: base.before, after: base.after};

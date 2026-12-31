@@ -342,6 +342,30 @@ describe("写这章：哪条线", () => {
     });
 });
 
+describe("更多：简报与体检", () => {
+    it("体检过期、有没处理的时按钮上有点，菜单里写明是哪样；没体检过不点，展开着时不点", async () => {
+        const world = await setupWorld();
+        await seed(world.other);
+        const status = ref<"none" | "stale">("none");
+        const check = (async (method: string) => (method === "status" ? {ok: true, value: {running: false, lastFailure: null}} : {ok: true, value: {status: status.value, record: null, findings: []}})) as unknown as NonNullable<PlotAuthorClient["check"]>;
+        const shown = show({...world, client: {...world.client, check}}, "1");
+        await itemsAre(shown, ["星瑾枯等多年"]);
+        expect(shown.wrapper.find("[data-cheat-more-dot]").exists()).toBe(false);
+        status.value = "stale";
+        shown.activeDocument.value = chapterFile("2");
+        await waitUntil("有点", () => shown.wrapper.find("[data-cheat-more-dot]").exists(), WAIT);
+        expect(shown.wrapper.get("[data-cheat-more]").attributes("aria-label")).toBe("更多操作：体检过期了");
+        shown.wrapper.get("[data-cheat-more]").element.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+        shown.wrapper.get("[data-cheat-more]").element.dispatchEvent(new MouseEvent("click", {bubbles: true}));
+        const item = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((entry) => entry.textContent?.includes("写前简报与体检"));
+        await waitUntil("菜单开了", () => item() !== undefined);
+        expect(item()!.textContent).toContain("体检过期了");
+        item()!.click();
+        await waitUntil("展开了", () => shown.wrapper.find("[data-chapter-check]").exists());
+        expect(shown.wrapper.find("[data-cheat-more-dot]").exists()).toBe(false);
+    });
+});
+
 describe("写这章：草稿", () => {
     it("没有条目的章先看草稿；写的字换章不串、翻面不丢；认出写到的人，点了去看他", async () => {
         const world = await setupWorld();
