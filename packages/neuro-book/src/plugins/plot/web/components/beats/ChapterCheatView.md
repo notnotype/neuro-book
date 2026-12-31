@@ -10,6 +10,7 @@
 ## 布局与交互
 
 - **头**：三个页签与“更多”，合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 33 到 38。面板头给了位置（`headSlots`）时，标题送进 `title`（只给读屏念）、页签进 `afterTitle`、“更多”进 `end`；没有时画在自己顶上。
+- **版面**：三页都是一摞纸卡，标题写在卡里，头、底栏与内容之间不画线，滚动时两头淡出。第一张卡在同一个高度起，左缘和选中页签的浮纸对齐，卡里的字和页签、底栏的字对齐；换页时头与底栏不动。纸卡只有一种边与投影（`chapter-plot.css` 的 `.cp-card`，投影取 `--shell-card-shadow`），单独摆着的草稿与草稿冲突的两块也用它；选中的页签与人名是 `nb-ui-plate`。
 - **写这章**：一张纸卡，两面是条目（[`ChapterMetaStrip`](ChapterMetaStrip.md)、[`ChapterItemList`](ChapterItemList.md)）与草稿（[`ChapterDraftLeaf`](ChapterDraftLeaf.md)）。章名是菜单，换章与换故事线都在里面；换章时章名亮一下。翻面点右上角或露出的纸边，动画只在减弱动效关着时有。草稿能单独摆（`draftPlace`）时，“更多”里有“草稿的摆法”，草稿面的卡头能拖出去；拿出去以后（[`ChapterDraftView`](ChapterDraftView.md)）纸卡只有条目，右上角换成“收回草稿”。下面是写前简报与体检（[`ChapterLoop`](ChapterLoop.md)），从“更多”打开，收起时只藏着。
 - **人物**（[`ChapterPeoplePane`](ChapterPeoplePane.md)）、**伏笔**（[`ChapterSeedsPane`](ChapterSeedsPane.md)）。
 - 从人物卡点“本章有 N 条”回到条目，他的亮着、别的变淡；点亮着的以外任何地方、换页或换章就恢复。

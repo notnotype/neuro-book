@@ -189,11 +189,11 @@ async function addRule(event: KeyboardEvent): Promise<void> {
     height: 21px;
     padding: 0 7px;
     border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--text-main) 10%, transparent);
     background: var(--bg-panel);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent);
     color: var(--text-secondary);
     font-size: 11px;
-    transition: background-color var(--motion-fast), color var(--motion-fast);
+    transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
 .cms-pick:hover:not(:disabled) {
@@ -201,8 +201,8 @@ async function addRule(event: KeyboardEvent): Promise<void> {
 }
 
 .cms-pick[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--accent-main) 45%, transparent);
     background: var(--accent-bg);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 45%, transparent);
     color: var(--accent-text);
 }
 
@@ -211,21 +211,22 @@ async function addRule(event: KeyboardEvent): Promise<void> {
     height: 24px;
     flex: 1;
     padding: 0 7px;
-    border: 0;
+    border: 1px solid color-mix(in srgb, var(--text-main) 12%, transparent);
     border-radius: 6px;
     outline: 0;
     background: var(--bg-input);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 12%, transparent);
     color: var(--text-main);
     font-size: 12px;
 }
 
 .cms-input:focus {
-    box-shadow: 0 0 0 1.5px var(--accent-main);
+    border-color: transparent;
+    outline: 1.5px solid var(--accent-main);
 }
 
 .cms-input[aria-invalid] {
-    box-shadow: 0 0 0 1.5px var(--status-danger);
+    border-color: transparent;
+    outline: 1.5px solid var(--status-danger);
 }
 
 .cms-input--number {

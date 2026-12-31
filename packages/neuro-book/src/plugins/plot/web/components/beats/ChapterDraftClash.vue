@@ -32,7 +32,7 @@ const sides = computed(() => (["mine", "theirs"] as const).map((side) => ({
 <template>
     <div class="cdc cp-scope" role="group" :aria-label="text('cheat.draftConflict')" data-cheat-draft-clash>
         <p class="cdc-head" role="status">{{ text("cheat.draftConflict") }}</p>
-        <div v-for="item in sides" :key="item.side" class="cdc-side" :data-cheat-clash-side="item.side">
+        <div v-for="item in sides" :key="item.side" class="cdc-side cp-card" :data-cheat-clash-side="item.side">
             <p class="cdc-side__head"><span>{{ item.label }}</span><button type="button" class="nb-ui-focus-ring" :data-cheat-keep="item.side" @click="emit('keep', item.side)">{{ item.act }}</button></p>
             <!-- 前后几个一样的字变淡，只用来认出是哪里。 -->
             <p v-if="words !== null" class="cdc-side__text" tabindex="0"><span>{{ words.more.head ? "…" : "" }}{{ words.head }}</span><mark v-if="words[item.side] !== ''">{{ words[item.side] }}</mark><i v-else>{{ text(item.side === "mine" ? "cheat.clashMissingHere" : "cheat.clashMissingThere") }}</i><span>{{ words.tail }}{{ words.more.tail ? "…" : "" }}</span></p>
@@ -46,23 +46,24 @@ const sides = computed(() => (["mine", "theirs"] as const).map((side) => ({
     display: flex;
     flex: none;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 12px 10px;
-    border-top: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
+    gap: 8px;
+    padding: 4px 12px 8px;
     font-size: 12px;
     line-height: 1.5;
 }
 
+.cdc .cdc-side {
+    margin: 0;
+}
+
 .cdc-head {
+    padding-inline: 14px;
     color: var(--status-warning);
     font-weight: 600;
 }
 
 .cdc-side {
-    padding: 5px 5px 7px 10px;
-    border-radius: 9px;
-    background: var(--bg-panel);
-    box-shadow: var(--cp-card);
+    padding: 6px 7px 8px 13px;
 }
 
 .cdc-side__head {

@@ -5,12 +5,10 @@
 .cp-scope {
     --cp-wash: color-mix(in srgb, var(--text-main) 6%, transparent);
     --cp-wash-2: color-mix(in srgb, var(--text-main) 10%, transparent);
+    --cp-edge: color-mix(in srgb, var(--text-main) 8%, transparent);
     --cp-line: color-mix(in srgb, var(--text-main) 6%, transparent);
     --cp-hover: color-mix(in srgb, var(--bg-hover) 56%, transparent);
     --cp-press: color-mix(in srgb, var(--bg-hover) 92%, transparent);
-    --cp-card: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
-    --cp-lift: 0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 14%, transparent);
-    --cp-paper: 0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 26%, transparent);
     --cp-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
     /* 没有视角色的人物各取一档（`tintsOf`）；最后一档是中性的，给名册里找不到的人。 */
     --cp-tint-0: #2b5f7e;
@@ -24,7 +22,8 @@
 }
 
 :root[data-nb-appearance="dark"] .cp-scope {
-    --cp-paper: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 22px -12px rgb(0 0 0 / 0.75);
+    /* 暗色下卡片投影那个令牌本身就是一圈描边，再描就成了两道。 */
+    --cp-edge: transparent;
     --cp-tint-0: #76b0d1;
     --cp-tint-1: #df9b8d;
     --cp-tint-2: #7ec2b4;
@@ -35,23 +34,22 @@
     --cp-tint-7: #a8a094;
 }
 
-/* 组标题 */
+/* 纸卡顶上的标题：写在卡里，三页都是一摞纸卡、没有散在外面的字。 */
 .cp-head {
     display: flex;
+    min-height: 38px;
     align-items: center;
     gap: 7px;
-    margin: 14px 4px 6px;
-    color: var(--text-muted);
-    font-size: 12px;
+    margin: 0;
+    padding: 4px 8px 0 14px;
+    font-size: 13px;
     font-weight: 600;
     line-height: 18px;
 }
 
-.cp-head:first-child {
-    margin-top: 2px;
-}
-
 .cp-head__count {
+    color: var(--text-muted);
+    font-size: 12px;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
 }
@@ -69,6 +67,10 @@
     background: var(--accent-bg);
 }
 
+.cp-head__act:disabled {
+    opacity: 0.5;
+}
+
 .cp-head__act[data-quiet] {
     color: var(--text-muted);
 }
@@ -77,12 +79,16 @@
     margin-inline-start: auto;
 }
 
+/* 三页的纸卡只有这一种边和投影；同一层的卡不分轻重，谁更要紧由先后和里面的字说。 */
 .cp-card {
-    margin-bottom: 8px;
-    padding: 4px 0;
+    border: var(--border-w, 1px) solid var(--cp-edge);
     border-radius: 12px;
     background: var(--bg-panel);
-    box-shadow: var(--cp-card);
+    box-shadow: var(--shell-card-shadow, none);
+}
+
+.cp-card + .cp-card {
+    margin-top: 10px;
 }
 
 .cp-row {
@@ -90,14 +96,14 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-    padding: 8px 12px;
+    padding: 8px 14px 9px;
 }
 
 .cp-row + .cp-row::before {
     position: absolute;
     top: 0;
-    right: 12px;
-    left: 12px;
+    right: 14px;
+    left: 14px;
     height: 1px;
     background: var(--cp-line);
     content: "";
@@ -149,15 +155,19 @@
     color: var(--text-main);
 }
 
-/* 底栏：条目的计数与回话，草稿的存储状态。 */
+/* 滚动区的上下两头淡出，不在头和底栏边上另画线。上下留的空要不小于淡出的这一截，停在头上时第一张卡是整的。 */
+.cp-scroll {
+    mask-image: linear-gradient(to bottom, transparent, black 7px, black calc(100% - 10px), transparent);
+}
+
+/* 底栏：三页同一行高。条目的计数与回话，草稿的存储状态，两页的去处。 */
 .cp-dock {
     display: flex;
-    min-height: 43px;
+    min-height: 42px;
     flex: none;
     align-items: center;
     gap: 6px;
-    padding: 0 12px 6px;
-    border-top: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
+    padding: 0 18px 4px;
     font-size: 12px;
 }
 
@@ -166,7 +176,7 @@
     min-width: 0;
     align-items: center;
     gap: 6px;
-    padding: 4px 2px;
+    padding: 4px 8px;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
@@ -195,9 +205,37 @@
     background: var(--status-warning);
 }
 
+.cp-dock__go {
+    display: inline-flex;
+    height: 26px;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    padding: 0 8px;
+    border-radius: 7px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cp-dock__go:hover {
+    background: var(--cp-hover);
+    color: var(--text-main);
+}
+
+.cp-dock__go[data-end] {
+    margin-inline-start: auto;
+    color: var(--accent-text);
+}
+
+.cp-dock__go[data-end]:hover {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
 .cp-dock__reply {
     min-width: 0;
-    padding: 4px 2px;
+    padding: 4px 8px;
     color: var(--accent-text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -225,4 +263,14 @@
 
 .cp-dock__act:hover:not(:disabled) {
     background: var(--cp-wash-2);
+}
+
+/* 正在写草稿的那张纸描一圈。 */
+.cp-card:has([data-cheat-draft-text]) {
+    outline: 1.5px solid transparent;
+    transition: outline-color var(--motion-base);
+}
+
+.cp-card:has([data-cheat-draft-text]:focus) {
+    outline-color: color-mix(in srgb, var(--accent-main) 34%, transparent);
 }

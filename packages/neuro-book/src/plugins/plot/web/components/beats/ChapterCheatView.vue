@@ -9,7 +9,7 @@ import type {Ref} from "vue";
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {DropdownMenu, OverlayScrollbar} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
-import {playContentEnter} from "@notnotype/nb-ui/composables";
+import {playContentEnter, useActiveSlide, useHoverSlide} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -182,6 +182,10 @@ function showPane(next: Pane): void {
         if (content.value !== null) playContentEnter(content.value, {x: to > from ? 1 : -1});
     });
 }
+const tabStrip = useTemplateRef<HTMLElement>("tabStrip");
+const tabHover = useTemplateRef<HTMLElement>("tabHover");
+useActiveSlide({active: pane, marker: () => tabStrip.value?.querySelector<HTMLElement>("[data-cheat-tab-plate]") ?? null});
+useHoverSlide({group: () => tabStrip.value, block: () => tabHover.value, items: "[role='tab']"});
 /** 页签按方向键换，焦点跟着走。 */
 function onTabKey(event: KeyboardEvent): void {
     const by = {ArrowRight: 1, ArrowLeft: -1}[event.key];
@@ -509,8 +513,9 @@ const headAt = computed(() => {
         <header v-show="headAt === null && chapter !== null" class="ccv-head">
             <Teleport v-if="headAt !== null" :to="headAt.title"><span :class="chapter === null ? undefined : 'sr-only'">{{ text("cheat.title") }}</span></Teleport>
             <Teleport :to="headAt?.tabs ?? 'body'" :disabled="headAt === null">
-                <div v-if="chapter !== null" class="ccv-tabs cp-scope" role="tablist" :aria-label="text('cheat.title')" data-cheat-tabs>
-                    <button v-for="tab in tabs" :key="tab.value" type="button" role="tab" class="ccv-tab nb-ui-focus-ring" :aria-selected="pane === tab.value" :tabindex="pane === tab.value ? 0 : -1" :data-tab-value="tab.value" @click="showPane(tab.value)" @keydown="onTabKey">{{ tab.label }}<i v-if="tab.dot" class="ccv-tab__dot" role="img" :aria-label="text('cheat.seedsWaiting')" data-cheat-dot /></button>
+                <div v-if="chapter !== null" ref="tabStrip" class="ccv-tabs cp-scope" role="tablist" :aria-label="text('cheat.title')" data-cheat-tabs>
+                    <button v-for="tab in tabs" :key="tab.value" type="button" role="tab" class="ccv-tab nb-ui-focus-ring" :aria-selected="pane === tab.value" :tabindex="pane === tab.value ? 0 : -1" :data-tab-value="tab.value" @click="showPane(tab.value)" @keydown="onTabKey"><span v-if="pane === tab.value" class="ccv-tab__plate nb-ui-plate" aria-hidden="true" data-cheat-tab-plate /><span class="nb-ui-bold-stable" :data-label="tab.label"><span>{{ tab.label }}</span></span><i v-if="tab.dot" class="ccv-tab__dot" role="img" :aria-label="text('cheat.seedsWaiting')" data-cheat-dot /></button>
+                    <span ref="tabHover" class="nb-ui-hover-slide" aria-hidden="true" />
                 </div>
             </Teleport>
             <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
@@ -544,14 +549,14 @@ const headAt = computed(() => {
 
         <template v-else>
             <div class="ccv-main">
-                <div ref="scroller" class="ccv-scroll" tabindex="-1" data-cheat-scroll>
+                <div ref="scroller" class="ccv-scroll cp-scroll" tabindex="-1" data-cheat-scroll>
                     <div ref="content" class="ccv-content" role="tabpanel" :aria-label="tabs.find((tab) => tab.value === pane)?.label" :data-cheat-pane="pane">
                         <!-- 换页时只藏不拆：展开着的条目、拼过的简报、等着的体检都留着。 -->
                         <div v-show="pane === 'write'">
                             <div class="ccv-spread">
                                 <button v-if="leaf === 'items' && drafts.available && !detached" type="button" class="ccv-peek ccv-peek--right" tabindex="-1" aria-hidden="true" :title="text('cheat.turnToDraft')" @click="turn('draft')" />
                                 <button v-if="leaf === 'draft' && items.length > 0" type="button" class="ccv-peek ccv-peek--left" tabindex="-1" aria-hidden="true" :title="text('cheat.turnToItems')" @click="turn('items')" />
-                                <section class="ccv-sheet" :data-turning="turning ?? undefined" :data-cheat-leaf="leaf" @animationend.self="turning = null">
+                                <section class="ccv-sheet cp-card" :data-turning="turning ?? undefined" :data-cheat-leaf="leaf" @animationend.self="turning = null">
                                     <header class="ccv-sheet__head" data-cheat-head :data-scene-detach="leaf === 'draft' && props.draftPlace !== null ? CHAPTER_DRAFT_VIEW : undefined">
                                         <DropdownMenu :items="pickerItems" root-class="ccv-pick" @select="pickChapter">
                                             <button type="button" class="ccv-pick__button nb-ui-focus-ring" :title="titleOf(chapter.id)" data-cheat-pick>
@@ -628,7 +633,7 @@ const headAt = computed(() => {
                                     </Transition>
                                 </section>
                             </div>
-                            <div v-if="loopOpen" ref="loopBox" class="ccv-loop" data-cheat-loop>
+                            <div v-if="loopOpen" ref="loopBox" class="ccv-loop cp-card" data-cheat-loop>
                                 <ChapterLoop :state="loop" :chapter-id="chapter.id" :on-open-models="props.onOpenModels" />
                             </div>
                         </div>
@@ -646,10 +651,10 @@ const headAt = computed(() => {
                 <ChapterDraftDock v-else-if="!detached && (leaf === 'draft' || slot?.saving === 'failed')" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" />
                 <span v-else class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
             </footer>
-            <footer v-else class="ccv-foot" data-cheat-footer>
-                <button v-if="props.follow === null" type="button" class="nb-ui-focus-ring" data-cheat-split-arrange @click="props.onOpenArrangeSplit(chapterId ?? undefined)"><span class="i-lucide-columns-3" aria-hidden="true" />{{ text("cheat.splitArrange") }}</button>
-                <button v-if="pane === 'people' && props.onOpenSecrets !== undefined" type="button" class="ccv-foot__end nb-ui-focus-ring" data-cheat-open-secrets @click="props.onOpenSecrets()"><span class="i-lucide-users" aria-hidden="true" />{{ text("cheat.stageOpenSecrets") }}</button>
-                <button v-else-if="pane === 'seeds'" type="button" class="ccv-foot__end nb-ui-focus-ring" data-cheat-open-ledger @click="props.onOpenLedger()"><span class="i-lucide-flag" aria-hidden="true" />{{ text("cheat.ledger") }}</button>
+            <footer v-else class="cp-dock" data-cheat-footer>
+                <button v-if="props.follow === null" type="button" class="cp-dock__go nb-ui-focus-ring" data-cheat-split-arrange @click="props.onOpenArrangeSplit(chapterId ?? undefined)"><span class="i-lucide-columns-3" aria-hidden="true" />{{ text("cheat.splitArrange") }}</button>
+                <button v-if="pane === 'people' && props.onOpenSecrets !== undefined" type="button" class="cp-dock__go nb-ui-focus-ring" data-end data-cheat-open-secrets @click="props.onOpenSecrets()"><span class="i-lucide-users" aria-hidden="true" />{{ text("cheat.stageOpenSecrets") }}</button>
+                <button v-else-if="pane === 'seeds'" type="button" class="cp-dock__go nb-ui-focus-ring" data-end data-cheat-open-ledger @click="props.onOpenLedger()"><span class="i-lucide-flag" aria-hidden="true" />{{ text("cheat.ledger") }}</button>
             </footer>
 
             <!-- 编辑更多 -->
@@ -725,37 +730,47 @@ const headAt = computed(() => {
 }
 
 .ccv-tabs {
+    position: relative;
     display: flex;
     min-width: 0;
     align-items: center;
     gap: 2px;
+    isolation: isolate;
 }
 
+/* 选中的浮纸左缘和下面的纸卡对齐，页签的字和卡里的字对齐。 */
 .ccv-tab {
+    position: relative;
     display: inline-flex;
-    height: 32px;
+    height: 30px;
     flex: none;
     align-items: center;
     gap: 5px;
-    padding: 0 10px;
-    border-radius: 8px;
+    padding: 0 14px;
+    border-radius: var(--radius-control);
     color: var(--text-secondary);
     font-size: 13px;
     line-height: 1;
     white-space: nowrap;
-    transition: background-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+    transition: color var(--motion-fast);
 }
 
 .ccv-tab:hover {
-    background: var(--cp-hover);
     color: var(--text-main);
 }
 
 .ccv-tab[aria-selected="true"] {
-    background: var(--bg-panel);
-    box-shadow: var(--cp-lift);
     color: var(--text-main);
-    text-shadow: 0.32px 0 0 currentcolor;
+    font-weight: var(--weight-strong);
+}
+
+.ccv-tab__plate {
+    position: absolute;
+    z-index: -1;
+    border-width: var(--border-w, 1px);
+    border-style: solid;
+    border-radius: inherit;
+    inset: 0;
 }
 
 .ccv-tab__dot {
@@ -824,7 +839,7 @@ const headAt = computed(() => {
 }
 
 .ccv-content {
-    padding: 2px 10px 18px;
+    padding: 8px 12px 18px;
 }
 
 /* ── 纸卡：条目与草稿是它的两面，另一面在边上露出一条纸边 ── */
@@ -838,44 +853,38 @@ const headAt = computed(() => {
     top: 10px;
     bottom: 10px;
     width: 12px;
-    transition: transform var(--motion-move) var(--ease-layout), box-shadow var(--motion-base);
+    border: var(--border-w, 1px) solid var(--cp-edge);
+    background: var(--bg-panel);
+    box-shadow: var(--shell-card-shadow, none);
+    transition: transform var(--motion-move) var(--ease-layout), border-color var(--motion-base);
 }
 
 .ccv-peek--right {
     right: -5px;
     border-radius: 0 10px 10px 0;
     background: var(--bg-subtle);
-    box-shadow: inset 3px 0 5px -3px color-mix(in srgb, var(--shadow-color) 22%, transparent), 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent);
+}
+
+.ccv-peek:hover {
+    border-color: color-mix(in srgb, var(--accent-main) 38%, transparent);
 }
 
 .ccv-peek--right:hover {
-    box-shadow: inset 3px 0 5px -3px color-mix(in srgb, var(--shadow-color) 22%, transparent), 0 0 0 1px color-mix(in srgb, var(--accent-main) 36%, transparent);
     transform: translateX(2px);
 }
 
 .ccv-peek--left {
     left: -5px;
     border-radius: 10px 0 0 10px;
-    background: var(--bg-panel);
-    box-shadow: inset -3px 0 5px -3px color-mix(in srgb, var(--shadow-color) 22%, transparent), 0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent);
 }
 
 .ccv-peek--left:hover {
-    box-shadow: inset -3px 0 5px -3px color-mix(in srgb, var(--shadow-color) 22%, transparent), 0 0 0 1px color-mix(in srgb, var(--accent-main) 38%, transparent);
     transform: translateX(-2px);
 }
 
 .ccv-sheet {
     position: relative;
     z-index: 2;
-    border-radius: 12px;
-    background: var(--bg-panel);
-    box-shadow: var(--cp-paper);
-    transition: box-shadow var(--motion-base);
-}
-
-.ccv-sheet:has([data-cheat-draft-text]:focus) {
-    box-shadow: var(--cp-paper), 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 34%, transparent);
 }
 
 .ccv-sheet[data-turning="items"] {
@@ -905,8 +914,7 @@ const headAt = computed(() => {
     height: 44px;
     align-items: center;
     gap: 6px;
-    padding: 0 10px 0 14px;
-    border-bottom: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
+    padding: 0 8px 0 14px;
 }
 
 .ccv-sheet__head > :deep(.ccv-pick) {
@@ -1086,48 +1094,7 @@ const headAt = computed(() => {
 
 .ccv-loop {
     margin-top: 10px;
-    padding: 4px 12px;
-    border-radius: 12px;
-    background: var(--bg-panel);
-    box-shadow: var(--cp-card);
-}
-
-/* ── 底栏 ── */
-.ccv-foot {
-    position: relative;
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px 8px;
-    font-size: 12px;
-}
-
-.ccv-foot button {
-    display: inline-flex;
-    height: 26px;
-    align-items: center;
-    gap: 5px;
-    padding: 0 8px;
-    border-radius: 7px;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    transition: background-color var(--motion-fast), color var(--motion-fast);
-}
-
-.ccv-foot button:hover {
-    background: var(--cp-hover);
-    color: var(--text-main);
-}
-
-.ccv-foot .ccv-foot__end {
-    margin-inline-start: auto;
-    color: var(--accent-text);
-}
-
-.ccv-foot .ccv-foot__end:hover {
-    background: var(--accent-bg);
-    color: var(--accent-text);
+    padding: 4px 14px;
 }
 
 @container chapter-plot (max-width: 336px) {

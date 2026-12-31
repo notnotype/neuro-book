@@ -260,34 +260,36 @@ function onRow(event: MouseEvent): void {
     height: 8px;
     border-radius: 50%;
     background: var(--bg-panel);
-    box-shadow: inset 0 0 0 1.8px var(--accent-main);
-    transition: background-color var(--motion-fast), box-shadow var(--motion-fast);
+    border: 2px solid var(--accent-main);
+    outline: 3px solid transparent;
+    transition: width var(--motion-move) var(--ease-layout), height var(--motion-move) var(--ease-layout), background-color var(--motion-fast), border-color var(--motion-fast), outline-color var(--motion-fast);
 }
 
 .cir-node[data-lost] {
-    box-shadow: inset 0 0 0 1.8px var(--status-danger);
+    border-color: var(--status-danger);
 }
 
 .cir[data-hub] .cir-node {
     width: 10px;
     height: 10px;
     background: var(--accent-main);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-main) 16%, transparent);
+    outline-color: color-mix(in srgb, var(--accent-main) 16%, transparent);
 }
 
 .cir-node[data-written] {
+    border-color: var(--status-success);
     background: var(--status-success);
-    box-shadow: none;
 }
 
 .cir[data-hub] .cir-node[data-written] {
     background: var(--status-success);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-success) 18%, transparent);
+    outline-color: color-mix(in srgb, var(--status-success) 18%, transparent);
 }
 
 .cir .cir-node[data-secret] {
     background: var(--bg-panel);
-    box-shadow: inset 0 0 0 2px var(--status-warning), 0 0 0 3px color-mix(in srgb, var(--status-warning) 14%, transparent);
+    border-color: var(--status-warning);
+    outline-color: color-mix(in srgb, var(--status-warning) 14%, transparent);
 }
 
 .cir-body {
@@ -329,12 +331,12 @@ function onRow(event: MouseEvent): void {
 
 .cir-name[data-lit] {
     background: color-mix(in srgb, var(--accent-main) 22%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 14%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent-main) 14%, transparent);
 }
 
 .cir-name[data-lit][data-kind="secret"] {
     background: color-mix(in srgb, var(--status-warning) 22%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-warning) 14%, transparent);
+    outline-color: color-mix(in srgb, var(--status-warning) 14%, transparent);
 }
 
 .cir-edit {
@@ -344,9 +346,8 @@ function onRow(event: MouseEvent): void {
     padding: 3px 6px;
     border: 0;
     border-radius: 7px;
-    outline: 0;
     background: var(--bg-input);
-    box-shadow: 0 0 0 1.5px var(--accent-main);
+    outline: 1.5px solid var(--accent-main);
     color: var(--text-main);
     field-sizing: content;
     font: 14px/1.6 var(--font-ui);

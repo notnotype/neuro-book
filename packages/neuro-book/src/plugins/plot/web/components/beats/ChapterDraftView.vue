@@ -94,8 +94,8 @@ const headAt = computed(() => {
         <div v-else-if="chapterId === null" class="cdv-state" data-cheat-empty><p>{{ text("cheat.noChapterTitle") }}</p></div>
         <template v-else>
             <div class="cdv-main">
-                <div ref="scroller" class="cdv-scroll" data-cheat-draft-scroll>
-                    <section class="cdv-sheet">
+                <div ref="scroller" class="cdv-scroll cp-scroll" data-cheat-draft-scroll>
+                    <section class="cdv-sheet cp-card">
                         <ChapterDraftLeaf
                             :key="chapterId"
                             :model-value="slot?.draft.text ?? ''"
@@ -154,7 +154,7 @@ const headAt = computed(() => {
     min-height: 0;
     flex: 1;
     flex-direction: column;
-    padding: 2px 10px 10px;
+    padding: 8px 12px 12px;
     overflow: hidden auto;
     overscroll-behavior: contain;
 }
@@ -164,14 +164,6 @@ const headAt = computed(() => {
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
-    border-radius: 12px;
-    background: var(--bg-panel);
-    box-shadow: var(--cp-paper);
-    transition: box-shadow var(--motion-base);
-}
-
-.cdv-sheet:has([data-cheat-draft-text]:focus) {
-    box-shadow: var(--cp-paper), 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 34%, transparent);
 }
 
 .cdv-sheet > :deep(.cdl) {

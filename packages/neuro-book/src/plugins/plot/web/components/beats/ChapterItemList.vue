@@ -365,15 +365,14 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
     padding: 1px 4px;
     border: 0;
     border-radius: 6px;
-    outline: 0;
+    outline: 1.5px solid transparent;
     background: transparent;
-    box-shadow: none;
     color: var(--text-main);
     field-sizing: content;
     font: 13.5px/1.55 var(--font-ui);
     overflow: hidden;
     resize: none;
-    transition: box-shadow var(--motion-fast), background-color var(--motion-fast);
+    transition: outline-color var(--motion-fast), background-color var(--motion-fast);
 }
 
 .cil-add__box:hover:not(:focus, :disabled) {
@@ -382,7 +381,7 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
 
 .cil-add__box:focus {
     background: var(--bg-input);
-    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 55%, transparent);
+    outline-color: color-mix(in srgb, var(--accent-main) 55%, transparent);
 }
 
 .cil-add__box::placeholder {
