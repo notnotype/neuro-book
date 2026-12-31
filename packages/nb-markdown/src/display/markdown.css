@@ -635,8 +635,10 @@
 }
 
 /*
- * 画在正文原处的 AI 改稿（`editor/inline-draft.ts`）。只有新写的字铺底色，换掉的退成划线的浅字：一行里只有一种颜色抢眼，顺着新字能一路读下去。
- * 字号、行高都不改，换行以外不挪正文。
+ * 画在正文原处的 AI 改稿（`editor/inline-draft.ts`）。新写的字像刚落的墨：笔画浓一点，颜色还是正文的；换掉的退成划线的浅字。
+ *
+ * 不换颜色、不铺底：设定名、对白、行下小字的配色作者能换，占了各种颜色与底色，再挑一种总会和哪一套撞；底色还会盖住上一行伸下来的小字。浓淡是它们
+ * 都没用的。用描边，不用粗体：粗体的西文与数字更宽，收下那一刻会重新折行，有的中文字体也没有粗的一档。
  */
 .nb-markdown .nb-inline-draft-added,
 .nb-markdown .nb-inline-draft-removed {
@@ -647,13 +649,16 @@
     box-decoration-break: clone;
 }
 
-/*
- * 新字用强调色，不用增删对照的绿：正文里人物、物件的浅底与对白的字色已经占了红绿，混在里面认不出哪几个字是刚改的。“收下”也是这个颜色。
- */
 .nb-markdown .nb-inline-draft-added {
     outline: none;
-    background: color-mix(in srgb, var(--accent-main) 15%, transparent);
-    color: color-mix(in srgb, var(--accent-text) 82%, var(--text-main));
+    color: var(--text-main);
+    -webkit-text-stroke: 0.03em currentColor;
+}
+
+/* 本来就粗的字里看不出浓淡，添一条线。 */
+.nb-markdown :is(strong, h1, h2, h3, h4, h5, h6) .nb-inline-draft-added[data-accepted="true"] {
+    text-decoration: underline 1.5px color-mix(in srgb, var(--text-main) 40%, transparent);
+    text-underline-offset: 0.24em;
 }
 
 .nb-markdown .nb-inline-draft-removed {
@@ -663,9 +668,9 @@
 
 /* 这一处不要：旧字照常，新字退成划线的浅字，还能点回来。 */
 .nb-markdown .nb-inline-draft-added[data-accepted="false"] {
-    background: transparent;
     color: color-mix(in srgb, var(--text-muted) 72%, transparent);
     text-decoration: line-through 1px;
+    -webkit-text-stroke-width: 0;
 }
 
 .nb-markdown .nb-inline-draft-removed[data-accepted="false"] {
@@ -673,17 +678,13 @@
     text-decoration: none;
 }
 
+/* 悬停时才铺一层淡底，高不过字，不碰上下两行之间的小字。不描边：选完字指针多半就停在这句上，描边看着像已经点了它。 */
 .nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-removed)[title] {
     cursor: pointer;
 }
 
-/* 只深一点，不描边：选完字指针多半就停在这句上，描边看着像已经点了它。 */
-.nb-markdown .nb-inline-draft-added[title][data-accepted="true"]:hover {
-    background: color-mix(in srgb, var(--accent-main) 24%, transparent);
-}
-
-.nb-markdown :is(.nb-inline-draft-removed[data-accepted="true"], .nb-inline-draft-added[data-accepted="false"])[title]:hover {
-    color: var(--text-muted);
+.nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-removed)[title]:hover {
+    background: linear-gradient(color-mix(in srgb, var(--text-main) 8%, transparent) 0 0) 50% 50% / 100% 1.2em no-repeat;
 }
 
 .nb-markdown .nb-inline-draft-added:not(:empty):focus-visible,
@@ -691,15 +692,15 @@
     box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 55%, transparent);
 }
 
-/* 只看新稿：划掉的都藏起来，底色也不铺，读着就是收下以后的样子。 */
+/* 只看新稿：划掉的都藏起来，新字也不加浓，读着就是收下以后的样子。 */
 .nb-markdown .nb-inline-draft-removed[data-plain][data-accepted="true"],
 .nb-markdown .nb-inline-draft-added[data-plain][data-accepted="false"] {
     display: none;
 }
 
 .nb-markdown .nb-inline-draft-added[data-plain] {
-    background: transparent;
-    color: inherit;
+    text-decoration: none;
+    -webkit-text-stroke-width: 0;
 }
 
 /* 新加的几段照正文的段落排，外面这层不占盒子。 */
@@ -718,7 +719,7 @@
     display: inline-block;
     width: 0;
     height: 1.1em;
-    box-shadow: 1px 0 0 1px var(--accent-main);
+    box-shadow: 1px 0 0 0.5px var(--text-main);
     vertical-align: -0.18em;
 }
 
@@ -734,14 +735,13 @@
     opacity: 0.88;
 }
 
-/* 刚收下的 AI 改稿（`editor/inline-draft.ts`）：新写进去的字亮一下再淡掉。减弱动效时时长是零，不亮。 */
+/* 刚收下的 AI 改稿（`editor/inline-draft.ts`）：新字的墨慢慢干，淡成与周围一样。减弱动效时时长是零，当即一样。 */
 .nb-markdown .nb-inline-draft-accepted {
-    border-radius: var(--radius-inline, 3px);
     animation: nb-inline-draft-accepted var(--motion-enter) var(--ease-layout) var(--motion-enter) backwards;
 }
 
 @keyframes nb-inline-draft-accepted {
     from {
-        background-color: color-mix(in srgb, var(--accent-main) 15%, transparent);
+        -webkit-text-stroke-width: 0.03em;
     }
 }
