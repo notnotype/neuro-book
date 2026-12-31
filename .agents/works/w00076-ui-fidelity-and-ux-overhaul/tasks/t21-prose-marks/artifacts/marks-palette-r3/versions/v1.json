@@ -1,0 +1,57 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-palette-r3",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "正文配色第三轮（提清颜色）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5039e52e710c1697ae9ed9bd9cc8a6683f74f4170816d2ebe1c6a5e02913bc84",
+    "files": [
+        "app/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t21-palette3-default",
+            "type": "single",
+            "label": "这回够清楚吗？默认用哪一套？",
+            "options": [
+                {
+                    "value": "m2-xuanying",
+                    "label": "宣影（推荐）"
+                },
+                {
+                    "value": "m2-qingchuang",
+                    "label": "晴窗"
+                },
+                {
+                    "value": "m2-qinglan",
+                    "label": "青岚"
+                },
+                {
+                    "value": "m2-danxia",
+                    "label": "丹霞"
+                },
+                {
+                    "value": "other",
+                    "label": "还要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "m2-xuanying"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T08:10:23.254Z"
+}
