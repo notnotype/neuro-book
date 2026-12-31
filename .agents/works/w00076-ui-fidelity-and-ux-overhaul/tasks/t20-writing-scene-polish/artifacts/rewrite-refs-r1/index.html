@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>改写框的参考</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-refs-1" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：展开一张便签，按人物、拍、伏笔分组，一行一句|b:乙：几枚小条，右边页边也标小字|b2:乙，但不要页边那些小字（推荐）|no:都不对，附言里写" data-nbdev-recommend="b2">
+<h2>改写框的“参考”，点开以后用哪种样子？</h2><p data-nbdev-desc>只看选中那句下面的改写框，别的都没动。两份都不用勾选框，点开就看得见 AI 会读到什么，能单独拿掉一条。先看打开时的样子，拿掉一条再放回来，再点深色条里的“收起”和“对照”。乙另外在正文右边标了几行小字，说明附近几段各带了什么。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲 便签</button><button type="button" class="tab" role="tab" aria-selected="false">乙 小条</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 便签"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 小条"></div></div></div></section>
+<details data-nbdev-archive><summary>附：两份的差别与要新加的</summary><table><tr><td>甲</td><td>一行一句，读得最清楚，分组明白；点开后有两百多像素高，盖住的正文多。</td></tr><tr><td>乙</td><td>只把和这一句有关的几条做成小条，矮一半；“留意”并进小条里，不再另占一行；全部条目要再点“其余 N 条”。</td></tr><tr><td>为什么建议去掉页边小字</td><td>改一句话时，页边冒出别的段落的提示，会分散注意力。</td></tr><tr><td>要新加</td><td>能单独拿掉一条、和这一句有关的排在前面、每一版记住当时带了什么。都在界面这一侧，后端不用改。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

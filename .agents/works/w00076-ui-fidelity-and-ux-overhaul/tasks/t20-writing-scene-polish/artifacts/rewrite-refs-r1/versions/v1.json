@@ -1,0 +1,56 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "rewrite-refs-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "改写框的参考",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "accefba8a15b31d77ee3d586f97eb3c0baa165b1a12db44870bd0187f5a5c0b5",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-refs-1",
+            "type": "single",
+            "label": "改写框的“参考”，点开以后用哪种样子？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：展开一张便签，按人物、拍、伏笔分组，一行一句"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：几枚小条，右边页边也标小字"
+                },
+                {
+                    "value": "b2",
+                    "label": "乙，但不要页边那些小字（推荐）"
+                },
+                {
+                    "value": "no",
+                    "label": "都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b2"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T02:19:48.808Z"
+}
