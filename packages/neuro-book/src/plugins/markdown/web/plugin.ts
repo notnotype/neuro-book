@@ -30,7 +30,7 @@ import type {SettingDefinition} from "nbook/shared/settings";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 
 import {descriptor} from "../plugin";
-import {ANNOTATIONS_SECTION, completeAnnotationDeclaration, MARKDOWN_ANNOTATIONS_POINT, turnOnAnnotation, validateAnnotation} from "../shared/annotations";
+import {ANNOTATIONS_SECTION, completeAnnotationDeclaration, MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation, validateAnnotation} from "../shared/annotations";
 import {markdownKey, MARKDOWN_SYNTAXES_POINT, validateSyntaxContribution} from "../shared/contracts";
 import type {MarkdownService} from "../shared/contracts";
 import {dialectsPoint} from "../shared/plugin";
@@ -189,6 +189,17 @@ export const markdownBrowserPlugin: PluginDefinition = {
                     annotations.openSettings();
                     return true;
                 },
+                disableKind: async (kind) => {
+                    try {
+                        const provider = kind.provider();
+                        return provider.disable === undefined ? null : await provider.disable();
+                    } catch (error) {
+                        annotations.report(kind.id, "threw", `正文标记 ${kind.id} 关掉开关时抛错`, error);
+                        return false;
+                    }
+                },
+                comments: () => read(annotationSettings.settings["marks.comments"]),
+                showComments: async (shown) => settings.status === "resolved" && (await settings.instance.update(annotationSettings.settings["marks.comments"], shown)).ok,
                 washLevel: () => read(annotationSettings.settings["marks.wash"]),
                 inkLevel: () => read(annotationSettings.settings["marks.ink"]),
                 cardPlace: () => read(annotationSettings.settings["marks.cardPlace"]),
@@ -199,6 +210,7 @@ export const markdownBrowserPlugin: PluginDefinition = {
             const straight = annotationSettings.settings["marks.straightQuotes"];
             const dialogue = createDialogueProvider({
                 enable: async () => settings.status === "resolved" && turnOnAnnotation(settings.instance, dialogueKind.setting),
+                disable: async () => settings.status === "resolved" && turnOffAnnotation(settings.instance, dialogueKind.setting),
                 straightQuotes: () => read(straight),
                 onDidChange: (listener) => (settings.status !== "resolved" ? () => undefined : settings.instance.onDidChange((keys) => {
                     if (keys.has(straight.key)) listener();

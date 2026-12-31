@@ -43,6 +43,8 @@ export const AnnotationDeclarationSchema = Type.Object({
     /** 随手开关里的名字；省略时按约定键 `annotations.<本地 id>.title` 取。 */
     title: TextSchema,
     channel: AnnotationChannelSchema,
+    /** 带说明的开关里怎么写（禅模式的“标记”弹层）：名字与一句“标在哪、有什么用”。省略时只写 `title`。 */
+    described: Type.Optional(Type.Object({title: TextSchema, description: TextSchema}, {additionalProperties: false})),
     /** 控制它开不开的设置项的键：同一个插件声明的布尔项。 */
     setting: Type.String({minLength: 1}),
     /** 随手开关与设置里的先后，小的在前。 */
@@ -101,8 +103,17 @@ export function validateAnnotation(descriptor: ContributionDescriptor): string |
 
 /** 打开一类标记的开关。这本书单独关着的写在这本书上：写用户层会被这本书的设置盖住，点了没反应。 */
 export async function turnOnAnnotation(settings: Pick<SettingsService, "get" | "inspect" | "update">, setting: SettingDefinition<boolean>): Promise<boolean> {
-    if (settings.get(setting)) return true;
-    return (await settings.update(setting, true, settings.inspect(setting).source === "project" ? {layer: "project"} : {})).ok;
+    return switchAnnotation(settings, setting, true);
+}
+
+/** 关掉一类标记的开关，写在哪一层同 `turnOnAnnotation`。 */
+export async function turnOffAnnotation(settings: Pick<SettingsService, "get" | "inspect" | "update">, setting: SettingDefinition<boolean>): Promise<boolean> {
+    return switchAnnotation(settings, setting, false);
+}
+
+async function switchAnnotation(settings: Pick<SettingsService, "get" | "inspect" | "update">, setting: SettingDefinition<boolean>, on: boolean): Promise<boolean> {
+    if (settings.get(setting) === on) return true;
+    return (await settings.update(setting, on, settings.inspect(setting).source === "project" ? {layer: "project"} : {})).ok;
 }
 
 export interface AnnotationKindOptions extends Omit<WrittenAnnotationDeclaration, "setting"> {

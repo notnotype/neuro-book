@@ -193,14 +193,16 @@
  */
 .nb-markdown comment,
 .nb-markdown .nb-comment-block {
-    text-decoration: underline wavy var(--status-warning);
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.3em;
+    background-color: var(--comment-wash, color-mix(in srgb, var(--status-warning) 13%, transparent));
+    text-decoration: underline wavy color-mix(in srgb, var(--status-warning) 70%, transparent);
+    text-decoration-thickness: 1.2px;
+    text-underline-offset: 3px;
 }
 
 /* 标为已处理的留在文件里，正文上不画。 */
 .nb-markdown comment[done="true"],
 .nb-markdown .nb-comment-block[data-comment-done] {
+    background-color: transparent;
     text-decoration-line: none;
 }
 

@@ -30,13 +30,15 @@ const props = withDefaults(defineProps<{
     blocked: boolean;
     /** 页边此刻画得出来（开关开着、控件够宽，`MarkdownControl` 算出）：卡片在页边里，不出浮层（输出 33）。 */
     marginDrawn: boolean;
+    /** 正文上此刻不画批注：悬停、点击都不出“看”的卡片；加批注照常。 */
+    hidden?: boolean;
     /** 盖在稿面右缘的薄纸（输出 63）：和批注卡片用同一个页边，开着时 `marginDrawn` 恒为假。 */
     sheet?: EditorMarginSheet | null;
     /** “按批注改写”的文字；正文里的 AI 用不了时为 null，卡片上没有这颗按钮。 */
     rewriteLabel?: string | null;
     /** 按住 Ctrl 悬停出来的卡片：指针离开批注文字、又没进卡片多久（毫秒）收起；测试传小值，不用假计时器。 */
     closeDelay?: number;
-}>(), {sheet: null, rewriteLabel: null, closeDelay: 250});
+}>(), {hidden: false, sheet: null, rewriteLabel: null, closeDelay: 250});
 const emit = defineEmits<{
     (event: "writing", writing: boolean): void;
     /** 新批注存下了：这段选区的事办完了。 */
@@ -317,7 +319,7 @@ function scheduleClose(): void {
 const peeking = (event: {readonly ctrlKey: boolean; readonly metaKey: boolean}): boolean => event.ctrlKey || event.metaKey;
 
 /** 本层此刻处理“看”：页边画着（卡片在页边里）、别的弹层开着、正在写时不处理，点击与 Ctrl 加点击留给 ProseMirror。 */
-const canView = (): boolean => !props.marginDrawn && !props.blocked && writing.value === null;
+const canView = (): boolean => !props.marginDrawn && !props.blocked && !props.hidden && writing.value === null;
 
 /** 指针下的批注元素：行内批注是 `comment`，块批注是 `.nb-comment-block`；只认编辑器里的。 */
 function commentElement(target: EventTarget | null): Element | null {
@@ -346,7 +348,7 @@ function markerElement(target: EventTarget | null): Element | null {
 function openAtPointer(pinned: boolean): void {
     const editor = props.editor;
     const element = overComment;
-    if (editor === null || element === null || props.blocked || props.marginDrawn || writing.value !== null || (suppressed && !pinned)) return;
+    if (editor === null || element === null || props.blocked || props.hidden || props.marginDrawn || writing.value !== null || (suppressed && !pinned)) return;
     let pos = editor.view.posAtCoords({left: pointer.x, top: pointer.y})?.pos ?? -1;
     if (pos < 0 || commentsAtPos(editor.state.doc, pos).length === 0) pos = editor.view.posAtDOM(element, 0);
     const infos = commentsAtPos(editor.state.doc, pos);
@@ -458,8 +460,8 @@ watch(() => [props.binding, props.readonly] as const, () => {
     closeAll();
     tick.value += 1;
 }, {flush: "sync"});
-watch(() => [props.blocked, props.marginDrawn] as const, ([blocked, drawn]) => {
-    if (blocked || drawn) closeView(false);
+watch(() => [props.blocked, props.marginDrawn, props.hidden] as const, ([blocked, drawn, hidden]) => {
+    if (blocked || drawn || hidden) closeView(false);
 });
 // 正文被程序改了（外部重载）：“写”对着的批注按指纹找不到了就收起，不拿旧序号去改。
 watch(writingInfo, (info) => {

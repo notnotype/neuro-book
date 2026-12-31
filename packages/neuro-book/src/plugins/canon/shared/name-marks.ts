@@ -34,6 +34,7 @@ export const nameMarks = defineAnnotationKind({
     name: "names",
     channel: "wash",
     order: 100,
+    described: {title: canonText("annotations.names.switchTitle"), description: canonText("annotations.names.switchHint")},
     sample: {text: canonText("annotations.names.sample"), tone: "rose"},
     empty: {text: canonText("annotations.names.empty"), action: {title: canonText("annotations.names.create"), command: `${PLUGIN}.new-entry`}},
     toggle: {name: "names.enabled", default: true},

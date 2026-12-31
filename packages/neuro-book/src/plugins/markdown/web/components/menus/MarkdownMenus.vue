@@ -49,6 +49,8 @@ const props = defineProps<{
     binding: string | null;
     /** 批注页边此刻画得出来（输出 33）：`MarkdownControl` 按开关与宽度算好。 */
     marginDrawn: boolean;
+    /** 正文上画着批注；收起时悬停、点击都不出卡片。 */
+    commentsShown?: boolean;
     /** 盖在稿面右缘的薄纸；没有为 null。 */
     sheet: EditorMarginSheet | null;
     /** 此刻正在编辑的文件的地址：链接与图片写成相对它的地址（输出 57）。按函数取，换文档不重建。 */
@@ -448,6 +450,7 @@ defineExpose({
         :binding="props.binding"
         :blocked="cardOpen || contextOpen || aiActive"
         :margin-drawn="props.marginDrawn"
+        :hidden="!props.commentsShown"
         :sheet="props.sheet"
         :rewrite-label="aiEnabled ? text('ai.fromComment') : null"
         @writing="(writing) => { commentWriting = writing; }"

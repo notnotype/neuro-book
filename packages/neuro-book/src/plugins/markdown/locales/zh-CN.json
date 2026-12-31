@@ -128,7 +128,21 @@
         "showChanges": "对照改动"
     },
     "annotations": {
+        "zen": {
+            "label": "标记",
+            "hideAll": "暂时隐藏全部标记",
+            "hideAllHint": "一键恢复纯纸面，不改平时设置",
+            "usual": "随平时设置显示",
+            "notes": "行下提醒",
+            "notesHint": "伏笔与人物保密提醒落在行间",
+            "comments": "批注",
+            "commentsHint": "本章 {{count}} 条批注，点文字后的小符号查看",
+            "commentsNone": "本章暂无批注，选中文字可添加",
+            "settings": "打开写作与标记设置…"
+        },
         "dialogue": {
+            "switchTitle": "对话着色",
+            "switchHint": "成对引号内的台词轻换墨色，引号随叙述",
             "title": "对话",
             "sample": "你好"
         },
@@ -143,7 +157,6 @@
             "only": "只看",
             "hint": "点一下隐藏，再点显示",
             "tabOnly": "只影响这个标签页，关掉标签就恢复",
-            "suspended": "已暂时全部收起",
             "reset": "恢复",
             "saveFailed": "没能写进设置",
             "settings": "正文标记设置…"
@@ -163,6 +176,9 @@
     },
     "settings": {
         "marks": {
+            "comments": {
+                "title": "在正文里显示批注"
+            },
             "enabled": {
                 "title": "显示正文标记"
             },

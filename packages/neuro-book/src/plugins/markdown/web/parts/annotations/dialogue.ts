@@ -7,13 +7,14 @@ import {parseParagraphQuotes} from "nbook/plugins/search/shared/contracts";
 
 import type {AnnotationProvider} from "../../contracts";
 
-export function createDialogueProvider(options: {readonly straightQuotes: () => boolean; readonly enable: () => Promise<boolean>; readonly onDidChange: (listener: () => void) => () => void}): AnnotationProvider {
+export function createDialogueProvider(options: {readonly straightQuotes: () => boolean; readonly enable: () => Promise<boolean>; readonly disable: () => Promise<boolean>; readonly onDidChange: (listener: () => void) => () => void}): AnnotationProvider {
     return {
         scan: async ({blocks}) => ({
             ok: true,
             value: blocks.flatMap(({key, text}) => parseParagraphQuotes(text, {straight: options.straightQuotes()}).inside.map(([from, to]) => ({block: key, from, to, tone: "pine" as const}))),
         }),
         enable: options.enable,
+        disable: options.disable,
         onDidInvalidate: options.onDidChange,
     };
 }

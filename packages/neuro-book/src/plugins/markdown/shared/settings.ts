@@ -31,6 +31,7 @@ export const annotationSettings = defineSettings(PLUGIN, {
     "marks.enabled": {schema: Type.Boolean(), default: true, layers: ["user"], section: ANNOTATIONS_SECTION, order: 10},
     "marks.wash": {schema: Level, default: "light", layers: ["user"], section: ANNOTATIONS_SECTION, order: 20, choices: LEVELS},
     "marks.cardPlace": {schema: CardPlaceSchema, default: "beside", layers: ["user"], section: ANNOTATIONS_SECTION, order: 30, choices: [{value: "beside"}, {value: "right"}, {value: "left"}]},
+    "marks.comments": {schema: Type.Boolean(), default: true, layers: ["user"], section: ANNOTATIONS_SECTION, order: 400},
     "marks.ink": {schema: Level, default: "light", layers: ["user"], section: ANNOTATIONS_SECTION, order: 210, choices: LEVELS},
     "marks.straightQuotes": {schema: Type.Boolean(), default: true, section: ANNOTATIONS_SECTION, order: 220},
 });
@@ -41,6 +42,7 @@ export const dialogueKind = defineAnnotationKind({
     name: "dialogue",
     channel: "ink",
     order: 200,
+    described: {title: markdownRef("annotations.dialogue.switchTitle"), description: markdownRef("annotations.dialogue.switchHint")},
     sample: {before: "“", text: markdownRef("annotations.dialogue.sample"), after: "”", tone: "pine"},
     toggle: {name: "marks.dialogue", default: true},
 });

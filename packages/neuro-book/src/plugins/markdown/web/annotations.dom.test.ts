@@ -167,6 +167,7 @@ async function openMenu(shown: Shown): Promise<void> {
     await waitUntil("弹层打开", () => (menu("[data-annotation-row]") === null ? null : true));
 }
 const state = (kind: string): string | undefined => menu(`[data-annotation-row="${kind}"] [data-annotation-state]`)?.textContent ?? undefined;
+const zenMenu = (selector: string): HTMLElement | null => document.querySelector(`[data-zen-marks-menu] ${selector}`);
 const click = (selector: string): void => menu(selector)!.click();
 
 describe("贡献与撤下", () => {
@@ -251,40 +252,48 @@ describe("随手开关与设置", () => {
         expect(menu("[data-annotations-reset]")).toBeNull();
     });
 
-    it("禅模式把标记收着时一处不画，弹层里的总开关就是那一个；藏过的一类出来以后照旧藏着", async () => {
+    it("禅模式的弹层：总开关只在这一次里收着全部标记；下面每类的开关写的是设置，批注也是；藏在标签页里的一类在这里打开就露出来", async () => {
         const venue = await start([timePlugin()]);
         const zen = shallowRef<EditorZen | null>(null);
         const shown = await show(venue, "a.md", false, zen);
         await shown.settledTo(["三更", "三更"]);
+        await openMenu(shown);
+        click(`[data-annotation-row="${timeKind.id}"] button`);
+        await shown.settledTo([]);
         const page: EditorZen = {paper: "standard", focusParagraph: false, centerLine: false, marksHidden: true, lead: 84};
         zen.value = page;
         await nextTick();
         expect([shown.marked(), shown.marked("ink")]).toEqual([[], []]);
 
-        const asked: boolean[] = [];
         const bar = mount({render: () => h(shown.titleTool(), {
             hidden: zen.value?.marksHidden,
             "onUpdate:hidden": (hidden: boolean) => {
-                asked.push(hidden);
                 zen.value = {...page, marksHidden: hidden};
             },
         }, {trigger: ({menu: has}: {menu: boolean}) => h("button", {"data-bar-marks": String(has)})})}, {attachTo: document.body, global: {provide: provideText(port)}});
         cleanups.push(() => bar.unmount());
         await bar.get("[data-bar-marks=\"true\"]").trigger("click");
-        await waitUntil("弹层打开", () => (menu("[data-annotation-row]") === null ? null : true));
-        expect(state(timeKind.id)).toBe("已隐藏");
-        click("[data-annotations-all]");
-        await shown.settledTo(["三更", "三更"]);
-        click(`[data-annotation-row="${timeKind.id}"] button`);
-        await shown.settledTo([]);
-        expect(shown.marked("ink")).toEqual(["三更到。"]);
-        click("[data-annotations-all]");
-        await nextTick();
-        expect(shown.marked("ink")).toEqual([]);
-        expect(asked).toEqual([false, true]);
-        zen.value = null;
+        const row = (key: string): HTMLElement => zenMenu(`[data-zen-marks-row="${key}"] [role="switch"]`)!;
+        const checked = (key: string): string | null => row(key).getAttribute("aria-checked");
+        await waitUntil("弹层打开", () => (document.querySelector("[data-zen-marks-menu]") === null ? null : true));
+        // 收着的是这一次，下面几行照旧说平时的样子。
+        expect([checked(timeKind.id), checked("nbook.markdown.dialogue"), checked("comments")]).toEqual(["false", "true", "true"]);
+        zenMenu("[data-zen-marks-all] [role=\"switch\"]")!.click();
         await shown.settledTo(["三更到。"], "ink");
-        expect(shown.marked()).toEqual([]);
+        expect(venue.settings.get(timeKind.setting)).toBe(true);
+
+        row(timeKind.id).click();
+        await shown.settledTo(["三更", "三更"]);
+        row("nbook.markdown.dialogue").click();
+        await waitUntil("设置里关掉对话", () => (venue.settings.get(dialogueKind.setting) ? null : true));
+        await shown.settledTo([], "ink");
+        row("comments").click();
+        await waitUntil("设置里关掉批注", () => (venue.settings.get(annotationSettings.settings["marks.comments"]) ? null : true));
+        expect(checked("comments")).toBe("false");
+        // 贡献方没有给关掉的办法：只在这个标签页里藏，设置不动。
+        row(timeKind.id).click();
+        await shown.settledTo([]);
+        expect([checked(timeKind.id), venue.settings.get(timeKind.setting)]).toEqual(["false", true]);
     });
 
     it("设置里关掉一类就撤下；在随手开关里点它，写回设置并标上", async () => {

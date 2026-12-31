@@ -13,7 +13,7 @@ import type {ServiceKey} from "@notnotype/nb-runtime/services";
 export {BUILTIN_DIALECT_TABLE, countWords, dialectTable} from "@notnotype/nb-markdown-core";
 export type {DialectTable} from "@notnotype/nb-markdown-core";
 
-export {ANNOTATIONS_SECTION, defineAnnotationKind, MARKDOWN_ANNOTATIONS_POINT, turnOnAnnotation} from "./annotations";
+export {ANNOTATIONS_SECTION, defineAnnotationKind, MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "./annotations";
 export type {AnnotationKind, AnnotationTone} from "./annotations";
 export {MARKDOWN_DIALECTS_POINT, MARKDOWN_SYNTAXES_POINT, validateDialectDeclaration, validateSyntaxContribution} from "./dialects";
 export type {DialectDeclaration} from "./dialects";

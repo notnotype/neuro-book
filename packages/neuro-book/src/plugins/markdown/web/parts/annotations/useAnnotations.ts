@@ -12,6 +12,7 @@ import type {Transaction} from "@tiptap/pm/state";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 
 import AnnotationsMenu from "../../components/annotations/AnnotationsMenu.vue";
+import ZenMarksMenu from "../../components/annotations/ZenMarksMenu.vue";
 import {annotationHostKey} from "./catalog";
 import type {ActiveAnnotation} from "./catalog";
 import {AnnotationSession} from "./session";
@@ -49,11 +50,13 @@ export interface AnnotationControls {
     transaction(transaction: Transaction): void;
     /** 写在控件根上：底色与字色的深浅。 */
     readonly style: ComputedRef<Record<string, string> | undefined>;
+    /** 正文上画不画批注（设置）。 */
+    readonly commentsShown: ComputedRef<boolean>;
     /** 编辑组头上的按钮与它的弹层；禅模式的顶条也画它（控件合同的 `titleTool`）。 */
     readonly titleTool: Component;
 }
 
-export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; /** 宿主把全部标记暂时收着（禅模式）。 */ readonly suspended: () => boolean; readonly viewport: () => number | null; readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean}): AnnotationControls | null {
+export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTabState>; readonly readonly: () => boolean; readonly visible: () => boolean; /** 宿主把全部标记暂时收着（禅模式）。 */ readonly suspended: () => boolean; /** 这一章有几条批注。 */ readonly comments: () => number; readonly viewport: () => number | null; readonly onTheWay: (point: {readonly x: number; readonly y: number}) => boolean}): AnnotationControls | null {
     const host = inject(annotationHostKey, null);
     if (host === null) return null;
     const version = ref(0);
@@ -87,8 +90,30 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
         const kind = id === null ? null : host.kinds.value.find((item) => item.id === id);
         if (kind !== undefined) enableFailed.value = !(await host.enableKind(kind));
     };
+    /**
+     * 禅模式弹层里拨一个开关：和平时是同一份状态。开着的意思是“设置里打开了、这个标签页也没藏着”，打开就把两样都补上，关掉写设置；
+     * 贡献方没给关掉的办法时退成只藏这个标签页。`ids` 是并成一个开关的几类。
+     */
+    const toggle = async (ids: ReadonlyArray<string>, on: boolean): Promise<void> => {
+        enableFailed.value = false;
+        for (const kind of host.kinds.value.filter((item) => ids.includes(item.id))) {
+            const {hidden} = options.state.value;
+            if (on) {
+                options.state.value = {shown: true, hidden: new Set([...hidden].filter((id) => id !== kind.id))};
+                if (!(host.enabled() && host.kindEnabled(kind))) await enable(kind.id);
+                continue;
+            }
+            const written = await host.disableKind(kind);
+            if (written === false) enableFailed.value = true;
+            else if (written === null) options.state.value = {...options.state.value, hidden: new Set([...options.state.value.hidden, kind.id])};
+        }
+    };
+    const showComments = async (shown: boolean): Promise<void> => {
+        enableFailed.value = !(await host.showComments(shown));
+    };
     return {
         session,
+        commentsShown: computed(() => host.comments()),
         hover,
         cardPlace: computed(() => host.cardPlace()),
         execute: host.execute,
@@ -112,9 +137,19 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
             name: "AnnotationsTitleTool",
             props: {hidden: {type: Boolean, default: undefined}},
             emits: ["update:hidden", "update:open"],
-            setup: (tool, {emit, slots}) => () => (host.kinds.value.length === 0 || options.readonly() || !attached.value ? (slots.trigger?.({menu: false}) ?? null) : h(AnnotationsMenu, {
-                hostHidden: tool.hidden,
-                onHostHidden: (hidden: boolean) => emit("update:hidden", hidden),
+            setup: (tool, {emit, slots}) => () => (tool.hidden !== undefined && !options.readonly() && attached.value ? h(ZenMarksMenu, {
+                hidden: tool.hidden,
+                rows: rows.value,
+                shown: options.state.value.shown,
+                commentsShown: host.comments(),
+                comments: options.comments(),
+                failed: enableFailed.value,
+                "onUpdate:hidden": (hidden: boolean) => emit("update:hidden", hidden),
+                onOpen: (open: boolean) => emit("update:open", open),
+                onToggle: (ids: ReadonlyArray<string>, on: boolean) => void toggle(ids, on),
+                onToggleComments: (on: boolean) => void showComments(on),
+                onSettings: host.openSettings,
+            }, slots) : host.kinds.value.length === 0 || options.readonly() || !attached.value ? (slots.trigger?.({menu: false}) ?? null) : h(AnnotationsMenu, {
                 onOpen: (open: boolean) => emit("update:open", open),
                 rows: rows.value,
                 shown: options.state.value.shown,

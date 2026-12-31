@@ -32,6 +32,7 @@ export interface NameProviderOptions {
     readonly cautions: EntryCautionSource;
     /** 打开自己那个开关。 */
     readonly enable: () => Promise<boolean>;
+    readonly disable: () => Promise<boolean>;
     readonly onRulesChange: (listener: () => void) => () => void;
     /** 插件停下时触发：放开世界的订阅。 */
     readonly signal: AbortSignal;
@@ -187,6 +188,7 @@ export function createNameProvider(options: NameProviderOptions): AnnotationProv
             return {ok: true, value: {items: found.length === 1 ? [nameCard(found[0]!.read, found[0]!.entry, all, reminder)] : found.map(({entry, read}) => sameNameItem(read, entry))}};
         },
         enable: options.enable,
+        disable: options.disable,
         onDidInvalidate: (listener) => {
             const stop = options.onRulesChange(listener);
             listeners.add(listener);

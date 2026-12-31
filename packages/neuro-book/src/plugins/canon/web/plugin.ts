@@ -25,7 +25,7 @@ import {EXPORT_BOOK_COMMAND} from "nbook/plugins/export/shared/contracts";
 import {OPEN_VERSIONS_COMMAND} from "nbook/plugins/history/shared/contracts";
 import {SEARCH_OPEN_COMMAND} from "nbook/plugins/search/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
-import {MARKDOWN_ANNOTATIONS_POINT, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
+import {MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {SettingDefinition} from "nbook/shared/settings";
 import type {EditorPageDeclaration, EditorTypingHold} from "nbook/plugins/editor/shared/contracts";
@@ -604,6 +604,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 hiddenKinds: () => hiddenEntryKinds(entryKinds()),
                 cautions: entryCautions,
                 enable: async () => settings.status === "resolved" && turnOnAnnotation(settings.instance, nameMarks.setting),
+                disable: async () => settings.status === "resolved" && turnOffAnnotation(settings.instance, nameMarks.setting),
                 onRulesChange: (listener) => (settings.status !== "resolved" ? () => undefined : settings.instance.onDidChange((keys) => {
                     if (Object.values(nameSettings.settings).some((setting) => keys.has(setting.key))) listener();
                 })),

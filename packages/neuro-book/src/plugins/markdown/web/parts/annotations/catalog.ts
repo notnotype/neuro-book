@@ -33,6 +33,11 @@ export interface AnnotationHost {
     readonly kindEnabled: (kind: ActiveAnnotation) => boolean;
     /** 在设置里打开这一类（总开关关着时连总开关一起）。写不进时为 false。 */
     readonly enableKind: (kind: ActiveAnnotation | null) => Promise<boolean>;
+    /** 在设置里关掉这一类。写不进时为 false；贡献方没有给关掉的办法时为 null。 */
+    readonly disableKind: (kind: ActiveAnnotation) => Promise<boolean | null>;
+    /** 正文上画不画批注（设置）；读响应式。 */
+    readonly comments: () => boolean;
+    readonly showComments: (shown: boolean) => Promise<boolean>;
     readonly washLevel: () => "light" | "standard";
     readonly inkLevel: () => "light" | "standard";
     readonly openSettings: () => void;
