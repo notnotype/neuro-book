@@ -41,10 +41,11 @@ const props = withDefaults(defineProps<{
 }>(), {place: null, headSlots: null, onOpenEntry: undefined});
 
 const text = usePlotText();
-const {loaded, chapterId, titleOf, pinned} = useChapterFocus({client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, follow: null});
+const {loaded, chapterId, titleOf, pinned, beatState} = useChapterFocus({client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, follow: null});
 const {people, names} = usePlotRoster(props.beatsStore);
 const drafts = chapterDraftsOf(props.client);
 const session = cheatSessionOf(props.client);
+const hasBeats = computed(() => beatState.value.tellings.some((telling) => telling.chapterId === chapterId.value));
 const slot = computed(() => (chapterId.value === null ? null : drafts.slot(chapterId.value)));
 const quote = computed(() => (session.quote.value !== null && session.quote.value.chapter === chapterId.value ? session.quote.value : null));
 
@@ -118,7 +119,7 @@ const headAt = computed(() => {
             <Transition name="nb-ui-expand">
                 <div v-if="slot !== null && slot.theirs !== null" class="cdv-clash nb-ui-expand"><ChapterDraftClash :mine="slot.draft" :theirs="slot.theirs" @keep="(choice) => drafts.resolve(chapterId!, choice)" /></div>
             </Transition>
-            <footer class="cp-dock" role="status"><ChapterDraftDock :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :reason="(failure) => formatBeatFailure(failure, props.beatsStore.snapshot.value)" /></footer>
+            <footer class="cp-dock" role="status"><ChapterDraftDock :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :has-beats="hasBeats" :reason="(failure) => formatBeatFailure(failure, props.beatsStore.snapshot.value)" /></footer>
         </template>
     </div>
 </template>

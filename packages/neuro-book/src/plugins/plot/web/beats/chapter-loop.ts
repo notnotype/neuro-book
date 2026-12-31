@@ -1,7 +1,7 @@
 /**
- * 一章的写前简报与章节体检（docs/specs/plot/author-ui.md 的“写前简报与章节体检”）：由 `ChapterLoop.vue` 调用，放在“本章剧情”里。
+ * 一章的写前简报与章节体检（docs/specs/plot/author-ui.md 的“写前简报与章节体检”）：由 `ChapterCheatView.vue` 调用；简报画在细纲下面，体检从“更多”里展开。
  *
- * - 简报由程序拼，点了才拼；剧情后来改过、或者细纲与字数又动过，只标出“不是最新的”，不自己重拼，免得作者正在读的东西换掉。
+ * - 简报由程序拼，点开才拼；开着的时候剧情又改过、或者细纲与字数又动过，只标出“不是最新的”，不自己重拼，免得作者正在读的东西换掉。
  * - 体检在项目进程里跑，几分钟，不随窗口走：这里读它的状态与记录。这个窗口开的，等 `run` 返回；别处（写作助手、另一个窗口、刷新之前）
  *   开的，隔一会儿看一次有没有跑完。
  */
@@ -12,8 +12,8 @@ import type {ComputedRef, Ref} from "vue";
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
-import {ADDRESS_FOOTER, NONE, PEOPLE_HEADER, SCENE_MISSING} from "../../core/brief/fixed";
-import type {BriefHint, BriefItem} from "../../core/brief/types";
+import {ADDRESS_FOOTER, NONE, NOTE_PREFIX, PEOPLE_HEADER, SCENE_MISSING} from "../../core/brief/fixed";
+import type {BriefHint, BriefItem, BriefSection} from "../../core/brief/types";
 import type {CheckFinding, CheckUsage, PlotChecksOutputs} from "../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../shared/declarations";
 import type {BriefOutput, PlotAuthorClient} from "../author";
@@ -28,7 +28,7 @@ const POLL_MS = 2000;
 // ── 写前简报 ──
 
 /** 作者写之前要看的几段，按写手拿到的先后。通则、自陈的格式这些是给写手的，全文里有，这里不列。 */
-export const BRIEF_BLOCKS = ["secrets", "people", "scene", "address", "foreshadow", "decisions", "reader"] as const;
+export const BRIEF_BLOCKS = ["notes", "secrets", "people", "scene", "address", "foreshadow", "decisions", "reader", "previous"] as const;
 export type BriefBlockKey = (typeof BRIEF_BLOCKS)[number];
 
 /** 简报里给作者看的一段；`part` 是一章分段讲几条线时的哪一份。 */
@@ -60,6 +60,14 @@ export interface BriefView {
     readonly omitted: readonly string[];
 }
 
+/** 细纲段里只挑作者的注释：节拍的原话就在旁边的细纲上，不再列一遍。 */
+function blockItems(key: BriefBlockKey, section: BriefSection): readonly BriefItem[] {
+    if (key === "notes") return section.key !== "outline" ? [] : section.items.flatMap((item) => (item.text.startsWith(NOTE_PREFIX) ? [{...item, text: item.text.slice(NOTE_PREFIX.length)}] : []));
+    // 正文里段与段之间的空行在这一小块里太占地方。
+    if (key === "previous" && section.key === key) return section.items.map((item) => ({...item, text: item.text.replace(/\n{2,}/gu, "\n")}));
+    return section.key === key ? section.items : [];
+}
+
 /** 段里写给写手的说明，不是这一章的事；“没写场景条件”已经在要留意的里。 */
 const FOR_WRITER: readonly string[] = [PEOPLE_HEADER, ADDRESS_FOOTER, SCENE_MISSING, NONE];
 
@@ -70,10 +78,10 @@ function blockItem(item: BriefItem): BriefBlock["items"][number] {
 
 export function briefView(brief: BriefOutput, nameOf: NameOf): BriefView {
     const parts = [{label: null, sections: brief.common}, ...brief.parts];
-    const blocks = BRIEF_BLOCKS.flatMap((key) => parts.flatMap((part) => part.sections.filter((section) => section.key === key).map((section): BriefBlock => ({
+    const blocks = BRIEF_BLOCKS.flatMap((key) => parts.flatMap((part) => part.sections.map((section): BriefBlock => ({
         key,
         part: part.label,
-        items: section.items.filter((item) => !FOR_WRITER.includes(item.text)).map(blockItem),
+        items: blockItems(key, section).filter((item) => !FOR_WRITER.includes(item.text)).map(blockItem),
     })))).filter((block) => block.items.length > 0);
     const withheld = (code: BriefHint["code"]): readonly string[] => brief.hints.flatMap((hint) => (hint.code === code ? (hint.objects ?? []).map((ref) => ref.id) : []));
     return {
@@ -325,13 +333,13 @@ export function useChapterCheck(options: {readonly reads: CanonReads; readonly c
 /** 还没处理的发现：标成按决策处理过的、只是提示的不算。 */
 export const pendingFindings = (report: CheckReport | null): readonly CheckFinding[] => (report?.findings ?? []).filter((item) => item.handledBy === undefined && item.level === "pending");
 
-/** 收在“更多”里的简报与体检有什么要作者看的；`count` 是待处理的发现有几项。 */
-export type LoopNotice = {readonly kind: "briefOutdated" | "briefFailed" | "checkStale" | "checkFailed"} | {readonly kind: "checkPending"; readonly count: number};
+/** 收在“更多”里的体检有什么要作者看的；`count` 是待处理的发现有几项。简报不算：每次点开都是照现在拼的。 */
+export type LoopNotice = {readonly kind: "checkStale" | "checkFailed"} | {readonly kind: "checkPending"; readonly count: number};
 
 export interface ChapterLoopState {
     readonly brief: ChapterBriefState;
     readonly check: ChapterCheckState;
-    /** 没拼过、没体检过不算：那是还没到要做的时候。 */
+    /** 没体检过不算：那是还没到要做的时候。 */
     readonly notices: ComputedRef<readonly LoopNotice[]>;
 }
 
@@ -341,8 +349,6 @@ export function useChapterLoop(options: Parameters<typeof useChapterBrief>[0]): 
     const check = useChapterCheck(options);
     const notices = computed((): readonly LoopNotice[] => {
         const found: LoopNotice[] = [];
-        if (brief.failure.value !== null) found.push({kind: "briefFailed"});
-        else if (brief.outdated.value) found.push({kind: "briefOutdated"});
         const count = pendingFindings(check.report.value).length;
         if (check.phase.value === "stale") found.push({kind: "checkStale"});
         else if (check.phase.value === "valid" && count > 0) found.push({kind: "checkPending", count});

@@ -310,13 +310,14 @@ const structureKeys = new WeakMap<LayoutDoc, string>();
 /**
  * 拖动的结构键（输出 32）：树的拓扑、标签集合与各区域的当前容器。尺寸、活动标签变了不算。
  * 当前容器在里面：判定的几何是拿起时量的（ADR 0046 决策 5），命令切走容器之后看得见的分节换了，旧几何指着的已经不是屏幕上的东西。
+ * `without` 是拿起来才开的那扇窗：它是手势自己放进去的，不算布局变了。
  */
-export function layoutStructureKey(doc: LayoutDoc): string {
-    const known = structureKeys.get(doc);
+export function layoutStructureKey(doc: LayoutDoc, without: string | null = null): string {
+    const known = without === null ? structureKeys.get(doc) : undefined;
     if (known !== undefined) return known;
     const shape = (node: LayoutDoc["tree"]["root"]): unknown => (node.kind === "leaf" ? node.id : [node.id, node.children.map(shape)]);
     const active = Object.values(doc.panels).flatMap((panel) => (panel.name === undefined || panel.entries === undefined ? [] : [[panel.name, panel.activeContainer ?? null]])).sort();
-    const key = JSON.stringify([shape(doc.tree.root), doc.floats.map((float) => float.panel).sort(), Object.values(doc.panels).flatMap((panel) => panel.tabs.map(tabKey)).sort(), active]);
-    structureKeys.set(doc, key);
+    const key = JSON.stringify([shape(doc.tree.root), doc.floats.map((float) => float.panel).filter((panel) => panel !== without).sort(), Object.entries(doc.panels).flatMap(([id, panel]) => (id === without ? [] : panel.tabs.map(tabKey))).sort(), active]);
+    if (without === null) structureKeys.set(doc, key);
     return key;
 }

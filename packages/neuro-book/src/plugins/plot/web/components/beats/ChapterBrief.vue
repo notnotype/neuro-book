@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** 写前简报（同名 .md）：动笔之前这一章的秘密、在场的人、称谓、伏笔与决策，能整份复制给写手。 */
-import {computed, onBeforeUnmount, ref, watch} from "vue";
+/** 发给写手的内容，也就是写前简报（同名 .md）：这一章的注释、秘密、在场的人、称谓、伏笔与决策，能整份复制。 */
+import {computed, onBeforeUnmount, ref, useId, watch} from "vue";
 
 import {Button, Field, NumberInput, Textarea} from "@notnotype/nb-ui/components";
 
@@ -9,12 +9,14 @@ import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 import type {BriefNote, BriefView} from "../../beats/chapter-loop";
 import {failureText} from "../../page-shell";
 import {usePlotText} from "../../text";
-import ChapterLoopRow from "./ChapterLoopRow.vue";
+import "./chapter-plot.css";
 
 defineOptions({name: "ChapterBrief"});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     view: BriefView | null;
+    /** 写到了不能给写手的设定、原话没给的那几拍，写的是它们的原话。 */
+    withheldBeats?: readonly string[];
     outline: string;
     targetWords: number;
     /** 拼好以后剧情、细纲或字数又变过。 */
@@ -22,7 +24,7 @@ const props = defineProps<{
     busy: boolean;
     failure: CanonFailure | null;
     open: boolean;
-}>();
+}>(), {withheldBeats: () => []});
 const emit = defineEmits<{
     (event: "update:open", open: boolean): void;
     (event: "update:outline", outline: string): void;
@@ -31,18 +33,16 @@ const emit = defineEmits<{
 }>();
 
 const text = usePlotText();
+const id = useId();
 
 const status = computed(() => {
     if (props.busy) return text("loop.brief.busy");
-    if (props.failure !== null) return failureText(props.failure, text);
-    if (props.view === null) return text("loop.brief.none");
+    if (props.view === null) return "";
     return text(props.outdated ? "loop.brief.outdated" : "loop.brief.ready");
 });
-const tone = computed(() => (props.busy ? "info" : props.failure !== null || props.outdated ? "warning" : "muted"));
-
-/** 还没拼过时展开就是细纲与字数；拼过以后收在“调整”里。 */
+/** 收着的时候只说它是什么：点开总是照现在的拼，“不是最新的”那时没有意义。 */
+const meta = computed(() => (props.busy ? text("loop.brief.busy") : props.failure !== null ? text("loop.brief.failed") : props.open && props.view !== null && props.outdated ? text("loop.brief.outdated") : text("loop.brief.what")));
 const adjusting = ref(false);
-const showInputs = computed(() => props.view === null || adjusting.value);
 /** 正在打的字数；空着、不成数时先不交出去。 */
 const words = ref(String(props.targetWords));
 watch(() => props.targetWords, (next) => (words.value = String(next)));
@@ -54,7 +54,7 @@ function setWords(value: string): void {
     if (value.trim() !== "" && Number.isInteger(parsed) && parsed >= MIN_WORDS && parsed <= MAX_WORDS) emit("update:targetWords", parsed);
 }
 
-const BLOCK_KEY = {secrets: "loop.brief.secrets", people: "loop.brief.people", scene: "loop.brief.scene", address: "loop.brief.address", foreshadow: "loop.brief.foreshadow", decisions: "loop.brief.decisions", reader: "loop.brief.reader"} as const;
+const BLOCK_KEY = {notes: "loop.brief.notes", previous: "loop.brief.previous", secrets: "loop.brief.secrets", people: "loop.brief.people", scene: "loop.brief.scene", address: "loop.brief.address", foreshadow: "loop.brief.foreshadow", decisions: "loop.brief.decisions", reader: "loop.brief.reader"} as const;
 const NOTE_KEY = {
     "nbook.plot.brief.noPresentation": "loop.brief.noPresentation",
     "nbook.plot.brief.noSceneConditions": "loop.brief.noSceneConditions",
@@ -62,6 +62,13 @@ const NOTE_KEY = {
     "nbook.plot.instruction.flashbackMismatch": "loop.brief.flashbackMismatch",
 } as const satisfies Readonly<Record<BriefNote["code"], string>>;
 const noteText = (note: BriefNote): string => text(NOTE_KEY[note.code], {names: note.names.join(text("fmt.list"))});
+
+const hints = computed(() => (props.view === null ? [] : [
+    ...props.view.notes.map((note) => ({key: note.code as string, text: noteText(note)})),
+    ...(props.withheldBeats.length === 0 ? [] : [{key: "beats", text: text("loop.brief.beatsKept", {beats: props.withheldBeats.map((words) => `“${words}”`).join("")})}]),
+    ...(props.view.withheld.length === 0 ? [] : [{key: "notes", text: text("loop.brief.notesKept", {count: props.view.withheld.length})}]),
+    ...(props.view.omitted.length === 0 ? [] : [{key: "omitted", text: text("loop.brief.omitted", {names: props.view.omitted.join(text("fmt.list"))})}]),
+]));
 
 const copied = ref<"idle" | "copied" | "failed">("idle");
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -77,59 +84,143 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
 </script>
 
 <template>
-    <ChapterLoopRow
-        :label="text('loop.brief.title')"
-        :status="status"
-        :tone="tone"
-        :busy="props.busy"
-        :open="props.open"
-        expandable
-        data-chapter-brief
-        :data-brief-state="props.busy ? 'busy' : props.failure !== null ? 'failed' : props.view === null ? 'none' : props.outdated ? 'outdated' : 'ready'"
-        @update:open="emit('update:open', $event)"
-    >
-        <template #action>
-            <Button v-if="props.view === null || props.outdated || props.failure !== null" size="xs" variant="accent" :loading="props.busy" data-brief-generate @click="emit('generate')">{{ text(props.view === null ? "loop.brief.generate" : "loop.brief.regenerate") }}</Button>
-            <Button v-else size="xs" variant="ghost" :icon-class="COPY[copied].icon" data-brief-copy :data-copied="copied" @click="copy">{{ text(COPY[copied].key) }}</Button>
-        </template>
-
-        <template v-if="props.view !== null">
-            <ul v-if="props.view.notes.length > 0 || props.view.omitted.length > 0" class="cb-notes">
-                <li v-for="(note, index) in props.view.notes" :key="index" :data-brief-note="note.code">{{ noteText(note) }}</li>
-                <li v-if="props.view.omitted.length > 0" data-brief-omitted>{{ text("loop.brief.omitted", {names: props.view.omitted.join(text("fmt.list"))}) }}</li>
-            </ul>
-            <section v-for="(block, index) in props.view.blocks" :key="index" class="cb-block" :data-brief-block="block.key">
-                <h4 class="cb-title">{{ text(BLOCK_KEY[block.key]) }}<span v-if="block.part !== null" class="cb-part">{{ block.part }}</span></h4>
-                <ul class="cb-items">
-                    <li v-for="(item, at) in block.items" :key="at">
-                        <p v-if="item.name !== null" class="cb-name">{{ item.name }}</p>
-                        <p v-if="item.text !== ''" class="cb-text">{{ item.text }}</p>
-                    </li>
-                </ul>
-            </section>
-            <Button class="cb-adjust" size="xs" variant="subtle" :aria-expanded="adjusting" data-brief-adjust @click="adjusting = !adjusting">{{ text(adjusting ? "loop.brief.adjustDone" : "loop.brief.adjust") }}</Button>
-        </template>
-
-        <!-- 排在最后：拼好以后由上面那个按钮打开，要紧挨着它。 -->
-        <div v-if="showInputs" class="cb-inputs" data-brief-inputs>
-            <Field size="sm" :label="text('loop.brief.outline')">
-                <Textarea :model-value="props.outline" size="sm" autosize :min-rows="3" :max-rows="10" :maxlength="20000" data-brief-outline @update:model-value="emit('update:outline', $event)" />
-            </Field>
-            <Field size="sm" layout="inline" :label="text('loop.brief.targetWords')">
-                <NumberInput class="cb-words" :model-value="words" size="sm" :min="String(MIN_WORDS)" :max="String(MAX_WORDS)" step="500" data-brief-words @update:model-value="setWords" />
-            </Field>
-        </div>
-    </ChapterLoopRow>
+    <section class="cb" :data-open="props.open ? '' : undefined" data-chapter-brief :data-brief-state="props.busy ? 'busy' : props.failure !== null ? 'failed' : props.view === null ? 'none' : props.outdated ? 'outdated' : 'ready'">
+        <button type="button" class="cb-toggle nb-ui-focus-ring" :aria-expanded="props.open" :aria-controls="props.open ? id : undefined" data-brief-toggle @click="emit('update:open', !props.open)">
+            <span class="cb-icon i-lucide-file-text" aria-hidden="true" /><b>{{ text("loop.brief.title") }}</b>
+            <span class="cb-meta" :data-tone="props.failure !== null ? 'warn' : undefined">{{ meta }}</span>
+            <span class="cb-chevron i-lucide-chevron-down" aria-hidden="true" />
+        </button>
+        <Transition name="nb-ui-expand"><div v-if="props.open" :id="id" class="nb-ui-expand"><div><div class="cb-body">
+            <p v-if="props.failure !== null" class="cb-failure" role="alert" data-brief-failure>{{ failureText(props.failure, text) }}</p>
+            <p v-if="props.view !== null || props.failure !== null" class="cb-bar">
+                <span role="status">{{ status }}</span>
+                <Button v-if="props.view === null || props.outdated || props.failure !== null" size="xs" variant="accent" :loading="props.busy" data-brief-generate @click="emit('generate')">{{ text(props.failure !== null ? "cheat.draftRetry" : "loop.brief.regenerate") }}</Button>
+                <Button v-else size="xs" variant="ghost" :icon-class="COPY[copied].icon" data-brief-copy :data-copied="copied" @click="copy">{{ text(COPY[copied].key) }}</Button>
+            </p>
+            <div v-if="props.view === null && props.failure === null" class="cp-lines cb-wait" role="status" aria-busy="true"><span class="sr-only">{{ text("loop.brief.busy") }}</span></div>
+            <template v-if="props.view !== null">
+                <section v-if="hints.length > 0" class="cb-block" data-brief-hints>
+                    <h4 class="cb-title">{{ text("loop.brief.hints") }}</h4>
+                    <ul class="cb-notes"><li v-for="hint in hints" :key="hint.key" :data-brief-note="hint.key">{{ hint.text }}</li></ul>
+                </section>
+                <section v-for="(block, index) in props.view.blocks" :key="index" class="cb-block" :data-brief-block="block.key">
+                    <h4 class="cb-title">{{ text(BLOCK_KEY[block.key]) }}<span v-if="block.part !== null" class="cb-part">{{ block.part }}</span></h4>
+                    <ul class="cb-items">
+                        <li v-for="(item, at) in block.items" :key="at">
+                            <p v-if="item.name !== null" class="cb-name">{{ item.name }}</p>
+                            <p v-if="item.text !== ''" class="cb-text">{{ item.text }}</p>
+                        </li>
+                    </ul>
+                </section>
+            </template>
+            <Button v-if="props.view !== null || props.failure !== null" class="cb-adjust" size="xs" variant="subtle" :aria-expanded="adjusting" data-brief-adjust @click="adjusting = !adjusting">{{ text(adjusting ? "loop.brief.adjustDone" : "loop.brief.adjust") }}</Button>
+            <!-- 排在最后：由上面那个按钮打开，要紧挨着它。 -->
+            <Transition name="nb-ui-expand"><div v-if="adjusting" class="nb-ui-expand"><div><div class="cb-inputs" data-brief-inputs>
+                <Field size="sm" :label="text('loop.brief.outline')">
+                    <Textarea :model-value="props.outline" size="sm" autosize :min-rows="3" :max-rows="10" :maxlength="20000" data-brief-outline @update:model-value="emit('update:outline', $event)" />
+                </Field>
+                <Field size="sm" layout="inline" :label="text('loop.brief.targetWords')">
+                    <NumberInput class="cb-words" :model-value="words" size="sm" :min="String(MIN_WORDS)" :max="String(MAX_WORDS)" step="500" data-brief-words @update:model-value="setWords" />
+                </Field>
+            </div></div></div></Transition>
+        </div></div></div></Transition>
+    </section>
 </template>
 
 <style scoped>
+.cb {
+    overflow: hidden;
+}
+
+.cb-toggle {
+    display: flex;
+    width: 100%;
+    height: 38px;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    border-radius: inherit;
+    color: var(--text-secondary);
+    font-size: 12px;
+    text-align: start;
+    transition: background-color var(--motion-fast);
+}
+
+.cb-toggle:hover {
+    background: var(--cp-wash);
+}
+
+.cb-toggle > b {
+    flex: none;
+    color: var(--text-main);
+    font-weight: 600;
+}
+
+.cb-icon {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    color: var(--text-muted);
+}
+
+.cb-meta {
+    min-width: 0;
+    flex: 1;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cb-meta[data-tone="warn"] {
+    color: var(--status-warning);
+}
+
+.cb-chevron {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    color: var(--text-muted);
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.cb[data-open] .cb-chevron {
+    transform: rotate(180deg);
+}
+
+.cb-body {
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--cp-line);
+}
+
+.cb-bar {
+    display: flex;
+    min-height: 24px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 7px;
+    color: var(--text-muted);
+    font-size: 11.5px;
+}
+
+.cb-failure {
+    margin-bottom: 6px;
+    color: var(--status-warning);
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.cb-wait {
+    margin: 2px 0;
+}
+
 .cb-inputs {
     display: flex;
     flex-direction: column;
     gap: 10px;
-}
-.cb-adjust + .cb-inputs {
-    margin-top: 12px;
+    padding-top: 12px;
 }
 .cb-words {
     width: 9em;
@@ -144,22 +235,27 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
     display: flex;
     flex-direction: column;
     gap: 4px;
-    margin-bottom: 14px;
-    color: color-mix(in srgb, var(--status-warning) 72%, var(--text-main));
-    font-size: var(--text-xs);
-    line-height: 1.6;
+    color: var(--status-warning);
+    font-size: 12px;
+    line-height: 1.55;
 }
 .cb-block + .cb-block {
-    margin-top: 16px;
+    margin-top: 11px;
+}
+
+.cb-block[data-brief-block="notes"] .cb-text,
+.cb-block[data-brief-block="previous"] .cb-text {
+    font-family: var(--font-emphasis, "KaiTi", "STKaiti", "Kaiti SC", serif);
+    font-size: 13px;
 }
 .cb-title {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    margin: 0 0 4px;
+    margin: 0 0 3px;
     color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font-size: 11px;
+    font-weight: 600;
 }
 .cb-part {
     font-weight: var(--weight-normal);
@@ -167,23 +263,23 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
 .cb-items {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 5px;
 }
 .cb-name,
 .cb-text {
     margin: 0;
     overflow-wrap: anywhere;
-    line-height: 1.6;
+    line-height: 1.55;
     user-select: text;
 }
 .cb-name {
     color: var(--text-main);
-    font-size: var(--text-sm);
+    font-size: 12px;
     font-weight: var(--weight-medium);
 }
 .cb-text {
     color: var(--text-secondary);
-    font-size: var(--text-xs);
+    font-size: 12px;
     white-space: pre-line;
 }
 .cb-adjust {

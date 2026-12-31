@@ -32,6 +32,8 @@ const props = withDefaults(defineProps<{
     hasNext?: boolean;
     /** 能挪去的别的章，按卷分组的菜单项。 */
     moveTargets?: readonly DropdownMenuItemData[];
+    /** 这一拍能归进哪几场；本章一场都没有时是空的。 */
+    sceneMenu?: (beat: string) => readonly DropdownMenuItemData[];
     /** 记一条里写着的字（按章存在外面）。 */
     adding?: string;
     addBusy?: boolean;
@@ -40,7 +42,7 @@ const props = withDefaults(defineProps<{
     spotlight?: string | null;
     /** 换次序，`before` 是放到哪一条前面，null 是末尾。写完（成或不成都说过原因）才完成：这段时间列表留着放下的样子。模板里写 `@reorder`。 */
     onReorder?: (beat: string, before: string | null) => void | PromiseLike<unknown>;
-}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], adding: "", addBusy: false, addFailure: null, spotlight: null, onReorder: undefined});
+}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], sceneMenu: () => () => [], adding: "", addBusy: false, addFailure: null, spotlight: null, onReorder: undefined});
 
 const emit = defineEmits<{
     toggle: [beat: string];
@@ -54,6 +56,9 @@ const emit = defineEmits<{
     "update:adding": [text: string];
     add: [];
 }>();
+
+/** 一条里面最下面的一块，跟着那一条。 */
+defineSlots<{below?: (given: {readonly beat: string}) => unknown}>();
 
 const text = usePlotText();
 /** 只有一组；`useSortable` 按组认位置。 */
@@ -90,6 +95,7 @@ function menuOf(item: ChapterItem, at: number): readonly DropdownMenuItemData[] 
         write("edit", text("cheat.editLine"), "i-lucide-pencil"),
         ...(props.quotes.has(item.beatId) ? [{id: "quote", label: text("cheat.menuQuote"), iconClass: "i-lucide-quote"}] : []),
         ...(item.state === "written" ? [{id: "prose", label: text("cheat.menuProse"), iconClass: "i-lucide-arrow-right"}] : []),
+        write("note", text("cheat.note.write"), "i-lucide-pen-line"),
         write("more", text("cheat.editMore"), "i-lucide-square-pen"),
         write("key", text(item.keyed ? "cheat.unsetKey" : "cheat.setKey"), item.keyed ? "i-lucide-star-off" : "i-lucide-star"),
         {id: "sep-1", label: "", separator: true},
@@ -152,6 +158,12 @@ function onKey(event: KeyboardEvent): void {
 
 const addBox = useTemplateRef<HTMLTextAreaElement>("addBox");
 const focused = ref(false);
+/** 正在写：加号让开，框铺到纸边，右边是加入与放弃。 */
+const writing = computed(() => focused.value || props.adding !== "");
+function giveUp(): void {
+    emit("update:adding", "");
+    addBox.value?.blur();
+}
 function onAddKey(event: KeyboardEvent): void {
     if (isComposing(event)) return;
     if (event.key === "Enter") {
@@ -189,6 +201,7 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                     :held="held === item.beatId"
                     :spot="props.spotlight === null ? null : item.cast.some((person) => person.id === props.spotlight) ? 'lit' : 'dim'"
                     :menu="menuOf(item, at)"
+                    :scenes="props.sceneMenu(item.beatId)"
                     @toggle="emit('toggle', item.beatId)"
                     @menu="(action) => onAction(action, item.beatId)"
                     @save="(words) => emit('save', item.beatId, words)"
@@ -196,11 +209,11 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                     @cancel="emit('cancel-edit')"
                     @open-person="(person) => emit('open-person', person)"
                     @open-mark="(mark) => emit('open-mark', mark)"
-                />
+                ><slot name="below" :beat="item.beatId" /></ChapterItemRow>
             </TransitionGroup>
             <span class="sr-only" role="status">{{ announcement }}</span>
         </div>
-        <div class="cil-add" :data-first="props.items.length === 0 ? '' : undefined">
+        <div class="cil-add" :data-first="props.items.length === 0 ? '' : undefined" :data-writing="writing ? '' : undefined">
             <span class="cil-add__mark i-lucide-plus" aria-hidden="true" @click="addBox?.focus()" />
             <textarea
                 ref="addBox"
@@ -219,7 +232,8 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                 @focus="focused = true"
                 @blur="focused = false"
             />
-            <Transition name="cp-fade"><button v-if="props.adding.trim() !== ''" type="button" class="cil-add__save cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null || props.addBusy" :aria-busy="props.addBusy || undefined" data-cheat-add-save @click="emit('add')">{{ text("cheat.addBeatSave") }}</button></Transition>
+            <!-- 按下时框先失焦：这两枚跟着收掉就点不到了，所以按下不抢焦点。 -->
+            <Transition name="cp-fade"><span v-if="writing" class="cil-add__acts" @mousedown.prevent><button type="button" class="cil-add__save cp-hit nb-ui-focus-ring" :disabled="props.adding.trim() === '' || props.blocked !== null || props.addBusy" :aria-busy="props.addBusy || undefined" data-cheat-add-save @click="emit('add')">{{ text("cheat.addBeatSave") }}</button><button type="button" class="cil-add__cancel cp-hit nb-ui-focus-ring" :aria-label="text('cheat.addBeatCancel')" :title="text('cheat.addBeatCancel')" data-cheat-add-cancel @click="giveUp"><span class="i-lucide-x" aria-hidden="true" /></button></span></Transition>
             <Transition name="nb-ui-expand"><div v-if="props.addFailure !== null" class="cil-add__failure nb-ui-expand"><div><p role="alert" data-cheat-add-failure>{{ props.addFailure }}</p></div></div></Transition>
             <span v-if="focused && props.adding.length > BEAT_TEXT_MAX * 0.8" class="cil-add__count" data-cheat-add-count>{{ props.adding.length }}/{{ BEAT_TEXT_MAX }}</span>
         </div>
@@ -278,6 +292,11 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
     margin: 6.5px -1.5px 0;
     cursor: text;
     color: var(--text-muted);
+    transition: opacity var(--motion-fast);
+}
+
+.cil-add[data-writing] .cil-add__mark {
+    opacity: 0;
 }
 
 .cil-add__box {
@@ -295,7 +314,14 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
     font: 13.5px/20px var(--font-ui);
     overflow: hidden;
     resize: none;
-    transition: outline-color var(--motion-fast), background-color var(--motion-fast);
+    transition: outline-color var(--motion-fast), background-color var(--motion-fast), margin-inline-start var(--motion-base) var(--ease-layout), width var(--motion-base) var(--ease-layout), padding-inline-start var(--motion-base) var(--ease-layout);
+}
+
+/* 铺到纸边：盖过让开的加号，左边与“加入”右边的空一样宽。 */
+.cil-add[data-writing] .cil-add__box {
+    width: calc(100% + 24px);
+    margin-inline-start: -22px;
+    padding-inline-start: 9px;
 }
 
 .cil-add__box:hover:not(:focus, :disabled) {
@@ -312,24 +338,48 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
     font-size: 12.5px;
 }
 
+.cil-add__acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
 .cil-add__save {
     position: relative;
     height: 26px;
-    padding: 0 9px;
-    border-radius: 6px;
-    background: var(--accent-bg);
-    color: var(--accent-text);
+    padding: 0 10px;
+    border-radius: 7px;
+    background: var(--accent-main);
+    color: var(--text-inverse);
     font-size: 11.5px;
     font-weight: 500;
+    transition: opacity var(--motion-fast);
     white-space: nowrap;
 }
 
 .cil-add__save:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
+}
+
+.cil-add__cancel {
+    position: relative;
+    display: grid;
+    width: 24px;
+    height: 26px;
+    border-radius: 7px;
+    color: var(--text-muted);
+    font-size: 13px;
+    place-items: center;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cil-add__cancel:hover {
+    background: var(--cp-wash);
+    color: var(--text-main);
 }
 
 /* 按钮淡出时停在原来那一格，不盖到输入框上。 */
-.cil-add__save.cp-fade-leave-active {
+.cil-add__acts.cp-fade-leave-active {
     top: 7px;
     right: 10px;
 }
@@ -356,7 +406,8 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .cil-rows > .cil-row-move {
+    .cil-rows > .cil-row-move,
+    .cil-add .cil-add__box {
         transition: none;
     }
 }

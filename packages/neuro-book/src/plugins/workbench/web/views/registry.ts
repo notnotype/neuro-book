@@ -95,7 +95,7 @@ export const THIRD_PARTY_VIEW_ORDER = 1000;
 
 function catalogDeclaration(descriptor: ContributionDescriptor<ViewDeclaration>): ViewDeclaration {
     if (manifestFormat.isBuiltinId(descriptor.plugin)) return descriptor.declaration;
-    const {collapsed: _collapsed, weight: _weight, defaultPlaced: _defaultPlaced, floatSize: _floatSize, ...declaration} = descriptor.declaration;
+    const {collapsed: _collapsed, weight: _weight, defaultPlaced: _defaultPlaced, floatSize: _floatSize, sceneOnly: _sceneOnly, ...declaration} = descriptor.declaration;
     return {...declaration, order: declaration.order ?? THIRD_PARTY_VIEW_ORDER};
 }
 

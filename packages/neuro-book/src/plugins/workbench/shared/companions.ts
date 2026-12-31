@@ -51,6 +51,12 @@ export interface CompanionSize {
     readonly height: number;
 }
 
+/** 没拖动过的轻浮窗停在哪：离视口右边、底边多远。 */
+export interface CompanionAnchor {
+    readonly right: number;
+    readonly bottom: number;
+}
+
 /** 搭子浮层在视口里的左上角（`float` 形态拖动后的位置）。 */
 export interface CompanionPosition {
     readonly x: number;

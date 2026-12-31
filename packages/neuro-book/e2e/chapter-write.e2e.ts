@@ -1,6 +1,6 @@
 /**
  * 从细纲写出正文的整条路（docs/specs/writing/pipeline.md 输出 13 到 21、docs/specs/workbench/inline-ai.md 的“整章的稿”、docs/specs/plot/
- * author-ui.md 输出 39）：真实 Chrome、生产构建、真实的服务端与磁盘，模型是本机的假端点。每一步都核对磁盘上的全文：收下以前一字不变，收下
+ * author-ui.md 输出 40）：真实 Chrome、生产构建、真实的服务端与磁盘，模型是本机的假端点。每一步都核对磁盘上的全文：收下以前一字不变，收下
  * 以后正好多出那一稿，不丢、不重、不错位。
  */
 

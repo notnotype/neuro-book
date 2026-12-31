@@ -49,6 +49,7 @@ export function createViewHead(context: ViewContext, align: ViewHeadAlign = true
         ownHead,
         foldable,
         collapsed,
+        fit: ref<number | null>(null),
     };
     attachViewHead(context, head);
     return {

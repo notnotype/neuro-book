@@ -1,7 +1,7 @@
 /**
  * 写前简报与章节体检的样本（docs/specs/plot/brief.md、checks.md）：接着《雾港》第 2 章。发现每一类各有一条，形状同 `recordFindings` 给的。
  */
-import {computed, defineComponent, h, toRef} from "vue";
+import {computed, defineComponent, h, ref, toRef, watch} from "vue";
 import type {PropType} from "vue";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -12,15 +12,21 @@ import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "
 import type {BriefOutput, PlotAuthorClient} from "../author";
 import {briefView, useChapterLoop} from "../beats/chapter-loop";
 import type {CheckReport} from "../beats/chapter-loop";
+import ChapterBriefCard from "../components/beats/ChapterBriefCard.vue";
 import ChapterLoop from "../components/beats/ChapterLoop.vue";
 
-/** 单独看这两行时的外层：替“本章剧情”拿着读取与运行的状态。 */
+/** 单独看这两块时的外层：替“本章剧情”拿着读取与运行的状态，换章时收起简报。 */
 export const LoopHost = defineComponent({
     name: "ChapterLoopHost",
     props: {reads: {type: Object as PropType<CanonReads>, required: true}, client: {type: Object as PropType<PlotAuthorClient>, required: true}, chapterId: {type: String, required: true}, outline: {type: Array as PropType<readonly string[]>, required: true}, onOpenModels: {type: Function as PropType<() => void>, required: true}},
     setup: (props) => {
         const state = useChapterLoop({reads: props.reads, client: props.client, chapterId: toRef(props, "chapterId"), derivedOutline: computed(() => props.outline.join("\n")), nameOf: () => null});
-        return () => h(ChapterLoop, {state, chapterId: props.chapterId, onOpenModels: props.onOpenModels});
+        const open = ref(false);
+        watch(() => props.chapterId, () => (open.value = false));
+        return () => h("div", [
+            h(ChapterBriefCard, {state: state.brief, open: open.value, "onUpdate:open": (next: boolean) => (open.value = next)}),
+            h(ChapterLoop, {check: state.check, chapterId: props.chapterId, onOpenModels: props.onOpenModels}),
+        ]);
     },
 });
 
@@ -31,6 +37,7 @@ const brief: BriefOutput = {
     version: 1,
     text: "# 写前简报\n\n## 这一场的秘密\n信是陆停藏的\n只能写到：暗示\n沈砚以为：寄信的人早就不在雾港了",
     common: [
+        section("outline", "细纲", [["第 1 场", "第 1 场：舱底的皮箱"], ["第 1 场的作者注释", "作者注释：先写雾里的声音，皮箱晚一点再出来"]]),
         section("address", "称谓", [["沈砚", "沈砚 = 沈砚"], ["老周", "看门人 = 老周"]]),
         section("decisions", "决策", [["阿芜的年纪", "待定（到期）：阿芜到底几岁"]]),
     ],

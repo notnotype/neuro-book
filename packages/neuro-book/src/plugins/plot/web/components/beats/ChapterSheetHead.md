@@ -23,6 +23,8 @@ type Props = {
     items: readonly DropdownMenuItemData[];
     /** “8 条”“1 场 · 8 条”；没有时为 null。 */
     count: string | null;
+    /** 这张纸能拿出去单独摆：指着头时露出提手。 */
+    grip?: boolean;
 };
 type Emits = {pick: [id: string]};
 ```

@@ -41,6 +41,8 @@ const PRODUCT_VIEWS: ViewCatalog = new Map([
     ["nbook.canon.revisions", {title: "改动记录", icon: "i-lucide-history", location: "panel", order: 6, layout: "fill", revealRegion: false}],
     ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false, defaultPlaced: false}],
     ["nbook.plot.chapter-draft", {title: "草稿", icon: "i-lucide-feather", location: "auxiliarybar", order: 21, layout: "fill", revealRegion: false, defaultPlaced: false}],
+    ["nbook.plot.chapter-beats", {title: "节拍", icon: "i-lucide-list", location: "auxiliarybar", order: 22, layout: "fill", revealRegion: false, defaultPlaced: false, sceneOnly: true}],
+    ["nbook.plot.chapter-wants", {title: "读者惦记", icon: "i-lucide-flag", location: "auxiliarybar", order: 27, layout: "fill", revealRegion: false, defaultPlaced: false, sceneOnly: true}],
     ["nbook.agent.conversation", {title: "对话", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
 ]);
 
@@ -52,7 +54,7 @@ const PRODUCT_CONTAINERS: ContainerCatalog = new Map([
 const BASE_EPHEMERAL: SceneEphemeralState = {
     sidebarView: {},
     auxView: {},
-    arrangement: {},
+    lifted: null, arrangement: {},
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},
@@ -398,16 +400,31 @@ describe("单树非破坏场景投影", () => {
             expect(both.doc.floats.map((float) => float.panel).sort()).toEqual([sceneFloatPanelId(cheat), sceneFloatPanelId(draft)].sort());
         });
 
+        it("几张卡各浮一扇；不能停进右岛的那几张记成停靠时照叠着画", () => {
+            const [beats, wants] = ["nbook.plot.chapter-beats", "nbook.plot.chapter-wants"];
+            const cards = (form: "float" | "island"): SceneEphemeralState => ({
+                ...arranged("island", "float"),
+                arrangement: {[WRITING_SCENE_ID]: {aux: {form: "island", position: null}, parts: Object.fromEntries([draft, beats, wants].map((view) => [view, {form, position: null}]))}},
+            });
+            expect(project(cards("float")).doc.floats.map((float) => float.panel).sort()).toEqual([beats, wants, draft].map(sceneFloatPanelId).sort());
+            expect(island(project(cards("island")))).toEqual([cheat, draft]);
+        });
+
         it("点过的那扇在上面", () => {
             const top = (raised: readonly string[]) => projectSceneLayout(makeProductDoc(), {scene, ephemeral: arranged("float", "float")}, 1440, PRODUCT_VIEWS, {rects: {}, raised, front: true}).doc.floats.at(-1)?.panel;
             expect(top([draft, cheat])).toBe(sceneFloatPanelId(cheat));
             expect(top([cheat, draft])).toBe(sceneFloatPanelId(draft));
         });
 
-        it("主视图收着、窄窗口：没有它，记着的摆法不变", () => {
+        it("主视图收着：浮着的留着，叠着、停在右岛的跟着收；窄窗口里只有主视图", () => {
             const closed = project({...arranged("island", "float"), auxView: {}});
-            expect(closed.doc.floats).toEqual([]);
+            expect(closed.doc.floats.map((float) => float.panel)).toEqual([sceneFloatPanelId(draft)]);
             expect(island(closed)).toEqual([]);
+            for (const form of ["stacked", "island"] as const) {
+                const gone = project({...arranged("island", form), auxView: {}});
+                expect(gone.doc.floats).toEqual([]);
+                expect(island(gone)).toEqual([]);
+            }
             const narrow = project(arranged("float", "float"), 600);
             expect(narrow.doc.floats.map((float) => float.panel)).toEqual([sceneFloatPanelId(cheat)]);
         });

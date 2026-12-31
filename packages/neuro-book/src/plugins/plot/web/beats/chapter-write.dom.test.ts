@@ -1,5 +1,5 @@
 /**
- * 细纲页的“写正文”（docs/specs/plot/author-ui.md 输出 39）：真实的世界服务与面板，写作插件那一侧用一份手动拨的状态代替（它的行为在
+ * 细纲页的“写正文”（docs/specs/plot/author-ui.md 输出 40）：真实的世界服务与面板，写作插件那一侧用一份手动拨的状态代替（它的行为在
  * `writing/web/session.test.ts`，两边接在一起由 `e2e/chapter-write.e2e.ts` 走）。
  */
 

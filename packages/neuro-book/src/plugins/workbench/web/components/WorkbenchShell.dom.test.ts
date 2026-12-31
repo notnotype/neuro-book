@@ -93,7 +93,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const ephemeral = computed<SceneEphemeralState>(() => ({
         sidebarView: {},
         auxView: auxView.value,
-        arrangement: {},
+        lifted: null, arrangement: {},
         stageEditorOpen: false,
         panelOpen: {},
         sidebarHidden: sidebarHidden.value,

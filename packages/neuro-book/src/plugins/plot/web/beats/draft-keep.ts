@@ -21,24 +21,28 @@ const Patch = Type.Partial(ChapterDraftSchema);
 const KeptSchema = Type.Object({base: Type.Union([Type.String(), Type.Null()]), before: Patch, patch: Patch});
 export type KeptDraft = Static<typeof KeptSchema>;
 
-export interface DraftKeep {
+/** 每章一份的 `T`。 */
+export interface WindowKeep<T> {
     /** 记下本窗口这一章没存的；null 是存好了，删掉。返回留没留住（隐私模式、配额满时留不住）。 */
-    set(chapter: string, kept: KeptDraft | null): boolean;
+    set(chapter: string, kept: T | null): boolean;
     /** 把已经关掉的窗口留下的交给 `adopt`，还开着的等它关了再交；`adopt` 返回 true（认领了）才删掉原来那份。可以反复调。 */
-    recover(adopt: (chapter: string, kept: KeptDraft) => Promise<boolean>): void;
+    recover(adopt: (chapter: string, kept: T) => Promise<boolean>): void;
     close(): void;
 }
+export type DraftKeep = WindowKeep<KeptDraft>;
 
-type KeepStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+export type KeepStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 /** 只写用到的两种调法：这个文件也在没有 DOM 类型的检查范围里，用不了 `LockManager`。 */
-interface KeepLocks {
+export interface KeepLocks {
     request(name: string, held: () => Promise<void>): Promise<unknown>;
     request(name: string, options: {readonly signal: AbortSignal}, held: () => Promise<void>): Promise<unknown>;
 }
 
 /** `project` 是作品的 id：两本书的章号会一样。 */
-export function localDraftKeep(project: string, storage: KeepStorage | null = globalThis.localStorage ?? null, locks: KeepLocks | null = globalThis.navigator?.locks ?? null): DraftKeep {
-    const prefix = `nbook.plot.draft:${project}:`;
+export const localDraftKeep = (project: string, storage?: KeepStorage | null, locks?: KeepLocks | null): DraftKeep => windowKeep(`nbook.plot.draft:${project}:`, (value) => Value.Check(KeptSchema, value), storage, locks);
+
+/** `prefix` 里要带作品的 id；`known` 认得出是不是这一种，别的版本写下的不认。 */
+export function windowKeep<T>(prefix: string, known: (value: unknown) => value is T, storage: KeepStorage | null = globalThis.localStorage ?? null, locks: KeepLocks | null = globalThis.navigator?.locks ?? null): WindowKeep<T> {
     const owner = crypto.randomUUID();
     const lockOf = (window: string): string => `nbook.plot.draft-window:${window}`;
     const closed = new AbortController();
@@ -53,10 +57,10 @@ export function localDraftKeep(project: string, storage: KeepStorage | null = gl
             return [];
         }
     };
-    const read = (key: string): KeptDraft | null => {
+    const read = (key: string): T | null => {
         try {
             const parsed: unknown = JSON.parse(storage?.getItem(key) ?? "null");
-            return Value.Check(KeptSchema, parsed) ? parsed : null;
+            return known(parsed) ? parsed : null;
         } catch {
             return null;
         }

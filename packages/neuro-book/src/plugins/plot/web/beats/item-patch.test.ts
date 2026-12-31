@@ -20,15 +20,15 @@ const pair = (before: number, after: number): string => {
 
 describe("小片上的数", () => {
     test("一万以上写成万，两边小数一样多，取到看得出差别；一万以下写全数；末尾的 0 不留", () => {
-        expect(pair(41_800, 39_800)).toBe("4.18 万 3.98 万");
-        expect(pair(41_800, 41_770)).toBe("4.180 万 4.177 万");
-        expect(pair(41_801, 41_800)).toBe("4.1801 万 4.1800 万");
-        expect(pair(50_000, 40_000)).toBe("5 万 4 万");
-        expect(pair(19_800, 9_800)).toBe("1.98 万 9800");
+        expect(pair(41_800, 39_800)).toBe("4.18万 3.98万");
+        expect(pair(41_800, 41_770)).toBe("4.180万 4.177万");
+        expect(pair(41_801, 41_800)).toBe("4.1801万 4.1800万");
+        expect(pair(50_000, 40_000)).toBe("5万 4万");
+        expect(pair(19_800, 9_800)).toBe("1.98万 9800");
         expect(pair(4_200, 1_950)).toBe("4200 1950");
-        expect(pair(-41_800, 41_800)).toBe("-4.18 万 4.18 万");
+        expect(pair(-41_800, 41_800)).toBe("-4.18万 4.18万");
         expect(pair(41_800.5, 41_800.25)).toBe("41800.5 41800.25");
-        expect(pair(20_000, 20_000)).toBe("2 万 2 万");
+        expect(pair(20_000, 20_000)).toBe("2万 2万");
     });
 });
 
