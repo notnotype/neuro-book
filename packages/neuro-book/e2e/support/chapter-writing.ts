@@ -94,6 +94,19 @@ export const writtenBeats = (page: Page): Locator => cheat(page).locator("[data-
 /** 底栏左边写着写到了哪一步；换一句话时旧的那句淡出，不算。 */
 export const progress = (page: Page): Locator => cheat(page).locator("[data-cheat-dock]:not(.cp-fade-leave-active) [data-cheat-write]");
 
+/**
+ * 选中点着的这一段。编辑器要等浏览器报了选区才知道选了什么，按键之间只隔十毫秒时它还停在段首，紧接着的删除就删到上一段去；每一步过两帧。
+ */
+export async function selectParagraph(page: Page, paragraph: Locator): Promise<void> {
+    const frames = (): Promise<void> => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await paragraph.click();
+    await frames();
+    await page.keyboard.press("Home");
+    await frames();
+    await page.keyboard.press("Shift+End");
+    await frames();
+}
+
 export async function goChapter(page: Page, chapter: string): Promise<void> {
     await page.locator(`[data-chapters-view] [data-chapter="${chapter}"]`).click();
     await expect(page.locator("[data-workbench-shell]").locator(`[data-editor-group-active] [data-editor-prose]:visible`)).toBeVisible();

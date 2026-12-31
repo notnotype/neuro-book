@@ -11,7 +11,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 
 import {enterIdeMode} from "./fixtures";
-import {BEAT, box, CARD, CHAPTER, goChapter, openOutline, paper, PARENTS, progress, prose, showOutline, writeButton, writeMore, writingVenue, writtenBeats} from "./support/chapter-writing";
+import {BEAT, box, CARD, CHAPTER, goChapter, openOutline, paper, PARENTS, progress, prose, selectParagraph, showOutline, writeButton, writeMore, writingVenue, writtenBeats} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.use({viewport: {width: 1440, height: 900}});
@@ -51,6 +51,8 @@ test.afterEach(async () => {
     expect(errors).toEqual([]);
 });
 
+/** 三条都写到了。前面的用例写过一字不差的几句，稿子一回来节拍就跟着标上，轮到对的时候已经没有新对上的：两种说法都对。 */
+const allWritten = (page: Page) => expect(progress(page)).toHaveAttribute("data-cheat-write", /^(?:matched|done)$/u);
 const accept = (page: Page) => box(page).locator("[data-inline-ai-accept]");
 const ready = (page: Page) => expect(box(page)).toHaveAttribute("data-phase", "ready");
 const failure = (page: Page) => box(page).getByRole("alert");
@@ -128,12 +130,10 @@ test("收下整稿以后删掉结尾：那几条节拍回到未写，还能接�
     await writeButton(page).click();
     await ready(page);
     await accept(page).click();
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
+    await allWritten(page);
     await expect(writtenBeats(page)).toHaveCount(3);
 
-    await prose(page).locator("p").last().click();
-    await page.keyboard.press("Home");
-    await page.keyboard.press("Shift+End");
+    await selectParagraph(page, prose(page).locator("p").last());
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Control+s");
     await expect.poll(async () => (await venue.disk()).trim()).toBe(LINES.slice(0, 2).join("\n\n"));
@@ -149,7 +149,7 @@ test("收下整稿以后删掉结尾：那几条节拍回到未写，还能接�
     expect(asked).not.toContain(BEAT);
     await accept(page).click();
     await expect.poll(async () => (await venue.disk()).trim()).toBe(DRAFT);
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
+    await allWritten(page);
 });
 
 test("停在半截也能收下，“继续写正文”从断的那句接着写，拼起来一字不差", async ({page}) => {
@@ -179,7 +179,7 @@ test("停在半截也能收下，“继续写正文”从断的那句接着写�
     await accept(page).click();
     await expect.poll(() => venue.disk()).toBe(`${DRAFT}\n`);
     await taken(page);
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
+    await allWritten(page);
 });
 
 test("作者自己写过一部分、写的时候又打了字、收下之前文件在别处也改了：都还在，新稿接在最后", async ({page}) => {
@@ -405,6 +405,6 @@ test("去写别的章：写好了有一条能点回来的通知；从稿纸点�
     await goChapter(page, "3");
     await taken(page);
     await expect.poll(() => paper(page)).toEqual(LINES);
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
+    await allWritten(page);
     expect(await venue.disk()).toBe(`${DRAFT}\n`);
 });

@@ -10,7 +10,7 @@ import {join} from "node:path";
 import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 
-import {box, cheat, goChapter, matchButton, pickWay, progress, prose, showOutline, writeButton, writingVenue} from "./support/chapter-writing";
+import {box, cheat, goChapter, matchButton, pickWay, progress, prose, selectParagraph, showOutline, writeButton, writingVenue} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.use({viewport: {width: 1440, height: 900}});
@@ -232,9 +232,7 @@ test("作者自己写的一章：点“对上正文”才对，对上以后删�
     await matchButton(page).click();
     await expectChapter(page, own, {prose: lines(own), written: [true, true, true], progress: "written"});
 
-    await prose(page).locator("p").nth(1).click();
-    await page.keyboard.press("Home");
-    await page.keyboard.press("Shift+End");
+    await selectParagraph(page, prose(page).locator("p").nth(1));
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Control+s");
@@ -247,9 +245,7 @@ test("作者自己写的一章：点“对上正文”才对，对上以后删�
     // 换个写法重写这一段：认不出是同一句，退回未写；作者觉得写过，从菜单里再对一次。
     const other = "星瑾把伞柄推回去，自己走在雨里。";
     await venue.matches({...Object.fromEntries(own.beats.map((beat) => [beat.text, beat.line])), [own.beats[1]!.text]: other});
-    await prose(page).locator("p").nth(1).click();
-    await page.keyboard.press("Home");
-    await page.keyboard.press("Shift+End");
+    await selectParagraph(page, prose(page).locator("p").nth(1));
     await page.keyboard.type(other);
     await page.keyboard.press("Control+s");
     const rewritten = [own.beats[0]!.line, other, own.beats[2]!.line];

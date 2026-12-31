@@ -181,7 +181,11 @@ test("在展开的节拍里写的注释，细纲页跟在同一条下面", async
     await page.locator('[data-tab-value="outline"]').click();
     const below = panel(page).locator(`[data-cheat-outline-beat="${beat}"] [data-note-body]`);
     await expect(below).toHaveText(["这里压着写"]);
+    // 细纲页的底栏说正文写没写，不让别的页上的回话盖着；回到记下它的那一页，撤回还在。
+    await page.locator('[data-tab-value="write"]').click();
     await panel(page).locator("[data-cheat-undo]").click();
+    await expect(row.locator("[data-note-body]")).toHaveCount(0);
+    await page.locator('[data-tab-value="outline"]').click();
     await expect(below).toHaveCount(0);
 });
 

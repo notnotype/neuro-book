@@ -380,13 +380,13 @@ const {actions: writeActions, labelOf: writeLabel, run: runWrite, status: writeS
 const WRITE_ICON = {write: "i-lucide-feather", review: "i-lucide-spell-check", match: "i-lucide-text-search", retry: "i-lucide-rotate-ccw"} as const satisfies Readonly<Record<WriteAction, string>>;
 const WRITE_NOTE = {write: "cheat.write.moreNote", review: "cheat.write.reviewNote", match: "cheat.write.matchNote", retry: "cheat.write.retryNote"} as const satisfies Readonly<Record<WriteAction, string>>;
 const writeWays = computed<DropdownMenuItemData[]>(() => writeActions.value.slice(1).map((action) => ({id: action, label: writeLabel(action), description: text(WRITE_NOTE[action]), iconClass: WRITE_ICON[action]})));
-/** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
 /** 别的页上改完那句话是在哪一页说的：换到细纲页，写没写、对没对的话更要紧，不让它盖着；回去还在。 */
 const repliedOn = shallowRef<Pane>(pane.value);
 watch(() => reply.value?.text, () => (repliedOn.value = pane.value), {flush: "sync"});
 /** 粗纲页只说对上正文的几句，别的在细纲页说。 */
 const dockStatus = computed(() => (pane.value === "outline" || (pane.value === "write" && writeStatus.value !== null && MATCH_STATUS.has(writeStatus.value.id)) ? writeStatus.value : null));
 const dockReply = computed(() => (pane.value === "outline" && repliedOn.value !== "outline" && writeStatus.value !== null ? null : reply.value));
+/** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
 const dock = computed(() => (dockReply.value !== null ? `reply:${dockReply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : dockStatus.value !== null ? `write:${dockStatus.value.id}` : "count"));
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && (items.value.length > 0 || reply.value !== null)));
