@@ -107,7 +107,7 @@
      * 小字在正文外面的一层里（`components/annotations/AnnotationNoteLayer.vue`）。
      */
     :where(.nb-mark-note) {
-        text-decoration: underline solid 1.5px color-mix(in srgb, var(--nb-mark-note) var(--nb-mark-note-strength, 42%), transparent);
+        text-decoration: underline solid 1px color-mix(in srgb, var(--nb-mark-note) var(--nb-mark-note-strength, 42%), transparent);
         text-decoration-skip-ink: none;
         text-underline-offset: 0.185em;
         transition: text-decoration-color 160ms var(--ease-layout);
