@@ -1,9 +1,11 @@
 /**
- * 细纲页（docs/specs/plot/author-ui.md“细纲”）画的几样：组底的汇总、重算前后哪几条变了、哪一组还是原来那一组。细纲本身由服务算
+ * 细纲页（docs/specs/plot/author-ui.md“细纲”）画的几样：组底的汇总、作者注释、重算前后哪几条变了、哪一组还是原来那一组。细纲本身由服务算
  * （`core/outline`），这里只把编号换成名字、把一组里的归拢成几行，不另算分组和次序。
  */
 
-import type {OutlineBeat, OutlineGroup} from "../../core/outline";
+import type {WithheldNote} from "../../core/brief/outline";
+import type {ChapterOutline, OutlineBeat, OutlineGroup, OutlineNote, OutlineNoteOrigin, UnplacedNote} from "../../core/outline";
+import type {NoteTarget} from "../../core/outline/note-writes";
 import type {PlotText} from "../text";
 import {patchLook} from "./item-patch";
 import type {PatchLook} from "./item-patch";
@@ -127,4 +129,50 @@ export function keepGroupKeys(before: readonly KeyedGroup[], groups: readonly Ou
         free.delete(key);
         return {key, beats};
     });
+}
+
+// ── 作者注释 ──
+
+/** 画出来的一条注释。 */
+export interface NoteCard {
+    readonly id: string;
+    readonly text: string;
+    /** 写在抬头里的一句：整章的，或原来记在哪、为什么没处挂；挂在原处的为 null。 */
+    readonly origin: string | null;
+    /** 不发给写手的原因；照发的为 null。`words` 是字里写到的那几个词，画线；一个都没直接写到时靠 `why` 说。 */
+    readonly kept: {readonly why: string; readonly words: readonly string[]} | null;
+}
+type NotedOutline = Pick<ChapterOutline, "groups" | "notes" | "unplaced"> & {readonly withheld: readonly WithheldNote[]};
+const UNPLACED = {deleted: "cheat.note.beatDeleted", untold: "cheat.note.untold", chapterGone: "cheat.note.chapterGone"} as const;
+
+/** 一章细纲上的全部注释，按 id。`wordsOf` 是条目的名字与别名。 */
+export function noteCards(outline: NotedOutline, source: {readonly text: PlotText; readonly wordsOf: (entry: string) => readonly string[]}): ReadonlyMap<string, NoteCard> {
+    const {text, wordsOf} = source;
+    const withheld = new Map(outline.withheld.map((item) => [item.note, item]));
+    const keptOf = (note: OutlineNote | UnplacedNote): NoteCard["kept"] => {
+        const item = withheld.get(note.id);
+        if (item === undefined) return null;
+        if (item.reason === "unsettled") return {why: text("cheat.note.unsettled"), words: []};
+        const names = item.entries.map(wordsOf);
+        return {why: text("cheat.note.names", {names: names.map((words) => words[0]).filter((word) => word !== undefined).join(text("fmt.list"))}), words: names.flat().filter((word) => note.text.includes(word))};
+    };
+    const whereOf = ({kind, title, beats}: OutlineNoteOrigin): string => text(kind === "chapter" ? "cheat.note.whole" : "cheat.note.from", {where: title ?? beats.map((beat) => beat.text).join(text("fmt.dot"))});
+    const card = (note: OutlineNote, whole: boolean): NoteCard => ({id: note.id, text: note.text, origin: whole ? text("cheat.note.whole") : note.moved ? whereOf(note.origin) : null, kept: keptOf(note)});
+    return new Map([
+        ...outline.notes.map((note) => card(note, true)),
+        ...outline.groups.flatMap((group) => [...group.notes, ...group.beats.flatMap((beat) => beat.notes)].map((note) => card(note, false))),
+        // 没处挂的本来就不给写手（plot/outline.md 输出 12）。
+        ...outline.unplaced.map((note): NoteCard => ({id: note.id, text: note.text, origin: [whereOf(note.origin), text(UNPLACED[note.why])].join(text("fmt.dot")), kept: {why: text("cheat.note.unplaced"), words: []}})),
+    ].map((item) => [item.id, item]));
+}
+
+/** 正写着的一条此刻画在哪：拍的 id、组的 `key`、整章；挂的地方没了时为 null，列在最下面。规则同服务端的归处，存下以后不挪地方。 */
+export function noteHome(groups: readonly OutlineGroup[], on: NoteTarget): {readonly beat: string} | {readonly group: string} | "chapter" | null {
+    if (on.kind === "chapter") return "chapter";
+    if (on.kind === "beat") return groups.some((group) => group.beats.some((beat) => beat.beat === on.beat)) ? {beat: on.beat} : null;
+    const scene = on.scene === null ? undefined : groups.find((group) => group.scene === on.scene);
+    if (scene !== undefined) return {group: scene.key};
+    const shared = (group: OutlineGroup): number => group.beats.filter((beat) => on.beats.includes(beat.beat)).length;
+    const best = groups.reduce<OutlineGroup | null>((most, group) => (shared(group) > (most === null ? 0 : shared(most)) ? group : most), null);
+    return best === null ? null : {group: best.key};
 }

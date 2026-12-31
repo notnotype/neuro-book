@@ -286,7 +286,7 @@ describe("节拍：哪条线", () => {
     });
 });
 
-describe("更多：简报与体检", () => {
+describe("更多：体检", () => {
     it("体检过期、有没处理的时按钮上有点，菜单里写明是哪样；没体检过不点，展开着时不点", async () => {
         const world = await setupWorld();
         await seed(world.other);
@@ -301,7 +301,7 @@ describe("更多：简报与体检", () => {
         expect(shown.wrapper.get("[data-cheat-more]").attributes("aria-label")).toBe("更多操作：体检过期了");
         shown.wrapper.get("[data-cheat-more]").element.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
         shown.wrapper.get("[data-cheat-more]").element.dispatchEvent(new MouseEvent("click", {bubbles: true}));
-        const item = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((entry) => entry.textContent?.includes("写前简报与体检"));
+        const item = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((entry) => entry.textContent?.includes("章节体检"));
         await waitUntil("菜单开了", () => item() !== undefined);
         expect(item()!.textContent).toContain("体检过期了");
         item()!.click();
@@ -581,8 +581,8 @@ describe("人物与伏笔", () => {
     });
 });
 
-describe("写前简报与体检", () => {
-    it("写前简报：真实的剧情服务拼好这一章的秘密与在场的人，换页签还在，剧情改了标成不是最新的；没有正文的一章体检写明原因", async () => {
+describe("发给写手的内容与体检", () => {
+    it("从“更多”去看发给写手的内容：翻到细纲页点开就拼好，换页签还在，剧情改了标成不是最新的；没有正文的一章体检写明原因", async () => {
         const {reads, client, other} = await setupWorld();
         const seeded = await publish(other.canon, [
             {ref: {kind: "entry", id: "tmp:jin"}, after: person("tmp:jin", "星瑾")},
@@ -609,10 +609,9 @@ describe("写前简报与体检", () => {
         });
         cleanups.push(() => wrapper.unmount());
         await waitUntil("读出来", () => wrapper.find("[data-cheat-more]").exists(), {timeoutMs: 12_000});
-        await pickMenu(wrapper.get("[data-cheat-more]").element, "写前简报与体检");
-        await waitUntil("两行出现", () => wrapper.find("[data-brief-generate]").exists(), {timeoutMs: 12_000});
+        await pickMenu(wrapper.get("[data-cheat-more]").element, "看发给写手的内容");
+        await waitUntil("翻到细纲页", () => wrapper.find("[data-cheat-pane='outline'] [data-chapter-brief]").exists(), {timeoutMs: 12_000});
         const state = (): string | undefined => wrapper.get("[data-chapter-brief]").attributes("data-brief-state");
-        await wrapper.get("[data-brief-generate]").trigger("click");
         await waitUntil("简报拼好", () => state() === "ready", {timeoutMs: 12_000});
         expect(wrapper.get("[data-brief-block='secrets']").text()).toContain("星瑕入狱真相");
         expect(wrapper.get("[data-brief-block='people']").text()).toContain("星瑾");
@@ -620,13 +619,15 @@ describe("写前简报与体检", () => {
         expect(wrapper.get("[data-brief-block='people']").text()).not.toContain("以下是动机");
 
         await wrapper.get("[data-cheat-tabs] [data-tab-value='people']").trigger("click");
-        await wrapper.get("[data-cheat-tabs] [data-tab-value='write']").trigger("click");
+        await wrapper.get("[data-cheat-tabs] [data-tab-value='outline']").trigger("click");
         expect(wrapper.find("[data-brief-block='secrets']").exists()).toBe(true);
 
         await publish(other.canon, [{ref: {kind: "entry", id: "tmp:new"}, after: drafts.person("tmp:new", "老周")}]);
         await waitUntil("剧情改过", () => state() === "outdated", {timeoutMs: 12_000});
         expect(wrapper.find("[data-brief-block='secrets']").exists()).toBe(true);
 
+        await pickMenu(wrapper.get("[data-cheat-more]").element, "章节体检");
+        await waitUntil("体检出现", () => wrapper.find("[data-chapter-check]").exists());
         const check = wrapper.get("[data-chapter-check]");
         await waitUntil("读到还没体检", () => check.attributes("data-check-phase") === "none", {timeoutMs: 12_000});
         await wrapper.get("[data-check-run]").trigger("click");

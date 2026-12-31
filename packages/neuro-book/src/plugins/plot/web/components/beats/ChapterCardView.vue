@@ -100,16 +100,13 @@ const dy = computed<{readonly at: number; readonly by: number}>((before) => {
             <ReadFailure v-if="!loaded && props.beatsStore.error.value !== null" :failure="props.beatsStore.error.value" @retry="props.beatsStore.retry()" />
             <p v-else class="cp-blank" role="status">{{ text(props.reads.connection.value === "no-project" ? "page.unbound" : loaded ? "cheat.noChapterTitle" : "page.loading") }}</p>
         </ChapterCard>
-        <ChapterCard v-else-if="props.card === 'beats'" card="beats">
-            <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps, ...attrs}" :count="counted(items.length === 0 ? null : text('cheat.count', {count: items.length}))" @pick="pickChapter" /></template>
-            <div class="ccw__swap"><Transition name="cp-swap"><div :key="chapter.id"><ChapterBeatsLeaf v-for="id in [chapter.id]" :key="id" :plot="plot" :chapter-id="id" /></div></Transition></div>
+        <ChapterCard v-else-if="props.card === 'beats' || props.card === 'outline'" :card="props.card">
+            <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps, ...attrs}" :count="counted(props.card === 'outline' ? outlineCount : items.length === 0 ? null : text('cheat.count', {count: items.length}))" @pick="pickChapter" /></template>
+            <ChapterOutlineLeaf v-if="props.card === 'outline'" :plot="plot" />
+            <div v-else class="ccw__swap"><Transition name="cp-swap"><div :key="chapter.id"><ChapterBeatsLeaf v-for="id in [chapter.id]" :key="id" :plot="plot" :chapter-id="id" /></div></Transition></div>
             <template #foot>
                 <Transition name="nb-ui-expand"><div v-if="reply !== null" class="ccw__dock nb-ui-expand"><div><p class="cp-dock" role="status" data-cheat-card-dock><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text">{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="plot.stepHistory('undo', root)">{{ text("cheat.takeBack") }}</button></p></div></div></Transition>
             </template>
-        </ChapterCard>
-        <ChapterCard v-else-if="props.card === 'outline'" card="outline">
-            <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps, ...attrs}" :count="counted(outlineCount)" @pick="pickChapter" /></template>
-            <ChapterOutlineLeaf :plot="plot" />
         </ChapterCard>
         <div v-else class="ccw__pane" :class="{'cp-held': held}" :inert="held"><Transition name="cp-swap">
             <ChapterPeoplePane v-if="pane === 'people'" :key="viewKey(peopleView)" v-model:actor="actor" v-model:whole-book="wholeBook" class="ccw__pane" :only="props.card as 'relations' | 'knowing' | 'present'" :data="peopleView.data" :phase="peopleReads.phase.value" :people="people" :present="peopleView.present" :secret="secret" :items-of="peopleView.itemsOf" @show-items="(person) => plot.go({to: 'items', person})" @open-entry="(id) => props.onOpenEntry?.(id)" />

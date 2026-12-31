@@ -13,7 +13,7 @@ import {composeRemoveFromScene} from "../../core/beats/scenes";
 import {composeCreateBeatInChapter} from "../../core/beats/tellings";
 import type {PlotText} from "../text";
 import type {CheatSession} from "./chapter-cheat-session";
-import type {PlotBeatsSharedStore, WorldWriteRequest} from "./shared-store";
+import type {PlotBeatsSharedStore, WorldWriteOutcome, WorldWriteRequest} from "./shared-store";
 
 export interface ChapterReply {
     readonly text: string;
@@ -22,7 +22,12 @@ export interface ChapterReply {
     readonly undo: string | null;
 }
 
+/** 一次写入的结果；没去写（没有章、只读）时没有 `code`。 */
+export type ChapterWrote = {readonly ok: true} & Partial<Pick<Extract<WorldWriteOutcome, {readonly ok: true}>, "ids" | "createdId">> | ({readonly ok: false; readonly reason: string; readonly code?: string; readonly failure?: unknown});
+
 export interface ChapterWrites {
+    /** 写一次；写成时底栏说 `said`、能撤回。`quiet` 是没写成时底栏不说：原因写在作者正写着的地方旁边。 */
+    write(label: string, said: string, compose: WorldWriteRequest["compose"], options?: {readonly quiet?: boolean}): Promise<ChapterWrote>;
     /** 底栏里说刚做了什么；换章、别处又写了以后没有。 */
     readonly reply: Readonly<Ref<ChapterReply | null>>;
     /** 正在原处改的那一条，与框里起头的字。 */
@@ -72,7 +77,7 @@ export function useChapterWrites(options: {
     readonly changes: () => Promise<readonly ChapterChange[] | null>;
     readonly text: PlotText;
     /** 写到一半的字放在窗口里，关掉面板再打开还在。 */
-    readonly session: Pick<CheatSession, "adding" | "editing" | "typing">;
+    readonly session: Pick<CheatSession, "adding" | "editing" | "typing" | "notes">;
 }): ChapterWrites {
     const {store, chapterId, blocked, text} = options;
     const done = shallowRef<{readonly chapter: string; readonly revision: string; readonly text: string} | null>(null);
@@ -101,7 +106,7 @@ export function useChapterWrites(options: {
 
     const here = (): Place | null => (chapterId.value === null || options.line.value === null ? null : {chapter: chapterId.value, line: options.line.value});
     /** 写一次；写成时底栏说 `said`，写不成时说原因。返回写没写成。 */
-    async function write(label: string, said: string, compose: WorldWriteRequest["compose"], at: Place | null = here()): Promise<{readonly ok: true} | {readonly ok: false; readonly reason: string}> {
+    async function write(label: string, said: string, compose: WorldWriteRequest["compose"], at: Place | null = here()): Promise<ChapterWrote> {
         if (at === null) return {ok: false, reason: ""};
         const {chapter, line} = at;
         if (blocked.value !== null) return {ok: false, reason: blocked.value};
@@ -110,10 +115,10 @@ export function useChapterWrites(options: {
         const outcome = await store.runWorldWrite({label, origin: "chapter-cheat", line, compose});
         if (!outcome.ok) {
             failure.value = {chapter, text: outcome.reason};
-            return {ok: false, reason: outcome.reason};
+            return outcome;
         }
         if (outcome.revisionId !== undefined) done.value = {chapter, revision: outcome.revisionId, text: said};
-        return {ok: true};
+        return outcome;
     }
 
     /** 栈顶那一步是不是在这个面板里写的：别处写的不从这里收回，作者看不见收回了什么。 */
@@ -251,6 +256,11 @@ export function useChapterWrites(options: {
     }
 
     return {
+        write: async (label, said, compose, {quiet = false} = {}) => {
+            const wrote = await write(label, said, compose);
+            if (!wrote.ok && quiet) failure.value = null;
+            return wrote;
+        },
         reply,
         editing, saving, aside, addBusy,
         adding: computed(() => current.value?.text ?? ""),
@@ -302,6 +312,7 @@ export function useChapterWrites(options: {
             unsaved.value = {};
             newOf.value = {};
             options.session.typing.value = {};
+            options.session.notes.value = {};
             done.value = null;
         },
     };

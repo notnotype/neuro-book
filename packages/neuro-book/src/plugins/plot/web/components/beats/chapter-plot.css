@@ -12,6 +12,10 @@
     --cp-back-edge: color-mix(in srgb, var(--cp-back) 95%, var(--shadow-color));
     /* 指着能拿起来的卡头：整张卡抬起一点，外面一圈浅浅的主色。 */
     --cp-pickup: 0 0 0 1px color-mix(in srgb, var(--accent-main) 24%, transparent), 0 4px 12px -4px color-mix(in srgb, var(--shadow-color) 16%, transparent), 0 14px 28px -12px color-mix(in srgb, var(--shadow-color) 28%, transparent);
+    /* 作者注释的小笺：纸上贴的一张暖色的。 */
+    --cp-note: color-mix(in srgb, var(--status-warning) 6%, color-mix(in srgb, var(--bg-subtle) 64%, var(--bg-panel)));
+    --cp-note-hover: color-mix(in srgb, var(--status-warning) 9%, color-mix(in srgb, var(--bg-subtle) 64%, var(--bg-panel)));
+    --cp-note-line: color-mix(in srgb, var(--status-warning) 22%, transparent);
     --cp-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
     /* 没有视角色的人物各取一档（`tintsOf`）；最后一档是中性的，给名册里找不到的人。 */
     --cp-tint-0: #2b5f7e;
@@ -25,6 +29,9 @@
 }
 
 :root[data-nb-appearance="dark"] .cp-scope {
+    --cp-note: color-mix(in srgb, var(--status-warning) 7.5%, transparent);
+    --cp-note-hover: color-mix(in srgb, var(--status-warning) 11.5%, transparent);
+    --cp-note-line: color-mix(in srgb, var(--status-warning) 24%, transparent);
     --cp-tint-0: #76b0d1;
     --cp-tint-1: #df9b8d;
     --cp-tint-2: #7ec2b4;

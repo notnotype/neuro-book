@@ -95,6 +95,7 @@ function menuOf(item: ChapterItem, at: number): readonly DropdownMenuItemData[] 
         write("edit", text("cheat.editLine"), "i-lucide-pencil"),
         ...(props.quotes.has(item.beatId) ? [{id: "quote", label: text("cheat.menuQuote"), iconClass: "i-lucide-quote"}] : []),
         ...(item.state === "written" ? [{id: "prose", label: text("cheat.menuProse"), iconClass: "i-lucide-arrow-right"}] : []),
+        write("note", text("cheat.note.write"), "i-lucide-pen-line"),
         write("more", text("cheat.editMore"), "i-lucide-square-pen"),
         write("key", text(item.keyed ? "cheat.unsetKey" : "cheat.setKey"), item.keyed ? "i-lucide-star-off" : "i-lucide-star"),
         {id: "sep-1", label: "", separator: true},

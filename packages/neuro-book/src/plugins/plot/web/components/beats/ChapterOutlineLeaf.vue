@@ -13,7 +13,7 @@ defineOptions({name: "ChapterOutlineLeaf"});
 
 const props = defineProps<{plot: ChapterPlot}>();
 const text = usePlotText();
-const {outlineView, outlineReads, entryName, people, lit, chapterNo, chapterTight, go, stale} = props.plot;
+const {outlineView, outlineReads, entryName, people, lit, chapterNo, chapterTight, go, stale, notes, noteCards, readonlyReason} = props.plot;
 const held = stale.outline;
 const inner = useTemplateRef<HTMLElement>("inner");
 useHeightFollow(() => viewKey(outlineView.value), () => inner.value);
@@ -23,8 +23,7 @@ useHeightFollow(() => viewKey(outlineView.value), () => inner.value);
     <div ref="inner" class="col-leaves" :class="{'cp-held': held}" :inert="held">
         <Transition name="cp-swap">
             <div :key="viewKey(outlineView)">
-                <ChapterOutlinePane v-if="outlineView.data !== null && outlineView.data.groups.length > 0" :outline="outlineView.data" :name-of="(id) => outlineView.data?.names[id]?.name ?? entryName(id)" :people="people" :items="outlineView.items" :avoid="outlineView.avoid" :lit="lit" :chapter-no="chapterNo" :chapter-label="chapterTight" @open-beat="(beat) => go({to: 'beat', beat})" />
-                <p v-else-if="outlineView.data !== null" class="cp-blank" data-cheat-outline-empty>{{ text("cheat.outline.empty") }}</p>
+                <ChapterOutlinePane v-if="outlineView.data !== null" :outline="outlineView.data" :name-of="(id) => outlineView.data?.names[id]?.name ?? entryName(id)" :people="people" :items="outlineView.items" :avoid="outlineView.avoid" :lit="lit" :notes="notes" :cards="noteCards" :blocked="readonlyReason" :chapter-no="chapterNo" :chapter-label="chapterTight" @open-beat="(beat) => go({to: 'beat', beat})" />
                 <p v-else-if="outlineReads.phase.value === 'failed'" class="cp-blank" role="status">{{ text("cheat.readFailed") }}</p>
                 <div v-else class="cp-lines" role="status" aria-busy="true"><span class="sr-only">{{ text("page.loading") }}</span></div>
             </div>

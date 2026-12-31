@@ -25,6 +25,7 @@ import {cheatSessionOf} from "./chapter-cheat-session";
 import {chapterDraftsOf} from "./chapter-draft-store";
 import {chapterItems} from "./chapter-items";
 import type {ChapterItem, ItemMark, KnownName, ProseSpot} from "./chapter-items";
+import {noteCards as cardsOf} from "./chapter-outline-view";
 import {beatsSeen, chapterLineOf, stateSeen} from "./chapter-line";
 import {useChapterPlotReads} from "./chapter-plot-reads";
 import type {PeopleReads, SeedReads} from "./chapter-plot-reads";
@@ -37,6 +38,7 @@ import {buildBeatIndex} from "./story-beat-model";
 import type {BeatState} from "./story-beat-model";
 import {EMPTY_BEAT_STATE, useChapterFocus, usePlotRoster} from "./use-chapter-focus";
 import {useChapterWrites} from "./use-chapter-writes";
+import {useOutlineNotes} from "./use-outline-notes";
 import {useTouchedBeats} from "./use-touched-beats";
 
 export interface ChapterPlotOptions {
@@ -205,6 +207,18 @@ function createChapterPlot(options: ChapterPlotOptions) {
         if (before !== undefined && outlineReads.held.value && !outlineLate.value) return before;
         return {chapter: chapterId.value ?? "", data: outlineReads.held.value ? null : outlineReads.value.value, items: items.value, avoid: slot.value?.avoid ?? []};
     });
+    const notes = useOutlineNotes({
+        session, chapterId, blocked: readonlyReason, write: writes.write, text,
+        outline: () => (outlineReads.held.value || outlineReads.value.value?.chapter !== chapterId.value ? null : outlineReads.value.value),
+    });
+    const noteCards = computed(() => {
+        const {data} = outlineView.value;
+        const wordsOf = (id: string): readonly string[] => {
+            const entry = snapshot.value?.entryById.get(id);
+            return [...new Set([data?.names[id]?.name ?? entry?.name ?? id, ...(entry?.aliases ?? [])])];
+        };
+        return data === null ? new Map<string, never>() : cardsOf(data, {text, wordsOf});
+    });
     const outlineCount = computed(() => {
         const groups = outlineView.value.data?.groups ?? [];
         const count = groups.reduce((sum, group) => sum + group.beats.length, 0);
@@ -357,6 +371,7 @@ function createChapterPlot(options: ChapterPlotOptions) {
             return;
         }
         if (action === "edit") writes.edit(beat, item.text);
+        else if (action === "note") notes.write({kind: "beat", beat}, "beats");
         else if (action === "quote") go({to: "draft", quote: quotes.value.get(beat) ?? null});
         else if (action === "prose") onOpenChapter?.(here, item.spot ?? undefined);
         else if (action === "more") {
@@ -502,7 +517,7 @@ function createChapterPlot(options: ChapterPlotOptions) {
         options, text, session, drafts, writes, places, reads, beatsStore,
         pinned, loaded, beatState, idx, chapterId, chapter, titleOf, snapshot, place, chapterNo, chapterTight, chapterFull, readonlyReason,
         people, names, entryName, items, looks, written, due, quotes, slot, instruct,
-        actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, outlineCount, lit, outlineChanged, peopleView, seedsView, stale, settled, watchPanes,
+        actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, outlineCount, notes, noteCards, lit, outlineChanged, peopleView, seedsView, stale, settled, watchPanes,
         sceneMenu, expanded, metaOpen, spotlight, called, callToAdd, attachPanel, select, toggle, go, openMark, openName, onAction, addNew,
         moveTargets, headProps, pickChapter, stepHistory, onHistoryKey, claimEditor,
     };

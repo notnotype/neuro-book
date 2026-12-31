@@ -166,6 +166,7 @@ function onRow(event: MouseEvent): void {
 <template>
     <li
         class="cir cp-scope"
+        data-note-home
         :data-cheat-beat="props.item.beatId"
         :data-cheat-status="props.item.state"
         :data-expanded="props.expanded ? '' : undefined"
@@ -228,6 +229,7 @@ function onRow(event: MouseEvent): void {
                         </dl>
                         <div class="cir-acts">
                             <button type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="edit" @click="emit('menu', 'edit')"><span class="i-lucide-pencil" aria-hidden="true" />{{ text("cheat.editLineShort") }}</button>
+                            <button type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="note" data-note-open="beat" @click="emit('menu', 'note')"><span class="i-lucide-pen-line" aria-hidden="true" />{{ text("cheat.note.write") }}</button>
                             <DropdownMenu v-if="props.scenes.length > 0" :items="[...props.scenes]" @select="(id: string) => emit('menu', id)">
                                 <button type="button" class="cir-scene cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? props.item.scene ?? undefined" data-cheat-act="scene"><span class="i-lucide-layers" aria-hidden="true" /><span class="cir-scene__name">{{ props.item.scene === null ? text("cheat.joinScene") : text("cheat.sceneNamed", {title: props.item.scene}) }}</span></button>
                             </DropdownMenu>
@@ -680,8 +682,8 @@ function onRow(event: MouseEvent): void {
     display: inline-flex;
     height: 24px;
     align-items: center;
-    gap: 4px;
-    padding: 0 8px;
+    gap: 3px;
+    padding: 0 6px;
     border-radius: 6px;
     background: var(--bg-subtle);
     color: var(--text-secondary);
