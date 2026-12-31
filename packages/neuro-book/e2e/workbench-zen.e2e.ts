@@ -96,16 +96,23 @@ test("平时稿纸变窄重新折行，正在看的那一行停在原来的高�
     await scrollTo(page, 20);
     await clickInto(page, 20);
     await frames(page);
-    const top = await topOf(page, 20);
+    // 钉住的是光标那一行，不是这一段的头一行：段落自己会多折出几行。
+    const caretTop = (): Promise<number> => page.evaluate(() => {
+        const {focusNode, focusOffset} = getSelection()!;
+        const range = document.createRange();
+        range.setStart(focusNode!, focusOffset);
+        return range.getBoundingClientRect().top;
+    });
+    const top = await caretTop();
     const width = async (): Promise<number> => (await prose(page).boundingBox())!.width;
     const before = await width();
     const action = (id: string) => page.locator(`[data-titlebar-scene-action="${id}"]`);
     for (const id of ["vellum", "cheat"]) await action(id).click();
     await expect.poll(width).toBeLessThan(before - 40);
-    await expect.poll(async () => Math.abs(await topOf(page, 20) - top)).toBeLessThanOrEqual(2);
+    await expect.poll(async () => Math.abs(await caretTop() - top)).toBeLessThanOrEqual(2);
     for (const id of ["cheat", "vellum"]) await action(id).click();
     await expect.poll(width).toBe(before);
-    await expect.poll(async () => Math.abs(await topOf(page, 20) - top)).toBeLessThanOrEqual(2);
+    await expect.poll(async () => Math.abs(await caretTop() - top)).toBeLessThanOrEqual(2);
 });
 
 test("进出禅模式时块按钮跟着稿纸走，一直在字的左边，不压在字上", async ({page}) => {

@@ -240,13 +240,17 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
     await expect(editorTab(page, "a")).toBeVisible();
 });
 
-test("写作助手浮窗里按 Escape 收成胶囊，焦点在输入框里也一样", async ({page}) => {
+test("写作助手浮窗里按 Escape 收成胶囊", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
     await capsule(page).click();
     await expect(companionWindow(page)).toHaveAttribute("data-mode", "float");
-    // 首启通知可能盖着输入框，直接聚焦。
-    await companionWindow(page).locator("[contenteditable='true'], textarea").first().focus();
+    // 这里没配模型，输入框被“接上模型”盖着：焦点放在它的按钮上。
+    const door = companionWindow(page).locator("[data-model-door-connect]");
+    await expect(async () => {
+        await door.focus();
+        await expect(door).toBeFocused({timeout: 500});
+    }).toPass();
     await page.keyboard.press("Escape");
     await expect(companionWindow(page)).toHaveAttribute("data-mode", "collapsed");
 });
