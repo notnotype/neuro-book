@@ -10,8 +10,9 @@ import {usePluginText} from "nbook/shared/use-plugin-text";
 import type zhCN from "../../../../locales/zh-CN.json";
 import MarkdownAiFailure from "./MarkdownAiFailure.vue";
 
-const props = defineProps<{
-    kind: "rewrite" | "insert";
+const props = withDefaults(defineProps<{
+    /** `chapter` 是整章的稿：它不随作者停在哪一处，丢掉它要点按钮，Escape 不算。 */
+    kind: "rewrite" | "insert" | "chapter";
     streaming: boolean;
     /** 说的是哪一处：换了一处，回车重新等一会儿才算收下。 */
     place: number | null;
@@ -33,6 +34,16 @@ const props = defineProps<{
     failure: InlineFailure | null;
     /** 换文档回来时接上的：不抢焦点。 */
     quiet: boolean;
+    /** 收下、退回正在办：先不能再点。 */
+    busy?: boolean;
+}>(), {busy: false});
+defineSlots<{
+    /** 几个动作前面再放一个按钮（整章的稿：看这一次的运行图）。 */
+    tools?: () => unknown;
+    /** 字数后面接着说的话。 */
+    note?: () => unknown;
+    /** 没写成的原因；不给时按 `failure` 写。 */
+    failure?: () => unknown;
 }>();
 const emit = defineEmits<{
     (event: "stop"): void;
@@ -51,7 +62,10 @@ const refinement = defineModel<string>("refinement", {required: true});
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 const same = computed(() => props.kind === "rewrite" && !props.missing && props.total === 0);
-const acceptable = computed(() => !props.missing && (props.kind === "insert" || props.accepted > 0));
+const acceptable = computed(() => !props.missing && !props.busy && (props.kind !== "rewrite" || props.accepted > 0));
+const chapter = computed(() => props.kind === "chapter");
+/** 没有要求时写在这一行里的：照什么写的。 */
+const plan = computed(() => text(chapter.value ? "ai.chapter.byOutline" : props.kind === "insert" ? "ai.byPlanInsert" : "ai.byPlan"));
 const writing = computed(() => refinement.value.trim() !== "");
 const partial = computed(() => props.kind === "rewrite" && props.accepted > 0 && props.accepted < props.total);
 const acceptLabel = computed(() => (partial.value ? text("ai.acceptSome", {count: props.accepted}) : text("ai.accept")));
@@ -104,16 +118,17 @@ function onKeydown(event: KeyboardEvent): void {
         class="markdown-ai-bar"
         role="group"
         tabindex="-1"
-        :aria-label="text(props.kind === 'insert' ? 'ai.reviewInsert' : 'ai.review')"
+        :aria-label="text(chapter ? 'ai.chapter.label' : props.kind === 'insert' ? 'ai.reviewInsert' : 'ai.review')"
         :data-inline-ai-review="props.streaming ? 'streaming' : 'ready'"
         @keydown="onKeydown"
     >
         <div v-if="props.streaming" class="markdown-ai-bar__row" @click="emit('rush')">
             <span class="markdown-ai-bar__lead" data-busy aria-hidden="true"><span class="i-lucide-sparkles" /></span>
-            <span class="markdown-ai-bar__request">{{ props.request.trim() === "" ? text(props.kind === "insert" ? "ai.byPlanInsert" : "ai.byPlan") : props.request }}</span>
+            <span class="markdown-ai-bar__request">{{ props.request.trim() === "" ? plan : props.request }}</span>
             <span class="sr-only" role="status">{{ text("ai.writing") }}</span>
             <div class="markdown-ai-bar__tail">
-                <Button size="sm" variant="secondary" kbd="Esc" class="markdown-ai-bar__button" data-inline-ai-stop @click.stop="emit('stop')">{{ text("ai.stop") }}</Button>
+                <slot name="tools" />
+                <Button size="sm" variant="secondary" kbd="Esc" class="markdown-ai-bar__button" :disabled="props.busy" data-inline-ai-stop @click.stop="emit('stop')">{{ text("ai.stop") }}</Button>
             </div>
         </div>
         <template v-else>
@@ -121,26 +136,28 @@ function onKeydown(event: KeyboardEvent): void {
                 <span class="markdown-ai-bar__lead" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
                 <Textarea v-model="refinement" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="22px" class="markdown-ai-bar__input" :placeholder="text('ai.refine')" :aria-label="text('ai.refineLabel')" :maxlength="INLINE_INSTRUCTION_MAX" data-inline-ai-refine />
                 <div class="markdown-ai-bar__tail">
+                    <slot name="tools" />
                     <div v-if="props.versions > 1" class="markdown-ai-bar__pager" role="group" :aria-label="text('ai.version', {at: props.version, total: props.versions})">
                         <IconButton size="xs" icon-class="i-lucide-chevron-left" :title="text('ai.previous')" :aria-label="text('ai.previous')" :disabled="props.version <= 1" @click="emit('step', -1)" />
                         <span data-inline-ai-version>{{ props.version }}/{{ props.versions }}</span>
                         <IconButton size="xs" icon-class="i-lucide-chevron-right" :title="text('ai.next')" :aria-label="text('ai.next')" :disabled="props.version >= props.versions" @click="emit('step', 1)" />
                     </div>
-                    <IconButton v-if="!props.missing && (props.kind === 'insert' || props.total > 0)" size="sm" icon-class="i-lucide-eye" :variant="props.plain ? 'secondary' : 'default'" :aria-pressed="props.plain" :title="text('ai.showPlain')" :aria-label="text('ai.showPlain')" data-inline-ai-plain @click="emit('plain', !props.plain)" />
+                    <IconButton v-if="!props.missing && (props.kind !== 'rewrite' || props.total > 0)" size="sm" icon-class="i-lucide-eye" :variant="props.plain ? 'secondary' : 'default'" :aria-pressed="props.plain" :title="text('ai.showPlain')" :aria-label="text('ai.showPlain')" data-inline-ai-plain @click="emit('plain', !props.plain)" />
                     <IconButton v-if="!props.missing" size="sm" icon-class="i-lucide-refresh-cw" :title="text('ai.again')" :aria-label="text('ai.again')" data-inline-ai-again @click="emit('again')" />
-                    <Button size="sm" variant="secondary" kbd="Esc" class="markdown-ai-bar__button markdown-ai-bar__reject" data-inline-ai-reject @click="emit('reject')">{{ text("ai.reject") }}</Button>
+                    <Button size="sm" variant="secondary" :kbd="chapter ? undefined : 'Esc'" class="markdown-ai-bar__button markdown-ai-bar__reject" :disabled="props.busy" data-inline-ai-reject @click="emit('reject')">{{ text(chapter && props.missing ? "ai.chapter.drop" : "ai.reject") }}</Button>
                     <Button v-if="writing" size="sm" variant="primary" kbd="↵" class="markdown-ai-bar__button markdown-ai-bar__main" data-inline-ai-send @click="emit('refine')">{{ text("ai.refineSend") }}</Button>
-                    <Button v-else-if="props.missing" size="sm" variant="primary" class="markdown-ai-bar__button markdown-ai-bar__main" data-inline-ai-write @click="emit('again')">{{ text("ai.writeMissing") }}</Button>
-                    <Button v-else size="sm" variant="primary" kbd="↵" class="markdown-ai-bar__button markdown-ai-bar__main" :disabled="!acceptable" data-inline-ai-accept @click="emit('accept')">{{ acceptLabel }}</Button>
+                    <Button v-else-if="props.missing" size="sm" variant="primary" class="markdown-ai-bar__button markdown-ai-bar__main" :disabled="props.busy" data-inline-ai-write @click="emit('again')">{{ text(chapter ? "ai.chapter.retry" : "ai.writeMissing") }}</Button>
+                    <Button v-else size="sm" variant="primary" kbd="↵" class="markdown-ai-bar__button markdown-ai-bar__main" :disabled="!acceptable" :loading="props.busy" data-inline-ai-accept @click="emit('accept')">{{ acceptLabel }}</Button>
                 </div>
             </div>
-            <p v-if="same || props.missing || props.cut || props.kind === 'insert'" class="markdown-ai-bar__note" role="status" data-inline-ai-stat>
+            <p v-if="chapter ? !props.missing : same || props.missing || props.cut || props.kind === 'insert'" class="markdown-ai-bar__note" role="status" data-inline-ai-stat>
                 <span v-if="props.missing" class="markdown-ai-bar__cut">{{ text("ai.missing") }}</span>
                 <span v-else-if="same">{{ text("ai.same") }}</span>
-                <span v-else-if="props.kind === 'insert'">{{ text("ai.statInsert", {count: props.length}) }}</span>
-                <span v-if="props.cut" class="markdown-ai-bar__cut" data-inline-ai-cut>{{ text("ai.cut") }}</span>
+                <span v-else-if="props.kind !== 'rewrite'">{{ text("ai.statInsert", {count: props.length}) }}</span>
+                <span v-if="props.cut" class="markdown-ai-bar__cut" data-inline-ai-cut>{{ text(chapter ? "ai.chapter.cut" : "ai.cut") }}</span>
+                <slot name="note" />
             </p>
-            <MarkdownAiFailure v-if="props.failure !== null" :failure="props.failure" @settings="emit('settings', props.failure)" />
+            <slot name="failure"><MarkdownAiFailure v-if="props.failure !== null" :failure="props.failure" @settings="emit('settings', props.failure)" /></slot>
         </template>
     </div>
 </template>

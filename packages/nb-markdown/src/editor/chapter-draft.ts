@@ -25,6 +25,8 @@ export interface ChapterDraftPaint {
     readonly writing: boolean;
     /** 头一行接在正文最后一段里，不另起一段。 */
     readonly joined: boolean;
+    /** 不画笔的颜色，读着就是收下以后的样子。 */
+    readonly plain: boolean;
 }
 
 interface Painted extends ChapterDraftPaint {
@@ -39,8 +41,8 @@ const chapterDraftKey = new PluginKey<PluginValue>("markdownChapterDraft");
 const NOTHING: PluginValue = {paint: null, decorations: DecorationSet.empty};
 
 function decorationsOf(doc: PMNode, paint: Painted): DecorationSet {
-    const {text, writing, joined} = paint;
-    const draft: InkDraft = {id: paint.id, phase: writing ? "streaming" : "review", plain: false, labels: {keepOriginal: "", takeChange: ""}};
+    const {text, writing, joined, plain} = paint;
+    const draft: InkDraft = {id: paint.id, phase: writing ? "streaming" : "review", plain, labels: {keepOriginal: "", takeChange: ""}};
     const written = draftLines(readDraft(text, {writing}));
     const lines = written.length === 0 && writing ? [plainText("")] : written;
     const end = doc.content.size;
@@ -50,7 +52,7 @@ function decorationsOf(doc: PMNode, paint: Painted): DecorationSet {
     // 空章、末尾空着的一段让给新稿，收下以后就是这样。
     if (last !== null && last.type.name === "paragraph" && last.content.size === 0) out.push(Decoration.node(end - last.nodeSize, end, {class: "nb-inline-draft-blank"}));
     const inline = joined && last?.isTextblock === true && last.content.size > 0;
-    const keyOf = (line: DraftText, index: number, live: boolean): string => `chapter:${String(paint.id)}:${String(index)}:${String(live)}:${line.styles.some((style) => style !== 0) ? line.styles.join("") : ""}:${line.text}`;
+    const keyOf = (line: DraftText, index: number, live: boolean): string => `chapter:${String(paint.id)}:${String(index)}:${String(live)}:${String(plain)}:${line.styles.some((style) => style !== 0) ? line.styles.join("") : ""}:${line.text}`;
     lines.forEach((line, index) => {
         const live = writing && index === lines.length - 1;
         const element = (): HTMLElement => addedElement(null, partsOf(line), draft, live);
@@ -85,8 +87,8 @@ export const MarkdownChapterDraft = Extension.create({
 export function paintChapterDraft(editor: Editor, next: ChapterDraftPaint | null): void {
     const {state} = editor;
     const now = paintOf(state);
-    if (next === null ? now === null : now !== null && now.text === next.text && now.writing === next.writing && now.joined === next.joined) return;
-    const paint = next === null ? null : {text: next.text, writing: next.writing, joined: next.joined, id: now?.id ?? issue()};
+    if (next === null ? now === null : now !== null && now.text === next.text && now.writing === next.writing && now.joined === next.joined && now.plain === next.plain) return;
+    const paint = next === null ? null : {text: next.text, writing: next.writing, joined: next.joined, plain: next.plain, id: now?.id ?? issue()};
     editor.view.dispatch(state.tr.setMeta(chapterDraftKey, {paint}).setMeta("addToHistory", false));
 }
 

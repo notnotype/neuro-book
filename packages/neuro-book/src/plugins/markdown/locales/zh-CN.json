@@ -133,6 +133,23 @@
             "network": "连不上模型服务",
             "provider": "模型这次没写出来，再试一次"
         },
+        "chapter": {
+            "label": "整章的新稿",
+            "byOutline": "照细纲写",
+            "reviewing": "初稿写好了，正在审修",
+            "cut": "停在半截，收下后可以接着写",
+            "unchecked": "没审完，要你过目",
+            "replaces": "收下会换掉现在的正文",
+            "read": "看稿",
+            "goTo": "看新写的",
+            "details": "看每一步",
+            "drop": "不写了",
+            "retry": "再试一次",
+            "applied": "正文写好了",
+            "confirmTitle": "换掉这一章现在的正文？",
+            "confirmText": "现在的正文会换成这一稿，原来的留在版本历史里。",
+            "confirm": "换成这一稿"
+        },
         "moreWays": "更多改写方式",
         "byPlan": "按本章安排改写",
         "byPlanInsert": "接着往下写",

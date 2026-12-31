@@ -33,7 +33,7 @@ const paragraphs = (editor: Editor): string[] => {
     editor.state.doc.forEach((node) => void out.push(node.textContent));
     return out;
 };
-const paint = (editor: Editor, text: string, given: {readonly writing?: boolean; readonly joined?: boolean} = {}): void => paintChapterDraft(editor, {text, writing: given.writing ?? false, joined: given.joined ?? false});
+const paint = (editor: Editor, text: string, given: {readonly writing?: boolean; readonly joined?: boolean} = {}): void => paintChapterDraft(editor, {text, writing: given.writing ?? false, joined: given.joined ?? false, plain: false});
 /** 宿主重新读入正文：同一个事务里换内容、收掉画着的稿，自成撤销历史里的一步。 */
 function land(editor: Editor, markdown: string): void {
     const before = editor.state.doc;

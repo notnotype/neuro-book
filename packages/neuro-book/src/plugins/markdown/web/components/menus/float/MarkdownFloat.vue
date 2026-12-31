@@ -22,6 +22,8 @@ const props = defineProps<{
     face: string;
     /** 改写框开过几次：变了就是换了一处，重新定放哪一边。 */
     opened: number;
+    /** 停在底部的框出现、换一处时不滚稿面：不是作者自己在这里开的。 */
+    calm?: boolean;
 }>();
 const emit = defineEmits<{
     /** 上下都放不下改写框，把稿面滚开了；`from` 是滚之前停在哪。 */
@@ -169,7 +171,7 @@ function place(opened = false): void {
         const height = layer.offsetHeight;
         placed = {anchor, area, height, scrollTop: scroller.scrollTop};
         setAway(outOfSight(anchor.text, dockClear(area, height)));
-        if (opened) bringIn();
+        if (opened && props.calm !== true) bringIn();
         // 高度变了时底边不动、往上长。
         frame.value.toggleAttribute("data-gliding", false);
         put({...span, top: dockTop(area, height), height});
