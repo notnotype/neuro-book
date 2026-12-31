@@ -75,6 +75,8 @@ export type UndoStep =
         readonly replay: (ctx: BeatWriteContext, preview: BeatPreviewer) => Promise<BeatComposeResult> | BeatComposeResult;
         /** 写完后是否需要顺带清理摆放（如删拍、合/散场）。 */
         readonly pruneAfter?: {readonly removeBeatIds?: readonly string[]; readonly removeSceneIds?: readonly string[]};
+        /** 合进这一步的几次修订：撤销时连着它们一起还原。 */
+        readonly folded?: readonly string[];
     }
     | {
         readonly kind: "placement";
@@ -110,6 +112,11 @@ export interface WorldWriteRequest {
     readonly shapeSafe?: boolean;
     readonly detail?: unknown;
     readonly compose: (ctx: BeatWriteContext, preview: BeatPreviewer) => Promise<BeatComposeResult> | BeatComposeResult;
+    /**
+     * 合进栈顶那一步，不另占一步（拆完单独去掉一处设定变化）：给那一步的修订号，它已经不在栈顶时照常另记一步。重做只重放那一步，
+     * 所以调用方要让它的 `compose` 也不再写去掉的那处。
+     */
+    readonly foldInto?: string;
     /** 写入成功后额外清理已删拍/场的摆放（输出 5、9、22）。 */
     readonly prunePlacement?: (ok: BeatComposeOk, ids: Readonly<Record<string, string>>) => {readonly removeBeatIds?: readonly string[]; readonly removeSceneIds?: readonly string[]} | null;
 }
@@ -543,6 +550,11 @@ export function createPlotBeatsSharedStore(
 
             await ensureLoaded(true);
 
+            const top = past.value.at(-1);
+            if (req.foldInto !== undefined && top?.kind === "world" && top.revisionId === req.foldInto) {
+                past.value = [...past.value.slice(0, -1), {...top, folded: [...(top.folded ?? []), published.value.revision]}];
+                return {ok: true, revisionId: published.value.revision, ids: published.value.ids, receipt: composed.receipt};
+            }
             pushUndo({
                 kind: "world",
                 label: req.label,
@@ -835,13 +847,17 @@ export function createPlotBeatsSharedStore(
                 return true;
             }
 
-            const reverted = await reads.write("revert", {
+            const revert = (withDependents: boolean) => reads.write("revert", {
                 revision: step.revisionId,
-                withDependents: false,
+                withDependents,
                 requestId: `plot-undo-${crypto.randomUUID()}`,
                 by: {kind: "author"},
                 title: bt("undone2", {label: step.label}),
             });
+            let reverted = await revert(false);
+            // 接着它改的只有合进这一步的几次，才连着一起还原；有别处写的就照常拒绝，不把别人的也收回去。
+            const dependents = reverted.ok || step.folded === undefined ? undefined : (reverted.failure as {readonly dependents?: readonly string[]}).dependents;
+            if (dependents !== undefined && dependents.length > 0 && dependents.every((id) => step.folded!.includes(id))) reverted = await revert(true);
             if (!reverted.ok) {
                 // plot.beat-editor 输出 4：还原被拒时从撤销栈顶拿下、不进重做栈，给带操作的状态行提示
                 const blockedNotice = await formatBlockedUndoNotice(step, reverted.failure);
@@ -972,7 +988,8 @@ export function createPlotBeatsSharedStore(
             }
             if (step.shapeSafe) skipShapeBumpForVersion = published.value.version;
             await ensureLoaded(true);
-            const nextStep: UndoStep = {...step, revisionId: published.value.revision};
+            const {folded: _folded, ...rest} = step;
+            const nextStep: UndoStep = {...rest, revisionId: published.value.revision};
             past.value = [...past.value.slice(-(MAX_UNDO_STEPS - 1)), nextStep];
             notifyHistory("redo", nextStep, callerOrigin);
             showNotice(bt("redone", {label: step.label}));

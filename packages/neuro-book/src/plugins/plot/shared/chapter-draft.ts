@@ -21,6 +21,8 @@ const fields = {
     target: Type.Union([Type.Integer({minimum: 1, maximum: TARGET_WORDS_MAX}), Type.Null()]),
     /** 每条是从草稿的哪几个字来的：`quote` 是原话，`at` 是它当时在草稿里从第几个字起。草稿改了以后靠 `quote` 找。 */
     sources: Type.Array(Type.Object({beat: Type.String({minLength: 1}), quote: Type.String({minLength: 1, maxLength: 2_000}), at: Type.Integer({minimum: 0})}, {additionalProperties: false}), {maxItems: 500}),
+    /** 拆过、没拆出东西的几段（作者写给自己的话之类），只留字的写法：再拆时不送（docs/specs/plot/split.md 输出 4）。 */
+    passed: Type.Optional(Type.Array(Type.String({maxLength: 2_000}), {maxItems: 2_000})),
 };
 
 export const ChapterDraftSchema = Type.Object(fields, {additionalProperties: false});

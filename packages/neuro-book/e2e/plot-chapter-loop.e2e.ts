@@ -149,7 +149,7 @@ test("生成简报、复制全文、跑体检看到发现与原句；写作景�
 
     await openBrief(page);
     await expect(brief.locator("[data-brief-block='secrets']")).toContainText("哥哥就是星瑕");
-    // 缺场景条件不提（界面上没有写它的地方），也不另列一段。
+    // 缺场景条件不提，也不列空的一段：界面上没有写它的地方（author-ui.md 输出 25）。
     await expect(brief.locator("[data-brief-note='nbook.plot.brief.noSceneConditions']")).toHaveCount(0);
     await expect(brief.locator("[data-brief-block='scene']")).toHaveCount(0);
     await brief.locator("[data-brief-copy]").click();

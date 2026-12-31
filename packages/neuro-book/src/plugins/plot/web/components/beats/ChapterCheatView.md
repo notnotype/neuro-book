@@ -18,7 +18,8 @@
 - **单独摆**（`places`，写作景里才有）：节拍、细纲、人物关系、谁知道什么、在场人物、读者惦记、本章伏笔、到期与待定这八张卡（[`ChapterCard`](ChapterCard.md)）按住头能拿出去各自浮着（[`ChapterCardView`](ChapterCardView.md)），也能从“更多”的“单独摆”里勾，最后一项全部收回。原处留一行，点了收回。节拍拿出去以后粗纲在前；粗纲也单独摆着时两行都在。
 - **第一次写一章**时，卡片下面有指引（[`ChapterFirstGuide`](ChapterFirstGuide.md)），四页都有。
 - 从人物卡点“本章有 N 条”回到条目，他的亮着、别的变淡；点亮着的以外任何地方、换页或换章就恢复。
-- **底栏**左边写着手头这一张的状态：节拍写几条、写了几条，刚改过时写做了什么与“撤回”；粗纲写存了没有、没存上的原因（[`ChapterDraftDock`](ChapterDraftDock.md)）。右边是接着做的那一步（有节拍时“去看细纲”，两张纸都一样；没有时“先手记节拍”），没有接得上的就不画按钮。人物、伏笔与空着的细纲没有底栏。粗纲在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），哪一页、哪一张都在；粗纲单独摆着时这两样都跟着它走，这里不再写。移出一条要改设定时，在那一条里列出来等作者确认（[`ChapterAside`](ChapterAside.md)）。
+- **拆粗纲**：开拆时 `ChapterSplits` 把纸翻到节拍，标题下面是进度（[`ChapterSplitProgress`](ChapterSplitProgress.md)），节拍下面一条条冒出来（[`ChapterSplitLines`](ChapterSplitLines.md)），跟着往下滚，作者自己往上滚了就不跟；停下翻回来。没拆成、没接模型时标题下面是 [`ChapterSplitStrip`](ChapterSplitStrip.md)。规则见 [`plot.split`](../../../../../../../../docs/specs/plot/split.md) 输出 10 到 12。
+- **底栏**左边写着手头这一张的状态：节拍写几条、写了几条，刚改过时写做了什么与“撤回”；粗纲写存了没有、没存上的原因、拆到哪了（[`ChapterDraftDock`](ChapterDraftDock.md)）。拆完换成 [`ChapterSplitNote`](ChapterSplitNote.md)，它的清单与“留不留”在底栏上面（[`ChapterSplitPanel`](ChapterSplitPanel.md)）；拆的时候翻到哪一面都看得到进度；看着节拍而粗纲有了新内容时，这里当场给“更新节拍”。右边是接着做的那一步（有节拍时“去看细纲”，没有时“先手记节拍”；粗纲写了字以后由 `ChapterDraftDock` 给），没有接得上的就不画按钮。人物、伏笔与空着的细纲没有底栏。粗纲在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），哪一页、哪一张都在；粗纲单独摆着时这两样都跟着它走，这里不再写。移出一条要改设定时，在那一条里列出来等作者确认（[`ChapterAside`](ChapterAside.md)）。拆分的事底栏怎么说、什么时候跟着滚，都在 `web/beats/use-split-live.ts`。
 - 焦点在面板里、不在输入框时，Ctrl/Cmd+Z 撤回、加 Shift 重做。按钮与按键是同一串，能一步步往回退。写入或撤回拿掉了焦点所在的那一行时，焦点回到面板自己身上（`web/beats/keep-focus.ts`），接着按还有反应。撤销栈是几处共用的，栈顶是在这里做的才有“撤回”。
 - 写到一半的字不丢：正改着的一句在换章、换页、关面板时存进它自己那一章；“记一条”“不能说破”“读者惦记”没存的字按章留在 `chapter-cheat-session.ts`，重开面板还在；这几样连同正改着的一句在本机也留一份（`typing-keep.ts`），刷新、关页以后还在。输入法选字时的回车、Esc、Ctrl+回车都不算（`web/beats/composing.ts`）。
 - 刚新建的一章打开后，光标直接进粗纲。

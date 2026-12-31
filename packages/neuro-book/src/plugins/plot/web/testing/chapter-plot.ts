@@ -36,6 +36,7 @@ import type {PlotAuthorClient} from "../author";
 import type {DraftPlace} from "../beats/draft-place";
 import type {FirstChapter} from "../beats/first-chapter-record";
 import {createPlotBeatsSharedStore} from "../beats/shared-store";
+import type {PlotBeatsSharedStore} from "../beats/shared-store";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import ChapterDraftView from "../components/beats/ChapterDraftView.vue";
 import {plotCatalogs} from "../text";
@@ -83,13 +84,14 @@ export const chapterFile = (id: string): string => `project://manuscripts.binder
 export const told = (chapter: string, order: number, marks: readonly Mark[] = []): TellingDraft => ({source: "outline", chapter, order, anchor: `${chapter}-${String(order)}`, marks: [...marks]});
 export const present = (...ids: readonly string[]) => ids.map((who) => ({who, role: "present" as const}));
 
-export function show(world: {readonly reads: CanonReads; readonly client: PlotAuthorClient}, chapter: string, place?: Ref<DraftPlace>, firstChapter: FirstChapter | null = null) {
+export function show(world: {readonly reads: CanonReads; readonly client: PlotAuthorClient}, chapter: string, place?: Ref<DraftPlace>, firstChapter: FirstChapter | null = null, prepare: (store: PlotBeatsSharedStore) => void = () => undefined) {
     const store = createPlotBeatsSharedStore(world.reads, world.client);
     cleanups.push(() => store.dispose());
+    prepare(store);
     const calls: unknown[][] = [];
     const call = (name: string) => (...given: unknown[]): void => void calls.push([name, ...given]);
     const activeDocument = ref(chapter === "" ? "" : chapterFile(chapter));
-    const shared = {reads: world.reads, client: world.client, beatsStore: store, activeDocument, onOpenEntry: call("entry")};
+    const shared = {reads: world.reads, client: world.client, beatsStore: store, activeDocument, onOpenEntry: call("entry"), onOpenModels: call("models")};
     // 同工作台：草稿不叠着时另有一块画它。
     const wrapper = mount(defineComponent(() => () => h(Fragment, [
         h(ChapterCheatView, {
@@ -97,7 +99,7 @@ export function show(world: {readonly reads: CanonReads; readonly client: PlotAu
             draftPlace: place?.value ?? null,
             firstChapter,
             onOpenCausalNet: call("net"), onOpenArrange: call("arrange"), onOpenArrangeSplit: call("split"),
-            onOpenLedger: call("ledger"), onOpenDecisions: call("decisions"), onOpenSecrets: call("secrets"), onOpenModels: call("models"),
+            onOpenLedger: call("ledger"), onOpenDecisions: call("decisions"), onOpenSecrets: call("secrets"),
         }),
         place === undefined || place.value.form === "stacked" ? null : h(ChapterDraftView, {...shared, place: place.value}),
     ])), {

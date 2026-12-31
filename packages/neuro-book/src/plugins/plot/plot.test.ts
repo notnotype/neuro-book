@@ -126,6 +126,7 @@ describe("剧情插件的声明", () => {
         expect(marks.diagnostics).toEqual([]);
         expect(marks.versions.map(([id]) => id)).toEqual([
             MARK_IDS.ending,
+            MARK_IDS.fromDraft,
             MARK_IDS.guardAddress,
             MARK_IDS.guardReader,
             MARK_IDS.inScene,

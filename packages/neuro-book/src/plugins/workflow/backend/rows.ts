@@ -9,8 +9,11 @@ import type {Text} from "@notnotype/nb-ui/text";
 
 import type {ProvidedRow, RowState, TaskProvider} from "nbook/plugins/tasks/shared/contracts";
 
+import enUS from "../locales/en-US.json";
+import zhCN from "../locales/zh-CN.json";
 import {OPEN_RUN_COMMAND} from "../shared/contracts";
 import type {FlowDefinition, FlowRunState, FlowRunSummary} from "../shared/contracts";
+import {failureReason} from "../shared/failure";
 import type {WorkflowHostCore} from "./host";
 
 const KIND = "flow";
@@ -34,6 +37,12 @@ const STATE_MESSAGES: Partial<Readonly<Record<FlowRunState, Text>>> = {
     interrupted: {"zh-CN": "中断（上一请求可能已计费），可以接着做", "en-US": "Interrupted (previous request may have been billed). It can be resumed."},
     incompatible: {"zh-CN": "流程版本已变更，不能接着做", "en-US": "Left by an incompatible flow version. It cannot be resumed."},
 };
+
+/** 失败的一行写“失败”和一句原因：只有标记时，看着像刚做完的那一件标错了。 */
+function failedMessage(error: string | null): Text {
+    const reason = failureReason(error);
+    return {"zh-CN": `失败：${zhCN.failure[reason]}`, "en-US": `Failed: ${enUS.failure[reason]}`};
+}
 
 export function taskProvider(core: WorkflowHostCore, since: number): TaskProvider {
     return {
@@ -82,7 +91,7 @@ function rowOf(summary: FlowRunSummary, flow: FlowDefinition | null, projectTitl
     return {
         id: summary.run,
         title: flow?.title ?? KIND_LABEL,
-        message: STATE_MESSAGES[state] ?? ask ?? (state === "running" ? phase ?? null : null),
+        message: state === "failed" ? failedMessage(summary.error) : STATE_MESSAGES[state] ?? ask ?? (state === "running" ? phase ?? null : null),
         state: ROW_STATES[state],
         kind: KIND,
         kindLabel: KIND_LABEL,

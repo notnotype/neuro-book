@@ -3,6 +3,7 @@
 import type {WorkflowRunTone} from "@notnotype/nb-workflow-ui/vue";
 
 import type {FlowRunState, FlowRunSummary} from "../shared/contracts";
+import {failureReason} from "../shared/failure";
 import {workflowText} from "../shared/text";
 
 const TONES: Readonly<Record<FlowRunState, WorkflowRunTone>> = {
@@ -25,11 +26,7 @@ export const canResume = (summary: FlowRunSummary): boolean => summary.durabilit
 /** 出错的运行写一句为什么；认不出的错误码只说有一步没做完，原因在那个节点的检视器里。 */
 export function failureText(summary: Pick<FlowRunSummary, "state" | "error">): ReturnType<typeof workflowText> | null {
     if (summary.state !== "failed") return null;
-    const code = summary.error ?? "";
-    if (code === "no-model" || code === "role-unbound") return workflowText("failure.unbound");
-    if (code.startsWith("model-")) return workflowText("failure.model");
-    if (code === "limit-reached") return workflowText("failure.limit");
-    return workflowText("failure.step");
+    return workflowText(`failure.${failureReason(summary.error)}`);
 }
 
 /** 已用时：还在跑的算到 `now`，停下的算到最后一次变化。 */

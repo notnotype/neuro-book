@@ -7,6 +7,7 @@ import {computed, onBeforeUnmount, onMounted, useTemplateRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import {DropdownMenu, OverlayScrollbar} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
@@ -18,6 +19,8 @@ import {chapterDraftsOf} from "../../beats/chapter-draft-store";
 import type {KnownName} from "../../beats/chapter-items";
 import {draftPlaceItems, pickDraftPlace} from "../../beats/draft-place";
 import type {DraftPlace} from "../../beats/draft-place";
+import {chapterLineOf} from "../../beats/chapter-line";
+import {useChapterSplit} from "../../beats/use-chapter-split";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {useChapterFocus, usePlotRoster} from "../../beats/use-chapter-focus";
 import {usePlotText} from "../../text";
@@ -25,6 +28,9 @@ import ReadFailure from "../ReadFailure.vue";
 import ChapterDraftClash from "./ChapterDraftClash.vue";
 import ChapterDraftDock from "./ChapterDraftDock.vue";
 import ChapterDraftLeaf from "./ChapterDraftLeaf.vue";
+import ChapterSplitNote from "./ChapterSplitNote.vue";
+import ChapterSplitPanel from "./ChapterSplitPanel.vue";
+import ChapterSplitStrip from "./ChapterSplitStrip.vue";
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterDraftView"});
@@ -38,15 +44,33 @@ const props = withDefaults(defineProps<{
     place?: DraftPlace | null;
     headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
     onOpenEntry?: (entryId: string) => void;
+    /** 去设置里配模型（拆节拍没有可用的模型时）。 */
+    onOpenModels: () => void;
 }>(), {place: null, headSlots: null, onOpenEntry: undefined});
 
 const text = usePlotText();
+const port = useText();
 const {loaded, chapterId, titleOf, pinned, beatState} = useChapterFocus({client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, follow: null});
 const {people, names} = usePlotRoster(props.beatsStore);
 const drafts = chapterDraftsOf(props.client);
 const session = cheatSessionOf(props.client);
 const hasBeats = computed(() => beatState.value.tellings.some((telling) => telling.chapterId === chapterId.value));
 const slot = computed(() => (chapterId.value === null ? null : drafts.slot(chapterId.value)));
+const snapshot = computed(() => props.beatsStore.snapshot.value);
+const readonlyReason = computed(() => {
+    const blocked = props.reads.writeBlocked.value;
+    if (blocked !== null) return port.t(blocked);
+    return props.reads.connection.value === "online" ? null : text("cheat.offlineReadonly");
+});
+const split = useChapterSplit(props.client, chapterId, computed(() => (snapshot.value === null || chapterId.value === null ? null : chapterLineOf(snapshot.value, chapterId.value, props.reads.line.value))));
+const beatTexts = computed(() => new Map((snapshot.value?.changes ?? []).map((change) => [change.id, change.text] as const)));
+const {done: splitDone, open: splitOpen, gone: splitGone} = split;
+const strip = computed(() => (split.state.value.kind === "failed" && split.state.value.folded !== true ? split.state.value.code : null));
+/** Ctrl+回车：存下，接着就拆。 */
+function saveAndSplit(id: string): void {
+    void drafts.flush(id);
+    if (split.plan.value.pending > 0 && readonlyReason.value === null && ["idle", "failed", "stopped"].includes(split.state.value.kind)) split.start();
+}
 const quote = computed(() => (session.quote.value !== null && session.quote.value.chapter === chapterId.value ? session.quote.value : null));
 
 watch(chapterId, (next, previous) => {
@@ -97,6 +121,9 @@ const headAt = computed(() => {
             <div class="cdv-main">
                 <div ref="scroller" class="cdv-scroll cp-scroll" data-cheat-draft-scroll>
                     <section class="cdv-sheet cp-card">
+                        <Transition name="nb-ui-expand">
+                            <div v-if="strip !== null" class="cdv-strip nb-ui-expand"><div><ChapterSplitStrip :code="strip" on-draft noteless @models="props.onOpenModels()" /></div></div>
+                        </Transition>
                         <Transition name="cp-swap"><div :key="chapterId" class="cdv-leaf"><ChapterDraftLeaf
                             v-for="id in [chapterId]"
                             :key="id"
@@ -109,7 +136,7 @@ const headAt = computed(() => {
                             @update:model-value="(words) => drafts.edit(id, {text: words})"
                             @leave="(caret) => drafts.keepCaret(id, caret)"
                             @blur="drafts.flush(id)"
-                            @save="drafts.flush(id)"
+                            @save="saveAndSplit(id)"
                             @open-name="openName"
                         /></div></Transition>
                     </section>
@@ -119,7 +146,17 @@ const headAt = computed(() => {
             <Transition name="nb-ui-expand">
                 <div v-if="slot !== null && slot.theirs !== null" class="cdv-clash nb-ui-expand"><ChapterDraftClash :mine="slot.draft" :theirs="slot.theirs" @keep="(choice) => drafts.resolve(chapterId!, choice)" /></div>
             </Transition>
-            <footer class="cp-dock" role="status"><ChapterDraftDock :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :has-beats="hasBeats" :reason="(failure) => formatBeatFailure(failure, props.beatsStore.snapshot.value)" /></footer>
+            <Transition name="nb-ui-expand">
+                <div v-if="splitGone.length > 0 || splitOpen" class="cdv-clash nb-ui-expand"><ChapterSplitPanel :done="splitOpen ? splitDone : null" :gone="splitGone" :text-of="(beat) => beatTexts.get(beat) ?? null" :name-of="(id) => snapshot?.entryById.get(id)?.name ?? null" :failure="split.failure.value" :working="split.working.value" :blocked="readonlyReason" @drop="split.drop" @settle="split.settle" /></div>
+            </Transition>
+            <footer class="cp-dock">
+                <Transition name="cp-fade">
+                    <div :key="splitDone === null ? 'draft' : 'split'" class="cp-dock__line" role="status">
+                        <ChapterSplitNote v-if="splitDone !== null" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="props.beatsStore.undo('chapter-cheat')" />
+                        <ChapterDraftDock v-else :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :has-beats="hasBeats" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" />
+                    </div>
+                </Transition>
+            </footer>
         </template>
     </div>
 </template>
@@ -175,8 +212,14 @@ const headAt = computed(() => {
     position: relative;
 }
 
-.cdv-clash {
+.cdv-clash,
+.cdv-strip {
     flex: none;
+}
+
+/* 纸卡的圆角在这里由说明条自己接着。 */
+.cdv-strip > div {
+    border-radius: 12px 12px 0 0;
 }
 
 .cdv-leaf,
