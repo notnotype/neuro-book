@@ -10,7 +10,7 @@
  *   写回回填，`addToHistory: false`）与撤销不拦：拦了文档就与磁盘、历史脱节；它们动到这段原文时草稿作废，宿主从
  *   `inlineDraft()` 变成 null 知道。
  * - **收下是撤销历史里单独的一步**：写入的事务前后各封一次组（`closeHistory`），之前之后的打字都不并进来，Ctrl+Z 一步整个退回。
- *   改写时退淡的字慢慢回到正文的墨色，写新稿时新写的那几段由淡到浓（`ACCEPTED_CLASS`，时长在样式里），放完就撤掉装饰。
+ *   新写进去的字从改稿的笔色慢慢干成正文的墨色（`ACCEPTED_CLASS`，时长在样式里），放完就撤掉装饰。
  */
 
 import {Extension} from "@tiptap/core";
@@ -33,9 +33,7 @@ import {inProse, PROSE_INDENT_CLASS} from "./prose-indent";
 
 export {DRAFT_ATOM};
 
-/** 稿画在正文里的时候，盖着的几段：样式把它们退淡，新字才认得出来。 */
-const DRAFT_BLOCK_CLASS = "nb-inline-draft-block";
-/** 刚收下、正由淡转浓的字；动画的名字与它相同，在 `display/markdown.css`。 */
+/** 刚收下、墨还没干的字；动画的名字与它相同，在 `display/markdown.css`。 */
 const ACCEPTED_CLASS = "nb-inline-draft-accepted";
 
 /** 草稿改的是哪里：选中的一段原文，或在光标所在的段落后面写新的（所在段落是空的就写在那里）。 */
@@ -296,7 +294,6 @@ function rewriteDecorations(doc: PMNode, draft: DraftState, segments: readonly S
         for (const segment of segments.slice(edit.segment, edit.toSegment! + 1)) out.push(Decoration.node(segment.block, segment.block + doc.nodeAt(segment.block)!.nodeSize, {class: "nb-inline-draft-joined"}));
     };
     const plain = draft.plain ? "plain" : "";
-    if (!draft.plain) for (const {block} of segments) out.push(Decoration.node(block, block + doc.nodeAt(block)!.nodeSize, {class: DRAFT_BLOCK_CLASS}));
     for (const hunk of draft.hunks) {
         for (const edit of hunk.edits) {
             const {from, to, old} = placeOf(segments, edit);
@@ -594,24 +591,6 @@ export function closeInlineDraft(editor: Editor): void {
     if (draftOf(editor.state) !== null) send(editor, {type: "close"});
 }
 
-/** `from` 到 `to` 碰到的几段里，`fresh`（按位置排好）以外的字：它们在稿里是退淡的，新写的本来就是正文的墨色。 */
-function restOf(doc: PMNode, from: number, to: number, fresh: ReadonlyArray<{readonly from: number; readonly to: number}>): Array<{readonly from: number; readonly to: number}> {
-    const rest: Array<{readonly from: number; readonly to: number}> = [];
-    doc.nodesBetween(from, to, (node, pos) => {
-        if (!node.isTextblock) return true;
-        let at = pos + 1;
-        const end = at + node.content.size;
-        for (const range of fresh) {
-            if (range.to <= at || range.from >= end) continue;
-            if (range.from > at) rest.push({from: at, to: range.from});
-            at = range.to;
-        }
-        if (at < end) rest.push({from: at, to: end});
-        return false;
-    });
-    return rest;
-}
-
 /** 把收下的几处一次写进文档，成为撤销历史里单独的一步；一处都没收下（或草稿已经作废）时文档不变，返回 false。 */
 export function applyInlineDraft(editor: Editor): boolean {
     const {state} = editor;
@@ -648,7 +627,8 @@ export function applyInlineDraft(editor: Editor): boolean {
                     run: () => {
                         if (edit.restyle === true) styleDraft(tr, from, styles);
                         const end = edit.restyle === true ? to : writeDraft(tr, doc, {from, to, text: {text: edit.insert, styles}, old});
-                        wrote(from, end - from);
+                        // 只拆开、只并起来的没有新字。
+                        if (edit.insert.trim() !== "") wrote(from, end - from);
                     },
                 });
             }
@@ -673,12 +653,10 @@ export function applyInlineDraft(editor: Editor): boolean {
         for (const step of steps.reverse().sort((a, b) => b.at - a.at)) step.run();
         tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(draft.to)), -1));
     }
-    const fresh = written.map(({from, to, after}) => {
+    const accepted = written.map(({from, to, after}) => {
         const mapping = tr.mapping.slice(after);
         return {from: mapping.map(from, 1), to: mapping.map(to, -1)};
-    }).sort((a, b) => a.from - b.from);
-    // 只看新稿时没有退淡过，不用再回来。
-    const accepted = draft.kind === "insert" ? fresh : draft.plain ? [] : restOf(tr.doc, tr.mapping.map(draft.from, -1), tr.mapping.map(draft.to, 1), fresh);
+    });
     editor.view.dispatch(tr.setMeta(inlineDraftKey, {type: "close", accepted} satisfies Meta).setMeta("preventAutolink", true));
     // 再封一次：接着打的字另起一步。没有改动的事务只影响历史的分组。
     editor.view.dispatch(closeHistory(editor.state.tr));
