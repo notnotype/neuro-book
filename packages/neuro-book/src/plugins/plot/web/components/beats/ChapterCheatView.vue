@@ -34,6 +34,7 @@ import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {useOwnChapterPlot, useSharedChapterPlot, viewKey} from "../../beats/use-chapter-plot";
 import type {PlotTarget, ReadPane} from "../../beats/use-chapter-plot";
 import {listOf} from "../../labels";
+import {useKeepFocus} from "../../beats/keep-focus";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
 import ChapterBeatEditor from "./ChapterBeatEditor.vue";
@@ -322,6 +323,9 @@ watch(() => loaded.value && chapter.value !== null, (ready) => {
 const slow = ref(false);
 const slowTimer = setTimeout(() => (slow.value = true), PATIENCE_MS);
 onBeforeUnmount(() => clearTimeout(slowTimer));
+/** 这张纸能拿出去单独摆的话，它是工作台的哪个视图。 */
+const backDetach = (which: "draft" | "items"): string | undefined => (which === "draft" ? (props.draftPlace === null ? undefined : CHAPTER_DRAFT_VIEW) : props.places?.available === true ? PLOT_CARD_VIEWS.beats : undefined);
+const hinted = (key: "cheat.turnToDraft" | "cheat.turnToItems", detach: string | undefined): string => (detach === undefined ? text(key) : [text(key), text("cheat.dragOut")].join(text("fmt.dot")));
 /** 叠在后面、从上边露出来的那张；一条节拍都没有时粗纲后面没有东西，不画。单独摆着的那张也留着这一截，点了收回。 */
 const back = computed((): {readonly turn: "draft" | "items"; readonly away: boolean; readonly icon: string; readonly label: string; readonly preview: string; readonly hint: string} | null => {
     if (!drafts.available || leaf.value === null) return null;
@@ -329,12 +333,12 @@ const back = computed((): {readonly turn: "draft" | "items"; readonly away: bool
     const beats = {turn: "items", icon: "i-lucide-list", label: text("cheat.items")} as const;
     if (detached.value) return {...draft, away: true, preview: text("cheat.draftAway"), hint: text("cheat.takeBackDraft")};
     if (away("beats")) return {...beats, away: true, preview: text("cheat.draftAway"), hint: text("cheat.takeBackBeats")};
-    if (leaf.value === "items") return {...draft, away: false, preview: slot.value?.draft.text.replace(/\s+/gu, " ").trim() || text("cheat.draftNone"), hint: text("cheat.turnToDraft")};
+    if (leaf.value === "items") return {...draft, away: false, preview: slot.value?.draft.text.replace(/\s+/gu, " ").trim() || text("cheat.draftNone"), hint: hinted("cheat.turnToDraft", backDetach("draft"))};
     const total = items.value.length;
-    return total === 0 ? null : {...beats, away: false, preview: written.value === 0 ? text("cheat.count", {count: total}) : text("cheat.writtenShort", {total, written: written.value}), hint: text("cheat.turnToItems")};
+    return total === 0 ? null : {...beats, away: false, preview: written.value === 0 ? text("cheat.count", {count: total}) : text("cheat.writtenShort", {total, written: written.value}), hint: hinted("cheat.turnToItems", backDetach("items"))};
 });
 /** 前面这张能拿出去单独摆的话，它是工作台的哪个视图。 */
-const detachId = computed(() => (leaf.value === "draft" ? (props.draftPlace === null ? undefined : CHAPTER_DRAFT_VIEW) : props.places?.available === true ? PLOT_CARD_VIEWS.beats : undefined));
+const detachId = computed(() => (leaf.value === null ? undefined : backDetach(leaf.value)));
 /** 露出来的那一截换字：换到前面时从下面升上来，换章时跟着纸卡的方向。 */
 const backFrom = computed(() => (sheetSwap.value.dy === -TURN ? TURN : sheetSwap.value.dy));
 function onBack(): void {
@@ -439,6 +443,7 @@ function onMore(id: string): void {
 }
 
 const root = useTemplateRef<HTMLElement>("root");
+useKeepFocus(() => root.value);
 
 /** 没有章可看时给几章直接选。 */
 const quickChapters = computed(() => beatState.value.chapters.filter((item) => item.order > 0).slice(0, 8));
@@ -500,12 +505,12 @@ const headAt = computed(() => {
                             <div v-show="shown === 'write'" class="ccv-pane">
                                 <div class="ccv-stack">
                                     <Transition :css="false" v-bind="ROW_MOTION">
-                                        <ChapterSheetBack v-if="back !== null" :icon="back.icon" :label="back.label" :preview="back.preview" :hint="back.hint" :face="`${chapter.id}:${back.turn}:${back.away}`" :from="backFrom" :data-cheat-turn="back.away ? 'stack' : back.turn" :data-returning="back.away && back.turn === 'items' && props.places?.returning === 'beats' ? '' : undefined" @turn="onBack" />
+                                        <ChapterSheetBack v-if="back !== null" :icon="back.icon" :label="back.label" :preview="back.preview" :hint="back.hint" :face="`${chapter.id}:${back.turn}:${back.away}`" :from="backFrom" :detach="back.away ? undefined : backDetach(back.turn)" :data-cheat-turn="back.away ? 'stack' : back.turn" :data-returning="back.away && back.turn === 'items' && props.places?.returning === 'beats' ? '' : undefined" @turn="onBack" />
                                     </Transition>
                                     <!-- 两张都单独摆着：原处各留一行。 -->
                                     <template v-if="leaf === null"><button type="button" class="ccv-away nb-ui-focus-ring" data-cheat-turn="stack" @click="props.draftPlace?.arrange('stacked')"><b>{{ text("cheat.draft") }}</b><span>{{ text("cheat.draftAway") }}</span></button><ChapterCardAway card="beats" /></template>
                                     <section v-else class="ccv-sheet cp-card" :data-stacked="back === null ? undefined : ''" :style="swapStyle(sheetSwap)" :data-cheat-leaf="leaf" :data-scene-card="detachId">
-                                        <ChapterSheetHead v-bind="headProps!" :count="sheetCount" :grip="detachId !== undefined" :data-scene-detach="detachId" @pick="pickChapter" />
+                                        <ChapterSheetHead v-bind="headProps!" :count="sheetCount" :drag-hint="detachId === undefined ? null : text('cheat.dragOut')" :data-scene-detach="detachId" @pick="pickChapter" />
                                         <div ref="leaves" class="ccv-leaves">
                                             <Transition name="cp-swap">
                                                 <div :key="leafKey" class="ccv-leaf">
@@ -546,7 +551,7 @@ const headAt = computed(() => {
                         <Transition name="cp-swap">
                             <div v-show="shown === 'outline'" class="ccv-pane">
                                 <ChapterCard v-if="visited.has('outline')" card="outline" class="ccv-sheet" :style="swapStyle(paneSwap)" data-cheat-outline-sheet>
-                                    <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps!, ...attrs}" :count="outlineCount" :grip="attrs['data-scene-detach'] !== undefined" @pick="pickChapter" /></template>
+                                    <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps!, ...attrs}" :count="outlineCount" :drag-hint="attrs['data-scene-detach'] === undefined ? null : text('cheat.dragOut')" @pick="pickChapter" /></template>
                                     <ChapterOutlineLeaf :plot="plot" />
                                 </ChapterCard>
                                 <Transition :css="false" v-bind="ROW_MOTION"><ChapterBriefCard v-if="visited.has('outline') && briefShown" ref="briefBox" v-model:open="briefOpen" class="ccv-brief" :state="loop.brief" :beat-text="(beat) => items.find((item) => item.beatId === beat)?.text ?? null" /></Transition>

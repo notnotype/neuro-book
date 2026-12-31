@@ -22,9 +22,9 @@ const props = withDefaults(defineProps<{
     items: readonly DropdownMenuItemData[];
     /** 这张纸上有多少条、多少字；没有时不写。 */
     count?: string | null;
-    /** 按住能拿出去单独摆：指着时露出提手。 */
-    grip?: boolean;
-}>(), {line: null, count: null, grip: false});
+    /** 按住能拿出去单独摆：露出提手，悬停写这一句。 */
+    dragHint?: string | null;
+}>(), {line: null, count: null, dragHint: null});
 const emit = defineEmits<{pick: [id: string]}>();
 
 const name = useTemplateRef<HTMLElement>("name");
@@ -32,7 +32,7 @@ useWidthFollow(() => props.chapterId, () => name.value);
 </script>
 
 <template>
-    <header class="csh cp-scope" data-cheat-head>
+    <header class="csh cp-scope" :title="props.dragHint ?? undefined" data-cheat-head>
         <DropdownMenu :items="[...props.items]" root-class="csh-pick" @select="(id: string) => emit('pick', id)">
             <button type="button" class="csh-pick__button nb-ui-focus-ring" :title="props.fullTitle" data-cheat-pick>
                 <h2 ref="name" class="csh-pick__name" data-cheat-label><Transition name="cp-swap"><span :key="props.chapterId" class="csh-pick__words"><span v-if="props.no !== null" class="csh-pick__no">{{ props.no }}</span><span class="csh-pick__title">{{ props.title }}</span></span></Transition></h2>
@@ -41,7 +41,7 @@ useWidthFollow(() => props.chapterId, () => name.value);
             </button>
         </DropdownMenu>
         <span class="csh-count" data-cheat-sheet-count><Transition name="cp-fade"><span v-if="props.count !== null" :key="props.count">{{ props.count }}</span></Transition></span>
-        <span v-if="props.grip" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" />
+        <span v-if="props.dragHint !== null" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" />
     </header>
 </template>
 

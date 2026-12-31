@@ -337,10 +337,12 @@
     transition: outline-color var(--motion-base), box-shadow var(--motion-base), transform var(--motion-base) var(--ease-layout);
 }
 
-/* 能拿出去单独摆的卡：指着头才露出提手、抬起来一点。 */
+/* 能拿出去单独摆的卡：头上一直有淡淡的提手，指着时清楚起来、卡抬起一点。触屏上按住起拖；不关掉浏览器自己的滚动，手指一动它就把这一下拿走了。 */
 [data-scene-detach] {
     cursor: grab;
+    touch-action: none;
     user-select: none;
+    -webkit-touch-callout: none;
 }
 
 .cp-card:has(> [data-scene-detach]:hover) {
@@ -357,7 +359,7 @@
     flex: none;
     margin-inline: 2px -2px;
     color: var(--text-muted);
-    opacity: 0;
+    opacity: 0.34;
     pointer-events: none;
     transition: opacity var(--motion-fast), color var(--motion-fast);
 }
@@ -368,7 +370,14 @@
 }
 
 [data-scene-detach]:hover > .cp-grip {
-    opacity: 0.68;
+    opacity: 0.74;
+}
+
+/* 没有悬停的屏幕上没有“指着时”，一直清楚。 */
+@media (hover: none) {
+    [data-scene-detach] > .cp-grip {
+        opacity: 0.74;
+    }
 }
 
 [data-scene-detach]:active > .cp-grip {

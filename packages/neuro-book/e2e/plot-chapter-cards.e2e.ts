@@ -97,6 +97,35 @@ test("节拍拖出来单独摆：稿纸不变窄，关面板、换章、刷新�
     await expect(panel(page).locator("[data-cheat-beat]").first()).toBeVisible();
 });
 
+test("从菜单逐张浮出八张：每张的头都露着、拖得动", async ({page}) => {
+    await openChapterTwo(page);
+    const names = ["beats", "outline", "relations", "knowing", "present", "wants", "seeds", "due"];
+    await openPlaces(page);
+    for (const at of names.keys()) {
+        await page.getByRole("menuitemcheckbox").nth(at).click();
+        await expect(page.locator("[data-plot-card]")).toHaveCount(at + 1);
+        if (await page.getByRole("menuitemcheckbox").count() === 0) await openPlaces(page);
+    }
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.locator("[data-plot-card]")).toHaveCount(names.length);
+    // 拖一下就提到最上面，会压住别的：从后浮出来的往前拖。
+    for (const name of [...names].reverse()) {
+        const from = await boxOf(card(page, name));
+        const at = {x: from.x + from.width * 0.34, y: from.y + 8};
+        expect(await page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest("[data-plot-card]")?.getAttribute("data-plot-card"), at)).toBe(name);
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.down();
+        await page.mouse.move(at.x - 9, at.y + 12, {steps: 4});
+        await page.mouse.up();
+        await expect.poll(async () => Math.round((await boxOf(card(page, name))).y - from.y)).toBe(12);
+    }
+    await openPlaces(page);
+    await page.getByRole("menuitem", {name: "全部收回"}).click();
+    await expect(page.locator("[data-plot-card]")).toHaveCount(0);
+});
+
 test("浮着的细纲里写整章注释：Escape 先只离开输入框，字留着；记下以后能撤回", async ({page}) => {
     await openChapterTwo(page);
     await openPlaces(page);
@@ -138,6 +167,11 @@ test("在展开的节拍里写的注释，细纲页跟在同一条下面", async
     await row.locator("[data-note-text]").fill("这里压着写");
     await row.locator("[data-note-save]").click();
     await expect(row.locator("[data-note-body]")).toHaveText(["这里压着写"]);
+    // 点按钮记下以后焦点还在面板里：接着按的撤回、重做都有反应。
+    await page.keyboard.press("Control+z");
+    await expect(row.locator("[data-note-body]")).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+z");
+    await expect(row.locator("[data-note-body]")).toHaveText(["这里压着写"]);
     await page.locator('[data-tab-value="outline"]').click();
     const below = panel(page).locator(`[data-cheat-outline-beat="${beat}"] [data-note-body]`);
     await expect(below).toHaveText(["这里压着写"]);
@@ -162,4 +196,35 @@ test("拖条目换次序：松手落进让开的位置，撤回以后还原", as
     await expect.poll(order).toEqual([before[1], before[0], ...before.slice(2)]);
     await panel(page).locator("[data-cheat-undo]").click();
     await expect.poll(order).toEqual(before);
+});
+
+test.describe("触屏", () => {
+    test.use({hasTouch: true, viewport: {width: 1180, height: 820}});
+
+    test("按住面板里的卡头拖得出来，不被当成滚动", async ({page}) => {
+        await openChapterTwo(page);
+        await page.locator('[data-tab-value="outline"]').click();
+        const head = panel(page).locator('[data-scene-detach="nbook.plot.chapter-outline"]').first();
+        await expect(head).toBeVisible();
+        // 细纲这一页自己能滚，浏览器才会来抢这个手势。
+        await expect.poll(() => panel(page).locator("[data-cheat-scroll]").evaluate((area) => area.scrollHeight > area.clientHeight)).toBe(true);
+        const from = await boxOf(head);
+        const at = {x: Math.round(from.x + from.width * 0.62), y: Math.round(from.y + 20)};
+        const touch = await page.context().newCDPSession(page);
+        await touch.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [at]});
+        // 外面看不出按够了没有：原地轻轻晃（手指总会抖一点），晃到拿起来为止。
+        let step = 0;
+        await expect(async () => {
+            step += 1;
+            await touch.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: at.x - step % 2, y: at.y}]});
+            await expect(card(page, "outline")).toBeVisible({timeout: 50});
+        }).toPass();
+        for (let i = 1; i <= 10; i++) await touch.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: at.x - i * 42, y: at.y + i * 9}]});
+        await touch.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+        await expect(card(page, "outline")).toBeVisible();
+        await expect.poll(async () => (await boxOf(card(page, "outline"))).x).toBeLessThan(from.x - 300);
+        await openPlaces(page);
+        await page.getByRole("menuitem", {name: "全部收回"}).click();
+        await expect(page.locator("[data-plot-card]")).toHaveCount(0);
+    });
 });
