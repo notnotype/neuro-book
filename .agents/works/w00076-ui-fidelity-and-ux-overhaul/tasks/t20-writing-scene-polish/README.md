@@ -24,7 +24,7 @@ updated: 2026-12-30
 | 写作提醒 | 定：行下小字底注，不放在文字上方 |
 | 书籍信息弹窗 | **定稿**：乙版面，打开用“抽书”，关闭直接往左上角缩小，有封面用真封面（`artifacts/book-info-r1/v3/`）；真机还原进行中 |
 | 动效规范 | 补充条文 [motion-additions.md](motion-additions.md) 随书籍信息弹窗的实装并进 `design-language.md` |
-| 本章剧情 | 第五轮三份的意见已收敛成三页（写这章、人物、伏笔），融合稿进行中，依据 [chapter-model.md](chapter-model.md) 末节 |
+| 本章剧情 | 第六轮融合稿“快接近了”：按钮抢位、行里叠两张卡、流程别扭；已重新理清交互流程（[chapter-model.md](chapter-model.md) 末节），第七轮按它改 |
 | 连续滚动的稿面 | **换章定稿**（`artifacts/chapter-break-final/v1/`）：竖排章号默认，居中朱字与首字放大是设置里的选项，章节控件常显。等左侧栏分支收口后先做输入法原型，再实装 |
 | 选中菜单与改写框 | **定稿甲**（`artifacts/selection-menu-r3/a/`），格式控件全部放回那一行；真机还原进行中 |
 | 真名契约 | 从本 Task 的稿子里拿掉；做成星璃调用的工具，用 `agent.toolCards` 登记卡片 |
