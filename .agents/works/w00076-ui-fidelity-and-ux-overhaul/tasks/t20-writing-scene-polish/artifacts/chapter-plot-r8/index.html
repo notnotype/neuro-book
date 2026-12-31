@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情 · 进度与顶头</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-8-head" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：卷名在上，章名在下，换章时高度不变（推荐）|b:乙：章名在上，箭头夹着“第几章”；长名会被截断|c:丙：章名在上靠左，箭头挪到卷名那行；长名会折成两行|no:都别扭，附言里写" data-nbdev-recommend="a">
+<h2>最上面两行，用哪种？</h2><p data-nbdev-desc>点深色条里的“顶头甲、乙、丙”切着看，再点“14字长名”看长章名。卷名那行三种都放大到 13 像素、颜色提清楚；右边只留“更多”和“关闭”。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">新稿</button><button type="button" class="tab" role="tab" aria-selected="false">流程图</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="v1/index.html" data-height="900" data-title="新稿"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="flow/index.html" data-height="900" data-title="流程图"></div></div></div></section>
+<section data-nbdev-question="t20-plot-panel-8-wait" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：像墨慢慢渗开，正在整理的那一行有底色（推荐）|b:乙：字被轻轻点亮，行尾写“理清中”|no:还是会慌，附言里写" data-nbdev-recommend="a">
+<h2>整理时的进度，用哪种？</h2><p data-nbdev-desc>还在上面那份稿子里看：点“进度甲”或“进度乙”，再点“2未整理”，按右下角“整理”。先用“快”，再用“慢(40s)”，看第一行出来之前那几秒慌不慌，超过 10 秒、30 秒时又怎么说。等的时候可以切到人物页再回来。</p></section>
+<details data-nbdev-archive><summary>附：其余没有动</summary><table><tr><td>流程、按钮位置、人物页、伏笔页</td><td>和上一版一样。</td></tr><tr><td>假 AI 的速度</td><td>快档约 6 秒，慢档约 40 秒，第一行出来前都会先空几秒，和真模型差不多。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
