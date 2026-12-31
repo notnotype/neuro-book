@@ -331,10 +331,13 @@ async function footOf(browser: Browser, assist: Assist): Promise<{foot: string |
     return {foot: kind, menu};
 }
 
-test("三档：纯手搓什么入口都没有，轻量协作只有选区菜单的入口，深度共创在文末摆着下一拍", async ({browser}) => {
-    expect(await footOf(browser, "manual")).toEqual({foot: null, menu: false});
-    expect(await footOf(browser, "light")).toEqual({foot: null, menu: true});
-    expect(await footOf(browser, "deep")).toEqual({foot: "beat", menu: true});
+// 每一档要重新开一次页面，各自一条，不挤在一个总时限里。
+for (const [assist, name, seen] of [
+    ["manual", "纯手搓：什么入口都没有", {foot: null, menu: false}],
+    ["light", "轻量协作：只有选区菜单的入口", {foot: null, menu: true}],
+    ["deep", "深度共创：选区菜单有入口，文末摆着下一拍", {foot: "beat", menu: true}],
+] as const) test(name, async ({browser}) => {
+    expect(await footOf(browser, assist)).toEqual(seen);
 });
 
 test("批注页边给本章剧情、搭子让位；哪样开着都不盖住稿纸，页边也不压着收起的搭子", async ({page}) => {
@@ -484,6 +487,16 @@ test("写进文件的全文：拆段、停在半截、星号写法都不丢格�
     await written("门上写着*请勿打扰*四个字，她敲了两下。", "门上写着*请勿打扰*四个字，她**只**敲了一下。", "打扰\\*四个字，她敲了两下。", "打扰*四个字，她**只**敲了一下。");
 });
 
+/** 把稿面滚到 `element` 的下缘离露出来那一块的上缘 `left` 像素：不大于 0 时它整个滚没了。 */
+async function scrollPast(element: Locator, left: number): Promise<void> {
+    await element.evaluate((node, bottom) => {
+        let scroller = node.parentElement!;
+        while (!/auto|scroll/u.test(getComputedStyle(scroller).overflowY) || scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement!;
+        scroller.scrollTop += node.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top - bottom;
+    }, left);
+    await expect(element).not.toBeInViewport();
+}
+
 test("一句话改几处：框停在底部，各处在正文原处出字；退一处、收一处、看不见时不收，最后一处停在半截；磁盘全文逐字对，撤回条整轮退回", async ({page}) => {
     await setAssist("light");
     await openChapter(page);
@@ -511,12 +524,7 @@ test("一句话改几处：框停在底部，各处在正文原处出字；退�
     const gone = prose(page).locator("del").first();
     await expect(gone).toBeInViewport();
     for (const left of [-60, 0]) {
-        await gone.evaluate((element, bottom) => {
-            let scroller = element.parentElement!;
-            while (!/auto|scroll/u.test(getComputedStyle(scroller).overflowY) || scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement!;
-            scroller.scrollTop += element.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top - bottom;
-        }, left);
-        await expect(gone).not.toBeInViewport();
+        await scrollPast(gone, left);
         await box.focus();
         // 刚写完那一下的回车不算，所以按到滚回来为止；万一收下了，处数就少了。
         await expect(async () => {
@@ -544,8 +552,79 @@ test("一句话改几处：框停在底部，各处在正文原处出字；退�
     await expect.poll(file).toBe(MARKED_TEXT);
 });
 
-test("没定的稿不会不声不响地没了：切去设定再回来还在；框滚出视野后回车、Esc 只滚回来；往改着的字里打字时框晃一下；另一栏改到那一句时能拿回文字", async ({page, context}) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("续写的稿滚没了、光标那一段还露着：回车不收、Esc 不丢，只滚回来；收下前后每一段都不挪", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+    const before = await disk();
+    await page.setViewportSize({width: 1440, height: 420});
+    await prose(page).press("Control+End");
+    await page.keyboard.press("Control+j");
+    await expect(page.locator("[data-inline-ai-prompt]").getByRole("textbox")).toBeFocused();
+    await endpointControl(endpoint.control).script("她把卡推了回去。\n\n谁也没有再说话。");
+    await page.keyboard.press("Enter");
+    const box = page.locator('[data-inline-ai-review="ready"]').getByRole("textbox");
+    await expect(box).toBeVisible();
+    await expectClear(page, added(page).last());
+    // 往回翻到稿子整个在框的下面，上一段还看得见。
+    const last = prose(page).locator("> p").last();
+    for (const key of ["Enter", "Escape"]) {
+        const card = (await page.locator("[data-markdown-float]").boundingBox())!;
+        await added(page).first().evaluate((node, top) => {
+            let scroller = node.closest("[data-editor-prose]")!.parentElement!;
+            while (!/auto|scroll/u.test(getComputedStyle(scroller).overflowY) || scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement!;
+            scroller.scrollTop += node.getBoundingClientRect().top - top;
+        }, card.y);
+        await expect(last).toBeInViewport();
+        await box.focus();
+        // 刚写完那一下的回车不算，所以按到滚回来为止；万一收下、丢掉了，框就没了。
+        await expect(async () => {
+            await page.keyboard.press(key);
+            await expectClear(page, added(page).first());
+        }).toPass();
+        await expect(added(page)).toHaveCount(2);
+        expect(await disk()).toBe(before);
+    }
+    const tops = (): Promise<number[]> => prose(page).evaluate((root) => {
+        const at = [...root.querySelectorAll("p")].map((element) => element.getBoundingClientRect().top);
+        return at.map((top) => Math.round(top - at[0]!));
+    });
+    const drawn = await tops();
+    await page.locator("[data-inline-ai-accept]").click();
+    await expect(added(page)).toHaveCount(0);
+    expect(await tops()).toEqual(drawn);
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+s");
+    await expect.poll(disk).toBe(before);
+});
+
+test("窄窗口里几处的“收下”整个点得到；全部退回以后能找回来", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+    const before = await disk();
+    await page.setViewportSize({width: 760, height: 800});
+    for (const chosen of [ORIGINAL, "蛋糕在桌上放到半夜"]) await circle(page, chosen);
+    await page.keyboard.type("改一下");
+    await endpointControl(endpoint.control).script(`<edit id="1">${REWRITTEN}</edit><edit id='2'>蛋糕在桌上放到后半夜</edit>`);
+    await page.keyboard.press("Enter");
+    const accept = page.locator("[data-inline-ai-accept]");
+    await expect(accept).toBeVisible();
+    await expect.poll(() => accept.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        return [0.02, 0.5, 0.98].every((part) => button.contains(document.elementFromPoint(box.left + box.width * part, box.top + box.height / 2)));
+    })).toBe(true);
+    await page.locator("[data-inline-ai-reject-all]").click();
+    await expect(added(page)).toHaveCount(0);
+    await page.locator("[data-inline-ai-restore]").click();
+    await expect(page.locator("[data-inline-ai-place]")).toHaveCount(2);
+    await page.locator("[data-inline-ai-accept-all]").click();
+    await page.keyboard.press("Control+s");
+    await expect.poll(disk).toBe(before.replace(ORIGINAL, REWRITTEN).replace("蛋糕在桌上放到半夜", "蛋糕在桌上放到后半夜"));
+    await page.locator("[data-inline-ai-undo-action]").click();
+    await page.keyboard.press("Control+s");
+    await expect.poll(disk).toBe(before);
+});
+
+test("没定的稿不会不声不响地没了：切去设定再回来还在；框滚出视野后回车、Esc 只滚回来；往改着的字里打字时框晃一下", async ({page}) => {
     await setAssist("light");
     await openChapter(page);
     const before = await disk();
@@ -577,7 +656,14 @@ test("没定的稿不会不声不响地没了：切去设定再回来还在；�
     await expect(page.locator("[data-markdown-float]")).toHaveAttribute("data-nudged", "");
     await expect(prose(page)).not.toContainText("坏");
     expect(await disk()).toBe(before);
+});
 
+test("分屏的另一栏改到那一句：这一次作废，能拿回文字", async ({page, context}) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await setAssist("light");
+    await openChapter(page);
+    const before = await disk();
+    await rewrite(page, ORIGINAL, REWRITTEN);
     await page.locator('[data-editor-group-head-active] [data-title-action-key="own:split-right"]').click();
     const second = page.locator("[data-editor-prose]:visible").nth(1);
     await second.locator("p", {hasText: COMMENTED}).click({position: {x: 60, y: 10}});

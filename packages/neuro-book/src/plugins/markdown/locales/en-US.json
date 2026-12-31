@@ -51,7 +51,7 @@
             }
         },
         "handoff": "Hand to companion",
-        "placeholder": "How should this change? Enter to write",
+        "placeholder": "What should change? Enter to write; select more to add it",
         "placeholderInsert": "What happens next? Enter to write",
         "placeholderBeat": "Anything to add for this beat? Enter to write",
         "generate": "Write",
@@ -159,6 +159,9 @@
         "missing": "This place was not written",
         "writeMissing": "Write it",
         "appliedMany": "{{count}} places accepted",
+        "appliedSome": "{{count}} accepted, {{dropped}} discarded",
+        "dropped": "All changes discarded",
+        "restore": "Bring back",
         "places": {
             "label": "Circled places",
             "add": "Change together",

@@ -49,7 +49,8 @@ export interface PlaceText {
     readonly closed: boolean;
 }
 
-const OPEN = /<edit id="?(\d+)"?>/gu;
+/** 编号要双引号；模型写成单引号、不写引号也认。 */
+const OPEN = /<edit id=["']?(\d+)["']?>/gu;
 const CLOSE = "</edit>";
 /** 末尾可能是标签的一半：等看得出来再给。 */
 const HALF_TAG = /<(?:\/?e?d?i?t?|edit [^<>]*)$/u;

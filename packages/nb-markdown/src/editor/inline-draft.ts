@@ -112,8 +112,9 @@ interface Marks {
     readonly numbers: ReadonlyMap<number, number>;
     readonly current: number | null;
 }
-/** 刚写进去、墨还没干的几截；一次收下是一批，各自放完动画各自撤。 */
+/** 刚写进去、墨还没干的几截；一次收下是一批，各自放完动画各自撤。`bare`：接着写的稿，画着时就没有底，干的时候也没有。 */
 interface Ink {
+    readonly bare: boolean;
     readonly batch: number;
     readonly from: number;
     readonly to: number;
@@ -134,7 +135,7 @@ type Meta =
     | {readonly type: "toggle"; readonly id: number; readonly hunk: number; readonly accepted: boolean}
     | {readonly type: "mark"; readonly marks: Marks}
     /** 收掉几处；收下时带上刚写进去的几截（事务之后的位置）。 */
-    | {readonly type: "close"; readonly ids: readonly number[]; readonly accepted?: ReadonlyArray<{readonly from: number; readonly to: number}>}
+    | {readonly type: "close"; readonly ids: readonly number[]; readonly accepted?: ReadonlyArray<{readonly bare: boolean; readonly from: number; readonly to: number}>}
     | {readonly type: "dry"; readonly batch: number};
 
 const inlineDraftKey = new PluginKey<PluginValue>("markdownInlineDraft");
@@ -285,16 +286,34 @@ export function paragraphsElement(lines: readonly DraftParagraph[], indent: bool
     });
     return block;
 }
-/** 几处一起改时，每一处开头的号。字由样式写出来，不进正文的文字。 */
-function numberAt(at: number, number: number, current: boolean | null): Decoration {
+/** 头一个字带着注音时，它是这个注音里的第几个字（从 0 起）；没有注音为 null。 */
+function rubyLead(doc: PMNode, at: number): number | null {
+    const $at = doc.resolve(at);
+    const {parent} = $at;
+    let index = $at.index();
+    const mark = parent.maybeChild(index)?.marks.find((item) => item.type.name === "markdownRuby" && Boolean(item.attrs.text));
+    if (mark === undefined) return null;
+    let lead = $at.textOffset;
+    while (index > 0 && mark.isInSet(parent.child(index - 1).marks)) {
+        index -= 1;
+        lead += parent.child(index).nodeSize;
+    }
+    return lead;
+}
+/** 几处一起改时，每一处开头的号。字由样式写出来，不进正文的文字。`lead`：头一个字带注音时让到注音左边。 */
+function numberAt(at: number, number: number, current: boolean | null, lead: number | null): Decoration {
     return Decoration.widget(at, () => {
         const element = document.createElement("span");
         element.className = "nb-inline-draft-number";
         element.dataset.number = String(number);
         if (current !== null) element.dataset.current = String(current);
+        if (lead !== null) {
+            element.dataset.ruby = "";
+            element.style.setProperty("--nb-inline-draft-lead", String(lead));
+        }
         element.setAttribute("aria-hidden", "true");
         return element;
-    }, {side: -3, ignoreSelection: true, key: `number:${String(number)}:${String(current)}`});
+    }, {side: -3, ignoreSelection: true, key: `number:${String(number)}:${String(current)}:${String(lead)}`});
 }
 
 /** 原文第 `offset` 个字（段与段之间算一个换行）在文档里的位置。 */
@@ -412,7 +431,7 @@ function decorationsOf(doc: PMNode, draft: DraftState, marks: Marks): Decoration
     const segments = segmentsOf(doc, draft.from, draft.to);
     const number = marks.numbers.get(draft.id);
     return [
-        ...(number === undefined ? [] : [numberAt(draft.from, number, marks.current === null ? null : marks.current === draft.id)]),
+        ...(number === undefined ? [] : [numberAt(draft.from, number, marks.current === null ? null : marks.current === draft.id, rubyLead(doc, draft.from))]),
         ...(draft.phase === "prompt" ? heldOver(segments, 0) : rewriteDecorations(doc, draft, segments)),
     ];
 }
@@ -424,7 +443,7 @@ function valueOf(doc: PMNode, value: Omit<PluginValue, "decorations">): PluginVa
     const drafts = [...value.drafts].sort((a, b) => a.from - b.from);
     return {...value, drafts, decorations: DecorationSet.create(doc, [
         ...drafts.flatMap((draft) => decorationsOf(doc, draft, value.marks)),
-        ...value.ink.filter(({from, to}) => to > from).map(({batch, from, to}) => Decoration.inline(from, to, {class: ACCEPTED_CLASS, "data-draft-ink": String(batch)})),
+        ...value.ink.filter(({from, to}) => to > from).map(({batch, bare, from, to}) => Decoration.inline(from, to, {class: ACCEPTED_CLASS, "data-draft-ink": String(batch), ...(bare ? {"data-bare": ""} : {})})),
     ])};
 }
 
@@ -515,7 +534,7 @@ function removeSegment(tr: Transaction, segment: Segment): void {
 const BLANK = {text: "", hunks: [], rejected: new Set<number>(), caret: null, cut: false} as const;
 
 /** 这个事务写进了 `from` 到 `to` 这一截新字（事务之后的位置）：像刚收下的改稿一样，墨慢慢干。 */
-export const inkIn = (tr: Transaction, from: number, to: number): Transaction => tr.setMeta(inlineDraftKey, {type: "close", ids: [], accepted: [{from, to}]} satisfies Meta);
+export const inkIn = (tr: Transaction, from: number, to: number): Transaction => tr.setMeta(inlineDraftKey, {type: "close", ids: [], accepted: [{bare: true, from, to}]} satisfies Meta);
 
 const draftsOf = (state: EditorState): readonly DraftState[] => inlineDraftKey.getState(state)?.drafts ?? [];
 const draftOf = (state: EditorState, id: number): DraftState | null => draftsOf(state).find((draft) => draft.id === id) ?? null;
@@ -768,7 +787,7 @@ export function applyInlineDraft(editor: Editor, ids: readonly number[]): boolea
     if (first === undefined) return false;
     const accepted = written.map(({from, to, after}) => {
         const mapping = tr.mapping.slice(after);
-        return {from: mapping.map(from, 1), to: mapping.map(to, -1)};
+        return {bare: first.kind === "insert", from: mapping.map(from, 1), to: mapping.map(to, -1)};
     });
     // 光标放到最前面那一处的末尾；接着写的稿是新写的几段的末尾。
     const end = first.kind === "insert" ? accepted[0]!.to : tr.mapping.map(first.to);

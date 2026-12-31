@@ -18,6 +18,7 @@ import {createChapterPaper} from "./chapter-paper";
 import MarkdownAiBar from "./MarkdownAiBar.vue";
 import MarkdownAiFailure from "./MarkdownAiFailure.vue";
 import MarkdownAiUndo from "./MarkdownAiUndo.vue";
+import {stepToCaret} from "./follow-caret";
 import {UNDO_BAR_MS} from "./session";
 
 const props = defineProps<{
@@ -116,16 +117,12 @@ watch(() => state.value?.id, (now, before) => {
 }, {flush: "sync", immediate: true});
 function follow(): void {
     chase = null;
-    const {scroller, editor} = props;
-    const caret = editor?.view.dom.querySelector(".nb-inline-draft-caret");
-    if (scroller === null || caret == null || !chasing.value || props.aside) return;
-    const rest = float.value?.hiddenBelow(caret.getBoundingClientRect().bottom) ?? 0;
-    if (rest < 1) return;
-    scroller.scrollTop += Math.max(1, rest * 0.18);
+    if (!chasing.value || props.aside || stepToCaret(props.editor?.view.dom, props.scroller, float.value) === null) return;
     chase = requestAnimationFrame(follow);
 }
 watch(target, () => {
-    if (streaming.value && chasing.value) chase ??= requestAnimationFrame(follow);
+    // 与刚画上去的字在同一帧里先走一步，新的一行不先在框后面露一下。
+    if (streaming.value && chasing.value && chase === null) follow();
 }, {flush: "post"});
 const PAGING_KEYS = new Set(["PageUp", "PageDown", "Home", "End"]);
 watch(() => (state.value === null ? null : props.scroller), (scroller, _before, onCleanup) => {
@@ -161,12 +158,16 @@ watch(streaming, async (now, before) => {
 
 /* ---------- 动作 ---------- */
 
+/** 画着的稿此刻一行都没露着：不收也不退，这一下只滚回去。没有字、换掉整章的稿没画在正文里，不拦。 */
+const unseen = (): boolean => target.value !== null && !missing.value && float.value?.reveal() === true;
 async function accept(replace = false): Promise<void> {
+    if (unseen()) return;
     paper.accepting(true);
     if (await draft.value?.accept({replace}) === true) props.editor?.view.focus();
     else paper.accepting(false);
 }
 async function reject(): Promise<void> {
+    if (unseen()) return;
     props.editor?.view.focus();
     await draft.value?.reject();
     if (state.value === null) paper.erase();
@@ -196,7 +197,7 @@ defineExpose({
 </script>
 
 <template>
-    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="shown ? 'card' : null" :target="target" docked :face="face" :opened="0" :calm="!chasing" @away="(now) => { away = now; }">
+    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="shown ? 'card' : null" :target="target" docked :reviewing="!streaming" :face="face" :opened="0" :calm="!chasing" @away="(now) => { away = now; }">
         <template #card>
             <div v-if="state !== null" class="markdown-ai-chapter" data-chapter-draft :data-phase="state.phase" :data-run="state.id" @keydown="onKeydown">
                 <MarkdownAiBar
@@ -243,7 +244,7 @@ defineExpose({
     </MarkdownFloat>
     <Transition name="markdown-ai-chapter-undo">
         <div v-if="applied && !shown && !props.aside" class="markdown-ai-chapter__undo">
-            <MarkdownAiUndo kind="chapter" :places="1" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @close="forgetApplied" @hold="holdUndo" />
+            <MarkdownAiUndo kind="chapter" :places="1" :dropped="0" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @close="forgetApplied" @hold="holdUndo" />
         </div>
     </Transition>
     <AlertDialog

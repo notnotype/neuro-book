@@ -127,6 +127,7 @@ describe("写一次", () => {
         };
         expect(await run("<edit id=\"1\">甲甲。</edit><edit id=\"3\">丙", "length")).toEqual({outcome: "text", texts: [{text: "甲甲。", cut: false}, null, {text: "丙", cut: true}]});
         expect(await run("<edit id=\"2\"></edit><edit id=\"1\">甲甲。</edit><edit id=\"9\">别处</edit>", "stop")).toEqual({outcome: "text", texts: [{text: "甲甲。", cut: false}, null, null]});
+        expect(await run("<edit id='1'>甲甲。</edit><edit id=2>乙乙。</edit>", "stop")).toEqual({outcome: "text", texts: [{text: "甲甲。", cut: false}, {text: "乙乙。", cut: false}, null]});
         expect(await run("我改好了：甲甲。", "stop")).toEqual({outcome: "failed", reason: "provider"});
     });
 

@@ -563,4 +563,16 @@ describe("几处一起改", () => {
         drafts.closeInlineDraft(editor, [ids[0]!]);
         expect(numbers()).toEqual(["2*"]);
     });
+
+    it("从带注音的字圈起时号让开注音，从注音中间圈起也一样；别处不让", () => {
+        const editor = open("雨停了，<ruby text=\"xīng xiá\">星瑕</ruby>没动。\n");
+        for (const [text, lead] of [["星瑕没动", "0"], ["瑕没动", "1"], ["没动", null]] as const) {
+            select(editor, text);
+            const id = drafts.openInlineDraft(editor)!;
+            drafts.markInlineDrafts(editor, new Map([[id, 1]]), id);
+            const number = editor.view.dom.querySelector<HTMLElement>(".nb-inline-draft-number")!;
+            expect(number.dataset.ruby === undefined ? null : number.style.getPropertyValue("--nb-inline-draft-lead"), text).toBe(lead);
+            drafts.closeInlineDraft(editor, [id]);
+        }
+    });
 });

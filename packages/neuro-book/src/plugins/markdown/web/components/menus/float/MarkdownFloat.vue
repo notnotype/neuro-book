@@ -5,7 +5,7 @@ import {motionMs} from "@notnotype/nb-ui/composables";
 import {nextTick, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 
 import {paragraphRect, textRect} from "../selection-anchor";
-import {cardRoom, cardSide, cardSpan, cardTop, clearOf, dockClear, dockRoom, dockSpan, dockTop, outOfSight, placeMenu, scrollForCard, scrollForCaret, scrollToShow, EDGE} from "./place";
+import {cardRoom, cardSide, cardSpan, cardTop, clearOf, dockClear, dockRoom, dockSpan, dockTop, inSight, outOfSight, placeMenu, rowsToShow, scrollForCard, scrollForCaret, scrollToShow, EDGE} from "./place";
 import type {Anchor, Area, Side} from "./place";
 
 const props = defineProps<{
@@ -18,6 +18,8 @@ const props = defineProps<{
     target: {readonly id: number; readonly from: number; readonly to: number} | null;
     /** 改写框停在稿面底部，不贴着那一处；那一处滚出去了也不藏。 */
     docked: boolean;
+    /** 稿写完了、等着收或退：看不看得见按画出来的改动算，不按那一处的原文算。 */
+    reviewing: boolean;
     /** 改写框换了一张界面、展开了一段：变了就变形过去。逐字长高不算，当即到位。 */
     face: string;
     /** 改写框开过几次：变了就是换了一处，重新定放哪一边。 */
@@ -80,6 +82,14 @@ function withDraft(editor: Editor, rect: DOMRect): DOMRect {
         bottom = Math.max(bottom, box.bottom);
     }
     return bottom < top ? rect : new DOMRect(rect.left, top, rect.width, bottom - top);
+}
+/** 画在正文里的改动各自占着哪几行（视口坐标）。不要的几处改动不算；都不要时才看它们。 */
+function changesOf(editor: Editor): DOMRect[] {
+    const id = props.target === null ? "" : String(props.target.id);
+    const elements = [...editor.view.dom.querySelectorAll<HTMLElement>(`[data-draft-place="${id}"]`)];
+    const boxes = (kept: boolean): DOMRect[] => elements.filter((element) => !kept || element.dataset.accepted !== "false").flatMap((element) => [...element.getClientRects()]).filter((box) => box.width > 0 && box.height > 0);
+    const kept = boxes(true);
+    return kept.length > 0 ? kept : boxes(false);
 }
 /** 这一段在选中的字下面只剩一行时（新字常把句尾挤下来），让到段落底下，不把那一行盖住一半；剩得多就不让，免得框离得太远。 */
 function shortTail(editor: Editor, to: number, bottom: number): number {
@@ -234,23 +244,38 @@ function scrollBy(scroller: HTMLElement, by: number): void {
     const smooth = frame.value !== null && motionMs(frame.value, "--motion-move") > 0;
     scroller.scrollTo({top: scroller.scrollTop + by, behavior: smooth ? "smooth" : "auto"});
 }
-/** 把那一段滚回来；已经看得见时不动。 */
-function reveal(): void {
-    const {scroller} = props;
-    if (placed === null || scroller === null || !away.value) return;
-    if (props.docked) {
-        bringIn();
-        return;
-    }
-    const anchor = anchorNow(scroller, placed);
-    // 停在稿面上部三分之一：下面留得出改写框。很长的一段露出开头。
-    scrollBy(scroller, anchor.top - Math.round(placed.area.height / 3));
+/**
+ * 那一段看不见时滚回来，返回滚了没有。等着收或退时看的是画出来的改动：续写的稿全滚走了、长长一处里改到的那几行滚走了，光标那一段、没改的几行还露着
+ * 也不算看得见；被改写框盖住的也不算。现量，不用上次摆好时的数：收下、退回之前靠它把关。窗口矮得怎么滚都露不出来时返回 false，不把作者困住。
+ */
+function reveal(): boolean {
+    const {editor, scroller} = props;
+    if (placed === null || editor === null || scroller === null || frame.value === null || scroller.clientHeight === 0) return false;
+    const origin = scroller.getBoundingClientRect().top;
+    const anchor = anchorOf(editor, scroller);
+    const changes = props.reviewing ? changesOf(editor).map((box) => ({top: box.top - origin, bottom: box.bottom - origin})) : [];
+    const clear = props.docked ? dockClear(placed.area, placed.height) : placed.area;
+    const card = frame.value.getBoundingClientRect();
+    const gaps = props.docked || !props.reviewing || away.value ? [{top: 0, bottom: clear.height}] : [{top: 0, bottom: card.top - origin}, {top: card.bottom - origin, bottom: clear.height}];
+    if (inSight(changes.length > 0 ? changes : [anchor.text], gaps)) return false;
+    // 浮在旁边时停在稿面上部三分之一：下面留得出改写框。
+    const third = Math.round(clear.height / 3);
+    const rows = rowsToShow(anchor, changes, props.docked ? clear.height : third);
+    const by = props.docked ? scrollToShow(rows, clear) : Math.round(rows.top - third);
+    const to = Math.max(0, Math.min(scroller.scrollTop + by, scroller.scrollHeight - scroller.clientHeight));
+    if (Math.abs(to - scroller.scrollTop) < 1) return false;
+    if (props.docked) emit("reveal", scroller.scrollTop);
+    scrollBy(scroller, by);
+    return true;
 }
 /** 停在底部时换到另一处：没露全就把它滚到框上面。 */
 function bringIn(): void {
-    const {scroller} = props;
-    if (placed === null || scroller === null) return;
-    const by = scrollToShow(anchorNow(scroller, placed), dockClear(placed.area, placed.height));
+    const {editor, scroller} = props;
+    if (placed === null || editor === null || scroller === null) return;
+    const origin = scroller.getBoundingClientRect().top;
+    const clear = dockClear(placed.area, placed.height);
+    const changes = props.reviewing ? changesOf(editor).map((box) => ({top: box.top - origin, bottom: box.bottom - origin})) : [];
+    const by = scrollToShow(rowsToShow(anchorNow(scroller, placed), changes, clear.height), clear);
     if (by === 0) return;
     emit("reveal", scroller.scrollTop);
     scrollBy(scroller, by);
@@ -277,10 +302,18 @@ function nudge(): void {
 /** 换到另一处以后调：重新量那一处在哪，再露出来。`settle` 是刚在它末尾写完：比露出来的还高时留在末尾，不跳回开头。 */
 function follow(settle = false): void {
     place();
-    if (settle && placed !== null && placed.anchor.bottom - placed.anchor.top > dockClear(placed.area, placed.height).height - EDGE) return;
+    if (settle && placed !== null && props.scroller !== null) {
+        const {height} = dockClear(placed.area, placed.height);
+        if (placed.anchor.bottom - placed.anchor.top > height - EDGE) {
+            if (placed.anchor.bottom > height) scrollBy(props.scroller, placed.anchor.bottom - height);
+            return;
+        }
+    }
     bringIn();
 }
-defineExpose({reveal, follow, hiddenBelow, nudge});
+/** 浮层此刻的那一块，没画时为 null；别的浮层据此避开它。 */
+const element = (): HTMLElement | null => frame.value;
+defineExpose({reveal, follow, hiddenBelow, nudge, element});
 
 watch(() => [props.mode, `${props.face}:${String(props.docked)}`, props.opened] as const, ([mode, , opened], before) => {
     if (mode === null) {

@@ -113,6 +113,11 @@ export interface AppliedDraft {
     readonly steps: number;
 }
 
+/** 刚整轮退回的：退了几处。撤回条留着的这一会儿还能原样找回来。 */
+export interface DroppedDraft {
+    readonly places: number;
+}
+
 /** 认一处用的原文开头：最多这么多字。 */
 const QUOTE_CHARS = 9;
 
@@ -158,6 +163,9 @@ export function createInlineAiSession(options: {
      * 刚写进文档的：撤回条据此出现；此后作者再改一个字（或撤回了）就没了，那时撤销退回的已经不是这一次。
      */
     const applied = ref<AppliedDraft | null>(null);
+    const dropped = shallowRef<DroppedDraft | null>(null);
+    /** 刚整轮退回的那一份，与 `dropped` 同时有、同时没有。 */
+    let rejected: {readonly item: Parked; readonly steps: number; readonly places: number} | null = null;
     /** 刚作废的一份，作者拿走文字或关掉之前一直在。 */
     const lost = shallowRef<LostDraft | null>(null);
     /** 开过、接回过几次：换了一处时浮层据此重新定放哪一边。 */
@@ -205,6 +213,8 @@ export function createInlineAiSession(options: {
         if (undoTimer !== null) clearTimeout(undoTimer);
         undoTimer = null;
         applied.value = null;
+        dropped.value = null;
+        rejected = null;
     }
     function armUndo(): void {
         if (undoTimer !== null) clearTimeout(undoTimer);
@@ -212,9 +222,9 @@ export function createInlineAiSession(options: {
     }
 
     const onTransaction = ({editor, transaction}: {editor: Editor; transaction: Transaction}): void => {
-        // 停手后写法的回填也改文档，但不进撤销历史，不算作者动了正文。
+        // 停手后写法的回填也改文档，但不进撤销历史，不算作者动了正文。退回的几处按原文找回，接着打字不妨碍。
         if (transaction.docChanged && !mine && transaction.getMeta("addToHistory") !== false) {
-            forgetApplied();
+            applied.value = null;
             steps = 0;
             places = 0;
         }
@@ -332,13 +342,18 @@ export function createInlineAiSession(options: {
     function circle(): boolean {
         const editor = options.editor();
         if (editor === null || phase.value !== "prompt" || task.value !== "rewrite") return false;
-        full.value = spots.value.length >= INLINE_PLACES_MAX;
+        const {from, to} = editor.state.selection;
+        // 盖着的几处会被换掉，不占数。
+        full.value = views.value.filter((item) => item.to <= from || item.from >= to).length >= INLINE_PLACES_MAX;
         if (full.value) return false;
         const id = act(() => openInlineDraft(editor, {kind: "rewrite", ...labelled()}));
         if (id === null) return false;
         currentId.value = id;
-        docked.value = true;
         arrange(editor);
+        // 圈小了一点、换了几个字，还是只有一处：框照旧浮在旁边，跟到新圈的那里。
+        if (!docked.value && spots.value.length === 1) opened.value += 1;
+        else docked.value = true;
+        mark(editor);
         return true;
     }
 
@@ -575,17 +590,13 @@ export function createInlineAiSession(options: {
         remove([id]);
     }
 
-    /** 作者换到别的文档：这一份存在 `key`（文档的地址）下，正在写的照样写。返回存了没有。 */
-    function park(key: string): boolean {
-        const editor = options.editor();
-        if (editor === null || phase.value === "idle") return false;
+    /** 此刻这一轮的样子，够原样接回来；还开着的几处都找不到时为 null。 */
+    function snapshot(editor: Editor): Parked | null {
         const kept = spots.value.flatMap((item) => {
             const place = inlineDraftPlace(editor.state, item.id);
             return place === null ? [] : [{...item, place, rejected: views.value.find((one) => one.id === item.id)?.hunks.filter((hunk) => !hunk.accepted).map((hunk) => hunk.id) ?? []}];
         });
-        if (kept.length === 0) return false;
-        parked.delete(key);
-        parked.set(key, {
+        return kept.length === 0 ? null : {
             task: task.value,
             beat: beat.value,
             instruction: instruction.value,
@@ -596,15 +607,45 @@ export function createInlineAiSession(options: {
             failure: failure.value,
             plain: view.value?.plain ?? false,
             run: running,
-        });
+        };
+    }
+    /** 作者换到别的文档：这一份存在 `key`（文档的地址）下，正在写的照样写。返回存了没有。 */
+    function park(key: string): boolean {
+        const editor = options.editor();
+        const item = editor === null || phase.value === "idle" ? null : snapshot(editor);
+        if (editor === null || item === null) return false;
+        parked.delete(key);
+        parked.set(key, item);
         if (parked.size > PARKED_MAX) {
-            const [oldest, item] = parked.entries().next().value!;
-            item.run?.controller.abort();
+            const [oldest, {run}] = parked.entries().next().value!;
+            run?.controller.abort();
             parked.delete(oldest);
         }
         clear(false);
-        closeInlineDraft(editor, kept.map((item) => item.id));
+        closeInlineDraft(editor, item.spots.map(({id}) => id));
         return true;
+    }
+    /** 剩下的几处全退回。撤回条留着的这一会儿能经 `restore` 找回来；前面收下过的仍能撤回。 */
+    function dropAll(): void {
+        const editor = options.editor();
+        const item = editor === null || phase.value !== "review" ? null : snapshot(editor);
+        const before = {steps, places};
+        close();
+        if (item === null) return;
+        rejected = {item, ...before};
+        dropped.value = {places: item.spots.length};
+        armUndo();
+    }
+    function restore(): void {
+        const editor = options.editor();
+        const back = rejected;
+        if (editor === null || back === null || dropped.value === null || phase.value !== "idle") return;
+        // 退回以后又动过正文：前面收下的几步已经数不清，撤回条不再管它们。
+        const counted = applied.value !== null;
+        forgetApplied();
+        if (connect(editor, back.item) === "lost" || !counted) return;
+        steps = back.steps;
+        places = back.places;
     }
 
     /**
@@ -614,6 +655,11 @@ export function createInlineAiSession(options: {
         const editor = options.editor();
         const item = parked.get(key);
         if (item === undefined || editor === null || phase.value !== "idle") return "none";
+        const outcome = connect(editor, item);
+        if (outcome === "resumed") parked.delete(key);
+        return outcome;
+    }
+    function connect(editor: Editor, item: Parked): "resumed" | "lost" {
         const back = item.spots.flatMap((spot) => {
             const at = findInlineDraftPlace(editor.state.doc, spot.place);
             const id = at === null ? null : openInlineDraft(editor, {kind: spot.place.kind, at, ...labelled()});
@@ -623,7 +669,6 @@ export function createInlineAiSession(options: {
         lost.value = null;
         if (gone.length > 0) lose({gone, all: back.length === 0, instruction: item.instruction, refinement: item.refinement, run: item.run});
         if (back.length === 0) return "lost";
-        parked.delete(key);
         forgetApplied();
         const idOf = (old: number | null): number => back.find((one) => one.spot.id === old)?.id ?? -1;
         task.value = item.task;
@@ -679,7 +724,9 @@ export function createInlineAiSession(options: {
         const editor = options.editor();
         const done = applied.value;
         if (editor === null || done === null) return;
-        forgetApplied();
+        // 同时退回过几处的，那几处还能找回来。
+        if (dropped.value === null) forgetApplied();
+        else applied.value = null;
         for (let step = 0; step < done.steps; step += 1) editor.commands.undo();
     }
 
@@ -724,6 +771,9 @@ export function createInlineAiSession(options: {
         resume,
         accept,
         undo,
+        dropped,
+        dropAll,
+        restore,
         dismissUndo: forgetApplied,
         lost,
         dismissLost: (): void => {
@@ -731,7 +781,7 @@ export function createInlineAiSession(options: {
         },
         /** 指针停在撤回条上时不收，移开后重新计时。 */
         holdUndo: (hold: boolean): void => {
-            if (applied.value === null) return;
+            if (applied.value === null && dropped.value === null) return;
             if (hold && undoTimer !== null) {
                 clearTimeout(undoTimer);
                 undoTimer = null;

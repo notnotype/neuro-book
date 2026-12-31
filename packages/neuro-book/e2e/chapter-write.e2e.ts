@@ -169,6 +169,39 @@ test("作者自己写过一部分、写的时候又打了字、收下之前文�
     await expect.poll(venue.disk).toBe(`在别处改过的开头。\n\n${DRAFT}\n`);
 });
 
+test("写长了：正在写的那一行一直露在框上面；滚开以后收下、退回的第一下只滚回来，第二下才写进去", async ({page}) => {
+    const own = Array.from({length: 24}, (_, index) => `第${String(index + 1)}段，作者自己写的，占一行。`).join("\n\n");
+    await writeFile(join(venue.book, CHAPTER), `${own}\n`);
+    await openOutline(page, venue);
+    const long = Array.from({length: 24}, (_, index) => `新写的第${String(index + 1)}段。${"她又往前走了一步，灯影跟着晃。".repeat(4)}`);
+    await venue.reply({chunks: long.map((text, index) => (index === 0 ? text : `\n\n${text}`)), pause: {after: 12, name: "一半"}});
+    await writeButton(page).click();
+    const caret = page.locator(".nb-inline-draft-caret:visible");
+    /** 正在写的那一行的底边到框的上边。 */
+    const clear = async (): Promise<number> => (await box(page).boundingBox())!.y - await caret.evaluate((element) => element.getBoundingClientRect().bottom);
+    await expect.poll(async () => (await paper(page)).at(-1)).toBe(long[11]);
+    expect(await clear()).toBeGreaterThan(0);
+    await venue.control("/resume", {name: "一半"});
+    await ready(page);
+    await expect.poll(async () => (await paper(page)).at(-1)).toBe(long[23]);
+
+    const drawn = page.locator(".nb-inline-draft-added:visible");
+    const scroller = page.locator("[data-editor-control=\"markdown\"]:visible").first();
+    const top = (): Promise<void> => scroller.evaluate((element) => element.scrollTo({top: 0, behavior: "instant"}));
+    await top();
+    await expect(drawn.first()).not.toBeInViewport();
+    await box(page).locator("[data-inline-ai-reject]").click();
+    await expect(drawn.first()).toBeInViewport();
+    await expect(box(page)).toBeVisible();
+    await top();
+    await expect(drawn.first()).not.toBeInViewport();
+    await accept(page).click();
+    await expect(drawn.first()).toBeInViewport();
+    expect(await venue.disk()).toBe(`${own}\n`);
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`${own}\n\n${long.join("\n\n")}\n`);
+});
+
 test("退回：正文一字不变，刷新也不再出现；换一版以后能翻回上一版，收下的是正看着的那一版", async ({page}) => {
     await openOutline(page, venue);
     await venue.reply(DRAFT);
