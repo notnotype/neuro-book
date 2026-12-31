@@ -326,6 +326,15 @@
      * 菜单比一般浮层贴近触发它的按钮，投影比浮层小：一圈细边、一层近投影、一层远投影，明暗共用。t79 第五轮稿 M1 只留细边
      * 与一层近投影，右键菜单在暖白的侧栏上几乎看不出浮起（t86 评审），加了远投影、近投影加深一点。
      */
+    /* 稿纸旁边的小卡与弹层（批注卡、禅模式的弹层与查找条）、盖在桌面上的抽屉：用一圈字色的细边代替描边（w00076 t21 定稿）。 */
+    --elevation-note:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
+        0 2px 5px -1px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+        0 14px 30px -8px color-mix(in srgb, var(--shadow-color) 24%, transparent);
+    --elevation-drawer:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
+        0 12px 28px -6px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+        0 32px 64px -14px color-mix(in srgb, var(--shadow-color) 24%, transparent);
     --elevation-menu:
         0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 16%, transparent),
         0 2px 6px color-mix(in srgb, var(--shadow-color) 10%, transparent),
@@ -343,6 +352,16 @@
     /* 禅模式：只剩一张纸时桌面占大半个窗口，用窗体底；纸比面板暗一点点，长时间看不刺眼（w00076 t21 定稿）。 */
     --zen-desk: var(--bg-main);
     --zen-paper: color-mix(in srgb, var(--bg-panel) 80%, var(--bg-main));
+    --zen-ink: color-mix(in srgb, var(--text-main) 98%, var(--bg-panel));
+    /* 批注过的字垫的底。 */
+    --comment-wash: rgb(199 143 44 / 0.13);
+    /* “只亮当前段”垫在那一段底下的柔光，与别的段的字淡到几成。 */
+    --zen-lamp: rgb(255 254 250 / 0.94);
+    --zen-dim-near: 54%;
+    --zen-dim-far: 34%;
+    --zen-dim-browse: 74%;
+    --zen-sight: color-mix(in srgb, var(--accent-main) 40%, transparent);
+    --zen-bar-line: 10%;
     --zen-sheet-shadow:
         0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
         0 2px 6px color-mix(in srgb, var(--shadow-color) 4%, transparent),
@@ -457,6 +476,20 @@
 :root[data-nb-theme="nbook"][data-nb-appearance="dark"] {
     --zen-desk: color-mix(in srgb, var(--bg-main) 75%, var(--bg-panel));
     --zen-paper: color-mix(in srgb, var(--bg-panel) 90%, var(--bg-main));
+    --zen-ink: var(--text-main);
+    --zen-lamp: rgb(62 55 46 / 0.42);
+    --comment-wash: rgb(227 162 71 / 0.15);
+    --zen-dim-near: 52%;
+    --zen-dim-far: 32%;
+    --zen-dim-browse: 72%;
+    --zen-sight: color-mix(in srgb, var(--accent-main) 48%, transparent);
+    --zen-bar-line: 13%;
+    /* 见亮色那一份：定稿的小卡与抽屉。 */
+    --elevation-note: 0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent), 0 14px 30px -8px rgb(0 0 0 / 0.6);
+    --elevation-drawer:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
+        0 18px 36px -8px rgb(0 0 0 / 0.52),
+        0 38px 74px -16px rgb(0 0 0 / 0.6);
     --zen-sheet-shadow:
         0 0 0 1px color-mix(in srgb, var(--text-main) 5%, transparent),
         0 4px 12px color-mix(in srgb, var(--shadow-color) 32%, transparent),
