@@ -202,6 +202,7 @@ describe("撤回", () => {
         app.model.queue(reply([1, SMASH]), reply([1, LEAVE]));
         const first = await app.accept("1", SMASH);
         await app.accept("2", LEAVE);
+        await app.quiet();
         close();
         for (const chapter of ["1", "2"]) book.write(chapter, "");
         await app.quiet();
