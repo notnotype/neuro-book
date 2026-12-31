@@ -83,6 +83,8 @@ test("空章：写的字直接出现在稿纸上，换章、刷新、切禅模�
     await sees(half);
 
     await page.reload();
+    // 开着哪个标签过一会儿才存下，刷新得快时停在上一个：稿跟着章，点回来就接上。
+    await goChapter(page, "3");
     await sees(half);
     await showOutline(page);
     await expect(progress(page)).toHaveAttribute("data-cheat-write", "writing");
@@ -407,4 +409,29 @@ test("去写别的章：写好了有一条能点回来的通知；从稿纸点�
     await expect.poll(() => paper(page)).toEqual(LINES);
     await allWritten(page);
     expect(await venue.disk()).toBe(`${DRAFT}\n`);
+});
+
+// 排在最后：它把第 3 章从目录里删掉了。
+test("写的时候删掉这一章：写完说清楚已经删了，带去看稿、能复制，不在原处新建文件", async ({page, context}) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openOutline(page, venue);
+    await venue.reply({chunks: PARTS, pause: {after: 2, name: "删章"}});
+    await writeButton(page).click();
+    await expect.poll(() => paper(page)).toEqual([LINES[0]]);
+    await page.locator('[data-chapters-view] [data-chapter="3"]').click({button: "right"});
+    await page.getByRole("menuitem", {name: /删除/u}).click();
+    await page.getByRole("alertdialog").getByRole("button", {name: "删除", exact: true}).click();
+    await expect.poll(() => venue.disk().catch(() => "没有")).toBe("没有");
+    await expect(box(page)).toHaveCount(0);
+    await venue.control("/resume", {name: "删章"});
+    const notices = page.locator("[data-notification-stack] [role='status'], [data-notification-stack] [role='alert']");
+    const gone = notices.filter({hasText: "这一章已经删了，写好的稿还能复制出来"});
+    await expect(gone).toBeVisible();
+    await expect(page.locator("[data-notification-stack]").getByRole("button", {name: "去看"})).toHaveCount(0);
+    await gone.getByRole("button", {name: "看稿"}).click();
+    const run = page.locator("[data-workflow-run]:visible");
+    await expect(run.locator("[data-writing-draft]")).toContainText("脸朝着她");
+    await run.locator("[data-writing-copy]").click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(LINES[2]!);
+    expect(await venue.disk().catch(() => "没有")).toBe("没有");
 });

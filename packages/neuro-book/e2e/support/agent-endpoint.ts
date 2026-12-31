@@ -21,6 +21,27 @@ function matchReply(asked: string, sentences: Readonly<Record<string, string>>):
     return [...lines, JSON.stringify({done: true})].join("\n");
 }
 
+/** 一段粗纲拆成的一条：`text` 写成什么，`people` 在场的人，`pays` 谁给了谁多少钱；人都写名字。 */
+interface SplitRow {
+    readonly text: string;
+    readonly people?: readonly string[];
+    readonly pays?: {readonly from: string; readonly to: string; readonly amount: number};
+}
+/** 照发来的粗纲拆：要拆的那几段里，写着哪个键就出哪一条；人换成材料里的代号。 */
+function splitReply(asked: string, rows: Readonly<Record<string, SplitRow>>): string {
+    const wanted = new Set([.../要拆的段：([^。（]*)/u.exec(asked)![1]!.matchAll(/(\d+)(?: 到 (\d+))?/gu)].flatMap(([, from, to]) => Array.from({length: Number(to ?? from) - Number(from) + 1}, (_, index) => Number(from) + index)));
+    const code = (name: string): string => new RegExp(String.raw`^(e\d+) ${name}(?:（|：|$)`, "mu").exec(asked)![1]!;
+    const lines = linesOf(asked, "draft").flatMap((line) => {
+        const [, number, words] = /^\[(\d+)\] (.*)$/u.exec(line)!;
+        const row = wanted.has(Number(number)) ? Object.entries(rows).find(([key]) => words!.includes(key))?.[1] : undefined;
+        if (row === undefined) return [];
+        const {text, people = [], pays} = row;
+        const money = (who: string, add: number) => ({who: code(who), field: "panel.存款", add, state: "done"});
+        return [JSON.stringify({from: [Number(number), Number(number)], text, people: people.map(code), ...(pays === undefined ? {} : {change: [money(pays.from, -pays.amount), money(pays.to, pays.amount)]})})];
+    });
+    return [...lines, JSON.stringify({done: true})].join("\n");
+}
+
 const endpoint = fakeEndpoint();
 let hold: ReturnType<typeof endpoint.hold> | null = null;
 /** 按会话的挂起（子代理的请求）：键是第一条用户消息里的标记。 */
@@ -49,7 +70,12 @@ const control = Bun.serve({
         if (path === "/matches") {
             // 把节拍对到正文上的那次调用：真去读发来的正文与代号，哪条节拍的那一句在正文里就回哪一段，不在就说没写到。
             const {sentences} = await request.json() as {sentences: Record<string, string>};
-            endpoint.answerFor("<beats>", (asked) => matchReply(asked, sentences));
+            endpoint.answerFor("<prose>", (asked) => matchReply(asked, sentences));
+            return Response.json({ok: true});
+        }
+        if (path === "/splits") {
+            const {rows} = await request.json() as {rows: Record<string, SplitRow>};
+            endpoint.answerFor("<draft>", (asked) => splitReply(asked, rows));
             return Response.json({ok: true});
         }
         if (path === "/resume") {

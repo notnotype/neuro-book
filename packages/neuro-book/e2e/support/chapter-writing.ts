@@ -26,6 +26,11 @@ export const CARD = "星瑾把卡推回来";
 /** 只有发给写手的话里有它，假端点按它认是不是写手来要。 */
 const WRITER = "## 细纲";
 
+export interface SplitRow {
+    readonly text: string;
+    readonly people?: readonly string[];
+    readonly pays?: {readonly from: string; readonly to: string; readonly amount: number};
+}
 export interface WritingVenue {
     readonly server: ProductServer;
     readonly book: string;
@@ -34,6 +39,10 @@ export interface WritingVenue {
     reply(...replies: unknown[]): Promise<unknown>;
     /** 把节拍对上正文时模型认得出哪些：节拍写的字，对正文里的哪一句。那一句不在正文里就答没写到。 */
     matches(sentences: Readonly<Record<string, string>>): Promise<unknown>;
+    /** 拆粗纲时模型怎么答：粗纲里写着哪几个字的那一段，拆成哪一条。 */
+    splits(rows: Readonly<Record<string, SplitRow>>): Promise<unknown>;
+    /** 磁盘上这一章的节拍，与星瑕在章末的存款。 */
+    plot(chapter: string): Promise<{readonly beats: readonly {readonly id: string; readonly text: string}[]; readonly value: number}>;
     /** 一章在磁盘上的全文，缺省第 3 章。 */
     disk(file?: string): Promise<string>;
     /** 写手收到的几次请求，每次是全部消息连起来的字。 */
@@ -55,8 +64,15 @@ export async function writingVenue(name: string): Promise<WritingVenue> {
     await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!), "nbook.onboarding/aiAssist": "light"}));
     const server = await startProductServer(stateRoot);
     const control = async (path: string, body: unknown = {}): Promise<unknown> => (await fetch(`${controlUrl!}${path}`, {method: "POST", body: JSON.stringify(body)})).json();
+    let copies = 0;
     return {
         server, book, control,
+        splits: (rows) => control("/splits", {rows}),
+        plot: async (chapter) => {
+            copies += 1;
+            const read = await promisify(execFile)("bun", [join("e2e", "support", "read-plot.ts"), book, join(tmp, `copy-${String(copies)}`), chapter, "星瑕", "panel.存款"], {cwd: PACKAGE_ROOT});
+            return JSON.parse(read.stdout) as Awaited<ReturnType<WritingVenue["plot"]>>;
+        },
         reply: (...replies) => control("/scriptFor", {text: WRITER, replies}),
         matches: (sentences) => control("/matches", {sentences}),
         disk: (file = CHAPTER) => readFile(join(book, file), "utf8"),

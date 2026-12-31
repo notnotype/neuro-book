@@ -1,5 +1,5 @@
 /**
- * 写作的一整圈（docs/specs/writing/record.md）：从目录里新建一章、写粗纲、记节拍、看细纲、写正文、收下，节拍自动记成已写，接着写下一章，直到
+ * 写作的一整圈（docs/specs/writing/record.md）：从目录里新建一章、写粗纲、记节拍（或从粗纲拆出来，docs/specs/plot/split.md）、看细纲、写正文、收下，节拍自动记成已写，接着写下一章，直到
  * 两章都写完；中间停在半截、撤回、没对成、刷新各来一次。真实 Chrome、生产构建、真实的服务端与磁盘，模型是本机的假端点：它真去读发来的正文，
  * 句子不在就答没写到。每走一步都核对磁盘上的全文，与目录、粗纲、细纲、底栏四处的说法。
  */
@@ -85,22 +85,30 @@ async function expectChapter(page: Page, plan: Plan, state: {readonly prose: rea
     await expect(row(page, plan).locator("[data-chapter-beats-mark]")).toContainText(left === 0 ? "节拍都写了" : `${String(left)} 条未写`);
 }
 
-/** 在目录里接着上一章新建，写粗纲、记节拍，停在细纲页。 */
-async function planChapter(page: Page, after: string, draft: Draft): Promise<Plan> {
+/** 在目录里接着上一章新建，右边打开它的粗纲。 */
+async function newChapter<T extends Draft>(page: Page, after: string, draft: T): Promise<T & Plan> {
     await page.locator(`[data-chapters-view] [data-chapter="${after}"]`).click({button: "right"});
     await page.getByRole("menuitem", {name: "在后面新建章"}).click();
     await page.keyboard.type(draft.name);
     await page.keyboard.press("Enter");
     const created = async (): Promise<string | undefined> => (await readdir(join(venue.book, BINDER))).find((name) => name.endsWith(`-${draft.name}.md`));
     await expect.poll(created).toBeDefined();
-    const plan: Plan = {...draft, id: String(Number((await created())!.slice(0, 5)))};
+    const plan = {...draft, id: String(Number((await created())!.slice(0, 5)))};
     await expect(row(page, plan)).toHaveAttribute("data-progress", "blank");
     const toggle = page.locator('[data-titlebar-scene-action="cheat"]');
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", plan.id);
     await page.locator('[data-tab-value="write"]:visible').click();
+    return plan;
+}
+
+/** 新建一章，写粗纲、自己记节拍，停在细纲页。 */
+async function planChapter(page: Page, after: string, draft: Draft): Promise<Plan> {
+    const plan = await newChapter(page, after, draft);
     await cheat(page).locator("[data-cheat-draft-text]").fill(plan.rough);
-    await cheat(page).locator('[data-cheat-next="note"]').click();
+    // 粗纲写了字，底栏给的是“拆出节拍”；自己记从“更多”进。
+    await page.locator("[data-cheat-more]:visible").click();
+    await page.getByRole("menuitem", {name: "记一条节拍"}).click();
     const add = cheat(page).locator("[data-cheat-add-text]");
     for (const [at, beat] of plan.beats.entries()) {
         await add.fill(beat.text);
@@ -252,4 +260,105 @@ test("作者自己写的一章：点“对上正文”才对，对上以后删�
     await expectChapter(page, own, {prose: rewritten, written: [true, false, true], progress: "writing"});
     await pickWay(page, "对上正文");
     await expectChapter(page, own, {prose: rewritten, written: [true, true, true], progress: "written"});
+});
+
+/** 从粗纲拆出来的一章：三条写进正文以后粗纲又改，写过的不动，没写的跟着变。 */
+const STATION: Draft = {
+    name: "车站", rough: "星瑕一个人去了车站。星瑕把三百块钱塞给星瑾。星瑾转身就走了。夜里下起了雨。",
+    beats: [
+        {text: "星瑕逃了课去车站", line: "下午第一节课的铃响过，星瑕已经站在车站的牌子底下。"},
+        {text: "星瑕把三百块钱塞给星瑾", line: "他把三张一百的折成一小块，塞进星瑾手里。"},
+        {text: "星瑾摔了杯子才走", line: "星瑾把杯子摔在地上，头也不回地上了车。"},
+        {text: "夜里下起了大雪", line: "夜里雪落得很密，路灯底下白茫茫一片。"},
+        {text: "星瑾在楼下等到天亮", line: "星瑾没有上楼，在楼道口一直坐到天亮。"},
+    ],
+};
+
+test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、收下就标成已写；改了粗纲再更新，写过的一字不动，没写的跟着变，接着写完", async ({page}) => {
+    const [went, paid, left, snowed, waited] = STATION.beats.map((beat) => beat.text) as [string, string, string, string, string];
+    const people = ["星瑕", "星瑾"];
+    const pays = (words: string, amount: number) => ({text: `星瑕把${words}块钱塞给星瑾`, people, pays: {from: "星瑕", to: "星瑾", amount}});
+    await venue.matches(Object.fromEntries(STATION.beats.map((beat) => [beat.text, beat.line])));
+    await venue.splits({
+        车站: {text: "星瑕一个人去了车站", people: ["星瑕"]}, 三百块钱: pays("三百", 300), 五百块钱: pays("五百", 500),
+        头也不回: {text: "星瑾头也不回地转身就走了", people: ["星瑾"]}, 转身就走: {text: "星瑾转身就走了", people: ["星瑾"]}, 下起了雨: {text: "夜里下起了雨"}, 大雪: {text: snowed}, 冻雨: {text: "夜里下起了冻雨"}, 等到天亮: {text: waited, people: ["星瑾"]},
+    });
+    await page.goto(new URL("/?project=book", venue.server.url).href);
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online", {timeout: 60_000});
+    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
+    const mine = await newChapter(page, "3", STATION);
+    const rows = cheat(page).locator("[data-cheat-beat]");
+    const row = (text: string) => rows.filter({hasText: text});
+    const done = cheat(page).locator("[data-cheat-split-done]");
+    /** 翻到粗纲那张，写成 `rough`，点主按钮，等拆完。 */
+    const split = async (rough: string): Promise<void> => {
+        await page.locator('[data-tab-value="write"]:visible').click();
+        if (await cheat(page).locator('[data-cheat-turn="draft"]').count() > 0) await cheat(page).locator('[data-cheat-turn="draft"]').click();
+        await cheat(page).locator("[data-cheat-draft-text]").fill(rough);
+        await cheat(page).locator('[data-cheat-split="split"]').click();
+        await expect(done).toBeVisible();
+    };
+    const before = (await venue.plot(mine.id)).value;
+
+    // 粗纲拆成四条，改两条，给一条写注释。
+    await split(mine.rough);
+    await expect(done).toContainText("拆出 4 条 · 1 条改设定");
+    for (const [old, now] of [["星瑕一个人去了车站", went], ["星瑾转身就走了", left]] as const) {
+        await row(old).locator("[data-cheat-toggle]").dblclick();
+        await cheat(page).locator("[data-cheat-edit-text]").fill(now);
+        await cheat(page).locator("[data-cheat-edit-text]").press("Enter");
+        await expect(row(now)).toHaveCount(1);
+    }
+    await row(paid).locator("[data-cheat-toggle]").click();
+    await row(paid).locator('[data-cheat-act="note"]').click();
+    await row(paid).locator("[data-note-text]").fill("这里压着写");
+    await row(paid).locator("[data-note-save]").click();
+    await expect(row(paid).locator("[data-note-body]")).toHaveText(["这里压着写"]);
+    const planned = await venue.plot(mine.id);
+    expect(planned.beats.map((beat) => beat.text)).toEqual([went, paid, left, "夜里下起了雨"]);
+    expect(planned.value).toBe(before - 300);
+
+    // 写正文、收下：写到的三条标成已写，注释也交给了写手。
+    const [first, second, third, fourth, fifth] = lines(mine) as [string, string, string, string, string];
+    await showOutline(page, mine.id);
+    await expect(writeButton(page)).toHaveText("写正文");
+    await venue.reply([first, second, third].join("\n\n"));
+    await writeButton(page).click();
+    await ready(page);
+    expect((await venue.asked()).at(-1)).toContain("这里压着写");
+    await accept(page).click();
+    await expectChapter(page, mine, {prose: [first, second, third], written: [true, true, true, false], progress: "writing"});
+    await expect(progress(page)).toHaveText("对上 3 条节拍，还有 1 条没认出来");
+
+    // 粗纲四句全改，又加一句：写过的三条连存款都不动，没写的那条跟着变，新的一条排在最后。底栏先说拆了什么，不同时说对上几条。
+    await split("星瑕一早去了车站。星瑕把五百块钱塞给星瑾。星瑾头也不回地转身就走了。夜里下起了大雪。星瑾在楼下等到天亮。");
+    await expect(done).toHaveText("拆出 1 条 · 改了 1 条 · 3 条你改过，没动");
+    await expect(cheat(page).locator("[data-cheat-undo-match]")).toHaveCount(0);
+    const updated = await venue.plot(mine.id);
+    expect(updated.beats.map((beat) => beat.text)).toEqual([went, paid, left, snowed, waited]);
+    expect(updated.beats.slice(0, 4).map((beat) => beat.id)).toEqual(planned.beats.map((beat) => beat.id));
+    expect(updated.value).toBe(before - 300);
+    await expect(row(paid).locator("[data-note-body]")).toHaveText(["这里压着写"]);
+    await expectChapter(page, mine, {prose: [first, second, third], written: [true, true, true, false, false], progress: "writing"});
+
+    // 接着写：只交给写手剩下的两条，收下以后都写完了。
+    await showOutline(page, mine.id);
+    await expect(writeButton(page)).toHaveText("继续写正文");
+    await venue.reply([fourth, fifth].join("\n\n"));
+    await writeButton(page).click();
+    await ready(page);
+    const asked = (await venue.asked()).at(-1)!;
+    expect([went, paid, left, snowed, waited].map((beat) => asked.includes(beat))).toEqual([false, false, false, true, true]);
+    await accept(page).click();
+    await expectChapter(page, mine, {prose: lines(mine), written: [true, true, true, true, true], progress: "written"});
+    await expect(progress(page)).toHaveText("对上 2 条节拍");
+
+    // 都写完了再改粗纲：一条也不动。刷新以后还是这样。
+    await split("星瑕一早去了车站。星瑕把五百块钱塞给星瑾。星瑾头也不回地转身就走了。夜里下起了冻雨。星瑾在楼下等到天亮。");
+    await expect(done).toHaveText("1 条你改过，没动");
+    expect(await venue.plot(mine.id)).toEqual(expect.objectContaining({value: before - 300, beats: updated.beats.map((beat) => expect.objectContaining({id: beat.id, text: beat.text}))}));
+    await page.reload();
+    await goChapter(page, mine.id);
+    await showOutline(page, mine.id);
+    await expectChapter(page, mine, {prose: lines(mine), written: [true, true, true, true, true], progress: "written"});
 });
