@@ -358,8 +358,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
  * 当前章浮起成一张纸片（`__sheet`），别的章没有框，靠留白分开。
  */
 .chapters-row {
-    --chapter-paper: var(--side-tile);
-    /* 右上角给“更多”常留的一格：章名与字数停在它左边，按钮出现和消失时什么都不挪。 */
+    /* 右上角“更多”那一格的宽：只剩一行时常留，字数在第二行时只在按钮看得见时留。 */
     --chapter-corner: 22px;
     position: relative;
     margin-inline-start: calc(max(var(--depth) - 1, 0) * 12px);
@@ -382,17 +381,16 @@ const memoOf = (node: Item, at: number): unknown[] => {
     background-color: var(--side-hover);
 }
 
-/* 点开偷看的章常驻一层不透明的浅底，和上下的章分得开；清单顶上的“前面 N 拍”也靠它盖住后面的行。 */
+/* 点开偷看的章常驻一层不透明的浅底，和上下的章分得开。 */
 .chapters-row[data-look="peek"] {
-    background-color: var(--chapter-paper);
+    background-color: var(--side-tile);
 }
 
 .chapters-row[data-look="peek"]:hover {
-    --chapter-paper: var(--side-tile-hover);
+    background-color: var(--side-tile-hover);
 }
 
 .chapters-row[data-look="current"] {
-    --chapter-paper: var(--bg-panel);
     background-color: transparent;
 }
 
@@ -548,10 +546,15 @@ const memoOf = (node: Item, at: number): unknown[] => {
     padding-inline: 8px var(--chapter-corner);
 }
 
-/* 字数在第二行时，这里只留“更多”那一格，章名多出来的地方全给它。 */
+/* 字数在第二行时这里不占地方，章名一直写到右缘；“更多”看得见时（见下面的同一组状态）才让出它那一格。 */
 .chapters-row__end[data-bare] {
+    min-width: 0;
+    padding-inline: 0;
+}
+
+.chapters-row:is(:hover, [data-menu-open], [aria-current="true"]) .chapters-row__end[data-bare],
+[role="tree"]:focus-visible .chapters-row[data-focused] .chapters-row__end[data-bare] {
     min-width: var(--chapter-corner);
-    padding-inline-start: 0;
 }
 
 .chapters-row__words {
@@ -599,6 +602,10 @@ const memoOf = (node: Item, at: number): unknown[] => {
 @media (hover: none) {
     .chapters-row__menu {
         opacity: 1;
+    }
+
+    .chapters-row__end[data-bare] {
+        min-width: var(--chapter-corner);
     }
 }
 
