@@ -272,7 +272,7 @@ function chromeElements(): HTMLElement[] {
  */
 function floatOfTarget(target: EventTarget | null): string | null {
     const root = rootEl.value;
-    let element = target instanceof Element ? target : null;
+    let element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
     while (element !== null && element.parentElement !== root) element = element.parentElement;
     if (!(element instanceof HTMLElement)) return null;
     const id = element.dataset.leaf ?? element.dataset.contentLeaf ?? element.dataset.floatChrome;
@@ -626,6 +626,8 @@ const scope = useSashGesture<GridGesturePreview<unknown>, GridBranchChange>({
     host: () => host,
     root: rootEl,
     disabled: () => gesturesDisabled.value,
+    // 浮动窗叠在树的分隔线上方：落在窗（外框、内容、手柄层，含其中嵌的网格）上的指针不触发底下树的分隔线。
+    ignores: (target) => floatOfTarget(target) !== null,
     onIssues: (batch) => emit("issues", batch),
 });
 provide(SASH_GESTURE_SCOPE_KEY, scope);
