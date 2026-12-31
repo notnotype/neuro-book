@@ -56,7 +56,7 @@ import {dropKeyOf} from "../entry-drop";
 import type {WorkbenchDragSource} from "../entry-drop";
 import type {ViewSource} from "../views/registry";
 import {useViewInstances} from "../views/view-instances";
-import type {EditorAreaContext, EditorTabDrag, MarginSheetSlot, RightEdge, PanelFrameControl, ZenPageSettings} from "../contracts";
+import type {EditorAreaContext, EditorTabDrag, ItemMeasure, MarginSheetSlot, RightEdge, PanelFrameControl, ZenPageSettings} from "../contracts";
 import {sceneSwitchingKey} from "../contracts";
 import type {PanelHeadSlots} from "../views/view-head";
 import {mountEditorArea} from "../editor-area";
@@ -490,11 +490,29 @@ function withShortcut(title: string, id: string): string {
 const zenChapter = computed(() => {
     const panel = zenPanel.value;
     const tab = panel === null ? null : editorTabIdOf(effectiveDoc.value.panels[panel]?.active ?? "");
-    return tab === null ? null : (editorTabs.value?.ghost(tab)?.label ?? null);
+    if (tab === null) return null;
+    const drag = editorTabs.value;
+    const title = drag?.title?.(tab) ?? null;
+    if (title === null) return drag?.ghost(tab)?.label ?? null;
+    // 没起名的章，标签上写的就是“第 N 章”。
+    return title.detail === null || title.detail === title.label ? title.label : `${title.detail} · ${title.label}`;
 });
-const zenStatus = computed(() => {
-    const entries = props.chrome?.statusEntries(resolver) ?? [];
-    return (zenDecl.value?.status ?? []).flatMap((id) => entries.find((entry) => entry.id === id) ?? []);
+const zenMeasure = (id: string | undefined): ItemMeasure | null => (id === undefined ? null : (props.chrome?.statusMeasure(id) ?? null));
+const zenWords = computed(() => (zen.value === null ? null : zenMeasure(zenDecl.value?.words)));
+/** 进来以后每一章从多少字写起：换到别的章再回来，各章的增减都算在“本次”里。 */
+const zenBaseline = shallowRef<ReadonlyMap<string, {readonly from: number; readonly to: number}>>(new Map());
+watch([() => zen.value !== null, zenWords] as const, ([on, words]) => {
+    if (!on) zenBaseline.value = new Map();
+    else if (words !== null) zenBaseline.value = new Map(zenBaseline.value).set(words.of, {from: zenBaseline.value.get(words.of)?.from ?? words.count, to: words.count});
+}, {immediate: true});
+/** 今日还没有记录就是 0；没有统计的窗口不写今日。 */
+const zenCounts = computed(() => {
+    const today = zenDecl.value?.today;
+    return {
+        chapter: zenWords.value?.count ?? null,
+        session: [...zenBaseline.value.values()].reduce((sum, {from, to}) => sum + to - from, 0),
+        today: today === undefined || props.chrome?.statusEntries(resolver).some((entry) => entry.id === today) !== true ? null : (zenMeasure(today)?.count ?? 0),
+    };
 });
 /** 顶条里的场景动作只留“开合一个视图”的：薄纸盖在稿面上，禅模式里没有它；进出禅模式另有退出。 */
 const zenActions = computed(() => {
@@ -2260,7 +2278,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             :previous="zenCommand(zenDecl?.previous)"
             :next="zenCommand(zenDecl?.next)"
             :find="zenCommand(zenDecl?.find)"
-            :status="zenStatus"
+            :counts="zenCounts"
             :actions="zenActions"
             :companion="companionShown ? zen.companion : null"
             :marks-hidden="zen.marksHidden"
@@ -2275,7 +2293,6 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             @previous="run(zenDecl?.previous ?? '')"
             @next="run(zenDecl?.next ?? '')"
             @find="run(zenDecl?.find ?? '')"
-            @run-item="(id) => chrome?.runItem(id)"
             @run-action="(id) => chrome?.runSceneAction(sceneActionDecls, id)"
             @toggle-companion="run(TOGGLE_COMPANION_COMMAND)"
             @toggle-marks="run(TOGGLE_ZEN_MARKS_COMMAND)"
@@ -2460,6 +2477,18 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 /* 收起的侧栏与编辑区之间仍各占 1px 分隔线：露出与稿面同色的桌面，也不让窗口边上拖得动它。 */
 .workbench-shell[data-zen] :deep(.nb-grid-sash) {
     visibility: hidden;
+}
+
+/* 收起的栏还占着 1 像素的分隔线：稿纸铺过去，底下不露一道桌面。 */
+.workbench-shell[data-zen] :deep(.nb-grid-content:has(.markdown-control-root[data-zen])) {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+}
+
+.workbench-shell[data-zen] :deep(.nb-grid-content:has(.markdown-control-root[data-zen]) > .nb-grid-content__body) {
+    width: 100% !important;
+    height: 100% !important;
 }
 
 .workbench-shell__titlebar-slot {

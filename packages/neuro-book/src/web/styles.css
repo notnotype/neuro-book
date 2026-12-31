@@ -24,11 +24,11 @@
 
 /*
  * 宿主页（启动中、失败页）。宿主页在任何插件激活之前就会显示，没有主题变量可用，所以只用系统颜色；
- * reset 去掉了元素的默认样式，按钮要自己画出来。
+ * reset 去掉了元素的默认样式，按钮要自己画出来。字体在有主题时跟主题：弹层挂在 `body` 下，不在工作台的根里，靠这里拿到界面字体。
  */
 :root {
     color-scheme: light dark;
-    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+    font-family: var(--font-ui, system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif);
     line-height: 1.5;
 }
 

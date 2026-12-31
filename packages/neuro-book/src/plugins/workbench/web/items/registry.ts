@@ -20,7 +20,7 @@ import type {TextResolver} from "nbook/shared/localized-text";
 
 import type {ItemDeclaration} from "../../shared/items";
 import {workbenchText} from "../../shared/text";
-import type {ItemHover, ItemImplementation} from "../contracts";
+import type {ItemHover, ItemImplementation, ItemMeasure} from "../contracts";
 
 export type ItemState = "normal" | "warning" | "error";
 
@@ -87,6 +87,19 @@ export class ItemRegistry {
                 this.#version.value += 1;
             },
         };
+    }
+
+    /** 一个条目此刻的数（`ItemImplementation.measure`）：没有这个条目、没有数、实现抛错时为 null。显示与否不影响它。响应式。 */
+    measure(id: string): ItemMeasure | null {
+        void this.#version.value;
+        const handle = this.#handles.get(id);
+        if (this.#stopped || handle === undefined || !handle.published) return null;
+        try {
+            return handle.implementation().measure?.() ?? null;
+        } catch {
+            // 同一个实现的 `text()` 会抛同样的错，诊断由 `#render` 记。
+            return null;
+        }
     }
 
     /** 此刻要显示的条目：左侧在前、右侧在后，同侧按 order 再按 id。响应式：在 computed 里读。 */

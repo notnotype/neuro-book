@@ -61,6 +61,8 @@ export interface ShellChrome {
     /** 点了那本书：执行贡献方声明的命令。没有贡献、或命令不在目录里时返回 false。 */
     runBook(): boolean;
     statusEntries(text: TextResolver): StripEntry[];
+    /** 状态栏一个条目此刻的数；没有为 null。 */
+    statusMeasure(id: string): ItemMeasure | null;
     titleEntries(text: TextResolver): StripEntry[];
     activityEntries(text: TextResolver): ActivityEntry[];
     /**
@@ -217,6 +219,7 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
             return command.ok ? text.t(command.value.title) : null;
         },
         statusEntries: (text) => entries(options.statusItems, text),
+        statusMeasure: (id) => options.statusItems.measure(id),
         titleEntries: (text) => entries(options.titleItems, text),
         activityEntries: (text) => {
             void version.value;

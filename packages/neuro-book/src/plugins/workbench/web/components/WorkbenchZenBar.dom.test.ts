@@ -27,7 +27,7 @@ function open(props: Record<string, unknown> = {}) {
     const wrapper = mount(WorkbenchZenBar, {
         props: {
             clock,
-            chapter: "雪夜", directoryOpen: false, previous: command("上一章"), next: command("下一章", true), find: command("查找"), status: [], actions: [],
+            chapter: "第 2 章 · 雪夜", directoryOpen: false, previous: command("上一章"), next: command("下一章", true), find: command("查找"), counts: {chapter: 335, session: 0, today: 0}, actions: [],
             companion: false, marksHidden: false, marksTitle: "收起正文标记", exitTitle: "退出禅模式 (F9)", paper: "standard", focusParagraph: false, centerLine: false, appearance: "light",
             ...props,
         },
@@ -105,6 +105,19 @@ describe("禅模式的顶条", () => {
         expect(wrapper.get("[data-zen-next]").attributes("disabled")).toBeDefined();
         expect(wrapper.get("[data-zen-marks]").attributes("aria-pressed")).toBe("true");
         expect(wrapper.get("[data-zen-marks]").text()).toBe("已收起标记");
+    });
+
+    it("字数写“本章 N 字 · 今日 N”；这次写过才多出“本次”，删得多写负数；没有统计时不写今日，正文没读到时不写本章", async () => {
+        const {wrapper} = open();
+        const status = (): string => wrapper.get("[data-zen-status]").text().replaceAll(/\s+/gu, " ");
+        expect(wrapper.get("[data-zen-directory-toggle]").text()).toBe("第 2 章 · 雪夜");
+        expect(status()).toBe("本章 335 字 · 今日 0");
+        await wrapper.setProps({counts: {chapter: 339, session: 4, today: 4}});
+        expect(status()).toBe("本章 339 字本次 +4 · 今日 4");
+        await wrapper.setProps({counts: {chapter: 330, session: -5, today: null}});
+        expect(status()).toBe("本章 330 字本次 −5");
+        await wrapper.setProps({counts: {chapter: null, session: 0, today: null}});
+        expect(wrapper.find("[data-zen-status]").exists()).toBe(false);
     });
 
     it("标记：没有弹层可借时按钮直接收起或恢复", async () => {

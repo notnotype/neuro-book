@@ -176,7 +176,9 @@ export const SceneDeclarationSchema = Type.Object({
         previous: Type.Optional(Name),
         next: Type.Optional(Name),
         find: Type.Optional(Name),
-        status: Type.Optional(Type.Array(Name, {maxItems: 4})),
+        /** 状态栏里交出“正在写的这一章多少字”“今日写了多少字”的条目（`ItemImplementation.measure`）；顶条自己组句子。 */
+        words: Type.Optional(Name),
+        today: Type.Optional(Name),
     }, {additionalProperties: false})),
     /** 顶栏右侧的高频动作。 */
     titlebarActions: Type.Optional(Type.Array(SceneActionSchema, {maxItems: SCENE_ACTIONS_MAX})),
@@ -267,7 +269,8 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                 previous: "nbook.canon.previous-chapter",
                 next: "nbook.canon.next-chapter",
                 find: "nbook.edit.find",
-                status: ["nbook.editor.word-count", "nbook.stats.today"],
+                words: "nbook.editor.word-count",
+                today: "nbook.stats.today",
             },
         },
     },
