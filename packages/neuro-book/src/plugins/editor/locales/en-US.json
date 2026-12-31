@@ -149,6 +149,7 @@
         },
         "typography": {
             "title": "Paper",
+            "description": "Font, size, line spacing and first-line indent",
             "customFont": "Or type a font name",
             "fonts": {
                 "theme": "Theme",
@@ -169,6 +170,7 @@
     "settingsSections": {
         "code": {
             "title": "Code Editor",
+            "description": "Font, line height and minimap for code files",
             "keywords": "code editor details, detect indentation"
         }
     },

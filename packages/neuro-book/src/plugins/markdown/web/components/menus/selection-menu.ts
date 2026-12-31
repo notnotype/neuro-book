@@ -16,6 +16,9 @@ export interface SelectionMenuSource {
     readonly binding: string | null;
 }
 
+/** 单独按下的修饰键：真实键盘按 Alt+F10 时先来一个 Alt。 */
+const MODIFIERS: ReadonlySet<string> = new Set(["Alt", "Control", "Meta", "Shift"]);
+
 /** 在 `setup` 里调用。`suspended`：别的弹层（注音的输入框、写批注）开着时不显示。 */
 export function useSelectionMenu(props: SelectionMenuSource, suspended: () => boolean): {readonly visible: ComputedRef<boolean>; readonly resume: () => void; readonly dismiss: () => void; readonly recheck: () => void} {
     /**
@@ -28,9 +31,10 @@ export function useSelectionMenu(props: SelectionMenuSource, suspended: () => bo
     const focused = ref(false);
     const selectionTick = ref(0);
 
-    const onPointerDown = (): void => {
+    const onPointerDown = (event: Event): void => {
         settled.value = false;
-        dismissed.value = false;
+        // 点批注的小符号是要看批注：它不动选区，菜单不能跟着又出来。
+        dismissed.value = event.target instanceof Element && event.target.closest("[data-comment-marker]") !== null;
     };
     const onPointerUp = (): void => {
         settled.value = true;
@@ -43,8 +47,8 @@ export function useSelectionMenu(props: SelectionMenuSource, suspended: () => bo
             return;
         }
         // Ctrl、⌘ 的组合键不是打字：加粗以后菜单接着用，Ctrl+J 时菜单要留到改写框接手，先收了就只能另起一块。真的删掉了字时选区已空，自会收起。
-        // Alt+F10 是进菜单，同样留着。
-        if (event.ctrlKey || event.metaKey || (event.altKey && event.key === "F10")) return;
+        // Alt+F10 是进菜单，同样留着；只按下修饰键不算打字。
+        if (MODIFIERS.has(event.key) || event.ctrlKey || event.metaKey || (event.altKey && event.key === "F10")) return;
         settled.value = false;
     };
     const onKeyUp = (): void => {

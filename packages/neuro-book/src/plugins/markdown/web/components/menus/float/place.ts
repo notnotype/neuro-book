@@ -32,6 +32,20 @@ const CARD_NEED = 200;
 /** 再挤也留这么高，里面自己滚。 */
 const CARD_MIN = 120;
 
+/** 行下的小字贴着哪一行，差这么多以内都算。 */
+const NOTE_REACH = 14;
+
+/** 把紧挨着的行下小字算进要让开的范围：最后一行下面的，与第一行上面那一行的。 */
+export function clearOf(rows: Pick<Anchor, "top" | "bottom">, notes: ReadonlyArray<{readonly top: number; readonly bottom: number}>): Pick<Anchor, "top" | "bottom"> {
+    let {top, bottom} = rows;
+    for (const note of notes) {
+        if (note.bottom <= note.top) continue;
+        if (Math.abs(note.top - rows.bottom) <= NOTE_REACH) bottom = Math.max(bottom, note.bottom);
+        else if (Math.abs(note.bottom - rows.top) <= NOTE_REACH) top = Math.min(top, note.top);
+    }
+    return {top, bottom};
+}
+
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
 const inset = (left: number, width: number, area: Area): number => Math.round(clamp(left, EDGE, area.width - width - EDGE));
 

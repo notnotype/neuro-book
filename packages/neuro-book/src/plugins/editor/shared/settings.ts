@@ -29,6 +29,7 @@ export const EDITOR_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
 /** 正文的字体、字号、行距与首行缩进：和主题一起放在“外观”页，由 `web/components/settings/TypographyPage.vue` 画。 */
 export const TYPOGRAPHY_SECTION = "nbook.editor.typography";
 export const TYPOGRAPHY_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: editorText("settingsPages.typography.description"),
     icon: "i-lucide-type",
     category: "app",
     place: "appearance",
@@ -40,6 +41,7 @@ export const TYPOGRAPHY_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
 /** 代码编辑器里不常动的几项，放在“高级”页。 */
 export const CODE_DETAILS_SECTION = "nbook.editor.code";
 export const CODE_DETAILS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    description: editorText("settingsSections.code.description"),
     icon: "i-lucide-code-xml",
     category: "app",
     place: "advanced",

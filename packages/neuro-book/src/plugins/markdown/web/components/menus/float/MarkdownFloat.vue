@@ -5,7 +5,7 @@ import {motionMs} from "@notnotype/nb-ui/composables";
 import {nextTick, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 
 import {paragraphRect, textRect} from "../selection-anchor";
-import {cardRoom, cardSide, cardSpan, cardTop, EDGE, placeMenu, scrollForCard} from "./place";
+import {cardRoom, cardSide, cardSpan, cardTop, clearOf, EDGE, placeMenu, scrollForCard} from "./place";
 import type {Anchor, Area, Side} from "./place";
 
 const props = defineProps<{
@@ -50,12 +50,17 @@ function areaOf(scroller: HTMLElement): Area {
     if (layer !== null) Object.assign(layer.style, {left: `${String(scroller.offsetLeft)}px`, top: `${String(scroller.offsetTop)}px`, width: `${String(area.width)}px`, height: `${String(area.height)}px`});
     return area;
 }
+/** 这几行自己下面的小字、上一行的小字也不盖住。 */
+function clearOfNotes(scroller: HTMLElement, rect: DOMRect): {readonly top: number; readonly bottom: number} {
+    return clearOf(rect, [...scroller.querySelectorAll("[data-prose-note]")].map((note) => note.getBoundingClientRect()));
+}
 function anchorOf(editor: Editor, scroller: HTMLElement): Anchor {
     const {selection} = editor.state;
     const {from, to} = props.mode === "card" && props.target !== null ? props.target : selection;
     const rect = from === to ? paragraphRect(editor, from, PARAGRAPH_TAIL) : textRect(editor, from, to);
+    const {top, bottom} = clearOfNotes(scroller, rect);
     const origin = scroller.getBoundingClientRect();
-    return {left: rect.left - origin.left, top: rect.top - origin.top, bottom: rect.bottom - origin.top};
+    return {left: rect.left - origin.left, top: top - origin.top, bottom: bottom - origin.top};
 }
 interface Box {
     readonly left: number;

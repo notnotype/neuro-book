@@ -1,5 +1,6 @@
 /**
- * 禅模式里稿纸自己的动作（`MarkdownControl.md` 的“禅模式”）：进出与换纸宽时正在看的那一行不动、当前行居中、回到刚才写的地方。
+ * 禅模式里稿纸自己的动作（`MarkdownControl.md` 的“禅模式”）：进出与换纸宽时正在看的那一行不动、当前行居中、回到刚才写的地方。平时稿纸宽窄变了
+ * （两边的面板开合、拖窗口）重新折行，正在看的那一行同样不动。
  *
  * 三件事共用一条规矩：只有作者自己输入（或点了“回到刚才写的地方”）才动滚动位置。点、选、滚轮、方向键都不会让画面自己走。
  */
@@ -131,7 +132,35 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
         if (next === 0) paper.value?.style.removeProperty("--markdown-tail");
         else paper.value?.style.setProperty("--markdown-tail", `${String(next)}px`);
     }
+    /** 平时记着的那一行与记下时稿纸的宽；滚动、改动停下以后再记。 */
+    let resting: {readonly line: Anchor; readonly width: number} | null = null;
+    let restFrame = 0;
+    /** 自己放回去的滚动位置：由它引起的滚动不重新记，过渡里逐帧放回时才不会越挪越偏。 */
+    let placedAt: number | null = null;
+
+    function rest(): void {
+        if (restFrame !== 0) cancelAnimationFrame(restFrame);
+        restFrame = requestAnimationFrame(() => {
+            restFrame = 0;
+            const width = paper.value?.offsetWidth ?? 0;
+            const line = anchor === null && options.visible() && width > 0 ? anchorNow() : null;
+            if (line !== null) resting = {line, width};
+        });
+    }
+    /** 稿纸换了宽度，字已经重新折行：在画出来之前把那一行放回原来的高度。 */
+    function keepResting(): void {
+        const box = scroller.value;
+        const width = paper.value?.offsetWidth ?? 0;
+        if (anchor !== null || resting === null || box === null || width === 0 || width === resting.width || !options.visible()) return;
+        const line = lineAt(resting.line.position);
+        resting = {...resting, width};
+        if (line === null) return;
+        box.scrollTop += line.top - resting.line.top;
+        placedAt = box.scrollTop;
+    }
+
     function release(): void {
+        if (anchor !== null) rest();
         anchor = null;
         if (settleTimer !== null) clearTimeout(settleTimer);
         settleTimer = null;
@@ -197,8 +226,12 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
         observer?.disconnect();
         observer = null;
         if (box === null || typeof ResizeObserver !== "function") return;
-        observer = new ResizeObserver(() => settle());
+        observer = new ResizeObserver(() => {
+            settle();
+            keepResting();
+        });
         observer.observe(box);
+        if (paper.value !== null) observer.observe(paper.value);
     }, {flush: "post", immediate: true});
 
     // ── 走开了没有 ────────────────────────────────────────────────────────
@@ -248,6 +281,7 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
 
     onBeforeUnmount(() => {
         release();
+        cancelAnimationFrame(restFrame);
         stopGlide();
         observer?.disconnect();
     });
@@ -258,6 +292,8 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
         browsing: computed(() => browsing.value),
         changed: (transaction, typed) => {
             if (!transaction.docChanged) return;
+            resting = null;
+            rest();
             const at = typed ? editedAt(transaction) : null;
             if (at === null) {
                 if (written.value !== null) written.value = transaction.mapping.map(written.value);
@@ -270,10 +306,16 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
         },
         selectionChanged: () => {
             browsing.value = false;
+            rest();
             check();
         },
         scrolled: () => {
             const box = scroller.value;
+            if (box === null || placedAt === null || Math.abs(box.scrollTop - placedAt) >= 1) {
+                placedAt = null;
+                resting = null;
+                rest();
+            }
             if (tail > 0 && anchor === null && box !== null) setTail(Math.max(0, Math.min(tail, Math.ceil(box.scrollTop + box.clientHeight - (box.scrollHeight - tail)))));
             check();
         },

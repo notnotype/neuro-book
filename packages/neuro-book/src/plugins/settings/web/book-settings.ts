@@ -8,6 +8,7 @@
 import {computed} from "@vue/reactivity";
 import type {ComputedRef} from "@vue/reactivity";
 
+import type {DisplayText} from "nbook/shared/localized-text";
 import type {SettingsService} from "nbook/shared/settings";
 import {isModified, isReadOnlySetting} from "nbook/ui/settings/row-state";
 
@@ -20,6 +21,8 @@ export interface BookSettingsCategory {
     readonly id: string;
     readonly title: string;
     readonly icon: string;
+    /** 这一类管什么，分区自己写的一句；没写时为空。 */
+    readonly description: string;
     readonly settings: ReadonlyArray<WindowSetting>;
     /** 其中这本书另设了的。 */
     readonly own: ReadonlyArray<WindowSetting>;
@@ -45,8 +48,11 @@ export function createBookSettings(options: {readonly window: SettingsWindow; re
     window.setLayer("project");
     const both = source.settings().filter(({definition: {declaration}}) => declaration.layers.includes("user") && declaration.layers.includes("project") && !isReadOnlySetting(declaration));
     const icons = new Map(source.sections().map((entry) => [entry.id, entry.declaration.icon]));
+    const descriptions = new Map(source.sections().map((entry) => [entry.id, entry.declaration.description]));
     const byOrder = (left: WindowSetting, right: WindowSetting): number => (left.definition.declaration.order ?? 0) - (right.definition.declaration.order ?? 0) || (left.definition.key < right.definition.key ? -1 : 1);
     const changed = (setting: WindowSetting): boolean => isModified(settings.inspect(setting.definition), "project");
+
+    const describe = (value: DisplayText | undefined): string => (value === undefined ? "" : window.text.t(value));
 
     const categories = computed<ReadonlyArray<BookSettingsCategory>>(() => {
         const {sections} = window.catalogView();
@@ -55,7 +61,7 @@ export function createBookSettings(options: {readonly window: SettingsWindow; re
         const home = ({definition: {declaration: {section}}}: WindowSetting): string | null => (section === undefined || !icons.has(section) ? OTHER_SECTION_ID : known.has(section) ? section : null);
         return sections.flatMap((section) => {
             const mine = both.filter((setting) => home(setting) === section.id).sort(byOrder);
-            return mine.length === 0 ? [] : [{id: section.id, title: section.title, icon: icons.get(section.id) ?? FALLBACK_ICON, settings: mine, own: mine.filter(changed)}];
+            return mine.length === 0 ? [] : [{id: section.id, title: section.title, icon: icons.get(section.id) ?? FALLBACK_ICON, description: describe(descriptions.get(section.id)), settings: mine, own: mine.filter(changed)}];
         });
     });
 

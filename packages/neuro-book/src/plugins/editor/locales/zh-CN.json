@@ -149,6 +149,7 @@
         },
         "typography": {
             "title": "稿纸",
+            "description": "正文的字体、字号、行距与首行缩进",
             "customFont": "或自己填字体名",
             "fonts": {
                 "theme": "跟主题",
@@ -169,6 +170,7 @@
     "settingsSections": {
         "code": {
             "title": "代码编辑器",
+            "description": "看代码与配置文件时的字体、行高和缩略图",
             "keywords": "代码编辑器细项、推测缩进、缩略图"
         }
     },

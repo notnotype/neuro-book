@@ -40,7 +40,7 @@ describe("页边写作提醒的条目", () => {
         const anchor = {quote: "句子", context: null};
         const said = {
             knowing: [{anchor, point: "旧信", degree: "misbelieves" as const, people: ["星瑾"], belief: "是别人写的"}],
-            foreshadows: [{anchor, foreshadow: "碎片", role: "plant" as const, dropped: false, next: null, planted: null, note: null}],
+            foreshadows: [{anchor, foreshadow: "碎片", role: "plant" as const, dropped: false, next: null, planted: null, origin: null, payoff: null, summary: null, note: null}],
         };
         const both = saidInline(said, {knowing: true, foreshadow: true});
         const shown = (at: VellumSource): readonly string[] => vellumNotes(at, null, both).map((note) => `${note.kind}:${note.title}`);

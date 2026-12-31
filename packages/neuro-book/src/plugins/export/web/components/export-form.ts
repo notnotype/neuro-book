@@ -92,6 +92,7 @@ export function useExportForm(props: FormState, emit: ExportFormEmit) {
     const formatTiles = computed(() =>
         props.formats.map((format) => ({
             format,
+            title: localized(format.title),
             display: splitFormatTileLabel(localized(format.title), format.extension),
             summary: localized(format.summary),
         })),

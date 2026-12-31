@@ -240,6 +240,16 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
     await expect(editorTab(page, "a")).toBeVisible();
 });
 
+test("写作助手浮窗里按 Escape 收成胶囊，焦点在输入框里也一样", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page);
+    await capsule(page).click();
+    await expect(companionWindow(page)).toHaveAttribute("data-mode", "float");
+    await companionWindow(page).locator("[contenteditable='true'], textarea").first().click();
+    await page.keyboard.press("Escape");
+    await expect(companionWindow(page)).toHaveAttribute("data-mode", "collapsed");
+});
+
 test("写作景的写作提醒：没打开正文时按不了；盖上时稿纸让开、宽度不变；与本章剧情能一起开着，搭子展开时两样都收；Escape 掀开并还焦点（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);

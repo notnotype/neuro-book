@@ -90,6 +90,24 @@ async function clickInto(page: Page, index: number): Promise<void> {
     }).toPass();
 }
 
+test("平时稿纸变窄重新折行，正在看的那一行停在原来的高度：同时打开写作提醒与本章剧情，再都关上", async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 900});
+    await open(page, "4");
+    await scrollTo(page, 20);
+    await clickInto(page, 20);
+    await frames(page);
+    const top = await topOf(page, 20);
+    const width = async (): Promise<number> => (await prose(page).boundingBox())!.width;
+    const before = await width();
+    const action = (id: string) => page.locator(`[data-titlebar-scene-action="${id}"]`);
+    for (const id of ["vellum", "cheat"]) await action(id).click();
+    await expect.poll(width).toBeLessThan(before - 40);
+    await expect.poll(async () => Math.abs(await topOf(page, 20) - top)).toBeLessThanOrEqual(2);
+    for (const id of ["cheat", "vellum"]) await action(id).click();
+    await expect.poll(width).toBe(before);
+    await expect.poll(async () => Math.abs(await topOf(page, 20) - top)).toBeLessThanOrEqual(2);
+});
+
 test("进出禅模式时块按钮跟着稿纸走，一直在字的左边，不压在字上", async ({page}) => {
     await open(page, "4");
     await scrollTo(page, 20);
@@ -102,6 +120,13 @@ test("进出禅模式时块按钮跟着稿纸走，一直在字的左边，不�
     };
     await expect.poll(offset).toEqual({gap: 14, line: true});
     await enter(page);
+    // 纸面上平时不出；指针移到字左边的空白才出。
+    await expect(gutter).toHaveCount(0);
+    const text = (await prose(page).boundingBox())!;
+    const block = (await paragraph(page, 20).boundingBox())!;
+    await page.mouse.move(text.x + 80, block.y + 14);
+    await expect(gutter).toHaveCount(0);
+    await page.mouse.move(text.x - 40, block.y + 14);
     await expect.poll(offset).toEqual({gap: 14, line: true});
     await page.keyboard.press("F9");
     await expect(bar(page)).toHaveCount(0);

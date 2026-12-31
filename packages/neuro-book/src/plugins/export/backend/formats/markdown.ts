@@ -25,7 +25,7 @@ export const markdownFormatDeclaration: ExportFormatDeclaration = {
     extension: "md",
     mime: "text/markdown; charset=utf-8",
     icon: "i-lucide-file-code-2",
-    order: 20,
+    order: 30,
     options: [
         {
             key: "packaging",

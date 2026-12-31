@@ -12,7 +12,7 @@ import type {EditingActionId, EditorEditing, EditorMenus} from "nbook/plugins/ed
 
 import {copyOrCut} from "./clipboard";
 
-const props = defineProps<{editor: Editor | null; scroller: HTMLElement | null; editing: EditorEditing; menus: EditorMenus; readonly: boolean; binding: string | null}>();
+const props = defineProps<{editor: Editor | null; scroller: HTMLElement | null; editing: EditorEditing; menus: EditorMenus; readonly: boolean; binding: string | null; /** 纸面上平时不出按钮（禅模式）：指针移到字左边的空白才出。 */ quiet: boolean}>();
 const emit = defineEmits<{
     (event: "inserted", pos: number): void;
     /** 块菜单的“批注”：`block` 为 null 是文字块（已经选中它自己的文字），否则是整块批注的块位置。 */
@@ -30,7 +30,7 @@ const SETTLE_MS = 700;
 const hovered = shallowRef<BlockTarget | null>(null);
 const caret = shallowRef<BlockTarget | null>(null);
 const menuTarget = shallowRef<BlockTarget | null>(null);
-const target = computed(() => menuTarget.value ?? hovered.value ?? caret.value);
+const target = computed(() => menuTarget.value ?? hovered.value ?? (props.quiet ? null : caret.value));
 const at = ref({top: 0, left: 0});
 const menuOpen = ref(false);
 const menuAt = ref({x: 0, y: 0});
@@ -84,6 +84,10 @@ const onPointerMove = (event: PointerEvent): void => {
     if (editor === null || props.readonly || menuOpen.value) return;
     if ((event.target as Element | null)?.closest("[data-markdown-gutter]") != null) return;
     const prose = editor.view.dom.getBoundingClientRect();
+    if (props.quiet && event.clientX >= prose.left) {
+        leave();
+        return;
+    }
     // 指针在左侧留白里时也算这一行的块。
     const found = editor.view.posAtCoords({left: Math.min(Math.max(event.clientX, prose.left + 1), prose.right - 1), top: event.clientY});
     const block = found === null ? null : blockAt(editor.state.doc, found.pos);

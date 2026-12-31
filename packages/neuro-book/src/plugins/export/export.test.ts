@@ -491,12 +491,12 @@ describe("Spec export.book 输出 1、4 与验收 1：开放贡献点 export.for
         if (!prepared.ok) return;
 
         expect(lazyActivated).toBe(1);
-        // order: epub(10) -> acme.submission.bundle(15) -> markdown(20) -> txt(30)；重复的 dup.sub.clash 不出现！
+        // order: epub(10) -> acme.submission.bundle(15) -> txt(20) -> markdown(30)；重复的 dup.sub.clash 不出现！
         expect(prepared.value.formats.map((f) => f.id)).toEqual([
             "nbook.export.epub",
             "acme.submission.bundle",
-            "nbook.export.markdown",
             "nbook.export.txt",
+            "nbook.export.markdown",
         ]);
 
         // 非法选项值被 400 invalid-options 拦截。

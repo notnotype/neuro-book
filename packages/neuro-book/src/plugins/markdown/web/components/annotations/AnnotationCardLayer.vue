@@ -24,7 +24,7 @@ const layer = ref<HTMLElement | null>(null);
 const card = ref<HTMLElement | null>(null);
 const at = shallowRef<PlacedCard | null>(null);
 
-/** 从小字上打开的卡片连小字一起让开：摆在下面时从小字的底下起。 */
+/** 从小字上打开的卡片总是挨着小字，不照名字那种放到稿纸一侧；连小字一起让开：摆在下面时从小字的底下起。 */
 function withNote(editor: Editor, line: Box, note: boolean): Box {
     if (!note) return line;
     const {fontSize, lineHeight} = getComputedStyle(editor.view.dom);
@@ -54,7 +54,7 @@ function measure(): void {
     const {head} = editor.state.selection;
     const caretLine = withReadings(editor, head, editor.view.coordsAtPos(head));
     const caret = caretLine.bottom > area.top && caretLine.top < area.bottom ? caretLine : null;
-    const placed = placeCard({area, column: editor.view.dom.getBoundingClientRect(), first: withReadings(editor, shown.target.from, first), last: withNote(editor, last, shown.target.note), caret}, {width: card.value.offsetWidth, height: card.value.offsetHeight}, props.place);
+    const placed = placeCard({area, column: editor.view.dom.getBoundingClientRect(), first: withReadings(editor, shown.target.from, first), last: withNote(editor, last, shown.target.note), caret}, {width: card.value.offsetWidth, height: card.value.offsetHeight}, shown.target.note ? "beside" : props.place);
     if (placed === null) return props.hover.close();
     const origin = layer.value.getBoundingClientRect();
     at.value = {...placed, x: placed.x - origin.left, y: placed.y - origin.top};

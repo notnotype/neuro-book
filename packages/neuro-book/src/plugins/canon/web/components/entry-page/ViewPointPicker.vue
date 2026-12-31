@@ -31,7 +31,7 @@ const props = withDefaults(defineProps<{
     positionGone?: boolean;
     /** 可选的线，主线在最前；少于两条时不提线。默认空。 */
     lineOptions?: readonly LineOption[];
-    /** 窗口在看的线；空串是按章节自动。 */
+    /** 窗口在看的线；空串是跟着当前章。 */
     line?: string;
     /** 这一页按自己的位置实际读的线。 */
     resolvedLine?: string;
@@ -58,7 +58,7 @@ const lineName = (id: string): string => {
     const option = props.lineOptions.find((candidate) => candidate.id === id);
     return option === undefined || option.name === null ? text("line.main") : option.name;
 };
-/** 固定看着一条线（不是按章节自动）：按钮换强调色，提醒此刻不是缺省。 */
+/** 固定看着一条线（不是跟着当前章）：按钮换强调色，提醒此刻不是缺省。 */
 const pinned = computed(() => hasLines.value && props.line !== "");
 const labelOf = (value: string): string => {
     if (value === INITIAL_POSITION) return text("position.initial");
