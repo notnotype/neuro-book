@@ -1879,6 +1879,33 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect({writes: w.disk.writes, settled: restarted.settledDrafts("P").length}).toEqual({writes: 1, settled: 1});
     });
 
+    it("收下以后又精修、再收下精修好的：换掉那一截，不在后面再来一遍；那一截作者改过就不写", async () => {
+        const w = await scene("旧的一段。\n");
+        w.model.queue(streamed(["老船夫看了一眼天色，心中五味杂陈，摇起了木橹。对岸的灯还没有灭。水声一下一下拍着船帮。"]));
+        const run = await w.write();
+        const issue = {category: "cliche", severity: "blocker", paraId: "p001", quote: "心中五味杂陈", summary: "套话", fixInstruction: "换成动作"};
+        const refine = async (requestId: string): Promise<FlowRunSummary> => {
+            w.model.queue(replied({invariantViolations: [], spanIssues: []}), replied({spanIssues: [issue]}), replied({replacement: "老船夫看了一眼天色，把烟杆别回腰里，摇起了木橹。对岸的灯还没有灭。水声一下一下拍着船帮。"}), replied({invariantViolations: [], spanIssues: []}), replied({spanIssues: []}));
+            const started = await w.pipeline.refineFromSnapshot({project: "book", requestId, sourceRunId: run.run, snapshotId: `${run.run}:v0`, ...FILE, maxRounds: 1});
+            if (!started.ok) throw new Error(started.detail);
+            const done = await w.workflow.settled(started.value.run, new AbortController().signal);
+            if (!done.ok) throw new Error(done.detail);
+            return done.value;
+        };
+        const [polished, late] = [await refine("polish-1"), await refine("polish-2")];
+        expect((await w.accept(run)).ok).toBe(true);
+        await w.edit(`${await w.text()}\n作者接着写的一段。\n`);
+        expect(await w.accept(polished)).toMatchObject({ok: true});
+        expect(await w.text()).toBe("旧的一段。\n\n老船夫看了一眼天色，把烟杆别回腰里，摇起了木橹。对岸的灯还没有灭。水声一下一下拍着船帮。\n\n作者接着写的一段。\n");
+        const before = "旧的一段。\n\n老船夫看了一眼天色，把烟杆别回腰里，摇起了木橹。对岸的灯还没有灭。水声一下一下拍着船帮。\n\n作者接着写的一段。\n";
+        expect(await w.accept(late)).toMatchObject({ok: true});
+        expect(await w.text()).toBe(before);
+        await w.edit(before.replace("摇起了木橹。", "慢慢摇起了木橹。"));
+        const third = await refine("polish-3");
+        expect(await w.accept(third)).toMatchObject({ok: false, code: "baseline-changed"});
+        expect(await w.text()).toBe(before.replace("摇起了木橹。", "慢慢摇起了木橹。"));
+    });
+
     it("章节改了名或删了：不在旧路径上凭空建一份；换掉整章的稿不说清看过哪份正文就不写", async () => {
         const w = await scene("旧的一段。\n");
         w.model.queue(streamed(["新的一段。"]), streamed(["整章重写。"]));

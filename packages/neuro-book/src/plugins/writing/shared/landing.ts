@@ -14,6 +14,10 @@ export function splitChapter(text: string): {readonly head: string; readonly bod
     return {head: text.slice(0, offset + blank), body: text.slice(offset + blank)};
 }
 
+/** 停在半截的稿另用一种 id：接着做会从头再写一份 v0，不能把作者看着的那份换掉。 */
+export const cutSnapshotId = (run: string, execution: number | string): string => `${run}:cut:${String(execution)}`;
+export const isCutSnapshot = (snapshotId: string): boolean => snapshotId.includes(":cut:");
+
 /** 列表、引用、表格的行：相邻的留在一起，隔开就散了。 */
 const BLOCK_LINE = /^(?:[-*+] |\d+[.)] |[>|])/u;
 

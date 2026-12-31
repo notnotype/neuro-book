@@ -1,0 +1,344 @@
+/**
+ * 稿纸与细纲页看的“这一章的稿”（docs/specs/writing/pipeline.md 输出 13 到 19）：把工作流的运行、服务端记下的决定与磁盘上的正文合成一份
+ * `ChapterDraft`，交给 `nbook.inline-ai` 的登记处。
+ *
+ * 正在写的字与各稿只在运行里，收没收下只在服务端的记录里，这里不另存；窗口自己只记三样：看着第几版、刚点下去还没开始的那一次，与上一次
+ * 点的动作为什么没成。按章记，稿纸与细纲页两处用的是同一份。
+ */
+
+import {computed, onScopeDispose, shallowRef, watch} from "@vue/reactivity";
+import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
+
+import type {TextRef} from "@notnotype/nb-ui/text";
+
+import type {FilesService} from "nbook/plugins/files/shared/contracts";
+import type {ChapterDraft, ChapterDraftFailure, ChapterDraftSource, ChapterDraftState, ChapterProse} from "nbook/plugins/inline-ai/shared/contracts";
+import type {FlowRunSummary, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
+
+import {draftMarkdown, draftPresent, splitChapter} from "../shared/landing";
+import {bestOf, chapterOfRun, chapterTarget, isStuck, isWriting, tierOf, waitingRuns} from "./chapters";
+import type {ChapterTarget} from "./chapters";
+import {runFailure} from "./failures";
+import {readDraftText, readRunInput} from "./session";
+import type {RunInput, StartRequest, WritingSession} from "./session";
+
+/** 没定过目标字数时写这么多；接着写时至少再写这么多，剩一两百字开不了头。 */
+const DEFAULT_WORDS = 3000;
+const LEAST_WORDS = 800;
+const MOST_WORDS = 50_000;
+/** 读不到一稿时隔这么久再试，最多试几次。 */
+const REREAD_MS = 1500;
+const REREADS = 4;
+
+/** 一章在这个窗口里临时记的几样。 */
+interface Desk {
+    readonly picked: ShallowRef<string | null>;
+    /** 点下去、运行还没出现在清单里；`run` 是服务端交回的号。 */
+    readonly starting: ShallowRef<{readonly request: string; readonly run: string | null} | null>;
+    /** 上一次点的动作没成：对着哪次运行点的（一次都没有时为 null），为什么；没开始成的带着原来的请求，再试时用。 */
+    readonly refused: ShallowRef<{readonly run: string | null; readonly failure: ChapterDraftFailure; readonly retry: StartRequest | null} | null>;
+    readonly busy: ShallowRef<boolean>;
+    readonly confirming: ShallowRef<boolean>;
+}
+
+export interface ChapterDraftsOptions {
+    readonly session: Pick<WritingSession, "decisions" | "start" | "accept" | "reject">;
+    readonly runsUi: Pick<WorkflowRunsUi, "runs" | "track" | "open">;
+    readonly files: Pick<FilesService, "read" | "watch">;
+    readonly now: () => number;
+    readonly report: (message: string) => void;
+}
+
+export interface ChapterDrafts extends ChapterDraftSource {
+    /** 这一章的稿纸此刻开着。 */
+    onPaper(chapterId: string): boolean;
+}
+
+const newDesk = (): Desk => ({picked: shallowRef(null), starting: shallowRef(null), refused: shallowRef(null), busy: shallowRef(false), confirming: shallowRef(false)});
+
+export function createChapterDrafts({session, runsUi, files, now, report}: ChapterDraftsOptions): ChapterDrafts {
+    const desks = new Map<string, Desk>();
+    const deskOf = (chapterId: string): Desk => {
+        const found = desks.get(chapterId) ?? newDesk();
+        desks.set(chapterId, found);
+        return found;
+    };
+    /** 运行启动时的输入与写好的稿都不会变，读到了整个窗口共用。 */
+    const inputs = shallowRef<ReadonlyMap<string, RunInput>>(new Map());
+    const texts = shallowRef<ReadonlyMap<string, {readonly text: string; readonly cut: boolean}>>(new Map());
+    const papers = new Map<string, number>();
+
+    /** 跟着此刻看的那次运行：正在写的字，与它的输入、写好的稿。 */
+    function follow(current: ComputedRef<FlowRunSummary | null>): Readonly<Ref<WorkflowRunHandle | null>> {
+        const handle = shallowRef<WorkflowRunHandle | null>(null);
+        let ended = false;
+        const reading = new Set<string>();
+        const read = (key: string, attempt: () => Promise<boolean>, tries = 0): void => {
+            if (tries === 0 && reading.has(key)) return;
+            reading.add(key);
+            void attempt().then((done) => {
+                if (done || ended || tries >= REREADS) reading.delete(key);
+                else setTimeout(() => read(key, attempt, tries + 1), REREAD_MS);
+            });
+        };
+        const stop = watch(() => current.value?.run ?? null, (run, _before, onCleanup) => {
+            if (run === null) {
+                handle.value = null;
+                return;
+            }
+            const tracked = runsUi.track(run);
+            handle.value = tracked;
+            onCleanup(() => tracked.release());
+            if (!inputs.value.has(run)) read(run, async () => {
+                const input = await readRunInput(tracked);
+                if (input !== null) inputs.value = new Map(inputs.value).set(run, input);
+                return input !== null;
+            });
+        }, {immediate: true});
+        const stopTexts = watch(() => (current.value === null ? null : bestOf(current.value)?.snapshotId ?? null), (snapshotId) => {
+            const tracked = handle.value;
+            if (snapshotId === null || tracked === null || texts.value.has(snapshotId)) return;
+            read(snapshotId, async () => {
+                const draft = await readDraftText(tracked, snapshotId);
+                if (typeof draft === "string") report(`writing: reading ${snapshotId} failed: ${draft}`);
+                else texts.value = new Map(texts.value).set(snapshotId, draft);
+                return typeof draft !== "string";
+            });
+        }, {immediate: true});
+        onScopeDispose(() => {
+            ended = true;
+            stop();
+            stopTexts();
+        });
+        return handle;
+    }
+
+    /** 磁盘上的正文，文件变了就重读。编辑器里还没存的字不算：存下来以后这里跟着变。 */
+    function proseOf(target: ComputedRef<ChapterTarget | null>): Readonly<Ref<(ChapterProse & {readonly words: number}) | null>> {
+        const body = shallowRef<{readonly address: string; readonly text: string} | null>(null);
+        let reads = 0;
+        const read = async (): Promise<void> => {
+            const mine = ++reads;
+            const address = target.value?.address ?? null;
+            if (address === null) return;
+            const found = await files.read(address);
+            if (mine !== reads) return;
+            if (found.ok) body.value = {address, text: splitChapter(found.value.text).body};
+            else if (found.code === "not-found") body.value = {address, text: ""};
+            else report(`writing: reading ${address} failed: ${found.code}`);
+        };
+        const stop = watch(() => target.value?.address, () => void read(), {immediate: true});
+        const unwatch = files.watch({kind: "local", scheme: "project"}, (message) => {
+            const path = target.value?.path;
+            if (message.kind === "resync" || (message.kind === "batch" && message.events.some((event) => event.path === path || (event.type === "renamed" && event.from === path)))) void read();
+        });
+        onScopeDispose(() => {
+            reads += 1;
+            stop();
+            unwatch();
+        });
+        return computed(() => {
+            const {value} = body;
+            const decisions = session.decisions.value;
+            if (value === null || decisions === null || target.value?.address !== value.address) return null;
+            const {chapterId} = target.value;
+            // 停在半截的不知道写到了哪一条，不算；作者撤回、删掉的也不算。
+            const kept = decisions.filter((item) => item.chapterId === chapterId && item.snapshotId !== null && !item.cut && draftPresent(item.probes, value.text));
+            return {empty: value.text.trim() === "", words: [...value.text.replace(/\s+/gu, "")].length, beats: new Set(kept.flatMap((item) => item.beats))};
+        });
+    }
+
+    function open(address: Readonly<Ref<string | null>>, options: {readonly paper?: boolean} = {}): ChapterDraft {
+        const target = computed(() => chapterTarget(address.value));
+        const chapterId = computed(() => target.value?.chapterId ?? null);
+        const desk = computed(() => (chapterId.value === null ? null : deskOf(chapterId.value)));
+        const waiting = computed(() => (chapterId.value === null || session.decisions.value === null ? [] : waitingRuns(runsUi.runs.value, session.decisions.value, chapterId.value, now())));
+        const current = computed(() => waiting.value.find((run) => run.run === desk.value?.picked.value) ?? waiting.value.at(-1) ?? null);
+        const handle = follow(current);
+        const prose = proseOf(target);
+
+        // 运行一出现在清单里，“刚点下去”就到头了；它写完很久、从清单里清掉以后不能又冒出来。
+        const stopStarting = watch(() => {
+            const run = desk.value?.starting.value?.run ?? null;
+            return run !== null && runsUi.runs.value.some((item) => item.run === run);
+        }, (arrived) => {
+            if (arrived && desk.value !== null) desk.value.starting.value = null;
+        }, {immediate: true});
+        onScopeDispose(stopStarting);
+        if (options.paper === true) {
+            const count = (id: string, by: 1 | -1): void => void papers.set(id, (papers.get(id) ?? 0) + by);
+            onScopeDispose(watch(chapterId, (id, _before, onCleanup) => {
+                if (id === null) return;
+                count(id, 1);
+                onCleanup(() => count(id, -1));
+            }, {immediate: true}));
+        }
+
+        interface Shown {readonly chapter: string | null; readonly state: ChapterDraftState | null}
+        const blank = {phase: "writing", text: "", cut: false, unchecked: false, replaces: false, joined: false, version: 1, versions: 1, busy: false, confirming: false, failure: null} as const;
+        /** 要读的还没读到时照旧，不先收掉再出现；换了章不算。 */
+        const shown = computed<Shown>((before) => {
+            const chapter = chapterId.value;
+            const now = desk.value;
+            const say = (state: ChapterDraftState | null): Shown => ({chapter, state});
+            const hold = (): Shown => (before?.chapter === chapter ? before! : say(null));
+            if (chapter === null || now === null) return say(null);
+            const pending = now.starting.value;
+            if (pending !== null) return say({...blank, id: "starting", request: pending.request});
+            const run = current.value;
+            const refused = now.refused.value;
+            if (run === null) return say(refused === null || refused.run !== null ? null : {...blank, id: "starting", phase: "ready", request: refused.retry?.instruction ?? "", busy: now.busy.value, failure: refused.failure});
+            const input = inputs.value.get(run.run);
+            const best = bestOf(run);
+            const draft = best === null ? undefined : texts.value.get(best.snapshotId);
+            if (input === undefined) return hold();
+            const live = isWriting(run);
+            const typed = best === null && !live ? "" : [...handle.value?.run === run.run ? handle.value.live.value.values() : []].at(0)?.text ?? "";
+            // 初稿一写完，活的那份后面接的是审校的回复；读到成稿之前照旧画刚才的。
+            if (best !== null && draft === undefined) return hold();
+            const raw = draft?.text ?? typed;
+            const replaces = input.placement === "replace";
+            const at = waiting.value.indexOf(run);
+            return say({
+                id: run.run,
+                phase: live ? (best === null ? "writing" : "reviewing") : "ready",
+                text: draftMarkdown(raw),
+                cut: draft?.cut === true,
+                unchecked: !live && best?.status === "needs_review" && draft?.cut !== true,
+                replaces,
+                joined: !replaces && input.joined && !/^\s*\n/u.test(raw),
+                request: input.instruction,
+                version: at + 1,
+                versions: waiting.value.length,
+                busy: now.busy.value || handle.value?.stopping.value === true,
+                confirming: now.confirming.value,
+                failure: refused?.run === run.run ? refused.failure : runFailure(run, best !== null),
+            });
+        });
+
+        /** 一次只做一件；`run` 是对着哪次运行点的。 */
+        const during = async (work: (at: Desk, chapter: ChapterTarget) => Promise<void>): Promise<void> => {
+            const [at, chapter] = [desk.value, target.value];
+            if (at === null || chapter === null || at.busy.value) return;
+            at.busy.value = true;
+            try {
+                await work(at, chapter);
+            } finally {
+                at.busy.value = false;
+            }
+        };
+        const launch = async (at: Desk, chapter: ChapterTarget, request: StartRequest): Promise<void> => {
+            at.refused.value = null;
+            at.confirming.value = false;
+            const before = current.value?.run ?? null;
+            at.starting.value = {request: request.instruction ?? "", run: null};
+            // 停着没做完的那次占着这一章：另写一版就是不要它了。
+            const stuck = runsUi.runs.value.find((run) => chapterOfRun(run) === chapter.chapterId && isStuck(run));
+            const started = await session.start(chapter, {...request, ...(stuck === undefined ? {} : {supersede: stuck.run})});
+            if (started.ok) {
+                at.picked.value = null;
+                at.starting.value = runsUi.runs.value.some((run) => run.run === started.run) ? null : {request: request.instruction ?? "", run: started.run};
+                return;
+            }
+            at.starting.value = null;
+            at.refused.value = {run: before, failure: started.failure, retry: request};
+        };
+        const chapterInput = (run: FlowRunSummary | null): RunInput | null => (run === null ? null : inputs.value.get(run.run) ?? null);
+        const reject = (): Promise<void> => during(async (at, chapter) => {
+            const run = current.value;
+            at.refused.value = null;
+            at.confirming.value = false;
+            if (run === null) return;
+            if (isWriting(run)) await handle.value?.stop();
+            const failure = await session.reject(run.run, chapter.chapterId);
+            if (failure !== null) at.refused.value = {run: run.run, failure, retry: null};
+        });
+
+        return {
+            state: computed(() => shown.value.state),
+            prose,
+            start: ({targetWords, review}) => during(async (at, chapter) => {
+                const whole = targetWords ?? DEFAULT_WORDS;
+                const written = prose.value?.words ?? 0;
+                const left = written === 0 ? whole : Math.max(LEAST_WORDS, whole - written);
+                await launch(at, chapter, {targetWords: Math.min(MOST_WORDS, Math.max(100, left)), preset: review ? "quality_review" : "fast_single", placement: "append"});
+            }),
+            stop: async () => {
+                const run = current.value;
+                if (run === null || !isWriting(run)) return;
+                const tracked = handle.value;
+                await tracked?.stop();
+                const stopped = tracked?.summary.value ?? null;
+                // 一个字都没留下：当没开始过，不留一个空框问作者要不要。
+                if (stopped !== null && !isWriting(stopped) && bestOf(stopped) === null) await reject();
+            },
+            step: (by) => {
+                const at = waiting.value.indexOf(current.value!) + by;
+                if (desk.value === null || waiting.value[at] === undefined) return;
+                desk.value.picked.value = waiting.value[at].run;
+                desk.value.confirming.value = false;
+            },
+            again: (instruction) => during(async (at, chapter) => {
+                const run = current.value;
+                const input = chapterInput(run);
+                const retry = at.refused.value?.retry ?? null;
+                if (retry !== null && (run === null || instruction === "")) return launch(at, chapter, instruction === "" ? retry : {...retry, instruction});
+                if (run === null || input === null) return;
+                const best = bestOf(run);
+                const revises = instruction === "" ? input.revises : best === null ? null : {run: run.run, snapshotId: best.snapshotId};
+                const asked = instruction === "" ? input.instruction : instruction;
+                await launch(at, chapter, {
+                    targetWords: input.targetWords ?? DEFAULT_WORDS,
+                    preset: tierOf(run.flow) === "fast" ? "fast_single" : "quality_review",
+                    placement: input.placement,
+                    ...(input.outline === null ? {} : {outline: input.outline}),
+                    ...(asked === "" ? {} : {instruction: asked}),
+                    ...(revises === null ? {} : {revises}),
+                });
+            }),
+            accept: async (given = {}) => {
+                let done = false;
+                await during(async (at) => {
+                    const run = current.value;
+                    const input = chapterInput(run);
+                    const best = run === null ? null : bestOf(run);
+                    at.confirming.value = false;
+                    at.refused.value = null;
+                    if (run === null || input === null || best === null) return;
+                    const accepted = await session.accept({run: run.run, snapshotId: best.snapshotId, chapter: input.chapter, placement: input.placement, replace: given.replace === true});
+                    if (accepted.ok) done = true;
+                    else if (accepted.failure === "confirm") at.confirming.value = true;
+                    else at.refused.value = {run: run.run, failure: accepted.failure, retry: null};
+                });
+                return done;
+            },
+            cancelConfirm: () => {
+                if (desk.value !== null) desk.value.confirming.value = false;
+            },
+            reject,
+            details: () => {
+                if (current.value !== null) void runsUi.open(current.value.run);
+            },
+        };
+    }
+
+    return {open, onPaper: (chapterId) => (papers.get(chapterId) ?? 0) > 0};
+}
+
+/** 一章写完、没写成时告诉作者；他正看着这一章的稿纸时不用。只说在这个窗口里看着它在写的那几次：重开窗口不翻旧账。 */
+export function followFinished(options: {
+    readonly runs: Readonly<Ref<readonly FlowRunSummary[]>>;
+    readonly onPaper: (chapterId: string) => boolean;
+    readonly finished: (run: FlowRunSummary, failure: TextRef | null) => void;
+}): () => void {
+    let writing = new Set<string>();
+    return watch(() => options.runs.value, (runs: readonly FlowRunSummary[]) => {
+        for (const run of runs) {
+            const chapter = chapterOfRun(run);
+            // 作者自己停下、收下（选定）、退回的不用说。
+            if (chapter === null || !writing.has(run.run) || isWriting(run) || run.state === "paused" || run.state === "abandoned" || run.selectedSnapshotId !== null || options.onPaper(chapter)) continue;
+            options.finished(run, runFailure(run, bestOf(run) !== null)?.text ?? null);
+        }
+        writing = new Set(runs.filter((run) => chapterOfRun(run) !== null && isWriting(run)).map((run) => run.run));
+    }, {immediate: true});
+}

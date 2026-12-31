@@ -1,11 +1,13 @@
-/** 稿件地址与写作管线的章节怎么对上（docs/specs/writing/pipeline.md 的“窗口里的写作”）。 */
+/** 稿件地址与写作管线的章节怎么对上，哪几次运行还等着作者决定（docs/specs/writing/pipeline.md 的“窗口里的写作”）。 */
 
 import type {FlowRunSummary} from "nbook/plugins/workflow/shared/contracts";
 
+import type {SettledDraft} from "../shared/contracts";
+
 const PROJECT = "project://";
 const BINDER = "manuscripts.binder/";
-/** 写完没采用的稿子在稿面上缘提醒这么久；再久的从运行视图里找。 */
-export const DRAFT_NOTICE_MS = 24 * 60 * 60 * 1000;
+/** 没决定的稿在稿纸上留这么久；再久的从运行图里找，免得翻开旧章冒出早忘了的一稿。 */
+export const DRAFT_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const WRITING_FLOWS = {fast: "nbook.writing.fast", quality: "nbook.writing.quality", refine: "nbook.writing.refine-snapshot"} as const;
 export type WritingTier = keyof typeof WRITING_FLOWS;
@@ -31,21 +33,29 @@ export function chapterTarget(address: string | null | undefined): ChapterTarget
 
 export const tierOf = (flow: string): WritingTier | null => (Object.keys(WRITING_FLOWS) as WritingTier[]).find((tier) => WRITING_FLOWS[tier] === flow) ?? null;
 
-/** 这一章最近的一次写作；`runs` 新的在前。 */
-export function latestRun(runs: readonly FlowRunSummary[], chapterId: string): FlowRunSummary | null {
-    return runs.find((run) => tierOf(run.flow) !== null && run.concurrencyKey === `writing:chapter:${chapterId}`) ?? null;
-}
-
-/** 能采用的候选：通过了硬门、没被回退。 */
+/** 能收下的候选：通过了硬门、没被回退。停在半截的也算，写出来的部分是好的。 */
 export const usable = (snapshot: FlowRunSummary["snapshots"][number]): boolean => snapshot.gatePassed && snapshot.status !== "rolled_back";
+/** 这次运行里要给作者看的一稿：最后一个能收下的。 */
+export const bestOf = (run: FlowRunSummary): FlowRunSummary["snapshots"][number] | null => run.snapshots.findLast(usable) ?? null;
+
+export const isWriting = (run: FlowRunSummary): boolean => run.state === "running" || run.state === "waiting";
+/** 停着没做完：占着这一章，另写一版之前要放弃它。 */
+export const isStuck = (run: FlowRunSummary): boolean => run.state === "paused" || run.state === "failed" || run.state === "interrupted" || run.state === "incompatible";
+
+const keyOf = (chapterId: string): string => `writing:chapter:${chapterId}`;
+/** 写的是哪一章；不是写作的运行为 null。 */
+export const chapterOfRun = (run: FlowRunSummary): string | null => (tierOf(run.flow) !== null && run.concurrencyKey.startsWith(keyOf("")) ? run.concurrencyKey.slice(keyOf("").length) : null);
 
 /**
- * 稿面上缘要不要出现：在写、停下了还没处理，或写好了还没写进正文。写进去的、收起过的、放久了的都不出现。
- * `settled` 由调用方按服务端的提交记录判：运行上的“已选定”不等于写进去了。
+ * 这一章还等着作者决定的运行，早的在前，一次一版：在写的，与上一次收下、退回之后写的。没写成的只留最新的一次（要说为什么），
+ * 前面几次没写成的没有可看的。
  */
-export function needsNotice(run: FlowRunSummary, settled: boolean, dismissed: ReadonlySet<string>, now: number): boolean {
-    if (run.state === "running" || run.state === "waiting") return true;
-    if (settled || dismissed.has(run.run) || run.state === "abandoned") return false;
-    if (now - (run.endedAt ?? run.updatedAt) > DRAFT_NOTICE_MS) return false;
-    return run.state === "failed" || run.snapshots.some(usable);
+export function waitingRuns(runs: readonly FlowRunSummary[], decisions: readonly SettledDraft[], chapterId: string, now: number): readonly FlowRunSummary[] {
+    const mine = decisions.filter((item) => item.chapterId === chapterId);
+    const last = Math.max(-Infinity, ...mine.map((item) => item.at));
+    const waiting = runs
+        .filter((run) => chapterOfRun(run) === chapterId && run.state !== "abandoned" && !mine.some((item) => item.run === run.run))
+        .filter((run) => isWriting(run) || (run.updatedAt > last && now - run.updatedAt < DRAFT_WAIT_MS))
+        .sort((a, b) => a.createdAt - b.createdAt);
+    return waiting.filter((run, index) => index === waiting.length - 1 || isWriting(run) || bestOf(run) !== null);
 }

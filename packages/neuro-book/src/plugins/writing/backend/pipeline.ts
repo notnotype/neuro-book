@@ -65,7 +65,7 @@ import type {
     WritingToolReceipt,
 } from "../shared/contracts";
 import {buildParagraphSpans, evaluateDeterministicHardGate} from "../shared/hard-gate";
-import {draftMarkdown, draftPresent, draftProbes, draftTail, landDraft, splitChapter, stopsAt} from "../shared/landing";
+import {cutSnapshotId, draftMarkdown, draftPresent, draftProbes, draftTail, landDraft, splitChapter, stopsAt} from "../shared/landing";
 import {
     applyWindowPatchesReverse,
     buildAuthoritativeReviewVerdict,
@@ -468,12 +468,16 @@ export class WritingPipelineCore implements WritingPipelineService {
             return failWriting("baseline-changed", "the chapter on disk is not the one the author confirmed");
         }
 
+        const polished = placement === "append" ? await this.#polishedIn(projectId, found.value.source, body) : null;
+        if (polished === "edited") return failWriting("baseline-changed", "the draft this one refines is already in the chapter and was edited there");
+
         const selected = await this.#lockSelection(summary, ref);
         if (!selected.ok) return selected;
 
         // 章节开头的属性（标题、状态、标签）不归模型写，原样留下；换掉整章的稿自己带了一份就按它的。
         const join = landing.join === "sentence" ? this.#joinAt(projectId, input.chapterId, body) : "paragraph";
-        const text = placement === "replace" && splitChapter(snapshot.text).head !== "" ? snapshot.text : head + landDraft(body, snapshot.text, {placement, join});
+        const text = placement === "replace" && splitChapter(snapshot.text).head !== "" ? snapshot.text
+            : head + (polished === null ? landDraft(body, snapshot.text, {placement, join}) : body.replace(polished, () => draftMarkdown(snapshot.text)));
         // 早就选定了这一稿、正文里也已经有它，只是没有记录：上次写成以后断了电，补上记录，不写第二遍。
         const landed = current.ok && summary.selectedSnapshotId !== null && earlier === undefined && body.replace(/\r\n?/gu, "\n").trimEnd().endsWith(draftMarkdown(snapshot.text));
         let savedBytesHash = current.ok ? current.value.baseline.hash : "";
@@ -519,6 +523,8 @@ export class WritingPipelineCore implements WritingPipelineService {
         readonly path: string;
         readonly summary: FlowRunSummary;
         readonly landing: {readonly placement: DraftPlacement; readonly join: DraftJoin};
+        /** 精修的是哪一稿；别的写法为 null。 */
+        readonly source: {readonly run: string; readonly snapshotId: string} | null;
     }>> {
         const project = await this.#resolveProjectId(input.project);
         if (!project.ok) return project;
@@ -528,7 +534,25 @@ export class WritingPipelineCore implements WritingPipelineService {
         if (bound === null || bound.chapterId !== input.chapterId || (input.chapterPath !== undefined && bound.chapterPath !== normalizeChapterRelativePath(input.chapterPath))) {
             return failWriting("unknown-run", `run ${input.runId} writes ${String(bound?.chapterId)} / ${String(bound?.chapterPath)}, not ${input.chapterId} / ${String(input.chapterPath)}`);
         }
-        return okWriting({projectId: project.value, path: bound.chapterPath, summary: found.value.summary, landing: boundLanding(found.value.input)});
+        return okWriting({projectId: project.value, path: bound.chapterPath, summary: found.value.summary, landing: boundLanding(found.value.input), source: boundSource(found.value.input)});
+    }
+
+    /**
+     * 精修的原稿（或从它精修出来的另一稿）已经收下、还在正文里：精修好的换掉那一截，不接在后面再来一遍。没有收下过、或已经撤回的为 null；
+     * 那一截作者改过、认不出从哪到哪为 `edited`。
+     */
+    async #polishedIn(projectId: string, source: {readonly run: string; readonly snapshotId: string} | null, body: string): Promise<string | "edited" | null> {
+        if (source === null) return null;
+        let accepted: DraftCommittedReceipt | null = null;
+        for (const {receipt, probes} of this.#commitStore.commits(projectId)) {
+            if (!draftPresent(probes, body)) continue;
+            const run = receipt.runId === source.run ? null : await this.options.workflow.get(receipt.runId);
+            if (run === null || (run.ok && boundSource(run.value.input)?.run === source.run)) accepted = receipt;
+        }
+        if (accepted === null) return null;
+        const loaded = await this.inspectSnapshot(projectId, accepted.runId, accepted.snapshotId);
+        const text = loaded.ok ? draftMarkdown(loaded.value.snapshot.text) : "";
+        return text !== "" && body.split(text).length === 2 ? text : "edited";
     }
 
     /** 锁定作者要收的那一稿；还在写的运行到此停下。已经锁定过它的不用再锁。 */
@@ -872,8 +896,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                     const cut = stopReason !== "stop" && text.trim() !== "" && !gate.thinkLeak && gate.rep12Ok && !gate.periodicLoop;
                     const contentHash = sha256Hex(text);
                     const snapshot: DraftSnapshot = {
-                        // 半截稿另用一个 id：接着做会从头再写一份 v0，不能把作者看着的这份换掉。
-                        snapshotId: stopReason === "stop" ? `${ctx.run}:v0` : `${ctx.run}:cut:${ctx.execution}`,
+                        snapshotId: stopReason === "stop" ? `${ctx.run}:v0` : cutSnapshotId(ctx.run, ctx.execution),
                         parentSnapshotId: null,
                         round: 0,
                         label: "v0",
@@ -2002,6 +2025,12 @@ function decode(bytes: Uint8Array): string {
 function boundLanding(input: JsonValue): {readonly placement: DraftPlacement; readonly join: DraftJoin} {
     const bound = input !== null && typeof input === "object" && !Array.isArray(input) ? input as {readonly [key: string]: JsonValue} : {};
     return {placement: bound["placement"] === "append" ? "append" : "replace", join: bound["join"] === "sentence" ? "sentence" : "paragraph"};
+}
+
+function boundSource(input: JsonValue): {readonly run: string; readonly snapshotId: string} | null {
+    const bound = input !== null && typeof input === "object" && !Array.isArray(input) ? input as {readonly [key: string]: JsonValue} : {};
+    const [run, snapshotId] = [bound["sourceRunId"], bound["sourceSnapshotId"]];
+    return typeof run === "string" && typeof snapshotId === "string" ? {run, snapshotId} : null;
 }
 
 function extractBoundChapter(persistedInput: JsonValue): {

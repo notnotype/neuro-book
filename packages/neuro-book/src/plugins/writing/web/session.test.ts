@@ -1,272 +1,513 @@
-/** 窗口里的写作（docs/specs/writing/pipeline.md 的“窗口里的写作”）：开始、采用、再精修一轮，以及胶囊什么时候出现。远程与编辑器是替身，记下收到什么。 */
+/**
+ * 窗口里的写作（docs/specs/writing/pipeline.md 的“窗口里的写作”）：稿纸与细纲页看到的“这一章的稿”，和运行图里的收下是同一件事。服务端是替身，
+ * 只做合同里写明的那几样：运行清单、作者的决定，与“收下就写进正文”。
+ */
 
 import {describe, expect, it} from "bun:test";
-import {shallowRef} from "@vue/reactivity";
+import {effectScope, ref, shallowRef} from "@vue/reactivity";
+import type {TextRef} from "@notnotype/nb-ui/text";
 
-import type {FlowRunSummary, WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
+import type {ChapterDraft} from "nbook/plugins/inline-ai/shared/contracts";
+import type {FlowRunSummary, WorkflowLiveText, WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 
+import type {SettledDraft, StartWritingInput} from "../shared/contracts";
+import {draftProbes, landDraft} from "../shared/landing";
 import {writingText} from "../shared/text";
-import {chapterTarget, DRAFT_NOTICE_MS, WRITING_FLOWS} from "./chapters";
+import {createChapterDrafts, followFinished} from "./chapter-drafts";
+import {chapterTarget, DRAFT_WAIT_MS, WRITING_FLOWS} from "./chapters";
 import {createWritingSession} from "./session";
-import type {WritingSessionOptions} from "./session";
+import type {WritingSession, WritingSessionOptions} from "./session";
 
-const ADDRESS = "project://manuscripts.binder/012-渡口.md";
-const NOW = 1_800_000_000_000;
+const PATH = "manuscripts.binder/012-渡口.md";
+const ADDRESS = `project://${PATH}`;
+const HEAD = "---\ntitle: 渡口\n---\n\n";
+const T0 = 1_800_000_000_000;
 
-function summary(patch: Partial<FlowRunSummary> = {}): FlowRunSummary {
-    return {
-        run: "r1", flow: WRITING_FLOWS.quality, title: null, version: 1, project: "P", concurrencyKey: "writing:chapter:12", durability: "durable", revision: 1, origin: null, state: "completed", ask: null, phase: null, error: null,
-        spend: {calls: 1, input: 0, cached: 0, output: 0, cost: 0, incomplete: false}, limits: {calls: 32, cost: null},
-        snapshots: ["v0", "v1"].map((label, round) => ({snapshotId: label, parentSnapshotId: round === 0 ? null : "v0", round, label, contentHash: label, byteSize: 1, gatePassed: true, status: "ready" as const, createdAt: ""})),
-        selectedSnapshotId: null, earlyStopped: false, unsettledWrite: false, createdAt: NOW - 1_000, updatedAt: NOW, endedAt: NOW, ...patch,
-    };
+interface FakeRun {
+    readonly input: Readonly<Record<string, unknown>>;
+    readonly texts: Map<string, {readonly text: string; readonly cut: boolean}>;
+    readonly summary: ReturnType<typeof shallowRef<FlowRunSummary>>;
+    readonly live: ReturnType<typeof shallowRef<ReadonlyMap<string, WorkflowLiveText>>>;
 }
 
-interface SceneOptions {
-    readonly run?: Partial<FlowRunSummary>;
-    /** 磁盘上的正文，缺省是空文件；没有文件为 null。 */
-    readonly disk?: string | null;
-    readonly saveFails?: boolean;
-    /** 依次用掉的提交结果；用完都成功。 */
-    readonly commits?: string[];
-    readonly startFails?: string;
-    /** 服务端的提交记录：运行与写进去的那一稿。 */
-    readonly written?: ReadonlyArray<{readonly run: string; readonly snapshotId: string}>;
-    /** 提交记录的订阅：缺省立刻交一份；`silent` 一直没到，`refused` 连不上。 */
-    readonly records?: "silent" | "refused";
-    /** 开始写的请求等它放行。 */
-    readonly startGate?: Promise<void>;
-}
-
-function scene(options: SceneOptions = {}) {
+/** 一部作品：一章的文件、运行与决定。 */
+function world(options: {readonly body?: string | null; readonly saveFails?: boolean} = {}) {
+    let clock = T0;
+    const tick = (): number => (clock += 1000);
+    const disk = {text: options.body === null ? null : HEAD + (options.body ?? ""), version: 1};
+    const watchers = new Set<(message: unknown) => void>();
+    const runs = new Map<string, FakeRun>();
+    const list = shallowRef<readonly FlowRunSummary[]>([]);
+    const settled: SettledDraft[] = [];
+    const sinks = new Set<(all: readonly SettledDraft[]) => void>();
     const log: string[] = [];
-    const disk = {text: options.disk === undefined ? "" : options.disk, version: 1};
-    const run = shallowRef<FlowRunSummary | null>(summary(options.run));
-    const commits = [...(options.commits ?? [])];
-    let pushWritten: (drafts: ReadonlyArray<{readonly run: string; readonly snapshotId: string}>) => void = () => undefined;
-    const handle = {
-        project: "P", run: "r1", summary: run,
-        input: async () => ({ok: true, value: {chapterId: "12", chapterPath: "manuscripts.binder/012-渡口.md", outline: "渡河", targetWords: 2000}}),
-        text: async (id: string) => ({ok: true, value: {text: `正文 ${id}`, metadata: {verdict: {keepSpans: [{quote: "留", quoteVerified: true}, {quote: "没核过", quoteVerified: false}, {odd: 1}]}}}}),
-        select: async (id: string) => {
-            log.push(`select ${id}`);
-            run.value = {...run.value!, selectedSnapshotId: id};
-            return {ok: true, value: {}};
-        },
-    } as unknown as WorkflowRunHandle;
-    const session = createWritingSession({
-        project: "P",
-        remote: {
-            start: async (input: {readonly preset: string; readonly targetWords: number}) => {
-                log.push(`start ${input.preset} ${String(input.targetWords)}`);
-                await options.startGate;
-                return options.startFails === undefined ? {ok: true, value: {run: "r1"}} : {ok: false, code: options.startFails, detail: ""};
-            },
-            refineFromSnapshot: async (input: {readonly snapshotId: string; readonly outline: string}) => {
-                log.push(`refine ${input.snapshotId} ${input.outline}`);
-                return {ok: true, value: {run: "r2"}};
-            },
-            commitDraft: async (input: {readonly snapshotId: string; readonly expectedBaselineHash: string}) => {
-                log.push(`commit ${input.snapshotId} over ${input.expectedBaselineHash}`);
-                const failure = commits.shift();
-                return failure === undefined ? {ok: true, value: {savedBytesHash: "saved"}} : {ok: false, code: failure, detail: ""};
-            },
-            events: {committed: {subscribe: async (_filter: unknown, sink: typeof pushWritten) => {
-                if (options.records === "refused") return {ok: false, code: "store-unavailable"};
-                pushWritten = sink;
-                if (options.records === undefined) sink(options.written ?? []);
-                return {ok: true, value: {release: () => undefined}};
-            }}},
-        } as unknown as WritingSessionOptions["remote"],
-        runsUi: {runs: {get value() {
-            return run.value === null ? [] : [run.value];
-        }}, track: () => handle, open: async (id: string) => void log.push(`open ${id}`), contribute: () => () => undefined} as unknown as WritingSessionOptions["runsUi"],
-        documents: {save: async () => [{ok: options.saveFails !== true}]} as unknown as WritingSessionOptions["documents"],
-        files: {read: async () => (disk.text === null ? {ok: false, code: "not-found"} : {ok: true, value: {text: disk.text, baseline: {hash: `disk-${String(disk.version)}`}}})} as unknown as WritingSessionOptions["files"],
-        newId: () => "id", now: () => NOW, adopted: (label) => log.push(`adopted ${label}`), report: () => undefined, signal: new AbortController().signal,
-    });
-    const edit = (text: string): void => {
-        disk.text = text;
+    const starts: StartWritingInput[] = [];
+    const notices: string[] = [];
+    const refuse: {start: string | null; commit: string | null; settled: boolean} = {start: null, commit: null, settled: false};
+
+    const changed = (): void => {
+        for (const watcher of watchers) watcher({kind: "batch", events: [{type: "changed", path: PATH}]});
+    };
+    const edit = (body: string): void => {
+        disk.text = HEAD + body;
         disk.version += 1;
+        changed();
     };
-    const remove = (): void => {
-        disk.text = null;
+    const publish = (): void => void (list.value = [...runs.values()].map((run) => run.summary.value!).sort((a, b) => b.createdAt - a.createdAt));
+    const patch = (run: string, next: Partial<FlowRunSummary>): void => {
+        const item = runs.get(run)!.summary;
+        item.value = {...item.value!, updatedAt: tick(), ...next};
+        publish();
     };
-    return {session, draft: session.draft(handle), log, run, edit, remove, pushWritten: (drafts: Parameters<typeof pushWritten>[0]) => pushWritten(drafts)};
+    const decide = (one: SettledDraft): void => {
+        settled.splice(0, settled.length, ...settled.filter((item) => item.run !== one.run), one);
+        for (const sink of sinks) sink([...settled]);
+    };
+    /** 开出一次运行，像服务端那样定好它放在哪。 */
+    const addRun = (input: Readonly<Record<string, unknown>> = {}, flow: string = WRITING_FLOWS.fast): string => {
+        const run = `r${String(runs.size + 1)}`;
+        const at = tick();
+        runs.set(run, {
+            input: {chapterId: "12", chapterPath: PATH, placement: "append", join: "paragraph", targetWords: 2000, ...input},
+            texts: new Map(),
+            live: shallowRef(new Map()),
+            summary: shallowRef({
+                run, flow, title: null, version: 1, project: "P", concurrencyKey: `writing:chapter:${String(input["chapterId"] ?? "12")}`, durability: "ephemeral-stream", revision: 1, origin: null, state: "running", ask: null, phase: null, error: null,
+                spend: {calls: 1, input: 0, cached: 0, output: 0, cost: 0, incomplete: false}, limits: {calls: 2, cost: null}, snapshots: [], selectedSnapshotId: null, earlyStopped: false, unsettledWrite: false, createdAt: at, updatedAt: at, endedAt: null,
+            } satisfies FlowRunSummary),
+        });
+        publish();
+        return run;
+    };
+    const type = (run: string, text: string): void => void (runs.get(run)!.live.value = new Map([["writeDraft", {text, headless: false}]]));
+    /** 写出一稿并停下来：写完、停下或断掉。 */
+    const finish = (run: string, text: string, state: FlowRunSummary["state"] = "completed", error: string | null = null): void => {
+        const cut = state !== "completed";
+        const label = cut ? `${run}:cut:1` : `${run}:v0`;
+        if (text !== "") runs.get(run)!.texts.set(label, {text, cut});
+        patch(run, {
+            state, error, endedAt: clock,
+            snapshots: text === "" ? [] : [{snapshotId: label, parentSnapshotId: null, round: 0, label: "v0", contentHash: label, byteSize: 1, gatePassed: true, status: cut ? "needs_review" : "ready", createdAt: ""}],
+        });
+    };
+    /** 重连、刷新后画面上没有的那份：句柄与窗口都另建。 */
+    const window = () => {
+        const handleOf = (id: string): WorkflowRunHandle => {
+            const run = runs.get(id)!;
+            return {
+                project: "P", run: id, summary: run.summary, live: run.live, stopping: ref(false),
+                input: async () => ({ok: true, value: run.input}),
+                text: async (snapshotId: string) => {
+                    const found = run.texts.get(snapshotId);
+                    return found === undefined ? {ok: false, code: "unknown-snapshot", detail: ""} : {ok: true, value: {text: found.text, metadata: {snapshot: {cut: found.cut}, verdict: {keepSpans: [{quote: "留", quoteVerified: true}, {quote: "没核过", quoteVerified: false}]}}}};
+                },
+                stop: async () => {
+                    log.push(`stop ${id}`);
+                    finish(id, [...run.live.value!.values()][0]?.text ?? "", "paused");
+                },
+                release: () => undefined,
+            } as unknown as WorkflowRunHandle;
+        };
+        const runsUi = {runs: list, track: handleOf, open: async (id: string) => void log.push(`open ${id}`), contribute: () => () => undefined} as unknown as WritingSessionOptions["runsUi"];
+        const files = {
+            read: async () => (disk.text === null ? {ok: false, code: "not-found"} : {ok: true, value: {text: disk.text, baseline: {hash: `disk-${String(disk.version)}`}}}),
+            watch: (_unit: unknown, watcher: (message: unknown) => void) => {
+                watchers.add(watcher);
+                return () => void watchers.delete(watcher);
+            },
+        } as unknown as Parameters<typeof createChapterDrafts>[0]["files"];
+        const session: WritingSession = createWritingSession({
+            project: "P", runsUi, files,
+            remote: {
+                start: async (input: StartWritingInput) => {
+                    starts.push(input);
+                    if (refuse.start !== null) return {ok: false, code: refuse.start, detail: ""};
+                    if (input.supersede !== undefined) patch(input.supersede, {state: "abandoned"});
+                    return {ok: true, value: {run: addRun({...input})}};
+                },
+                refineFromSnapshot: async (input: {readonly snapshotId: string; readonly outline?: string}) => {
+                    log.push(`refine ${input.snapshotId} ${input.outline ?? "（现算）"}`);
+                    return {ok: true, value: {run: addRun({}, WRITING_FLOWS.refine)}};
+                },
+                commitDraft: async (input: {readonly runId: string; readonly snapshotId: string; readonly expectedBaselineHash?: string}) => {
+                    log.push(`commit ${input.snapshotId} over ${input.expectedBaselineHash ?? "（不看）"}`);
+                    if (refuse.commit !== null) return {ok: false, code: refuse.commit, detail: ""};
+                    const run = runs.get(input.runId)!;
+                    const draft = run.texts.get(input.snapshotId)!;
+                    edit(landDraft((disk.text ?? HEAD).slice(HEAD.length), draft.text, {placement: run.input["placement"] as "append", join: run.input["join"] as "paragraph"}));
+                    const at = tick();
+                    decide({run: input.runId, chapterId: "12", snapshotId: input.snapshotId, at, cut: draft.cut, beats: ["b1", "b2"], probes: [...draftProbes(draft.text)]});
+                    return {ok: true, value: {committedAt: new Date(at).toISOString(), cut: draft.cut, beats: [{id: "b1", text: ""}, {id: "b2", text: ""}], savedBytesHash: `disk-${String(disk.version)}`}};
+                },
+                dismissDraft: async (input: {readonly runId: string}) => {
+                    log.push(`dismiss ${input.runId}`);
+                    const one: SettledDraft = {run: input.runId, chapterId: "12", snapshotId: null, at: tick(), cut: false, beats: [], probes: []};
+                    decide(one);
+                    return {ok: true, value: one};
+                },
+                events: {settled: {subscribe: async (_filter: unknown, sink: (all: readonly SettledDraft[]) => void) => {
+                    if (refuse.settled) return {ok: false, code: "store-unavailable"};
+                    sinks.add(sink);
+                    sink([...settled]);
+                    return {ok: true, value: {release: () => undefined}};
+                }}},
+            } as unknown as WritingSessionOptions["remote"],
+            documents: {save: async () => [{ok: options.saveFails !== true}]} as unknown as WritingSessionOptions["documents"],
+            newId: () => "id", adopted: (label) => void log.push(`adopted ${label}`), report: () => undefined, signal: new AbortController().signal,
+        });
+        const drafts = createChapterDrafts({session, runsUi, files, now: () => clock, report: () => undefined});
+        const scope = effectScope();
+        const open = (address: string | null = ADDRESS, paper = true): ChapterDraft => scope.run(() => drafts.open(ref(address), {paper}))!;
+        followFinished({runs: list, onPaper: drafts.onPaper, finished: (run: FlowRunSummary, failure: TextRef | null) => void notices.push(`${run.run} ${failure?.key ?? "写好了"}`)});
+        return {session, open, handleOf, close: () => scope.stop()};
+    };
+    return {window, addRun, type, finish, edit, patch, log, starts, notices, refuse, runs, body: () => disk.text?.slice(HEAD.length) ?? null, remove: () => void (disk.text = null), later: (ms: number) => void (clock += ms)};
+}
+const flush = async (): Promise<void> => {
+    for (let turn = 0; turn < 12; turn += 1) await Promise.resolve();
+};
+async function writing(options: Parameters<typeof world>[0] = {}) {
+    const w = world(options);
+    const view = w.window();
+    const draft = view.open();
+    await flush();
+    const write = async (): Promise<string> => {
+        await draft.start({targetWords: 3000, review: false});
+        await flush();
+        return [...w.runs.keys()].at(-1)!;
+    };
+    return {...w, view, draft, write, state: () => draft.state.value};
 }
 
-describe("采用", () => {
-    it("空的章直接写：先选定再写正文，写完后不能再采用别的稿", async () => {
-        const {draft, log} = scene({disk: "---\ntitle: 渡口\n---\n\n"});
-        await draft.adopt();
-        expect(log).toEqual(["select v1", "commit v1 over disk-1", "adopted v1"]);
-        expect(draft.failure.value).toBeNull();
-        expect(draft.settled.value).toBe(true);
+describe("从细纲写出正文", () => {
+    it("点了就写，不带大纲；字一边来一边看得到；写完收下，接在正文后面，稿就没了", async () => {
+        const w = await writing({body: "他站在门外。\n"});
+        expect(w.state()).toBeNull();
+        const run = await w.write();
+        expect(w.starts).toEqual([{project: "P", requestId: "id", chapterId: "12", chapterPath: PATH, targetWords: 2994, preset: "fast_single", placement: "append"}]);
+        expect(w.state()).toMatchObject({id: run, phase: "writing", text: "", replaces: false});
+        w.type(run, "门开了。\n　　里面");
+        expect(w.state()).toMatchObject({phase: "writing", text: "门开了。\n\n里面"});
+        w.finish(run, "门开了。\n　　里面没有灯。");
+        await flush();
+        expect(w.state()).toMatchObject({phase: "ready", text: "门开了。\n\n里面没有灯。", cut: false, version: 1, versions: 1, failure: null});
+        expect(w.body()).toBe("他站在门外。\n");
+
+        expect(await w.draft.accept()).toBe(true);
+        await flush();
+        expect(w.body()).toBe("他站在门外。\n\n门开了。\n\n里面没有灯。\n");
+        expect(w.log).toEqual([`commit ${run}:v0 over （不看）`]);
+        expect(w.state()).toBeNull();
     });
 
-    it("开写以后正文没动过：不多问；动过：先问，点了确认才换", async () => {
-        const {session, draft, log, edit} = scene({disk: "旧稿。"});
-        await session.start(chapterTarget(ADDRESS)!, {outline: "渡河", preset: "quality_review", targetWords: 2000});
-        edit("旧稿，作者又写了一段。");
-        await draft.adopt();
-        expect(draft.confirming.value).toBe(true);
-        expect(log).toEqual(["start quality_review 2000"]);
-        await draft.adopt({replace: true});
-        expect(draft.confirming.value).toBe(false);
-        expect(log.slice(1)).toEqual(["select v1", "commit v1 over disk-2", "adopted v1"]);
-
-        const calm = scene({disk: "旧稿。"});
-        await calm.session.start(chapterTarget(ADDRESS)!, {outline: "渡河", preset: "fast_single", targetWords: 2000});
-        await calm.draft.adopt();
-        expect(calm.log.slice(1)).toEqual(["select v1", "commit v1 over disk-1", "adopted v1"]);
+    it("整章目标减去写好的字数；快写满了也给够一段的量；没定过目标写三千字，要审修就说", async () => {
+        const words = async (body: string, targetWords: number | null, review = false) => {
+            const w = await writing({body});
+            await w.draft.start({targetWords, review});
+            return [w.starts[0]!.targetWords, w.starts[0]!.preset];
+        };
+        expect(await words("", 4000)).toEqual([4000, "fast_single"]);
+        expect(await words("字".repeat(3900), 4000)).toEqual([800, "fast_single"]);
+        expect(await words("", null, true)).toEqual([3000, "quality_review"]);
     });
 
-    it("不知道开写时正文是什么样（窗口重载过），正文又不是空的：先问", async () => {
-        const {draft, log} = scene({disk: "旧稿。"});
-        await draft.adopt();
-        expect(draft.confirming.value).toBe(true);
-        expect(log).toEqual([]);
+    it("刷新、另开一个窗口：正在写的、写好没定的都还在；换到别的章看不到它", async () => {
+        const w = await writing();
+        const run = await w.write();
+        w.type(run, "门开了");
+        const other = w.window();
+        const again = other.open();
+        await flush();
+        expect(again.state.value).toMatchObject({id: run, phase: "writing", text: "门开了"});
+        expect(other.open("project://manuscripts.binder/013-上船.md").state.value).toBeNull();
+        expect(other.open(null).state.value).toBeNull();
+        w.finish(run, "门开了。");
+        await flush();
+        expect(again.state.value).toMatchObject({phase: "ready", text: "门开了。"});
+        // 一个窗口收下，两边都收起来。
+        await again.accept();
+        await flush();
+        expect([again.state.value, w.state()]).toEqual([null, null]);
     });
 
-    it("正文还有存不下去的改动：什么也不动，写明原因", async () => {
-        const {draft, log} = scene({disk: "", saveFails: true});
-        await draft.adopt();
-        expect(log).toEqual([]);
-        expect(draft.failure.value).toEqual(writingText("errors.documents-blocked"));
+    it("停下：写出来的留着能收；还一个字没有就当没开始过", async () => {
+        const w = await writing();
+        const run = await w.write();
+        w.type(run, "门开了。他伸手去");
+        await w.draft.stop();
+        await flush();
+        expect(w.state()).toMatchObject({phase: "ready", cut: true, text: "门开了。他伸手去", failure: null});
+        await w.draft.accept();
+        await flush();
+        expect(w.body()).toBe("门开了。他伸手去\n");
+
+        const blank = await writing();
+        const empty = await blank.write();
+        await blank.draft.stop();
+        await flush();
+        expect(blank.log).toEqual([`stop ${empty}`, `dismiss ${empty}`]);
+        expect(blank.state()).toBeNull();
     });
 
-    it("选定了却没写成：胶囊留着，再点一次接着写同一稿", async () => {
-        const {session, draft, log} = scene({commits: ["baseline-changed"]});
-        await draft.adopt();
-        expect(draft.failure.value).toEqual(writingText("errors.baseline-changed"));
-        expect(draft.settled.value).toBe(false);
-        expect(session.notice(ADDRESS)?.run).toBe("r1");
-        await draft.adopt();
-        expect(log).toEqual(["select v1", "commit v1 over disk-1", "select v1", "commit v1 over disk-1", "adopted v1"]);
-        expect(session.notice(ADDRESS)).toBeNull();
+    it("上一稿断在半句：这一稿头一行接在那一段里；稿子自己先空了行就另起一段", async () => {
+        const w = await writing({body: "他伸手去\n"});
+        const run = w.addRun({join: "sentence"});
+        w.type(run, "拿那盏灯。");
+        await flush();
+        expect(w.state()).toMatchObject({joined: true, text: "拿那盏灯。"});
+        w.type(run, "\n\n拿那盏灯。");
+        expect(w.state()).toMatchObject({joined: false});
     });
 
-    it("选定了却没写进正文，窗口重载或另开一个：胶囊还在，再点一次接着写同一稿；写进去以后两处都收起", async () => {
-        const {session, draft, log, pushWritten} = scene({run: {selectedSnapshotId: "v1"}});
-        await Promise.resolve();
-        expect(draft.settled.value).toBe(false);
-        expect(session.notice(ADDRESS)?.run).toBe("r1");
-        await draft.adopt();
-        expect(log).toEqual(["select v1", "commit v1 over disk-1", "adopted v1"]);
-        expect(session.notice(ADDRESS)).toBeNull();
+    it("换一版：旧的一版留着能翻回去，收下的是看着的那一版；带一句要求就在这一版上改；退回是都不要了", async () => {
+        const w = await writing();
+        const first = await w.write();
+        w.finish(first, "第一版。");
+        await flush();
+        await w.draft.again("冷一点");
+        await flush();
+        const second = [...w.runs.keys()].at(-1)!;
+        expect(w.starts.at(-1)).toMatchObject({instruction: "冷一点", revises: {run: first, snapshotId: `${first}:v0`}, placement: "append", targetWords: 3000});
+        expect(w.starts.at(-1)!.supersede).toBeUndefined();
+        w.finish(second, "第二版。");
+        await flush();
+        expect(w.state()).toMatchObject({text: "第二版。", version: 2, versions: 2, request: "冷一点"});
+        // 只点“换一版”：照同一句要求、同一版底稿另写。
+        await w.draft.again("");
+        expect(w.starts.at(-1)).toMatchObject({instruction: "冷一点", revises: {run: first, snapshotId: `${first}:v0`}});
+        await flush();
+        const third = [...w.runs.keys()].at(-1)!;
+        w.finish(third, "第三版。");
+        await flush();
+        w.draft.step(-1);
+        await flush();
+        w.draft.step(-1);
+        await flush();
+        expect(w.state()).toMatchObject({text: "第一版。", version: 1, versions: 3});
+        w.draft.step(-1);
+        expect(w.state()).toMatchObject({version: 1});
+        await w.draft.accept();
+        await flush();
+        expect(w.body()).toBe("第一版。\n");
+        expect(w.state()).toBeNull();
 
-        // 另一个窗口写进去的：这里从推送得知。
-        const other = scene({run: {selectedSnapshotId: "v1"}});
-        await Promise.resolve();
-        expect(other.session.notice(ADDRESS)?.run).toBe("r1");
-        other.pushWritten([{run: "r1", snapshotId: "v1"}]);
-        expect(other.session.notice(ADDRESS)).toBeNull();
-        expect(other.draft.settled.value).toBe(true);
-        pushWritten([{run: "r1", snapshotId: "v1"}]);
-        expect(draft.settled.value).toBe(true);
+        const x = await writing();
+        x.finish(await x.write(), "一。");
+        await flush();
+        await x.draft.again("");
+        await flush();
+        x.finish([...x.runs.keys()].at(-1)!, "二。");
+        await flush();
+        await x.draft.reject();
+        await flush();
+        expect(x.state()).toBeNull();
+        expect(x.body()).toBe("");
     });
 
-    it("提交记录没读到之前不下结论；读不到时留着重试，不冒充已采用", async () => {
-        const waiting = scene({run: {selectedSnapshotId: "v1"}, records: "silent"});
-        await Promise.resolve();
-        expect(waiting.draft.settled.value).toBeNull();
-        expect(waiting.session.notice(ADDRESS)).toBeNull();
-        const refused = scene({run: {selectedSnapshotId: "v1"}, records: "refused"});
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(refused.draft.settled.value).toBe(false);
-    });
-
-    it("开写以后这一章改名或删掉了：采用与再精修都拒绝并写明原因，不选定、不在旧路径上新建文件", async () => {
-        const {session, draft, log, remove} = scene({disk: "旧稿。"});
-        await session.start(chapterTarget(ADDRESS)!, {outline: "渡河", preset: "quality_review", targetWords: 2000});
-        remove();
-        await draft.adopt();
-        expect(draft.failure.value).toEqual(writingText("errors.chapter-moved"));
-        await draft.adopt({replace: true});
-        expect(draft.failure.value).toEqual(writingText("errors.chapter-moved"));
-        await draft.refine();
-        expect(draft.failure.value).toEqual(writingText("errors.chapter-moved"));
-        expect(log).toEqual(["start quality_review 2000"]);
-
-        // 窗口重载过：说不清开写时有没有这个文件，同样不建。
-        const reloaded = scene({disk: null});
-        await reloaded.draft.adopt();
-        expect(reloaded.draft.failure.value).toEqual(writingText("errors.chapter-moved"));
-        expect(reloaded.log).toEqual([]);
-    });
-
-    it("开写时这一章本来就还没有文件：采用时新建", async () => {
-        const {session, draft, log} = scene({disk: null});
-        await session.start(chapterTarget(ADDRESS)!, {outline: "渡河", preset: "fast_single", targetWords: 2000});
-        await draft.adopt();
-        expect(log.slice(1)).toEqual(["select v1", "commit v1 over absent", "adopted v1"]);
+    it("停着的那次占着这一章：另写一版时先放弃它", async () => {
+        const w = await writing();
+        const run = await w.write();
+        w.finish(run, "门开了，他", "failed", "model-network");
+        await flush();
+        expect(w.state()).toMatchObject({cut: true, failure: {text: writingText("errors.network"), settings: null}});
+        await w.draft.again("");
+        await flush();
+        expect(w.starts.at(-1)).toMatchObject({supersede: run});
+        expect(w.state()).toMatchObject({phase: "writing", versions: 1});
     });
 });
 
-describe("看哪一稿", () => {
-    it("缺省看最新能用的一稿，最后一稿被回退时看它前面那稿", () => {
-        const {draft, run} = scene();
-        expect(draft.shown.value?.label).toBe("v1");
-        const [first, second] = run.value!.snapshots;
-        run.value = {...run.value!, snapshots: [first!, {...second!, status: "rolled_back", gatePassed: false}]};
-        expect(draft.shown.value?.label).toBe("v0");
+describe("没写成、没收下", () => {
+    it("各种原因各有说法；去设置才解决得了的指过去", async () => {
+        const said = async (error: string) => {
+            const w = await writing();
+            w.finish(await w.write(), "", "failed", error);
+            await flush();
+            const {text, phase, failure} = w.state()!;
+            return [phase, text, failure?.text.key, failure?.settings];
+        };
+        expect(await said("no-model")).toEqual(["ready", "", "errors.unbound", "roles"]);
+        expect(await said("model-auth")).toEqual(["ready", "", "errors.auth", "providers"]);
+        expect(await said("model-quota")).toEqual(["ready", "", "errors.quota", "providers"]);
+        expect(await said("model-network")).toEqual(["ready", "", "errors.network", null]);
+        expect(await said("hard-gate-failed")).toEqual(["ready", "", "errors.gate", null]);
+        expect(await said("某个没见过的")).toEqual(["ready", "", "errors.other", null]);
     });
 
-    it("再精修一轮从看着的那一稿起、带着原来的大纲，并打开新的运行；留住的原句只认核过的", async () => {
-        const {draft, log} = scene();
-        draft.show("v0");
-        await draft.refine();
-        expect(log).toEqual(["refine v0 渡河", "open r2"]);
-        expect((await draft.read("v0"))?.keeps).toEqual(["留"]);
+    it("没能开始：说明原因，再试照原来的要求；退回就收起来", async () => {
+        const w = await writing();
+        w.refuse.start = "no-model";
+        await w.draft.start({targetWords: 2500, review: true});
+        expect(w.state()).toMatchObject({phase: "ready", text: "", failure: {text: writingText("errors.unbound"), settings: "roles"}});
+        w.refuse.start = null;
+        await w.draft.again("");
+        await flush();
+        expect(w.starts.at(-1)).toMatchObject({targetWords: 2500, preset: "quality_review"});
+        expect(w.state()).toMatchObject({phase: "writing", failure: null});
+
+        const x = await writing({saveFails: true});
+        await x.draft.start({targetWords: null, review: false});
+        expect(x.state()?.failure?.text).toEqual(writingText("errors.blocked"));
+        expect(x.starts).toEqual([]);
+        await x.draft.reject();
+        expect(x.state()).toBeNull();
+    });
+
+    it("收下没写成：稿还在，说明原因，再点一次接着收", async () => {
+        const w = await writing();
+        w.finish(await w.write(), "门开了。");
+        await flush();
+        w.refuse.commit = "write-failed";
+        expect(await w.draft.accept()).toBe(false);
+        expect(w.state()).toMatchObject({text: "门开了。", failure: {text: writingText("errors.other")}});
+        expect(w.body()).toBe("");
+        w.refuse.commit = null;
+        expect(await w.draft.accept()).toBe(true);
+        expect(w.body()).toBe("门开了。\n");
+    });
+
+    it("决定的记录读不到：当作没有记录，稿照样给作者看", async () => {
+        const w = world();
+        w.refuse.settled = true;
+        const draft = w.window().open();
+        await flush();
+        w.finish(w.addRun(), "门开了。");
+        await flush();
+        expect(draft.state.value).toMatchObject({text: "门开了。"});
     });
 });
 
-describe("胶囊与入口", () => {
-    it("在写、写好没采用时出现；收起、采用过、放了一天、别的章都不出现", async () => {
-        const adopted = scene({run: {selectedSnapshotId: "v1"}, written: [{run: "r1", snapshotId: "v1"}]});
-        await Promise.resolve();
-        expect(scene().session.notice(ADDRESS)?.run).toBe("r1");
-        expect(scene({run: {state: "running", snapshots: []}}).session.notice(ADDRESS)?.run).toBe("r1");
-        expect(adopted.session.notice(ADDRESS)).toBeNull();
-        expect(scene({run: {endedAt: NOW - DRAFT_NOTICE_MS - 1}}).session.notice(ADDRESS)).toBeNull();
-        expect(scene({run: {state: "paused", snapshots: []}}).session.notice(ADDRESS)).toBeNull();
-        expect(scene().session.notice("project://manuscripts.binder/013-上船.md")).toBeNull();
-        const {session} = scene();
-        session.dismiss("r1");
-        expect(session.notice(ADDRESS)).toBeNull();
+describe("写到哪了", () => {
+    it("收下的稿还在正文里，它的节拍才算写过；撤回、删掉就不算，停在半截的也不算", async () => {
+        const w = await writing();
+        expect(w.draft.prose.value).toMatchObject({empty: true, beats: new Set()});
+        w.finish(await w.write(), "门开了一条缝，里面没有灯。\n他把手放在门板上。");
+        await flush();
+        await w.draft.accept();
+        await flush();
+        expect(w.draft.prose.value).toMatchObject({empty: false, beats: new Set(["b1", "b2"])});
+        w.edit("作者另写的一段，和那一稿没有关系。\n");
+        await flush();
+        expect(w.draft.prose.value).toMatchObject({empty: false, beats: new Set()});
+
+        const half = await writing();
+        half.type(await half.write(), "门开了一条缝，里面没有灯。他伸手去");
+        await half.draft.stop();
+        await flush();
+        await half.draft.accept();
+        await flush();
+        expect(half.draft.prose.value).toMatchObject({empty: false, beats: new Set()});
     });
 
-    it("正在写的章点“写这一章”直接看进度，别的时候开窗口；没能开始时窗口留着并写明原因", async () => {
-        const live = scene({run: {state: "running"}});
-        live.session.enter(ADDRESS, "渡口");
-        expect(live.log).toEqual(["open r1"]);
-        expect(live.session.dialog.value).toBeNull();
+    it("早先没定的稿放了一周、或在那之后收下过别的，不再冒出来", async () => {
+        const w = world();
+        w.finish(w.addRun(), "很久以前的一稿。");
+        const draft = w.window().open();
+        await flush();
+        expect(draft.state.value).not.toBeNull();
+        w.later(DRAFT_WAIT_MS + 1);
+        const late = w.window().open();
+        await flush();
+        expect(late.state.value).toBeNull();
+    });
+});
 
-        const refused = scene({startFails: "no-model"});
-        refused.session.enter(ADDRESS, "渡口");
-        const target = refused.session.dialog.value!.target;
-        expect(await refused.session.start(target, {outline: "渡河", preset: "fast_single", targetWords: 3000})).toEqual(writingText("errors.no-model"));
-        expect(refused.session.dialog.value).not.toBeNull();
+describe("换掉整章的稿（对话里的助手起的）", () => {
+    const whole = async (body: string) => {
+        const w = await writing({body});
+        const run = w.addRun({placement: "replace"});
+        w.finish(run, "整章重写。");
+        await flush();
+        return {...w, run};
+    };
+    it("正文有字：先问，确认了才换；取消什么也不动", async () => {
+        const w = await whole("作者的一段。\n");
+        expect(w.state()).toMatchObject({replaces: true, text: "整章重写。"});
+        expect(await w.draft.accept()).toBe(false);
+        expect(w.state()).toMatchObject({confirming: true});
+        w.draft.cancelConfirm();
+        expect(w.state()).toMatchObject({confirming: false});
+        expect(w.log).toEqual([]);
+        expect(await w.draft.accept({replace: true})).toBe(true);
+        expect(w.log).toEqual([`commit ${w.run}:v0 over disk-1`]);
+        expect(w.body()).toBe("整章重写。\n");
     });
 
-    it("等一章开始时给别的章开了窗口：开始成了不关别人的窗口", async () => {
-        let release = (): void => undefined;
-        const {session} = scene({startGate: new Promise((resolve) => {
-            release = resolve;
-        })});
-        session.enter(ADDRESS, "渡口");
-        const starting = session.start(session.dialog.value!.target, {outline: "渡河", preset: "fast_single", targetWords: 2000});
-        const other = "project://manuscripts.binder/013-上船.md";
-        session.enter(other, "上船");
-        release();
-        expect(await starting).toBeNull();
-        expect(session.dialog.value?.target.address).toBe(other);
+    it("正文是空的：直接写", async () => {
+        const w = await whole("");
+        expect(await w.draft.accept()).toBe(true);
+    });
+});
+
+describe("运行图里的候选稿", () => {
+    it("在那里收下，稿纸这边跟着收起来；收过的写明已收下", async () => {
+        const w = await writing();
+        const run = await w.write();
+        w.finish(run, "门开了。");
+        await flush();
+        const card = w.view.session.draft(w.view.handleOf(run));
+        expect([card.shown.value?.label, card.settled.value]).toEqual(["v0", false]);
+        expect((await card.read(`${run}:v0`))?.keeps).toEqual(["留"]);
+        await card.adopt();
+        await flush();
+        expect(card.settled.value).toBe(true);
+        expect(w.log.at(-1)).toBe("adopted v0");
+        expect(w.state()).toBeNull();
+        expect(w.body()).toBe("门开了。\n");
     });
 
-    it("活页夹里的章按章号认，别处的按路径；不是作品里的 Markdown 不能写", () => {
-        expect(chapterTarget("project://manuscripts.binder/01-卷/012-渡口.md")?.chapterId).toBe("12");
-        expect(chapterTarget("project://notes/想法.md")).toEqual({address: "project://notes/想法.md", chapterId: "notes/想法.md", path: "notes/想法.md"});
-        for (const other of [null, "user://a.md", "project://cover.png"]) expect(chapterTarget(other)).toBeNull();
+    it("再精修一轮从看着的那一稿起，细纲照作品现在的算，自己给过细纲的照旧，并打开新的运行", async () => {
+        const w = await writing();
+        const run = w.addRun();
+        const given = w.addRun({outline: "渡河"});
+        w.finish(run, "一。");
+        w.finish(given, "二。");
+        await flush();
+        await w.view.session.draft(w.view.handleOf(run)).refine();
+        await w.view.session.draft(w.view.handleOf(given)).refine();
+        expect(w.log).toEqual([`refine ${run}:v0 （现算）`, "open r3", `refine ${given}:v0 渡河`, "open r4"]);
     });
+
+    it("开写以后这一章改名或删掉了：收下与再精修都拒绝并写明原因，不在旧路径上新建", async () => {
+        const w = await writing({body: "旧稿。\n"});
+        const run = await w.write();
+        w.finish(run, "门开了。");
+        await flush();
+        w.remove();
+        const card = w.view.session.draft(w.view.handleOf(run));
+        await card.adopt();
+        expect(card.failure.value).toEqual(writingText("errors.moved"));
+        await card.refine();
+        expect(card.failure.value).toEqual(writingText("errors.moved"));
+        await w.draft.accept();
+        expect(w.state()?.failure?.text).toEqual(writingText("errors.moved"));
+        expect(w.log).toEqual([]);
+    });
+});
+
+describe("写完了告诉作者", () => {
+    it("这一章的稿纸没开着才说；没写成的说原因；自己停下的、重开窗口之前就写完的不说", async () => {
+        const w = world();
+        w.finish(w.addRun(), "早就写完的。");
+        const view = w.window();
+        const away = w.addRun({chapterId: "13"});
+        const failed = w.addRun({chapterId: "14"});
+        const stopped = w.addRun({chapterId: "15"});
+        view.open();
+        const here = w.addRun();
+        w.finish(away, "写好了。");
+        w.finish(failed, "", "failed", "model-quota");
+        w.finish(stopped, "半截", "paused");
+        w.finish(here, "写好了。");
+        expect(w.notices).toEqual([`${away} 写好了`, `${failed} errors.quota`]);
+        view.close();
+        w.finish(w.addRun(), "人走开以后写好的。");
+        expect(w.notices).toHaveLength(3);
+    });
+});
+
+it("活页夹里的章按章号认，别处的按路径；不是作品里的 Markdown 不能写", () => {
+    expect(chapterTarget("project://manuscripts.binder/01-卷/012-渡口.md")?.chapterId).toBe("12");
+    expect(chapterTarget("project://notes/想法.md")).toEqual({address: "project://notes/想法.md", chapterId: "notes/想法.md", path: "notes/想法.md"});
+    for (const other of [null, "user://a.md", "project://cover.png"]) expect(chapterTarget(other)).toBeNull();
 });

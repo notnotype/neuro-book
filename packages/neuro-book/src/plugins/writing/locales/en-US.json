@@ -1,42 +1,4 @@
 {
-    "commands": {
-        "draft": {
-            "title": "Draft This Chapter",
-            "noChapter": "Open a chapter first"
-        }
-    },
-    "titleItems": {
-        "draft": "Draft this chapter"
-    },
-    "state": {
-        "canDraft": {
-            "reason": "Open a chapter first"
-        }
-    },
-    "tier": {
-        "fast": "Direct",
-        "quality": "Reviewed",
-        "refine": "Refine"
-    },
-    "capsule": {
-        "stop": "Stop here",
-        "stopEmpty": "Stop",
-        "view": "Read draft",
-        "ready": "Draft ready",
-        "needsReview": "Draft needs your review",
-        "stopped": "Stopped here",
-        "dismiss": "Dismiss"
-    },
-    "start": {
-        "title": "Draft this chapter",
-        "outline": "What happens in this chapter",
-        "outlinePlaceholder": "Who is where, what happens, and the moment it ends on",
-        "tier": "How to write",
-        "fast": "First draft only",
-        "quality": "Draft, then review",
-        "words": "Target length",
-        "submit": "Start writing"
-    },
     "draft": {
         "versions": "Which draft",
         "first": "{{label}} first draft",
@@ -57,30 +19,40 @@
         "folded_other": "{{count}} unchanged paragraphs"
     },
     "actions": {
-        "adopt": "Use this draft",
-        "adoptFirstNow": "Use first draft, stop review",
-        "adoptRoundNow": "Use draft {{round}}, stop review",
-        "adopted": "In use",
+        "adopt": "Keep this draft",
+        "adoptFirstNow": "Keep the first draft, stop reviewing",
+        "adoptRoundNow": "Keep draft {{round}}, stop reviewing",
+        "adopted": "Kept",
         "refine": "Refine once more",
         "restoreFirst": "Back to first draft"
     },
     "adopt": {
-        "changedTitle": "Replace this chapter's current text?",
-        "changed": "The text changed while the draft was being written. Using {{label}} replaces it; the current text stays in version history.",
+        "changedTitle": "Replace this chapter’s text?",
+        "changed": "Keeping it replaces the current text with {{label}}. The old text stays in version history.",
         "confirm": "Replace with this draft",
         "done": "{{label}} is now in the chapter"
     },
     "errors": {
-        "role-unbound": "No default model is chosen for review",
-        "no-model": "No model is set up yet",
-        "no-credentials": "The model's key isn't filled in",
-        "context-insufficient": "This chapter doesn't fit in the model's context",
-        "invalid-style-slots": "This work's style settings conflict",
-        "hard-gate-failed": "This draft didn't pass checks and can't be used",
-        "baseline-changed": "The text just changed. Try using the draft again",
-        "already-active": "This chapter is being written",
-        "chapter-moved": "This chapter's file was renamed or deleted. Check it before going on",
-        "documents-blocked": "The chapter has unsaved changes that need attention first",
-        "other": "That didn't work. Try again"
+        "unbound": "No writing model has been chosen yet",
+        "auth": "The model service rejected the key",
+        "quota": "The model service is out of credit",
+        "rate-limit": "Too many requests, try again shortly",
+        "network": "Can’t reach the model service",
+        "length": "It reached the longest text the model can write at once",
+        "gate": "What came out was garbled, so nothing was kept",
+        "context": "This chapter doesn’t fit in the model’s context",
+        "style": "The book’s style settings can’t be combined",
+        "limit": "This run used up its model calls",
+        "interrupted": "The connection dropped partway",
+        "outline": "This chapter’s outline can’t be read yet",
+        "active": "This chapter is already being written",
+        "changed": "The text just changed, please keep it again",
+        "moved": "This chapter’s file was renamed or deleted, please check it first",
+        "blocked": "The chapter still has unsaved changes to resolve",
+        "other": "It didn’t work, please try again"
+    },
+    "finished": {
+        "ready": "The chapter is written and waiting for you",
+        "open": "Take a look"
     }
 }
