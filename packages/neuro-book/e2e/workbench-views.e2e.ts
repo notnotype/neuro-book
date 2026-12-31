@@ -1328,6 +1328,9 @@ test.describe("产品页：测试插件贡献的视图", () => {
             expect(await hitsItself(`${omegaHead} [data-panel-action="nbook.view.${action}"]`), action).toBe(true);
         }
         // 标签带只在浮动窗上（输出 20、39）：戊、丁、己三个标签，框架按钮只有“回到停靠”。
+        // 丁在右栏：编辑区最窄 480，840 宽时右栏先被收走；收起侧栏给它腾出地方。
+        await page.locator("[data-rail=\"sidebar\"] [data-tool-entry][aria-pressed=\"true\"]").click();
+        await expect(sample(page, D)).toBeVisible();
         const window = await floatWithTabs(page);
         const omega = page.getByRole("tab", {name: "样例戊"});
         await omega.click();
