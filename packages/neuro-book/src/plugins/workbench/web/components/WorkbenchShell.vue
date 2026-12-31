@@ -39,7 +39,7 @@ import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
 import {AGENT_CONVERSATION_CONTAINER, zenEditorPanel} from "../state/scene-projection";
-import {sceneAuxFloat, sceneAuxView} from "../state/scene-store";
+import {sceneAuxFloat, sceneAuxPlacement, sceneAuxView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {SceneTabs} from "../state/scene-tabs";
 import {canResetContainer, containerHomeRegion, containerMoveTargets, containerRegion, regionContainers, regionSections, viewSection} from "../state/containers";
@@ -222,7 +222,7 @@ const FLOAT_RESERVE = 400;
 const floatReserve = computed(() => {
     // 禅模式里浮窗开合都不挪稿纸。
     if (zen.value !== null) return 0;
-    if (sceneFloat.value?.open === true) return props.scenes?.state.ephemeral.auxPosition === null ? FLOAT_RESERVE : 0;
+    if (sceneFloat.value?.open === true) return sceneFloatPosition.value === null ? FLOAT_RESERVE : 0;
     if (!companionShown.value || companionMode.value !== "float" || props.scenes?.state.companion.position !== null) return 0;
     // 搭子按它实际的宽让位；窄窗口里它被收窄到左右各留边（`FloatingShell`）。
     const width = props.scenes.state.companion.size?.width ?? COMPANION_DEFAULT_WIDTH;
@@ -244,6 +244,8 @@ const sceneFloat = computed(() => {
     const at = float === null ? null : findTab(doc.value, viewKey(float.viewId));
     return float === null || !catalog.value.has(float.viewId) || (at !== null && isFloating(doc.value, at.panel)) ? null : float;
 });
+/** 轻浮窗拖到的左上角；没拖动过为 null。 */
+const sceneFloatPosition = computed(() => (activeScene.value === null || props.scenes === undefined ? null : sceneAuxPlacement(activeScene.value, props.scenes.state.ephemeral).position));
 /** 右岛里开着的那个视图（画成轻浮窗时没有）。 */
 const sceneIslandView = computed(() => (workbenchMode.value !== "scene" || activeScene.value === null || props.scenes === undefined || sceneFloat.value !== null
     ? null
@@ -1746,7 +1748,9 @@ const drag = shallowRef<LayoutDrag | null>(null);
 onMounted(() => {
     drag.value = createLayoutDrag({
         root: hostEl.value!,
-        doc: () => doc.value,
+        // 画出来的那份：场景里判定与预览都按场景的样子，提交仍落到布局文档（编辑器标签只有一份）。
+        doc: () => props.layout.actions.effectiveDocument(),
+        scene: () => workbenchMode.value === "scene",
         catalog: () => catalog.value,
         policy: () => POLICY,
         projection: (of) => props.layout.actions.projectionOptions(of),
@@ -2232,12 +2236,12 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             :label="text(catalog.get(sceneFloat.viewId)!.title)"
             :view-head="instances.headOf(sceneFloat.viewId)?.align ?? null"
             :dockable="zen === null && windowWidth >= COMPANION_NARROW_WINDOW"
-            :position="scenes.state.ephemeral.auxPosition"
+            :position="sceneFloatPosition"
             :top-inset="floatTopInset"
             :corner-reserve="cornerReserve"
             @close="closeSceneView"
             @dock="run(TOGGLE_SCENE_VIEW_FLOAT_COMMAND)"
-            @update:position="(next) => scenes?.actions.setAuxPosition(next)"
+            @update:position="(next) => activeScene !== null && scenes?.actions.setAuxPosition(activeScene.id, next)"
             @body="(element) => (sceneFloatBody = element)"
             @head-slots="(slots) => (sceneFloatSlots = slots)"
         />

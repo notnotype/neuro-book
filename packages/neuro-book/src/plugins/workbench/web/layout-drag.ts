@@ -93,7 +93,13 @@ export interface LayoutDragDrop<A extends WorkbenchDropAction = WorkbenchDropAct
 
 export interface LayoutDragOptions {
     readonly root: HTMLElement;
+    /** 此刻画出来的文档：场景里是投影后的那份，判定与预览才和屏幕上一致。 */
     doc(): LayoutDoc;
+    /**
+     * 画的是场景（docs/specs/ui/workbench-shell.md 输出 46 的“场景里的拖放”）：视图与入口在哪由场景定，拿不起来；IDE 里浮出来的工具窗只能移动，不停靠。
+     * 编辑器标签两种模式共用，照常拖。
+     */
+    scene(): boolean;
     catalog(): ViewCatalog;
     policy(): LayoutPolicy;
     /** 投影选项，含此刻放不下被收走的面板：预览要和真实结果同一个呈现树；传文档时按该文档重算自适应顶头等呈现事实。 */
@@ -696,6 +702,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
     function windowDrop(drag: WindowDrag, source: Extract<LayoutSource, {readonly kind: "panel"}>, point: GridDropPoint): LayoutDragDrop {
         const doc = options.doc();
         const moved: LayoutDragDrop = {action: {kind: "float", rect: windowRect(drag, point, options.extent())}, inPlace: false, preview: {areaRect: null, indicator: null, orientation: "horizontal"}};
+        if (options.scene() && doc.panels[source.panel]?.role !== "editor") return moved;
         // 窗经过活动栏继续浮着：停靠只有标签条、缝与窄带（输出 39），活动栏的入口条不收整个窗（输出 45 只说工具视图）。
         const seen = geometry(doc);
         dropOrigin(doc);
@@ -870,11 +877,11 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
 
     /** 声明 `movable: false` 的视图不起拖：不出现“拿起了却落不下去”。 */
     function movable(source: WorkbenchDragSource): boolean {
-        if (source.kind === "container") return source.container !== "";
+        if (source.kind === "container") return source.container !== "" && !options.scene();
         if (source.kind === "panel") return isFloating(options.doc(), source.panel);
         if (findTab(options.doc(), source.tab) === null) return false;
         const viewId = viewIdOf(source.tab);
-        return viewId === null || options.catalog().get(viewId)?.movable !== false;
+        return viewId === null || (!options.scene() && options.catalog().get(viewId)?.movable !== false);
     }
 
     const sourceAt = (target: Element): WorkbenchDragSource | null => {

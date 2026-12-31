@@ -50,8 +50,7 @@ const PRODUCT_CONTAINERS: ContainerCatalog = new Map([
 const BASE_EPHEMERAL: SceneEphemeralState = {
     sidebarView: {},
     auxView: {},
-    auxFloating: {},
-    auxPosition: null,
+    arrangement: {},
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},
@@ -274,7 +273,7 @@ describe("单树非破坏场景投影", () => {
         const float = floated.ok ? floated : floatTab(opened.doc, {tab: "view:nbook.plot.chapter-cheat", rect: {x: 40, y: 40, width: 300, height: 400}}, createLayoutPolicy());
         if (!float.ok) throw new Error(float.message);
         const open = {...BASE_EPHEMERAL, auxView: {[WRITING_SCENE_ID]: "nbook.plot.chapter-cheat"}};
-        for (const [ephemeral, width] of [[open, 500], [{...open, auxFloating: {[WRITING_SCENE_ID]: true}}, 1600]] as const) {
+        for (const [ephemeral, width] of [[open, 500], [{...open, arrangement: {[WRITING_SCENE_ID]: {aux: {form: "float" as const, position: null}}}}, 1600]] as const) {
             const projected = projectSceneLayout(float.doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral}, width, PRODUCT_VIEWS);
             expect(projected.doc.floats).toEqual(float.doc.floats);
             expect(findTab(projected.doc, "view:nbook.plot.chapter-cheat")).toEqual(findTab(float.doc, "view:nbook.plot.chapter-cheat"));
@@ -324,7 +323,7 @@ describe("单树非破坏场景投影", () => {
         const cheat = "nbook.plot.chapter-cheat";
         const scene = sceneById(WRITING_SCENE_ID);
         const open = {...BASE_EPHEMERAL, auxView: {[WRITING_SCENE_ID]: cheat}};
-        const floating = {...open, auxFloating: {[WRITING_SCENE_ID]: true}};
+        const floating = {...open, arrangement: {[WRITING_SCENE_ID]: {aux: {form: "float" as const, position: null}}}};
 
         const projected = projectSceneLayout(doc, {scene, ephemeral: floating}, 1440);
         expect(projected.doc.panels.auxiliarybar?.hidden).toBe(true);

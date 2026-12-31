@@ -268,6 +268,76 @@ test("写作景的右缘只有一样：展开搭子收起本章剧情，打开�
     await expect.poll(shown).toEqual(["cheat"]);
 });
 
+test("场景里的拖放只动场景：左岛的标题拿不起来；编辑器标签分屏时预览仍是场景的样子，两种模式都是两组（输出 46 的“场景里的拖放”）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    // 实时布局才摆预览；减弱动效时只有落点指示。
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    await open(page);
+    const mode = (value: string) => titlebar(page).locator(`[data-titlebar-mode-switch] [data-value="${value}"]`).click();
+    await mode("ide");
+    for (const name of ["a", "b"]) {
+        const row = page.locator(`[data-explorer-row="project://notes/${name}.md"]`);
+        if (await row.count() === 0) await page.locator('[data-explorer-row="project://notes"]').click();
+        await row.dblclick();
+        await expect(editorTab(page, name)).toHaveAttribute("aria-selected", "true");
+    }
+    await mode("scene");
+    await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");
+    const ideParts = page.locator("[data-rail], [data-explorer-row], [data-panel-toggle]").filter({visible: true});
+    const outline = page.locator('[data-panel-tab="view:nbook.canon.chapters"]');
+    const groups = page.locator("[data-editor-group-head]").filter({visible: true});
+    const dragging = page.locator("html[data-workbench-dragging]");
+    await expect(ideParts).toHaveCount(0);
+
+    /** 按住 `source`，停在 `to`，不松手。 */
+    const hold = async (source: ReturnType<Page["locator"]>, to: {readonly x: number; readonly y: number}): Promise<void> => {
+        const box = (await source.boundingBox())!;
+        await page.mouse.move(box.x + 20, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 50, box.y + box.height / 2 + 8, {steps: 3});
+        await page.mouse.move(to.x, to.y, {steps: 6});
+    };
+    const placed = await outline.boundingBox();
+    await hold(outline, {x: 760, y: 500});
+    await expect(dragging).toHaveCount(0);
+    await page.mouse.up();
+    expect(await outline.boundingBox()).toEqual(placed);
+
+    const paper = (await page.locator("[data-editor-group-active]").boundingBox())!;
+    await hold(editorTab(page, "b"), {x: paper.x + paper.width - 40, y: paper.y + paper.height / 2});
+    await expect(dragging).toHaveCount(1);
+    await expect(page.locator("[data-live-slot]")).toBeVisible();
+    await expect(ideParts).toHaveCount(0);
+    expect(await outline.boundingBox()).toEqual(placed);
+    await page.mouse.up();
+    await expect(groups).toHaveCount(2);
+    await mode("ide");
+    await expect(groups).toHaveCount(2);
+});
+
+test("本章剧情摆成浮窗、拖到哪都记住：关掉、刷新后再打开还在原处，编排景与 IDE 布局不变（输出 46 的“场景自己的摆法”）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page);
+    const cheat = titlebar(page).locator('[data-titlebar-scene-action="cheat"]');
+    const float = page.locator("[data-scene-float]").filter({has: page.locator("[data-plot-chapter-cheat]")});
+    await cheat.click();
+    await page.locator('[data-panel-action="nbook.view.toggle-scene-view-float"]').click();
+    await expect(float).toBeVisible();
+    const from = (await float.boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + 23);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2 - 300, from.y + 23 - 60, {steps: 6});
+    await page.mouse.up();
+    const moved = (await float.boundingBox())!;
+    expect(moved.x).toBeLessThan(from.x - 200);
+    await page.reload();
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode-ready", "true");
+    await expect(cheat).toHaveAttribute("aria-pressed", "false");
+    await cheat.click();
+    await expect(float).toBeVisible();
+    await expect.poll(async () => { const box = await float.boundingBox(); return [Math.round(box!.x), Math.round(box!.y)]; }).toEqual([Math.round(moved.x), Math.round(moved.y)]);
+});
+
 test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横向滚动；场景动作在应用菜单里点得到；明暗按钮换整页（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await open(page);

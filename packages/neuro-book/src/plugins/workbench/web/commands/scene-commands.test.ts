@@ -38,7 +38,7 @@ import {layoutDocStoreFor} from "../state/layout-doc-store";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
 import {COMPANION_STATE_RECORDS} from "../state/records";
-import {buildSceneCatalog, sceneAuxFloat, sceneAuxView, sceneStoreFor} from "../state/scene-store";
+import {buildSceneCatalog, sceneAuxFloat, sceneAuxPlacement, sceneAuxView, sceneStoreFor} from "../state/scene-store";
 import type {SceneEntry, SceneStore} from "../state/scene-store";
 import type {ContainerCatalog} from "../state/containers";
 import type {ViewCatalog} from "../views/registry";
@@ -211,6 +211,31 @@ describe("场景与双维命令与 Storage 持久化", () => {
         await waitUntil("读到大小", () => second.scenes.state.companion.size?.width === 520);
         expect(second.scenes.state.companion.size).toEqual({width: 520, height: 480});
         expect(Value.Check(COMPANION_STATE_RECORDS.user.schema as TSchema, {mode: "float", restore: "float", position: null})).toBe(true);
+    });
+
+    it("场景自己的摆法：形态与浮窗位置按场景各记一份，重开窗口还在；开没开着不记；禅模式里拖动不写它；IDE 布局不动", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const first = await openSceneWindow(world, "w1");
+        const placement = (store: SceneStore, sceneId: string) => sceneAuxPlacement(store.state.scenes.find((scene) => scene.id === sceneId)!, store.state.ephemeral);
+        const before = JSON.stringify(first.layout.actions.document());
+        first.scenes.actions.setAuxView(WRITING_SCENE_ID, "nbook.plot.chapter-cheat");
+        first.scenes.actions.setAuxFloating(WRITING_SCENE_ID, true);
+        first.scenes.actions.setAuxPosition(WRITING_SCENE_ID, {x: 40, y: 60});
+        expect(placement(first.scenes, CANON_SCENE_ID)).toEqual({form: "island", position: null});
+
+        expect(first.scenes.actions.enterZen()).toBe(true);
+        first.scenes.actions.setAuxPosition(WRITING_SCENE_ID, {x: 300, y: 300});
+        expect(placement(first.scenes, WRITING_SCENE_ID)).toEqual({form: "float", position: {x: 300, y: 300}});
+        first.scenes.actions.exitZen();
+        expect(placement(first.scenes, WRITING_SCENE_ID)).toEqual({form: "float", position: {x: 40, y: 60}});
+        expect(JSON.stringify(first.layout.actions.document())).toBe(before);
+
+        const second = await openSceneWindow(world, "w2");
+        await waitUntil("读到摆法", () => placement(second.scenes, WRITING_SCENE_ID).position?.x === 40);
+        expect(placement(second.scenes, WRITING_SCENE_ID).form).toBe("float");
+        expect(sceneAuxView(second.scenes.state.activeScene!, second.scenes.state.ephemeral)).toBeNull();
     });
 
     it("收起视图：场景按需打开的右岛收回，画成轻浮窗时也一样，布局文档不动（views.md 输出 14）", async () => {

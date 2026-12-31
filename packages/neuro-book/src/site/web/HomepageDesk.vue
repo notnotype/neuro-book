@@ -407,6 +407,7 @@ onMounted(() => {
     drag.value = createLayoutDrag({
         root: deskHost,
         doc: () => doc.value,
+        scene: () => false,
         catalog: () => CATALOG,
         policy: () => POLICY,
         projection: () => projectionOptions.value,

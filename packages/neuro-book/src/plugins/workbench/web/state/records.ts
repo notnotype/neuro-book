@@ -64,6 +64,30 @@ export const COMPANION_STATE_RECORDS: Readonly<Record<"user" | "project", Record
     project: defineRecord({key: "workbench.companion", scope: "project", locality: "local", version: 1, schema: CompanionStateSchema}),
 };
 
+/**
+ * 场景自己的摆法（`workbench.scene-arrangement`，docs/specs/ui/workbench-shell.md 输出 46 的“场景自己的摆法”）：键是场景 id，只记用户摆过的场景。
+ * 和 `workbench.layout` 各是各的：IDE 布局不读也不写它。
+ */
+const SceneArrangementSchema = Type.Object({
+    /** 右侧按需打开的视图摆成右岛还是浮着。 */
+    aux: Type.Object({
+        form: Type.Union([Type.Literal("island"), Type.Literal("float")]),
+        /** 浮窗拖到的左上角；null 是没拖动过，停在缺省的右下角。 */
+        position: Type.Union([Type.Null(), Type.Object({x: Type.Number(), y: Type.Number()}, {additionalProperties: false})]),
+    }, {additionalProperties: false}),
+}, {additionalProperties: false});
+
+export type SceneArrangement = Static<typeof SceneArrangementSchema>;
+
+const SceneArrangementsSchema = Type.Object({scenes: Type.Record(Type.String({minLength: 1, maxLength: 160}), SceneArrangementSchema)}, {additionalProperties: false});
+
+export type SceneArrangementsRecord = Static<typeof SceneArrangementsSchema>;
+
+export const SCENE_ARRANGEMENT_RECORDS: Readonly<Record<"user" | "project", RecordDefinition<SceneArrangementsRecord>>> = {
+    user: defineRecord({key: "workbench.scene-arrangement", scope: "user", locality: "local", version: 1, schema: SceneArrangementsSchema}),
+    project: defineRecord({key: "workbench.scene-arrangement", scope: "project", locality: "local", version: 1, schema: SceneArrangementsSchema}),
+};
+
 export const SCENE_STATE_RECORDS: Readonly<Record<"user" | "project", RecordDefinition<SceneStateRecord>>> = {
     user: defineRecord({key: "workbench.scene", scope: "user", locality: "local", version: 1, schema: SceneStateSchema}),
     project: defineRecord({key: "workbench.scene", scope: "project", locality: "local", version: 1, schema: SceneStateSchema}),

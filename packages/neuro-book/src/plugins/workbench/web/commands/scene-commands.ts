@@ -20,7 +20,7 @@ import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
-import {sceneAuxView, sceneSidebarView} from "../state/scene-store";
+import {sceneAuxPlacement, sceneAuxView, sceneSidebarView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 
 export const SET_MODE_COMMAND = "nbook.view.set-mode";
@@ -198,7 +198,7 @@ export function sceneCommands(
                 if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
                 const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
                 if (scene === null || sceneAuxView(scene, scenes.state.ephemeral) === null) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
-                scenes.actions.setAuxFloating(scene.id, scenes.state.ephemeral.auxFloating[scene.id] !== true);
+                scenes.actions.setAuxFloating(scene.id, sceneAuxPlacement(scene, scenes.state.ephemeral).form === "island");
                 return DONE;
             },
         },
