@@ -20,7 +20,7 @@ import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
 import type {Baseline, FilesService, WatchMessage, WatchUnit} from "nbook/plugins/files/shared/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
 
-import type {AffectedDocument, DocumentCoordinator, DocumentLease, EditorDocumentSnapshot, LeaseResult, SettleState} from "../../shared/contracts";
+import type {AffectedDocument, AppendedText, DocumentCoordinator, DocumentLease, EditorDocumentSnapshot, LeaseResult, SettleState} from "../../shared/contracts";
 import {editorText} from "../../shared/text";
 import {fileAddressOf, isWithin, rebase, textHash, unitOf} from "./address";
 import {mergeParagraphs} from "./merge";
@@ -177,6 +177,8 @@ interface Entry {
     /** 基线对应的正文；还没读到时为 null。 */
     readonly saved: Ref<string | null>;
     baseline: Baseline | null;
+    /** 正由别处接到文件末尾的一截，见 `DocumentCoordinator.appending`。 */
+    appended: AppendedText | null;
     readonly conflict: Ref<Baseline | null>;
     readonly diskChanged: Ref<boolean>;
     readonly ended: Ref<string | null>;
@@ -444,6 +446,17 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         else if (entry.inflight.value !== null || entry.conflict.value !== null || !absorb(entry, text, baseline)) entry.diskChanged.value = true;
     };
 
+    /** 按段合并；撞在一起、而那边只是在末尾接了登记过的一截时，先并别的，再把它接回末尾。 */
+    const mergeOf = (entry: Entry, base: string, mine: string, theirs: string): string | null => {
+        const merged = mergeParagraphs(base, mine, theirs);
+        const {appended} = entry;
+        if (merged !== null || appended === null) return merged;
+        const bare = appended.lift(theirs);
+        if (bare === null) return null;
+        const without = mergeParagraphs(base, mine, bare.trimEnd() === base.trimEnd() ? base : bare);
+        return without === null ? null : appended.land(without);
+    };
+
     /**
      * 磁盘与正文都改过、改的不是同一段：并成一份，基线与已保存的正文换成磁盘的，正文仍是 dirty 的。并不了、或有未裁决输入（它整份替换
      * 正文，并进来的修改会被它一起换掉）时什么也不动，返回假。
@@ -451,7 +464,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
     const absorb = (entry: Entry, disk: string, baseline: Baseline): boolean => {
         const saved = entry.saved.value;
         if (saved === null || entry.status.value !== "ready" || entry.candidates.value.size > 0) return false;
-        const merged = mergeParagraphs(saved, entry.text.value, disk);
+        const merged = mergeOf(entry, saved, entry.text.value, disk);
         if (merged === null) return false;
         entry.baseline = baseline;
         entry.saved.value = disk;
@@ -526,6 +539,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             text,
             revision: document.revision as Ref<number>,
             saved,
+            appended: null,
             baseline: null,
             conflict,
             diskChanged: document.diskChanged as Ref<boolean>,
@@ -822,6 +836,14 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             }
             return results;
         },
+        appending: (address, appended) => {
+            const entry = entries.get(address);
+            if (entry === undefined) return () => undefined;
+            entry.appended = appended;
+            return () => {
+                if (entry.appended === appended) entry.appended = null;
+            };
+        },
         translate: (address, token) => {
             const chain = chains.get(address);
             let current = token;
@@ -934,7 +956,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
                 if (!isDirty(entry)) entry.saveProblem.value = null;
                 return {status: "accepted", revision: revision + 1};
             }
-            const merged = baseText === undefined ? null : mergeParagraphs(baseText, text, entry.text.value);
+            const merged = baseText === undefined ? null : mergeOf(entry, baseText, text, entry.text.value);
             if (merged !== null) {
                 settleCandidate(entry, token);
                 if (merged === entry.text.value) return {status: "merged", revision};

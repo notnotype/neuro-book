@@ -13,6 +13,7 @@ import type zhCN from "../../../../locales/zh-CN.json";
 import MarkdownFloat from "../float/MarkdownFloat.vue";
 import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./entries";
 import type {InlineAiAction} from "./entries";
+import {stepToCaret} from "./follow-caret";
 import MarkdownAiAway from "./MarkdownAiAway.vue";
 import MarkdownAiBar from "./MarkdownAiBar.vue";
 import MarkdownAiCircle from "./MarkdownAiCircle.vue";
@@ -39,6 +40,8 @@ const props = defineProps<{
     address: string | null;
     /** 选区菜单该不该在。改写框开着时它让位，关上后接着看这一条。 */
     menuOpen: boolean;
+    /** 稿面最底下让出这么高：整章的稿在那里占着一条。 */
+    inset: number;
 }>();
 const emit = defineEmits<{
     (event: "active", active: boolean): void;
@@ -191,11 +194,7 @@ function toCard(): void {
     (promptCard.value ?? bar.value)?.focus();
 }
 
-/**
- * 稿子快写到框、底缘那里了：稿面跟着往下走，一帧走剩下的一小截，看着是滑过去的。提前一行多就开始走，折行、另起一段时新的一行一出来就在
- * 框上面；来得太快、已经被挡住的那一截当即补上。作者自己滚过就不跟（`keep`），这一版写完也不再动。
- */
-const AHEAD_LINES = 1.6;
+/** 稿子快写到框、底缘那里了：稿面跟着往下走（`stepToCaret`）。作者自己滚过就不跟（`keep`），这一版写完也不再动。 */
 let chasing = true;
 let chase: number | null = null;
 watch(phase, async (now, before) => {
@@ -219,19 +218,10 @@ watch(() => (listed.value ? currentId.value : null), async (id) => {
 }, {flush: "post"});
 function follow(): void {
     chase = null;
-    const {scroller, editor} = props;
-    const caret = editor?.view.dom.querySelector(".nb-inline-draft-caret");
-    if (scroller === null || caret == null || !chasing) return;
-    const {bottom} = caret.getBoundingClientRect();
-    const line = Number.parseFloat(getComputedStyle(caret).lineHeight);
-    const hidden = float.value?.hiddenBelow(bottom) ?? 0;
-    const rest = float.value?.hiddenBelow(bottom + (Number.isFinite(line) ? line * AHEAD_LINES : 0)) ?? 0;
-    const before = scroller.scrollTop;
-    if (rest < 1) return;
-    origin ??= before;
-    scroller.scrollTop = before + Math.max(1, hidden, rest * 0.18);
-    // 到底了，没得再走。
-    if (scroller.scrollTop === before) return;
+    if (!chasing) return;
+    const from = stepToCaret(props.editor?.view.dom, props.scroller, float.value);
+    if (from === null) return;
+    origin ??= from;
     chase = requestAnimationFrame(follow);
 }
 onBeforeUnmount(() => {
@@ -383,7 +373,7 @@ defineExpose({
 </script>
 
 <template>
-    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :docked="docked" :reviewing="phase === 'review'" :face="face" :opened="opened" @reveal="onReveal" @away="(now) => { away = now; }">
+    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :docked="docked" :reviewing="phase === 'review'" :face="face" :opened="opened" :inset="props.inset" @reveal="onReveal" @away="(now) => { away = now; }">
         <template #menu="{room}"><slot name="menu" :room="room" /></template>
         <template #card>
             <div class="markdown-inline-ai__card" @keydown.capture="onHiddenKeydown" @keydown="onCardKeydown">
@@ -457,13 +447,13 @@ defineExpose({
         @circle="circle"
     />
     <Transition name="markdown-inline-ai-float">
-        <div v-if="applied !== null || dropped !== null" class="markdown-inline-ai__undo">
+        <div v-if="applied !== null || dropped !== null" class="markdown-inline-ai__undo" :style="{bottom: `${String(16 + props.inset)}px`}">
             <MarkdownAiUndo :kind="applied?.kind ?? 'rewrite'" :places="applied?.places ?? 0" :dropped="dropped?.places ?? 0" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @restore="restore" @close="session.dismissUndo()" @hold="session.holdUndo" />
         </div>
-        <div v-else-if="lost !== null && phase === 'idle'" class="markdown-inline-ai__undo">
+        <div v-else-if="lost !== null && phase === 'idle'" class="markdown-inline-ai__undo" :style="{bottom: `${String(16 + props.inset)}px`}">
             <MarkdownAiLost :lost="lost" @close="session.dismissLost()" />
         </div>
-        <div v-else-if="away && !docked && phase !== 'idle'" class="markdown-inline-ai__undo">
+        <div v-else-if="away && !docked && phase !== 'idle'" class="markdown-inline-ai__undo" :style="{bottom: `${String(16 + props.inset)}px`}">
             <MarkdownAiAway :phase="phase" @back="toCard" />
         </div>
     </Transition>
@@ -479,7 +469,6 @@ defineExpose({
 .markdown-inline-ai__undo {
     position: absolute;
     right: 0;
-    bottom: 16px;
     left: 0;
     z-index: 2;
     display: flex;

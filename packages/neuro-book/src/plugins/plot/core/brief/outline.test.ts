@@ -176,6 +176,29 @@ describe("现算的细纲段", () => {
         expect(typeof pipeline === "string" ? pipeline : pipeline.text).not.toContain("星瑕");
         // 作者那边看得到是哪一拍、写到了谁。
         expect(withheldFromOutline(w.view(), "1", undefined).beats).toEqual([{beat: bad, entries: [hero]}]);
+        // 节拍的编号与原话另放一处，只给登记“这一稿写了哪些”用，不进提示词。
+        expect(typeof pipeline === "string" ? [] : pipeline.beats).toContainEqual({id: bad, text: "星瑕在钟楼换上灰袍"});
+    });
+
+    test("接着往后写的稿：写过的拍、只讲它们的那一场连同注释都不再给，剩下的照给；换掉整章的稿照旧全给", () => {
+        const w = new Book(["1"]);
+        const done = w.written("1", "钟声响了三下", {cast: cast(w.person("卫兵"))});
+        w.note("1", {kind: "beat", beat: done}, "钟声要闷");
+        const [tower, hero] = [w.person("守钟人"), w.person("星瑕")];
+        const half = w.written("1", "守钟人放下绳子", {cast: cast(tower, hero)});
+        const left = w.tell("1", "星瑕拦住守钟人", {cast: cast(tower, hero)});
+        const pipeline = (rest: boolean) => {
+            const result = composePipelineBrief({view: w.view(), chapter: "1", rest, targetWords: 2000, pluginVersion: "test", digest});
+            if (typeof result === "string") throw new Error(result);
+            return result;
+        };
+        const rest = pipeline(true);
+        for (const gone of ["钟声", "守钟人放下绳子"]) expect(rest.text).not.toContain(gone);
+        expect(rest.text).toContain("星瑕拦住守钟人");
+        expect(rest.beats.map((beat) => beat.id)).toEqual([left]);
+        const all = pipeline(false);
+        for (const kept of ["钟声响了三下", "钟声要闷", "守钟人放下绳子", "星瑕拦住守钟人"]) expect(all.text).toContain(kept);
+        expect(all.beats.map((beat) => beat.id)).toEqual([done, half, left]);
     });
 
     test("马甲只在写进正文的拍里戴着、计划里没有他：本名照样不给", () => {

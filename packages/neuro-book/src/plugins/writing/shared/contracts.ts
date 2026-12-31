@@ -23,6 +23,8 @@ const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null
 export const WRITING_REVIEW_HARD_CAP = 2;
 /** Level 1 开启时的默认审修轮数。 */
 export const WRITING_REVIEW_DEFAULT_ROUNDS = 1;
+/** 再写一版时作者说的要求最多这么多字。 */
+export const WRITING_INSTRUCTION_MAX = 2000;
 /** 正文生成所需的最低可用输出预算（token）。 */
 export const WRITING_MIN_OUTPUT_TOKENS = 4096;
 
@@ -79,15 +81,6 @@ export const ContractAdherenceSchema = Type.Union([
 ]);
 export type ContractAdherence = Static<typeof ContractAdherenceSchema>;
 
-export const BeatRoleSchema = Type.Union([
-    Type.Literal("action"),
-    Type.Literal("dialogue"),
-    Type.Literal("atmosphere"),
-    Type.Literal("reveal"),
-    Type.Literal("setup"),
-]);
-export type BeatRole = Static<typeof BeatRoleSchema>;
-
 export const ChapterSlotsSchema = Type.Object({
     mode: ContractModeSchema,
     genre: ContractGenreSchema,
@@ -102,7 +95,6 @@ export type ChapterSlots = Static<typeof ChapterSlotsSchema>;
 
 export const ChapterContractSchema = Type.Object({
     slots: ChapterSlotsSchema,
-    beatRole: Type.Optional(BeatRoleSchema),
     invariants: Type.Array(PipelineInvariantSchema),
 }, {additionalProperties: false});
 export type ChapterContract = Static<typeof ChapterContractSchema>;
@@ -199,6 +191,10 @@ export const DeterministicGateResultSchema = Type.Object({
 }, {additionalProperties: false});
 export type DeterministicGateResult = Static<typeof DeterministicGateResultSchema>;
 
+/** 写这一稿时细纲里的一拍：id 与当时的原话。只记在本机的稿子与收下的记录里，不进提示词（没过保密）。 */
+export const WrittenBeatSchema = Type.Object({id: Type.String({minLength: 1}), text: Type.String()}, {additionalProperties: false});
+export type WrittenBeat = Static<typeof WrittenBeatSchema>;
+
 export const DraftSnapshotSchema = Type.Object({
     snapshotId: Type.String({minLength: 1}),
     parentSnapshotId: Nullable(Type.String({minLength: 1})),
@@ -208,9 +204,21 @@ export const DraftSnapshotSchema = Type.Object({
     text: Type.String(),
     paragraphs: Type.Array(ParagraphSpanSchema),
     gate: DeterministicGateResultSchema,
+    /** 停在半截，但写出来的部分没有复读、没有漏出思考：能收下，不能送审。 */
+    cut: Type.Optional(Type.Boolean()),
+    /** 写它时细纲里的节拍。 */
+    beats: Type.Optional(Type.Array(WrittenBeatSchema)),
     createdAt: Type.String(),
 }, {additionalProperties: false});
 export type DraftSnapshot = Static<typeof DraftSnapshotSchema>;
+
+/** 稿子与已有正文怎么放：接在后面，或换掉整章。 */
+export const DraftPlacementSchema = Type.Union([Type.Literal("append"), Type.Literal("replace")]);
+export type DraftPlacement = Static<typeof DraftPlacementSchema>;
+
+/** 接在后面时：另起一段，或接在同一段里（正文停在上一稿断掉的那一句）。 */
+export const DraftJoinSchema = Type.Union([Type.Literal("paragraph"), Type.Literal("sentence")]);
+export type DraftJoin = Static<typeof DraftJoinSchema>;
 
 /* ---------- 4. ReviewVerdict（双尺审稿结构化裁决） ---------- */
 
@@ -297,18 +305,31 @@ export const DraftCommittedReceiptSchema = Type.Object({
     chapterPath: Type.String({minLength: 1}),
     snapshotId: Type.String({minLength: 1}),
     savedBytesHash: Type.String({minLength: 1}),
-    writerMode: Type.Union([Type.Literal("editor_transaction"), Type.Literal("server_grouped_file")]),
     historyGroupId: Nullable(Type.String()),
     committedAt: Type.String(),
+    placement: DraftPlacementSchema,
+    /** 这一稿停在半截（停下、断线、写到长度上限）。 */
+    cut: Type.Boolean(),
+    /** 写这一稿时细纲里的节拍，给记账用。停在半截的稿不保证都写到了。 */
+    beats: Type.Array(WrittenBeatSchema),
 }, {additionalProperties: false});
 export type DraftCommittedReceipt = Static<typeof DraftCommittedReceiptSchema>;
 
-/** 一次运行写进正文的是哪一稿。运行清单里的“已选定”只说明锁定了哪稿，写没写进去以它为准。 */
-export const CommittedDraftSchema = Type.Object({
+/**
+ * 作者对一次运行的决定：收下了哪一稿，或退回（`snapshotId` 为 null）。收没收下以它为准，运行上的“已选定”只说明锁定了哪一稿。
+ * 同一次运行只留最近一次决定。
+ */
+export const SettledDraftSchema = Type.Object({
     run: Type.String({minLength: 1}),
-    snapshotId: Type.String({minLength: 1}),
+    chapterId: Type.String({minLength: 1}),
+    snapshotId: Nullable(Type.String({minLength: 1})),
+    /** 毫秒。比它早结束的运行都不再等作者决定。 */
+    at: Type.Number(),
+    cut: Type.Boolean(),
+    /** 停在半截的稿末尾的几个字：正文还停在这里，下一稿就接在同一句里。 */
+    tail: Type.Optional(Type.String()),
 }, {additionalProperties: false});
-export type CommittedDraft = Static<typeof CommittedDraftSchema>;
+export type SettledDraft = Static<typeof SettledDraftSchema>;
 
 export const CandidateExtractionSchema = Type.Object({
     id: Type.String({minLength: 1}),
@@ -341,7 +362,6 @@ export const ContractOverridesSchema = Type.Object({
     dialogue: Type.Optional(ContractDialogueSchema),
     humor: Type.Optional(ContractHumorSchema),
     adherence: Type.Optional(ContractAdherenceSchema),
-    beatRole: Type.Optional(BeatRoleSchema),
     endingAnchor: Type.Optional(Type.String({maxLength: 200})),
     renderTarget: Type.Optional(Type.Union([Type.Literal("general"), Type.Literal("cadenza_lora")])),
 }, {additionalProperties: false});
@@ -352,7 +372,8 @@ export const StartWritingInputSchema = Type.Object({
     requestId: Type.String({minLength: 1}),
     chapterId: Type.String({minLength: 1}),
     chapterPath: Type.String({minLength: 1}),
-    outline: Type.String({maxLength: 200_000}),
+    /** 不给时用现算的细纲，带作者的注释、过保密；给了就照写。 */
+    outline: Type.Optional(Type.String({maxLength: 200_000})),
     targetWords: Type.Optional(Type.Integer({minimum: 100, maximum: 50_000})),
     preset: Type.Optional(WritingPresetIdSchema),
     /** Level 1 最大审修轮次（默认 1，硬顶 2）。 */
@@ -362,6 +383,16 @@ export const StartWritingInputSchema = Type.Object({
     explicitReviewerRole: Type.Optional(Type.String({minLength: 1})),
     /** 作者手改锁定的段落原句集合（命中段标为 `lockedBy: "human"`，Tune 绝不覆写）。 */
     lockedParagraphTexts: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 200})),
+    /** 不给时：空章接在后面，已经有正文的换掉整章。 */
+    placement: Type.Optional(DraftPlacementSchema),
+    /** 再写一版时作者说的要求。 */
+    instruction: Type.Optional(Type.String({minLength: 1, maxLength: WRITING_INSTRUCTION_MAX})),
+    /** 按哪一稿改：写手看得到它。 */
+    revises: Type.Optional(Type.Object({run: Type.String({minLength: 1}), snapshotId: Type.String({minLength: 1})}, {additionalProperties: false})),
+    /** 这一章停着没做完的那次运行，作者决定不要了：先放弃它再开始。不给时遇到它就拒绝为 `already-active`。 */
+    supersede: Type.Optional(Type.String({minLength: 1})),
+    /** 章名，写在后台任务与工作流列表里；不给时用文件名里的那一段。 */
+    chapterName: Type.Optional(Type.String({maxLength: 200})),
     origin: Type.Optional(Type.String()),
 }, {additionalProperties: false});
 export type StartWritingInput = Static<typeof StartWritingInputSchema>;
@@ -373,30 +404,42 @@ export const RefineFromSnapshotInputSchema = Type.Object({
     snapshotId: Type.String({minLength: 1}),
     chapterId: Type.String({minLength: 1}),
     chapterPath: Type.String({minLength: 1}),
-    outline: Type.String({maxLength: 200_000}),
+    /** 不给时用现算的细纲，带作者的注释、过保密；给了就照写。 */
+    outline: Type.Optional(Type.String({maxLength: 200_000})),
     targetWords: Type.Optional(Type.Integer({minimum: 100, maximum: 50_000})),
     maxRounds: Type.Optional(Type.Integer({minimum: 1, maximum: WRITING_REVIEW_HARD_CAP})),
     contractOverrides: Type.Optional(ContractOverridesSchema),
     explicitReviewerRole: Type.Optional(Type.String({minLength: 1})),
     lockedParagraphTexts: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 200})),
+    /** 同启动时的一样。 */
+    chapterName: Type.Optional(Type.String({maxLength: 200})),
 }, {additionalProperties: false});
 export type RefineFromSnapshotInput = Static<typeof RefineFromSnapshotInputSchema>;
 
 export const CommitDraftInputSchema = Type.Object({
-    mode: Type.Union([Type.Literal("record_editor_save"), Type.Literal("server_file_commit")]),
     project: Type.String({minLength: 1}),
     runId: Type.String({minLength: 1}),
     chapterId: Type.String({minLength: 1}),
     chapterPath: Type.String({minLength: 1}),
     snapshotId: Type.String({minLength: 1}),
-    /** `mode === "record_editor_save"` 时必填：绑定编辑器单次事务保存后的落盘字节哈希。 */
-    savedBytesHash: Type.Optional(Type.String({minLength: 1})),
-    /** `mode === "server_file_commit"` 时必填：开写前磁盘基线哈希或 `"absent"`。 */
+    /** 作者看着的那一稿的哈希；给了就要对得上。 */
+    contentHash: Type.Optional(Type.String({minLength: 1})),
+    /**
+     * 作者看过的那份正文的哈希，或 `"absent"`（没有这个文件）。换掉整章时必给，磁盘上不是它就拒绝；接在后面的不用给，
+     * 前面的字不会动，按磁盘此刻的接。
+     */
     expectedBaselineHash: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Literal("absent")])),
-    /** `mode === "server_file_commit"` 时可选：操作历史分组标题。 */
+    /** 操作历史分组标题。 */
     groupTitle: Type.Optional(Type.String({minLength: 1, maxLength: 200})),
 }, {additionalProperties: false});
 export type CommitDraftInput = Static<typeof CommitDraftInputSchema>;
+
+export const DismissDraftInputSchema = Type.Object({
+    project: Type.String({minLength: 1}),
+    runId: Type.String({minLength: 1}),
+    chapterId: Type.String({minLength: 1}),
+}, {additionalProperties: false});
+export type DismissDraftInput = Static<typeof DismissDraftInputSchema>;
 
 export const PostVerifyInputSchema = Type.Object({
     project: Type.String({minLength: 1}),
@@ -415,6 +458,9 @@ export type WritingFailureCode =
     | "review-incomplete"
     | "patch-conflict"
     | "baseline-changed"
+    | "chapter-missing"
+    | "partly-there"
+    | "outline-missing"
     | "commit-stale"
     | "unknown-commit"
     | "unknown-run"
@@ -443,7 +489,20 @@ export interface WritingToolReceipt {
 export interface WritingPipelineService {
     start(input: StartWritingInput): Promise<WritingOutcome<FlowRunSummary>>;
     refineFromSnapshot(input: RefineFromSnapshotInput): Promise<WritingOutcome<FlowRunSummary>>;
+    /**
+     * 收下一稿：选定它、写进正文、记下来，是一件事。同一次运行重复收下、那一稿还在正文里时交回原来的回执，不写第二遍；写成了没来得及记
+     * （正好断电）的，补上记录，也不写第二遍。
+     */
     commitDraft(input: CommitDraftInput): Promise<WritingOutcome<DraftCommittedReceipt>>;
+    /** 退回：这一章此刻等着决定的稿都不要了。运行与各稿留着，从运行图里还能看。 */
+    dismissDraft(input: DismissDraftInput): Promise<WritingOutcome<SettledDraft>>;
+    /**
+     * 一稿写进正文并记下以后调用一次；重复收下交回原回执的那次不调。给记账用：回执里有运行、章、稿子、是不是停在半截与写稿时的节拍。
+     * 监听之前收下的用 `acceptedDrafts` 补读。
+     */
+    onAccepted(listener: (receipt: DraftCommittedReceipt) => void): () => void;
+    /** 一部作品里收下过的稿，早的在前；`since` 只要这个时刻（毫秒）之后的。 */
+    acceptedDrafts(project: string, options?: {readonly since?: number}): Promise<WritingOutcome<readonly DraftCommittedReceipt[]>>;
     verifyCommitStatus(project: string, commitId: string): Promise<WritingOutcome<{readonly commit: DraftCommittedReceipt; readonly stale: boolean}>>;
     triggerPostVerify(input: PostVerifyInput): Promise<WritingOutcome<WriteAfterVerify>>;
     /** 供受限遥控回执（及旧入口测试）调用的写作管线动作接口（写作管线已接入 `nbook.workflow` 统一目录，仅允许启动、查看与停止，严禁直接写盘、代答人工门或调高预算）。 */
@@ -476,6 +535,7 @@ const startErrors = {
     "invalid-style-slots": Detail,
     "already-active": Detail,
     "request-conflict": Detail,
+    "outline-missing": Detail,
     "unknown-run": Detail,
     "unknown-snapshot": Detail,
     "project-unavailable": Detail,
@@ -509,14 +569,22 @@ export const writingPipelineContract = defineRemoteService({
                 "unknown-snapshot": Detail,
                 "hard-gate-failed": Detail,
                 "baseline-changed": Detail,
+                "chapter-missing": Detail,
+                "partly-there": Detail,
                 "project-unavailable": Detail,
                 "store-unavailable": Detail,
                 "write-failed": Detail,
             },
         },
-        listCommitted: {
+        dismissDraft: {
+            input: DismissDraftInputSchema,
+            output: SettledDraftSchema,
+            effect: "write",
+            errors: {"unknown-run": Detail, "project-unavailable": Detail, "store-unavailable": Detail},
+        },
+        listSettled: {
             input: Type.Object({project: Type.String({minLength: 1})}, {additionalProperties: false}),
-            output: Type.Array(CommittedDraftSchema),
+            output: Type.Array(SettledDraftSchema),
             effect: "read",
             errors: {"project-unavailable": Detail},
         },
@@ -541,10 +609,10 @@ export const writingPipelineContract = defineRemoteService({
         },
     },
     events: {
-        /** 这部作品里写进了正文的运行；订阅时先交一份，之后每次提交再交整份。 */
-        committed: {
+        /** 这部作品里作者决定过的运行；订阅时先交一份，之后每次收下、退回再交整份。 */
+        settled: {
             filter: Type.Object({project: Type.String({minLength: 1})}, {additionalProperties: false}),
-            payload: Type.Array(CommittedDraftSchema),
+            payload: Type.Array(SettledDraftSchema),
         },
     },
 });

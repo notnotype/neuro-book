@@ -1,126 +1,209 @@
 /**
- * 定稿回执有界持久存储（`<stateRoot>/writing/commits.sqlite` + 内存 LRU 缓存）：
- * 确保服务进程重启后 `verifyCommitStatus` 与 `triggerPostVerify` 仍能核验定稿凭据与 `commit-stale`，
- * 同时严格限制内存与磁盘最多保留最近 `MAX_COMMIT_RECEIPTS` 条记录，杜绝无界增长。
+ * 作者对每一稿的决定（`<stateRoot>/writing/commits.sqlite`，docs/specs/writing/pipeline.md 输出 10）：收下的回执与退回的记录。
+ * 稿子收没收下只认这里，刷新、另开窗口、重启都是同一个答案。各保留最近 `MAX_COMMIT_RECEIPTS` 条，不无限增长；从没决定过时不建库文件。
+ *
+ * 写文件之前先记下“正要写”（`intend`），写成、记下收下以后抹掉。中间断电、库被别的进程锁住，下次照它补上收下的记录，不靠猜。
  */
 
-import {Database} from "bun:sqlite";
-import {existsSync, mkdirSync} from "node:fs";
-import {dirname} from "node:path";
-
-import type {CommittedDraft, DraftCommittedReceipt} from "../shared/contracts";
+import type {DraftCommittedReceipt, SettledDraft} from "../shared/contracts";
+import {LazyDatabase} from "./database";
 
 export const MAX_COMMIT_RECEIPTS = 500;
-const BUSY_TIMEOUT_MS = 5000;
+const TABLES = [
+    `CREATE TABLE IF NOT EXISTS writing_commits (
+        commit_id TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        receipt_json TEXT NOT NULL,
+        committed_at_ms INTEGER NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS writing_dismissals (
+        run_id TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        settled_json TEXT NOT NULL,
+        at_ms INTEGER NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS writing_intents (
+        run_id TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        intent_json TEXT NOT NULL
+    )`,
+];
+
+/** 存着的一条收下：回执之外，另记停在半截时的末尾，与写进去以前正文里就有的几句。 */
+export interface StoredCommit {
+    readonly receipt: DraftCommittedReceipt;
+    readonly at: number;
+    /** 停在半截的稿最后几个字；写完的、断在段末的为空。 */
+    readonly tail: string;
+    /** 写进去以前正文里就有的那几句，见 `draftKnown`。 */
+    readonly known: string;
+}
+
+/** 正要写进文件的一稿。`commit.receipt.savedBytesHash` 是写成以后文件的哈希。 */
+export interface WritingIntent {
+    readonly commit: StoredCommit;
+    /** 写之前文件的哈希；还没有文件时为 null。 */
+    readonly beforeHash: string | null;
+    /** 写之前的正文，用来分清哪几句是这一稿带来的。 */
+    readonly beforeBody: string;
+}
+
+interface CommitRow {
+    readonly receipt_json: string;
+    readonly committed_at_ms: number;
+}
+
+/** 早先的记录少几项：按“换掉整章、写完了、没记节拍”读。 */
+function parse({receipt_json, committed_at_ms}: CommitRow): StoredCommit[] {
+    let raw: Partial<DraftCommittedReceipt> & {readonly tail?: string; readonly known?: string};
+    try {
+        raw = JSON.parse(receipt_json) as typeof raw;
+    } catch {
+        return [];
+    }
+    const {commitId, project, runId, chapterId, chapterPath, snapshotId, savedBytesHash, historyGroupId, committedAt} = raw as DraftCommittedReceipt;
+    return [{
+        receipt: {
+            commitId, project, runId, chapterId, chapterPath, snapshotId, savedBytesHash, historyGroupId, committedAt,
+            placement: raw.placement ?? "replace",
+            cut: raw.cut ?? false,
+            beats: raw.beats ?? [],
+        },
+        at: committed_at_ms,
+        tail: raw.tail ?? "",
+        known: raw.known ?? "",
+    }];
+}
+
+const settledOf = ({receipt, at, tail}: StoredCommit): SettledDraft => ({
+    run: receipt.runId,
+    chapterId: receipt.chapterId,
+    snapshotId: receipt.snapshotId,
+    at,
+    cut: receipt.cut,
+    ...(receipt.cut ? {tail} : {}),
+});
 
 export class WritingCommitStore {
-    readonly #memory = new Map<string, DraftCommittedReceipt>();
-    #db: Database | null = null;
+    /** 没有状态根时只存在内存里；有时一直为空，读都走库。 */
+    readonly #commits: StoredCommit[] = [];
+    readonly #dismissals: {readonly project: string; readonly settled: SettledDraft}[] = [];
+    readonly #db: LazyDatabase;
+    readonly #intents = new Map<string, WritingIntent>();
+    /** 已经写进文件、库此刻记不下的几条：先留在这里算数，下次写库时补上；进程没了就照 `writing_intents` 补。 */
+    readonly #unsaved: StoredCommit[] = [];
 
-    constructor(private readonly dbPath: string | null) {}
+    constructor(dbPath: string | null) {
+        this.#db = new LazyDatabase(dbPath, TABLES);
+    }
 
-    save(receipt: DraftCommittedReceipt, nowMs: number): void {
-        this.#rememberInMemory(receipt);
-        const db = this.#openDb();
-        if (db === null) return;
+    /** 正要写这一稿；记不下就抛，调用方不去写文件。 */
+    intend(intent: WritingIntent): void {
+        const {receipt} = intent.commit;
+        const db = this.#db.toWrite();
+        if (db === null) this.#intents.set(receipt.runId, intent);
+        else db.run("INSERT OR REPLACE INTO writing_intents (run_id, project, intent_json) VALUES (?, ?, ?)", [receipt.runId, receipt.project, JSON.stringify(intent)]);
+    }
+
+    /** 说了要写、还不知道写成没有的。 */
+    intents(project: string): readonly WritingIntent[] {
+        const db = this.#db.toRead();
+        if (db === null) return [...this.#intents.values()].filter((item) => item.commit.receipt.project === project);
+        return db.query<{intent_json: string}, [string]>("SELECT intent_json FROM writing_intents WHERE project = ?").all(project).map((row) => JSON.parse(row.intent_json) as WritingIntent)
+            .filter((item) => !this.#unsaved.some((commit) => commit.receipt.commitId === item.commit.receipt.commitId));
+    }
+
+    /** 没写成。抹不掉也不要紧：文件还是写之前的样子，下次一看就知道。 */
+    forget(run: string): void {
+        this.#intents.delete(run);
+        try {
+            this.#db.toRead()?.run("DELETE FROM writing_intents WHERE run_id = ?", [run]);
+        } catch {
+            // 库被别的进程锁着。
+        }
+    }
+
+    /** 已经写进文件了：库此刻写不进也算收下。 */
+    save(commit: StoredCommit): void {
+        const waiting = [...this.#unsaved.splice(0), commit];
+        while (waiting.length > 0) {
+            try {
+                this.#save(waiting[0]!);
+            } catch {
+                this.#unsaved.push(...waiting);
+                return;
+            }
+            waiting.shift();
+        }
+    }
+
+    #save(commit: StoredCommit): void {
+        const db = this.#db.toWrite();
+        if (db === null) {
+            this.#intents.delete(commit.receipt.runId);
+            this.#commits.push(commit);
+            this.#commits.splice(0, this.#commits.length - MAX_COMMIT_RECEIPTS);
+            return;
+        }
+        const {receipt, at, tail, known} = commit;
         db.transaction(() => {
-            db.run(
-                `INSERT OR REPLACE INTO writing_commits (commit_id, project, receipt_json, committed_at_ms)
-                 VALUES (?, ?, ?, ?)`,
-                [receipt.commitId, receipt.project, JSON.stringify(receipt), nowMs],
-            );
-            db.run(
-                `DELETE FROM writing_commits
-                 WHERE commit_id NOT IN (
-                     SELECT commit_id FROM writing_commits
-                     ORDER BY committed_at_ms DESC, rowid DESC
-                     LIMIT ?
-                 )`,
-                [MAX_COMMIT_RECEIPTS],
-            );
+            db.run("DELETE FROM writing_intents WHERE run_id = ?", [receipt.runId]);
+            db.run("INSERT OR REPLACE INTO writing_commits (commit_id, project, receipt_json, committed_at_ms) VALUES (?, ?, ?, ?)", [receipt.commitId, receipt.project, JSON.stringify({...receipt, tail, known}), at]);
+            db.run("DELETE FROM writing_commits WHERE commit_id NOT IN (SELECT commit_id FROM writing_commits ORDER BY committed_at_ms DESC, rowid DESC LIMIT ?)", [MAX_COMMIT_RECEIPTS]);
         }).immediate();
     }
 
-    get(commitId: string): DraftCommittedReceipt | null {
-        const cached = this.#memory.get(commitId);
-        if (cached !== undefined) {
-            this.#memory.delete(commitId);
-            this.#memory.set(commitId, cached);
-            return cached;
+    dismiss(project: string, settled: SettledDraft): void {
+        const db = this.#db.toWrite();
+        if (db === null) {
+            this.#dismissals.push({project, settled});
+            this.#dismissals.splice(0, this.#dismissals.length - MAX_COMMIT_RECEIPTS);
+            return;
         }
-        if (this.dbPath === null || !existsSync(this.dbPath)) return null;
-        const db = this.#openDb();
-        if (db === null) return null;
-        const row = db
-            .query<{receipt_json: string}, [string]>("SELECT receipt_json FROM writing_commits WHERE commit_id = ?")
-            .get(commitId);
-        if (row === null) return null;
-        try {
-            const parsed = JSON.parse(row.receipt_json) as DraftCommittedReceipt;
-            this.#rememberInMemory(parsed);
-            return parsed;
-        } catch {
-            return null;
-        }
+        db.transaction(() => {
+            db.run("INSERT OR REPLACE INTO writing_dismissals (run_id, project, settled_json, at_ms) VALUES (?, ?, ?, ?)", [settled.run, project, JSON.stringify(settled), settled.at]);
+            db.run("DELETE FROM writing_dismissals WHERE run_id NOT IN (SELECT run_id FROM writing_dismissals ORDER BY at_ms DESC, rowid DESC LIMIT ?)", [MAX_COMMIT_RECEIPTS]);
+        }).immediate();
     }
 
-    /** 一部作品里每次运行最近的一次提交；从没提交过时不建库文件。 */
-    latestByRun(project: string): readonly CommittedDraft[] {
-        let receipts: readonly DraftCommittedReceipt[];
-        if (this.dbPath === null) receipts = [...this.#memory.values()].filter((receipt) => receipt.project === project);
-        else {
-            const db = existsSync(this.dbPath) ? this.#openDb() : null;
-            if (db === null) return [];
-            receipts = db
-                .query<{receipt_json: string}, [string]>("SELECT receipt_json FROM writing_commits WHERE project = ? ORDER BY committed_at_ms, rowid")
-                .all(project)
-                .flatMap((row) => {
-                    try {
-                        return [JSON.parse(row.receipt_json) as DraftCommittedReceipt];
-                    } catch {
-                        return [];
-                    }
-                });
+    get(commitId: string): StoredCommit | null {
+        const unsaved = this.#unsaved.find((item) => item.receipt.commitId === commitId);
+        if (unsaved !== undefined) return unsaved;
+        const db = this.#db.toRead();
+        if (db === null) return this.#commits.find((item) => item.receipt.commitId === commitId) ?? null;
+        const row = db.query<CommitRow, [string]>("SELECT receipt_json, committed_at_ms FROM writing_commits WHERE commit_id = ?").get(commitId);
+        return row === null ? null : parse(row)[0] ?? null;
+    }
+
+    /** 一部作品里收下过的，早的在前。 */
+    commits(project: string): readonly StoredCommit[] {
+        const db = this.#db.toRead();
+        if (db === null) return this.#commits.filter((item) => item.receipt.project === project);
+        return db.query<CommitRow, [string]>("SELECT receipt_json, committed_at_ms FROM writing_commits WHERE project = ? ORDER BY committed_at_ms, rowid").all(project).flatMap(parse)
+            .concat(this.#unsaved.filter((item) => item.receipt.project === project));
+    }
+
+    /** 一部作品里每次运行最近的一次决定，早的在前。 */
+    settled(project: string): readonly SettledDraft[] {
+        const db = this.#db.toRead();
+        const dismissed = db === null
+            ? this.#dismissals.filter((item) => item.project === project).map((item) => item.settled)
+            : db.query<{settled_json: string}, [string]>("SELECT settled_json FROM writing_dismissals WHERE project = ? ORDER BY at_ms, rowid").all(project).map((row) => {
+                // 早先的退回多记了几项。
+                const {run, chapterId, snapshotId, at, cut} = JSON.parse(row.settled_json) as SettledDraft;
+                return {run, chapterId, snapshotId, at, cut};
+            });
+        // 同一刻时收下的算数：退回以后又从运行图里收下。
+        const all = [...dismissed, ...this.commits(project).map(settledOf)].sort((left, right) => left.at - right.at);
+        const latest = new Map<string, SettledDraft>();
+        for (const item of all) {
+            latest.delete(item.run);
+            latest.set(item.run, item);
         }
-        return [...new Map(receipts.map((receipt) => [receipt.runId, {run: receipt.runId, snapshotId: receipt.snapshotId}])).values()];
+        return [...latest.values()];
     }
 
     close(): void {
-        this.#memory.clear();
-        if (this.#db !== null) {
-            this.#db.close();
-            this.#db = null;
-        }
-    }
-
-    #rememberInMemory(receipt: DraftCommittedReceipt): void {
-        if (this.#memory.has(receipt.commitId)) {
-            this.#memory.delete(receipt.commitId);
-        }
-        this.#memory.set(receipt.commitId, receipt);
-        while (this.#memory.size > MAX_COMMIT_RECEIPTS) {
-            const oldestKey = this.#memory.keys().next().value;
-            if (oldestKey === undefined) break;
-            this.#memory.delete(oldestKey);
-        }
-    }
-
-    #openDb(): Database | null {
-        if (this.dbPath === null) return null;
-        if (this.#db !== null) return this.#db;
-        mkdirSync(dirname(this.dbPath), {recursive: true});
-        const db = new Database(this.dbPath, {create: true, strict: true});
-        db.run(`PRAGMA busy_timeout = ${String(BUSY_TIMEOUT_MS)}`);
-        db.run("PRAGMA journal_mode = WAL");
-        db.run(
-            `CREATE TABLE IF NOT EXISTS writing_commits (
-                commit_id TEXT PRIMARY KEY,
-                project TEXT NOT NULL,
-                receipt_json TEXT NOT NULL,
-                committed_at_ms INTEGER NOT NULL
-            )`,
-        );
-        this.#db = db;
-        return db;
+        this.#db.close();
     }
 }

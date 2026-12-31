@@ -83,6 +83,8 @@ function harness(markdown: string, options: {readonly assist?: AiAssist; readonl
         assist: ref(options.assist ?? "light"),
         chapterSource: shallowRef(CHAPTER),
         registerChapterSource: () => () => undefined,
+        chapterDraft: () => shallowRef(null),
+        registerChapterDrafts: () => () => undefined,
         history: shallowRef(options.history ?? null),
         registerHistory: () => () => undefined,
         generate: (request, {signal, onText}) => new Promise((resolve) => {

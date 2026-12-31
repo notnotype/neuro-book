@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** Markdown 富文本控件（同名 .md）：一个 Tiptap 编辑器实例，按编辑器控件合同（`nbook/plugins/editor/web/control.ts`）绑定文档。 */
 import {Editor} from "@tiptap/core";
+import {closeHistory} from "@tiptap/pm/history";
 import {EditorState, Selection, TextSelection} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
 import type {EditorProps} from "@tiptap/pm/view";
@@ -10,7 +11,7 @@ import type {Ref} from "vue";
 
 import "@notnotype/nb-markdown/markdown.css";
 
-import {clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setParagraphFocus, setFrontmatterEol, setFrontmatterHidden} from "@notnotype/nb-markdown/editor";
+import {clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, inlineDrafts, landChapterDraft, listComments, markdownEditingActions, MarkdownProperties, markShownComment, paintChapterDraft, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setParagraphFocus, setFrontmatterEol, setFrontmatterHidden} from "@notnotype/nb-markdown/editor";
 import type {MarkdownViewHost} from "@notnotype/nb-markdown/editor";
 import {markdownViewContext, useMarkdownText} from "@notnotype/nb-markdown/host";
 import {STICKER_PREVIEW_MIN_SIZE} from "@notnotype/nb-markdown";
@@ -46,7 +47,6 @@ import {freshTabState, useAnnotations} from "../parts/annotations/useAnnotations
 import type {AnnotationTabState} from "../parts/annotations/useAnnotations";
 import "../parts/annotations/annotations.css";
 import {markdownAssetsKey} from "../parts/asset-urls";
-import {markdownPaperEdgeKey} from "../parts/paper-edge";
 import {focusEditorFromBlankArea, selectBeside, useMarkdownPlaceholder} from "../parts/placeholder";
 import {markdownReportKey} from "../parts/report";
 import {markdownStickersKey} from "../parts/stickers";
@@ -143,8 +143,6 @@ const describeProperty = inject(markdownPropertiesDescribeKey, undefined);
 /** 插图能力（输出 54 到 58）：没有提供时（Lab、不带编辑器区的场景）粘贴照原来的粘贴、插图卡片只能插网址。 */
 const media = inject(markdownMediaKey, null);
 const report = inject(markdownReportKey, null);
-/** 别的插件放在稿面上缘的浮层；没有注入时（Lab）没有。 */
-const paperEdge = inject(markdownPaperEdgeKey, null);
 
 /**
  * 打开链接（输出 53）：作品里的文件、用户资产与挂载方案里的文件在编辑器区打开；外部网址在新标签页打开（用临时的 `<a>`：`window.open` 打开
@@ -284,14 +282,18 @@ const blockAt = (doc: EditorState["doc"], from: number, to: number): {index: num
     return {index: index + 1, excerpt: text.length > EXCERPT_LENGTH ? `${text.slice(0, EXCERPT_LENGTH)}…` : text};
 };
 
-/** 程序做的、不算用户输入的改动（重载、写法回填）：不进撤销历史，不让自动链接插件给内容加链接。 */
-const quietly = (current: Editor, change: (tr: Transaction) => void): void => {
-    const tr = current.state.tr;
+/**
+ * 程序做的、不算用户输入的改动（重载、写法回填）：不进撤销历史，不让自动链接插件给内容加链接。`undoable` 是替用户做的一步：单独进撤销
+ * 历史，前后打的字都不并进来。
+ */
+const quietly = (current: Editor, change: (tr: Transaction) => void, undoable = false): void => {
+    const tr = undoable ? closeHistory(current.state.tr) : current.state.tr;
     change(tr);
     if (!tr.docChanged) return;
     loading = true;
     try {
-        current.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventAutolink", true));
+        current.view.dispatch((undoable ? tr : tr.setMeta("addToHistory", false)).setMeta("preventAutolink", true));
+        if (undoable) current.view.dispatch(closeHistory(current.state.tr));
     } finally {
         loading = false;
     }
@@ -454,10 +456,16 @@ const reload = (binding: TextEditorBinding, view: MarkdownViewState): void => {
     let map = view.map;
     // 换别的段不该丢掉用户刚切换、还没打字的格式（理由同 `commitBody` 的回填）。
     const stored = current.state.storedMarks;
+    // 作者收下了画在纸上的整章新稿：写文件的是服务端，对作者来说却是他自己的一步，要能一次撤回。
+    const landing = menuLayer.value?.draftLanding(current.state, binding.text.value) ?? null;
     quietly(current, (tr) => {
         map = codec(current).reload(tr, binding.text.value);
-        if (stored !== null) tr.setStoredMarks(stored);
-    });
+        if (landing !== null) landChapterDraft(tr, current.state.doc);
+        // 收下以后又打了字的，光标留在他打字的地方。
+        if (landing === "mine") tr.setSelection(Selection.atEnd(tr.doc));
+        else if (stored !== null) tr.setStoredMarks(stored);
+    }, landing !== null);
+    if (landing !== null) menuLayer.value?.draftLanded();
     view.map = map;
     setFrontmatterEol(current, map.eol);
     setFrontmatterHidden(current, !showProperties.value);
@@ -624,7 +632,8 @@ const leave = (binding: TextEditorBinding): void => {
         markShownComment(editor, null);
         // 没定的 AI 改稿只是画在正文上的，不随编辑状态存：菜单层另存一份，换回来按原文找到那里再接上。
         menuLayer.value?.parkDraft();
-        closeInlineDraft(editor);
+        closeInlineDraft(editor, inlineDrafts(editor.state).map((draft) => draft.id));
+        paintChapterDraft(editor, null);
         findBar.value?.hide(false);
         clearFind(editor);
         glow.value = null;
@@ -1354,11 +1363,8 @@ onBeforeUnmount(() => {
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
             </Transition>
         </Teleport>
-        <!-- 不占高度：别的插件的浮层与查找框排在工具栏下面、盖在正文上；查找框在最上面。 -->
+        <!-- 不占高度：查找框排在工具栏下面、盖在正文上。 -->
         <div class="relative h-0 w-full shrink-0">
-            <template v-if="paperEdge !== null && props.visible && props.binding !== null">
-                <component :is="item" v-for="(item, index) in paperEdge" :key="index" :address="props.binding.address.value" />
-            </template>
             <MarkdownFindBar ref="findBar" :editor="currentEditor" :scroller="scroller" :readonly="props.readonly" @leave="onFindLeave" />
         </div>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>

@@ -12,7 +12,7 @@ import type {ComputedRef, Ref} from "vue";
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
-import {ADDRESS_FOOTER, NONE, NOTE_PREFIX, PEOPLE_HEADER, SCENE_MISSING} from "../../core/brief/fixed";
+import {ADDRESS_FOOTER, NONE, NOTE_PREFIX, PEOPLE_HEADER, PEOPLE_HEADER_NO_POV, SCENE_MISSING} from "../../core/brief/fixed";
 import type {BriefDegree, BriefHint, BriefItem, BriefSection} from "../../core/brief/types";
 import type {CheckFinding, CheckUsage, PlotChecksOutputs} from "../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../shared/declarations";
@@ -80,7 +80,7 @@ function blockItems(key: BriefBlockKey, section: BriefSection): readonly BriefIt
 }
 
 /** 段里写给写手的说明，不是这一章的事。 */
-const FOR_WRITER: readonly string[] = [PEOPLE_HEADER, ADDRESS_FOOTER, SCENE_MISSING, NONE];
+const FOR_WRITER: readonly string[] = [PEOPLE_HEADER, PEOPLE_HEADER_NO_POV, ADDRESS_FOOTER, SCENE_MISSING, NONE];
 
 /** 一段写成几行。`reader` 是读者已经知道、在怀疑的秘密：写在那件秘密的一行里，不另说一遍。 */
 function rowsOf(items: readonly BriefItem[], reader: ReadonlyMap<string, "knows" | "suspects">, listed: ReadonlySet<string>): readonly BriefRow[] {

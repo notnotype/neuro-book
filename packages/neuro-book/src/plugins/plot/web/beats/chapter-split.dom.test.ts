@@ -46,7 +46,7 @@ async function open(options: {readonly chapter?: string; readonly draft?: string
     await drafts.open(chapter);
     if (options.draft !== "") drafts.edit(chapter, {text: options.draft ?? DRAFT});
     await drafts.flush(chapter);
-    const shown = show({reads: world.reads, client}, chapter, undefined, null, (store) => (splits = make(store, client)));
+    const shown = show({reads: world.reads, client}, chapter, undefined, null, null, (store) => (splits = make(store, client)));
     await waitUntil("面板读到了", () => shown.wrapper.find("[data-cheat-dock]").exists(), WAIT);
     if (shown.wrapper.find('[data-cheat-turn="draft"]').exists()) await shown.wrapper.get('[data-cheat-turn="draft"]').trigger("click");
     const step = (id: string) => shown.wrapper.find(`[data-cheat-split="${id}"]`);

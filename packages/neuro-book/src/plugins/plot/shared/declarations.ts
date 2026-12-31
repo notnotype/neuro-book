@@ -250,6 +250,7 @@ export const MARK_IDS = {
     tellingPerspective: `${PLOT_PLUGIN_ID}.tellingPerspective`,
     sceneBreak: `${PLOT_PLUGIN_ID}.sceneBreak`,
     key: `${PLOT_PLUGIN_ID}.key`,
+    matched: `${PLOT_PLUGIN_ID}.matched`,
     fromDraft: `${PLOT_PLUGIN_ID}.fromDraft`,
 } as const;
 
@@ -374,6 +375,29 @@ export const PLOT_MARKS: readonly MarkDeclaration[] = [
         label: "重点",
         attachTo: ["telling"],
         schema: {type: "object", properties: {}, additionalProperties: false},
+    },
+    {
+        // 程序对上正文的讲述（writing/record.md）：写着的那句由它跟着正文走。`off` 只在那句不在正文里、讲述退回细纲时有。
+        id: MARK_IDS.matched,
+        version: 1,
+        label: "对上了正文",
+        attachTo: ["telling"],
+        schema: {
+            type: "object",
+            properties: {
+                /** 对上以前就“记为已发生”：退回细纲时不撤。 */
+                booked: {type: "boolean"},
+                /** 套不上、先没生效的设定变化，按去掉的先后；`at` 是去掉那一刻它在 `patches` 里第几。 */
+                dropped: {type: "array", items: {type: "object", properties: {at: {type: "integer", minimum: 0}, patch: {type: "object"}}, required: ["at", "patch"], additionalProperties: false}},
+                /** 不是哪一处变化的问题（人物还没出场）：整条先待定。 */
+                held: {type: "boolean"},
+                /** 这一阵改动以前的写法，与从什么时候改起的：停在一半存过盘，结果也和一口气改完一样。 */
+                was: {type: "object", properties: {quote: {type: "string", minLength: 1}, nth: {type: "integer", minimum: 1}, at: {type: "integer"}}, required: ["quote", "at"], additionalProperties: false},
+                /** 从正文里没了的那句；`at` 是哪一刻没的。 */
+                off: {type: "object", properties: {chapter: {type: "string", minLength: 1}, quote: {type: "string", minLength: 1}, nth: {type: "integer", minimum: 1}, at: {type: "integer"}}, required: ["chapter", "quote", "at"], additionalProperties: false},
+            },
+            additionalProperties: false,
+        },
     },
     {
         // 这一拍说的是哪一章粗纲里的哪句话（split.md 输出 4）。`wrote` 是拆的时候写成的样子的摘要，对得上就是作者没动过；作者自己记的没有它。

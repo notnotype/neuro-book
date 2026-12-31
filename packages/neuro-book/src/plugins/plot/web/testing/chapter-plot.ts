@@ -33,6 +33,7 @@ import {MARK_IDS} from "../../shared/declarations";
 import {drafts} from "../../testing/world";
 import {createPlotAuthorClient} from "../author";
 import type {PlotAuthorClient} from "../author";
+import type {ChapterWriting} from "../beats/chapter-write";
 import type {DraftPlace} from "../beats/draft-place";
 import type {FirstChapter} from "../beats/first-chapter-record";
 import {createPlotBeatsSharedStore} from "../beats/shared-store";
@@ -65,6 +66,9 @@ export function chapterPlotVenue(): void {
     });
 }
 
+/** 第 2 章的正文；世界要过一会儿才读到。 */
+export const writeProse = (text: string): Promise<void> => writeFile(join(tmp, "Book", "manuscripts.binder", "00002-旧信浮现.md"), text);
+
 export type Window = Awaited<ReturnType<CanonNodeWorld["window"]>>;
 export async function setupWorld(): Promise<{readonly reads: CanonReads; readonly client: PlotAuthorClient; readonly other: Window}> {
     venue = await canonNodeWorld(tmp, {project: [definitionAt("project", storageDescriptor, storageBackendPlugin), definitionAt("project", descriptor, plotProjectPlugin)]});
@@ -84,7 +88,7 @@ export const chapterFile = (id: string): string => `project://manuscripts.binder
 export const told = (chapter: string, order: number, marks: readonly Mark[] = []): TellingDraft => ({source: "outline", chapter, order, anchor: `${chapter}-${String(order)}`, marks: [...marks]});
 export const present = (...ids: readonly string[]) => ids.map((who) => ({who, role: "present" as const}));
 
-export function show(world: {readonly reads: CanonReads; readonly client: PlotAuthorClient}, chapter: string, place?: Ref<DraftPlace>, firstChapter: FirstChapter | null = null, prepare: (store: PlotBeatsSharedStore) => void = () => undefined) {
+export function show(world: {readonly reads: CanonReads; readonly client: PlotAuthorClient}, chapter: string, place?: Ref<DraftPlace>, firstChapter: FirstChapter | null = null, writing: ChapterWriting | null = null, prepare: (store: PlotBeatsSharedStore) => void = () => undefined) {
     const store = createPlotBeatsSharedStore(world.reads, world.client);
     cleanups.push(() => store.dispose());
     prepare(store);
@@ -98,6 +102,7 @@ export function show(world: {readonly reads: CanonReads; readonly client: PlotAu
             ...shared,
             draftPlace: place?.value ?? null,
             firstChapter,
+            writing,
             onOpenCausalNet: call("net"), onOpenArrange: call("arrange"), onOpenArrangeSplit: call("split"),
             onOpenLedger: call("ledger"), onOpenDecisions: call("decisions"), onOpenSecrets: call("secrets"),
         }),

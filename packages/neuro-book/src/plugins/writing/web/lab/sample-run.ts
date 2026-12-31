@@ -9,8 +9,7 @@ import type {WorkflowGraphEdge, WorkflowGraphNode, WorkflowGraphSnapshot} from "
 
 import type {FlowRunState, FlowRunSummary, JsonValue, WorkflowRunHandle, WorkflowRunParts, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
-import type {CommittedDraft} from "../../shared/contracts";
-import {writingText} from "../../shared/text";
+import type {SettledDraft} from "../../shared/contracts";
 import {WRITING_FLOWS} from "../chapters";
 import type {WritingTier} from "../chapters";
 import {createWritingSession} from "../session";
@@ -63,8 +62,6 @@ export interface SampleOptions {
     readonly changed?: boolean;
     /** 已经选定了最后一稿、但没写进正文，像重载后的窗口看到的那样。 */
     readonly lockedOnly?: boolean;
-    /** 开始写时交回的错误码。 */
-    readonly startFails?: string;
     /** 模型正在写的字。 */
     readonly live?: string;
     readonly record: (name: string, payload?: unknown) => void;
@@ -125,7 +122,7 @@ function summaryOf(options: SampleOptions, start: number): FlowRunSummary {
     const live = options.state === "running" || options.state === "waiting";
     const end = start + TOOK[options.tier];
     return {
-        run: RUN, flow: WRITING_FLOWS[options.tier], title: writingText("commands.draft.title"), version: 1, project: PROJECT, concurrencyKey: `writing:chapter:${CHAPTER.chapterId}`,
+        run: RUN, flow: WRITING_FLOWS[options.tier], title: {"zh-CN": options.tier === "fast" ? "章节快速直出" : "章节审修", "en-US": options.tier === "fast" ? "Quick chapter draft" : "Reviewed chapter draft"}, version: 1, project: PROJECT, concurrencyKey: `writing:chapter:${CHAPTER.chapterId}`,
         durability: options.tier === "fast" ? "ephemeral-stream" : "durable", revision: 7, origin: null, state: options.state, ask: null, phase: null, error: options.state === "failed" ? "no-model" : null,
         spend: {calls: options.versions.length * 3 + 1, input: 61_300, cached: 38_000, output: 9_400, cost: 0.034, incomplete: false}, limits: {calls: 32, cost: null},
         snapshots: options.versions.map((label, index) => {
@@ -168,11 +165,7 @@ export function sampleWriting(options: SampleOptions): {readonly session: Writin
             const metadata = {verdict: {keepSpans: (KEEPS[label] ?? []).map((quote, index) => ({id: `k${String(index)}`, quote, quoteVerified: true}))}} as unknown as JsonValue;
             return TEXTS[label] === undefined ? {ok: false, code: "unknown-snapshot", detail: snapshotId} : {ok: true, value: {text: TEXTS[label], metadata}};
         },
-        select: async (snapshotId) => {
-            record("select", {snapshotId});
-            summary.value = {...summary.value!, selectedSnapshotId: snapshotId, state: "completed"};
-            return {ok: true, value: {runId: RUN, revision: 8, snapshotId, contentHash: "hash", commandId: "c1", earlyStopped: false, selectedAt: new Date().toISOString()}};
-        },
+        select: async () => ({ok: false, code: "unsupported", detail: "收下走写作服务端"}),
         stop: async () => {
             record("stop");
             summary.value = {...summary.value!, state: "paused", updatedAt: Date.now()};
@@ -188,21 +181,16 @@ export function sampleWriting(options: SampleOptions): {readonly session: Writin
         contribute: (_flows: readonly string[], _parts: WorkflowRunParts) => () => undefined,
     };
     const remote = {
-        start: async (input: unknown) => {
-            record("start", input);
-            if (options.startFails !== undefined) return {ok: false, code: options.startFails, detail: ""};
-            return {ok: true, value: {run: RUN}};
-        },
         refineFromSnapshot: async () => {
             record("refine");
             return {ok: true, value: {run: RUN}};
         },
         commitDraft: async (input: {readonly snapshotId: string}) => {
             record("commit", {snapshotId: input.snapshotId});
-            return {ok: true, value: {savedBytesHash: "saved"}};
+            return {ok: true, value: {committedAt: new Date().toISOString(), cut: false, savedBytesHash: "saved"}};
         },
-        listCommitted: async () => ({ok: true, value: []}),
-        events: {committed: {subscribe: async (_filter: unknown, sink: (drafts: readonly CommittedDraft[]) => void) => {
+        listSettled: async () => ({ok: true, value: []}),
+        events: {settled: {subscribe: async (_filter: unknown, sink: (all: readonly SettledDraft[]) => void) => {
             sink([]);
             return {ok: true, value: {release: () => undefined}};
         }}},
@@ -210,7 +198,7 @@ export function sampleWriting(options: SampleOptions): {readonly session: Writin
     const session = createWritingSession({
         project: PROJECT, remote, runsUi, documents: null,
         files: {read: async () => (options.changed === true ? {ok: true, value: {text: "后来手写的一段。", baseline: {hash: "changed"}}} : {ok: true, value: {text: "", baseline: {hash: "empty"}}})} as unknown as WritingSessionOptions["files"],
-        newId: () => crypto.randomUUID(), now: () => Date.now(), adopted: (label) => record("adopted", {label}), report: (message) => record("report", {message}), signal: new AbortController().signal,
+        locate: async () => null, newId: () => crypto.randomUUID(), nameOf: () => null, adopted: (label) => record("adopted", {label}), report: (message) => record("report", {message}), signal: new AbortController().signal,
     });
     return {session, handle};
 }

@@ -2,7 +2,8 @@
 
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import {computed, shallowRef} from "vue";
+import {computed, effectScope, onScopeDispose, shallowRef, watch} from "vue";
+import type {EffectScope} from "vue";
 
 import type {HistoryRevert} from "nbook/plugins/history/shared/contracts";
 import {onboardingSettings} from "nbook/plugins/onboarding/shared/contracts";
@@ -11,7 +12,7 @@ import {windowProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
 import {inlineAiContract, inlineAiKey} from "../shared/contracts";
-import type {InlineAiService, InlineChapterSource} from "../shared/contracts";
+import type {ChapterDraft, ChapterDraftSource, InlineAiService, InlineChapterSource} from "../shared/contracts";
 
 export const inlineAiBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
@@ -27,6 +28,7 @@ export const inlineAiBrowserPlugin: PluginDefinition = {
             const remote = context.remote.use(inlineAiContract);
             const source = shallowRef<InlineChapterSource | null>(null);
             const history = shallowRef<HistoryRevert | null>(null);
+            const drafts = shallowRef<ChapterDraftSource | null>(null);
             const service: InlineAiService = {
                 assist: computed(() => (settings.declaration(onboardingSettings.aiAssist) === null ? "light" : settings.get(onboardingSettings.aiAssist))),
                 chapterSource: source,
@@ -34,6 +36,24 @@ export const inlineAiBrowserPlugin: PluginDefinition = {
                     source.value = next;
                     return () => {
                         if (source.value === next) source.value = null;
+                    };
+                },
+                chapterDraft: (address, options) => {
+                    const draft = shallowRef<ChapterDraft | null>(null);
+                    let scope: EffectScope | null = null;
+                    // 写作插件可能比稿纸晚登记，也会随重载换一份。
+                    watch(drafts, (next) => {
+                        scope?.stop();
+                        scope = next === null ? null : effectScope(true);
+                        draft.value = scope?.run(() => next!.open(address, options)) ?? null;
+                    }, {immediate: true, flush: "sync"});
+                    onScopeDispose(() => scope?.stop());
+                    return draft;
+                },
+                registerChapterDrafts: (next) => {
+                    drafts.value = next;
+                    return () => {
+                        if (drafts.value === next) drafts.value = null;
                     };
                 },
                 history,

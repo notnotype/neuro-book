@@ -41,7 +41,7 @@ const ACCEPTED_CLASS = "nb-inline-draft-accepted";
 export type InlineDraftKind = "rewrite" | "insert";
 
 /** 一截连着的字。`emphasis` 是心声（中文的强调是楷体），`strong` 是加粗；行内的原子节点（图片、表情）是一个 `DRAFT_ATOM`。 */
-interface InkPart {
+export interface InkPart {
     readonly text: string;
     readonly emphasis: boolean;
     readonly strong?: boolean;
@@ -143,7 +143,7 @@ const UNMARKED: Marks = {numbers: new Map(), current: null};
 const EMPTY: PluginValue = {drafts: [], marks: UNMARKED, ink: [], decorations: DecorationSet.empty};
 /** 几处草稿、几批刚收下的字各取一个号，整个窗口里不重复。 */
 let issued = 0;
-const issue = (): number => (issued += 1);
+export const issue = (): number => (issued += 1);
 
 // ── 原文 ──
 
@@ -179,7 +179,7 @@ function textblockAt(doc: PMNode, pos: number): {readonly node: PMNode; readonly
 // ── 稿 ──
 
 /** 同一种写法的字连成一截。 */
-function partsOf({text, styles}: {readonly text: string; readonly styles?: readonly number[]}): InkPart[] {
+export function partsOf({text, styles}: {readonly text: string; readonly styles?: readonly number[]}): InkPart[] {
     const parts: InkPart[] = [];
     for (let from = 0, to = 0; from < text.length; from = to) {
         const style = styles?.[from] ?? 0;
@@ -243,6 +243,8 @@ function inkOf(parts: readonly InkPart[], writing: boolean): Node[] {
         }, nodes);
     });
 }
+/** 画一截新字要知道的几样。 */
+export type InkDraft = Pick<DraftState, "id" | "phase" | "plain" | "labels">;
 interface HunkMark {
     readonly hunk: number;
     readonly accepted: boolean;
@@ -250,7 +252,7 @@ interface HunkMark {
     readonly head: boolean;
 }
 /** 新写的一截；`mark` 为 null 是接着写的稿，没有取舍可改。`about`：只删不加的一处没有新字，读屏报删掉的是什么。 */
-function addedElement(mark: HunkMark | null, parts: readonly InkPart[], draft: DraftState, writing: boolean, about = ""): HTMLElement {
+export function addedElement(mark: HunkMark | null, parts: readonly InkPart[], draft: InkDraft, writing: boolean, about = ""): HTMLElement {
     const element = document.createElement("ins");
     element.className = "nb-inline-draft-added";
     element.dataset.draftPlace = String(draft.id);
@@ -273,7 +275,7 @@ function addedElement(mark: HunkMark | null, parts: readonly InkPart[], draft: D
     return element;
 }
 /** 新加的几段，画成正文里的段落。 */
-function paragraphsElement(lines: readonly DraftParagraph[], indent: boolean, inkAt: (line: DraftParagraph, index: number) => HTMLElement): HTMLElement {
+export function paragraphsElement(lines: readonly DraftParagraph[], indent: boolean, inkAt: (line: DraftParagraph, index: number) => HTMLElement): HTMLElement {
     const block = document.createElement("div");
     block.className = "nb-inline-draft-paragraphs";
     lines.forEach((line, index) => {
@@ -530,6 +532,9 @@ function removeSegment(tr: Transaction, segment: Segment): void {
 
 /** 没有稿的样子。 */
 const BLANK = {text: "", hunks: [], rejected: new Set<number>(), caret: null, cut: false} as const;
+
+/** 这个事务写进了 `from` 到 `to` 这一截新字（事务之后的位置）：像刚收下的改稿一样，墨慢慢干。 */
+export const inkIn = (tr: Transaction, from: number, to: number): Transaction => tr.setMeta(inlineDraftKey, {type: "close", ids: [], accepted: [{bare: true, from, to}]} satisfies Meta);
 
 const draftsOf = (state: EditorState): readonly DraftState[] => inlineDraftKey.getState(state)?.drafts ?? [];
 const draftOf = (state: EditorState, id: number): DraftState | null => draftsOf(state).find((draft) => draft.id === id) ?? null;

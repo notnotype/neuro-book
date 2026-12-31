@@ -7,7 +7,7 @@ import type {SelectOption} from "@notnotype/nb-ui/components";
 
 import type {WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 
-import {usable} from "../chapters";
+import {tierOf, usable} from "../chapters";
 import {draftView, foldDraft} from "../draft-view";
 import type {DraftText, WritingSession} from "../session";
 import {useWritingText} from "../text";
@@ -69,8 +69,8 @@ const facts = computed(() => {
     return [
         ...(loaded.value.before === null ? [] : [current.changes === 0 ? text("draft.same") : text("draft.changes", {count: current.changes})]),
         ...(current.keeps > 0 ? [text("draft.keeps", {count: current.keeps})] : []),
-        // 审校没核全、有处没修成，或修到上限还有硬伤：运行照样是“已完成”，不写出来作者会以为审过了。
-        ...(shown.value?.status === "needs_review" ? [text("draft.needsReview")] : []),
+        // 审校没核全、有处没修成，或修到上限还有硬伤：运行照样是“已完成”，不写出来作者会以为审过了。直写的本来就不审，不说。
+        ...(shown.value?.status === "needs_review" && tierOf(summary.value?.flow ?? "") !== "fast" ? [text("draft.needsReview")] : []),
     ];
 });
 

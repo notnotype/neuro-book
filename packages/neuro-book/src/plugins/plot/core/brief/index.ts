@@ -37,6 +37,8 @@ export interface BriefInput {
     readonly instruction?: InstructionSnapshot;
     /** 调用方自己的细纲，照写（空串也是给了）；不给时用从节拍算出来的，带上作者的注释。 */
     readonly outline?: string;
+    /** 只用于 `composePipelineBrief`：接着正文往后写，现算的细纲里不再给写过的拍。 */
+    readonly rest?: boolean;
     readonly targetWords: number;
     /** 由后端用插件清单的版本注入，不由远程调用方给。 */
     readonly pluginVersion: string;
@@ -87,6 +89,8 @@ export interface PipelineInvariant {
 
 export interface PipelineBriefResult extends BriefResult {
     readonly invariants: readonly PipelineInvariant[];
+    /** 这一章此刻的节拍与作者的原话，按细纲的次序。没过关卡：只给调用方在本机记下“写的是哪几拍”，不放进提示词。 */
+    readonly beats: readonly {readonly id: string; readonly text: string}[];
 }
 
 const SENTENCE_END = /[。！？…]+["'”’」』）)]*/u;
@@ -192,6 +196,12 @@ export function withheldFromOutline(view: CanonReadView, chapter: string, instru
 }
 
 export function composeBrief(input: BriefInput): BriefResult | "chapter-not-found" | "line-not-found" {
+    const composed = compose(input);
+    return typeof composed === "string" ? composed : composed.brief;
+}
+
+/** 连同拼它用的关卡与视角人物：写作管线另要写一段“这一章”。 */
+function compose(input: BriefInput): {readonly brief: BriefResult; readonly gates: readonly Gate[]; readonly pov: string | null} | "chapter-not-found" | "line-not-found" {
     const {view, chapter, instruction} = input;
     const frames = framesOf(view, chapter, instruction);
     if (typeof frames === "string") return frames;
@@ -260,23 +270,44 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
         pluginVersion: input.pluginVersion,
         omitted,
     };
-    return {text, common: [...common, ...closing], parts, hints, record};
+    return {brief: {text, common: [...common, ...closing], parts, hints, record}, gates, pov: povId};
 }
+
+/** 写手要先知道的几样：章名、视角。没有的不写；章名写到不能给写手的条目时也不写。地点在细纲的各场里。 */
+function chapterItems(title: string | undefined, gates: readonly Gate[], pov: string | null, instruction: InstructionSnapshot | undefined): BriefItem[] {
+    const named = title === undefined || title.trim() === "" || gates.some((gate) => gate.withheldIn(title).length > 0) ? [] : [`章名：${title.trim()}`];
+    const viewed = instructionLines(gates, {...instruction, ...(pov === null ? {} : {pov: {kind: "entry", id: pov}})} as InstructionSnapshot).map((item) => item.text).filter((line) => line.startsWith("视角"));
+    return [...named, ...viewed].map((text) => ({label: text.slice(0, 4), text, protect: true}));
+}
+
+/** 名字就是真相的知识点只写一遍；段首说清这些是要守住的，不是要写出来的。 */
+const guardedSecrets = (section: BriefSection): BriefSection => (section.key !== "secrets" || section.items.length === 0 ? section : {
+    ...section,
+    items: [{label: "说明", text: fixed.SECRETS_HEADER, protect: true}, ...section.items.map((item) => {
+        const [name, ...lines] = item.text.split("\n");
+        return {...item, text: [name, ...lines.filter((line) => line !== `真相：${name!}` && line !== `真相：${name!}（${name!}）`)].join("\n")};
+    })],
+});
 
 /**
  * 面向敏捷写作管线（docs/specs/writing/pipeline.md 输出 2）的无自陈投影简报：
+ * - 开头写章名与视角（`title` 由调用方给），秘密一段的段首说清是要守住的；
  * - 复用同一份 Gate 遮挡计算，剥离三栏 `selfReport`（防止模型在小说正文尾部输出三栏自陈报告）、`instruction` 与 `target`（避免与管线控制槽位和 AI 便签重复双注入）；
  * - 确定性导出已遮挡的 `PipelineInvariant[]`，绝不绕过 Gate 暴露未揭晓底牌。
  */
-export function composePipelineBrief(input: BriefInput): PipelineBriefResult | "chapter-not-found" | "line-not-found" {
-    const full = composeBrief(input);
-    if (typeof full === "string") return full;
+export function composePipelineBrief(input: BriefInput & {readonly title?: string}): PipelineBriefResult | "chapter-not-found" | "line-not-found" {
+    const composed = compose(input);
+    if (typeof composed === "string") return composed;
+    const {brief: full, gates, pov} = composed;
 
-    const commonHead = full.common.filter((section) => section.key === "outline");
+    // 写过的拍也参与了“每个人只用哪一边的名字”的判断，算完再拿掉。
+    const outline = full.common.filter((section) => section.key === "outline").map((section) => (input.rest === true ? {...section, items: section.items.filter((item) => item.written !== true)} : section));
+    const about = chapterItems(input.title, gates, pov, input.instruction);
+    const commonHead: BriefSection[] = [...(about.length === 0 ? [] : [{key: "chapter", title: fixed.TITLES.chapter, items: about}]), ...outline];
     const closing = full.common.filter((section) => section.key === "previous");
     const strippedParts: BriefPart[] = full.parts.map((part) => ({
         label: part.label,
-        sections: part.sections.filter((section) => section.key !== "selfReport"),
+        sections: part.sections.filter((section) => section.key !== "selfReport").map(guardedSecrets),
     }));
     const strippedOmitted = full.record.omitted.filter(
         (entry) => !entry.startsWith(`${fixed.TITLES.instruction}：`) && !entry.startsWith(`${fixed.BRIEF_PARTS.selfReport}：`),
@@ -307,7 +338,7 @@ export function composePipelineBrief(input: BriefInput): PipelineBriefResult | "
 
         const secretsSection = part.sections.find((section) => section.key === "secrets");
         if (secretsSection !== undefined) {
-            secretsSection.items.forEach((item, secretIndex) => {
+            secretsSection.items.filter((item) => item.text !== fixed.SECRETS_HEADER).forEach((item, secretIndex) => {
                 const summary = item.text.split("\n").map((line) => line.trim()).filter(Boolean).join("；");
                 if (summary !== "" && summary !== fixed.NONE) {
                     invariants.push({
@@ -375,7 +406,21 @@ export function composePipelineBrief(input: BriefInput): PipelineBriefResult | "
         hints: full.hints,
         record: {...full.record, omitted: strippedOmitted},
         invariants,
+        beats: plannedBeats(input),
     };
+}
+
+/** 这一稿要写的节拍：接着写的不列写过的。设想的、待定的不算数，不列。同一拍在回溯前后都讲到时只列一次。 */
+function plannedBeats({view, chapter, instruction, rest}: BriefInput): PipelineBriefResult["beats"] {
+    const frames = framesOf(view, chapter, instruction);
+    if (typeof frames === "string") return [];
+    const beats = new Map<string, string>();
+    for (const frame of frames) {
+        for (const group of chapterOutline(frame.view, chapter).groups) {
+            for (const beat of group.beats) if (!beat.idea && !beat.held && (rest !== true || beat.state !== "written") && !beats.has(beat.beat)) beats.set(beat.beat, beat.text);
+        }
+    }
+    return [...beats].map(([id, text]) => ({id, text}));
 }
 
 const BRIEF_KEYS = new Set(["rules", "secrets", "people", "scene", "address", "foreshadow", "decisions", "reader", "allowed", "selfReport"]);

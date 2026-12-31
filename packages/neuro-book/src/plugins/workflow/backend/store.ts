@@ -25,7 +25,7 @@ import type {CandidateSnapshotInput, FlowLimits, FlowRunSummary, FlowSpend, Json
 
 import type {StoredRunGraph} from "./graph";
 
-const STORE_VERSION = 2;
+const STORE_VERSION = 3;
 const BUSY_TIMEOUT_MS = 5000;
 /** 每部作品每条流程保留的已结束运行条数（输出 13）。 */
 export const KEPT_ENDED_RUNS = 10;
@@ -44,6 +44,7 @@ const CREATE = [
         request_id TEXT NOT NULL,
         input_digest TEXT NOT NULL,
         origin TEXT,
+        note TEXT,
         outcome TEXT,
         revision INTEGER NOT NULL DEFAULT 1,
         max_calls INTEGER NOT NULL,
@@ -126,6 +127,7 @@ export interface RunRow {
     readonly requestId: string;
     readonly inputDigest: string;
     readonly origin: string | null;
+    readonly note: string | null;
     readonly outcome: RunOutcome | null;
     readonly revision: number;
     readonly limits: FlowLimits;
@@ -175,6 +177,7 @@ interface StoredRun {
     readonly request_id: string;
     readonly input_digest: string;
     readonly origin: string | null;
+    readonly note: string | null;
     readonly outcome: RunOutcome | null;
     readonly revision: number;
     readonly max_calls: number;
@@ -249,10 +252,13 @@ export class RunStore {
                     for (const statement of CREATE) db.run(statement);
                     db.run(`PRAGMA user_version = ${String(STORE_VERSION)}`);
                 }).immediate();
-            } else if (mode === "upgrade-v1") {
+            } else if (mode !== "ready") {
                 db.transaction(() => {
-                    db.run("ALTER TABLE flow_snapshots ADD COLUMN branch_id TEXT");
-                    db.run("ALTER TABLE flow_snapshots ADD COLUMN artifact_kind TEXT");
+                    db.run("ALTER TABLE flow_runs ADD COLUMN note TEXT");
+                    if (mode === "upgrade-v1") {
+                        db.run("ALTER TABLE flow_snapshots ADD COLUMN branch_id TEXT");
+                        db.run("ALTER TABLE flow_snapshots ADD COLUMN artifact_kind TEXT");
+                    }
                     db.run(`CREATE TABLE IF NOT EXISTS flow_run_graphs (
                         run_id TEXT PRIMARY KEY,
                         graph_json TEXT NOT NULL,
@@ -289,6 +295,7 @@ export class RunStore {
         readonly requestId: string;
         readonly inputDigest: string;
         readonly origin: string | null;
+        readonly note: string | null;
         readonly limits: FlowLimits;
         readonly ephemeralInputJson: string | null;
         readonly createdAt: number;
@@ -296,9 +303,9 @@ export class RunStore {
         this.db.query(
             `INSERT INTO flow_runs (
                 run_id, flow, flow_version, project, project_title, concurrency_key, durability,
-                request_id, input_digest, origin, max_calls, max_cost,
+                request_id, input_digest, origin, note, max_calls, max_cost,
                 ephemeral_status, ephemeral_input_json, created_at, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)`,
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)`,
         ).run(
             input.run,
             input.flow,
@@ -310,6 +317,7 @@ export class RunStore {
             input.requestId,
             input.inputDigest,
             input.origin,
+            input.note,
             input.limits.calls,
             input.limits.cost,
             input.durability === "ephemeral-stream" ? "running" : null,
@@ -643,10 +651,11 @@ export class RunStore {
     }
 }
 
-function recognize(db: Database): "fresh" | "ready" | "upgrade-v1" {
+function recognize(db: Database): "fresh" | "ready" | "upgrade-v1" | "upgrade-v2" {
     const version = db.query<{readonly user_version: number}, []>("PRAGMA user_version").get()?.user_version ?? 0;
     if (version === STORE_VERSION) return "ready";
     if (version === 1) return "upgrade-v1";
+    if (version === 2) return "upgrade-v2";
     const tables = db.query<{readonly count: number}, []>("SELECT count(*) AS count FROM sqlite_master").get()?.count ?? 0;
     if (version !== 0 || tables > 0) {
         throw new RunStoreFormatError(`the file is not a run store this build can read (version ${String(version)}, ${String(tables)} tables)`);
@@ -698,6 +707,7 @@ function toRow(stored: StoredRun): RunRow {
         requestId: stored.request_id,
         inputDigest: stored.input_digest,
         origin: stored.origin,
+        note: stored.note,
         outcome: stored.outcome,
         revision: stored.revision,
         limits: {calls: stored.max_calls, cost: stored.max_cost},

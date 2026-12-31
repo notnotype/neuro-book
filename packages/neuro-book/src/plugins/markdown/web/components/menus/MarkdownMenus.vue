@@ -5,6 +5,7 @@ import type {CommentInfo} from "@notnotype/nb-markdown/editor";
 import {relativeTarget} from "@notnotype/nb-markdown";
 import type {Editor} from "@tiptap/core";
 import {TextSelection} from "@tiptap/pm/state";
+import type {EditorState} from "@tiptap/pm/state";
 import {computed, inject, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 
 import type {EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
@@ -30,6 +31,7 @@ import MarkdownTextPrompt from "./MarkdownTextPrompt.vue";
 import {useInlineChapter} from "./inline-ai/chapter";
 import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./inline-ai/entries";
 import MarkdownAiBeats from "./inline-ai/MarkdownAiBeats.vue";
+import MarkdownAiChapter from "./inline-ai/MarkdownAiChapter.vue";
 import MarkdownAiContinue from "./inline-ai/MarkdownAiContinue.vue";
 import MarkdownAiSafety from "./inline-ai/MarkdownAiSafety.vue";
 import MarkdownInlineAi from "./inline-ai/MarkdownInlineAi.vue";
@@ -85,6 +87,11 @@ const aiLayer = useTemplateRef<InstanceType<typeof MarkdownInlineAi>>("aiLayer")
 const selectionMenu = useTemplateRef<InstanceType<typeof MarkdownSelectionMenu>>("selectionMenu");
 const aiActive = ref(false);
 const aiUndoable = ref(false);
+/** 整章的稿占着稿纸底部。 */
+const chapterLayer = useTemplateRef<InstanceType<typeof MarkdownAiChapter>>("chapterLayer");
+const chapterActive = ref(false);
+/** 整章的稿的框让开以后，在稿面最底下留的那一条有多高。 */
+const chapterInset = ref(0);
 const slashOpen = ref(false);
 const aiEnabled = computed(() => inlineAi !== null && props.binding !== null && !props.readonly && inlineAi.assist.value !== "manual");
 /** 不能用时不必读这一章的剧情。 */
@@ -100,9 +107,9 @@ const {change: safetyChange, reverted: safetyReverted, busy: safetyBusy, problem
     address: computed(() => (props.immersive === true && !props.readonly ? props.address : null)),
 });
 /**
- * 文末带子上摆的拍；不画时为 null。只有深度共创画。稿纸底下同时只有一样：正在改稿、起稿菜单开着、撤回条还在时，带子让开。
+ * 文末带子上摆的拍；不画时为 null。只有深度共创画。稿纸底下同时只有一样：正在改稿、有整章的稿等着定、起稿菜单开着、撤回条还在时，带子让开。
  */
-const footBeat = computed(() => (deep.value && aiEnabled.value && props.immersive === true && !aiActive.value && !slashOpen.value && !aiUndoable.value ? unwritten.value[0] ?? null : null));
+const footBeat = computed(() => (deep.value && aiEnabled.value && props.immersive === true && !aiActive.value && !chapterActive.value && !slashOpen.value && !aiUndoable.value ? unwritten.value[0] ?? null : null));
 const aiEntries = computed(() => (inlineAi === null || inlineAi.assist.value === "manual" ? null : {shortcut: props.menus.keyLabel(INLINE_AI_KEY), handoff: props.menus.has(HANDOFF_COMMAND)}));
 /** 光标在链接里的卡片：有没有“去掉链接”、碰到的几条地址是否不同（不同时不预填、不能确认）。 */
 const linkMixed = ref(false);
@@ -401,6 +408,9 @@ defineExpose({
     prompt: openPrompt,
     /** 控件要换到别的文档了：没定的改稿先存起来。要在收掉编辑状态之前调。 */
     parkDraft: () => aiLayer.value?.park(),
+    /** 正文要换成 `source` 了：是不是把画着的整章新稿写了进去，在这里收下的还是别处。见 `chapter-paper.ts`。 */
+    draftLanding: (state: EditorState, source: string) => chapterLayer.value?.landing(state, source) ?? null,
+    draftLanded: () => chapterLayer.value?.landed(),
 });
 </script>
 
@@ -510,6 +520,7 @@ defineExpose({
         :chapter="chapter"
         :address="props.address"
         :menu-open="menuOpen"
+        :inset="chapterInset"
         @active="(active) => { aiActive = active; }"
         @undoable="(undoable) => { aiUndoable = undoable; }"
         @done="(wrote) => { if (wrote) blankBlock = null; else removeBlank(); }"
@@ -530,6 +541,19 @@ defineExpose({
             />
         </template>
     </MarkdownInlineAi>
+    <MarkdownAiChapter
+        v-if="inlineAi !== null"
+        ref="chapterLayer"
+        :editor="props.editor"
+        :scroller="props.scroller"
+        :menus="props.menus"
+        :service="inlineAi"
+        :address="aiEnabled ? props.address : null"
+        :binding="props.binding"
+        :aside="aiActive || aiUndoable"
+        @active="(active) => { chapterActive = active; }"
+        @inset="(height) => { chapterInset = height; }"
+    />
     <Teleport v-if="props.head != null && safetyChange !== null" :to="props.head">
         <div class="markdown-ai-head">
             <MarkdownAiSafety :change="safetyChange" :reverted="safetyReverted" :busy="safetyBusy" :problem="safetyProblem" @toggle="toggleSafety" />

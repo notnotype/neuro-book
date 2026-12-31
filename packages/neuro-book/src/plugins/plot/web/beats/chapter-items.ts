@@ -8,6 +8,7 @@ import type {StoryChange, TellingItem} from "@notnotype/nb-canon/schema";
 
 import type {ChapterChange, ChapterPatch} from "../../core/author/chapter-changes";
 import {isKeyTelling} from "../../core/beats/chapter-items";
+import {isRetired, isStuckTelling} from "../../core/change-index";
 import type {Role} from "../../core/foreshadowing";
 import {ENTRY_TYPES, MARK_IDS} from "../../shared/declarations";
 import {isAttitude} from "./item-patch";
@@ -50,6 +51,10 @@ export interface ChapterItem {
     readonly text: string;
     /** 写进正文了、排了还没写、写过但对应的正文找不到了。同一拍讲了几次时，有一次写了就算写了。 */
     readonly state: "written" | "planned" | "lost";
+    /** 写到过，后来那一句从正文里没了。 */
+    readonly retired: boolean;
+    /** 写到了，挂着的设定变化没生效：程序对上时世界不收。 */
+    readonly stuck: boolean;
     readonly spot: ProseSpot | null;
     readonly cast: readonly {readonly id: string; readonly name: string}[];
     readonly causes: readonly ItemLink[];
@@ -118,6 +123,8 @@ export function chapterItems(chapter: string, source: ItemSource): readonly Chap
             tellingId: mine[0]!.id,
             text: beat.text,
             state: written !== undefined ? "written" : mine.some((telling) => telling.lostReason !== undefined) ? "lost" : "planned",
+            retired: written === undefined && mine.some((telling) => located.get(telling.id) !== undefined && isRetired(located.get(telling.id)!.telling)),
+            stuck: written !== undefined && change?.told.some((telling) => telling.chapter === chapter && isStuckTelling(telling)) === true,
             spot: occurrence === null || quote === undefined ? null : {paragraph: occurrence.paragraph, offset: occurrence.offset, quote},
             cast,
             causes,

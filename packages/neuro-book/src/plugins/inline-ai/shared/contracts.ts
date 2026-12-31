@@ -11,6 +11,7 @@ import type {Static} from "typebox";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
+import type {TextRef} from "@notnotype/nb-ui/text";
 
 import type {HistoryRevert} from "nbook/plugins/history/shared/contracts";
 import type {AiAssist} from "nbook/plugins/onboarding/shared/contracts";
@@ -131,12 +132,130 @@ export interface InlineChapterSource {
     open(address: Readonly<Ref<string | null>>): InlineChapter;
 }
 
+// ── 整章的稿 ──
+
+/** 没写成、没收下的原因，写在稿纸底部的框里。 */
+export interface ChapterDraftFailure {
+    readonly text: TextRef;
+    /** 要去设置里才解决得了的：选模型，或填密钥、看额度。 */
+    readonly settings: "roles" | "providers" | null;
+    /** 这一稿放不进正文了，给作者一个复制它的按钮。 */
+    readonly copy: boolean;
+}
+
+/**
+ * 一章此刻等着作者决定的稿（docs/specs/writing/pipeline.md 输出 13 到 21）：正在写、写完了或停在半截。它跟着作品走，不跟着窗口：刷新、换章、
+ * 另开一个窗口看到的是同一份。
+ */
+export interface ChapterDraftState {
+    /** 哪一次写的；点下去还没开始的那一小会儿是 `starting`。 */
+    readonly id: string;
+    /** `reviewing`：初稿写完了，还在审修。`text` 为空的 `ready` 是一个字也没写成，原因在 `failure`。 */
+    readonly phase: "writing" | "reviewing" | "ready";
+    /** 到此刻为止的 Markdown，一行一段、段间空一行，收下时写进去的就是它。 */
+    readonly text: string;
+    /** 停在半截。 */
+    readonly cut: boolean;
+    /** 没审完、有一处没修成，要作者自己过目。 */
+    readonly unchecked: boolean;
+    /** 收下时换掉这一章现在的正文；为假时接在正文后面。 */
+    readonly replaces: boolean;
+    /** 上一稿断在这几个字上（Markdown）：正文还停在这里时，头一行接在同一段里。另起一段的为 null。 */
+    readonly joinsAfter: string | null;
+    /** 作者这次说的要求；照细纲写时为空。 */
+    readonly request: string;
+    /** 第几版，从 1 起；一共几版。 */
+    readonly version: number;
+    readonly versions: number;
+    /** 正在收下、退回或停下。 */
+    readonly busy: boolean;
+    /** 收下会盖掉作者的字，等着确认。 */
+    readonly confirming: boolean;
+    readonly failure: ChapterDraftFailure | null;
+}
+
+/** 这一章的正文此刻写到哪了，按磁盘上的文件算。 */
+export interface ChapterProse {
+    readonly empty: boolean;
+}
+
+/** 一条节拍自己说的写没写到。 */
+export interface BeatInProse {
+    readonly id: string;
+    readonly written: boolean;
+    /** 写到过，后来那一句从正文里没了。 */
+    readonly retired: boolean;
+    /** 写到了，挂着的设定变化还没生效。 */
+    readonly stuck: boolean;
+}
+
+/** 正文和节拍还没对上（docs/specs/writing/record.md 输出 7）：正在对，或正文里有没对过的字；`reading` 是还不知道对没对过。 */
+export interface ChapterMatching {
+    readonly phase: "reading" | "running" | "needed";
+    /** 上一次为什么没对成；没试过、作者自己停的为 null。 */
+    readonly failure: ChapterDraftFailure | null;
+}
+
+/** 最近一次把节拍对上正文的结果（docs/specs/writing/record.md 输出 8）：正文没再变过时一直在。 */
+export interface ChapterMatched {
+    readonly run: string;
+    readonly text: TextRef;
+    /** 有设定变化没生效。 */
+    readonly stuck: boolean;
+    /** 刚对完、底栏没开着：由稿纸底部那一条来说。 */
+    readonly aloud: boolean;
+    /** 撤回这一次；什么都没记下的为 null。 */
+    readonly undo: (() => Promise<void>) | null;
+    readonly undoing: boolean;
+}
+
+export interface ChapterDraft {
+    readonly state: Readonly<Ref<ChapterDraftState | null>>;
+    /** 还没读到时为 null。 */
+    readonly prose: Readonly<Ref<ChapterProse | null>>;
+    /** 照这些节拍看，这一章要不要先对上正文；不用时为 null。在响应式的计算里调用。 */
+    matching(beats: readonly BeatInProse[]): ChapterMatching | null;
+    /** 最近一次对完的结果；没对过、撤回了、正文后来又变了为 null。 */
+    readonly matched: Readonly<Ref<ChapterMatched | null>>;
+    /** 照此刻的正文，把没写到的节拍重对一遍；上次没生效的设定变化也再试一次。 */
+    match(): Promise<void>;
+    /** 照细纲写：空章从头写，有正文的接着往后写。`targetWords` 是整章的目标，已经写了的自己减掉；没定过为 null。`review`：写完再审修。 */
+    start(input: {readonly targetWords: number | null; readonly review: boolean}): Promise<void>;
+    /** 停下：写出来的留着，等作者收下或退回；一个字还没写的就当没开始过。 */
+    stop(): Promise<void>;
+    step(by: 1 | -1): void;
+    /** 另写一版；给了 `instruction` 是在看着的这一版上改。 */
+    again(instruction: string): Promise<void>;
+    /** 收下看着的这一版，写进正文返回 true。会盖掉作者的字时先等确认（`confirming`），确认后带 `replace` 再调。 */
+    accept(options?: {readonly replace?: boolean}): Promise<boolean>;
+    cancelConfirm(): void;
+    /** 都不要了；从运行图里还看得到。 */
+    reject(): Promise<void>;
+    /** 打开这一次的运行图。 */
+    details(): void;
+}
+
+export interface ChapterDraftOptions {
+    /** 稿子就画在这里：这一章写完了不用另外通知作者。 */
+    readonly paper?: boolean;
+    /** 要告诉作者对上了几条时来问：这里正露着、说得出，就不另外通知。 */
+    readonly dock?: () => boolean;
+}
+/** 写作插件登记的一份来源：`open` 在 effect 作用域里调用，监听跟着它一起停。 */
+export interface ChapterDraftSource {
+    open(address: Readonly<Ref<string | null>>, options?: ChapterDraftOptions): ChapterDraft;
+}
+
 export interface InlineAiService {
     /** 作者选的 AI 辅助程度；没装引导插件时是缺省的“轻量协作”。 */
     readonly assist: Readonly<Ref<AiAssist>>;
     readonly chapterSource: Readonly<Ref<InlineChapterSource | null>>;
     /** 登记章的参考来源，返回撤下它的函数；只认最后登记的一份。 */
     registerChapterSource(source: InlineChapterSource): () => void;
+    /** 这个地址的那一章的稿：稿纸画它，细纲页从它开始写。在组件的 `setup` 里调用；没装写作插件时为 null。 */
+    chapterDraft(address: Readonly<Ref<string | null>>, options?: ChapterDraftOptions): Readonly<Ref<ChapterDraft | null>>;
+    /** 登记整章的稿，返回撤下它的函数；只认最后登记的一份。 */
+    registerChapterDrafts(source: ChapterDraftSource): () => void;
     /** 撤回写作助手落盘的改动（docs/specs/workspace/history.md 输出 14、16）；没装历史插件时为 null。 */
     readonly history: Readonly<Ref<HistoryRevert | null>>;
     /** 历史插件把撤回登记进来，返回撤下它的函数。 */

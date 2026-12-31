@@ -2,10 +2,10 @@
  * 每个运行的有界实时流式总线（docs/specs/workflow/host.md 输出 3）：
  * - 首块可见增量立即推送（0ms 额外等待），后续增量在 `100ms` 合并窗内聚合；
  * - 单帧文本严格按 `chunkTextByEscapedUtf8Budget` 切分（预算 `48 KiB`，连同 JSON 包络整帧严格 `< 64 KiB`，远低于 `1 MiB` RPC 上限）；
- * - 维护固定容量环形缓冲供慢订阅者追赶，超出环容量时发送显式 `reset` 同步帧提示改读快照分页切片。
+ * - 维护固定容量环形缓冲供慢订阅者追赶，超出环容量时发送显式 `reset` 同步帧，随后把还在写的每条流从头补发一遍；已经写完的改读快照分页切片。
  */
 
-import {chunkTextByEscapedUtf8Budget, type WorkflowStreamFrame} from "@notnotype/nb-workflow/protocol";
+import {chunkTextByEscapedUtf8Budget, type WorkflowStreamDelta, type WorkflowStreamFrame} from "@notnotype/nb-workflow/protocol";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {StreamEnvelope} from "../shared/contracts";
@@ -17,12 +17,19 @@ export const DELTA_COALESCE_WINDOW_MS = 100;
 /** 每个运行内存中保留的最大环形帧数。 */
 export const MAX_RUN_RING_FRAMES = 128;
 
+/** 一条还没关闭的流到此刻为止发出的全文：环里只留得下最近的帧，中途接上来的订阅者靠它补齐开头。 */
+interface OpenText {
+    readonly delta: Omit<WorkflowStreamDelta, "offsetBytes" | "text">;
+    text: string;
+}
+
 interface RunChannel {
     nextSeq: number;
     readonly ring: StreamEnvelope[];
     readonly listeners: Set<(envelope: StreamEnvelope) => void>;
     latestStreamId: string;
     latestOffsetBytes: number;
+    readonly open: Set<OpenText>;
 }
 
 export interface ActiveDeltaStream {
@@ -75,6 +82,13 @@ export class WorkflowStreamHub {
         runChannel.latestStreamId = streamId;
         runChannel.latestOffsetBytes = 0;
 
+        const identity = (): OpenText => ({
+            delta: {runId: input.runId, attemptId, stepKey: input.stepKey, round: input.round, channel: input.channel, streamId},
+            text: "",
+        });
+        let open = identity();
+        runChannel.open.add(open);
+
         let offsetBytes = 0;
         let firstSent = false;
         let pendingText = "";
@@ -96,19 +110,9 @@ export class WorkflowStreamHub {
             for (const chunk of chunks) {
                 offsetBytes = chunk.offsetBytes + chunk.rawUtf8Bytes;
                 runChannel.latestOffsetBytes = offsetBytes;
-                this.emit(input.runId, {
-                    kind: "delta",
-                    delta: {
-                        runId: input.runId,
-                        attemptId,
-                        stepKey: input.stepKey,
-                        round: input.round,
-                        channel: input.channel,
-                        streamId,
-                        offsetBytes: chunk.offsetBytes,
-                        text: chunk.text,
-                    },
-                });
+                // 先记进全文再发：监听者在回调里订阅时，补发的全文已经含这一截，也收不到第二遍。
+                open.text += chunk.text;
+                this.emit(input.runId, {kind: "delta", delta: {...open.delta, offsetBytes: chunk.offsetBytes, text: chunk.text}});
             }
         };
 
@@ -143,6 +147,9 @@ export class WorkflowStreamHub {
                 firstSent = false;
                 runChannel.latestStreamId = streamId;
                 runChannel.latestOffsetBytes = 0;
+                runChannel.open.delete(open);
+                open = identity();
+                runChannel.open.add(open);
                 this.emit(input.runId, {
                     kind: "reset",
                     runId: input.runId,
@@ -153,6 +160,7 @@ export class WorkflowStreamHub {
             },
             close: () => {
                 flushNow();
+                runChannel.open.delete(open);
                 flushes?.delete(flushNow);
                 if (flushes !== undefined && flushes.size === 0) {
                     this.#activeFlushes.delete(input.runId);
@@ -175,13 +183,17 @@ export class WorkflowStreamHub {
         const channel = this.#channel(runId);
         const oldestSeq = channel.ring[0]?.seq;
         if (oldestSeq !== undefined && afterSeq < oldestSeq - 1) {
+            // 先把攒着没发的发掉：补发的全文与之后的新帧从同一个字节接上，不重不漏。
+            this.flushRun(runId);
+            const writing = [...channel.open].filter((item) => item.text !== "");
+            const caughtUp = channel.nextSeq - 1;
             listener({
                 seq: oldestSeq - 1,
                 frame: {
                     kind: "reset",
                     runId,
                     streamId: channel.latestStreamId || "stream-0",
-                    nextOffsetBytes: channel.latestOffsetBytes,
+                    nextOffsetBytes: writing.length > 0 ? 0 : channel.latestOffsetBytes,
                     reason: "ring_overflow",
                 },
             });
@@ -198,6 +210,11 @@ export class WorkflowStreamHub {
                 if (item.frame.kind === "graph" && item.seq !== latestGraphSeq) continue;
                 if (item.frame.kind === "run" && item.seq !== latestRunSeq) continue;
                 listener(item);
+            }
+            for (const {delta, text} of writing) {
+                for (const chunk of chunkTextByEscapedUtf8Budget(text, this.maxEscapedBytes, 0)) {
+                    listener({seq: caughtUp, frame: {kind: "delta", delta: {...delta, offsetBytes: chunk.offsetBytes, text: chunk.text}}});
+                }
             }
         } else {
             for (const item of channel.ring) {
@@ -233,6 +250,7 @@ export class WorkflowStreamHub {
                 listeners: new Set(),
                 latestStreamId: "",
                 latestOffsetBytes: 0,
+                open: new Set(),
             };
             this.#channels.set(runId, found);
         }

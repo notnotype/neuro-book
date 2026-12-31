@@ -54,7 +54,6 @@ import {createAssetUrls, markdownAssetsKey} from "./parts/asset-urls";
 import type {AssetUrls} from "./parts/asset-urls";
 import {forwardExpose, PROMPT_EDITOR_METHODS} from "./parts/forward-expose";
 import {markdownInlineAiKey} from "./parts/inline-ai";
-import {markdownPaperEdgeKey} from "./parts/paper-edge";
 import {markdownReportKey} from "./parts/report";
 import type {MarkdownReport} from "./parts/report";
 import {markdownStickerPickerKey, markdownStickersKey} from "./parts/stickers";
@@ -74,8 +73,6 @@ interface Host {
     readonly picker: StickerPicker | null;
     /** 正文里的 AI（`nbook.inline-ai` 没装时为 null：没有任何 AI 入口）。 */
     readonly inlineAi: InlineAiService | null;
-    /** 别的插件放在稿面上缘的浮层。 */
-    readonly paperEdge: ShallowRef<readonly Component[]>;
     /** 正文标记：交来的种类与设置（没有设置服务时按缺省，改不了）。 */
     readonly annotations: AnnotationHost;
 }
@@ -102,7 +99,6 @@ function withHost(host: Host, name: string, load: () => Promise<Component>, fall
             provideToChildren(markdownPropertiesOpenKey, host.propertiesOpen);
             provideToChildren(markdownMediaKey, host.media);
             provideToChildren(markdownPropertiesDescribeKey, host.describeProperty);
-            provideToChildren(markdownPaperEdgeKey, host.paperEdge);
             provideToChildren(annotationHostKey, host.annotations);
             if (host.stickers !== null) provideToChildren(markdownStickersKey, host.stickers);
             if (host.picker !== null) provideToChildren(markdownStickerPickerKey, host.picker);
@@ -221,8 +217,7 @@ export const markdownBrowserPlugin: PluginDefinition = {
                     if (keys.has(straight.key)) listener();
                 })),
             });
-            const paperEdge = shallowRef<readonly Component[]>([]);
-            const host: Host = {annotations, paperEdge, catalog, assets, report, colors, propertiesOpen, media, describeProperty, stickers: stickers.status === "resolved" ? stickers.instance : null, picker: picker.status === "resolved" ? picker.instance : null, inlineAi: inlineAi.status === "resolved" ? inlineAi.instance : null};
+            const host: Host = {annotations, catalog, assets, report, colors, propertiesOpen, media, describeProperty, stickers: stickers.status === "resolved" ? stickers.instance : null, picker: picker.status === "resolved" ? picker.instance : null, inlineAi: inlineAi.status === "resolved" ? inlineAi.instance : null};
             // nb-markdown 的组件都经 `MarkdownHosted.vue` 挂上，拿到 nbook 的宿主（目标分类、文件图标、语言与诊断）。
             const hosted = (component: string, fallback?: (attrs: Record<string, unknown>) => ReturnType<typeof h>, deferred: readonly string[] = []): Component =>
                 withHost(host, `${component}Host`, async () => (await import("./components/MarkdownHosted.vue")).default, fallback, {component}, deferred);
@@ -235,13 +230,6 @@ export const markdownBrowserPlugin: PluginDefinition = {
                     // 这几层都是异步加载的：输入框一拿到引用就可能调这几个方法，代码到之前先记下（见 parts/forward-expose.ts）。
                     PromptEditor: hosted("PromptEditor", undefined, PROMPT_EDITOR_METHODS),
                     PromptTextView: hosted("PromptTextView"),
-                },
-                registerPaperEdge: (component) => {
-                    const raw = markRaw(component);
-                    paperEdge.value = [...paperEdge.value, raw];
-                    return () => {
-                        paperEdge.value = paperEdge.value.filter((item) => item !== raw);
-                    };
                 },
             };
             return {

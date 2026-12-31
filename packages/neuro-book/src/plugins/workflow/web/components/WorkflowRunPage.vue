@@ -73,6 +73,8 @@ const parts = computed(() => {
 
 <style scoped>
 .workflow-run-page {
+    /* 右下角收着写作搭子时，底边的动作往里让，不被胶囊盖住（WorkbenchShell.md）。 */
+    --run-shell-corner-reserve: var(--workbench-corner-reserve, 0px);
     display: flex;
     flex-direction: column;
     width: 100%;

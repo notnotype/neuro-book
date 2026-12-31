@@ -32,7 +32,9 @@ const props = withDefaults(defineProps<{
     replied?: boolean;
     /** 拆到第几条已经画在上面的纸卡里（`ChapterSplitProgress`），这里不再数。 */
     counted?: boolean;
-}>(), {blocked: null, outline: false, replied: false, counted: false});
+    /** 只说左边那句：右边那一步由外面给。 */
+    stepless?: boolean;
+}>(), {blocked: null, outline: false, replied: false, counted: false, stepless: false});
 const emit = defineEmits<{outline: []}>();
 
 const text = usePlotText();
@@ -88,7 +90,7 @@ const said = computed<Said>(() => {
 
 /** 右边那一步。双击的第二下（`detail` 大于 1）不算：第一下已经把按钮换成了“停下”。 */
 const next = computed<Step | null>(() => {
-    if (!props.split.available || trouble.value !== null) return null;
+    if (props.stepless || !props.split.available || trouble.value !== null) return null;
     const {split} = props;
     const now = split.state.value;
     if (now.kind === "running") return {id: "stop", label: text("cheat.split.stop"), stop: true, run: () => split.stop()};

@@ -150,7 +150,9 @@ export function peopleItems(gate: Gate, chapter: string, participants: readonly 
         const goals = goalsOf(view, who, gate.frame.position, "planned").map((goal) => ({goal, shown: gate.name(goal.id)}));
         for (const {goal} of goals.sort((a, b) => (a.shown < b.shown ? -1 : a.shown > b.shown ? 1 : a.goal.id < b.goal.id ? -1 : 1))) {
             if (gate.hiding(goal.id) !== null) {
-                lines.push(gate.secretClass(goal.id) === "shown" ? fixed.hiddenGoalSeeSecrets : fixed.hiddenGoalOf(gate.name(who)));
+                // 藏着的几个写出来一字不差，说一遍就够。
+                const line = gate.secretClass(goal.id) === "shown" ? fixed.hiddenGoalSeeSecrets : fixed.hiddenGoalOf(gate.name(who));
+                if (!lines.includes(line)) lines.push(line);
                 continue;
             }
             lines.push(`目标：${gate.name(goal.id)}${goal.为什么 === null ? "" : `（${goal.为什么}）`}${goal.状态 === "blocked" ? "，受挫" : ""}`);
@@ -173,7 +175,7 @@ export function peopleItems(gate: Gate, chapter: string, participants: readonly 
     });
     for (const label of labels) items.push({label, text: label, told: {kind: "person", name: label, lines: []}});
     if (bodies.length + labels.length > 1) items.push({label: "其他人", text: fixed.OTHERS_NO_ATTITUDE, told: {kind: "aside"}});
-    return {header: fixed.PEOPLE_HEADER, items};
+    return {header: pov === null ? fixed.PEOPLE_HEADER_NO_POV : fixed.PEOPLE_HEADER, items};
 }
 
 /** 场景条件（输出 6）：照抄本章计划上 `nbook.plot.scene` 的各行，按计划的先后；都没有写“细纲与计划没写场景条件”并给提示。 */

@@ -5,6 +5,7 @@
  * - `hideSucceeded` 流程已完成时不列入。
  */
 
+import {isTextRef} from "@notnotype/nb-ui/text";
 import type {Text} from "@notnotype/nb-ui/text";
 
 import type {ProvidedRow, RowState, TaskProvider} from "nbook/plugins/tasks/shared/contracts";
@@ -83,6 +84,13 @@ export function taskProvider(core: WorkflowHostCore, since: number): TaskProvide
     };
 }
 
+/** 流程名后面接上这一次的说明；名字要到窗口里才查得到字的（目录里的键）接不上，照旧只写名字。 */
+function titled(title: Text, note: string | undefined): Text {
+    if (note === undefined || isTextRef(title)) return title;
+    if (typeof title === "string") return `${title} · ${note}`;
+    return Object.fromEntries(Object.entries(title).map(([locale, name]) => [locale, `${name} · ${note}`]));
+}
+
 function rowOf(summary: FlowRunSummary, flow: FlowDefinition | null, projectTitle: string): ProvidedRow {
     const {state} = summary;
     const live = state === "running" || state === "waiting";
@@ -90,7 +98,7 @@ function rowOf(summary: FlowRunSummary, flow: FlowDefinition | null, projectTitl
     const ask = state === "waiting" && summary.ask !== null ? flow?.asks[summary.ask.name]?.title : undefined;
     return {
         id: summary.run,
-        title: flow?.title ?? KIND_LABEL,
+        title: titled(flow?.title ?? KIND_LABEL, summary.note),
         message: state === "failed" ? failedMessage(summary.error) : STATE_MESSAGES[state] ?? ask ?? (state === "running" ? phase ?? null : null),
         state: ROW_STATES[state],
         kind: KIND,

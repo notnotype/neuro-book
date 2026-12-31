@@ -39,11 +39,6 @@ export interface MarkdownComponents {
 
 export interface MarkdownService {
     readonly components: MarkdownComponents;
-    /**
-     * 在稿面上缘放一个浮层（docs/specs/workbench/editor.md 的“稿面上缘”），返回撤下它的函数。组件的属性是 `{address: string | null}`：
-     * 正在编辑的文件，看不见的标签不挂它。它排在正文上面、不占高度，没有事的时候组件自己什么都不画。
-     */
-    registerPaperEdge(component: Component): () => void;
 }
 
 export const markdownKey: ServiceKey<MarkdownService> = defineServiceKey<MarkdownService>("nbook.markdown/markdown");

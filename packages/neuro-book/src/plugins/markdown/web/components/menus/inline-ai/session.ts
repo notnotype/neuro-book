@@ -18,6 +18,8 @@ import type {Ref} from "vue";
 import {INLINE_AFTER_CHARS, INLINE_BEFORE_CHARS, INLINE_BETWEEN_CHARS, INLINE_INSTRUCTION_MAX, INLINE_PLACES_MAX, INLINE_SELECTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
 import type {InlineAiService, InlineBeat, InlineChapter, InlineFailure, InlineRequest, InlineResult} from "nbook/plugins/inline-ai/shared/contracts";
 
+import {typed} from "./typing";
+
 export type InlineTask = InlineRequest["task"];
 
 /** 撤回条留多久。 */
@@ -26,11 +28,6 @@ export const UNDO_BAR_MS = 8000;
 const NOTE_MAX = 400;
 const BEAT_MAX = 1000;
 const NOTES_MAX = 40;
-/** 出字至少这么快（字每秒），比默读稍快；来得多了就加快，积着的半秒放完，看着不断不冲。 */
-const TYPE_RATE = 45;
-const CATCH_UP_S = 0.5;
-/** 整篇都到了以后，剩下的最多再打这么久。 */
-const TAIL_S = 0.9;
 /** 一个窗口里最多替这么多份文档存着没定的改稿，超过时丢最早的。 */
 const PARKED_MAX = 20;
 
@@ -455,9 +452,7 @@ export function createInlineAiSession(options: {
         if (run === null || editor === null) return;
         const latest = run.latest[run.index]!;
         const rest = latest.length - run.shown;
-        const rate = Math.max(TYPE_RATE, run.result === null ? rest / CATCH_UP_S : run.tail / TAIL_S);
-        // 标签页藏着时两帧隔得很久，也只当过了一小会儿，回来不会忽然冲出一大段。
-        const by = run.rushed ? rest : rate * Math.max(0, Math.min(now - painted, 100)) / 1000;
+        const by = run.rushed ? rest : typed(now - painted, rest, run.result === null ? null : run.tail);
         painted = now;
         const before = Math.floor(run.shown);
         run.shown = Math.min(latest.length, run.shown + by);

@@ -1,6 +1,6 @@
 /**
- * 正在拆的时候节拍那张与底栏要画的（docs/specs/plot/split.md 输出 8 到 12）。`useSplitLive` 是哪儿都一样的一份，随 `use-chapter-plot.ts` 走；
- * `useSplitPanel` 只归“本章剧情”面板：底栏说不说拆分的事、跟着冒出来的几条滚。
+ * 正在拆的时候节拍那张要画的（docs/specs/plot/split.md 输出 8 到 12）。`useSplitLive` 是哪儿都一样的一份，随 `use-chapter-plot.ts` 走；
+ * `useSplitPanel` 只归“本章剧情”面板：没拆成的说明、跟着冒出来的几条滚。底栏说哪件事在 `use-dock.ts`。
  */
 
 import {computed, onBeforeUnmount, watch} from "vue";
@@ -54,31 +54,14 @@ export interface SplitPanel {
     readonly strip: ComputedRef<string | null>;
     /** 看着节拍时粗纲又有了新内容：底栏给“更新节拍”，不用先翻回去。 */
     readonly outdated: ComputedRef<boolean>;
-    /** 底栏该说粗纲与拆分（`draft`）、该说拆完了（`split:` 加修订号）；都不是为 null，照面板自己的。 */
-    readonly says: ComputedRef<string | null>;
-    /** 底栏右边那一步由 `ChapterDraftDock` 自己给，面板不再给。 */
-    readonly leads: ComputedRef<boolean>;
-    /** 回话画在左边。粗纲开着时按钮照旧在：“已撤销”那句会一直留着，不能把“拆出节拍”挡掉。 */
-    readonly replied: ComputedRef<boolean>;
     readonly onScroll: () => void;
 }
 
 /** 在面板的 `setup` 里调用。 */
 export function useSplitPanel({plot, front, detached, root, scroller}: SplitPanelOptions): SplitPanel {
-    const {split, live, slot} = plot;
-    const {reply} = plot.writes;
+    const {split, live} = plot;
     const strip = computed(() => (!detached.value && split.state.value.kind === "failed" && split.state.value.folded !== true ? split.state.value.code : null));
     const outdated = computed(() => !detached.value && split.available && front.value === "items" && split.plan.value.before && split.behind.value);
-    const says = computed(() => {
-        if (detached.value) return null;
-        if (live.splitting.value) return "draft";
-        if (reply.value !== null) return front.value === "draft" ? "draft" : null;
-        if (split.done.value !== null) return `split:${split.done.value.revision ?? ""}`;
-        return outdated.value ? "draft" : null;
-    });
-    const written = computed(() => (slot.value?.draft.text.trim() ?? "") !== "");
-    const leads = computed(() => split.available && (live.splitting.value || (front.value === "draft" ? (written.value || split.behind.value) && says.value?.startsWith("split:") !== true : outdated.value && says.value === "draft")));
-
     // 新节拍按原话插在中间或末尾，多半不在眼前：拆完滚到第一条。翻面时卡的高度还在长（`useHeightFollow`），
     // 先滚会被截在旧的高度上，所以等它走完。
     let seeking: ReturnType<typeof setTimeout> | undefined;
@@ -118,5 +101,5 @@ export function useSplitPanel({plot, front, detached, root, scroller}: SplitPane
     watch(() => split.state.value.kind === "running", (running) => {
         if (running) following = true;
     }, {flush: "sync"});
-    return {strip, outdated, says, leads, replied: computed(() => reply.value !== null && !(says.value === "draft" && live.splitting.value)), onScroll};
+    return {strip, outdated, onScroll};
 }

@@ -11,6 +11,7 @@ export const TITLES = {
     appearance: "涉及条目的样子",
     previous: "上一章末尾",
     target: "目标字数",
+    chapter: "这一章",
 } as const;
 
 /** 简报内的段，按顺序（输出 1）。 */
@@ -37,6 +38,10 @@ export const RULES = [
 ] as const;
 
 export const PEOPLE_HEADER = "以下是动机，只用来决定他说什么、做什么；叙述里不写非视角人物想了什么，只写视角人物看得到的表现。";
+/** 这一章没定视角人物时的那一句：不说谁是视角，也就不拿它限制心理描写。 */
+export const PEOPLE_HEADER_NO_POV = "以下是动机，只用来决定他说什么、做什么。";
+/** 写作管线的“这一场的秘密”段首（writing/pipeline.md 输出 2）。 */
+export const SECRETS_HEADER = "这些是写的时候要守住的，不是必须写出来的：按各条写明的谁知道、写到哪一步来写，别的不点破。";
 export const OTHERS_NO_ATTITUDE = "其他人之间没有特别的态度";
 export const SCENE_MISSING = "细纲与计划没写场景条件";
 export const ADDRESS_FOOTER = "叙述一律用左边的称呼，其余名字只在简报里用。";

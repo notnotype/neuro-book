@@ -841,6 +841,11 @@
     margin-top: var(--markdown-block-gap, 0.75em);
 }
 
+/* 占着空章的头一段：它就是正文的第一段，上面没有段距，收下以后不往上跳。 */
+.nb-markdown > .nb-inline-draft-blank:first-child + .nb-inline-draft-paragraphs > p:first-child {
+    margin-top: 0;
+}
+
 /* 写到哪了：一条不占宽的竖线，跟着最后一个字走。 */
 .nb-markdown .nb-inline-draft-caret {
     display: inline-block;

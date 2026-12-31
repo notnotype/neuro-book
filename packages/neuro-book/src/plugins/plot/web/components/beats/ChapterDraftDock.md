@@ -26,6 +26,7 @@ type Props = {
     outline?: boolean; // 对上以后给“去看细纲”
     counted?: boolean; // 拆到第几条已经画在纸卡里，这里不再数
     replied?: boolean; // 左边那句由宿主画（“已撤销”），这里只画右边那一步
+    stepless?: boolean; // 反过来：只画左边那句，右边由宿主给（细纲页上没拆成）
 };
 type Emits = {outline: []};
 ```

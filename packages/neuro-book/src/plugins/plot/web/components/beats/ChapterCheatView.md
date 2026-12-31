@@ -19,7 +19,7 @@
 - **第一次写一章**时，卡片下面有指引（[`ChapterFirstGuide`](ChapterFirstGuide.md)），四页都有。
 - 从人物卡点“本章有 N 条”回到条目，他的亮着、别的变淡；点亮着的以外任何地方、换页或换章就恢复。
 - **拆粗纲**：开拆时 `ChapterSplits` 把纸翻到节拍，标题下面是进度（[`ChapterSplitProgress`](ChapterSplitProgress.md)），节拍下面一条条冒出来（[`ChapterSplitLines`](ChapterSplitLines.md)），跟着往下滚，作者自己往上滚了就不跟；停下翻回来。没拆成、没接模型时标题下面是 [`ChapterSplitStrip`](ChapterSplitStrip.md)。规则见 [`plot.split`](../../../../../../../../docs/specs/plot/split.md) 输出 10 到 12。
-- **底栏**左边写着手头这一张的状态：节拍写几条、写了几条，刚改过时写做了什么与“撤回”；粗纲写存了没有、没存上的原因、拆到哪了（[`ChapterDraftDock`](ChapterDraftDock.md)）。拆完换成 [`ChapterSplitNote`](ChapterSplitNote.md)，它的清单与“留不留”在底栏上面（[`ChapterSplitPanel`](ChapterSplitPanel.md)）；拆的时候翻到哪一面都看得到进度；看着节拍而粗纲有了新内容时，这里当场给“更新节拍”。右边是接着做的那一步（有节拍时“去看细纲”，没有时“先手记节拍”；粗纲写了字以后由 `ChapterDraftDock` 给），没有接得上的就不画按钮。人物、伏笔与空着的细纲没有底栏。粗纲在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），哪一页、哪一张都在；粗纲单独摆着时这两样都跟着它走，这里不再写。移出一条要改设定时，在那一条里列出来等作者确认（[`ChapterAside`](ChapterAside.md)）。拆分的事底栏怎么说、什么时候跟着滚，都在 `web/beats/use-split-live.ts`。
+- **底栏**同一时间只说一件事，先后定在 `web/beats/use-dock.ts`。左边写着手头这一张的状态：节拍写几条、写了几条，刚改过时写做了什么与“撤回”；粗纲写存了没有、没存上的原因、拆到哪了（[`ChapterDraftDock`](ChapterDraftDock.md)）。拆完换成 [`ChapterSplitNote`](ChapterSplitNote.md)，它的清单与“留不留”在底栏上面（[`ChapterSplitPanel`](ChapterSplitPanel.md)）；拆的时候翻到哪一面都看得到进度；看着节拍而粗纲有了新内容时，这里当场给“更新节拍”。右边是接着做的那一步（有节拍时“去看细纲”，没有时“先手记节拍”；粗纲写了字以后由 `ChapterDraftDock` 给），没有接得上的就不画按钮。细纲页的那一步是“写正文”（正文写过一部分时叫“继续写正文”），旁边的小箭头里另有“写完再审修”；正文里可能写过几条、还没对过时，主按钮是“对上正文”，“继续写正文”收进小箭头，对过了、还有没认出来的时小箭头里也有“对上正文”；点了就在稿纸上写，稿纸开着别的章时先打开这一章。写着、审着、正在对、等作者收下、没写成时按钮收起，左边写一句到了哪一步，停、收下、退回都在稿纸底部的框里；节拍都写进正文了也写一句。刚对完时写对上几条，旁边是“撤回对上”，正文再变才收走；有设定变化没生效时写几条，按钮是“再试一次”；这几句粗纲页也写。人物、伏笔与空着的细纲没有底栏。粗纲在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），哪一页、哪一张都在；粗纲单独摆着时这两样都跟着它走，这里不再写。移出一条要改设定时，在那一条里列出来等作者确认（[`ChapterAside`](ChapterAside.md)）。拆的时候跟着滚在 `web/beats/use-split-live.ts`。
 - 焦点在面板里、不在输入框时，Ctrl/Cmd+Z 撤回、加 Shift 重做。按钮与按键是同一串，能一步步往回退。写入或撤回拿掉了焦点所在的那一行时，焦点回到面板自己身上（`web/beats/keep-focus.ts`），接着按还有反应。撤销栈是几处共用的，栈顶是在这里做的才有“撤回”。
 - 写到一半的字不丢：正改着的一句在换章、换页、关面板时存进它自己那一章；“记一条”“不能说破”“读者惦记”没存的字按章留在 `chapter-cheat-session.ts`，重开面板还在；这几样连同正改着的一句在本机也留一份（`typing-keep.ts`），刷新、关页以后还在。输入法选字时的回车、Esc、Ctrl+回车都不算（`web/beats/composing.ts`）。
 - 刚新建的一章打开后，光标直接进粗纲。
@@ -68,6 +68,8 @@ type Props = {
     places?: CardPlaces | null;
     /** 这位作者记过第一章没有；不给时不画指引。 */
     firstChapter?: FirstChapter | null;
+    /** 从细纲写出正文；宿主没有写作能力时不给，细纲页的底栏就没有“写正文”。作者选了纯手搓时它的 `enabled` 为假，同样没有。 */
+    writing?: ChapterWriting | null;
 };
 ```
 

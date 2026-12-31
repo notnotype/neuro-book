@@ -230,7 +230,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ArrangeIslandFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "draftPlace" | "places" | "firstChapter" | "onOpenModels">>({
+    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "draftPlace" | "places" | "firstChapter" | "writing" | "onOpenModels">>({
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
@@ -369,7 +369,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ChapterDraftViewFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterDraftDock, "drafts" | "chapterId" | "reason" | "hasBeats">>({
+    defineLabFixture<BeatPartOf<typeof ChapterDraftDock, "drafts" | "chapterId" | "reason" | "hasBeats" | "split" | "blocked" | "outline" | "replied" | "counted" | "stepless" | "onOutline">>({
         component: "ChapterDraftDock",
         noInput: "样子由草稿的存储状态定，场景各给一种",
         scenes: [

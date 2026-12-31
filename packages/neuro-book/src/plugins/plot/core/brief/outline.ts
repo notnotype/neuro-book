@@ -102,15 +102,15 @@ function writeFrame({chapter: exit, join: joinExit}: Exits, frame: OutlineFrame,
     const items: BriefItem[] = [];
     const withheld: WithheldNote[] = [];
     const withheldBeats: WithheldBeat[] = [];
-    const addNotes = (notes: readonly OutlineNote[], where: string, gates: readonly Gate[] = [gate]): void => {
+    const addNotes = (notes: readonly OutlineNote[], where: string, written = false, gates: readonly Gate[] = [gate]): void => {
         for (const note of notes) {
             const entries = [...new Set(gates.flatMap((item) => exit.blockersOf(item, {text: note.text})))];
             if (entries.length > 0) withheld.push({note: note.id, reason: "name", entries});
-            else items.push({label: `${where}的作者注释`, text: `${fixed.NOTE_PREFIX}${note.text}`, protect: true});
+            else items.push({label: `${where}的作者注释`, text: `${fixed.NOTE_PREFIX}${note.text}`, protect: true, ...(written ? {written} : {})});
         }
     };
     // 整章的注释只写一次，哪一份都要能给。
-    if (index === 0) addNotes(outline.notes, "整章", all.map((item) => item.gate));
+    if (index === 0) addNotes(outline.notes, "整章", false, all.map((item) => item.gate));
     if (all.length > 1 && gate.frame.label !== null) items.push({label: gate.frame.label, text: `〔${gate.frame.label}〕`, protect: true});
     const join = outline.join === null ? null : joinText(joinExit, gate, outline.join);
     if (join !== null) items.push({label: "怎么接上一章", text: join});
@@ -126,18 +126,20 @@ function writeFrame({chapter: exit, join: joinExit}: Exits, frame: OutlineFrame,
         const where = `第 ${String(count)} 场`;
         const head = settledHead(gate.frame.view, group, beats);
         const title = group.title !== null && exit.blockersOf(gate, {text: group.title}).length === 0 ? `：${group.title}` : "";
-        items.push({label: where, text: `${where}${title}`, protect: true});
+        const through = beats.every((beat) => beat.state === "written");
+        const mark = (written: boolean): {readonly written?: true} => (written ? {written} : {});
+        items.push({label: where, text: `${where}${title}`, protect: true, ...mark(through)});
         const context = whereWho(exit, gate, head);
-        if (context.length > 0) items.push({label: `${where}的地点与在场的人`, text: context.join("；")});
-        addNotes(group.notes, where);
+        if (context.length > 0) items.push({label: `${where}的地点与在场的人`, text: context.join("；"), ...mark(through)});
+        addNotes(group.notes, where, through);
         for (const beat of beats) {
             // 计划里的拍，原话在“本章计划”里照写，这里再遮没有意义。
             const planned = frame.plans.has(beat.beat);
             const entries = planned ? [] : exit.blockersOf(gate, {text: beat.text});
             if (entries.length > 0) withheldBeats.push({beat: beat.beat, entries});
             const text = planned ? exit.verbatim(beat.text) : entries.length > 0 ? fixed.WITHHELD_BEAT : beat.text;
-            items.push({label: `${where}的一拍`, text: `- ${text}`, protect: true});
-            addNotes(beat.notes, `${where}的一拍`);
+            items.push({label: `${where}的一拍`, text: `- ${text}`, protect: true, ...mark(beat.state === "written")});
+            addNotes(beat.notes, `${where}的一拍`, beat.state === "written");
         }
     }
     return {items, withheld, withheldBeats};

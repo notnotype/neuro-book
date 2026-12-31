@@ -6,7 +6,7 @@ import type {CanonReadView, Mode, ReadPosition, StoryChange} from "@notnotype/nb
 
 import {DEFAULT_SECRECY, ENTRY_TYPES, MARK_IDS, type Secrecy} from "../../shared/declarations";
 import type {InstructionSnapshot} from "../../shared/instructions";
-import {allTellings, isPositionFailure} from "../change-index";
+import {allTellings, isPositionFailure, isWrittenTelling} from "../change-index";
 import {decisionHangsOn} from "../decisions";
 import {foreshadowIndex} from "../foreshadowing";
 import {firstReveal, knowingIndex, readerKnowing, type KnowingRow} from "../knowledge";
@@ -88,7 +88,7 @@ export function revealDependencies(view: CanonReadView, point: string, instructi
     const plans: {plan: string; chapter: string | null; mode: string}[] = [];
     for (const item of allTellings(view)) {
         if (item.owner.kind !== "change" || item.telling.edge !== undefined || !settled.has(item.owner.id)) continue;
-        const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && item.located.kind === "lost");
+        const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && !isWrittenTelling(item));
         if (!unwritten) continue;
         for (const mark of item.telling.marks ?? []) {
             if (mark.kind === MARK_IDS.reveal && mark.version === 1 && mark.point === point) {

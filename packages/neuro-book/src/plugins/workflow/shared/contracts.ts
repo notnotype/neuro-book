@@ -157,6 +157,25 @@ export interface FlowModelRequest {
         readonly stripThinkTags?: boolean;
     };
     readonly answer?: {readonly description: string; readonly schema: TSchema};
+    /**
+     * 请求没有正常写完、但已经写出文字时，把这半截交给流程，返回的快照照常登记（返回 `null` 就不留）。同步调用，只在两种时候：
+     * 运行被停下或宿主关停的那一刻；请求最终失败时。早停选稿不调用。要先开 `stream`，交来的正是已经推给订阅者的那些字。
+     * 声明了它，已经写出文字的失败就不再自动重发：重发会把看着写出来的字换掉。
+     */
+    readonly salvage?: (partial: FlowPartialText) => CandidateSnapshotInput | null;
+}
+
+/** 没写完就断了的一段输出。 */
+export interface FlowPartialText {
+    /** 已剥去思考标签的文字，一定非空。 */
+    readonly text: string;
+    /** 断在思考标签里，或有孤立的思考标签。 */
+    readonly thinkLeak: boolean;
+    /** `stopped` 是停下或宿主关停；`failed` 是请求失败。 */
+    readonly reason: "stopped" | "failed";
+    /** 失败码；停下时为 `null`。 */
+    readonly code: string | null;
+    readonly resolvedModel: string;
 }
 
 export interface FlowModelReply {
@@ -593,6 +612,8 @@ export const FlowRunSummarySchema = Type.Object({
     flow: Type.String(),
     /** 流程登记的标题；登记它的插件没装时为 null，界面写流程 id。 */
     title: Nullable(TextSchema),
+    /** 启动时给的一句说明（例如章名）；没给就没有。 */
+    note: Type.Optional(Type.String()),
     version: Type.Integer(),
     project: Type.String(),
     concurrencyKey: Type.String(),
@@ -692,7 +713,11 @@ export interface FlowStart {
     };
     readonly input: JsonValue;
     readonly origin?: string;
+    /** 这一次做的是什么，一句话（例如章名）：接在流程名后面，写在后台任务与工作流列表里。去掉两头空白，至多 120 个字符，长了截断。 */
+    readonly note?: string;
 }
+
+export const FLOW_NOTE_MAX = 120;
 
 export interface FlowSelectInput {
     readonly run: string;

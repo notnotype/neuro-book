@@ -252,8 +252,9 @@ export const fixtures: LabFixture[] = [
             {id: "rewrite", label: "刚收下改稿", input: {props: {kind: "rewrite", places: 1, shortcut: "⌘Z"}}},
             {id: "many", label: "一轮收下了三处", input: {props: {kind: "rewrite", places: 3, shortcut: "Ctrl+Z"}}},
             {id: "insert", label: "新稿写进了正文", input: {props: {kind: "insert", places: 1, shortcut: "Ctrl+Z"}}},
+            {id: "chapter", label: "整章收下，对上了几条", input: {props: {kind: "chapter", places: 1, shortcut: "Ctrl+Z", matched: {text: "对上 3 条节拍", undo: true, undoing: false}}}},
             {id: "english", label: "英文界面", input: {props: {kind: "rewrite", places: 1, shortcut: "Ctrl+Z"}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiUndo>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue")).default, {events: ["undo", "close", "hold"]})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiUndo>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue")).default, {events: ["undo", "undo-match", "close", "hold"]})),
     }),
 ];

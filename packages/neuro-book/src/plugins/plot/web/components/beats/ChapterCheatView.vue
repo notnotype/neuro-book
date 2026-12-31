@@ -3,7 +3,7 @@
  * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或浮窗，IDE 模式里停靠或浮动。跟着正在编辑的章走，四页：粗纲
  * （粗纲与节拍两张纸叠着）、细纲、人物、伏笔。合同见 docs/specs/plot/author-ui.md 输出 33 到 38。
  */
-import {computed, nextTick, onBeforeUnmount, provide, ref, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, useTemplateRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import {DropdownMenu, OverlayScrollbar} from "@notnotype/nb-ui/components";
@@ -24,6 +24,8 @@ import type {ProseSpot} from "../../beats/chapter-items";
 import {useChapterLoop} from "../../beats/chapter-loop";
 import type {LoopNotice} from "../../beats/chapter-loop";
 import {snapshotName} from "../../beats/chapter-reads";
+import {MATCH_STATUS, useChapterWrite} from "../../beats/chapter-write";
+import type {ChapterWriting, WriteAction} from "../../beats/chapter-write";
 import {seedsWaiting} from "../../beats/chapter-seeds";
 import {draftPlaceItems, pickDraftPlace} from "../../beats/draft-place";
 import type {DraftPlace} from "../../beats/draft-place";
@@ -33,6 +35,7 @@ import {ROW_MOTION, useHeightFollow} from "../../beats/pane-motion";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {useOwnChapterPlot, useSharedChapterPlot, viewKey} from "../../beats/use-chapter-plot";
 import type {PlotTarget, ReadPane} from "../../beats/use-chapter-plot";
+import {useDock} from "../../beats/use-dock";
 import {useSplitPanel} from "../../beats/use-split-live";
 import {listOf} from "../../labels";
 import {useKeepFocus} from "../../beats/keep-focus";
@@ -96,7 +99,9 @@ const props = withDefaults(defineProps<{
     places?: CardPlaces | null;
     /** 这位作者记过第一章没有；没给就不画指引。 */
     firstChapter?: FirstChapter | null;
-}>(), {onOpenChapter: undefined, onOpenEntry: undefined, onOpenSecrets: undefined, headSlots: null, follow: null, draftPlace: null, places: null, firstChapter: null});
+    /** 从细纲写出正文；宿主没有写作能力时为 null，不画那个按钮。 */
+    writing?: ChapterWriting | null;
+}>(), {onOpenChapter: undefined, onOpenEntry: undefined, onOpenSecrets: undefined, headSlots: null, follow: null, draftPlace: null, places: null, firstChapter: null, writing: null});
 
 const text = usePlotText();
 
@@ -375,12 +380,43 @@ const sheetCount = computed(() => {
     return words === 0 ? null : text("cheat.words", {count: words});
 });
 const root = useTemplateRef<HTMLElement>("root");
+/** 细纲里算数的节拍；设想、待定的不写，也就不等它。 */
+const outlined = computed(() => {
+    const outline = plot.outlineReads.value.value;
+    if (outline === null || outline.chapter !== chapterId.value) return null;
+    const read = new Map(items.value.map((item) => [item.beatId, item]));
+    return outline.groups.flatMap((group) => group.beats.flatMap((beat) => {
+        const item = read.get(beat.beat);
+        // 对上正文时世界不收、整条先待定的，还是写到了的那条。
+        return beat.idea || (beat.held && item?.stuck !== true) ? [] : [{id: beat.beat, written: item?.state === "written", retired: item?.retired === true, stuck: item?.stuck === true}];
+    }));
+});
+/** 右岛收起时这里还挂着，要量一下露没露着。 */
+const dockSpeaks = (): boolean => items.value.length > 0 && dock.speaks() && (root.value?.getBoundingClientRect().width ?? 0) > 0 && root.value?.checkVisibility() === true;
+const {actions: writeActions, labelOf: writeLabel, run: runWrite, status: writeStatus} = useChapterWrite({
+    text, writing: props.writing, chapterId, beats: outlined, dock: dockSpeaks,
+    activeDocument: computed(() => props.activeDocument.value),
+    target: computed(() => slot.value?.draft.target ?? null),
+});
+const WRITE_ICON = {write: "i-lucide-feather", review: "i-lucide-spell-check", match: "i-lucide-text-search", retry: "i-lucide-rotate-ccw"} as const satisfies Readonly<Record<WriteAction, string>>;
+const WRITE_NOTE = {write: "cheat.write.moreNote", review: "cheat.write.reviewNote", match: "cheat.write.matchNote", retry: "cheat.write.retryNote"} as const satisfies Readonly<Record<WriteAction, string>>;
+const writeWays = computed<DropdownMenuItemData[]>(() => writeActions.value.slice(1).map((action) => ({id: action, label: writeLabel(action), description: text(WRITE_NOTE[action]), iconClass: WRITE_ICON[action]})));
+/** 粗纲那一页只说对上正文的几句，别的在细纲页说。 */
+const writeSaid = computed(() => (pane.value === "outline" || (pane.value === "write" && writeStatus.value !== null && MATCH_STATUS.has(writeStatus.value.id)) ? writeStatus.value : null));
+/** 别的页上改完那句话是在哪一页说的：换到细纲页，写没写、对没对的话更要紧，不让它盖着；回去还在。 */
+const repliedOn = shallowRef<Pane>(pane.value);
+watch(() => reply.value?.text, () => (repliedOn.value = pane.value), {flush: "sync"});
+const replySaid = computed(() => (pane.value === "outline" && repliedOn.value !== "outline" && writeStatus.value !== null ? null : reply.value));
 useKeepFocus(() => root.value);
-/** 拆分的事底栏怎么说、什么时候跟着滚，都在 `use-split-live.ts`。 */
+/** 拆的时候什么时候跟着滚在 `use-split-live.ts`；底栏此刻说哪件事在 `use-dock.ts`。 */
 const splitPanel = useSplitPanel({plot, front: computed(() => (pane.value === "write" ? leaf.value : null)), detached, root, scroller});
-const {strip, replied} = splitPanel;
-/** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
-const dock = computed(() => splitPanel.says.value ?? (reply.value !== null ? `reply:${reply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : "count"));
+const {strip} = splitPanel;
+const dock = useDock({
+    plot, detached, outdated: splitPanel.outdated, status: writeSaid, reply: replySaid,
+    // 粗纲单独摆着时，这一页剩下的是节拍。
+    page: computed(() => (pane.value === "outline" ? "outline" : pane.value !== "write" ? null : detached.value ? "items" : leaf.value)),
+});
+const {turn: said, key: dockKey, drafted, stepless} = dock;
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && (items.value.length > 0 || reply.value !== null)));
 const dockCount = computed(() => {
@@ -390,7 +426,12 @@ const dockCount = computed(() => {
     return noted === 0 ? count : [count, text("cheat.note.count", {count: noted})].join(text("fmt.dot"));
 });
 const next = computed(() => {
-    if (pane.value !== "write" || splitPanel.leads.value) return null;
+    if (dock.leads.value) return null;
+    if (pane.value === "outline") {
+        const action = writeActions.value[0];
+        return action === undefined ? null : {id: action === "match" || action === "retry" ? "match" : "prose", label: writeLabel(action), icon: WRITE_ICON[action], run: () => runWrite(action)};
+    }
+    if (pane.value !== "write") return null;
     // 拆的时候又改了粗纲：说完拆了几条，接着就能更新。
     if (splitPanel.outdated.value) return {id: "update", label: text("cheat.split.update"), run: () => split.start()};
     if (items.value.length > 0) return {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")};
@@ -622,14 +663,26 @@ const headAt = computed(() => {
                 <div v-if="docked" class="ccv-dock nb-ui-expand"><div>
                     <footer class="cp-dock">
                         <Transition name="cp-fade">
-                            <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
-                                <template v-if="reply !== null && replied"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="plot.stepHistory('undo', root)">{{ text("cheat.takeBack") }}</button></template>
-                                <ChapterSplitNote v-else-if="splitDone !== null && dock.startsWith('split:')" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="plot.stepHistory('undo', root)" />
-                                <ChapterDraftDock v-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :has-beats="items.length > 0" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" outline :replied="replied" :counted="leaf === 'items' && pane === 'write'" @outline="showPane('outline')" />
-                                <span v-else-if="dock === 'count'" class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ dockCount }}</span></span>
+                            <div :key="dockKey" class="cp-dock__line" role="status" data-cheat-dock>
+                                <template v-if="said === 'reply' && replySaid !== null"><span class="cp-dock__reply" :data-tone="replySaid.tone" :title="replySaid.text" data-cheat-undo-notice>{{ replySaid.text }}</span><button v-if="replySaid.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: replySaid.undo})" data-cheat-undo @click="plot.stepHistory('undo', root)">{{ text("cheat.takeBack") }}</button></template>
+                                <ChapterSplitNote v-else-if="said === 'split' && splitDone !== null" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="plot.stepHistory('undo', root)" />
+                                <template v-else-if="said === 'write' && writeSaid !== null">
+                                    <span class="cp-dock__state" :data-tone="writeSaid.tone" :data-cheat-write="writeSaid.id"><i aria-hidden="true" /><span>{{ writeSaid.text }}</span></span>
+                                    <button v-if="writeSaid.undo != null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null || writeSaid.undoing" :title="readonlyReason ?? undefined" data-cheat-undo-match @click="writeSaid.undo()">{{ text("cheat.write.undoMatch") }}</button>
+                                </template>
+                                <ChapterDraftDock v-if="drafted" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :has-beats="items.length > 0" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" outline :replied="said !== 'draft'" :stepless="stepless" :counted="leaf === 'items' && pane === 'write'" @outline="showPane('outline')" />
+                                <span v-else-if="said === 'count'" class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ dockCount }}</span></span>
                             </div>
                         </Transition>
-                        <Transition name="cp-fade"><button v-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :data-cheat-next="next.id" @click="next.run()">{{ next.label }}</button></Transition>
+                        <Transition name="cp-fade">
+                            <span v-if="next !== null && 'icon' in next" :key="next.id" class="cp-dock__write">
+                                <DropdownMenu v-if="writeWays.length > 0" :items="writeWays" align="end" @select="(way: string) => runWrite(way as WriteAction)">
+                                    <button type="button" class="cp-dock__ways nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
+                                </DropdownMenu>
+                                <button type="button" class="cp-dock__go cp-dock__go--main nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
+                            </span>
+                            <button v-else-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :data-cheat-next="next.id" @click="next.run()">{{ next.label }}</button>
+                        </Transition>
                     </footer>
                 </div></div>
             </Transition>

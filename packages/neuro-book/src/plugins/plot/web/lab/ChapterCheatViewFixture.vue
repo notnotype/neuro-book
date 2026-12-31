@@ -10,6 +10,9 @@ import {acceptingEditor, xingxiaOutline} from "nbook/plugins/canon/web/lab/xingx
 import ChaptersView from "nbook/plugins/canon/web/components/chapters/ChaptersView.vue";
 import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 
+import type {ChapterDraft} from "nbook/plugins/inline-ai/shared/contracts";
+
+import type {ChapterWriting} from "../beats/chapter-write";
 import type {DraftPlace} from "../beats/draft-place";
 import {memoryFirstChapter} from "../beats/first-chapter-record";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
@@ -44,6 +47,12 @@ const split = computed(() => place.value !== null && place.value.form !== "stack
 const collapsed = shallowRef<readonly string[]>(xingxiaOutline.outline.flatMap((node) => (node.kind === "group" && !node.title.startsWith("第三卷") ? [node.key] : [])));
 const density = shallowRef<"beats" | "digests" | "lines">("beats");
 const nothing = (): void => undefined;
+/** 《星瑕》的场景里能写正文：按钮在，点了不做事；写起来的样子在真实窗口里看。 */
+const idle: ChapterDraft = {
+    state: shallowRef(null), prose: shallowRef({empty: false}), matching: () => null, matched: shallowRef(null), match: async () => undefined,
+    start: async () => undefined, stop: async () => undefined, step: nothing, again: async () => undefined, accept: async () => false, cancelConfirm: nothing, reject: async () => undefined, details: nothing,
+};
+const proseWriting: ChapterWriting | null = approved ? {enabled: shallowRef(true), open: () => shallowRef(idle), addressOf: async () => null, show: async () => true} : null;
 const firstChapter = memoryFirstChapter(props.scene !== "first");
 
 // 停在哪一页、哪一面是组件自己的状态：这几个场景替人点一下，读完之前还没画出来。
@@ -90,6 +99,7 @@ onUnmounted(() => {
                 :follow="approved ? null : () => chapter"
                 :draft-place="place"
                 :first-chapter="firstChapter"
+                :writing="proseWriting"
                 :on-open-chapter="open"
                 :on-open-causal-net="nothing"
                 :on-open-arrange="nothing"
