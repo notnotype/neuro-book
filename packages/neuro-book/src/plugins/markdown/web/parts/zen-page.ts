@@ -138,10 +138,16 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
     /** 自己放回去的滚动位置：由它引起的滚动不重新记，过渡里逐帧放回时才不会越挪越偏。 */
     let placedAt: number | null = null;
 
+    /** 稿纸的宽和记着的那一行时不一样了：字重新折过行。 */
+    function reflowed(): boolean {
+        const width = paper.value?.offsetWidth ?? 0;
+        return resting !== null && width > 0 && width !== resting.width;
+    }
     function rest(): void {
         if (restFrame !== 0) cancelAnimationFrame(restFrame);
         restFrame = requestAnimationFrame(() => {
             restFrame = 0;
+            if (reflowed()) return keepResting();
             const width = paper.value?.offsetWidth ?? 0;
             const line = anchor === null && options.visible() && width > 0 ? anchorNow() : null;
             if (line !== null) resting = {line, width};
@@ -151,7 +157,7 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
     function keepResting(): void {
         const box = scroller.value;
         const width = paper.value?.offsetWidth ?? 0;
-        if (anchor !== null || resting === null || box === null || width === 0 || width === resting.width || !options.visible()) return;
+        if (anchor !== null || resting === null || box === null || !reflowed() || !options.visible()) return;
         const line = lineAt(resting.line.position);
         resting = {...resting, width};
         if (line === null) return;
@@ -160,7 +166,11 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
     }
 
     function release(): void {
-        if (anchor !== null) rest();
+        if (anchor !== null) {
+            // 这段时间由 `anchor` 守着，平时记的那一行已经过时。
+            resting = null;
+            rest();
+        }
         anchor = null;
         if (settleTimer !== null) clearTimeout(settleTimer);
         settleTimer = null;
@@ -311,7 +321,9 @@ export function useZenPage(options: ZenPageOptions): ZenPage {
         },
         scrolled: () => {
             const box = scroller.value;
-            if (box === null || placedAt === null || Math.abs(box.scrollTop - placedAt) >= 1) {
+            // 滚到中间时重新折行，浏览器自己会先挪一次滚动位置（它守的是顶上那一行），这不是作者在滚：照样放回正在看的那一行。
+            if (anchor === null && reflowed()) keepResting();
+            else if (box === null || placedAt === null || Math.abs(box.scrollTop - placedAt) >= 1) {
                 placedAt = null;
                 resting = null;
                 rest();
