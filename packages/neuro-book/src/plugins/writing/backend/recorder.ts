@@ -187,6 +187,8 @@ export class ChapterRecorder {
                 this.#store.save({...match, undone: true});
                 this.#tell({...match, undone: true});
             }
+            // 一起退掉的那几次跟随里也有别的节拍，照此刻的正文再跟一遍。
+            if (gone.length > 0) this.#touch(project, chapter, 0);
             return {ok: true};
         });
     }

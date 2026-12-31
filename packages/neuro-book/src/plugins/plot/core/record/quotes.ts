@@ -168,13 +168,20 @@ function nearest(paragraph: string, index: number, wanted: string): Near | null 
     return best === null ? null : {paragraph: index, start: at[best.start]!, end: at[best.end - 1]! + 1, distance: best.distance};
 }
 
+/** 记着的那句一字不差地在正文里；不止一处时照旧是第几处。 */
+export function sameQuote(prose: Prose, {quote, nth}: Spot): Spot | null {
+    const count = countUpTo(prose, quote, null);
+    return count === 0 ? null : count === 1 ? {quote} : {quote, nth: Math.min(nth ?? 1, count)};
+}
+
 /**
  * 记着的那句此刻在哪：原样在的照旧；作者改过几个字、还认得出是同一句的，换成现在的写法。差得多、有两处差不多像、多了或少了“没”“不”这类字的
  * 都算不在了。
  */
-export function followQuote(prose: Prose, {quote, nth}: Spot): Spot | null {
-    const count = countUpTo(prose, quote, null);
-    if (count > 0) return count === 1 ? {quote} : {quote, nth: Math.min(nth ?? 1, count)};
+export function followQuote(prose: Prose, spot: Spot): Spot | null {
+    const same = sameQuote(prose, spot);
+    if (same !== null) return same;
+    const {quote} = spot;
     const wanted = fold(quote).text;
     const near = prose.paragraphs.flatMap((paragraph, index) => (index < prose.from ? [] : nearest(paragraph, index, wanted) ?? [])).sort((a, b) => a.distance - b.distance);
     const [best, second] = near;

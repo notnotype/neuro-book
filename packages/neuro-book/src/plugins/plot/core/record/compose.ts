@@ -10,7 +10,7 @@ import type {Matched, RecordComposed, RecordRefs, Yield} from "../../shared/reco
 import {readAnswer} from "./answer";
 import {matchedOf, RecordDrafts} from "./drafts";
 import {chapterBeats} from "./material";
-import {followQuote, locateQuote, proseOf} from "./quotes";
+import {followQuote, locateQuote, proseOf, sameQuote} from "./quotes";
 import type {Prose, Spot} from "./quotes";
 
 const HELD_NOTE = "写进了正文，但在这一章还不成立，先待定";
@@ -63,10 +63,12 @@ export function composeRecord(view: CanonReadView, input: {
         const beat = beats.get(change);
         // 不在这一章了、话改过了、别处已经标上了：回话说的不是现在这条。
         if (beat === undefined || beat.change.text !== text) continue;
+        // 正文里撤掉又回来的那一句不算作者退掉过。
+        const back = new Set(beat.open.flatMap((telling) => matchedOf(telling)?.off?.quote ?? []));
+        const usable = (spots.get(change) ?? []).filter((spot) => back.has(spot.quote) || !withdrawn(input.before, change, spot));
         for (const [index, telling] of beat.open.entries()) {
-            const spot = spots.get(change)?.[index];
+            const spot = usable[index];
             if (spot === undefined) break;
-            if (matchedOf(telling) === null && withdrawn(input.before, change, spot)) continue;
             drafts.write(change, telling.id, spot);
             matched.push({change, quote: spot.quote});
         }
@@ -115,7 +117,8 @@ export function composeFollow(view: CanonReadView, input: {readonly chapter: str
                     gone += 1;
                 } else if (now.quote !== telling.quote || now.nth !== telling.nth) drafts.write(change.id, telling.id, now);
             } else if (mark.off !== undefined && mark.off.chapter === chapter && change.certainty !== "idea" && change.status === "active") {
-                const now = followQuote(prose, mark.off);
+                // 要一字不差才算回来了：另写的一稿里差不多的一句，作者可能刚把它的记账撤回。
+                const now = sameQuote(prose, mark.off);
                 if (now === null) continue;
                 drafts.write(change.id, telling.id, now);
                 back += 1;

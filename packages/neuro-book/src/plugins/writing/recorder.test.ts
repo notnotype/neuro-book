@@ -169,6 +169,39 @@ describe("撤回", () => {
         expect(book.change(a).told[0]!.source).toBe("outline");
     });
 
+    test("撤回以后又收下另写的一稿：同一条记在新写的那句上；再撤回，正文里差不多的一句不会自己被认回去", async () => {
+        const a = book.beat("1", "星瑾摔碎盒子", 1);
+        const again = SMASH.replace("一地", "满地");
+        app.recorder.open(PROJECT);
+        app.model.queue(reply([1, SMASH]), reply([1, SMASH], [1, "她把盒子砸向墙角，木屑飞了满屋。"]));
+        await app.recorder.undo((await app.accept("1", SMASH)).run);
+        const second = await app.accept("1", "她把盒子砸向墙角，木屑飞了满屋。");
+        expect(book.change(a).told[0]!.quote).toBe("她把盒子砸向墙角，木屑飞了满屋。");
+
+        book.write("1", "");
+        await app.quiet();
+        app.model.queue(reply([1, again]));
+        const third = await app.accept("1", again);
+        expect(book.written()).toEqual([a]);
+        await app.recorder.undo(third.run);
+        await app.quiet();
+        expect([book.written(), second.state]).toEqual([[], "completed"]);
+    });
+
+    test("撤回时把后来自动退回的几条也牵回来了：照此刻的正文再跟一遍", async () => {
+        const [a, b] = [book.beat("1", "星瑾摔碎盒子", 1), book.beat("1", "星瑾离家", 2)];
+        app.recorder.open(PROJECT);
+        app.model.queue(reply([1, SMASH]), reply([1, LEAVE]));
+        await app.accept("1", SMASH);
+        const {run} = await app.accept("1", LEAVE);
+        book.write("1", "");
+        await app.quiet();
+        await app.recorder.undo(run);
+        await app.quiet();
+        expect(book.written()).toEqual([]);
+        expect([a, b].map((id) => book.change(id).told.length)).toEqual([1, 1]);
+    });
+
     test("作者在这之后改过这条的话：撤掉记账，改的话留着；改的就是写在哪一句，不替他撤，交回是哪次修订", async () => {
         const a = book.beat("1", "星瑾摔碎盒子", 1);
         app.model.queue(reply([1, SMASH]), reply([1, SMASH]));
