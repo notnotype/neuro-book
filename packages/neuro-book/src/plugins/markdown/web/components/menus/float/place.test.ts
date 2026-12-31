@@ -1,7 +1,7 @@
 /** 选区菜单与改写框摆在哪（docs/specs/workbench/markdown-editing.md 输出 7、docs/specs/workbench/inline-ai.md 输出 3）。 */
 import {describe, expect, it} from "bun:test";
 
-import {cardRoom, cardSide, cardSpan, cardTop, clearOf, EDGE, outOfSight, placeMenu, scrollForCard, scrollForCaret} from "./place";
+import {cardRoom, cardSide, cardSpan, cardTop, clearOf, dockClear, dockRoom, dockSpan, dockTop, EDGE, outOfSight, placeMenu, scrollForCard, scrollForCaret, scrollToShow} from "./place";
 import type {Anchor, Area} from "./place";
 
 const area: Area = {width: 1100, height: 780};
@@ -98,5 +98,41 @@ describe("滚开、写到框下面", () => {
         const bottom = 770 - by;
         expect(cardTop({left: 0, top: bottom - 24, bottom}, area, "below", 44)).toBeGreaterThanOrEqual(bottom);
         expect(scrollForCaret(770, area, "above", 44)).toBeLessThan(by);
+    });
+});
+
+describe("停在底部", () => {
+    const height = 120;
+    const free = dockClear(area, height);
+
+    it("放在版心正中、整个在稿面里，长高时底边不动，上面总留出一截正文", () => {
+        const {left, width} = dockSpan(column, area);
+        expect(left + width / 2).toBe(column.left + column.width / 2);
+        const wide = dockSpan({left: 20, width: 1800}, {width: 1840, height: 780});
+        expect(wide.left + wide.width / 2).toBe(920);
+        expect(dockTop(area, 44) + 44).toBe(dockTop(area, 300) + 300);
+        expect(dockTop(area, 44) + 44).toBeLessThan(area.height);
+        expect(dockTop(area, dockRoom(area))).toBeGreaterThan(200);
+    });
+
+    it("正在写的一行滚到框的上面", () => {
+        const by = scrollForCaret(770, area, "docked", height);
+        expect(770 - by).toBeLessThanOrEqual(dockTop(area, height));
+        expect(scrollForCaret(300, area, "docked", height)).toBe(0);
+    });
+
+    it("换到一处：看得全就不动，差几行就滚到刚好看全，在外面的滚到眼前，太高的从头看起", () => {
+        const after = ({top, bottom}: Pick<Anchor, "top" | "bottom">) => {
+            const by = scrollToShow({left: 280, top, bottom}, free);
+            return {top: top - by, bottom: bottom - by};
+        };
+        expect(after({top: 200, bottom: 260})).toEqual({top: 200, bottom: 260});
+        expect(after({top: free.height - 40, bottom: free.height + 30}).bottom).toBe(free.height);
+        for (const top of [-900, 2400]) {
+            const at = after({top, bottom: top + 60});
+            expect(at.top).toBeGreaterThanOrEqual(EDGE);
+            expect(at.bottom).toBeLessThanOrEqual(free.height);
+        }
+        expect(after({top: 1500, bottom: 1500 + free.height * 2}).top).toBe(EDGE);
     });
 });

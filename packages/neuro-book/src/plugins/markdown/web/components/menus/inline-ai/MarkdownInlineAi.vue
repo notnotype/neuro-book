@@ -204,7 +204,8 @@ watch(phase, async (now, before) => {
     float.value?.follow(true);
 }, {flush: "sync"});
 watch(() => (phase.value === "streaming" ? view.value : null), (now) => {
-    if (now !== null && now.text !== "" && chasing) chase ??= requestAnimationFrame(follow);
+    // 接着写的一开始就露出光标：等字的那一会儿也看得见会写在哪儿。
+    if (now !== null && (now.text !== "" || now.kind === "insert") && chasing) chase ??= requestAnimationFrame(follow);
 }, {flush: "post"});
 // 又圈了一处：框长高、落到底部，别压着刚圈的字。几处一起写：写到下一处就跟过去看，作者自己滚开了就不跟。写完从头一处看起，之后每换一处都露出来。
 watch(() => (listed.value ? currentId.value : null), async (id) => {
