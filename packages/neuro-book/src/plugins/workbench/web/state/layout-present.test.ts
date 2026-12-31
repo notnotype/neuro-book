@@ -69,6 +69,13 @@ describe("内容项", () => {
         ]);
     });
 
+    test("右栏的视图关掉时留到收起的过渡走完（nested-grid 输出 155），侧栏与编辑组的照旧当即卸载", () => {
+        const leave = Object.fromEntries(layoutContents(doc()).map((item) => [item.leaf, item.leave]));
+        expect(leave[CHAT]).toBe("retain");
+        expect(leave[FILES]).toBeUndefined();
+        expect(leave["g0"]).toBeUndefined();
+    });
+
     test("画成并成一行的分节：头在入口条里，内容从叶的上边开始；别的照旧让出头（输出 47）", () => {
         const contents = layoutContents(doc(), () => 0, new Set([CHAT]));
         expect(contents.filter((item) => item.leaf === CHAT).map((item) => item.insetTop)).toEqual([0]);

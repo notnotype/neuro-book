@@ -1249,10 +1249,12 @@ watchEffect(() => {
             control.setFoldable(false);
             continue;
         }
-        const owns = panelId !== null && headOfPanel(panelId)?.control === control;
+        // 刚从布局里拿走：实例随后就删，这一刻关着的内容和它的头可能还画着、正收走，位置留给它用到最后（同 view-instances 的 `placed`）。
+        if (panelId === null) continue;
+        const owns = headOfPanel(panelId)?.control === control;
         control.setSlots(owns ? panelHeadSlots.get(panelId) ?? null : null);
-        control.setOwnHead(panelId !== null && ownHeadBands.value.has(panelId) && viewIdOf(effectiveDoc.value.panels[panelId]?.active ?? "") === viewId);
-        const fold = panelId === null ? null : foldOf(panelId);
+        control.setOwnHead(ownHeadBands.value.has(panelId) && viewIdOf(effectiveDoc.value.panels[panelId]?.active ?? "") === viewId);
+        const fold = foldOf(panelId);
         control.setFoldable(fold !== null, fold?.collapsed === true);
     }
 });
