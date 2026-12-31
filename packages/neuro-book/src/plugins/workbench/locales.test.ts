@@ -492,7 +492,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "shell.sceneFloat.close": {"zh-CN": "关闭", "en-US": "Close"},
     "scenes.writing.title": {"zh-CN": "写作", "en-US": "Writing"},
     "scenes.writing.description": {"zh-CN": "专注正文写作与章节目录，按需唤出写作助手、写作提醒与本章剧情", "en-US": "Focused prose editor and chapter outline, with the writing assistant, writing reminders and chapter plot on demand"},
-    "scenes.writing.actions.vellum": {"zh-CN": "写作提醒", "en-US": "Writing Reminders"},
+    "scenes.writing.actions.vellum": {"zh-CN": "写作提醒", "en-US": "Reminders"},
     "scenes.writing.actions.vellumNeeds": {"zh-CN": "先打开一章正文", "en-US": "Open a chapter first"},
     "scenes.writing.actions.cheat": {"zh-CN": "本章剧情", "en-US": "Chapter plot"},
     "scenes.canon.actions.pending": {"zh-CN": "待处理", "en-US": "Pending"},

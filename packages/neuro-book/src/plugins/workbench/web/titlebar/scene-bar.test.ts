@@ -5,8 +5,8 @@ import {describe, expect, it} from "bun:test";
 import {SCENE_BAR_INLINE_MIN_WIDTH, sceneBarTier, scenesFitInline} from "./scene-bar";
 
 describe("sceneBarTier", () => {
-    it("还没量到按宽屏画；≥ 1180 宽屏带字、1020–1179 中等宽动作纯图标、720–1019 紧凑整收下拉、< 720 最窄进作品菜单", () => {
-        expect([0, 1440, 1180, 1179, 1080, 1020, 1019, 960, 920, 720, 719, 390].map((width) => sceneBarTier(width))).toEqual([
+    it("还没量到按宽屏画；≥ 1240 宽屏带字、1020–1239 中等宽动作纯图标、720–1019 紧凑整收下拉、< 720 最窄进作品菜单", () => {
+        expect([0, 1440, 1240, 1239, 1080, 1020, 1019, 960, 920, 720, 719, 390].map((width) => sceneBarTier(width))).toEqual([
             "wide", "wide", "wide",
             "medium", "medium", "medium",
             "compact", "compact", "compact", "compact",
@@ -15,9 +15,9 @@ describe("sceneBarTier", () => {
     });
 
     it("动作多于两枚时，要更宽才带字：带字的动作放不下会截成半个词", () => {
-        expect([1180, 1299].map((width) => sceneBarTier(width, 3))).toEqual(["medium", "medium"]);
-        expect([0, 1300, 1440].map((width) => sceneBarTier(width, 3))).toEqual(["wide", "wide", "wide"]);
-        expect([1180, 1019, 390].map((width) => sceneBarTier(width, 1))).toEqual(["wide", "compact", "narrow"]);
+        expect([1240, 1359].map((width) => sceneBarTier(width, 3))).toEqual(["medium", "medium"]);
+        expect([0, 1360, 1440].map((width) => sceneBarTier(width, 3))).toEqual(["wide", "wide", "wide"]);
+        expect([1240, 1019, 390].map((width) => sceneBarTier(width, 1))).toEqual(["wide", "compact", "narrow"]);
     });
 });
 

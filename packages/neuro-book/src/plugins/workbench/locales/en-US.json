@@ -874,7 +874,7 @@
             "title": "Writing",
             "description": "Focused prose editor and chapter outline, with the writing assistant, writing reminders and chapter plot on demand",
             "actions": {
-                "vellum": "Writing Reminders",
+                "vellum": "Reminders",
                 "vellumNeeds": "Open a chapter first",
                 "cheat": "Chapter plot",
                 "zen": "Zen mode"
