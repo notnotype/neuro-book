@@ -44,6 +44,11 @@ export function isRetired(telling: Telling): boolean {
     return telling.source === "outline" && (telling.marks ?? []).some((mark) => mark.kind === MARK_IDS.matched && mark.off !== undefined);
 }
 
+/** 写到了，挂着的设定变化有的还没生效：对上正文时世界不收（docs/specs/writing/record.md 输出 3）。 */
+export function isStuckTelling(telling: Pick<Telling, "source"> & {readonly marks?: Telling["marks"]}): boolean {
+    return telling.source === "chapter" && (telling.marks ?? []).some((mark) => mark.kind === MARK_IDS.matched && (mark.held === true || mark.dropped !== undefined));
+}
+
 /** 程序对上正文的讲述（`nbook.plot.matched`）。 */
 export function isMatched(telling: Telling): boolean {
     return (telling.marks ?? []).some((mark) => mark.kind === MARK_IDS.matched);

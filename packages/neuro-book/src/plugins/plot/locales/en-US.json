@@ -226,6 +226,11 @@
             "matching": "Matching beats to the text",
             "unmatched": "Some beats may already be in the text",
             "matchFailed": "Last match failed: {{reason}}",
+            "undoMatch": "Undo matching",
+            "stuck_one": "The changes in {{count}} beat didn’t take effect",
+            "stuck_other": "The changes in {{count}} beats didn’t take effect",
+            "retry": "Try again",
+            "retryNote": "Try the changes that didn’t take effect again",
             "noFile": "This chapter has no text file yet; create one in the outline"
         },
         "draftPlaceholder": "Write whatever happens in this chapter…",

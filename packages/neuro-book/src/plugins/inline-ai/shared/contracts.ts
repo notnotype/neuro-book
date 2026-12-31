@@ -185,6 +185,8 @@ export interface BeatInProse {
     readonly written: boolean;
     /** 写到过，后来那一句从正文里没了。 */
     readonly retired: boolean;
+    /** 写到了，挂着的设定变化还没生效。 */
+    readonly stuck: boolean;
 }
 
 /** 正文和节拍还没对上（docs/specs/writing/record.md 输出 7）：正在对，或正文里有没对过的字；`reading` 是还不知道对没对过。 */
@@ -194,13 +196,28 @@ export interface ChapterMatching {
     readonly failure: ChapterDraftFailure | null;
 }
 
+/** 最近一次把节拍对上正文的结果（docs/specs/writing/record.md 输出 8）：正文没再变过时一直在。 */
+export interface ChapterMatched {
+    readonly run: string;
+    readonly text: TextRef;
+    /** 有设定变化没生效。 */
+    readonly stuck: boolean;
+    /** 刚对完、底栏没开着：由稿纸底部那一条来说。 */
+    readonly aloud: boolean;
+    /** 撤回这一次；什么都没记下的为 null。 */
+    readonly undo: (() => Promise<void>) | null;
+    readonly undoing: boolean;
+}
+
 export interface ChapterDraft {
     readonly state: Readonly<Ref<ChapterDraftState | null>>;
     /** 还没读到时为 null。 */
     readonly prose: Readonly<Ref<ChapterProse | null>>;
     /** 照这些节拍看，这一章要不要先对上正文；不用时为 null。在响应式的计算里调用。 */
     matching(beats: readonly BeatInProse[]): ChapterMatching | null;
-    /** 照此刻的正文，把没写到的节拍重对一遍。 */
+    /** 最近一次对完的结果；没对过、撤回了、正文后来又变了为 null。 */
+    readonly matched: Readonly<Ref<ChapterMatched | null>>;
+    /** 照此刻的正文，把没写到的节拍重对一遍；上次没生效的设定变化也再试一次。 */
     match(): Promise<void>;
     /** 照细纲写：空章从头写，有正文的接着往后写。`targetWords` 是整章的目标，已经写了的自己减掉；没定过为 null。`review`：写完再审修。 */
     start(input: {readonly targetWords: number | null; readonly review: boolean}): Promise<void>;
@@ -221,6 +238,8 @@ export interface ChapterDraft {
 export interface ChapterDraftOptions {
     /** 稿子就画在这里：这一章写完了不用另外通知作者。 */
     readonly paper?: boolean;
+    /** 要告诉作者对上了几条时来问：这里正露着、说得出，就不另外通知。 */
+    readonly dock?: () => boolean;
 }
 /** 写作插件登记的一份来源：`open` 在 effect 作用域里调用，监听跟着它一起停。 */
 export interface ChapterDraftSource {

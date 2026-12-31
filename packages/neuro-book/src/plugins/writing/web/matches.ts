@@ -8,11 +8,13 @@ import type {Ref} from "@vue/reactivity";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
+import type {TextRef} from "@notnotype/nb-ui/text";
 
-import type {ChapterDraftFailure, ChapterMatching} from "nbook/plugins/inline-ai/shared/contracts";
+import type {ChapterDraftFailure, ChapterMatched, ChapterMatching} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary} from "nbook/plugins/workflow/shared/contracts";
 
-import {needsMatch, withdrawn} from "../shared/match";
+import {needsMatch, sentenceKeys, withdrawn} from "../shared/match";
+import {writingText} from "../shared/text";
 import type {chapterMatchContract, ChapterMatch, MatchResult} from "../shared/match";
 import {isStuck, isWriting, matchedChapterOf} from "./chapters";
 import type {ChapterTarget} from "./chapters";
@@ -24,6 +26,10 @@ const GAP_MS = 8_000;
 export interface ChapterMatches {
     /** 这一章要不要对、正在不在对；都不是为 null。响应式。 */
     of(chapterId: string, prose: Pick<Parameters<typeof needsMatch>[0], "body" | "beats" | "acceptedAt">): ChapterMatching | null;
+    /** 最近一次对完的结果，照此刻的正文；正文后来又变了、撤回了、没什么可说的为 null。响应式。 */
+    matched(chapterId: string, body: string): ChapterMatched | null;
+    /** 这一次由稿纸底部那一条来说。 */
+    sayAloud(run: string): void;
     /** 刚收下一稿，服务端马上会开始对。 */
     expect(chapterId: string): void;
     start(chapter: ChapterTarget): Promise<void>;
@@ -36,14 +42,22 @@ export interface ChapterMatchesOptions {
     readonly clock: Pick<RuntimeClock, "schedule">;
     readonly newId: () => string;
     readonly nameOf: (address: string) => string | null;
+    /** 撤回一次，没撤成时告诉作者。 */
+    readonly undo: (run: string, revision: string) => Promise<void>;
     readonly report: (message: string) => void;
     readonly signal: AbortSignal;
 }
 
-export function createChapterMatches({project, remote, runs, clock, newId, nameOf, report, signal}: ChapterMatchesOptions): ChapterMatches {
+export function createChapterMatches({project, remote, runs, clock, newId, nameOf, undo, report, signal}: ChapterMatchesOptions): ChapterMatches {
     /** 每一章最近一次对完的；没对过为 null，还没读到时没有。 */
     const latest = shallowReactive(new Map<string, ChapterMatch | null>());
     const asked = new Set<string>();
+    /** 对出了什么，按运行；正在读、读不到时为 null。 */
+    const results = shallowReactive(new Map<string, MatchResult | null>());
+    const undoing = shallowReactive(new Set<string>());
+    const aloud = shallowReactive(new Set<string>());
+    /** 在这个窗口里对完的那几次，刚对完时正文是什么样：对的时候作者又打了字的，从那时起算。 */
+    const arrived = new Map<string, string | null>();
     /** 点了、服务端没肯开始的原因。 */
     const refused = shallowReactive(new Map<string, ChapterDraftFailure>());
     /** 空档里的：章，或刚对完的那次运行。 */
@@ -61,8 +75,23 @@ export function createChapterMatches({project, remote, runs, clock, newId, nameO
     const take = (match: ChapterMatch): void => {
         const known = latest.get(match.chapter);
         if (known != null && known.at > match.at) return;
-        if (!match.undone) gap(match.run);
+        if (!match.undone) {
+            gap(match.run);
+            if (!arrived.has(match.run)) arrived.set(match.run, null);
+        }
         latest.set(match.chapter, match);
+    };
+    const readResult = async (run: string): Promise<void> => {
+        results.set(run, null);
+        const found = await remote.result({project, run});
+        if (found.ok) results.set(run, found.value);
+        else report(`writing: reading match ${run} failed: ${found.code}`);
+    };
+    /** 对完以后正文动过没有。 */
+    const still = (match: ChapterMatch, body: string): boolean => {
+        const now = sentenceKeys(body).sort().join();
+        if (arrived.get(match.run) === null) arrived.set(match.run, now);
+        return now === arrived.get(match.run) || now === [...match.seen].sort().join();
     };
     const read = async (chapterId: string): Promise<void> => {
         asked.add(chapterId);
@@ -97,16 +126,35 @@ export function createChapterMatches({project, remote, runs, clock, newId, nameO
             const say = (phase: ChapterMatching["phase"], failure: ChapterDraftFailure | null = null): ChapterMatching => ({phase, failure});
             const last = runs.value.filter((run) => matchedChapterOf(run) === chapterId).reduce<FlowRunSummary | null>((best, run) => (best === null || run.createdAt > best.createdAt ? run : best), null);
             if (last !== null && isWriting(last)) return say("running");
-            // 没什么可对的，不用等记录。
-            if (!needsMatch({...prose, match: null})) return null;
             if (!asked.has(chapterId)) void read(chapterId);
             const match = latest.get(chapterId);
+            const stuck = last !== null && isStuck(last) && last.createdAt > (match?.at ?? -Infinity) ? last : null;
+            // 没什么可对的，不用等记录；只有没生效的设定变化要再试时，没试成的照样说。
+            if (!needsMatch({...prose, match: null})) return stuck !== null && prose.beats.some((beat) => beat.stuck) ? say("needed", matchFailure(stuck)) : null;
             if (match === undefined) return say("reading");
             if (!needsMatch({...prose, match})) return null;
             if (gaps.has(chapterId) || (match !== null && !match.undone && gaps.has(match.run) && withdrawn(match, prose.beats))) return say("running");
-            const stuck = last !== null && isStuck(last) && last.createdAt > (match?.at ?? -Infinity) ? last : null;
             return say("needed", refused.get(chapterId) ?? (stuck === null ? null : matchFailure(stuck)));
         },
+        matched: (chapterId, body) => {
+            if (!asked.has(chapterId)) void read(chapterId);
+            const match = latest.get(chapterId) ?? null;
+            if (match === null || match.undone || !still(match, body)) return null;
+            const {run} = match;
+            if (!results.has(run)) void readResult(run);
+            const result = results.get(run) ?? null;
+            if (result === null || result.undone || !worthSaying(result)) return null;
+            const {revision} = result;
+            return {
+                run, text: matchedText(result), stuck: result.stuck.length > 0, aloud: aloud.has(run), undoing: undoing.has(run),
+                undo: revision === null || result.matched === 0 ? null : async () => {
+                    if (undoing.has(run)) return;
+                    undoing.add(run);
+                    await undo(run, revision).finally(() => undoing.delete(run));
+                },
+            };
+        },
+        sayAloud: (run) => void aloud.add(run),
         expect: gap,
         start: async ({address, chapterId, path}) => {
             refused.delete(chapterId);
@@ -144,3 +192,9 @@ export function followMatches(options: {
 
 /** 对完以后值不值得说一句：什么都没对上、本来也没什么可对的，不说。 */
 export const worthSaying = (result: MatchResult): boolean => result.matched > 0 || result.stuck.length > 0 || (!result.cut && result.missing > 0);
+
+/** 对完以后的那句话：对上几条、还差几条，哪条的设定变化先没生效。停在半截的稿后面本来就没写，不说差几条。 */
+export function matchedText({matched, missing, stuck, cut}: MatchResult): TextRef {
+    if (stuck.length > 0) return stuck.length === 1 ? writingText("match.stuckOne", {count: matched, beat: stuck[0]!}) : writingText("match.stuck", {count: matched, stuck: stuck.length});
+    return matched === 0 ? writingText("match.none", {count: missing}) : cut || missing === 0 ? writingText("match.done", {count: matched}) : writingText("match.partly", {count: matched, missing});
+}

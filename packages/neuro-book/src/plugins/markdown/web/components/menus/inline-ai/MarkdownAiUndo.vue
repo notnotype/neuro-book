@@ -14,11 +14,15 @@ const props = defineProps<{
     places: number;
     /** 一起退回了几处，能找回来；没有时为 0。 */
     dropped: number;
+    /** 整章收下以后，节拍对上了几条；没有可说的不给。 */
+    matched?: {readonly text: string; readonly undo: boolean; readonly undoing: boolean} | null;
     /** 撤销的按键写法，按平台写好。 */
     shortcut: string;
 }>();
 const emit = defineEmits<{
     (event: "undo"): void;
+    /** 只撤回对上的那几条节拍。 */
+    (event: "undo-match"): void;
     /** 把退回的几处找回来。 */
     (event: "restore"): void;
     (event: "close"): void;
@@ -28,7 +32,7 @@ const emit = defineEmits<{
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 const said = computed(() => {
     if (props.dropped > 0) return props.places > 0 ? text("ai.appliedSome", {count: props.places, dropped: props.dropped}) : text("ai.dropped", {count: props.dropped});
-    if (props.kind === "chapter") return text("ai.chapter.applied");
+    if (props.kind === "chapter") return [...(props.places > 0 ? [text("ai.chapter.applied")] : []), ...(props.matched == null ? [] : [props.matched.text])].join(" · ");
     if (props.kind === "insert") return text("ai.appliedInsert");
     return props.places > 1 ? text("ai.appliedMany", {count: props.places}) : text("ai.applied");
 });
@@ -37,9 +41,10 @@ const said = computed(() => {
 <template>
     <div class="markdown-ai-undo nb-surface-glass-elevated" role="status" data-inline-ai-undo @pointerenter="emit('hold', true)" @pointerleave="emit('hold', false)">
         <span class="markdown-ai-undo__dot" :data-dropped="props.places === 0 && props.dropped > 0 ? '' : undefined" aria-hidden="true" />
-        <span>{{ said }}</span>
+        <span class="markdown-ai-undo__said" :title="said">{{ said }}</span>
         <Button v-if="props.dropped > 0" size="xs" variant="secondary" data-inline-ai-restore @mousedown.prevent @click="emit('restore')">{{ text("ai.restore") }}</Button>
-        <Button v-if="props.places > 0" size="xs" variant="secondary" :kbd="props.shortcut" data-inline-ai-undo-action @mousedown.prevent @click="emit('undo')">{{ text("ai.undo") }}</Button>
+        <Button v-if="props.places > 0" size="xs" variant="secondary" :kbd="props.shortcut" data-inline-ai-undo-action @mousedown.prevent @click="emit('undo')">{{ text(props.kind === "chapter" ? "ai.chapter.undo" : "ai.undo") }}</Button>
+        <Button v-if="props.matched?.undo" size="xs" variant="secondary" :disabled="props.matched.undoing" data-inline-ai-undo-match @mousedown.prevent @click="emit('undo-match')">{{ text("ai.chapter.undoMatch") }}</Button>
         <IconButton size="xs" icon-class="i-lucide-x" :title="text('ai.dismiss')" :aria-label="text('ai.dismiss')" @mousedown.prevent @click="emit('close')" />
     </div>
 </template>
@@ -47,6 +52,7 @@ const said = computed(() => {
 <style scoped>
 .markdown-ai-undo {
     display: inline-flex;
+    max-width: 100%;
     align-items: center;
     gap: 10px;
     height: 34px;
@@ -57,7 +63,14 @@ const said = computed(() => {
     white-space: nowrap;
 }
 
+.markdown-ai-undo__said {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .markdown-ai-undo__dot {
+    flex: none;
     width: 6px;
     height: 6px;
     border-radius: 50%;

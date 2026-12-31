@@ -156,7 +156,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
             locate: async (chapterId) => (disk.text !== null && chapterId === "12" ? `project://${disk.path}` : null),
             newId: () => "id", nameOf: () => "旧信浮现", adopted: (label) => void log.push(`adopted ${label}`), report: () => undefined, signal: new AbortController().signal,
         });
-        const drafts = createChapterDrafts({session, runsUi, files, matches: {of: () => null, expect: () => undefined, start: async () => undefined}, now: () => clock, report: () => undefined});
+        const drafts = createChapterDrafts({session, runsUi, files, matches: {of: () => null, matched: () => null, sayAloud: () => undefined, expect: () => undefined, start: async () => undefined}, now: () => clock, report: () => undefined});
         const scope = effectScope();
         const open = (address: string | null = ADDRESS, paper = true): ChapterDraft => scope.run(() => drafts.open(ref(address), {paper}))!;
         followFinished({runs: list, onPaper: drafts.onPaper, finished: (run: FlowRunSummary, failure: TextRef | null) => void notices.push(`${run.run} ${failure?.key ?? "写好了"}`), moot: (run) => void notices.push(`${run} 收走`)});

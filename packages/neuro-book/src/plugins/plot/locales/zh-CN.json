@@ -226,6 +226,10 @@
             "matching": "正在把节拍对上正文",
             "unmatched": "正文里可能写过几条，还没对上",
             "matchFailed": "上次没对成：{{reason}}",
+            "undoMatch": "撤回对上",
+            "stuck_other": "{{count}} 条节拍的设定变化没生效",
+            "retry": "再试一次",
+            "retryNote": "没生效的设定变化再试一次",
             "noFile": "这一章还没有正文文件，先在目录里新建"
         },
         "draftPlaceholder": "随手写这一章想发生的事……",

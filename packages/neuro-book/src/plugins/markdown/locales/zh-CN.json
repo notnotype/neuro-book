@@ -146,6 +146,8 @@
             "drop": "不写了",
             "retry": "再试一次",
             "applied": "已写进正文",
+            "undo": "撤回正文",
+            "undoMatch": "撤回对上",
             "confirmTitle": "换掉这一章现在的正文？",
             "confirmText": "现在的正文会换成这一稿，原来的留在版本历史里。",
             "confirm": "换成这一稿",

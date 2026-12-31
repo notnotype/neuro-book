@@ -286,6 +286,21 @@ describe("跟着正文走", () => {
         }
     });
 
+    test("停在一半时还认得出，再改完：改了多少照改动前的那句算，两头都一样", () => {
+        // 停的那下换了开头，改完开头又是原来的、换了结尾：两份互相看差太多，各自和改动前比都只换了几个字。
+        const final = "她把盒子摔在桌上，裂成两地。";
+        prose("夜里很静。", "他把木匣摔在地上，碎了一地。");
+        follow();
+        expect(written()).toEqual([smash]);
+        prose("夜里很静。", final);
+        follow();
+        expect([written(), stored(smash).told[0]!.quote]).toEqual([[smash], final]);
+        // 一步步都只改几个字，加起来已经是另一句：同样算没了。
+        prose("夜里很静。", "她把灯盏放在桌上，裂成两地。");
+        follow();
+        expect(written()).toEqual([]);
+    });
+
     test("删掉的正是记着的那句，本来就在的另一句再像也不认；它自己改了几个字，像的那句不碍事", () => {
         const twin = "他把盒子摔在地上，碎了一地。";
         prose("夜里很静。", LINE, "灯灭了。", twin);
@@ -416,6 +431,14 @@ describe("跟着正文走", () => {
         expect(record([{beat: "B1", at: 2, quote: LINE}], {draft: again}).request).toBeNull();
         record([{beat: "B1", at: 3, quote: again}], {draft: again});
         expect(written()).toEqual([smash]);
+    });
+
+    test("来历找不到了，退掉的那句改过几个字也还认得", () => {
+        revert(revision);
+        refuse();
+        past = [];
+        prose("夜里很静。", "她把盒子猛地摔在地上，碎了一地！", "别的一段。");
+        expect(record([{beat: "B1", at: 2, quote: "她把盒子猛地摔在地上，碎了一地！"}], {draft: "别的一段。"}).request).toBeNull();
     });
 
     test("退掉的那句后来改了字、换了标点，隔多久都还是退掉的那句；在改动记录里退掉的也一样；作者自己点了才重新算", () => {

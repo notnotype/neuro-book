@@ -196,6 +196,25 @@ describe("撤回", () => {
         expect([book.written(), b]).toEqual([[a], b]);
     });
 
+    test("早先对上过、那句没了，隔很久又写了差不多的一句收下，再撤回：两种写法都不自己记回来", async () => {
+        const a = book.beat("1", "星瑾摔碎盒子", 1);
+        const again = SMASH.replace("一地", "满地");
+        app.recorder.open(PROJECT);
+        app.model.queue(reply([1, SMASH]), reply([1, again]), reply([1, again]));
+        await app.accept("1", SMASH);
+        book.write("1", "");
+        await app.quiet();
+        book.clock.advance(10 * 60_000);
+        const second = await app.accept("1", again);
+        expect(book.change(a).told[0]!.quote).toBe(again);
+        expect(await app.recorder.undo(second.run)).toEqual({ok: true});
+        await app.accept("1", "第二天，她什么也没有提。");
+        expect(book.written()).toEqual([]);
+        book.write("1", `${SMASH}\n`);
+        await app.quiet();
+        expect(book.written()).toEqual([]);
+    });
+
     test("一次跟了两章，撤一章：另一章也照此刻的正文重跟", async () => {
         const [a, b] = [book.beat("1", "星瑾摔碎盒子", 1), book.beat("2", "星瑾离家", 1)];
         const close = app.recorder.open(PROJECT);
@@ -304,6 +323,20 @@ describe("跟着正文走", () => {
         await app.quiet();
         expect([book.written(), book.change(a).told[0]!.quote]).toEqual([[a], SMASH.replace("摔在地上", "狠狠摔在地上")]);
         expect(app.model.requests).toHaveLength(1);
+    });
+
+    test("对的时候正文多了一段，刚对完那句又改了字：还是已写", async () => {
+        const a = book.beat("1", "星瑾离家", 1);
+        app.recorder.open(PROJECT);
+        app.model.queue(async (...input) => {
+            book.write("1", `${SMASH}\n\n${LEAVE}\n`);
+            return reply([1, LEAVE])(...input);
+        });
+        await app.accept("1", SMASH);
+        expect(book.written()).toEqual([a]);
+        book.write("1", `${SMASH}\n\n${LEAVE.replace("一个人", "独自一人")}\n`);
+        await app.quiet();
+        expect([book.written(), book.change(a).told[0]!.quote]).toEqual([[a], LEAVE.replace("一个人", "独自一人")]);
     });
 
     test("还在打字、整章剪切又贴回来：停下以前一次都不写", async () => {

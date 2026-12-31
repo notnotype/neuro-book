@@ -28,7 +28,7 @@ import {editorCatalogs} from "nbook/plugins/editor/web/text";
 import {holdSelection, listComments, markdownEditingActions} from "@notnotype/nb-markdown/editor";
 
 import {EDITING_ACTIONS, editorImmersiveKey, editorMenusKey, editorZenKey, markdownEditorOptionsKey, markdownLineCharsWriterKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
-import type {ChapterDraftState, ChapterProse, InlineAiService} from "nbook/plugins/inline-ai/shared/contracts";
+import type {ChapterDraftState, ChapterMatched, ChapterProse, InlineAiService} from "nbook/plugins/inline-ai/shared/contracts";
 import type {LineChars} from "nbook/shared/line-chars";
 import type {EditorControlHandle, EditorMenus, EditorZen, MarkdownEditorOptions, TextEditorBinding} from "nbook/plugins/editor/shared/contracts";
 import {createEditorArea} from "nbook/plugins/editor/web/area";
@@ -1943,6 +1943,7 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
     function desk(initial: ChapterDraftState | null) {
         const state = shallowRef(initial);
         const calls: string[] = [];
+        const matched = shallowRef<ChapterMatched | null>(null);
         const accepting = {run: async (): Promise<boolean> => true};
         const service: InlineAiService = {
             assist: ref("light"), chapterSource: shallowRef(null), registerChapterSource: () => () => undefined, history: shallowRef(null), registerHistory: () => () => undefined,
@@ -1950,7 +1951,7 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
             generate: async () => ({outcome: "aborted"}),
             chapterDraft: (address) => shallowRef({
                 state: computed(() => (address.value === "project://a.md" ? state.value : null)),
-                prose: shallowRef<ChapterProse | null>(null), matching: () => null, match: async () => undefined,
+                prose: shallowRef<ChapterProse | null>(null), matching: () => null, matched, match: async () => undefined,
                 start: async () => undefined, step: () => undefined, cancelConfirm: () => undefined,
                 stop: async () => void calls.push("stop"),
                 again: async (instruction) => void calls.push(`again:${instruction}`),
@@ -1965,7 +1966,7 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
                 details: () => void calls.push("details"),
             }),
         };
-        return {service, state, calls, accepting};
+        return {service, state, matched, calls, accepting};
     }
     const paper = (editor: Editor): string[] => [...editor.view.dom.querySelectorAll("p")].map((item) => item.textContent ?? "").filter((text) => text !== "");
     const box = (): HTMLElement | null => document.querySelector("[data-chapter-draft]");
@@ -2161,6 +2162,42 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         await wrapper.setProps({readonly: true});
         await waitUntil("框没了", () => box() === null);
         expect(paper(editor)).toEqual(["甲"]);
+    });
+
+    it("右边没开着时，对上几条并进撤回条，两个撤回各管各的；作者接着打字以后只剩对上那句", async () => {
+        const venue = desk(WRITTEN);
+        const {memory, editor} = await lay("甲\n", venue);
+        const bar = (): HTMLElement | null => document.querySelector(".markdown-ai-chapter__undo:not(.markdown-ai-chapter-undo-leave-active) [data-inline-ai-undo]");
+        const labels = (): string[] => [...bar()?.querySelectorAll("button") ?? []].map((button) => button.textContent?.replace("Ctrl+Z", "").trim() ?? "").filter((label) => label !== "");
+        const undone: string[] = [];
+        const result = (aloud: boolean): ChapterMatched => ({run: "m", text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.byOutline"}, stuck: false, aloud, undoing: false, undo: async () => {
+            undone.push("m");
+            venue.matched.value = null;
+        }});
+        venue.accepting.run = async () => {
+            venue.state.value = null;
+            memory.externalWrite("project://a.md", `甲\n\n${DRAFT}\n`);
+            return true;
+        };
+        await press("[data-inline-ai-accept]");
+        await waitUntil("撤回条出来", () => bar() !== null);
+        expect(labels()).toEqual(["撤回正文"]);
+        // 右边的底栏已经说了，这里不重复。
+        venue.matched.value = result(false);
+        await nextTick();
+        expect(labels()).toEqual(["撤回正文"]);
+        venue.matched.value = result(true);
+        await waitUntil("并进来了", () => labels().length === 2);
+        expect([bar()!.textContent!.includes("已写进正文 · 照细纲写"), labels()]).toEqual([true, ["撤回正文", "撤回对上"]]);
+        bar()!.querySelector<HTMLElement>("[data-inline-ai-undo-match]")!.click();
+        await waitUntil("撤回了对上，正文还能撤", () => labels().join() === "撤回正文");
+        expect([undone, editor.state.doc.textContent]).toEqual([["m"], "甲雨停了。她把卡推回去。"]);
+
+        editor.commands.insertContent("又");
+        await waitUntil("条子收起", () => bar() === null);
+        venue.matched.value = {...result(true), run: "n"};
+        await waitUntil("只说对上几条", () => labels().join() === "撤回对上");
+        expect(bar()!.textContent).not.toContain("已写进正文");
     });
 
     it("上一稿的撤回条还在时又写了一稿：收掉它，新稿让开、收走以后也不再出来", async () => {

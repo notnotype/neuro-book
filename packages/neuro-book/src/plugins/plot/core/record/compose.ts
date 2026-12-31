@@ -7,6 +7,7 @@ import type {CanonReadView, StoryChange, WriteRequest} from "@notnotype/nb-canon
 
 import {FOLLOW_TASK, RECORD_TASK} from "../../shared/record";
 import type {Known, Matched, RecordComposed, RecordFollowed, RecordRefs, Yield} from "../../shared/record";
+import {isStuckTelling} from "../change-index";
 import {readAnswer} from "./answer";
 import {matchedOf, RecordDrafts} from "./drafts";
 import {chapterBeats} from "./material";
@@ -91,7 +92,7 @@ export function composeRecord(view: CanonReadView, input: {
     for (const item of matched) written.add(item.change);
     // 上次没生效的再试一次；整条待定的不在上面那份清单里，从全部变更里找。
     for (const change of view.allChanges()) {
-        if (change.status === "undone" || !change.told.some((telling) => telling.chapter === chapter && isStuck(matchedOf(telling)))) continue;
+        if (change.status === "undone" || !change.told.some((telling) => telling.chapter === chapter && isStuckTelling(telling))) continue;
         drafts.retry(change.id);
         written.add(change.id);
     }
@@ -109,8 +110,6 @@ export function composeRecord(view: CanonReadView, input: {
         known: knownAfter(view, drafts, chapter, refused.filter((item) => !cleared.has(item.change))),
     };
 }
-
-const isStuck = (mark: ReturnType<typeof matchedOf>): boolean => mark?.held === true || mark?.dropped !== undefined;
 
 export function composeFollow(view: CanonReadView, input: {
     readonly chapter: string;

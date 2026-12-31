@@ -53,22 +53,43 @@ watch(() => state.value?.id, () => {
 
 /* ---------- 刚收下 ---------- */
 
-const applied = ref(false);
-let appliedTimer: ReturnType<typeof setTimeout> | null = null;
-function forgetApplied(): void {
-    if (appliedTimer !== null) clearTimeout(appliedTimer);
-    appliedTimer = null;
-    applied.value = false;
+/** 正文里最后一步还是收下的这一稿，撤得回；条子收起以后也还是。 */
+const landed = ref(false);
+/** 底部那一条露着：刚收下，或刚说出对上了几条。 */
+const telling = ref(false);
+let tellingTimer: ReturnType<typeof setTimeout> | null = null;
+function stopTelling(): void {
+    if (tellingTimer !== null) clearTimeout(tellingTimer);
+    tellingTimer = null;
+    telling.value = false;
 }
 function holdUndo(hold: boolean): void {
-    if (!applied.value) return;
-    if (appliedTimer !== null) clearTimeout(appliedTimer);
-    appliedTimer = hold ? null : setTimeout(forgetApplied, UNDO_BAR_MS);
+    if (!telling.value) return;
+    if (tellingTimer !== null) clearTimeout(tellingTimer);
+    tellingTimer = hold ? null : setTimeout(stopTelling, UNDO_BAR_MS);
+}
+function tell(): void {
+    telling.value = true;
+    holdUndo(false);
+}
+function forgetApplied(): void {
+    landed.value = false;
+    stopTelling();
 }
 // 作者接着改了正文：再撤回就先撤掉他刚写的，这一条不留。
 const onTransaction = ({transaction}: {readonly transaction: Transaction}): void => {
-    if (applied.value && transaction.docChanged && transaction.getMeta("addToHistory") !== false) forgetApplied();
+    if (landed.value && transaction.docChanged && transaction.getMeta("addToHistory") !== false) forgetApplied();
 };
+/** 对完了、右边没开着，由这里说：对的时候可能已经收起，再露一次。 */
+const matched = computed(() => {
+    const now = draft.value?.matched.value ?? null;
+    return now?.aloud === true ? now : null;
+});
+watch(() => matched.value?.run, (run, before) => {
+    if (run !== undefined) tell();
+    else if (before !== undefined && !landed.value) stopTelling();
+});
+const applied = computed(() => telling.value && (landed.value || matched.value !== null));
 watch(() => props.editor, (editor, _before, onCleanup) => {
     if (editor === null) return;
     editor.on("transaction", onTransaction);
@@ -91,8 +112,8 @@ const paper = createChapterPaper({
     plain,
     landed: (mine) => {
         if (!mine) return;
-        applied.value = true;
-        holdUndo(false);
+        landed.value = true;
+        tell();
     },
 });
 const {target, typing} = paper;
@@ -274,7 +295,7 @@ defineExpose({
     </Transition>
     <Transition name="markdown-ai-chapter-undo">
         <div v-if="applied && !shown && !props.aside" class="markdown-ai-chapter__undo">
-            <MarkdownAiUndo kind="chapter" :places="1" :dropped="0" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @close="forgetApplied" @hold="holdUndo" />
+            <MarkdownAiUndo kind="chapter" :places="landed ? 1 : 0" :dropped="0" :matched="matched === null ? null : {text: port.t(matched.text), undo: matched.undo !== null, undoing: matched.undoing}" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @undo-match="matched?.undo?.()" @close="stopTelling" @hold="holdUndo" />
         </div>
     </Transition>
     <AlertDialog

@@ -24,7 +24,7 @@ import type {ProseSpot} from "../../beats/chapter-items";
 import {useChapterLoop} from "../../beats/chapter-loop";
 import type {LoopNotice} from "../../beats/chapter-loop";
 import {snapshotName} from "../../beats/chapter-reads";
-import {useChapterWrite} from "../../beats/chapter-write";
+import {MATCH_STATUS, useChapterWrite} from "../../beats/chapter-write";
 import type {ChapterWriting, WriteAction} from "../../beats/chapter-write";
 import {seedsWaiting} from "../../beats/chapter-seeds";
 import {draftPlaceItems, pickDraftPlace} from "../../beats/draft-place";
@@ -353,27 +353,37 @@ const sheetCount = computed(() => {
     const words = [...(slot.value?.draft.text ?? "").replace(/\s+/gu, "")].length;
     return words === 0 ? null : text("cheat.words", {count: words});
 });
+const root = useTemplateRef<HTMLElement>("root");
 /** 细纲里算数的节拍；设想、待定的不写，也就不等它。 */
 const outlined = computed(() => {
     const outline = plot.outlineReads.value.value;
     if (outline === null || outline.chapter !== chapterId.value) return null;
     const read = new Map(items.value.map((item) => [item.beatId, item]));
-    return outline.groups.flatMap((group) => group.beats.flatMap((beat) => (beat.idea || beat.held ? [] : [{id: beat.beat, written: read.get(beat.beat)?.state === "written", retired: read.get(beat.beat)?.retired === true}])));
+    return outline.groups.flatMap((group) => group.beats.flatMap((beat) => {
+        const item = read.get(beat.beat);
+        // 对上正文时世界不收、整条先待定的，还是写到了的那条。
+        return beat.idea || (beat.held && item?.stuck !== true) ? [] : [{id: beat.beat, written: item?.state === "written", retired: item?.retired === true, stuck: item?.stuck === true}];
+    }));
 });
+/** 底栏露着、那一行空着，能说这一章对上了几条。右岛收起时这里还挂着，要量一下。 */
+const dockFree = computed(() => items.value.length > 0 && (detached.value || slot.value?.saving !== "failed") && (pane.value === "outline" || (pane.value === "write" && (detached.value || leaf.value !== "draft") && reply.value === null)));
+const dockSpeaks = (): boolean => dockFree.value && (root.value?.getBoundingClientRect().width ?? 0) > 0 && root.value?.checkVisibility() === true;
 const {actions: writeActions, labelOf: writeLabel, run: runWrite, status: writeStatus} = useChapterWrite({
-    text, writing: props.writing, chapterId, beats: outlined,
+    text, writing: props.writing, chapterId, beats: outlined, dock: dockSpeaks,
     activeDocument: computed(() => props.activeDocument.value),
     target: computed(() => slot.value?.draft.target ?? null),
 });
-const WRITE_ICON = {write: "i-lucide-feather", review: "i-lucide-spell-check", match: "i-lucide-text-search"} as const satisfies Readonly<Record<WriteAction, string>>;
-const WRITE_NOTE = {write: "cheat.write.moreNote", review: "cheat.write.reviewNote", match: "cheat.write.matchNote"} as const satisfies Readonly<Record<WriteAction, string>>;
+const WRITE_ICON = {write: "i-lucide-feather", review: "i-lucide-spell-check", match: "i-lucide-text-search", retry: "i-lucide-rotate-ccw"} as const satisfies Readonly<Record<WriteAction, string>>;
+const WRITE_NOTE = {write: "cheat.write.moreNote", review: "cheat.write.reviewNote", match: "cheat.write.matchNote", retry: "cheat.write.retryNote"} as const satisfies Readonly<Record<WriteAction, string>>;
 const writeWays = computed<DropdownMenuItemData[]>(() => writeActions.value.slice(1).map((action) => ({id: action, label: writeLabel(action), description: text(WRITE_NOTE[action]), iconClass: WRITE_ICON[action]})));
 /** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
 /** 别的页上改完那句话是在哪一页说的：换到细纲页，写没写、对没对的话更要紧，不让它盖着；回去还在。 */
 const repliedOn = shallowRef<Pane>(pane.value);
 watch(() => reply.value?.text, () => (repliedOn.value = pane.value), {flush: "sync"});
+/** 粗纲页只说对上正文的几句，别的在细纲页说。 */
+const dockStatus = computed(() => (pane.value === "outline" || (pane.value === "write" && writeStatus.value !== null && MATCH_STATUS.has(writeStatus.value.id)) ? writeStatus.value : null));
 const dockReply = computed(() => (pane.value === "outline" && repliedOn.value !== "outline" && writeStatus.value !== null ? null : reply.value));
-const dock = computed(() => (dockReply.value !== null ? `reply:${dockReply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : pane.value === "outline" && writeStatus.value !== null ? `write:${writeStatus.value.id}` : "count"));
+const dock = computed(() => (dockReply.value !== null ? `reply:${dockReply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : dockStatus.value !== null ? `write:${dockStatus.value.id}` : "count"));
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && (items.value.length > 0 || reply.value !== null)));
 const dockCount = computed(() => {
@@ -385,7 +395,7 @@ const dockCount = computed(() => {
 const next = computed(() => {
     if (pane.value === "outline") {
         const action = writeActions.value[0];
-        return action === undefined ? null : {id: action === "match" ? "match" : "prose", label: writeLabel(action), icon: WRITE_ICON[action], run: () => runWrite(action)};
+        return action === undefined ? null : {id: action === "match" || action === "retry" ? "match" : "prose", label: writeLabel(action), icon: WRITE_ICON[action], run: () => runWrite(action)};
     }
     if (pane.value !== "write") return null;
     if (items.value.length > 0) return {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")};
@@ -464,8 +474,6 @@ function onMore(id: string): void {
         metaOpen.value = true;
     }
 }
-
-const root = useTemplateRef<HTMLElement>("root");
 
 /** 没有章可看时给几章直接选。 */
 const quickChapters = computed(() => beatState.value.chapters.filter((item) => item.order > 0).slice(0, 8));
@@ -615,13 +623,16 @@ const headAt = computed(() => {
                             <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
                                 <template v-if="dockReply !== null"><span class="cp-dock__reply" :data-tone="dockReply.tone" :title="dockReply.text" data-cheat-undo-notice>{{ dockReply.text }}</span><button v-if="dockReply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: dockReply.undo})" data-cheat-undo @click="plot.stepHistory('undo', root)">{{ text("cheat.takeBack") }}</button></template>
                                 <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :has-beats="items.length > 0" :reason="(failure) => formatBeatFailure(failure, snapshot)" />
-                                <span v-else-if="pane === 'outline' && writeStatus !== null" class="cp-dock__state" :data-tone="writeStatus.tone" :data-cheat-write="writeStatus.id"><i aria-hidden="true" /><span>{{ writeStatus.text }}</span></span>
+                                <template v-else-if="dockStatus !== null">
+                                    <span class="cp-dock__state" :data-tone="dockStatus.tone" :data-cheat-write="dockStatus.id"><i aria-hidden="true" /><span>{{ dockStatus.text }}</span></span>
+                                    <button v-if="dockStatus.undo != null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null || dockStatus.undoing" :title="readonlyReason ?? undefined" data-cheat-undo-match @click="dockStatus.undo()">{{ text("cheat.write.undoMatch") }}</button>
+                                </template>
                                 <span v-else class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ dockCount }}</span></span>
                             </div>
                         </Transition>
                         <Transition name="cp-fade">
                             <span v-if="next !== null && 'icon' in next" :key="next.id" class="cp-dock__write">
-                                <DropdownMenu :items="writeWays" align="end" @select="(way: string) => runWrite(way as WriteAction)">
+                                <DropdownMenu v-if="writeWays.length > 0" :items="writeWays" align="end" @select="(way: string) => runWrite(way as WriteAction)">
                                     <button type="button" class="cp-dock__ways nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
                                 </DropdownMenu>
                                 <button type="button" class="cp-dock__go cp-dock__go--main nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>

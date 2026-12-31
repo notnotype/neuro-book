@@ -146,6 +146,8 @@
             "drop": "Never mind",
             "retry": "Try again",
             "applied": "The chapter is in place",
+            "undo": "Undo text",
+            "undoMatch": "Undo matching",
             "confirmTitle": "Replace this chapter’s text?",
             "confirmText": "The current text is replaced by this draft. The old text stays in version history.",
             "confirm": "Replace with this draft",

@@ -12,7 +12,7 @@ import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
 import type {TextRef} from "@notnotype/nb-ui/text";
 
 import type {FilesService} from "nbook/plugins/files/shared/contracts";
-import type {ChapterDraft, ChapterDraftFailure, ChapterDraftSource, ChapterDraftState, ChapterProse} from "nbook/plugins/inline-ai/shared/contracts";
+import type {ChapterDraft, ChapterDraftFailure, ChapterDraftOptions, ChapterDraftSource, ChapterDraftState, ChapterProse} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
 import {draftMarkdown, splitChapter} from "../shared/landing";
@@ -54,6 +54,8 @@ export interface ChapterDraftsOptions {
 export interface ChapterDrafts extends ChapterDraftSource {
     /** 这一章的稿纸此刻开着；响应式。 */
     onPaper(chapterId: string): boolean;
+    /** 此刻有一处底栏正露着这一章，对上了几条、为什么没对成都由它说。 */
+    onDock(chapterId: string): boolean;
 }
 
 const newDesk = (): Desk => ({picked: shallowRef(null), starting: shallowRef(null), refused: shallowRef(null), busy: shallowRef(false), confirming: shallowRef(false)});
@@ -69,6 +71,7 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
     const inputs = shallowRef<ReadonlyMap<string, RunInput>>(new Map());
     const texts = shallowRef<ReadonlyMap<string, {readonly text: string; readonly cut: boolean}>>(new Map());
     const papers = shallowReactive(new Map<string, number>());
+    const docks = new Set<{readonly chapter: Readonly<Ref<string | null>>; readonly speaks: () => boolean}>();
 
     /** 跟着此刻看的那次运行：正在写的字，与它的输入、写好的稿。 */
     function follow(current: ComputedRef<FlowRunSummary | null>): Readonly<Ref<WorkflowRunHandle | null>> {
@@ -146,7 +149,7 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
         });
     }
 
-    function open(address: Readonly<Ref<string | null>>, options: {readonly paper?: boolean} = {}): ChapterDraft {
+    function open(address: Readonly<Ref<string | null>>, options: ChapterDraftOptions = {}): ChapterDraft {
         const target = computed(() => chapterTarget(address.value));
         const chapterId = computed(() => target.value?.chapterId ?? null);
         const desk = computed(() => (chapterId.value === null ? null : deskOf(chapterId.value)));
@@ -177,6 +180,11 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
                 count(id, 1);
                 onCleanup(() => count(id, -1));
             }, {immediate: true}));
+        }
+        if (options.dock !== undefined) {
+            const dock = {chapter: chapterId, speaks: options.dock};
+            docks.add(dock);
+            onScopeDispose(() => void docks.delete(dock));
         }
 
         interface Shown {readonly chapter: string | null; readonly state: ChapterDraftState | null}
@@ -271,6 +279,7 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
                 const accepted = decisions.filter((item) => item.chapterId === chapterId.value && item.snapshotId !== null).map((item) => item.at);
                 return matches.of(chapterId.value, {body: text.body, beats, acceptedAt: accepted.length === 0 ? null : Math.max(...accepted)});
             },
+            matched: computed(() => (chapterId.value === null || prose.value === null ? null : matches.matched(chapterId.value, prose.value.body))),
             match: async () => {
                 if (target.value !== null) await matches.start(target.value);
             },
@@ -341,7 +350,7 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
         };
     }
 
-    return {open, onPaper: (chapterId) => (papers.get(chapterId) ?? 0) > 0};
+    return {open, onPaper: (chapterId) => (papers.get(chapterId) ?? 0) > 0, onDock: (chapterId) => [...docks].some((dock) => dock.chapter.value === chapterId && dock.speaks())};
 }
 
 /**

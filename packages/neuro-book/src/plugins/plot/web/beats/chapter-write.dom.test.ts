@@ -8,7 +8,7 @@ import {computed, ref, shallowRef} from "vue";
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import type {BeatInProse, ChapterDraft, ChapterDraftState, ChapterMatching, ChapterProse} from "nbook/plugins/inline-ai/shared/contracts";
+import type {BeatInProse, ChapterDraft, ChapterDraftState, ChapterMatched, ChapterMatching, ChapterProse} from "nbook/plugins/inline-ai/shared/contracts";
 
 import {publish} from "nbook/plugins/canon/testing/world-fixtures";
 
@@ -27,6 +27,7 @@ function desk() {
     /** 写作插件说要不要先对上正文；`asked` 是交给它看的节拍。 */
     const matching = shallowRef<ChapterMatching | null>(null);
     const asked = shallowRef<readonly BeatInProse[]>([]);
+    const result = shallowRef<ChapterMatched | null>(null);
     const matched: string[] = [];
     const enabled = ref(true);
     const started: unknown[] = [];
@@ -42,6 +43,7 @@ function desk() {
                 asked.value = beats;
                 return matching.value;
             },
+            matched: result,
             match: async () => void matched.push(parseBinderChapterId(address.value) ?? ""),
             start: async (request) => void started.push([parseBinderChapterId(address.value), request]),
             stop: async () => undefined, step: () => undefined, again: async () => undefined, accept: async () => true, cancelConfirm: () => undefined, reject: async () => undefined, details: () => undefined,
@@ -52,7 +54,7 @@ function desk() {
             return opening.show(chapter);
         },
     };
-    return {writing, state, prose, matching, asked, matched, enabled, started, opened, opening};
+    return {writing, state, prose, matching, asked, result, matched, enabled, started, opened, opening};
 }
 
 async function outline(venue: ReturnType<typeof desk>) {
@@ -63,12 +65,12 @@ async function outline(venue: ReturnType<typeof desk>) {
     await waitUntil("节拍读到了", () => shown.items().length === 3, WAIT);
     await shown.go("outline");
     /** 这几条写进了正文（程序对上的），或又从正文里没了。 */
-    const settle = async (beats: readonly string[], source: "chapter" | "outline"): Promise<void> => {
+    const settle = async (beats: readonly string[], source: "chapter" | "outline", more: object = {}): Promise<void> => {
         // 世界还没读到那一句时会拒收，读到了再写。
         await waitUntil("写进去了", () => publish(world.other.canon, beats.map((id) => {
             const change = shown.store.snapshot.value!.changes.find((item) => item.id === id)!;
             const {id: telling, quote: _quote, ...old} = change.told[0]!;
-            const mark = {kind: MARK_IDS.matched, version: 1, ...(source === "chapter" ? {} : {off: {chapter: "2", quote: "正文里的一句。"}})};
+            const mark = {kind: MARK_IDS.matched, version: 1, ...(source === "chapter" ? {} : {off: {chapter: "2", quote: "正文里的一句。", at: 1}}), ...more};
             return {ref: {kind: "change" as const, id}, after: {...change, told: [{...old, source, marks: [mark], ...(source === "chapter" ? {id: telling, quote: "正文里的一句。"} : {})}]}};
         })).then(() => true, () => false), WAIT);
     };
@@ -107,7 +109,7 @@ describe("细纲页写正文", () => {
         venue.prose.value = {empty: true};
         await settle(beats, "outline");
         await waitUntil("又能写了", () => button().exists() && button().text() === "写正文", WAIT);
-        expect(venue.asked.value).toEqual(beats.map((id) => ({id, written: false, retired: true})));
+        expect(venue.asked.value).toEqual(beats.map((id) => ({id, written: false, retired: true, stuck: false})));
         expect(wrapper.find("[data-cheat-write]").exists()).toBe(false);
     });
 
@@ -134,6 +136,36 @@ describe("细纲页写正文", () => {
         await waitUntil("接着写", () => button().exists() && button().text() === "继续写正文");
         await pickMenu(wrapper.get("[data-cheat-write-ways]").element, "对上正文");
         expect(venue.matched).toEqual(["2", "2"]);
+    });
+
+    it("对完了：底栏写着对上几条，旁边能撤回，粗纲页也说；有设定变化没生效的，都写到了也留着再试一次", async () => {
+        const venue = desk();
+        venue.prose.value = {empty: false};
+        const {wrapper, ids, settle, go, line} = await outline(venue);
+        const undone: string[] = [];
+        const say = (key: string) => ({kind: "text" as const, ns: "nbook.plot", key});
+        venue.result.value = {run: "m", text: say("cheat.write.done"), stuck: false, aloud: false, undoing: false, undo: async () => void undone.push("m")};
+        await waitUntil("说了", () => line() === "matched");
+        expect(wrapper.get("[data-cheat-write]").text()).toBe("节拍都写进正文了");
+        await go("write");
+        await waitUntil("粗纲页也说", () => line() === "matched");
+        const undo = wrapper.get<HTMLButtonElement>("[data-cheat-undo-match]");
+        expect(undo.text()).toBe("撤回对上");
+        await undo.trigger("click");
+        expect(undone).toEqual(["m"]);
+        venue.result.value = null;
+        await waitUntil("照旧写条数", () => line() === undefined && wrapper.find("[data-cheat-count]").exists());
+
+        await go("outline");
+        await settle([ids["tmp:b2"]!, ids["tmp:b3"]!, ids["tmp:b4"]!], "chapter");
+        await waitUntil("都写了", () => line() === "done", WAIT);
+        await settle([ids["tmp:b2"]!], "chapter", {dropped: [{at: 0, patch: {}}]});
+        await waitUntil("有没生效的", () => line() === "stuck", WAIT);
+        expect(wrapper.get("[data-cheat-write]").text()).toBe("1 条节拍的设定变化没生效");
+        const retry = wrapper.get("[data-cheat-next='match']");
+        expect([retry.text(), wrapper.find("[data-cheat-write-ways]").exists()]).toEqual(["再试一次", false]);
+        await retry.trigger("click");
+        expect(venue.matched).toEqual(["2"]);
     });
 
     it("“写完再审修”在旁边的小箭头里；作者选了纯手搓就没有入口", async () => {
