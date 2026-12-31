@@ -227,11 +227,12 @@ export function useGridMotion(options: {
 
     /**
      * 摘掉过渡标记停不下进行中的过渡：`transition-property` 缺省是 all，还算匹配，过渡按开始时的时长走完，这期间量到的矩形都是中间值。这里直接走到终点，同步生效。
-     * 只看网格根的直接子元素：内容里的动画不归这里管。
+     * 只看网格根的直接子元素：内容里的动画不归这里管。手势中的窗也跳过：它没有网格的过渡（`NestedGrid.vue` 里是 `transition: none`），
+     * 在走的是宿主给它的（例如拿起时抬起一点），结束掉就成了一下子跳到位。
      */
     function finishTransitions(): void {
         for (const child of options.root.value?.children ?? []) {
-            if (typeof child.getAnimations !== "function") continue;
+            if (typeof child.getAnimations !== "function" || child.hasAttribute("data-float-gesture")) continue;
             for (const animation of child.getAnimations()) if ("transitionProperty" in animation) animation.finish();
         }
     }

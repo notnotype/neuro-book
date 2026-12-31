@@ -19,6 +19,7 @@ import type {FirstChapter} from "../../beats/first-chapter-record";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {useSharedChapterPlot, viewKey} from "../../beats/use-chapter-plot";
 import type {ReadPane} from "../../beats/use-chapter-plot";
+import {useKeepFocus} from "../../beats/keep-focus";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
 import ChapterBeatEditor from "./ChapterBeatEditor.vue";
@@ -69,6 +70,7 @@ const counted = (count: string | null): string => [text(CARD_NAMES[props.card]),
 const held = computed(() => pane !== null && pane !== "outline" && stale[pane].value);
 
 const root = useTemplateRef<HTMLElement>("root");
+useKeepFocus(() => root.value);
 // 别处点到这张卡里的东西：滚到那一处，焦点过来，窗跟着到最上面。
 watch(called, (now) => {
     if (now?.card !== props.card) return;

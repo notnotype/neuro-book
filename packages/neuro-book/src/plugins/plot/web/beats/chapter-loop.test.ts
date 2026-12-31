@@ -5,9 +5,9 @@ import {ref} from "vue";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
-import type {PlotAuthorClient} from "../author";
+import type {BriefOutput, PlotAuthorClient} from "../author";
 import {sampleLoop} from "../lab/loop-sample";
-import {useChapterBrief} from "./chapter-loop";
+import {briefView, useChapterBrief} from "./chapter-loop";
 
 function panel() {
     const sent: (string | undefined)[] = [];
@@ -41,4 +41,13 @@ test("改成别的、清空，都照作者的给", async () => {
     brief.setOutline("进门");
     await brief.generate();
     expect(sent).toEqual(["", "进门"]);
+});
+
+test("几件秘密要守同一句：只在最后说一遍；不是每件都要守就说清是哪几件", () => {
+    const view = (rules: ReadonlyArray<readonly string[]>) => briefView({
+        text: "", hints: [], record: {omitted: []}, parts: [],
+        common: [{key: "secrets", items: rules.map((more, index) => ({name: `秘密${String(index)}`, text: "", told: {kind: "secret", point: String(index), name: `秘密${String(index)}`, truth: `秘密${String(index)}`, knowing: [], more}}))}],
+    } as unknown as BriefOutput, () => null).blocks[0]!.items.map((row) => (row.kind === "secret" ? [row.name, ...row.lines] : row.kind === "text" ? row.text : row.kind));
+    expect(view([["别点破"], ["别点破", "只写到暗示"]])).toEqual([["秘密0"], ["秘密1", "只写到暗示"], "别点破"]);
+    expect(view([["别点破"], ["别点破"], []])).toEqual([["秘密0"], ["秘密1"], ["秘密2"], "秘密0、秘密1：别点破"]);
 });

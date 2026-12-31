@@ -16,7 +16,7 @@ import {bodyOf, knowingIndex} from "../knowledge";
 import {isSecretPlus, type Participant} from "./context";
 import * as fixed from "./fixed";
 import type {Gate, HidingGoal} from "./gate";
-import type {BriefHint} from "./types";
+import type {BriefDegree, BriefHint} from "./types";
 
 export interface SecretItem {
     readonly point: string;
@@ -25,6 +25,8 @@ export interface SecretItem {
     /** 不给内容：名字与内容都不写。 */
     readonly hidden: boolean;
     readonly lines: string[];
+    /** 给了内容的那几项：真相、谁知道多少，与别的几行；不给内容的没有。 */
+    readonly told: {readonly truth: string; readonly knowing: ReadonlyArray<{readonly who: string; readonly degree: BriefDegree; readonly believes?: string}>; readonly more: readonly string[]} | null;
 }
 
 export interface SecretsResult {
@@ -65,7 +67,13 @@ export function buildSecrets(gate: Gate, points: readonly string[], participants
         const truth = gate.truth(point);
         if (truth !== null) {
             lines.push(`真相：${truth}`);
-            if (secrecy === "topSecret") lines.push(fixed.onlyWriteTo(reveals.get(point) ?? "hint"));
+            const knowing: Array<{who: string; degree: BriefDegree; believes?: string}> = [];
+            const more: string[] = [];
+            const say = (line: string): void => {
+                lines.push(line);
+                more.push(line);
+            };
+            if (secrecy === "topSecret") say(fixed.onlyWriteTo(reveals.get(point) ?? "hint"));
             else {
                 const knows: string[] = [];
                 const unaware: string[] = [];
@@ -73,15 +81,17 @@ export function buildSecrets(gate: Gate, points: readonly string[], participants
                 for (const person of present) {
                     const row = index.effective(person, point);
                     const who = gate.name(person);
+                    const degree = row?.程度 === "knows" || row?.程度 === "misbelieves" || row?.程度 === "suspects" ? row.程度 : "unaware";
+                    knowing.push({who, degree, ...(degree === "misbelieves" && row?.他以为的 != null && row.他以为的 !== "" ? {believes: row.他以为的} : {})});
                     if (row?.程度 === "knows") knows.push(who);
                     else if (row?.程度 === "misbelieves") misbelieves.push(`${who}（他以为：${row.他以为的 ?? ""}）`);
                     else unaware.push(row?.程度 === "suspects" ? `${who}（只是怀疑）` : who);
                 }
                 lines.push(`写手知道；知道的：${knows.join("、") || fixed.NONE}；不知道的：${unaware.join("、") || fixed.NONE}；误信的：${misbelieves.join("、") || fixed.NONE}`);
-                if (povBody !== null && index.effective(povBody, point)?.程度 === "knows") lines.push(fixed.POV_OWN_SECRET);
+                if (povBody !== null && index.effective(povBody, point)?.程度 === "knows") say(fixed.POV_OWN_SECRET);
             }
-            for (const goal of goals) if (goal.state === "shown" && goal.first === point) lines.push(gate.hiddenGoal(goal.goal)!);
-            items.push({point, name: gate.name(point), secrecy, hidden: false, lines});
+            for (const goal of goals) if (goal.state === "shown" && goal.first === point) say(gate.hiddenGoal(goal.goal)!);
+            items.push({point, name: gate.name(point), secrecy, hidden: false, lines, told: {truth, knowing, more}});
             continue;
         }
         // 不给内容：绝密而本章不暗示也不揭示，或是不给写手的那一组揭穿。
@@ -98,7 +108,7 @@ export function buildSecrets(gate: Gate, points: readonly string[], participants
         }
         for (const goal of goals) if (goal.state === "withheld" && goal.first === point) lines.push(fixed.holderUnwritableGoal(gate.name(goal.holder)));
         if (povBody !== null && knowers.includes(povBody)) lines.push(fixed.POV_NOT_THINK);
-        items.push({point, name: fixed.HIDDEN_NAME, secrecy, hidden: true, lines});
+        items.push({point, name: fixed.HIDDEN_NAME, secrecy, hidden: true, lines, told: null});
     }
     return {items, hints};
 }
@@ -107,7 +117,7 @@ export interface DecisionRouting {
     /** 挂在某个知识点那一项里的决策原话（按知识点）。 */
     readonly inSecrets: ReadonlyMap<string, string[]>;
     /** 决策段里的行：不涉秘密的原话，加上指向那一项的和“有一条涉及保密设定的决定”。 */
-    readonly inDecisions: string[];
+    readonly inDecisions: ReadonlyArray<{readonly text: string; /** 只是指到秘密那一段。 */ readonly pointer: boolean}>;
 }
 
 const decisionText = (decision: Decision) => {
@@ -126,7 +136,7 @@ export const aboutEntries = (decision: Decision) => [...new Set(decision.about.f
  */
 export function routeDecisions(gate: Gate, decided: readonly Decision[], secrets: SecretsResult): DecisionRouting {
     const inSecrets = new Map<string, string[]>();
-    const inDecisions: string[] = [];
+    const inDecisions: Array<{text: string; pointer: boolean}> = [];
     let guarded = false;
     const byPoint = new Map(secrets.items.map((item) => [item.point, item] as const));
     for (const decision of decided) {
@@ -137,7 +147,7 @@ export function routeDecisions(gate: Gate, decided: readonly Decision[], secrets
         }
         const targets = [...new Set(about.filter((id) => gate.secretClass(id) === "shown").map((id) => gate.hiding(id)?.first ?? id))].sort(byRank(gate));
         if (targets.length === 0) {
-            inDecisions.push(`${decision.text}：${decisionText(decision)}`);
+            inDecisions.push({text: `${decision.text}：${decisionText(decision)}`, pointer: false});
             continue;
         }
         if (targets.some((point) => byPoint.get(point)?.hidden !== false)) {
@@ -148,8 +158,8 @@ export function routeDecisions(gate: Gate, decided: readonly Decision[], secrets
         const firstName = byPoint.get(first!)!.name;
         inSecrets.set(first!, [...(inSecrets.get(first!) ?? []), `${decision.text}：${decisionText(decision)}`]);
         for (const point of rest) inSecrets.set(point, [...(inSecrets.get(point) ?? []), fixed.otherDecisionSee(firstName)]);
-        inDecisions.push(fixed.decisionSeeSecrets(firstName));
+        inDecisions.push({text: fixed.decisionSeeSecrets(firstName), pointer: true});
     }
-    if (guarded) inDecisions.push(fixed.DECISION_ABOUT_SECRET);
+    if (guarded) inDecisions.push({text: fixed.DECISION_ABOUT_SECRET, pointer: false});
     return {inSecrets, inDecisions};
 }

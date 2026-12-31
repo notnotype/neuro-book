@@ -13,7 +13,7 @@ import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import {ADDRESS_FOOTER, NONE, NOTE_PREFIX, PEOPLE_HEADER, SCENE_MISSING} from "../../core/brief/fixed";
-import type {BriefHint, BriefItem, BriefSection} from "../../core/brief/types";
+import type {BriefDegree, BriefHint, BriefItem, BriefSection} from "../../core/brief/types";
 import type {CheckFinding, CheckUsage, PlotChecksOutputs} from "../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../shared/declarations";
 import type {BriefOutput, PlotAuthorClient} from "../author";
@@ -27,22 +27,33 @@ const POLL_MS = 2000;
 
 // ── 写前简报 ──
 
-/** 作者写之前要看的几段，按写手拿到的先后。通则、自陈的格式这些是给写手的，全文里有，这里不列。 */
-export const BRIEF_BLOCKS = ["notes", "secrets", "people", "scene", "address", "foreshadow", "decisions", "reader", "previous"] as const;
+/** 作者写之前要看的几段，最要守住的在前。通则、自陈的格式这些是给写手的，全文里有，这里不列。 */
+export const BRIEF_BLOCKS = ["secrets", "notes", "people", "address", "scene", "foreshadow", "decisions", "reader", "previous"] as const;
 export type BriefBlockKey = (typeof BRIEF_BLOCKS)[number];
+
+/** 一行说一件事；读者、谁知道多少这些由组件写成话。 */
+export type BriefRow =
+    /** `facts` 里 `who` 为 null 的是读者。`lines` 是另外要守的。 */
+    | {readonly kind: "secret"; readonly name: string; readonly facts: ReadonlyArray<{readonly who: string | null; readonly degree: BriefDegree; readonly believes?: string}>; readonly lines: readonly string[]}
+    | {readonly kind: "person"; readonly name: string; readonly lines: readonly string[]}
+    | {readonly kind: "address"; readonly write: string; readonly person: string}
+    | {readonly kind: "foreshadow"; readonly name: string; readonly what: string; readonly detail: string | null}
+    | {readonly kind: "reader"; readonly what: string; readonly degree: "knows" | "suspects"}
+    | {readonly kind: "text"; readonly text: string};
 
 /** 简报里给作者看的一段；`part` 是一章分段讲几条线时的哪一份。 */
 export interface BriefBlock {
     readonly key: BriefBlockKey;
     readonly part: string | null;
-    /** `name` 是这一项说的是谁、哪件事；没有名字的项只有 `text`。 */
-    readonly items: ReadonlyArray<{readonly name: string | null; readonly text: string}>;
+    readonly items: readonly BriefRow[];
 }
 
 const WITHHELD_NOTE = "nbook.plot.brief.noteWithheld";
 const WITHHELD_BEAT = "nbook.plot.brief.beatWithheld";
+/** 场景条件在界面上没有地方写，不提它：提了作者也不知道去哪补。 */
+const NO_SCENE = "nbook.plot.brief.noSceneConditions";
 /** 没给写手的注释与拍另列（`BriefView.withheld`、`withheldBeats`）：要在它们旁边说，不是一句“要留意的”。 */
-type NoteCode = Exclude<BriefHint["code"], typeof WITHHELD_NOTE | typeof WITHHELD_BEAT>;
+type NoteCode = Exclude<BriefHint["code"], typeof WITHHELD_NOTE | typeof WITHHELD_BEAT | typeof NO_SCENE>;
 
 export interface BriefNote {
     readonly code: NoteCode;
@@ -63,31 +74,74 @@ export interface BriefView {
 /** 细纲段里只挑作者的注释：节拍的原话就在旁边的细纲上，不再列一遍。 */
 function blockItems(key: BriefBlockKey, section: BriefSection): readonly BriefItem[] {
     if (key === "notes") return section.key !== "outline" ? [] : section.items.flatMap((item) => (item.text.startsWith(NOTE_PREFIX) ? [{...item, text: item.text.slice(NOTE_PREFIX.length)}] : []));
-    // 正文里段与段之间的空行在这一小块里太占地方。
-    if (key === "previous" && section.key === key) return section.items.map((item) => ({...item, text: item.text.replace(/\n{2,}/gu, "\n")}));
+    // 写手拿到好几段，作者只要想起停在哪一句。
+    if (key === "previous" && section.key === key) return section.items.map((item) => ({...item, text: item.text.split("\n").findLast((line) => line.trim() !== "") ?? ""}));
     return section.key === key ? section.items : [];
 }
 
-/** 段里写给写手的说明，不是这一章的事；“没写场景条件”已经在要留意的里。 */
+/** 段里写给写手的说明，不是这一章的事。 */
 const FOR_WRITER: readonly string[] = [PEOPLE_HEADER, ADDRESS_FOOTER, SCENE_MISSING, NONE];
 
-function blockItem(item: BriefItem): BriefBlock["items"][number] {
-    const [first, ...rest] = item.text.split("\n");
-    return first === item.label ? {name: first, text: rest.join("\n")} : {name: null, text: item.text};
+/** 一段写成几行。`reader` 是读者已经知道、在怀疑的秘密：写在那件秘密的一行里，不另说一遍。 */
+function rowsOf(items: readonly BriefItem[], reader: ReadonlyMap<string, "knows" | "suspects">, listed: ReadonlySet<string>): readonly BriefRow[] {
+    /** 只有名字、没有别的可说的人合成一行。 */
+    const plain: string[] = [];
+    const rows = items.flatMap((item): readonly BriefRow[] => {
+        const {told} = item;
+        switch (told?.kind) {
+            case undefined: return FOR_WRITER.includes(item.text) ? [] : [{kind: "text", text: item.text}];
+            case "aside": return [];
+            case "secret": {
+                const known = reader.get(told.point);
+                return [{
+                    kind: "secret", name: told.name,
+                    facts: [...(known === undefined ? [] : [{who: null, degree: known}]), ...told.knowing],
+                    // 名字往往就是真相：一样的不写两遍。
+                    lines: [...(told.truth === told.name ? [] : [told.truth]), ...told.more],
+                }];
+            }
+            case "person":
+                if (told.lines.length > 0) return [{kind: "person", name: told.name, lines: told.lines}];
+                plain.push(told.name);
+                return [];
+            case "address": return told.write === told.person ? [] : [{kind: "address", write: told.write, person: told.person}];
+            case "foreshadow": return told.steps.length === 0 ? [{kind: "text", text: told.name}] : told.steps.map((step) => ({kind: "foreshadow", name: told.name, ...step}));
+            case "reader": return told.point !== null && listed.has(told.point) ? [] : [{kind: "reader", what: told.what, degree: told.degree}];
+        }
+    });
+    return saidOnce(plain.length === 0 ? rows : [...rows, {kind: "text", text: plain.join("、")}]);
+}
+
+/** 几件秘密要守的是同一句时，只在最后说一遍；不是每件都要守，就说清是哪几件。 */
+function saidOnce(rows: readonly BriefRow[]): readonly BriefRow[] {
+    const secrets = rows.filter((row) => row.kind === "secret");
+    const shared = [...new Set(secrets.flatMap((row) => row.lines))].flatMap((line) => {
+        const about = secrets.filter((row) => row.lines.includes(line));
+        return about.length < 2 ? [] : [{line, about}];
+    });
+    return [
+        ...rows.map((row): BriefRow => (row.kind === "secret" ? {...row, lines: row.lines.filter((line) => !shared.some((one) => one.line === line))} : row)),
+        ...shared.map(({line, about}): BriefRow => ({kind: "text", text: about.length === secrets.length ? line : `${about.map((row) => row.name).join("、")}：${line}`})),
+    ];
 }
 
 export function briefView(brief: BriefOutput, nameOf: NameOf): BriefView {
     const parts = [{label: null, sections: brief.common}, ...brief.parts];
+    const told = (part: (typeof parts)[number]) => part.sections.flatMap((section) => section.items.flatMap((item) => item.told ?? []));
+    const known = new Map(parts.map((part) => [part, {
+        reader: new Map(told(part).flatMap((item) => (item.kind === "reader" && item.point !== null ? [[item.point, item.degree] as const] : []))),
+        listed: new Set(told(part).flatMap((item) => (item.kind === "secret" ? [item.point] : []))),
+    }] as const));
     const blocks = BRIEF_BLOCKS.flatMap((key) => parts.flatMap((part) => part.sections.map((section): BriefBlock => ({
         key,
         part: part.label,
-        items: blockItems(key, section).filter((item) => !FOR_WRITER.includes(item.text)).map(blockItem),
+        items: rowsOf(blockItems(key, section), known.get(part)!.reader, known.get(part)!.listed),
     })))).filter((block) => block.items.length > 0);
     const withheld = (code: BriefHint["code"]): readonly string[] => brief.hints.flatMap((hint) => (hint.code === code ? (hint.objects ?? []).map((ref) => ref.id) : []));
     return {
         text: brief.text,
         blocks,
-        notes: brief.hints.flatMap((hint) => (hint.code === WITHHELD_NOTE || hint.code === WITHHELD_BEAT ? [] : [{code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)}])),
+        notes: brief.hints.flatMap((hint) => (hint.code === WITHHELD_NOTE || hint.code === WITHHELD_BEAT || hint.code === NO_SCENE ? [] : [{code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)}])),
         withheld: withheld(WITHHELD_NOTE),
         withheldBeats: withheld(WITHHELD_BEAT),
         omitted: brief.record.omitted,

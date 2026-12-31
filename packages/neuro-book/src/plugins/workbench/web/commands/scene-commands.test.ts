@@ -300,12 +300,18 @@ describe("场景与双维命令与 Storage 持久化", () => {
         scenes.actions.movePart(WRITING_SCENE_ID, beats, {position: {x: 100, y: 90}});
         scenes.actions.setPartRect(WRITING_SCENE_ID, draft, {x: 500, y: 90, width: 420, height: 300});
         expect(scenes.state.ephemeral.arrangement[WRITING_SCENE_ID]!.parts![beats]).toEqual({form: "float", position: {x: 100, y: 90}});
+        // 缩放过、叠回去、再用手拿出来：照那张卡的大小，原来缩放的不算了；别的窗口读得到。
+        scenes.actions.setPartRect(WRITING_SCENE_ID, beats, {x: 100, y: 90, width: 500, height: 300});
+        scenes.actions.movePart(WRITING_SCENE_ID, beats, {position: {x: 120, y: 90}, card: {width: 340, height: 520}});
+        const held = {form: "float", position: {x: 120, y: 90}, card: {width: 340, height: 520}};
+        expect(scenes.state.ephemeral.arrangement[WRITING_SCENE_ID]!.parts![beats]).toEqual(held);
 
         await toggle();
         expect(sceneAuxView(scenes.state.activeScene!, scenes.state.ephemeral)).toBeNull();
         expect(floating(scenes)).toEqual([beats, draft]);
         const second = await openSceneWindow(world, "w2");
         await waitUntil("读到摆法", () => floating(second.scenes).length === 2);
+        expect(second.scenes.state.ephemeral.arrangement[WRITING_SCENE_ID]!.parts![beats]).toEqual(held);
 
         await toggle();
         expect(floating(scenes)).toEqual([beats, draft]);
