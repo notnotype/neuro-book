@@ -48,6 +48,8 @@ owners:
 
 **章的写作指示快照**（宿主给出；字段都可选）：`{chapter, version, readerChange, pov, povMode: "first" | "limited" | "omniscient", timeMode: "follow" | {parallel: 章} | {flashback: 安放}, tone, opening, ending, avoid: 文字的列表, other}`，分别是读完这一章读者该有什么变化、视角人物（条目引用；planned：与剧情插件的视角对象是两样，不并进去，没写时简报的缺省见 [`plot.brief`](brief.md) 的“视角人物”）、视角方式、章的时间方式（承接、与某章同时、补叙某处安放的事；planned：`timeMode` 的补叙改为 `{flashback: 剧情变更 id}`，补叙某一拍之前的事）、语气、开场、结尾、不写的、其他。
 
+快照经远程合同 `nbook.plot/instructions` 进出，调用方含浏览器：`put` 按章替换整份，带 `base`（表的数据版本）时对不上回 `instructions-conflict`；`get` 给出一章的快照（没有为 null）与当时的数据版本，要改其中几项的调用方先 `get`、改了那几项再带着这个版本 `put`，别的项原样带回；`current` 只给数据版本。读不出存储时 `get` 回 `storage-unavailable`，不说成没有。
+
 ## 输出与可观察行为
 
 1. **只查已定的。** 守卫与约束只对状态为已定的决策检查；待定、被取代、放弃的不查。
