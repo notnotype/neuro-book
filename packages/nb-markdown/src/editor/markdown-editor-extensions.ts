@@ -17,6 +17,7 @@ import {MarkdownHeldSelection} from "./held-selection";
 import {MarkdownImageViews} from "./image-views";
 import {MarkdownImagePaste} from "./image-paste";
 import {MarkdownProseIndent} from "./prose-indent";
+import {MarkdownChapterDraft} from "./chapter-draft";
 import {MarkdownInlineDraft} from "./inline-draft";
 import {MarkdownInlineCodeShortcut} from "./inline-code-shortcut";
 import {MarkdownLinkOpener} from "./link-open";
@@ -80,6 +81,7 @@ export function createMarkdownEditorExtensions(options: MarkdownEditorExtensionO
         MarkdownFind,
         MarkdownParagraphFocus,
         MarkdownInlineDraft,
+        MarkdownChapterDraft,
         MarkdownProseIndent,
         MarkdownShownComment,
         ...(frontmatter ? [MarkdownFrontmatter] : []),
