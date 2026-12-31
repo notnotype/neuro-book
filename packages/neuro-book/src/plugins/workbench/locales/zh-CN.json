@@ -230,6 +230,9 @@
                 "toggle-scene-view-float": {
                     "title": "场景右侧视图：右岛或浮窗"
                 },
+                "arrange-scene-view": {
+                    "title": "场景右侧视图：选一种摆法"
+                },
                 "toggle-stage-editor": {
                     "title": "展开或收起对照文档"
                 },
@@ -409,6 +412,8 @@
         "sceneFloat": {
             "float": "改成浮窗",
             "dock": "停到右侧",
+            "split": "上下摆开",
+            "stack": "叠回去",
             "close": "关闭"
         },
         "drag": {

@@ -10,10 +10,10 @@
 ## 布局与交互
 
 - **头**：三个页签与“更多”，合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 33 到 38。面板头给了位置（`headSlots`）时，标题送进 `title`（只给读屏念）、页签进 `afterTitle`、“更多”进 `end`；没有时画在自己顶上。
-- **写这章**：一张纸卡，两面是条目（[`ChapterMetaStrip`](ChapterMetaStrip.md)、[`ChapterItemList`](ChapterItemList.md)）与草稿（[`ChapterDraftLeaf`](ChapterDraftLeaf.md)）。章名是菜单，换章与换故事线都在里面；换章时章名亮一下。翻面点右上角或露出的纸边，动画只在减弱动效关着时有。下面是写前简报与体检（[`ChapterLoop`](ChapterLoop.md)），从“更多”打开，收起时只藏着。
+- **写这章**：一张纸卡，两面是条目（[`ChapterMetaStrip`](ChapterMetaStrip.md)、[`ChapterItemList`](ChapterItemList.md)）与草稿（[`ChapterDraftLeaf`](ChapterDraftLeaf.md)）。章名是菜单，换章与换故事线都在里面；换章时章名亮一下。翻面点右上角或露出的纸边，动画只在减弱动效关着时有。草稿能单独摆（`draftPlace`）时，“更多”里有“草稿的摆法”，草稿面的卡头能拖出去；拿出去以后（[`ChapterDraftView`](ChapterDraftView.md)）纸卡只有条目，右上角换成“收回草稿”。下面是写前简报与体检（[`ChapterLoop`](ChapterLoop.md)），从“更多”打开，收起时只藏着。
 - **人物**（[`ChapterPeoplePane`](ChapterPeoplePane.md)）、**伏笔**（[`ChapterSeedsPane`](ChapterSeedsPane.md)）。
 - 从人物卡点“本章有 N 条”回到条目，他的亮着、别的变淡；点亮着的以外任何地方、换页或换章就恢复。
-- **底栏**写着手头这一面的状态：条目写几条、写了几条，刚改过时写做了什么与“撤回”；草稿写存了没有、没存上的原因；草稿在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），哪一页、哪一面都在；先收起要改设定时在这里列出来等作者确认。另两页的底栏是去编排、保密表或账本的入口。
+- **底栏**写着手头这一面的状态：条目写几条、写了几条，刚改过时写做了什么与“撤回”；草稿写存了没有、没存上的原因（[`ChapterDraftDock`](ChapterDraftDock.md)）；草稿在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），哪一页、哪一面都在；草稿单独摆着时这两样都跟着草稿走，这里不再写；先收起要改设定时在这里列出来等作者确认。另两页的底栏是去编排、保密表或账本的入口。
 - 焦点在面板里、不在输入框时，Ctrl/Cmd+Z 撤回、加 Shift 重做。撤销栈是几处共用的，栈顶还是刚做的那一步时才有“撤回”。
 - 编辑的不是章、也没有看过哪一章时，列前几章供选。编辑的文档换成不是章的标签时留着上一次的章；这时在因果网或编排里选中一拍，换到讲这一拍的章。换页、换章时各页的滚动位置与展开的条目留着。
 
@@ -45,6 +45,8 @@ type Props = {
     headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
     /** 跟着这个函数给的章走，不看 `activeDocument`；编排景的右岛用，换章经 `onOpenChapter` 交给编排页。 */
     follow?: (() => string | null) | null;
+    /** 草稿此刻怎么摆、能换成哪几种；没有别的摆法（IDE 模式、编排景、窄窗口）时为 null，只能翻面。 */
+    draftPlace?: DraftPlace | null;
 };
 ```
 

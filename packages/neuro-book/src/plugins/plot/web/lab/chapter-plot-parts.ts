@@ -2,7 +2,10 @@
  * “本章剧情”三页各零件的运行期属性：条目、名册与读取结果是产品自己的代码从《星瑕》第 87 章的样本算的，带 `Map` 与函数，写不成场景的
  * JSON 输入。场景只登记能在 Lab 里改的那些。
  */
+import {EMPTY_CHAPTER_DRAFT} from "../../shared/chapter-draft";
+import type {ChapterDraft} from "../../shared/chapter-draft";
 import {chapterSeeds} from "../beats/chapter-seeds";
+import type {DraftSlot} from "../beats/chapter-draft-store";
 import type {ChapterItem, KnownName} from "../beats/chapter-items";
 import {relationsAmong, sealsOf} from "../beats/chapter-people";
 import type {PersonRead, PlotPerson} from "../beats/chapter-people";
@@ -36,11 +39,24 @@ function patches(text: PlotText): ReadonlyMap<string, readonly PatchLook[]> {
     return new Map(CHANGES.map((change) => [change.change, change.patches.map((patch) => patchLook(patch, (id) => names[id] ?? null, text))]));
 }
 const base = {names: known, people} as const;
+const DOCKS: Readonly<Record<string, Partial<DraftSlot>>> = {
+    failed: {saving: "failed", failure: {code: "unavailable"}, saved: false},
+    unreadable: {phase: "unreadable"},
+    conflict: {saving: "conflict", saved: false},
+};
 
 export const chapterPlotParts = {
     row: (text: PlotText) => ({...base, item: ITEMS[2]!, patches: patches(text).get("x-bottle")!, chapterLabel: (chapter: string) => `第${chapter}章`, menu: [{id: "edit", label: "改这句"}, {id: "next", label: "挪到下一章"}]}),
     list: (text: PlotText) => ({...base, items: ITEMS, patches: patches(text), quotes: new Map([["x-bottle", "小瓶滚下去，露出刻痕"]]), chapterLabel: (chapter: string) => `第${chapter}章`}),
     draft: () => base,
+    clash: () => {
+        const mine: ChapterDraft = {...EMPTY_CHAPTER_DRAFT, text: "雨夜，星瑾自己上了旧钟楼，翻出那本旧账本。\n星瑕赶过去拦。"};
+        return {mine, theirs: {...mine, text: mine.text.replace("自己上了", "跟着彗上了"), target: 3000}};
+    },
+    dock: (scene: string) => {
+        const slot: DraftSlot = {phase: "ready", draft: {...EMPTY_CHAPTER_DRAFT, text: "雨夜，星瑾自己上了旧钟楼。"}, saving: "idle", failure: null, saved: true, theirs: null, wants: "", avoid: [], leaf: null, caret: null, ...DOCKS[scene]};
+        return {drafts: {slot: () => slot, flush: () => Promise.resolve(), open: () => Promise.resolve()}, chapterId: XINGXIA_CHAPTER, reason: () => "世界服务还没启动"};
+    },
     meta: () => ({saveAvoid: () => Promise.resolve(null)}),
     map: (count: 2 | 3 | 5) => {
         const reads = readsOf(count);

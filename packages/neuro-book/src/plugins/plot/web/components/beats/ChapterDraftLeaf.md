@@ -11,13 +11,14 @@
 
 - 文字框占满纸卡、按行有横格；不分条、不改作者的字。
 - 名字至多列 7 枚，按写到的先后；点一枚报 `open-name`。
-- `highlight` 变成某几个字时聚焦并选中那几个字；草稿里没有了就不动。
+- `highlight` 换成新的一个对象时聚焦并选中那几个字，字相同也再选一次；草稿里没有了就不动。
+- `caret` 是上次离开时的选区：出现时摆回去、不抢焦点；拆掉前经 `leave` 报此刻的，换一种摆法后接着用。
 
 ## 数据
 
 ```ts
-type Props = {modelValue: string; names: readonly KnownName[]; people: ReadonlyMap<string, PlotPerson>; disabled?: boolean; highlight?: string | null};
-type Emits = {"update:modelValue": [text: string]; "open-name": [name: KnownName]; blur: []};
+type Props = {modelValue: string; names: readonly KnownName[]; people: ReadonlyMap<string, PlotPerson>; disabled?: boolean; highlight?: {readonly text: string} | null; caret?: DraftCaret | null};
+type Emits = {"update:modelValue": [text: string]; "open-name": [name: KnownName]; blur: []; leave: [caret: DraftCaret]};
 ```
 
 ## 隐藏通道理由

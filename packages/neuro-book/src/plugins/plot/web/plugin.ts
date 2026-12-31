@@ -32,7 +32,7 @@ import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import {ARRANGE_SCENE_VIEW_COMMAND, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, sceneFormOf, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID, ZEN_STATE} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
@@ -50,6 +50,7 @@ import {
     CHAPTER_ARRANGE_PAGE,
     CHAPTER_CHEAT_PAGE,
     CHAPTER_CHEAT_VIEW,
+    CHAPTER_DRAFT_VIEW,
     DECISIONS_PAGE,
     GOALS_PAGE,
     LEDGER_PAGE,
@@ -85,6 +86,7 @@ import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
 import {chapterBeatFilter} from "./beats/chapter-line";
 import {inlineChapterSource} from "./beats/inline-chapter";
 import type {ProseSpot} from "./beats/chapter-items";
+import type {DraftPlace} from "./beats/draft-place";
 import {createChapterNoteProviders} from "./chapter-notes";
 import {entryCautionSource} from "./entry-caution";
 import {entryForeshadowSource} from "./entry-foreshadows";
@@ -184,6 +186,15 @@ const CHAPTER_CHEAT_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
     revealRegion: false,
     defaultPlaced: false,
     minimumSize: {width: 240, height: 160},
+};
+const CHAPTER_DRAFT_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
+    icon: "i-lucide-feather",
+    location: "auxiliarybar",
+    order: 21,
+    layout: "fill",
+    revealRegion: false,
+    defaultPlaced: false,
+    minimumSize: {width: 240, height: 140},
 };
 const CHAPTER_CHEAT_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {
     icon: "i-lucide-scroll-text",
@@ -364,6 +375,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             {capability: WORKBENCH_VIEWS_POINT, id: PLOT_NAV_VIEW, declaration: PLOT_NAV_VIEW_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_CHEAT_PAGE, declaration: CHAPTER_CHEAT_PAGE_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: CHAPTER_CHEAT_VIEW, declaration: CHAPTER_CHEAT_VIEW_DECLARATION},
+            {capability: WORKBENCH_VIEWS_POINT, id: CHAPTER_DRAFT_VIEW, declaration: CHAPTER_DRAFT_VIEW_DECLARATION},
             ...plotState.contributions,
             ...EDITOR_TITLE_ITEMS.map(({id, declaration}) => ({capability: EDITOR_TITLE_POINT, id, declaration})),
             ...EXPLORER_CONTEXT_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
@@ -661,6 +673,21 @@ export const plotBrowserPlugin: PluginDefinition = {
                 }, {once: true});
             }
 
+            const zenOn = computed(() => {
+                const read = stateService?.read(ZEN_STATE);
+                return read?.status === "ready" && read.value === true;
+            });
+            /** 场景里草稿怎么摆；场景没有声明它能单独摆、本章剧情没开着、窗口太窄时为 null。 */
+            const draftPlace = computed((): DraftPlace | null => {
+                const forms = stateText(SCENE_FORMS_STATE);
+                const form = sceneFormOf(forms, CHAPTER_DRAFT_VIEW);
+                return form === null ? null : {
+                    form,
+                    mainDocked: sceneFormOf(forms, CHAPTER_CHEAT_VIEW) === "island",
+                    dockable: !zenOn.value,
+                    arrange: (next) => execute(ARRANGE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_DRAFT_VIEW, form: next}),
+                };
+            });
             const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
                 load: async () => {
@@ -699,7 +726,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             };
                             return () => {
                                 const headSlots = viewHeadOf(props.context)?.slots.value ?? null;
-                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, ...actions});
+                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, draftPlace: draftPlace.value, ...actions});
                                 // 编排景：这个视图的位置是三页签的右岛，“本章剧情”是其中一页，跟着编排页当前的章。
                                 const page = arrangeIsland.page.value;
                                 return h(Island, {island: arrangeIsland, headSlots}, () => h(View, {
@@ -711,6 +738,27 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 }));
                             };
                         },
+                    });
+                },
+            };
+
+            const chapterDraftView: ViewImplementation & ViewHeadOptIn = {
+                [VIEW_HEAD]: "start",
+                load: async () => {
+                    const {default: View} = await import("./components/beats/ChapterDraftView.vue");
+                    return defineComponent({
+                        name: "ChapterDraftViewHost",
+                        inheritAttrs: false,
+                        props: {context: {type: Object as PropType<ViewContext>, required: true}},
+                        setup: (props) => () => h(View, {
+                            reads,
+                            client,
+                            beatsStore,
+                            activeDocument,
+                            place: draftPlace.value,
+                            headSlots: viewHeadOf(props.context)?.slots.value ?? null,
+                            onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
+                        }),
                     });
                 },
             };
@@ -841,7 +889,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), newGoalsState, {reads, client, open}),
                     },
                     [MARKDOWN_ANNOTATIONS_POINT]: {[knowingMarks.id]: chapterNotes.knowing, [foreshadowMarks.id]: chapterNotes.foreshadow},
-                    [WORKBENCH_VIEWS_POINT]: {[PLOT_NAV_VIEW]: plotNavView, [CHAPTER_CHEAT_VIEW]: chapterCheatView},
+                    [WORKBENCH_VIEWS_POINT]: {[PLOT_NAV_VIEW]: plotNavView, [CHAPTER_CHEAT_VIEW]: chapterCheatView, [CHAPTER_DRAFT_VIEW]: chapterDraftView},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publishedState.bindings),
                     [EDITOR_TITLE_POINT]: menuImplementations(EDITOR_TITLE_ITEMS),
                     [EXPLORER_CONTEXT_POINT]: menuImplementations(EXPLORER_CONTEXT_ITEMS),

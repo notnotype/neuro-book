@@ -8,7 +8,8 @@ import {join} from "node:path";
 
 import {mount} from "@vue/test-utils";
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {ref} from "vue";
+import {defineComponent, Fragment, h, ref} from "vue";
+import type {Ref} from "vue";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -33,7 +34,9 @@ import {createPlotAuthorClient} from "../author";
 import type {PlotAuthorClient} from "../author";
 import {plotCatalogs} from "../text";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
+import ChapterDraftView from "../components/beats/ChapterDraftView.vue";
 import {chapterDigestSource} from "./chapter-digest";
+import type {DraftPlace} from "./draft-place";
 import {createPlotBeatsSharedStore} from "./shared-store";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
@@ -76,18 +79,23 @@ const chapterFile = (id: string): string => `project://manuscripts.binder/0000${
 const told = (chapter: string, order: number, marks: readonly unknown[] = []) => ({source: "outline" as const, chapter, order, anchor: `${chapter}-${String(order)}`, marks});
 const present = (...ids: readonly string[]) => ids.map((who) => ({who, role: "present" as const}));
 
-function show(world: {readonly reads: CanonReads; readonly client: PlotAuthorClient}, chapter: string) {
+function show(world: {readonly reads: CanonReads; readonly client: PlotAuthorClient}, chapter: string, place?: Ref<DraftPlace>) {
     const store = createPlotBeatsSharedStore(world.reads, world.client);
     cleanups.push(() => store.dispose());
     const calls: unknown[][] = [];
     const call = (name: string) => (...given: unknown[]): void => void calls.push([name, ...given]);
     const activeDocument = ref(chapter === "" ? "" : chapterFile(chapter));
-    const wrapper = mount(ChapterCheatView, {
-        props: {
-            reads: world.reads, client: world.client, beatsStore: store, activeDocument,
-            onOpenCausalNet: call("net"), onOpenArrange: call("arrange"), onOpenArrangeSplit: call("split"), onOpenEntry: call("entry"),
+    const shared = {reads: world.reads, client: world.client, beatsStore: store, activeDocument, onOpenEntry: call("entry")};
+    // 同工作台：草稿不叠着时另有一块画它。
+    const wrapper = mount(defineComponent(() => () => h(Fragment, [
+        h(ChapterCheatView, {
+            ...shared,
+            draftPlace: place?.value ?? null,
+            onOpenCausalNet: call("net"), onOpenArrange: call("arrange"), onOpenArrangeSplit: call("split"),
             onOpenLedger: call("ledger"), onOpenDecisions: call("decisions"), onOpenSecrets: call("secrets"), onOpenModels: call("models"),
-        },
+        }),
+        place === undefined || place.value.form === "stacked" ? null : h(ChapterDraftView, {...shared, place: place.value}),
+    ])), {
         global: {provide: provideText(port)},
         attachTo: document.body,
     });
@@ -457,6 +465,61 @@ describe("写这章：草稿", () => {
         await shown.go("write");
         await shown.wrapper.get("[data-cheat-turn='draft']").trigger("click");
         expect((box().element as HTMLTextAreaElement).value).toBe("星瑕先上楼");
+    });
+
+    it("草稿单独摆：字、选区跟着走，两块看同一章；看原话选中那一句，点名字翻到那一页；冲突只在草稿那边选；收回后又是一张纸卡", async () => {
+        const world = await setupWorld();
+        const ids = await seed(world.other);
+        const beat = ids["tmp:b2"]!;
+        expect((await world.client.draft!("put", {chapter: "2", base: null, patch: {text: "星瑕先上楼。旧信拆开了", sources: [{beat, quote: "旧信拆开了", at: 6}]}})).ok).toBe(true);
+        const place = ref<DraftPlace>({form: "stacked", mainDocked: true, dockable: true, arrange: (form) => void (place.value = {...place.value, form})});
+        const shown = show(world, "2", place);
+        const items = ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱"];
+        await itemsAre(shown, items);
+        const box = () => shown.wrapper.get("[data-cheat-draft-text]");
+        const area = () => box().element as HTMLTextAreaElement;
+        const ready = () => waitUntil("草稿能写了", () => shown.wrapper.find("[data-cheat-draft-text]").exists() && !area().disabled, WAIT);
+        const selected = (): string => area().value.slice(area().selectionStart, area().selectionEnd);
+        await shown.wrapper.get("[data-cheat-turn='draft']").trigger("click");
+        await ready();
+        await box().setValue("星瑕先上楼。旧信拆开了，她没念");
+        area().setSelectionRange(2, 5);
+
+        await pickMenu(shown.wrapper.get("[data-cheat-more]").element, "上下摆", "草稿的摆法");
+        await waitUntil("草稿单独一块", () => shown.wrapper.find("[data-plot-chapter-draft]").exists());
+        expect(shown.items()).toEqual(items);
+        expect(shown.wrapper.findAll("[data-cheat-draft-text]")).toHaveLength(1);
+        expect(shown.wrapper.get("[data-plot-chapter-draft]").find("[data-cheat-draft-text]").exists()).toBe(true);
+        expect([area().value, selected()]).toEqual(["星瑕先上楼。旧信拆开了，她没念", "先上楼"]);
+
+        const quote = async (): Promise<void> => {
+            if (!shown.row("拆开旧信").find("[data-cheat-quote]").exists()) await shown.row("拆开旧信").get("[data-cheat-toggle]").trigger("click");
+            await shown.row("拆开旧信").get("[data-cheat-quote]").trigger("click");
+            await waitUntil("选中原话", () => selected() === "旧信拆开了");
+        };
+        await quote();
+        // 挪开选区再点同一句，照样选中。
+        area().setSelectionRange(0, 0);
+        await quote();
+        await shown.wrapper.get(`[data-cheat-draft-name="${ids["tmp:xia"]!}"]`).trigger("click");
+        await waitUntil("本章剧情翻到人物", () => shown.wrapper.find("[data-cheat-pane='people']").exists());
+        expect(shown.wrapper.find("[data-cheat-draft-text]").exists()).toBe(true);
+        await shown.go("write");
+
+        shown.activeDocument.value = chapterFile("3");
+        await waitUntil("都换到第 3 章", () => shown.wrapper.findAll("[data-cheat-chapter]").map((item) => item.attributes("data-cheat-chapter")).join() === "3,3", WAIT);
+        await ready();
+        expect(area().value).toBe("");
+        await world.client.draft!("put", {chapter: "3", base: null, patch: {text: "那边写的"}});
+        await box().setValue("这边写的");
+        await waitUntil("列出两份", () => shown.wrapper.find("[data-cheat-draft-clash]").exists(), WAIT);
+        expect(shown.wrapper.get("[data-plot-chapter-draft]").findAll("[data-cheat-draft-clash]")).toHaveLength(1);
+        expect(shown.wrapper.findAll("[data-cheat-draft-clash]")).toHaveLength(1);
+        await shown.wrapper.get("[data-cheat-keep='mine']").trigger("click");
+
+        await shown.wrapper.get("[data-cheat-turn='stack']").trigger("click");
+        await waitUntil("收回去了", () => !shown.wrapper.find("[data-plot-chapter-draft]").exists());
+        expect(area().value).toBe("这边写的");
     });
 
     it("作用、目标字数、不能说破的与读者惦记：没填的不出现；填了重开还在，写进写作指示的别的项原样", async () => {

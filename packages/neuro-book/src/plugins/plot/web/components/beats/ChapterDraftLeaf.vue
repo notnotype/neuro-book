@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** “写这章”纸卡的草稿面（同名 .md）：一整块文字，下面列出写到的人物、物品、地点、秘密与伏笔。 */
-import {computed, nextTick, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch} from "vue";
 
 import {DRAFT_TEXT_MAX} from "../../../shared/chapter-draft";
+import type {DraftCaret} from "../../beats/chapter-draft-store";
 import {namesIn} from "../../beats/chapter-items";
 import type {KnownName} from "../../beats/chapter-items";
 import {UNKNOWN_TINT} from "../../beats/chapter-people";
@@ -18,10 +19,12 @@ const props = withDefaults(defineProps<{
     people: ReadonlyMap<string, PlotPerson>;
     /** 还没读到或不能写。 */
     disabled?: boolean;
-    /** 要选中的一句（从条目的原话翻过来）；找不到时不动。 */
-    highlight?: string | null;
-}>(), {disabled: false, highlight: null});
-const emit = defineEmits<{"update:modelValue": [text: string]; "open-name": [name: KnownName]; blur: []}>();
+    /** 要选中的一句（从条目的原话翻过来）；找不到时不动。换一个对象就再选一次。 */
+    highlight?: {readonly text: string} | null;
+    /** 上次离开时的选区：换一处画时接着用。 */
+    caret?: DraftCaret | null;
+}>(), {disabled: false, highlight: null, caret: null});
+const emit = defineEmits<{"update:modelValue": [text: string]; "open-name": [name: KnownName]; blur: []; leave: [caret: DraftCaret]}>();
 
 const text = usePlotText();
 const box = useTemplateRef<HTMLTextAreaElement>("box");
@@ -29,8 +32,16 @@ const box = useTemplateRef<HTMLTextAreaElement>("box");
 const FOUND_MAX = 7;
 const found = computed(() => namesIn(props.modelValue, props.names));
 
-watch(() => props.highlight, (quote) => {
-    if (quote === null) return;
+// 只摆回选区，不抢焦点：换摆法时手还在鼠标或菜单上。
+onMounted(() => {
+    if (props.caret !== null) box.value?.setSelectionRange(props.caret.start, props.caret.end);
+});
+onBeforeUnmount(() => {
+    if (box.value !== null) emit("leave", {start: box.value.selectionStart, end: box.value.selectionEnd});
+});
+watch(() => props.highlight, (wanted) => {
+    if (wanted === null) return;
+    const quote = wanted.text;
     void nextTick(() => {
         const at = props.modelValue.indexOf(quote);
         if (at < 0 || box.value === null) return;

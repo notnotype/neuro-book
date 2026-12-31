@@ -14,13 +14,13 @@ import {Type} from "typebox";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 
 import type {QuickPick} from "../../shared/contracts";
-import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, TOGGLE_ZEN_COMMAND, TOGGLE_ZEN_MARKS_COMMAND} from "../../shared/scenes";
-import type {WorkbenchMode} from "../../shared/scenes";
+import {ARRANGE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, TOGGLE_ZEN_COMMAND, TOGGLE_ZEN_MARKS_COMMAND} from "../../shared/scenes";
+import type {SceneViewForm, WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
-import {sceneAuxPlacement, sceneAuxView, sceneSidebarView} from "../state/scene-store";
+import {sceneAuxPlacement, sceneAuxView, scenePieces, sceneSidebarView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 
 export const SET_MODE_COMMAND = "nbook.view.set-mode";
@@ -66,6 +66,15 @@ export const SCENE_COMMAND_DECLARATIONS = {
         args: Type.Object({}, {additionalProperties: false}),
         effect: "write",
         expose: {agent: "never"},
+        when: {requires: [workbenchState.key("layoutReady")]},
+    },
+    [ARRANGE_SCENE_VIEW_COMMAND]: {
+        category: workbenchText("categories.view"),
+        description: "In scene mode, place the view opened beside the canvas, or a part taken out of it: docked in the right panel, in its own floating window, or (parts only) stacked back into the view it came from.",
+        args: Type.Object({viewId: Id, form: Type.Union([Type.Literal("stacked"), Type.Literal("island"), Type.Literal("float")])}, {additionalProperties: false}),
+        effect: "write",
+        // 要给视图 id，命令面板里选不了：由视图自己的“摆法”菜单带参数执行。
+        expose: {agent: "never", human: false},
         when: {requires: [workbenchState.key("layoutReady")]},
     },
     [TOGGLE_ZEN_COMMAND]: {
@@ -199,6 +208,18 @@ export function sceneCommands(
                 const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
                 if (scene === null || sceneAuxView(scene, scenes.state.ephemeral) === null) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
                 scenes.actions.setAuxFloating(scene.id, sceneAuxPlacement(scene, scenes.state.ephemeral).form === "island");
+                return DONE;
+            },
+        },
+        [ARRANGE_SCENE_VIEW_COMMAND]: {
+            run: (raw) => {
+                if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+                const {viewId, form} = raw as {readonly viewId: string; readonly form: SceneViewForm};
+                const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
+                const piece = scene === null ? undefined : scenePieces(scene, scenes.state.ephemeral, layout()!.state.extent?.width ?? 0).find((item) => item.viewId === viewId);
+                if (scene === null || piece === undefined || (piece.from === null && form === "stacked")) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
+                if (piece.from === null) scenes.actions.setAuxFloating(scene.id, form === "float");
+                else scenes.actions.arrangePart(scene.id, viewId, form);
                 return DONE;
             },
         },

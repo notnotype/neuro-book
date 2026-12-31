@@ -70,6 +70,12 @@ describe("workbench.scenes 声明校验与补全", () => {
         expect(Object.entries(PLOT_SCENES).map(([id, declaration]) => [id, declaration.order])).toEqual([["nbook.scene.causal", 25], ["nbook.scene.arrange", 28]]);
     });
 
+    it("能单独摆的一面要出自按需打开的视图", () => {
+        const scene = (from: string) => descriptor("acme.x", "acme.x.stage", {title: "台", icon: "i-lucide-drama", primaryRegion: "editor", onDemandAuxViews: ["acme.main"], detachableViews: [{view: "acme.part", from}]});
+        expect(validateSceneContribution(scene("acme.main"))).toBeNull();
+        expect(validateSceneContribution(scene("acme.other"))).toContain("acme.other");
+    });
+
     it("拒绝不合规则的场景 id、未知字段与非法的 primaryRegion / agentMode", () => {
         expect(validateSceneContribution(descriptor("nbook.workbench", "InvalidScene", {title: "坏", icon: "i-lucide-feather", primaryRegion: "editor"}))).toContain("点分的小写段");
         expect(validateSceneContribution(descriptor("nbook.workbench", "nbook.scene.bad", {title: "坏", icon: "i-lucide-feather", primaryRegion: "sidebar"}))).toContain("不合格");

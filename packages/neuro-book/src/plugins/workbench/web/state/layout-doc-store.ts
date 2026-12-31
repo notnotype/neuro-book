@@ -33,9 +33,9 @@ import type {ViewRailBounds} from "../../shared/contracts";
 import {effectiveVisibleTabs, mergedSections, regionOccupied, viewKey} from "./layout-present";
 import {LAYOUT_DOC_RECORDS, LAYOUT_PLACEMENT, LAYOUT_TEMPLATE_RECORD} from "./records";
 import type {LayoutDocRecord} from "./records";
-import {isSceneFloatPanel} from "./scene-floats";
-import {INITIAL_SCENE_FLOAT, projectSceneLayout} from "./scene-projection";
-import type {SceneFloatWindow, SceneProjectionSpec} from "./scene-projection";
+import {sceneFloatViewOf} from "./scene-floats";
+import {INITIAL_SCENE_FLOATS, projectSceneLayout} from "./scene-projection";
+import type {SceneFloatWindows, SceneProjectionSpec} from "./scene-projection";
 
 const EMPTY_PANEL_SET: ReadonlySet<string> = new Set();
 
@@ -217,8 +217,8 @@ function defineLayoutDocStore(bound: boolean) {
         const doc = computed<LayoutDoc>(() => settleContainers(reconcileViews(local.value ?? fallback(), catalog.value, containers.value)));
         /** 场景模式下的投影参数；IDE 模式（与未启用场景的测试）为 null，不改动呈现树。 */
         const sceneProjection = shallowRef<SceneProjectionSpec | null>(null);
-        const sceneFloat = shallowRef<SceneFloatWindow>(INITIAL_SCENE_FLOAT);
-        const projectedScene = computed(() => (sceneProjection.value === null ? null : projectSceneLayout(doc.value, sceneProjection.value, extent.value?.width ?? 0, catalog.value, sceneFloat.value)));
+        const sceneFloats = shallowRef<SceneFloatWindows>(INITIAL_SCENE_FLOATS);
+        const projectedScene = computed(() => (sceneProjection.value === null ? null : projectSceneLayout(doc.value, sceneProjection.value, extent.value?.width ?? 0, catalog.value, sceneFloats.value)));
         /** 此刻生效的呈现文档：场景模式下是底层文档的非破坏子集投影，IDE 模式下即底层文档本身。存盘与结构写入始终面向底层 `doc`。 */
         const effectiveDoc = computed<LayoutDoc>(() => projectedScene.value?.doc ?? doc.value);
         const sceneRemoved = computed<ReadonlySet<string>>(() => projectedScene.value?.removedPanels ?? EMPTY_PANEL_SET);
@@ -676,11 +676,10 @@ function defineLayoutDocStore(bound: boolean) {
                     if (spec?.scene.id !== sceneProjection.value?.scene.id) overlayPanel.value = null;
                     sceneProjection.value = spec;
                 },
-                /** 场景浮着的右侧视图停在哪（外壳按画布与搭子现算）。 */
-                acceptSceneFloatRect: (rect: LayoutFloatRect): void => {
-                    const next = roundFloatRect(rect);
-                    const {rect: now} = sceneFloat.value;
-                    if (next.x !== now.x || next.y !== now.y || next.width !== now.width || next.height !== now.height) sceneFloat.value = {...sceneFloat.value, rect: next};
+                /** 场景的浮窗停在哪，键是视图 id（外壳按画布与搭子现算）。 */
+                acceptSceneFloatRects: (rects: Readonly<Record<string, LayoutFloatRect>>): void => {
+                    const next = Object.fromEntries(Object.entries(rects).map(([viewId, rect]) => [viewId, roundFloatRect(rect)]));
+                    if (JSON.stringify(next) !== JSON.stringify(sceneFloats.value.rects)) sceneFloats.value = {...sceneFloats.value, rects: next};
                 },
                 presentation: (): LayoutProjection => projection.value,
                 /** 画出来的文档与呈现树：拖动中可能是预览。只给渲染用。 */
@@ -714,10 +713,12 @@ function defineLayoutDocStore(bound: boolean) {
                 }, {flush: true}),
                 /** 提到最前（点击、聚焦）；已在最前不写。 */
                 raiseFloat: (panel: string): void => {
-                    // 场景那扇窗不在布局文档里：压在别的窗上面还是下面只记在内存里。
-                    const front = isSceneFloatPanel(panel);
-                    if (front !== sceneFloat.value.front) sceneFloat.value = {...sceneFloat.value, front};
-                    if (front || doc.value.floats.at(-1)?.panel === panel || !isFloating(doc.value, panel)) return;
+                    // 场景的窗不在布局文档里：先后只记在内存里。
+                    const viewId = sceneFloatViewOf(panel);
+                    const {raised, front} = sceneFloats.value;
+                    if (viewId !== null && (!front || raised.at(-1) !== viewId)) sceneFloats.value = {...sceneFloats.value, front: true, raised: [...raised.filter((item) => item !== viewId), viewId]};
+                    if (viewId === null && front) sceneFloats.value = {...sceneFloats.value, front: false};
+                    if (viewId !== null || doc.value.floats.at(-1)?.panel === panel || !isFloating(doc.value, panel)) return;
                     apply((current) => raiseFloat(current, panel));
                 },
                 acceptEditorDrag: (drag: EditorTabDrag | null): void => {

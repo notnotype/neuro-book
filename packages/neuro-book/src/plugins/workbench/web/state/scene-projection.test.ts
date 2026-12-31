@@ -40,6 +40,7 @@ const PRODUCT_VIEWS: ViewCatalog = new Map([
     ["nbook.canon.pending", {title: "待处理", icon: "i-lucide-circle-alert", location: "panel", order: 5, layout: "fill", revealRegion: false}],
     ["nbook.canon.revisions", {title: "改动记录", icon: "i-lucide-history", location: "panel", order: 6, layout: "fill", revealRegion: false}],
     ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false, defaultPlaced: false}],
+    ["nbook.plot.chapter-draft", {title: "草稿", icon: "i-lucide-feather", location: "auxiliarybar", order: 21, layout: "fill", revealRegion: false, defaultPlaced: false}],
     ["nbook.agent.conversation", {title: "对话", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
 ]);
 
@@ -136,7 +137,7 @@ describe("单树非破坏场景投影", () => {
         };
         const scene = sceneById(WRITING_SCENE_ID);
         const plain = projectSceneLayout(doc, {scene, ephemeral: open}, 1600, PRODUCT_VIEWS);
-        const zen = {directory: true, auxView: null, auxRect: null, companion: false, companionPosition: null, marksHidden: false};
+        const zen = {directory: true, auxView: null, auxRect: null, parts: {}, companion: false, companionPosition: null, marksHidden: false};
 
         for (const current of groups) {
             const projected = projectSceneLayout({...doc, currentEditor: current}, {scene, ephemeral: {...open, zen}}, 1600, PRODUCT_VIEWS);
@@ -332,7 +333,7 @@ describe("单树非破坏场景投影", () => {
         const before = JSON.stringify(other.doc);
 
         for (const [ephemeral, width] of [[floating, 1440], [open, 600]] as const) for (const front of [true, false]) {
-            const projected = projectSceneLayout(other.doc, {scene, ephemeral}, width, PRODUCT_VIEWS, {rect, front});
+            const projected = projectSceneLayout(other.doc, {scene, ephemeral}, width, PRODUCT_VIEWS, {rects: {[cheat]: rect}, raised: [], front});
             const id = sceneFloatPanelId(cheat);
             expect(projected.doc.panels.auxiliarybar?.hidden).toBe(true);
             expect(projected.hideAuxiliaryRail).toBe(true);
@@ -348,6 +349,74 @@ describe("单树非破坏场景投影", () => {
         expect(sceneAuxFloat(scene, open, 600)).toBe(cheat);
         // 收着时没有窗。
         expect(projectSceneLayout(doc, {scene, ephemeral: {...floating, auxView: {}}}, 1440, PRODUCT_VIEWS).doc.floats).toEqual([]);
+    });
+
+    describe("从右侧视图里分出来的一面（输出 46）", () => {
+        const [cheat, draft] = ["nbook.plot.chapter-cheat", "nbook.plot.chapter-draft"];
+        const scene = sceneById(WRITING_SCENE_ID);
+        const arranged = (aux: "island" | "float", form: "stacked" | "island" | "float", over: {readonly ratio?: number} = {}): SceneEphemeralState => ({
+            ...BASE_EPHEMERAL,
+            auxView: {[WRITING_SCENE_ID]: cheat},
+            arrangement: {[WRITING_SCENE_ID]: {aux: {form: aux, position: null}, parts: {[draft]: {form, position: null, ...over}}}},
+        });
+        const panelOf = (doc: LayoutDoc, viewId: string): string | null => findTab(doc, `view:${viewId}`)?.panel ?? null;
+        /** 右岛里看得见的视图，从上到下。 */
+        const island = ({doc, removedPanels}: ReturnType<typeof projectSceneLayout>): (string | null)[] => (doc.panels.auxiliarybar?.hidden === true
+            ? []
+            : regionSections(doc, "auxiliarybar").filter((section) => !removedPanels.has(section.panel) && section.container === doc.panels.auxiliarybar?.activeContainer).map((section) => section.viewId));
+        const project = (ephemeral: SceneEphemeralState, width = 1440, doc = makeProductDoc()) => {
+            const before = JSON.stringify(doc);
+            const projected = projectSceneLayout(doc, {scene, ephemeral}, width, PRODUCT_VIEWS);
+            expect(JSON.stringify(doc)).toBe(before);
+            return projected;
+        };
+
+        it("叠着：布局里没有它；上下摆：同在右岛，主视图在上，按记着的比例分高", () => {
+            const stacked = project(arranged("island", "stacked"));
+            expect(island(stacked)).toEqual([cheat]);
+            expect(panelOf(stacked.doc, draft)).toBeNull();
+
+            for (const ratio of [0.3, 0.6]) {
+                const split = project(arranged("island", "island", {ratio}));
+                expect(island(split)).toEqual([cheat, draft]);
+                const projected = projectLayoutDoc(split.doc, layoutProjectionOptions({doc: split.doc, catalog: PRODUCT_VIEWS, viewportWidth: 1440, removed: split.removedPanels}));
+                const {sizes} = createGrid<string>(projected.input, {sashSize: projected.sashSize}).layout({width: 1440, height: 856});
+                const height = (viewId: string): number => sizes[panelOf(split.doc, viewId)!]!.height;
+                expect(height(draft) / (height(cheat) + height(draft))).toBeCloseTo(ratio, 1);
+            }
+        });
+
+        it("主视图浮着时右岛只有它；它浮着时右岛只有主视图；都浮着时右岛收着、各开一扇", () => {
+            const alone = project(arranged("float", "island"));
+            expect(island(alone)).toEqual([draft]);
+            expect(alone.doc.floats.map((float) => float.panel)).toEqual([sceneFloatPanelId(cheat)]);
+            const out = project(arranged("island", "float"));
+            expect(island(out)).toEqual([cheat]);
+            expect(out.doc.floats.map((float) => float.panel)).toEqual([sceneFloatPanelId(draft)]);
+            const both = project(arranged("float", "float"));
+            expect(island(both)).toEqual([]);
+            expect(both.doc.floats.map((float) => float.panel).sort()).toEqual([sceneFloatPanelId(cheat), sceneFloatPanelId(draft)].sort());
+        });
+
+        it("点过的那扇在上面", () => {
+            const top = (raised: readonly string[]) => projectSceneLayout(makeProductDoc(), {scene, ephemeral: arranged("float", "float")}, 1440, PRODUCT_VIEWS, {rects: {}, raised, front: true}).doc.floats.at(-1)?.panel;
+            expect(top([draft, cheat])).toBe(sceneFloatPanelId(cheat));
+            expect(top([cheat, draft])).toBe(sceneFloatPanelId(draft));
+        });
+
+        it("主视图收着、窄窗口：没有它，记着的摆法不变", () => {
+            const closed = project({...arranged("island", "float"), auxView: {}});
+            expect(closed.doc.floats).toEqual([]);
+            expect(island(closed)).toEqual([]);
+            const narrow = project(arranged("float", "float"), 600);
+            expect(narrow.doc.floats.map((float) => float.panel)).toEqual([sceneFloatPanelId(cheat)]);
+        });
+
+        it("IDE 布局里它放在别处：场景照自己的摆法画，布局文档不动", () => {
+            const placed = openNewViewSection(makeProductDoc(), draft, "sidebar", "nbook.story", PRODUCT_VIEWS, undefined, "ide-draft");
+            if (!placed.ok) throw new Error(placed.message);
+            expect(island(project(arranged("island", "island"), 1440, placed.doc))).toEqual([cheat, draft]);
+        });
     });
 
     it("设定景：侧栏切到真实设定目录树，底部面板默认按需隐藏、展开时聚焦待处理视图", () => {

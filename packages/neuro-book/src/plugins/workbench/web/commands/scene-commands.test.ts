@@ -25,6 +25,7 @@ import {partCommands, SET_PART_HIDDEN_COMMAND} from "./part-commands";
 import {OPEN_VIEW_COMMAND, viewCommands} from "./view-commands";
 import {
     AGENT_SCENE_ID,
+    ARRANGE_SCENE_VIEW_COMMAND,
     TOGGLE_SCENE_VIEW_COMMAND,
     TOGGLE_SCENE_VIEW_FLOAT_COMMAND,
     TOGGLE_ZEN_COMMAND,
@@ -38,7 +39,7 @@ import {layoutDocStoreFor} from "../state/layout-doc-store";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
 import {COMPANION_STATE_RECORDS} from "../state/records";
-import {buildSceneCatalog, sceneAuxFloat, sceneAuxPlacement, sceneAuxView, sceneStoreFor} from "../state/scene-store";
+import {buildSceneCatalog, sceneAuxFloat, sceneAuxPlacement, sceneAuxView, scenePieces, sceneStoreFor} from "../state/scene-store";
 import type {SceneEntry, SceneStore} from "../state/scene-store";
 import type {ContainerCatalog} from "../state/containers";
 import type {ViewCatalog} from "../views/registry";
@@ -236,6 +237,50 @@ describe("场景与双维命令与 Storage 持久化", () => {
         await waitUntil("读到摆法", () => placement(second.scenes, WRITING_SCENE_ID).position?.x === 40);
         expect(placement(second.scenes, WRITING_SCENE_ID)).toEqual({form: "float", position: {x: 40, y: 60}, size: {width: 420, height: 500}});
         expect(sceneAuxView(second.scenes.state.activeScene!, second.scenes.state.ephemeral)).toBeNull();
+    });
+
+    it("分出来的一面：摆法、位置与分高按场景记，叠回去也留着；停进右岛收起搭子；禅模式另记一份；没开着主视图时摆不了", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {scenes, commands} = await openSceneWindow(world, "w1");
+        const [cheat, draft] = ["nbook.plot.chapter-cheat", "nbook.plot.chapter-draft"];
+        const piece = (store: SceneStore) => scenePieces(store.state.activeScene!, store.state.ephemeral, 1440).find(({viewId}) => viewId === draft);
+        const arrange = async (viewId: string, form: string) => (await commands[ARRANGE_SCENE_VIEW_COMMAND].run({viewId, form})).ok;
+
+        expect(await arrange(draft, "float")).toBe(false);
+        await commands[TOGGLE_SCENE_VIEW_COMMAND].run({viewId: cheat});
+        expect(piece(scenes)).toMatchObject({from: cheat, form: "stacked"});
+        // 主视图没有“叠着”。
+        expect(await arrange(cheat, "stacked")).toBe(false);
+
+        const rect = {x: 40, y: 60, width: 420, height: 300};
+        scenes.actions.setPartRect(WRITING_SCENE_ID, draft, rect);
+        expect(piece(scenes)).toMatchObject({form: "float", placement: {position: {x: 40, y: 60}, size: {width: 420, height: 300}}});
+        // 都浮着时能和搭子同时开；停进右岛只开一样。
+        expect(await arrange(cheat, "float")).toBe(true);
+        await commands[TOGGLE_COMPANION_COMMAND].run({});
+        expect(scenes.state.companion.mode).toBe("float");
+        expect(await arrange(draft, "island")).toBe(true);
+        expect(scenes.state.companion.mode).toBe("collapsed");
+        scenes.actions.setPartRatio(WRITING_SCENE_ID, draft, 0.3);
+
+        expect(scenes.actions.enterZen()).toBe(true);
+        scenes.actions.setAuxView(WRITING_SCENE_ID, cheat);
+        expect(piece(scenes)).toMatchObject({form: "stacked"});
+        // 禅模式里没有右岛。
+        await arrange(draft, "island");
+        expect(piece(scenes)).toMatchObject({form: "stacked"});
+        expect(await arrange(draft, "float")).toBe(true);
+        expect(piece(scenes)).toMatchObject({form: "float", placement: {position: null}});
+        scenes.actions.exitZen();
+        expect(piece(scenes)).toMatchObject({form: "island", placement: {ratio: 0.3}});
+
+        expect(await arrange(draft, "stacked")).toBe(true);
+        const second = await openSceneWindow(world, "w2");
+        second.scenes.actions.setAuxView(WRITING_SCENE_ID, cheat);
+        await waitUntil("读到摆法", () => piece(second.scenes)?.placement.ratio === 0.3);
+        expect(piece(second.scenes)).toMatchObject({form: "stacked", placement: {position: {x: 40, y: 60}, size: {width: 420, height: 300}}});
     });
 
     it("收起视图：场景按需打开的右岛收回，浮着时也一样，布局文档不动（views.md 输出 14）", async () => {

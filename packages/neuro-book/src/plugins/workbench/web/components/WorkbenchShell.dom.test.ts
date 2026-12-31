@@ -164,7 +164,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             floatBounds: () => ({min: {width: 240, height: 180}, max: {width: 800, height: 600}}),
             previewFloat: () => undefined,
             resizeFloat: () => undefined,
-            acceptSceneFloatRect: () => undefined,
+            acceptSceneFloatRects: () => undefined,
             moveFloat: () => undefined,
             previewRailWidth: () => undefined,
             commitRailWidth: () => undefined,
@@ -211,7 +211,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const commands = {
         execute: async (id: string, args: Record<string, unknown> = {}) => {
             executed.push({id, args});
-            if (id === TOGGLE_ZEN_COMMAND) zen.value = zen.value === null ? {directory: false, auxView: null, auxRect: null, companion: false, companionPosition: null, marksHidden: false} : null;
+            if (id === TOGGLE_ZEN_COMMAND) zen.value = zen.value === null ? {directory: false, auxView: null, auxRect: null, parts: {}, companion: false, companionPosition: null, marksHidden: false} : null;
             if (id === SET_PART_HIDDEN_COMMAND && args.part === "sidebar") {
                 const nextHidden = typeof args.hidden === "boolean" ? args.hidden : sidebarVisible.value;
                 if (mode.value === "scene") {

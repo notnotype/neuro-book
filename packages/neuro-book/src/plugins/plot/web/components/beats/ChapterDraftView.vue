@@ -1,0 +1,198 @@
+<script setup lang="ts">
+/**
+ * 单独摆着的草稿（同名 .md）：从“本章剧情”的纸卡里拿出来的那一面，停在右岛下半或自己浮着，IDE 模式里是一个普通视图。
+ * 字、章、选区与纸卡里那一面是同一份。合同见 docs/specs/plot/author-ui.md 输出 36 的“单独摆”。
+ */
+import {computed, onBeforeUnmount, onMounted, useTemplateRef, watch} from "vue";
+import type {Ref} from "vue";
+
+import {DropdownMenu, OverlayScrollbar} from "@notnotype/nb-ui/components";
+
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
+
+import type {PlotAuthorClient} from "../../author";
+import {formatBeatFailure} from "../../beats/canon-bridge";
+import {cheatSessionOf} from "../../beats/chapter-cheat-session";
+import {chapterDraftsOf} from "../../beats/chapter-draft-store";
+import type {KnownName} from "../../beats/chapter-items";
+import {draftPlaceItems, pickDraftPlace} from "../../beats/draft-place";
+import type {DraftPlace} from "../../beats/draft-place";
+import type {PlotBeatsSharedStore} from "../../beats/shared-store";
+import {useChapterFocus, usePlotRoster} from "../../beats/use-chapter-focus";
+import {usePlotText} from "../../text";
+import ReadFailure from "../ReadFailure.vue";
+import ChapterDraftClash from "./ChapterDraftClash.vue";
+import ChapterDraftDock from "./ChapterDraftDock.vue";
+import ChapterDraftLeaf from "./ChapterDraftLeaf.vue";
+import "./chapter-plot.css";
+
+defineOptions({name: "ChapterDraftView"});
+
+const props = withDefaults(defineProps<{
+    reads: CanonReads;
+    client: PlotAuthorClient;
+    beatsStore: PlotBeatsSharedStore;
+    activeDocument: Readonly<Ref<string>>;
+    /** 场景里怎么摆；IDE 模式里没有，不画“摆法”。 */
+    place?: DraftPlace | null;
+    headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
+    onOpenEntry?: (entryId: string) => void;
+}>(), {place: null, headSlots: null, onOpenEntry: undefined});
+
+const text = usePlotText();
+const {loaded, chapterId, titleOf, pinned} = useChapterFocus({client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, follow: null});
+const {people, names} = usePlotRoster(props.beatsStore);
+const drafts = chapterDraftsOf(props.client);
+const session = cheatSessionOf(props.client);
+const slot = computed(() => (chapterId.value === null ? null : drafts.slot(chapterId.value)));
+const quote = computed(() => (session.quote.value !== null && session.quote.value.chapter === chapterId.value ? session.quote.value : null));
+
+watch(chapterId, (next, previous) => {
+    if (previous != null) void drafts.flush(previous);
+    if (next !== null && drafts.slot(next) === null) void drafts.open(next);
+}, {immediate: true});
+watch(() => props.reads.connection.value, (connection) => {
+    if (connection === "no-project") {
+        pinned.value = null;
+        drafts.reset();
+    } else if (connection === "online" && !loaded.value) void props.beatsStore.ensureLoaded();
+});
+onMounted(() => {
+    if (props.reads.connection.value !== "no-project") void props.beatsStore.ensureLoaded();
+});
+onBeforeUnmount(() => void drafts.flushAll());
+
+function openName(name: KnownName): void {
+    if (session.openName.value !== null) session.openName.value(name);
+    else props.onOpenEntry?.(name.entry);
+}
+
+const scroller = useTemplateRef<HTMLElement>("scroller");
+const placeItems = computed(() => (props.place === null ? [] : draftPlaceItems(props.place, text)));
+/** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
+const headAt = computed(() => {
+    const slots = props.headSlots;
+    return slots && slots.title instanceof HTMLElement && slots.afterTitle instanceof HTMLElement && slots.end instanceof HTMLElement ? {title: slots.title, after: slots.afterTitle, end: slots.end} : null;
+});
+</script>
+
+<template>
+    <div class="cdv-root cp-scope" data-plot-chapter-draft :data-cheat-chapter="chapterId ?? ''">
+        <template v-if="headAt !== null">
+            <Teleport :to="headAt.title"><span>{{ text("cheat.draft") }}</span></Teleport>
+            <Teleport :to="headAt.after"><span v-if="chapterId !== null && loaded" class="cdv-chapter cp-scope" data-cheat-draft-chapter>{{ titleOf(chapterId) }}</span></Teleport>
+            <Teleport :to="headAt.end">
+                <DropdownMenu v-if="props.place !== null" :items="placeItems" align="end" @select="(id) => props.place !== null && pickDraftPlace(props.place, id)">
+                    <button type="button" class="cp-icon cp-scope nb-ui-focus-ring" :aria-label="text('cheat.place')" :title="text('cheat.place')" data-cheat-place><span class="i-lucide-layout-panel-top" aria-hidden="true" /></button>
+                </DropdownMenu>
+            </Teleport>
+        </template>
+        <div v-if="props.reads.connection.value === 'no-project'" class="cdv-state"><p>{{ text("page.unbound") }}</p></div>
+        <div v-else-if="!loaded && props.beatsStore.error.value !== null" class="cdv-state"><ReadFailure :failure="props.beatsStore.error.value" @retry="props.beatsStore.retry()" /></div>
+        <div v-else-if="!loaded" class="cdv-state"><p role="status" aria-busy="true">{{ text("page.loading") }}</p></div>
+        <div v-else-if="chapterId === null" class="cdv-state" data-cheat-empty><p>{{ text("cheat.noChapterTitle") }}</p></div>
+        <template v-else>
+            <div class="cdv-main">
+                <div ref="scroller" class="cdv-scroll" data-cheat-draft-scroll>
+                    <section class="cdv-sheet">
+                        <ChapterDraftLeaf
+                            :key="chapterId"
+                            :model-value="slot?.draft.text ?? ''"
+                            :caret="slot?.caret ?? null"
+                            :names="names"
+                            :people="people"
+                            :disabled="slot?.phase !== 'ready'"
+                            :highlight="quote"
+                            @update:model-value="(words) => drafts.edit(chapterId!, {text: words})"
+                            @leave="(caret) => drafts.keepCaret(chapterId!, caret)"
+                            @blur="drafts.flush(chapterId!)"
+                            @open-name="openName"
+                        />
+                    </section>
+                </div>
+                <OverlayScrollbar :target="scroller" />
+            </div>
+            <ChapterDraftClash v-if="slot !== null && slot.theirs !== null" :mine="slot.draft" :theirs="slot.theirs" @keep="(choice) => drafts.resolve(chapterId!, choice)" />
+            <footer class="cp-dock" role="status"><ChapterDraftDock :drafts="drafts" :chapter-id="chapterId" :reason="(failure) => formatBeatFailure(failure, props.beatsStore.snapshot.value)" /></footer>
+        </template>
+    </div>
+</template>
+
+<style scoped>
+.cdv-root {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    color: var(--text-main);
+    container: chapter-plot / inline-size;
+    overflow: hidden;
+}
+
+.cdv-chapter {
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cdv-main {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.cdv-scroll {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    padding: 2px 10px 10px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+}
+
+/* 和“写这章”是同一张纸卡；字少时也铺满，点空白处就能写。 */
+.cdv-sheet {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    border-radius: 12px;
+    background: var(--bg-panel);
+    box-shadow: var(--cp-paper);
+    transition: box-shadow var(--motion-base);
+}
+
+.cdv-sheet:has([data-cheat-draft-text]:focus) {
+    box-shadow: var(--cp-paper), 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 34%, transparent);
+}
+
+.cdv-sheet > :deep(.cdl) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+}
+
+.cdv-sheet :deep(.cdl-text) {
+    min-height: 96px;
+    flex: 1 0 auto;
+    border-radius: 12px;
+}
+
+.cdv-state {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    padding: 16px;
+    color: var(--text-muted);
+    font-size: 13px;
+    text-align: center;
+}
+</style>

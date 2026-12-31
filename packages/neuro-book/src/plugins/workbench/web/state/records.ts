@@ -68,15 +68,26 @@ export const COMPANION_STATE_RECORDS: Readonly<Record<"user" | "project", Record
  * 场景自己的摆法（`workbench.scene-arrangement`，docs/specs/ui/workbench-shell.md 输出 46 的“场景自己的摆法”）：键是场景 id，只记用户摆过的场景。
  * 和 `workbench.layout` 各是各的：IDE 布局不读也不写它。
  */
+const SceneFloatFields = {
+    /** 浮窗的左上角（相对画布）；null 是没动过，停在哪由 `scene-floats.ts` 按画布现算。 */
+    position: Type.Union([Type.Null(), Type.Object({x: Type.Number(), y: Type.Number()}, {additionalProperties: false})]),
+    /** 浮窗的大小；没缩放过时没有。 */
+    size: Type.Optional(Type.Object({width: Type.Number(), height: Type.Number()}, {additionalProperties: false})),
+};
+/** 从右侧视图里分出来的一面怎么摆。叠回去也留着位置与比例，再拿出来时还在原处。 */
+const ScenePartSchema = Type.Object({
+    form: Type.Union([Type.Literal("stacked"), Type.Literal("island"), Type.Literal("float")]),
+    ...SceneFloatFields,
+    /** 上下摆时占右岛多高（0 到 1）；没拖过分隔线时没有。 */
+    ratio: Type.Optional(Type.Number({minimum: 0, maximum: 1})),
+}, {additionalProperties: false});
+export type ScenePartPlacement = Static<typeof ScenePartSchema>;
+
 const SceneArrangementSchema = Type.Object({
     /** 右侧按需打开的视图摆成右岛还是浮着。 */
-    aux: Type.Object({
-        form: Type.Union([Type.Literal("island"), Type.Literal("float")]),
-        /** 浮窗的左上角（相对画布）；null 是没动过，停在哪由 `scene-floats.ts` 按画布现算。 */
-        position: Type.Union([Type.Null(), Type.Object({x: Type.Number(), y: Type.Number()}, {additionalProperties: false})]),
-        /** 浮窗的大小；没缩放过时没有。 */
-        size: Type.Optional(Type.Object({width: Type.Number(), height: Type.Number()}, {additionalProperties: false})),
-    }, {additionalProperties: false}),
+    aux: Type.Object({form: Type.Union([Type.Literal("island"), Type.Literal("float")]), ...SceneFloatFields}, {additionalProperties: false}),
+    /** 分出来的几面，键是视图 id；没有这一键就是叠着。 */
+    parts: Type.Optional(Type.Record(Type.String({minLength: 1, maxLength: 160}), ScenePartSchema)),
 }, {additionalProperties: false});
 
 export type SceneArrangement = Static<typeof SceneArrangementSchema>;

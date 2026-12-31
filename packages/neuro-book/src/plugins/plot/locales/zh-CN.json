@@ -50,6 +50,9 @@
         },
         "chapter-cheat": {
             "title": "本章剧情"
+        },
+        "chapter-draft": {
+            "title": "草稿"
         }
     },
     "titleItems": {
@@ -118,6 +121,13 @@
         "turnBack": "翻回",
         "turnToDraft": "翻去草稿",
         "turnToItems": "翻回条目",
+        "place": "摆法",
+        "placeMenu": "草稿的摆法",
+        "placeStacked": "叠着",
+        "placeSplit": "上下摆",
+        "placeIsland": "停在右侧",
+        "placeFloat": "浮着",
+        "takeBackDraft": "收回",
         "addFirst": "这一章还没有条目，记下第一条",
         "dragHint": "拖动换次序",
         "lineMenu": "这一条的操作",

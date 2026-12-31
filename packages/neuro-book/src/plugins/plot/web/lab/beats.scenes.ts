@@ -18,7 +18,10 @@ import type ChapterArrangePage from "../components/beats/ChapterArrangePage.vue"
 import type ChapterBrief from "../components/beats/ChapterBrief.vue";
 import type ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import type ChapterCheck from "../components/beats/ChapterCheck.vue";
+import type ChapterDraftClash from "../components/beats/ChapterDraftClash.vue";
+import type ChapterDraftDock from "../components/beats/ChapterDraftDock.vue";
 import type ChapterDraftLeaf from "../components/beats/ChapterDraftLeaf.vue";
+import type ChapterDraftView from "../components/beats/ChapterDraftView.vue";
 import type ChapterItemList from "../components/beats/ChapterItemList.vue";
 import type ChapterItemRow from "../components/beats/ChapterItemRow.vue";
 import type ChapterLoop from "../components/beats/ChapterLoop.vue";
@@ -217,13 +220,14 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ArrangeIslandFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "onOpenModels">>({
+    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "draftPlace" | "onOpenModels">>({
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
             {id: "writing", label: "写作景整景：目录、稿纸与本章剧情（《星瑕》第 87 章）"},
             {id: "story", label: "第 87 章：条目"},
             {id: "story-draft", label: "第 87 章：草稿"},
+            {id: "story-split", label: "第 87 章：草稿单独摆在下面"},
             {id: "story-foreshadow", label: "第 87 章：伏笔"},
             {id: "story-people", label: "第 87 章：人物"},
             {id: "sample", label: "第 1 章的条目，读不到草稿"},
@@ -265,6 +269,36 @@ export const beatFixtures: LabFixture[] = [
             {id: "sample-english", label: "英文界面", input: {props: {}, model: {modelValue: "雨夜，星瑾自己上了旧钟楼。"}}},
         ],
         load: async () => chapterPart((await import("../components/beats/ChapterDraftLeaf.vue")).default, (parts) => parts.draft(), ["open-name", "blur"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterDraftView, "reads" | "client" | "beatsStore" | "activeDocument" | "place" | "headSlots">>({
+        component: "ChapterDraftView",
+        noInput: "看哪一章与草稿来自共享 store 与读取；和“本章剧情”摆在一起的样子在 ChapterCheatView 的 story-split",
+        scenes: [
+            {id: "sample", label: "单独摆着（《星瑕》第 87 章）"},
+            {id: "sample-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./ChapterDraftViewFixture.vue")).default,
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterDraftDock, "drafts" | "chapterId" | "reason">>({
+        component: "ChapterDraftDock",
+        noInput: "样子由草稿的存储状态定，场景各给一种",
+        scenes: [
+            {id: "saved", label: "存好了"},
+            {id: "failed", label: "没存上：写原因，能再存"},
+            {id: "unreadable", label: "读不出来，能再读"},
+            {id: "conflict", label: "别处也改过，还没选"},
+            {id: "failed-english", label: "英文界面"},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterDraftDock.vue")).default, (parts, _, scene) => parts.dock(scene), []),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterDraftClash, "mine" | "theirs">>({
+        component: "ChapterDraftClash",
+        noInput: "两份草稿由夹具给",
+        scenes: [
+            {id: "sample", label: "两边改的不一样"},
+            {id: "sample-english", label: "英文界面"},
+        ],
+        load: async () => chapterPart((await import("../components/beats/ChapterDraftClash.vue")).default, (parts) => parts.clash(), ["keep"]),
     }),
     defineLabFixture<BeatPartOf<typeof ChapterMetaStrip, "saveAvoid">>({
         component: "ChapterMetaStrip",

@@ -46,6 +46,8 @@ const props = withDefaults(defineProps<{
     slotPanel?: string | null;
     /** 场景里不画的面板：分节的头高按剩下几节算（`panelHeadHeights`），和投影用的是同一份。 */
     sceneHidden?: ReadonlySet<string>;
+    /** 从场景右侧视图里分出来的几面（shell 规格输出 46）：标题与内容那张白纸上的字对齐。 */
+    sceneParts?: ReadonlySet<string>;
     /** 拿起的内容项（实时布局）：预览把来源摘掉时网格自己留住它（`NestedGrid` 的 `lifted`）。矩形由 `placeLifted` 写。 */
     lifted?: {readonly key: string} | null;
     /** 拖动进行中：网格不留着离开的叶缩回去（`NestedGrid` 的 `dragging`）。 */
@@ -63,7 +65,7 @@ const props = withDefaults(defineProps<{
      * 内容裁在这一列的卡片里，滑走的与换上来的之间隔一条缝。
      */
     swap?: Omit<GridSwap, "gap" | "window"> | null;
-}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, sceneHidden: () => new Set<string>(), lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, bare: false, swap: null});
+}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, sceneHidden: () => new Set<string>(), sceneParts: () => new Set<string>(), lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, bare: false, swap: null});
 
 const emit = defineEmits<{
     (event: "extent", extent: GridExtent | null): void;
@@ -257,12 +259,15 @@ const headHeightOf = computed(() => panelHeadHeights(props.doc, {
     auxiliaryStrip: hasAuxiliaryStrip.value,
     hidden: props.sceneHidden,
 }));
+const SCENE_TITLE_INSET = "24px";
 /** 岛顶行（右栏有切换栏时是它下面那一行）的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
 const headStyleOf = (id: string): Record<string, string> => {
     const height = headHeightOf.value(id);
     // 侧栏的头和下面的内容是同一张纸：标题靠左接管时也不画底边那条分隔线（那条线分的是白纸卡片里的消息流）。
     // 视图自己写的标题跟着用分节标题的宋体（面板头写的那些见 WorkbenchPanelHead 的分节头样式），同一列里几节一个样。
     const section: Record<string, string> = regionOf(props.doc, id) === "sidebar" ? {"--workbench-head-divider": "transparent", "--workbench-head-title-font": "var(--font-display)", "--workbench-title-inset-after": "var(--workbench-title-inset)"} : {};
+    // 内容是离边一截的白纸，标题与纸上的字左缘对齐。
+    if (props.sceneParts.has(id)) return {"--workbench-panel-head-height": `${String(height)}px`, "--workbench-title-inset": SCENE_TITLE_INSET, "--workbench-title-inset-after": SCENE_TITLE_INSET};
     return {...section, "--workbench-panel-head-height": `${String(height)}px`, ...([SHELL_SIDEBAR_ISLAND_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT, SHELL_AUXILIARY_TIER2_HEAD_HEIGHT].includes(height) ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
 };
 /** 最大化盖住除条与侧轨以外的全部（输出 13、50）。 */

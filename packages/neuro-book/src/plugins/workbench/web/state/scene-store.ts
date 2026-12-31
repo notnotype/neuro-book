@@ -16,9 +16,9 @@ import type {LayoutFloatRect} from "@notnotype/nb-workbench-layout";
 import {defineStore} from "nbook/shared/store/store";
 
 import {DEFAULT_SCENE_ID} from "../../shared/scenes";
-import type {SceneDeclaration, WorkbenchMode} from "../../shared/scenes";
+import type {SceneDeclaration, SceneViewForm, WorkbenchMode} from "../../shared/scenes";
 import {COMPANION_STATE_RECORDS, SCENE_ARRANGEMENT_RECORDS, SCENE_STATE_RECORDS} from "./records";
-import type {CompanionStateRecord, SceneArrangement, SceneArrangementsRecord, SceneStateRecord} from "./records";
+import type {CompanionStateRecord, SceneArrangement, SceneArrangementsRecord, ScenePartPlacement, SceneStateRecord} from "./records";
 import {SCENE_NARROW_WIDTH} from "./scene-floats";
 
 /** 第三方场景未写 `order` 时的缺省排序，排在内置场景之后（同视图缺省 1000）。 */
@@ -75,6 +75,8 @@ export interface ZenState {
     readonly auxView: string | null;
     /** 它的浮窗拖到哪、多大；null 是没动过。 */
     readonly auxRect: LayoutFloatRect | null;
+    /** 从它里面分出来的几面怎么摆；这里没有右岛，只有叠着与浮着。 */
+    readonly parts: Readonly<Record<string, ScenePartPlacement>>;
     readonly companion: boolean;
     readonly companionPosition: CompanionStateRecord["position"];
     readonly companionSize?: CompanionStateRecord["size"];
@@ -82,7 +84,7 @@ export interface ZenState {
     readonly marksHidden: boolean;
 }
 
-const INITIAL_ZEN: ZenState = {directory: false, auxView: null, auxRect: null, companion: false, companionPosition: null, marksHidden: false};
+const INITIAL_ZEN: ZenState = {directory: false, auxView: null, auxRect: null, parts: {}, companion: false, companionPosition: null, marksHidden: false};
 
 /** 场景内的临时交互覆写，除了 `arrangement` 都只在内存里；都不改写用户 IDE 布局记录。 */
 export interface SceneEphemeralState {
@@ -144,6 +146,10 @@ const DEFAULT_AUX_PLACEMENT: SceneArrangement["aux"] = {form: "island", position
 
 const placementOf = ({x, y, width, height}: LayoutFloatRect): Pick<SceneArrangement["aux"], "position" | "size"> => ({position: {x, y}, size: {width, height}});
 
+type PlacementLike = Pick<ScenePartPlacement, "form" | "position" | "size">;
+const samePlacement = (a: PlacementLike, b: PlacementLike): boolean => a.form === b.form && a.position?.x === b.position?.x && a.position?.y === b.position?.y
+    && a.size?.width === b.size?.width && a.size?.height === b.size?.height;
+
 /** 右侧按需打开的视图在这个场景里怎么摆。禅模式只有浮着这一种（放一座岛要挪稿纸），位置与大小是它自己的。 */
 export function sceneAuxPlacement(scene: SceneEntry, ephemeral: SceneEphemeralState): SceneArrangement["aux"] {
     if (ephemeral.zen === null) return ephemeral.arrangement[scene.id]?.aux ?? DEFAULT_AUX_PLACEMENT;
@@ -154,6 +160,36 @@ export function sceneAuxPlacement(scene: SceneEntry, ephemeral: SceneEphemeralSt
 export function sceneAuxFloat(scene: SceneEntry, ephemeral: SceneEphemeralState, width: number): string | null {
     const narrow = width > 0 && width < SCENE_NARROW_WIDTH;
     return narrow || sceneAuxPlacement(scene, ephemeral).form === "float" ? sceneAuxView(scene, ephemeral) : null;
+}
+
+const DEFAULT_PART: ScenePartPlacement = {form: "stacked", position: null};
+const partsOf = (sceneId: string, ephemeral: SceneEphemeralState): Readonly<Record<string, ScenePartPlacement>> => (ephemeral.zen === null ? ephemeral.arrangement[sceneId]?.parts : ephemeral.zen.parts) ?? {};
+
+/** 场景右侧的一块：`from` 为 null 是按需打开的那个主视图，否则是从 `from` 里分出来的一面。 */
+export interface ScenePiece {
+    readonly viewId: string;
+    readonly from: string | null;
+    readonly form: SceneViewForm;
+    readonly placement: Omit<ScenePartPlacement, "form">;
+}
+
+/**
+ * 场景右侧此刻的每一块，主视图在前；主视图收着时一块都没有。叠着的那几面也在里面：它们能单独摆，只是还没有。
+ * `width` 是画布或窗口的宽，0 是还没量到；窄窗口里只有主视图的浮窗，那几面不能单独摆、不在里面。
+ */
+export function scenePieces(scene: SceneEntry, ephemeral: SceneEphemeralState, width: number): ReadonlyArray<ScenePiece> {
+    const main = sceneAuxView(scene, ephemeral);
+    if (main === null) return [];
+    const narrow = width > 0 && width < SCENE_NARROW_WIDTH;
+    const parts = partsOf(scene.id, ephemeral);
+    return [
+        {viewId: main, from: null, form: sceneAuxFloat(scene, ephemeral, width) === null ? "island" : "float", placement: sceneAuxPlacement(scene, ephemeral)},
+        ...(narrow ? [] : (scene.declaration.detachableViews ?? [])).filter(({from}) => from === main).map(({view, from}): ScenePiece => {
+            const placement = parts[view] ?? DEFAULT_PART;
+            const form = ephemeral.zen !== null && placement.form === "island" ? "stacked" : placement.form;
+            return {viewId: view, from, form, placement};
+        }),
+    ];
 }
 
 function defineSceneStore(bound: boolean) {
@@ -256,12 +292,22 @@ function defineSceneStore(bound: boolean) {
         function commitAux(sceneId: string, patch: Partial<SceneArrangement["aux"]>): void {
             const previous = ephemeral.value.arrangement[sceneId]?.aux ?? DEFAULT_AUX_PLACEMENT;
             const aux = {...previous, ...patch};
-            if (aux.form === previous.form && aux.position?.x === previous.position?.x && aux.position?.y === previous.position?.y
-                && aux.size?.width === previous.size?.width && aux.size?.height === previous.size?.height) return;
-            const arrangement = {...ephemeral.value.arrangement, [sceneId]: {...ephemeral.value.arrangement[sceneId], aux}};
-            ephemeral.value = {...ephemeral.value, arrangement};
+            if (!samePlacement(aux, previous)) commitArrangement(sceneId, {...ephemeral.value.arrangement[sceneId], aux});
+        }
+        function commitArrangement(sceneId: string, next: SceneArrangement): void {
+            ephemeral.value = {...ephemeral.value, arrangement: {...ephemeral.value.arrangement, [sceneId]: next}};
             // 只换这一个场景：别的窗口可能刚存了另一个场景的。
-            void arrangementField.commit((current) => ({scenes: {...current.scenes, [sceneId]: arrangement[sceneId]!}}));
+            void arrangementField.commit((current) => ({scenes: {...current.scenes, [sceneId]: next}}));
+        }
+        /** 改分出来的一面怎么摆；禅模式里改它自己的那一份。场景没有声明这一面、或没变时不写。 */
+        function commitPart(sceneId: string, viewId: string, patch: Partial<ScenePartPlacement>): void {
+            if (scenes.value.find((entry) => entry.id === sceneId)?.declaration.detachableViews?.some(({view}) => view === viewId) !== true) return;
+            const parts = partsOf(sceneId, ephemeral.value);
+            const previous = parts[viewId] ?? DEFAULT_PART;
+            const part = {...previous, ...patch};
+            if (samePlacement(part, previous) && part.ratio === previous.ratio) return;
+            const next = {...parts, [viewId]: part};
+            if (!patchZen({parts: next})) commitArrangement(sceneId, {aux: ephemeral.value.arrangement[sceneId]?.aux ?? DEFAULT_AUX_PLACEMENT, parts: next});
         }
         /** 窗口窄到浮窗会盖住整页（由外壳告知）。 */
         const companionNarrow = shallowRef(false);
@@ -278,8 +324,12 @@ function defineSceneStore(bound: boolean) {
             companionOpenedInNarrow.value = false;
             if (companionCurrent.value.mode !== "collapsed") commitCompanion({...companionCurrent.value, mode: "collapsed"});
         }
-        /** 这个场景的右侧视图与展开的搭子只能开一样：它是右岛，或窗口窄到一扇浮窗就盖住整页。都浮着时各有地方（`scene-floats.ts`）。 */
-        const excludesCompanion = (sceneId: string): boolean => companionNarrow.value || (zen.value === null && (ephemeral.value.arrangement[sceneId]?.aux ?? DEFAULT_AUX_PLACEMENT).form === "island");
+        /** 这个场景的右侧视图与展开的搭子只能开一样：有一块停在右岛，或窗口窄到一扇浮窗就盖住整页。都浮着时各有地方（`scene-floats.ts`）。 */
+        const excludesCompanion = (sceneId: string): boolean => {
+            if (companionNarrow.value) return true;
+            const {aux, parts = {}} = ephemeral.value.arrangement[sceneId] ?? {aux: DEFAULT_AUX_PLACEMENT};
+            return zen.value === null && (aux.form === "island" || Object.values(parts).some((part) => part.form === "island"));
+        };
         /**
          * 搭子展开时收起右岛。搭子的开合各场景共用，所以每个场景的都看：只收当前场景的话，在别的场景里展开搭子再换回来，两样会一起开着。
          */
@@ -399,6 +449,20 @@ function defineSceneStore(bound: boolean) {
                 /** 浮在这个地方、这么大（相对画布）：拖动、缩放落账，从右岛拖出来也是它。 */
                 setAuxRect(sceneId: string, rect: LayoutFloatRect): void {
                     if (!patchZen({auxRect: rect})) commitAux(sceneId, {form: "float", ...placementOf(rect)});
+                },
+                /** 分出来的一面换一种摆法；停进右岛时收起展开的搭子。禅模式里没有右岛，不动。 */
+                arrangePart(sceneId: string, viewId: string, form: SceneViewForm): void {
+                    if (form === "island" && zen.value !== null) return;
+                    commitPart(sceneId, viewId, {form});
+                    if (form === "island" && sceneId in ephemeral.value.auxView) collapseCompanion();
+                },
+                /** 分出来的一面浮在这个地方、这么大。 */
+                setPartRect(sceneId: string, viewId: string, rect: LayoutFloatRect): void {
+                    commitPart(sceneId, viewId, {form: "float", ...placementOf(rect)});
+                },
+                /** 上下摆时它占右岛多高（0 到 1）。 */
+                setPartRatio(sceneId: string, viewId: string, ratio: number): void {
+                    commitPart(sceneId, viewId, {ratio});
                 },
                 setStageEditorOpen(open: boolean): void {
                     if (ephemeral.value.stageEditorOpen === open) return;

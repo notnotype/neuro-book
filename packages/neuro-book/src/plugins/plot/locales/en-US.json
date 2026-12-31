@@ -50,6 +50,9 @@
         },
         "chapter-cheat": {
             "title": "Chapter Plot"
+        },
+        "chapter-draft": {
+            "title": "Draft"
         }
     },
     "titleItems": {
@@ -118,6 +121,13 @@
         "turnBack": "Back to ",
         "turnToDraft": "Turn to draft",
         "turnToItems": "Turn back to items",
+        "place": "Arrange",
+        "placeMenu": "Draft Position",
+        "placeStacked": "Stacked",
+        "placeSplit": "Below the Items",
+        "placeIsland": "Docked on the Right",
+        "placeFloat": "Floating",
+        "takeBackDraft": "Take back ",
         "addFirst": "No items yet. Write the first one",
         "dragHint": "Drag to reorder",
         "lineMenu": "Item actions",

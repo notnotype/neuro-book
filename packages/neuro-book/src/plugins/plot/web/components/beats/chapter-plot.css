@@ -120,3 +120,109 @@
     font-weight: 600;
     line-height: 1;
 }
+
+.cp-icon {
+    position: relative;
+    display: grid;
+    width: 27px;
+    height: 27px;
+    flex: none;
+    place-items: center;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cp-icon__dot {
+    position: absolute;
+    top: 4px;
+    inset-inline-end: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--status-warning);
+}
+
+.cp-icon:hover,
+.cp-icon[data-state="open"] {
+    background: var(--cp-press);
+    color: var(--text-main);
+}
+
+/* 底栏：条目的计数与回话，草稿的存储状态。 */
+.cp-dock {
+    display: flex;
+    min-height: 43px;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 6px;
+    border-top: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
+    font-size: 12px;
+}
+
+.cp-dock__state {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 2px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.cp-dock__state i {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--border-strong);
+}
+
+.cp-dock__state[data-tone="ok"] i {
+    background: var(--status-success);
+}
+
+.cp-dock__state[data-tone="busy"] i {
+    background: var(--accent-main);
+}
+
+.cp-dock__state[data-tone="warn"] {
+    color: var(--status-warning);
+}
+
+.cp-dock__state[data-tone="warn"] i {
+    background: var(--status-warning);
+}
+
+.cp-dock__reply {
+    min-width: 0;
+    padding: 4px 2px;
+    color: var(--accent-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 没写成的原因要读得全。 */
+.cp-dock__reply[data-tone="warn"] {
+    color: var(--status-warning);
+    overflow: visible;
+    white-space: normal;
+}
+
+.cp-dock__act {
+    height: 22px;
+    flex: none;
+    padding: 0 7px;
+    border-radius: 5px;
+    background: var(--bg-subtle);
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast);
+}
+
+.cp-dock__act:hover:not(:disabled) {
+    background: var(--cp-wash-2);
+}
