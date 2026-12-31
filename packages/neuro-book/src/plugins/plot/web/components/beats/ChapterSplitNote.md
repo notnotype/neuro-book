@@ -1,0 +1,21 @@
+---
+标签: [state:inject]
+别名: ["拆完那一句", "拆出几条"]
+---
+
+# ChapterSplitNote
+
+拆完以后底栏上的一句：“拆出 3 条，其中 2 条会改设定”。没有的不写。点它展开、收起清单（[`ChapterSplitPanel`](ChapterSplitPanel.md)），旁边是一步“撤回”。
+
+什么时候收起由宿主定（`useChapterSplit`，没人理就收）；指着、聚焦着时报 `hold`，宿主先不收。没有写进任何东西时只有字，不能点，也没有“撤回”。
+
+## 数据
+
+```ts
+type Props = {done: SplitDone; open: boolean; blocked?: string | null}; // blocked：此刻不能撤回的原因
+type Emits = {"update:open": [open: boolean]; undo: []; hold: [on: boolean]};
+```
+
+## 隐藏通道理由
+
+- `state:inject`：经 `usePlotText()` 取翻译端口。

@@ -69,9 +69,9 @@ export function useChapterSplit(client: PlotAuthorClient, chapterId: Readonly<Re
         else if (!opened && !holding && chapter !== null) cancel = clock.schedule(() => splits?.dismiss(chapter), SPLIT_SAID_MS);
     }, {immediate: true});
     onScopeDispose(() => cancel?.());
-    // 没拆成、停下了的那句，作者接着写就不用再看。
+    // 拆完、没拆成、停下了的那句，作者接着写就不用再看：留着会挡住“更新节拍”。`dismiss` 不动正在拆的。
     watch(() => (chapterId.value === null ? null : [chapterId.value, drafts.slot(chapterId.value)?.draft.text] as const), (now, before) => {
-        if (now !== null && before != null && now[0] === before[0] && now[1] !== before[1] && (state.value.kind === "failed" || state.value.kind === "stopped")) splits?.dismiss(now[0]);
+        if (now !== null && before != null && now[0] === before[0] && now[1] !== before[1] && state.value.kind !== "idle") splits?.dismiss(now[0]);
     });
 
     const during = async (work: () => Promise<string | null> | null): Promise<void> => {

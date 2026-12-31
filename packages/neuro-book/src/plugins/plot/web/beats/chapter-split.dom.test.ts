@@ -248,6 +248,10 @@ it("粗纲里去掉的话：节拍先留着、问一句，不问模型；说留�
     await shown.wrapper.get('[data-cheat-turn="draft"]').trigger("click");
     await waitUntil("回到粗纲", () => shown.wrapper.find("[data-cheat-draft-text]").exists());
     await shown.wrapper.get("[data-cheat-draft-text]").setValue("星瑕把钱都给了星瑾。");
+    await waitUntil("只剩这一问也能点", () => step("split").exists());
+    // 正写着时不问，点了才问。
+    expect(shown.wrapper.find("[data-cheat-split-gone]").exists()).toBe(false);
+    await click('[data-cheat-split="split"]');
     await waitUntil("问留不留", () => shown.wrapper.find("[data-cheat-split-gone]").exists());
     expect(shown.wrapper.get("[data-cheat-split-gone] ul").text()).toBe("星瑕转身走了");
     await click("[data-cheat-split-keep]");

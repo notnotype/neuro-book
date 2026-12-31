@@ -53,18 +53,18 @@ const inert = computed(() => props.working || props.blocked !== null);
             <p class="csp-head"><span>{{ text("cheat.split.goneHeading") }}</span><button type="button" class="cp-dock__act nb-ui-focus-ring" :disabled="inert" data-cheat-split-keep @click="emit('settle', 'keep')">{{ text("cheat.split.goneKeep") }}</button><button type="button" class="cp-dock__act nb-ui-focus-ring" :disabled="inert" data-cheat-split-remove @click="emit('settle', 'remove')">{{ text("cheat.setAside") }}</button></p>
             <ul class="csp-list cp-scroll"><li v-for="beat in props.gone" :key="beat.id">{{ beat.text }}</li></ul>
         </div>
-        <div v-else class="csp-list cp-card cp-scroll" data-cheat-split-list>
+        <div v-else class="cp-card"><div class="csp-list cp-scroll" data-cheat-split-list>
             <template v-for="group in groups" :key="group.id">
                 <p class="csp-label">{{ group.label }}</p>
                 <div v-for="row in group.rows" :key="row.beat" class="csp-row" :data-cheat-split-row="row.beat">
                     <p>{{ row.text }}</p>
                     <p v-for="(item, at) in row.settings" :key="at" class="csp-setting" data-cheat-split-setting>
-                        <span><b>{{ item.who }}</b>{{ item.field }}<template v-if="item.value !== ''"> {{ item.value }}</template></span>
+                        <span><b>{{ item.who }}</b>{{ item.value === "" ? item.field : `${item.field} ${item.value}` }}</span>
                         <button type="button" class="csp-drop nb-ui-focus-ring" :disabled="inert" :aria-label="text('cheat.split.dropLabel', {who: item.who, field: item.field})" data-cheat-split-drop @click="emit('drop', row.beat, item.patch)">{{ text("cheat.split.drop") }}</button>
                     </p>
                 </div>
             </template>
-        </div>
+        </div></div>
         <p v-if="props.failure !== null" class="csp-failure" role="status">{{ props.failure }}</p>
     </div>
 </template>
@@ -93,22 +93,20 @@ const inert = computed(() => props.working || props.blocked !== null);
     flex: 1;
 }
 
+/* 首尾留出渐隐盖到的那一截，只有一两行时字不被淡掉。 */
 .csp-list {
     max-height: 216px;
+    padding: 8px 13px 10px;
     overflow: hidden auto;
     overscroll-behavior: contain;
 }
 
 .csp-gone .csp-list {
     max-height: 120px;
-    margin: 4px 0 0;
-    padding: 0;
+    margin: -3px 0 -9px;
+    padding: 7px 0 10px;
     color: var(--text-secondary);
     list-style: none;
-}
-
-.csp-list.cp-card {
-    padding: 8px 13px 10px;
 }
 
 .csp-label {

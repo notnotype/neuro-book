@@ -272,7 +272,9 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
             const written = said as SplitReport | null;
             if (written === null) return;
             remember(chapter, [...result.passed, ...written.passed]);
-            asking.add(chapter);
+            // 只在拆的那一刻问：之后作者边改边删的，等他再点更新。
+            if (planOf(chapter, result.line).gone.length > 0) asking.add(chapter);
+            else asking.delete(chapter);
             if (sentText.get(run) === text() && drafts.slot(chapter)?.leaf !== "items") drafts.turn(chapter, "items");
             sentText.delete(run);
             const real = (id: string): string => ids[id] ?? id;
@@ -468,6 +470,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
             const beats = view === null ? [] : goneBeats(view, chapter, drafts.slot(chapter)?.draft.text ?? "").map(({change}) => change.id);
             if (beats.length === 0) return null;
             const outcome = await store.runWorldWrite({label: options.text(choice), origin: "chapter-cheat", line, compose: (ctx) => (choice === "keep" ? composeKeepBeats(ctx, beats) : composeRemoveBeats(ctx, {chapter, beats}))});
+            if (outcome.ok) asking.delete(chapter);
             return outcome.ok ? null : outcome.reason;
         },
         show: (chapter) => {

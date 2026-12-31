@@ -572,6 +572,19 @@ const dock = computed(() => {
 });
 /** 回话画在左边。粗纲开着时按钮照旧在：“已撤销”那句会一直留着，不能把“拆出节拍”挡掉。 */
 const replied = computed(() => reply.value !== null && !(dock.value === "draft" && splitting.value));
+// 新节拍按原话插在中间或末尾，多半不在眼前：拆完滚到第一条。翻面时卡的高度还在长（`useHeightFollow`），
+// 先滚会被截在旧的高度上，所以等它走完。
+let seeking: ReturnType<typeof setTimeout> | undefined;
+watch(() => splitDone.value?.revision ?? null, (revision) => {
+    clearTimeout(seeking);
+    const first = splitDone.value?.added[0];
+    if (revision === null || first === undefined || root.value === null) return;
+    const wait = motionMs(root.value, "--motion-move");
+    seeking = setTimeout(() => {
+        if (shown.value === "write") root.value?.querySelector(`[data-cheat-beat="${CSS.escape(first)}"]`)?.scrollIntoView({block: "center", behavior: wait > 0 ? "smooth" : "auto"});
+    }, wait);
+}, {flush: "post"});
+onBeforeUnmount(() => clearTimeout(seeking));
 // 又开拆了：上一句回话说的已经是更早的事。
 watch(() => splitState.value.kind === "running", (running) => running && writes.hush());
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
