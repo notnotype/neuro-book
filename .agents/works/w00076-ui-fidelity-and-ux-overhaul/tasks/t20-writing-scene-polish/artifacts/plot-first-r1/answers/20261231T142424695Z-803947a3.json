@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "plot-first-r1",
+    "answerId": "20261231T142424695Z-803947a3",
+    "artifactVersion": 1,
+    "contentHash": "1ce87a78dff895301ce367bb26bc1ca7441b634e556229cbe02056fe226db089",
+    "submittedAt": "2026-12-31T14:24:24.316Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-pf1-look": "a"
+    },
+    "comments": {
+        "t20-pf1-look": "写这章我建议改成粗纲。我感觉本章剧情里，这三个标签下有这么多卡片，是不是这些卡片都能单独提出来浮动呢？就是让这个作者自由组合。这个交互怎么样？\n注意，粗纲是用户自己写的，这个细纲是AI生成的。其实是：粗纲 -> beats -> 加上一些别的上下文 ->细纲 -> 加上别的上下文 -> 发给模型的东西。\n目前我们是不是少了这一个少了一些东西呢？"
+    },
+    "note": null
+}
