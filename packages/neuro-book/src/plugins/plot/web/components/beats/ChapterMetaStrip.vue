@@ -178,6 +178,11 @@ async function addRule(event: KeyboardEvent): Promise<void> {
     transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
+/* 排在最前面时，字和下面几行的左缘对齐。 */
+.cms-edit:first-child {
+    margin-inline-start: -5px;
+}
+
 .cms-edit:hover {
     background: var(--cp-wash);
     color: var(--text-main);

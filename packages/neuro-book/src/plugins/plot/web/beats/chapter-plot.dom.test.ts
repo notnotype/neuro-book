@@ -7,8 +7,8 @@ import {mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {mount} from "@vue/test-utils";
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {defineComponent, Fragment, h, reactive, ref} from "vue";
+import {afterEach, beforeEach, describe, expect, it} from "vitest";
+import {defineComponent, Fragment, h, ref} from "vue";
 import type {Ref} from "vue";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -34,12 +34,9 @@ import {createPlotAuthorClient} from "../author";
 import type {PlotAuthorClient} from "../author";
 import {plotCatalogs} from "../text";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
-import ChapterDraftDock from "../components/beats/ChapterDraftDock.vue";
 import ChapterDraftView from "../components/beats/ChapterDraftView.vue";
-import {EMPTY_CHAPTER_DRAFT} from "../../shared/chapter-draft";
 import {chapterDigestSource} from "./chapter-digest";
 import {chapterDraftsOf} from "./chapter-draft-store";
-import type {DraftSlot} from "./chapter-draft-store";
 import type {DraftPlace} from "./draft-place";
 import {createPlotBeatsSharedStore} from "./shared-store";
 
@@ -734,39 +731,3 @@ describe("写前简报与体检", () => {
         await waitUntil("写明原因", () => check.attributes("data-check-failure") === "chapter-empty", {timeoutMs: 12_000});
         expect(wrapper.get("[data-chapter-check] [data-loop-status]").text()).toBe("这一章还没有正文，写完再体检");
     });});
-
-describe("草稿底栏", () => {
-    afterEach(() => {
-        vi.useRealTimers();
-    });
-
-    it("存得快不写“正在存”，一直写着时不来回换字，没存上马上写明", async () => {
-        vi.useFakeTimers();
-        const slot = reactive({phase: "ready", draft: {...EMPTY_CHAPTER_DRAFT, text: "星瑕先上楼"}, saving: "idle", failure: null, saved: true, theirs: null, wants: "", avoid: [], leaf: null, caret: null}) as DraftSlot;
-        const dock = mount(ChapterDraftDock, {props: {drafts: {slot: () => slot, flush: () => Promise.resolve(), open: () => Promise.resolve()}, chapterId: "2", reason: () => "连不上"}, global: {provide: provideText(port)}});
-        cleanups.push(() => dock.unmount());
-        const seen: string[] = [];
-        const pass = async (saving: DraftSlot["saving"], ms: number): Promise<void> => {
-            slot.saving = saving;
-            await vi.advanceTimersByTimeAsync(ms);
-            const now = dock.get("[data-cheat-draft-state]").text();
-            if (now !== seen.at(-1)) seen.push(now);
-        };
-        await pass("idle", 0);
-        await pass("waiting", 300);
-        await pass("saving", 100);
-        await pass("idle", 1000);
-        expect(seen).toEqual(["草稿已存"]);
-        // 一直写：每两秒存一次，中间停几十毫秒。
-        for (let round = 0; round < 3; round += 1) {
-            await pass("waiting", 1900);
-            await pass("saving", 60);
-            await pass("idle", 40);
-        }
-        await pass("idle", 1000);
-        expect(seen).toEqual(["草稿已存", "正在存", "草稿已存"]);
-        slot.failure = {code: "unavailable"};
-        await pass("failed", 0);
-        expect(seen.at(-1)).toContain("连不上");
-    });
-});

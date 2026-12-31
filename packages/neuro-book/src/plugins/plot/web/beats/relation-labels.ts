@@ -59,8 +59,8 @@ const overlaps = (a: Box, b: Box): boolean => a.left < b.right + GAP && b.left <
 const inside = ({x, y}: Point, box: Box): boolean => x > box.left && x < box.right && y > box.top && y < box.bottom;
 
 const NAME_SIZE = 11;
-/** 圆外写名字的那一行，基线离圆心多远。 */
-export const nameOffset = (spot: MapSpot, radius: number): number => (spot.above ? -(radius + 6) : radius + 13);
+/** 圆外写名字的那一行，基线离圆心多远；让开选中时圆外的那一圈。 */
+export const nameOffset = (spot: MapSpot, radius: number): number => (spot.above ? -(radius + 8) : radius + 16);
 
 export interface LabelEdge {
     readonly key: string;

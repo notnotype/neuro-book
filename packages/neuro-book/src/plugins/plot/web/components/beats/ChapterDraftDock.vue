@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /** 草稿的底栏（同名 .md）：存了没有，没存上、读不出时能做的事。别处改过由 `ChapterDraftClash` 摆在上面选。 */
-import {computed, onBeforeUnmount, ref, watch} from "vue";
+import {computed} from "vue";
 
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 
+import {useCalmSaving} from "../../beats/calm-saving";
 import type {ChapterDrafts} from "../../beats/chapter-draft-store";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
@@ -19,18 +20,8 @@ const props = defineProps<{
 
 const text = usePlotText();
 const slot = computed(() => props.drafts.slot(props.chapterId));
-/**
- * 存得快时不写“正在存”，写上了就等停下来一会儿才换回去：一直写着时每两秒存一次，照实换字会在眼角一闪一闪。没存上、别处改过立刻写。
- */
-const [SHOW_AFTER_MS, HIDE_AFTER_MS] = [500, 700];
 const busy = computed(() => slot.value?.saving === "waiting" || slot.value?.saving === "saving");
-const busyShown = ref(false);
-let timer: ReturnType<typeof setTimeout> | undefined;
-watch(busy, (now) => {
-    clearTimeout(timer);
-    if (now !== busyShown.value) timer = setTimeout(() => (busyShown.value = now), now ? SHOW_AFTER_MS : HIDE_AFTER_MS);
-}, {immediate: true});
-onBeforeUnmount(() => clearTimeout(timer));
+const busyShown = useCalmSaving(busy);
 /** 停着的时候写过的那一句：刚开始存的半秒里照旧。 */
 const resting = computed<"empty" | "saved">((before) => (busy.value && before !== undefined ? before : slot.value?.draft.text.trim() === "" ? "empty" : "saved"));
 const state = computed<{readonly text: string; readonly tone: "ok" | "warn" | "busy" | undefined}>(() => {
