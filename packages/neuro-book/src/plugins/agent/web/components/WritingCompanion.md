@@ -70,6 +70,10 @@ type WritingCompanionProps = {
     position: CompanionPosition | null;
     /** 轻浮窗缩放出的大小；null 按缺省。 */
     size: CompanionSize | null;
+    /** 没拖动过时离视口右边、底边多远；null 是缺省的右下角。 */
+    anchor?: CompanionAnchor | null;
+    /** 此刻停靠得了；为假时“停靠到右侧”不可用、悬停写原因。缺省真。 */
+    dockable?: boolean;
     topInset: number;
 };
 

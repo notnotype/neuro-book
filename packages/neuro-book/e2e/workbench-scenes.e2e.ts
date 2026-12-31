@@ -278,10 +278,13 @@ test("写作助手浮窗里焦点在输入框时，按 Escape 也收成胶囊", 
     }
 });
 
-test("右岛与展开的搭子只开一样：展开搭子收起本章剧情，打开本章剧情收起搭子（输出 46）", async ({page}) => {
+test("右岛与展开的搭子一起开：搭子停在右岛左边，稿纸不变窄；右岛收起后回到右下角（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
     const cheat = titlebar(page).locator('[data-titlebar-scene-action="cheat"]');
+    const island = page.locator('[data-leaf][data-leaf]:has([data-plot-chapter-cheat]), [data-content-leaf]:has([data-plot-chapter-cheat])').first();
+    const paper = page.locator("[data-editor-prose]").first();
+    const box = async (target: ReturnType<Page["locator"]>) => (await target.boundingBox())!;
     /** 右缘此刻开着哪几样。 */
     const shown = async (): Promise<string[]> => [
         ...(await cheat.getAttribute("aria-pressed") === "true" ? ["cheat"] : []),
@@ -290,10 +293,20 @@ test("右岛与展开的搭子只开一样：展开搭子收起本章剧情，�
     await expect(titlebar(page).locator("[data-titlebar-scene-action]")).toHaveCount(2);
     await cheat.click();
     await expect.poll(shown).toEqual(["cheat"]);
+    await expect(island).toBeVisible();
+    const before = (await box(paper)).width;
     await capsule(page).click();
-    await expect.poll(shown).toEqual(["companion"]);
+    await expect.poll(shown).toEqual(["cheat", "companion"]);
+    await expect.poll(async () => {
+        const [companion, right] = [await box(companionWindow(page)), await box(island)];
+        return companion.x + companion.width <= right.x;
+    }).toBe(true);
+    expect((await box(paper)).width).toBe(before);
+    // 这么宽放不下右岛和停靠的搭子：按钮不可用，不是按了没反应。
+    await expect(companionWindow(page).locator("[data-companion-dock]")).toBeDisabled();
     await cheat.click();
-    await expect.poll(shown).toEqual(["cheat"]);
+    await expect.poll(shown).toEqual(["companion"]);
+    await expect.poll(async () => 1440 - (await box(companionWindow(page))).x - (await box(companionWindow(page))).width).toBeLessThan(40);
 });
 
 test("场景里的拖放只动场景：左岛的标题拿不起来；编辑器标签分屏时预览仍是场景的样子，两种模式都是两组（输出 46 的“场景里的拖放”）", async ({page}) => {

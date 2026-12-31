@@ -22,7 +22,7 @@ import {FloatWindowHandles} from "@notnotype/nb-layout/vue";
 import {entryCountText} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewHead, ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 import {COMPANION_DEFAULT_WIDTH, COMPANION_MIN_SIZE} from "nbook/plugins/workbench/shared/companions";
-import type {CompanionMode, CompanionPosition, CompanionSize} from "nbook/plugins/workbench/shared/companions";
+import type {CompanionAnchor, CompanionMode, CompanionPosition, CompanionSize} from "nbook/plugins/workbench/shared/companions";
 
 import type {ContactOpener} from "../contact-opener";
 import ConversationHost from "../ConversationHost.vue";
@@ -37,7 +37,7 @@ import type {ContactCoverState} from "./ContactCover.vue";
 
 defineOptions({name: "WritingCompanion"});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     /** 交给 `ConversationHost` 的全部属性（不含 `head` 与 `titleAction`，这里给）。 */
     conversation: Omit<InstanceType<typeof ConversationHost>["$props"], "head" | "titleAction">;
     /** 正文里画对话的组件，缺省是真的 `ConversationHost`；Lab 与组件测试换成占位（真对话要整套宿主与服务才能挂，在 e2e 里看）。收 `close`，暴露 `focusComposer()` 与 `insertIntoComposer()`。 */
@@ -61,8 +61,10 @@ const props = defineProps<{
     mode: CompanionMode;
     position: CompanionPosition | null;
     size: CompanionSize | null;
+    anchor?: CompanionAnchor | null;
+    dockable?: boolean;
     topInset: number;
-}>();
+}>(), {anchor: null, dockable: true});
 
 const emit = defineEmits<{
     /** 点了胶囊：展开成哪种形态由宿主定（收起前的那种）。 */
@@ -358,6 +360,8 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
         :position="props.position"
         :top-inset="props.topInset"
         :width="props.size?.width ?? COMPANION_DEFAULT_WIDTH"
+        :float-right="props.anchor?.right"
+        :float-bottom="props.anchor?.bottom"
         :height="height"
         :dock-width="380"
         :label="represented?.name ?? ''"
@@ -432,7 +436,8 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
                     <IconButton
                         size="xs"
                         :icon-class="props.mode === 'dock' ? 'i-lucide-picture-in-picture-2' : 'i-lucide-panel-right'"
-                        :title="props.mode === 'dock' ? t('conversation.companion.undock') : t('conversation.companion.dock')"
+                        :title="props.mode === 'dock' ? t('conversation.companion.undock') : t(props.dockable ? 'conversation.companion.dock' : 'conversation.companion.dockBlocked')"
+                        :disabled="props.mode !== 'dock' && !props.dockable"
                         :aria-label="props.mode === 'dock' ? t('conversation.companion.undock') : t('conversation.companion.dock')"
                         data-companion-dock
                         @click="setMode(props.mode === 'dock' ? 'float' : 'dock')"

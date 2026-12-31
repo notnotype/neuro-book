@@ -31,7 +31,7 @@ import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_M
 import {MOVE_VIEW_COMMAND, moveTargetItem, moveTargetsFor} from "../commands/view-commands";
 import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND, TOGGLE_COMPANION_COMMAND} from "../commands/scene-commands";
 import {COMPANION_DEFAULT_WIDTH} from "../../shared/companions";
-import type {CompanionMode, CompanionPosition, CompanionSize} from "../../shared/companions";
+import type {CompanionAnchor, CompanionMode, CompanionPosition, CompanionSize} from "../../shared/companions";
 import type {SceneViewForm, WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {WorkbenchTextKey} from "../../shared/text";
@@ -40,8 +40,8 @@ import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
 import {AGENT_CONVERSATION_CONTAINER, zenEditorPanel} from "../state/scene-projection";
-import {layoutSceneFloat, layoutSceneFloats, SCENE_DOCK_BAND, SCENE_NARROW_WIDTH, sceneFloatPanelId} from "../state/scene-floats";
-import type {SceneFloatLayouts, SceneFloatRoom} from "../state/scene-floats";
+import {layoutSceneFloat, layoutSceneFloats, SCENE_DOCK_BAND, SCENE_NARROW_WIDTH, sceneFloatPanelId, spotForCompanion} from "../state/scene-floats";
+import type {SceneClearBand, SceneFloatLayouts, SceneFloatRoom} from "../state/scene-floats";
 import {scenePieces} from "../state/scene-store";
 import type {ScenePiece, SceneStore} from "../state/scene-store";
 import type {SceneTabs} from "../state/scene-tabs";
@@ -212,7 +212,18 @@ const companionMounted = computed(() => {
     if (current == null || props.companions?.broken?.value.has(current.id) === true) return false;
     return true;
 });
-const companionMode = computed(() => props.scenes?.state.companion.mode ?? "collapsed");
+/** 右岛与停靠的搭子并排时稿面至少还剩这么宽：版心与两边的页边都不变窄。 */
+const DOCK_BESIDE_ISLAND_PAPER = 780;
+/** 停靠占多宽还没量到过时按这个判：`WritingCompanion` 的 380 加两边的呼吸边距。 */
+const COMPANION_DOCKED_WIDTH = 408;
+/** 停靠得了：右岛没开，或窗口宽到右岛、停靠的搭子与稿面排得下。 */
+const companionDockable = computed(() => zen.value !== null || sceneIslandView.value === null
+    || windowWidth.value - COMPANION_DOCKED_WIDTH - regionWidth("sidebar", () => true) - islandWidth.value >= DOCK_BESIDE_ISLAND_PAPER);
+/** 此刻画成哪种形态：记着停靠、右边又被右岛占着时先浮着，记录不动，右岛一收就停回去。 */
+const companionMode = computed<CompanionMode>(() => {
+    const mode = props.scenes?.state.companion.mode ?? "collapsed";
+    return mode === "dock" && !companionDockable.value ? "float" : mode;
+});
 /**
  * 停靠形态让出的右侧宽度（`FloatingShell` 的 `dockedWidth`）：主画布右边留出这一条，搭子不压住稿面。窗口不够宽（让位后画布不足 `COMPANION_YIELD_MIN_CANVAS`）时
  * 不让位，搭子盖在上面；收起、轻浮窗形态没有让位。
@@ -228,7 +239,8 @@ const floatReserve = computed(() => {
     // 禅模式里浮窗开合都不挪稿纸。
     if (zen.value !== null) return 0;
     const view = sceneFloatLayout.value?.reserve ?? 0;
-    if (!companionAnchored.value) return view;
+    // 开着右岛时稿纸已经窄了一截，搭子浮在上面，不再让。
+    if (!companionAnchored.value || sceneIslandView.value !== null) return view;
     // 搭子按它实际的宽让位；窄窗口里它被收窄到左右各留边（`FloatingShell`）。
     const width = props.scenes?.state.companion.size?.width ?? COMPANION_DEFAULT_WIDTH;
     return Math.max(view, Math.min(width, windowWidth.value - 34) + 28);
@@ -263,17 +275,18 @@ const scenePartPanels = computed<ReadonlySet<string>>(() => new Set(placedPieces
 /** 有没有右岛可停：禅模式不挪稿纸，窄窗口放不下。 */
 const sceneDockable = computed(() => zen.value === null && windowWidth.value >= SCENE_NARROW_WIDTH);
 const regionWidth = (region: PanelName, shown: (panel: string) => boolean): number => Math.max(0, ...regionSections(effectiveDoc.value, region).filter(({panel}) => shown(panel)).map(({panel}) => state.value.presented[panel]?.width ?? 0));
+const islandWidth = computed(() => (sceneIslandView.value === null ? 0 : regionWidth("auxiliarybar", (panel) => pieceIn(effectiveDoc.value, panel) !== null)));
 const sceneFloatRoom = computed((): SceneFloatRoom | null => {
     const area = state.value.extent;
     if (area === null || props.scenes === undefined) return null;
     // 停靠的搭子放不下、盖在画布上时，它盖住的那一段不算画布；右岛占的也不算。
     const covered = companionShown.value && companionMode.value === "dock" ? companionDockedWidth.value - companionYield.value : 0;
-    const island = sceneIslandView.value === null ? 0 : regionWidth("auxiliarybar", (panel) => pieceIn(effectiveDoc.value, panel) !== null);
     return {
-        area: {width: area.width - covered - island, height: area.height},
+        area: {width: area.width - covered - islandWidth.value, height: area.height},
         paperStart: regionWidth("sidebar", () => true),
         corner: cornerReserve.value,
-        companion: companionAnchored.value && props.scenes.state.companion.size === undefined,
+        // 开着右岛时搭子让着窗（`companionSpot`），窗不用管它。
+        companion: companionAnchored.value && sceneIslandView.value === null && props.scenes.state.companion.size === undefined,
         zen: zen.value !== null,
     };
 });
@@ -282,6 +295,55 @@ const sceneFloatLayout = computed((): SceneFloatLayouts | null => (sceneFloats.v
 watch(sceneFloatLayout, (next) => {
     if (next !== null) props.layout.actions.acceptSceneFloatRects(next.rects);
 }, {immediate: true, flush: "sync"});
+/** 正文里光标在的那一处，跟着文档改动走；点了别处、焦点不在正文里也留着。 */
+let writingAt: Range | null = null;
+/** 正在写的那一行在画布里的上下边；没在写、滚出了视口时为 null。 */
+function writingLine(canvas: DOMRect): SceneClearBand | null {
+    if (writingAt === null || !writingAt.startContainer.isConnected) return null;
+    const {startContainer} = writingAt;
+    // 空段落里的光标量不出矩形，取那一段的。
+    const line = writingAt.getClientRects()[0] ?? (startContainer instanceof Element ? startContainer : startContainer.parentElement)?.getBoundingClientRect();
+    return line === undefined || line.height === 0 || line.bottom <= canvas.top || line.top >= canvas.bottom ? null : {top: line.top - canvas.top, bottom: line.bottom - canvas.top};
+}
+/** 没拖动过的搭子此刻停在哪、多大；null 是缺省的右下角（稿纸给它让位）。 */
+const companionSpot = shallowRef<{readonly anchor: CompanionAnchor; readonly size: CompanionSize; readonly rect: LayoutFloatRect} | null>(null);
+function placeCompanion(): void {
+    const floating = companionAnchored.value && sceneIslandView.value !== null;
+    const room = floating ? sceneFloatRoom.value : null;
+    const canvas = hostEl.value?.querySelector("[data-workbench-surface]")?.getBoundingClientRect();
+    if (room === null || canvas === undefined || props.scenes === undefined) {
+        companionSpot.value = null;
+        return;
+    }
+    const rect = spotForCompanion({area: room.area, paperStart: room.paperStart, size: props.scenes.state.companion.size ?? null, taken: Object.values(sceneFloatLayout.value?.rects ?? {}), clear: writingLine(canvas)});
+    companionSpot.value = {rect, size: {width: rect.width, height: rect.height}, anchor: {right: window.innerWidth - canvas.left - rect.x - rect.width, bottom: window.innerHeight - canvas.top - rect.y - rect.height}};
+}
+// 搭子没浮着、右岛没开时不去量画布。
+watch(() => (companionAnchored.value && sceneIslandView.value !== null ? [sceneFloatRoom.value, sceneFloatLayout.value, props.scenes?.state.companion.size] : null), placeCompanion, {flush: "post"});
+onMounted(placeCompanion);
+let writingFrame = 0;
+/** 写着写着写到搭子底下了，让它再找一次地方；没碰着就不动，不跟着光标晃。 */
+function onSelectionChange(): void {
+    const selection = document.getSelection();
+    const node = selection?.focusNode ?? null;
+    const leaf = (node instanceof Element ? node : node?.parentElement)?.closest("[data-editor-prose], .ProseMirror")?.closest<HTMLElement>("[data-content-leaf]")?.dataset.contentLeaf;
+    if (selection === null || node === null || leaf === undefined || effectiveDoc.value.panels[leaf]?.role !== "editor") return;
+    writingAt = document.createRange();
+    writingAt.setStart(node, selection.focusOffset);
+    if (companionSpot.value === null || writingFrame !== 0) return;
+    writingFrame = requestAnimationFrame(() => {
+        writingFrame = 0;
+        const canvas = hostEl.value?.querySelector("[data-workbench-surface]")?.getBoundingClientRect();
+        const line = canvas === undefined ? null : writingLine(canvas);
+        const now = companionSpot.value?.rect;
+        if (line !== null && now !== undefined && now.x + now.width > (sceneFloatRoom.value?.paperStart ?? 0) && line.top < now.y + now.height && line.bottom > now.y) placeCompanion();
+    });
+}
+onMounted(() => document.addEventListener("selectionchange", onSelectionChange));
+onBeforeUnmount(() => {
+    document.removeEventListener("selectionchange", onSelectionChange);
+    cancelAnimationFrame(writingFrame);
+});
 // 刚浮出来的在最上面。
 watch(() => sceneFloats.value.map(({viewId}) => viewId), (now, before = []) => {
     for (const viewId of now) if (!before.includes(viewId)) props.layout.actions.raiseFloat(sceneFloatPanelId(viewId));
@@ -2341,9 +2403,11 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
         >
             <component
                 :is="companionHost"
-                :mode="scenes.state.companion.mode"
+                :mode="companionMode"
                 :position="scenes.state.companion.position"
-                :size="sceneFloatLayout?.companionSize ?? scenes.state.companion.size ?? null"
+                :size="companionSpot?.size ?? sceneFloatLayout?.companionSize ?? scenes.state.companion.size ?? null"
+                :anchor="companionSpot?.anchor ?? null"
+                :dockable="companionDockable"
                 :top-inset="floatTopInset"
                 :active="companionShown"
                 data-workbench-companion

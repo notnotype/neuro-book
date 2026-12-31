@@ -589,6 +589,7 @@
         "companion": {
             "bots": "切换 bot",
             "dock": "停靠到右侧",
+            "dockBlocked": "窗口不够宽，先收起右侧面板",
             "undock": "浮动显示",
             "collapse": "收起",
             "expand": "展开{{name}}"

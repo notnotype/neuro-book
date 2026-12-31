@@ -147,5 +147,63 @@ export function layoutSceneFloats(windows: ReadonlyArray<{readonly viewId: strin
     return {rects, companionSize, reserve};
 }
 
+/** 稿面上要露着的一条（相对画布）：正在写的那一行。 */
+export interface SceneClearBand {
+    readonly top: number;
+    readonly bottom: number;
+}
+
+export interface CompanionSpotInput {
+    /** 画布，不算右岛占的。 */
+    readonly area: GridExtent;
+    readonly paperStart: number;
+    /** 作者缩放过的大小；没有时按缺省，放不下就收矮。 */
+    readonly size: CompanionSize | null;
+    /** 已经摆着的浮窗。 */
+    readonly taken: ReadonlyArray<LayoutFloatRect>;
+    readonly clear: SceneClearBand | null;
+}
+
+/** 搭子最高到这里；盖住标签条时离画布顶留的空。 */
+const COMPANION_HEIGHT = 640;
+const COMPANION_TOP = 12;
+/** 稿纸左边的页边：窗伸进来这么多还碰不到字。 */
+const PAPER_MARGIN = 40;
+
+/**
+ * 没拖动过的搭子停在哪：稿纸不给它让位时（开着右岛、或稿面上有分出来的窗）用。先是画布右下角，也就是右岛的左边；不盖住已有的窗与正在写的那一行，
+ * 放不下就收矮、挪到那几扇窗的左边、最后停到左岛上面。作者缩放过的不收矮，哪里都放不下时回到右下角。
+ */
+export function spotForCompanion({area, paperStart, size, taken, clear}: CompanionSpotInput): LayoutFloatRect {
+    const width = Math.min(size?.width ?? COMPANION_DEFAULT_WIDTH, Math.max(0, area.width - NARROW_MARGIN * 2));
+    const bottom = area.height - COMPANION_BOTTOM;
+    const wanted = Math.min(size?.height ?? COMPANION_HEIGHT, Math.max(0, bottom - COMPANION_TOP));
+    const least = size === null ? Math.min(COMPANION_MIN_SIZE.height, wanted) : wanted;
+    const corner = area.width - COMPANION_END - width;
+    const beside = Math.min(area.width, ...taken.map((rect) => rect.x)) - FLOAT_GAP - width;
+    const onTree = size === null ? Math.max(COMPANION_MIN_SIZE.width, Math.min(width, paperStart - NARROW_MARGIN * 2)) : width;
+    const fit = (x: number, span: number, avoid: ReadonlyArray<LayoutFloatRect>, top: number = FLOAT_TOP): LayoutFloatRect | null => {
+        const blocked = [
+            ...avoid.filter((rect) => rect.x < x + span + FLOAT_GAP && x < rect.x + rect.width + FLOAT_GAP).map((rect) => [rect.y, rect.y + rect.height] as const),
+            ...(clear === null || x + span <= paperStart + PAPER_MARGIN ? [] : [[clear.top, clear.bottom] as const]),
+        ].sort((a, b) => b[1] - a[1]);
+        // 从下往上找第一段够高的空。
+        let floor = bottom;
+        for (const [from, to] of [...blocked, [-Infinity, top - FLOAT_GAP] as const]) {
+            const room = floor - Math.max(top, to + FLOAT_GAP);
+            if (room >= least) return {x, y: floor - Math.min(wanted, room), width: span, height: Math.min(wanted, room)};
+            floor = Math.min(floor, from - FLOAT_GAP);
+        }
+        return null;
+    };
+    return fit(corner, width, taken)
+        ?? (beside >= paperStart ? fit(beside, width, taken) : null)
+        // 标签条下面放不下时才盖住标签条。
+        ?? fit(corner, width, taken, COMPANION_TOP)
+        ?? (NARROW_MARGIN + onTree <= paperStart + PAPER_MARGIN ? fit(NARROW_MARGIN, onTree, taken, COMPANION_TOP) : null)
+        ?? fit(corner, width, [], COMPANION_TOP)
+        ?? {x: corner, y: bottom - wanted, width, height: wanted};
+}
+
 /** 拖浮窗时指针离画布右缘这么近算“停到右侧”（同一条 Spec 的“拖”）。 */
 export const SCENE_DOCK_BAND = 72;

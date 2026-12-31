@@ -34,7 +34,7 @@ import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {externalQuotaSlotKey, notificationsKey, quickPickKey, VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import {WORKBENCH_MODE_STATE} from "nbook/plugins/workbench/shared/scenes";
-import type {CompanionMode, CompanionPosition, CompanionSize} from "nbook/plugins/workbench/shared/companions";
+import type {CompanionAnchor, CompanionMode, CompanionPosition, CompanionSize} from "nbook/plugins/workbench/shared/companions";
 import type {TitlebarMenuItemDeclaration, ViewEntryOptIn, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
@@ -1810,6 +1810,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                             mode: {type: String as PropType<CompanionMode>, required: true},
                             position: {type: Object as PropType<CompanionPosition | null>, default: null},
                             size: {type: Object as PropType<CompanionSize | null>, default: null},
+                            anchor: {type: Object as PropType<CompanionAnchor | null>, default: null},
+                            dockable: {type: Boolean, default: true},
                             topInset: {type: Number, default: 0},
                             active: {type: Boolean, default: true},
                         },
@@ -1854,6 +1856,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                                     mode: props.mode,
                                     position: props.position,
                                     size: props.size,
+                                    anchor: props.anchor,
+                                    dockable: props.dockable,
                                     topInset: props.topInset,
                                     onExpand: () => emit("expand"),
                                     "onUpdate:mode": (mode: CompanionMode) => emit("update:mode", mode),

@@ -2,7 +2,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {layoutSceneFloat, layoutSceneFloats} from "./scene-floats";
+import {layoutSceneFloat, layoutSceneFloats, spotForCompanion} from "./scene-floats";
 import type {SceneFloatInput} from "./scene-floats";
 
 const UNTOUCHED = {form: "float", position: null} as const;
@@ -108,4 +108,58 @@ describe("两扇浮窗一起排", () => {
 it("拖动、缩放过的窗停在记下的地方，不挪稿纸，也不改搭子的大小", () => {
     const placement = {form: "float", position: {x: 300, y: 80}, size: {width: 420, height: 500}} as const;
     expect(layoutSceneFloat(input({placement, companion: true}))).toEqual({rect: {x: 300, y: 80, width: 420, height: 500}, companionSize: null, reserve: 0});
+});
+
+describe("右岛开着时的搭子（输出 46 的“右侧视图与展开的搭子一起开”）", () => {
+    /** 1440×900 的窗口里，右岛占掉 380 之后的画布。 */
+    const spot = (over: Partial<Parameters<typeof spotForCompanion>[0]> = {}) => {
+        const at = {area: {width: 1060, height: 856}, paperStart: 276, size: null, taken: [], clear: null, ...over};
+        const rect = spotForCompanion(at);
+        expect(rect.x).toBeGreaterThanOrEqual(0);
+        expect(rect.y).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.width).toBeLessThanOrEqual(at.area.width);
+        expect(rect.y + rect.height).toBeLessThanOrEqual(at.area.height);
+        return boxOf(rect);
+    };
+    const line = (top: number): Box => ({left: 276, top, right: 1060, bottom: top + 30});
+
+    it("没有要让的：在画布右下角、缺省大小", () => {
+        const box = spot();
+        expect(1060 - box.right).toBeLessThan(40);
+        expect(856 - box.bottom).toBeLessThan(40);
+        expect([box.right - box.left, box.bottom - box.top]).toEqual([400, 640]);
+    });
+
+    it("正在写的那一行在哪都不压住，至少 320 高", () => {
+        for (const height of [676, 856, 1036]) for (let top = 40; top < height - 40; top += 20) {
+            const box = spot({area: {width: 1060, height}, clear: {top, bottom: top + 30}});
+            // 停到左岛上面的只伸进稿纸的页边，碰不到字，和那一行同高也行。
+            if (box.right > 276 + 40) expect(overlap(box, line(top)), `${String(height)} ${String(top)}`).toBe(false);
+            expect(box.bottom - box.top).toBeGreaterThanOrEqual(320);
+        }
+    });
+
+    it("让到上面时停在标签条下面；那里不够高才盖住标签条", () => {
+        expect(spot({clear: {top: 620, bottom: 650}}).top).toBeGreaterThanOrEqual(48);
+        const squeezed = spot({area: {width: 1060, height: 676}, clear: {top: 350, bottom: 380}});
+        expect(squeezed.top).toBeLessThan(48);
+        expect(squeezed.right).toBeGreaterThan(1000);
+    });
+
+    it("不盖已经摆着的窗：右边占满了就到它们左边去", () => {
+        const wide = {width: 1500, height: 856};
+        const cards = [{x: 1110, y: 56, width: 368, height: 420}, {x: 1080, y: 500, width: 368, height: 300}];
+        const box = spot({area: wide, taken: cards});
+        for (const card of cards) expect(overlap(box, boxOf(card))).toBe(false);
+        expect(box.left).toBeGreaterThan(276);
+        // 右下空着一段够高的，就用那一段。
+        const low = spot({area: wide, taken: [{x: 1110, y: 56, width: 368, height: 200}]});
+        expect(low.top).toBeGreaterThan(256);
+        expect(1500 - low.right).toBeLessThan(40);
+    });
+
+    it("作者缩放过的不收矮", () => {
+        const box = spot({size: {width: 500, height: 600}, clear: {top: 300, bottom: 330}});
+        expect([box.right - box.left, box.bottom - box.top]).toEqual([500, 600]);
+    });
 });
