@@ -210,25 +210,31 @@ test("稿面还是同一个编辑器：注音、批注、选中菜单、查找�
     await expect(bar(page)).toHaveCount(0);
 });
 
-test("顶条的“标记”打开正文标记自己的弹层：全部收起与 Alt+M 是同一个开关，藏一类只藏一类；去设置再回来还在禅模式里", async ({page}) => {
+test("顶条的“标记”弹层：最上面那个只在这一次里收着全部标记，和 Alt+M 是同一个；下面几个就是平时的设置；去设置再回来还在禅模式里", async ({page}) => {
     await open(page, "8");
     const marks = prose(page).locator(".nb-mark-wash");
+    const comment = paragraph(page, 2).locator("comment");
     await expect(marks.first()).toHaveText("星瑕");
     await enter(page);
     const button = page.locator("[data-zen-marks]");
-    const menu = page.locator("[data-annotations-menu]");
+    const menu = page.locator("[data-zen-marks-menu]");
+    const row = (key: string): Locator => menu.locator(`[data-zen-marks-row="${key}"]`).getByRole("switch");
     await page.mouse.move(720, 5);
     await button.click();
     await expect(menu).toBeVisible();
-    // 弹层贴着按钮，顶条跟着留住。
-    const [from, to] = [(await button.boundingBox())!, (await menu.boundingBox())!];
-    expect(to.y).toBeGreaterThanOrEqual(from.y + from.height - 1);
-    expect(to.x < from.x + from.width && to.x + to.width > from.x).toBe(true);
+    // 贴着按钮、右边对齐，不透明。
+    const surface = page.locator(".zen-popover");
+    await expect(surface).toHaveCSS("opacity", "1");
+    const [from, to] = [(await button.boundingBox())!, (await surface.boundingBox())!];
+    expect(to.y - (from.y + from.height)).toBeCloseTo(8, 0);
+    expect(Math.abs(to.x + to.width - (from.x + from.width))).toBeLessThanOrEqual(1);
+    expect(await surface.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toMatch(/rgba|\/ 0/u);
 
-    await menu.locator("[data-annotations-all]").click();
+    await menu.locator("[data-zen-marks-all]").getByRole("switch").click();
     await expect(marks).toHaveCount(0);
+    await expect(comment).toHaveCSS("text-decoration-line", "none");
     await expect(button).toContainText("已收起标记");
-    await expect(page.locator(".markdown-control-root[data-marks-hidden]")).toBeVisible();
+    await expect(row("nbook.canon.names")).toBeChecked();
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(prose(page)).toBeFocused();
@@ -238,16 +244,38 @@ test("顶条的“标记”打开正文标记自己的弹层：全部收起与 A
 
     await page.mouse.move(720, 5);
     await button.click();
-    await menu.locator('[data-annotation-row="nbook.canon.names"] button').first().click();
+    await row("nbook.canon.names").click();
     await expect(marks).toHaveCount(0);
+    await row("comments").click();
+    await expect(comment).toHaveCSS("text-decoration-line", "none");
     await expect(page.locator(".markdown-control-root[data-marks-hidden]")).toHaveCount(0);
-    await menu.locator("[data-annotations-reset]").click();
-    await expect(marks.first()).toHaveText("星瑕");
-    await menu.locator("[data-annotations-settings]").click();
-    await expect(page.locator('[data-settings-row="nbook.canon/names.enabled"]')).toBeVisible();
+    await menu.locator("[data-zen-marks-settings]").click();
+    // 拨的就是设置里的那两个。
+    for (const key of ["nbook.canon/names.enabled", "nbook.markdown/marks.comments"]) await expect(page.locator(`[data-settings-row="${key}"]`).getByRole("switch")).not.toBeChecked();
+    for (const key of ["nbook.canon/names.enabled", "nbook.markdown/marks.comments"]) await page.locator(`[data-settings-row="${key}"]`).getByRole("switch").click();
     await page.keyboard.press("Escape");
     await expect(page.locator('[data-settings-row="nbook.canon/names.enabled"]')).toHaveCount(0);
     await expect(bar(page)).toHaveCount(1);
+    await expect(marks.first()).toHaveText("星瑕");
+    await expect(comment).toHaveCSS("text-decoration-line", "underline");
+});
+
+test("顶条写着第几章、本章与今日的字数，写过才多出“本次”；F9 被占着时 Alt+Shift+Z 也能进出", async ({page}) => {
+    await open(page, "5");
+    await paragraph(page, 4).click();
+    await page.keyboard.press("Alt+Shift+Z");
+    await expect(bar(page)).toBeVisible();
+    await expect(page.locator("[data-zen-directory-toggle]")).toHaveText(/^第 \d+ 章 · 归途$/u);
+    const status = page.locator("[data-zen-status]");
+    await expect(status).toHaveText(/^本章 \d+ 字 · 今日 \d+$/u);
+    const before = Number(/本章 (\d+)/u.exec(await status.textContent() ?? "")![1]);
+    await page.keyboard.press("End");
+    await page.keyboard.type("又写四字");
+    await expect(status).toHaveText(new RegExp(`^本章 ${String(before + 4)} 字本次 \\+4 · 今日`, "u"));
+    await page.keyboard.press("Alt+Shift+Z");
+    await expect(bar(page)).toHaveCount(0);
+    await enter(page);
+    await expect(page.locator("[data-zen-session]")).toHaveCount(0);
 });
 
 test("当前行居中：打字时那一行回到视平线；滚轮往前翻、输入法选字时都不抢；只亮当前段只压淡别的段", async ({page}) => {
@@ -272,6 +300,16 @@ test("当前行居中：打字时那一行回到视平线；滚轮往前翻、�
     });
     await expect.poll(async () => Math.abs(await caret() - 0.58)).toBeLessThan(0.03);
     await expect(paragraph(page, 25)).toHaveCSS("opacity", "1");
+    // 柔光垫在这一段底下，上下各多出一截；小针停在视平线上。
+    const lamp = page.locator(".markdown-control__lamp > span");
+    await expect(lamp).toHaveCSS("opacity", "0.85");
+    await expect.poll(async () => {
+        const [light, lit] = [(await lamp.boundingBox())!, (await paragraph(page, 25).boundingBox())!];
+        return [Math.round(lit.y - light.y), Math.round(light.y + light.height - lit.y - lit.height)];
+    }).toEqual([46, 46]);
+    const sight = page.locator(".markdown-control__sight");
+    await expect(sight).toHaveCSS("opacity", "1");
+    expect(Math.abs((await sight.boundingBox())!.y / 900 - 0.58)).toBeLessThan(0.01);
     await expect.poll(() => paragraph(page, 30).evaluate((element) => Number(getComputedStyle(element).opacity))).toBeLessThan(0.5);
 
     // 组字：候选框跟着这一行，选字期间不滚。
@@ -290,6 +328,8 @@ test("当前行居中：打字时那一行回到视平线；滚轮往前翻、�
     await expect.poll(() => scrollTop(page)).toBeLessThan(before - 1000);
     const away = await scrollTop(page);
     await expect(page.locator(".markdown-control-root[data-paragraph-focus='browsing']")).toBeVisible();
+    await expect(lamp).toHaveCSS("opacity", "0");
+    await expect(sight).toHaveCSS("opacity", "0");
     await frames(page);
     expect(await scrollTop(page)).toBe(away);
     await page.keyboard.type("接");
