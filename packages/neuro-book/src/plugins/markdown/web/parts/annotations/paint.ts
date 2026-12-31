@@ -42,8 +42,10 @@ interface PaintSpec {
     /** 同一处同一个样子：重画时留着原来的装饰，不重建元素。 */
     readonly look: string;
     readonly fresh: boolean;
-    /** 是淡底：选区碰到时要收起。 */
+    /** 可能铺着底：选区碰到时要收起。 */
     readonly wash: boolean;
+    /** 自己占一层元素：底是背景图的几种落在同一个元素上会互相盖掉。 */
+    readonly nested: boolean;
     readonly tone: AnnotationTone;
     /** 一处标记按样式切成几片：这一片是不是它的头一片、最后一片。 */
     readonly start: boolean;
@@ -65,31 +67,76 @@ type PaintMeta =
     | {readonly type: "settle"};
 
 const paintKey = new PluginKey<DecorationSet>("markdownAnnotations");
-const contextKey = new PluginKey<DecorationSet>("markdownAnnotationContext");
+const contextKey = new PluginKey<SelectionContext>("markdownAnnotationContext");
 
-/** 作者手写的字色与底色占着的那种画法，自动标记不再往上画。行下的线不占字色与底色，不用让。 */
-const TAKEN_BY: Readonly<Record<AnnotationChannel, string | null>> = {ink: "markdownTextColor", wash: "markdownHighlight", note: null};
+const OWN_INK = "markdownTextColor";
+const OWN_WASH = "markdownHighlight";
+/** 作者手写的字色与底色占着的那种画法，自动标记不再往上画。行下的线不占字色与底色，不用让；画法会换的两种见 `piecesOf`。 */
+const TAKEN_BY: Readonly<Record<AnnotationChannel, string | null>> = {ink: OWN_INK, wash: OWN_WASH, note: null, speech: null, name: null};
+/** 从链接、行内代码中间穿过去也照样画的：一句话的底色不该在链接那里断开。 */
+const covers = (channel: AnnotationChannel): boolean => channel === "speech";
 
+/** 一处标记切成的一片；`start`、`end` 是它挨不挨着这一处的头尾。 */
+interface Span {
+    readonly from: number;
+    readonly to: number;
+    readonly names: ReadonlyArray<string>;
+    readonly start: boolean;
+    readonly end: boolean;
+}
+
+/**
+ * 一处标记画成哪几片。样式一变（粗体、注音）就要另起一片，对话的首尾两个引号也各是一片：引号有半边是空的，底色从墨迹那一侧起。
+ *
+ * 画法会换的两种（`speech`、`name`）只写清“是什么”，铺底还是换字色全由样式变量定，所以作者换画法时不用重画，字也不会动一下。手写的
+ * 字色、底色两样都记在类名上，轮到哪一样就让哪一样。
+ */
 function piecesOf(block: PMNode, pos: number, kind: string, {channel, warning}: PaintStyle, hit: PaintedHit, freshAt: (from: number, to: number) => boolean): Decoration[] {
     const start = pos + 1;
     const taken = TAKEN_BY[channel];
-    const spans: Array<{readonly from: number; readonly to: number; readonly drawn: boolean; readonly ruby: boolean}> = [];
+    const cuts = channel === "speech" ? [hit.from + 1, hit.to - 1] : [];
+    const spans: Span[] = [];
+    let ruby = false;
     block.nodesBetween(hit.from, hit.to, (node, at) => {
         if (!node.isText) return false;
         const names = node.marks.map((mark) => mark.type.name);
-        spans.push({from: Math.max(hit.from, at), to: Math.min(hit.to, at + node.nodeSize), drawn: !(taken !== null && names.includes(taken)) && !names.some((name) => SKIPPED_MARKS.has(name)), ruby: names.includes("markdownRuby")});
+        const [from, to] = [Math.max(hit.from, at), Math.min(hit.to, at + node.nodeSize)];
+        // 名字里只要有一个字带注音，整个名字的底都从读音下面画起，不一高一低。
+        ruby ||= from < to && names.includes("markdownRuby");
+        if ((taken !== null && names.includes(taken)) || (!covers(channel) && names.some((name) => SKIPPED_MARKS.has(name)))) return false;
+        const edges = [from, ...cuts.filter((cut) => cut > from && cut < to), to];
+        for (const [index, edge] of edges.slice(0, -1).entries()) {
+            const next = edges[index + 1]!;
+            if (edge < next) spans.push({from: edge, to: next, names, start: edge === hit.from, end: next === hit.to});
+        }
         return false;
     });
-    // 名字里只要有一个字带注音，整个名字的底都从读音下面画起，不一高一低。
-    const ruby = channel === "wash" && spans.some((span) => span.ruby);
-    return spans.filter((span) => span.drawn && span.from < span.to).map((span) => {
-        const from = start + span.from;
-        const to = start + span.to;
-        const look = [`nb-mark-${channel}`, `nb-mark-${hit.tone}-${channel}`, ...(channel === "wash" && span.from === hit.from ? ["nb-mark-start"] : []), ...(channel === "wash" && span.to === hit.to ? ["nb-mark-end"] : []), ...(ruby ? ["nb-mark-ruby"] : []), ...(warning && channel === "note" ? ["nb-mark-note-warning"] : [])].join(" ");
+    const draw = (span: Span, look: ReadonlyArray<string>, nested: boolean): Decoration => {
+        const [from, to] = [start + span.from, start + span.to];
         const fresh = freshAt(from, to);
-        return Decoration.inline(from, to, {class: fresh ? `${look} nb-mark-${channel}-fresh` : look}, {kind, look, fresh, wash: channel === "wash", tone: hit.tone, start: span.from === hit.from, end: span.to === hit.to, ...(hit.detail === undefined ? {} : {detail: hit.detail}), ...(hit.note === undefined ? {} : {note: hit.note})} satisfies PaintSpec);
+        const line = look.join(" ");
+        const spec: PaintSpec = {kind, look: line, fresh, wash: channel !== "note" && channel !== "ink", nested, tone: hit.tone, start: span.start, end: span.end, ...(hit.detail === undefined ? {} : {detail: hit.detail}), ...(hit.note === undefined ? {} : {note: hit.note})};
+        return decorate(from, to, spec);
+    };
+    return spans.flatMap((span) => {
+        const washed = ruby && channel !== "note" && channel !== "ink" ? ["nb-mark-ruby"] : [];
+        // 颜色的类名带着画法：名字与行下的线常落在同一个元素上，各要各的颜色。
+        const look = [`nb-mark-${channel}`, ...(channel === "speech" ? [] : [`nb-mark-${hit.tone}-${channel}`]), ...washed];
+        const own = [...(span.names.includes(OWN_INK) || (covers(channel) && span.names.some((name) => SKIPPED_MARKS.has(name))) ? ["nb-mark-own-ink"] : []), ...(span.names.includes(OWN_WASH) ? ["nb-mark-own-wash"] : [])];
+        if (channel === "speech") {
+            if (span.start) return [draw(span, [...look, "nb-mark-speech-open", ...own], false)];
+            if (span.end) return [draw(span, [...look, "nb-mark-speech-close", ...own], false)];
+            // 里外两层合起来才是一片匀的底：里层在每一处折行的断口淡下去，外层把不是折行的那两头补回来（`annotations.css`）。
+            return [draw(span, [...look, "nb-mark-speech-body", ...own], true), draw(span, [...look, "nb-mark-speech-fold", ...own], true)];
+        }
+        if (channel === "note") return [draw(span, [...look, ...(warning ? ["nb-mark-note-warning"] : [])], false)];
+        if (channel === "ink") return [draw(span, look, false)];
+        return [draw(span, [...look, ...(span.start ? ["nb-mark-start"] : []), ...(span.end ? ["nb-mark-end"] : []), ...(channel === "name" ? own : [])], channel === "name")];
     });
 }
+
+const decorate = (from: number, to: number, spec: PaintSpec): Decoration =>
+    Decoration.inline(from, to, {class: spec.fresh ? `${spec.look} nb-mark-fresh` : spec.look, ...(spec.nested ? {nodeName: "span"} : {})}, spec);
 
 const specOf = (decoration: Decoration): PaintSpec => decoration.spec as PaintSpec;
 /** 同一类里几处重叠时（只有行下的小字会），按说的是什么分开。 */
@@ -119,7 +166,7 @@ function settle(set: DecorationSet, doc: PMNode): DecorationSet {
     const fresh = set.find(undefined, undefined, (spec) => (spec as PaintSpec).fresh);
     if (fresh.length === 0) return set;
     // `remove` 会把传进去的数组逐项清空，交副本。
-    return set.remove([...fresh]).add(doc, fresh.map((item) => Decoration.inline(item.from, item.to, {class: specOf(item).look}, {...specOf(item), fresh: false} satisfies PaintSpec)));
+    return set.remove([...fresh]).add(doc, fresh.map((item) => decorate(item.from, item.to, {...specOf(item), fresh: false})));
 }
 
 function applyPaint(tr: Transaction, value: DecorationSet): DecorationSet {
@@ -132,19 +179,49 @@ function applyPaint(tr: Transaction, value: DecorationSet): DecorationSet {
     return moved.remove(moved.find(undefined, undefined, (spec) => (spec as PaintSpec).kind === meta.kind));
 }
 
-/** 跟着选区走的两样：光标所在的段底色浓一档；选区碰到的名字收起底色。没有标记时什么都不画。 */
-function contextOf(state: EditorState): DecorationSet {
-    const painted = paintKey.getState(state);
-    if (painted === undefined || painted === DecorationSet.empty) return DecorationSet.empty;
-    const out: Decoration[] = [];
-    const {$head, from, to, empty} = state.selection;
-    if ($head.parent.isTextblock && $head.depth > 0) out.push(Decoration.node($head.before(), $head.after(), {class: "nb-mark-here"}));
-    if (!empty) {
-        for (const item of painted.find(from, to, (spec) => (spec as PaintSpec).wash)) {
-            if (item.from < to && item.to > from) out.push(Decoration.inline(item.from, item.to, {class: "nb-mark-yield"}));
-        }
+/** 选区碰到的几处标记的全部小片。一处切成几片时按整处算：只收起碰到的那一片，一句话的底色会缺一块。 */
+function touched(painted: DecorationSet, {doc, selection: {from, to}}: EditorState): ReadonlyArray<Decoration> {
+    const [first, last] = [doc.resolve(from), doc.resolve(to)];
+    const pieces = painted.find(first.depth === 0 ? from : first.start(), last.depth === 0 ? to : last.end(), (spec) => (spec as PaintSpec).wash).sort((a, b) => a.from - b.from);
+    const open = new Map<string, Decoration[]>();
+    const whole: Decoration[][] = [];
+    for (const piece of pieces) {
+        const spec = specOf(piece);
+        const before = open.get(spec.kind);
+        if (spec.start || before === undefined) {
+            // 一处的头一片也可能有里外两层（没有引号的半句话），起止一样的归在一处。
+            const same = before?.[0]?.from === piece.from ? before : undefined;
+            if (same !== undefined) same.push(piece);
+            else {
+                const fresh = [piece];
+                open.set(spec.kind, fresh);
+                whole.push(fresh);
+            }
+        } else before.push(piece);
     }
-    return DecorationSet.create(state.doc, out);
+    return whole.filter((hit) => hit.some((piece) => piece.from < to && piece.to > from)).flat();
+}
+
+/** 跟着选区走的两样：光标所在的段底色是足色（`here`）；选区碰到的标记收起底色，`shown` 是收起以后要画的全部标记。 */
+interface SelectionContext {
+    readonly here: DecorationSet;
+    readonly shown: DecorationSet;
+}
+
+const NO_CONTEXT: SelectionContext = {here: DecorationSet.empty, shown: DecorationSet.empty};
+
+/** 没有标记时什么都不画。 */
+function contextOf(state: EditorState): SelectionContext {
+    const painted = paintKey.getState(state);
+    if (painted === undefined || painted === DecorationSet.empty) return NO_CONTEXT;
+    const {$head, empty} = state.selection;
+    const here = $head.parent.isTextblock && $head.depth > 0 ? DecorationSet.create(state.doc, [Decoration.node($head.before(), $head.after(), {class: "nb-mark-here"})]) : DecorationSet.empty;
+    const yielding = empty ? [] : touched(painted, state);
+    if (yielding.length === 0) return {here, shown: painted};
+    // 类名写在那一片自己身上，不另盖一个装饰：名词把一句对话切开以后，编辑内核排里外几层的先后会变，另盖的那个可能落到里层，
+    // 名词底下就留着一块对话的底色。`remove` 会把传进去的数组逐项清空，交副本。
+    const quiet = yielding.map((item) => decorate(item.from, item.to, {...specOf(item), look: `${specOf(item).look} nb-mark-yield`}));
+    return {here, shown: painted.remove([...yielding]).add(state.doc, quiet)};
 }
 
 export const MarkdownAnnotations = Extension.create({
@@ -154,16 +231,16 @@ export const MarkdownAnnotations = Extension.create({
             new Plugin<DecorationSet>({
                 key: paintKey,
                 state: {init: () => DecorationSet.empty, apply: applyPaint},
-                props: {decorations: (state) => paintKey.getState(state)},
+                props: {decorations: (state) => contextKey.getState(state)?.shown},
             }),
             // 排在后面：它的 `apply` 读得到上面那个插件刚算好的状态。
-            new Plugin<DecorationSet>({
+            new Plugin<SelectionContext>({
                 key: contextKey,
                 state: {
-                    init: () => DecorationSet.empty,
+                    init: () => NO_CONTEXT,
                     apply: (tr, value, _before, state) => (tr.docChanged || tr.selectionSet || tr.getMeta(paintKey) !== undefined ? contextOf(state) : value),
                 },
-                props: {decorations: (state) => contextKey.getState(state)},
+                props: {decorations: (state) => contextKey.getState(state)?.here},
             }),
         ];
     },

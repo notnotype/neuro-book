@@ -79,8 +79,8 @@ describe("在正文里找原句", () => {
         expect(asked).toEqual([{chapter: "2"}]);
         const blocks = [{key: "0", text: "镜子晃了晃，散开了。"}, {key: "1", text: "她看着压在蛋糕旁边的那张卡。"}];
         const hits = await providers.knowing.scan({binding: "a", address: ADDRESS, blocks}, signal);
-        expect(hits).toMatchObject({ok: true, value: [{block: "0", from: 6, to: 9, tone: "rust", note: {text: "星瑾还不知道哥哥就是星瑕"}, topics: ["nbook.plot/knowing:jin:brother"]}]});
-        expect(await providers.foreshadow.scan({binding: "a", address: ADDRESS, blocks}, signal)).toMatchObject({ok: true, value: [{block: "1", from: 3, to: 13, tone: "blue", note: {text: "埋下：那张卡", short: "埋下"}}]});
+        expect(hits).toMatchObject({ok: true, value: [{block: "0", from: 6, to: 9, tone: "caution", note: {text: "星瑾还不知道哥哥就是星瑕"}, topics: ["nbook.plot/knowing:jin:brother"]}]});
+        expect(await providers.foreshadow.scan({binding: "a", address: ADDRESS, blocks}, signal)).toMatchObject({ok: true, value: [{block: "1", from: 3, to: 13, tone: "quiet", note: {text: "埋下：那张卡", short: "埋下"}}]});
     });
 
     test("同样的话有几处时，只标前后的字对得上的那一处", async () => {

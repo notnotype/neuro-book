@@ -15,6 +15,7 @@ import type {SettingDeclaration, SettingDefinition} from "nbook/shared/settings"
 import type {AnnotationDeclaration} from "../../../shared/annotations";
 import type {AnnotationProvider} from "../../contracts";
 import type {CardPlace} from "./card-place";
+import type {MarkLookPort} from "./look-port";
 
 /** 一次交付得到一个新对象：插件停用再启用、重新加载之后，拿着旧对象的会话认得出这是另一份。 */
 export interface ActiveAnnotation {
@@ -25,7 +26,7 @@ export interface ActiveAnnotation {
     provider(): AnnotationProvider;
 }
 
-/** 控件要的几样：有哪些标记、设置里的开关与深浅、怎么记诊断、怎么去设置窗口。由插件入口建好，没有注入时（Lab、组件测试）正文没有标记。 */
+/** 控件要的几样：有哪些标记、设置里的开关与配色、怎么记诊断、怎么去设置窗口。由插件入口建好，没有注入时（Lab、组件测试）正文没有标记。 */
 export interface AnnotationHost {
     readonly kinds: Readonly<Ref<ReadonlyArray<ActiveAnnotation>>>;
     /** 设置里的总开关；读响应式。 */
@@ -38,9 +39,11 @@ export interface AnnotationHost {
     /** 正文上画不画批注（设置）；读响应式。 */
     readonly comments: () => boolean;
     readonly showComments: (shown: boolean) => Promise<boolean>;
-    readonly washLevel: () => "light" | "standard";
-    readonly inkLevel: () => "light" | "standard";
+    /** 画法、配色与浓淡。 */
+    readonly look: MarkLookPort;
     readonly openSettings: () => void;
+    /** 打开设置里的“正文配色”。 */
+    readonly openPalette: () => void;
     readonly execute: (command: string, args?: Record<string, unknown>) => void;
     /** 小卡片出现的位置。 */
     readonly cardPlace: () => CardPlace;

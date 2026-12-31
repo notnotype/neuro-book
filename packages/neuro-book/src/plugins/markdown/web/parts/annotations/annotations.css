@@ -1,156 +1,213 @@
 /*
- * 正文标记的颜色与画法（docs/specs/workbench/prose-marks.md；定稿 w00076 t21 marks-text-r1 的“淡彩”）。
+ * 正文标记的画法（docs/specs/workbench/prose-marks.md；颜色定稿 w00076 t21 marks-palette-r4 的朱批与琥珀）。
  *
- * 标记只改背景与字色，不加边距、内边距与边框：开关标记时字不挪位，行也不变高。选择器都用 `:where()` 压到最低，查找、保持的选区
- * 与改稿落在同一截字上时，它们自己的样式直接盖过来，不用逐个排除。
+ * 颜色不在这里：`shared/mark-look.ts` 照作者选的配色、画法与浓淡算好一组变量，`mark-style.ts` 写到页面根上。`speech`（对话）与
+ * `name`（设定名词）谁铺底、谁换字色也由那组变量定，这里两样都写着：不铺底的浓度是 0%，不换字色的没有字色变量、照旧继承。
+ *
+ * 标记只改背景与字色，不加边距、内边距、边框，伪元素不占位：开关标记、换画法时字不挪位，行也不变高。尺寸都按 em，跟着字号走。
+ * 选择器都用 `:where()` 压到最低，查找、保持的选区与改稿落在同一截字上时，它们自己的样式直接盖过来，不用逐个排除。
  */
 
-:root {
-    --nb-mark-rose: #c2577a;
-    --nb-mark-green: #4f8f4a;
-    --nb-mark-indigo: #6266c4;
-    --nb-mark-amber: #b98216;
-    --nb-mark-clay: #b0603a;
-    --nb-mark-neutral: #7c7264;
-    --nb-mark-teal: #16908c;
-    --nb-mark-pine: #1f5f58;
-    --nb-mark-rust: #a84e10;
-    --nb-mark-blue: #235370;
-    --nb-mark-wash-strength: 23%;
+/* 光标所在的段是 1，别的段由设置定；登记成数，进出一段时能过渡。 */
+@property --nb-mark-focus {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 1;
 }
 
-/* 不用 `light-dark()`：构建会把它换成跟着静态 `color-scheme` 走的变量，而这里的明暗是运行时换的，暗色会一直拿到亮色的值。 */
-:root[data-nb-appearance="dark"] {
-    --nb-mark-rose: #ee8fab;
-    --nb-mark-green: #8fce86;
-    --nb-mark-indigo: #aeb0f5;
-    --nb-mark-amber: #e3b65a;
-    --nb-mark-clay: #eb9d78;
-    --nb-mark-neutral: #bdb2a2;
-    --nb-mark-teal: #63cfc8;
-    --nb-mark-pine: #9fd2c6;
-    --nb-mark-rust: #e3a247;
-    --nb-mark-blue: #7eb5d6;
-    --nb-mark-wash-strength: 24%;
+/* 新标出来的从 0 淡入。不继承：里外两层各走各的，不会乘两遍。 */
+@property --nb-mark-fresh {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 1;
+}
+
+/* 选区碰到、或者作者手写了底色时是 0：这一处不铺底。不继承：对话让位时，里面没碰到的名词照旧。 */
+@property --nb-mark-on {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 1;
 }
 
 /* 放进 base 层：不分层的规则压过所有分层的声明，`:where()` 压低的特异性就没用了（ADR 0028，`check:dist` 在产物上查）。 */
 @layer base {
-    :where(.nb-mark-rose-wash) { --nb-mark-wash: var(--nb-mark-rose); }
-    :where(.nb-mark-green-wash) { --nb-mark-wash: var(--nb-mark-green); }
-    :where(.nb-mark-indigo-wash) { --nb-mark-wash: var(--nb-mark-indigo); }
-    :where(.nb-mark-amber-wash) { --nb-mark-wash: var(--nb-mark-amber); }
-    :where(.nb-mark-clay-wash) { --nb-mark-wash: var(--nb-mark-clay); }
-    :where(.nb-mark-neutral-wash) { --nb-mark-wash: var(--nb-mark-neutral); }
-    :where(.nb-mark-teal-wash) { --nb-mark-wash: var(--nb-mark-teal); }
-    :where(.nb-mark-pine-wash) { --nb-mark-wash: var(--nb-mark-pine); }
-    :where(.nb-mark-rose-ink) { --nb-mark-ink: var(--nb-mark-rose); }
-    :where(.nb-mark-green-ink) { --nb-mark-ink: var(--nb-mark-green); }
-    :where(.nb-mark-indigo-ink) { --nb-mark-ink: var(--nb-mark-indigo); }
-    :where(.nb-mark-amber-ink) { --nb-mark-ink: var(--nb-mark-amber); }
-    :where(.nb-mark-clay-ink) { --nb-mark-ink: var(--nb-mark-clay); }
-    :where(.nb-mark-neutral-ink) { --nb-mark-ink: var(--nb-mark-neutral); }
-    :where(.nb-mark-teal-ink) { --nb-mark-ink: var(--nb-mark-teal); }
-    :where(.nb-mark-pine-ink) { --nb-mark-ink: var(--nb-mark-pine); }
-    :where(.nb-mark-rose-note) { --nb-mark-note: var(--nb-mark-rose); }
-    :where(.nb-mark-green-note) { --nb-mark-note: var(--nb-mark-green); }
-    :where(.nb-mark-indigo-note) { --nb-mark-note: var(--nb-mark-indigo); }
-    :where(.nb-mark-amber-note) { --nb-mark-note: var(--nb-mark-amber); }
-    :where(.nb-mark-clay-note) { --nb-mark-note: var(--nb-mark-clay); }
-    :where(.nb-mark-neutral-note) { --nb-mark-note: var(--nb-mark-neutral); }
-    :where(.nb-mark-teal-note) { --nb-mark-note: var(--nb-mark-teal); }
-    :where(.nb-mark-pine-note) { --nb-mark-note: var(--nb-mark-pine); }
-    :where(.nb-mark-blue-note) { --nb-mark-note: var(--nb-mark-blue); }
+    /* 配色里没有的颜色名落在名字上时，当成说不清是哪一类。 */
+    :where(.nb-mark-name) { --nb-mark-name-fill-of: var(--nb-mark-name-fill); --nb-mark-name-text-of: var(--nb-mark-name-text); }
+    :where(.nb-mark-name-name) { --nb-mark-name-fill-of: var(--nb-mark-name-fill); --nb-mark-name-text-of: var(--nb-mark-name-text); }
+    :where(.nb-mark-person-name) { --nb-mark-name-fill-of: var(--nb-mark-person-fill); --nb-mark-name-text-of: var(--nb-mark-person-text); }
+    :where(.nb-mark-place-name) { --nb-mark-name-fill-of: var(--nb-mark-place-fill); --nb-mark-name-text-of: var(--nb-mark-place-text); }
+    :where(.nb-mark-organization-name) { --nb-mark-name-fill-of: var(--nb-mark-organization-fill); --nb-mark-name-text-of: var(--nb-mark-organization-text); }
+    :where(.nb-mark-thing-name) { --nb-mark-name-fill-of: var(--nb-mark-thing-fill); --nb-mark-name-text-of: var(--nb-mark-thing-text); }
+    :where(.nb-mark-speech-wash) { --nb-mark-wash-of: var(--nb-mark-speech); }
+    :where(.nb-mark-name-wash) { --nb-mark-wash-of: var(--nb-mark-name); }
+    :where(.nb-mark-person-wash) { --nb-mark-wash-of: var(--nb-mark-person); }
+    :where(.nb-mark-place-wash) { --nb-mark-wash-of: var(--nb-mark-place); }
+    :where(.nb-mark-organization-wash) { --nb-mark-wash-of: var(--nb-mark-organization); }
+    :where(.nb-mark-thing-wash) { --nb-mark-wash-of: var(--nb-mark-thing); }
+    :where(.nb-mark-quiet-wash) { --nb-mark-wash-of: var(--nb-mark-quiet); }
+    :where(.nb-mark-caution-wash) { --nb-mark-wash-of: var(--nb-mark-caution); }
+    :where(.nb-mark-speech-ink) { --nb-mark-ink-of: var(--nb-mark-speech); }
+    :where(.nb-mark-name-ink) { --nb-mark-ink-of: var(--nb-mark-name); }
+    :where(.nb-mark-person-ink) { --nb-mark-ink-of: var(--nb-mark-person); }
+    :where(.nb-mark-place-ink) { --nb-mark-ink-of: var(--nb-mark-place); }
+    :where(.nb-mark-organization-ink) { --nb-mark-ink-of: var(--nb-mark-organization); }
+    :where(.nb-mark-thing-ink) { --nb-mark-ink-of: var(--nb-mark-thing); }
+    :where(.nb-mark-quiet-ink) { --nb-mark-ink-of: var(--nb-mark-quiet); }
+    :where(.nb-mark-caution-ink) { --nb-mark-ink-of: var(--nb-mark-caution); }
+    :where(.nb-mark-speech-note) { --nb-mark-note-of: var(--nb-mark-speech); }
+    :where(.nb-mark-name-note) { --nb-mark-note-of: var(--nb-mark-name); }
+    :where(.nb-mark-person-note) { --nb-mark-note-of: var(--nb-mark-person); }
+    :where(.nb-mark-place-note) { --nb-mark-note-of: var(--nb-mark-place); }
+    :where(.nb-mark-organization-note) { --nb-mark-note-of: var(--nb-mark-organization); }
+    :where(.nb-mark-thing-note) { --nb-mark-note-of: var(--nb-mark-thing); }
+    :where(.nb-mark-quiet-note) { --nb-mark-note-of: var(--nb-mark-quiet); }
     /* 同一截字上既有提醒又有告诫时只画告诫的线：两类叠在一起时后写的生效，所以告诫常用的颜色排最后。 */
-    :where(.nb-mark-rust-note) { --nb-mark-note: var(--nb-mark-rust); }
+    :where(.nb-mark-caution-note) { --nb-mark-note-of: var(--nb-mark-caution); }
+
+    /* 过渡放在段落上：放在每一处标记上，里层会追着外层变，拖出一截。 */
+    :where(.ProseMirror p) { transition: --nb-mark-focus 200ms var(--ease-layout); }
+    :where(.nb-mark-here) { --nb-mark-focus: 1; }
+    :where(.nb-mark-yield, .nb-mark-own-wash) { --nb-mark-on: 0; }
 
     /*
-     * 淡底的浓淡：`--nb-mark-wash-level` 由设置给（轻 0.72、标准 1），`--nb-mark-wash-focus` 在光标所在的段是 1、别的段是 0.66。
-     * 暗色的底要浓一分才看得出。
+     * 对话。底色不高过一行：行距调得很小时，上下两行的底不会叠出一道深的。含注音的整句从读音下沿画起（读音小字压在正文字框的顶上）。
      */
+    :where(.nb-mark-speech) {
+        --nb-mark-paint: color-mix(in srgb, var(--nb-mark-speech-fill) calc(var(--nb-mark-speech-amount) * var(--nb-mark-focus) * var(--nb-mark-on) * var(--nb-mark-fresh)), transparent);
+        --nb-mark-top: max(0px, (100% - 1lh) / 2);
+        --nb-mark-bottom: var(--nb-mark-top);
+        background-repeat: no-repeat;
+        background-position: 0% 50%;
+        background-size: 100% min(100%, 1lh);
+    }
+    :where(.nb-mark-speech.nb-mark-ruby) {
+        --nb-mark-top: 0.27em;
+        --nb-mark-bottom: 0px;
+        background-position: 0% 100%;
+        background-size: 100% calc(100% - 0.27em);
+    }
+
+    /*
+     * 中间的字套了两层。一层每一行各画各的，两头淡到 45%；一片的头尾要是不在折行处（旁边挨着名词、引号），另一层在那里补上差的那一截，
+     * 合起来是匀的。所以淡下去的只有折行的断口，不用量行在哪里断。0.58 不是 0.55：两层半透明叠起来比相加少一点。
+     *
+     * 底都铺满整个框、深浅写在渐变里，不拿几小块去拼：小块各自对齐像素，字落在不足一像素的位置上时，接缝处会露出一条线。
+     */
+    :where(.nb-mark-speech-body, .nb-mark-speech-fold) {
+        --nb-mark-fade: min(0.7em, 50%);
+        color: var(--nb-mark-speech-text, inherit);
+    }
+    :where(.nb-mark-speech-body) {
+        --nb-mark-mend: color-mix(in srgb, var(--nb-mark-paint) 58%, transparent);
+        background-image: linear-gradient(to right, var(--nb-mark-mend), transparent var(--nb-mark-fade), transparent calc(100% - var(--nb-mark-fade)), var(--nb-mark-mend));
+    }
+    :where(.nb-mark-speech-fold) {
+        --nb-mark-thin: color-mix(in srgb, var(--nb-mark-paint) 45%, transparent);
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+        background-image: linear-gradient(to right, var(--nb-mark-thin), var(--nb-mark-paint) var(--nb-mark-fade), var(--nb-mark-paint) calc(100% - var(--nb-mark-fade)), var(--nb-mark-thin));
+    }
+
+    /*
+     * 首尾的引号。全角引号的墨迹只占靠里的半格，底色从墨迹外一点点起；挨着别的标点被排成半格、或者是直引号时，框本来就窄，整个铺满。
+     * 圆角要画在框里面，只能由一个定位的伪元素画，可它和正文的框差着不到一像素，硬接会裂一道缝：所以引号自己的底由外往里渐渐满起来，
+     * 伪元素由外往里渐渐淡下去，两样叠着正好是匀的，错开一点也看不出。
+     */
+    :where(.nb-mark-speech-open, .nb-mark-speech-close) {
+        --nb-mark-ink-side: min(100%, 0.68em);
+        position: relative;
+        z-index: 0;
+        color: var(--nb-mark-quote-text, inherit);
+    }
+    :where(.nb-mark-speech-open) { background-image: linear-gradient(to left, var(--nb-mark-paint), transparent var(--nb-mark-ink-side)); }
+    :where(.nb-mark-speech-close) { background-image: linear-gradient(to right, var(--nb-mark-paint), transparent var(--nb-mark-ink-side)); }
+    :where(.nb-mark-speech-open, .nb-mark-speech-close)::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        top: var(--nb-mark-top);
+        bottom: var(--nb-mark-bottom);
+        width: var(--nb-mark-ink-side);
+        pointer-events: none;
+    }
+    :where(.nb-mark-speech-open)::before {
+        right: 0;
+        border-start-start-radius: 0.35em;
+        border-end-start-radius: 0.35em;
+        background: linear-gradient(to right, var(--nb-mark-paint), transparent);
+    }
+    :where(.nb-mark-speech-close)::before {
+        left: 0;
+        border-start-end-radius: 0.35em;
+        border-end-end-radius: 0.35em;
+        background: linear-gradient(to left, var(--nb-mark-paint), transparent);
+    }
+
+    /* 设定名词，与不跟着画法变的淡底：一处一块，折行时每行各有圆角。 */
+    :where(.nb-mark-name) {
+        --nb-mark-block: color-mix(in srgb, var(--nb-mark-name-fill-of) calc(var(--nb-mark-name-amount) * var(--nb-mark-focus) * var(--nb-mark-on) * var(--nb-mark-fresh)), transparent);
+        color: var(--nb-mark-name-text-of, inherit);
+    }
     :where(.nb-mark-wash) {
-        --nb-mark-wash-amount: calc(var(--nb-mark-wash-level, 0.72) * var(--nb-mark-wash-focus, 0.66));
-        --nb-mark-wash-fill: color-mix(in srgb, var(--nb-mark-wash) calc(var(--nb-mark-wash-strength) * var(--nb-mark-wash-amount)), transparent);
-        background-color: var(--nb-mark-wash-fill);
-        transition: background-color 200ms var(--ease-layout);
+        --nb-mark-block: color-mix(in srgb, var(--nb-mark-wash-of) calc(16% * var(--nb-mark-focus) * var(--nb-mark-on) * var(--nb-mark-fresh)), transparent);
     }
-
-    :where(.nb-mark-here) {
-        --nb-mark-wash-focus: 1;
+    :where(.nb-mark-name, .nb-mark-wash) {
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+        background-color: var(--nb-mark-block);
     }
-
+    /* 底是背景图时从读音下沿画起，读音那一截空着。 */
+    :where(.nb-mark-name.nb-mark-ruby, .nb-mark-wash.nb-mark-ruby) {
+        background: linear-gradient(var(--nb-mark-block) 0 0) bottom / 100% calc(100% - 0.27em) no-repeat;
+    }
     :where(.nb-mark-start) {
-        border-start-start-radius: 5px;
-        border-end-start-radius: 5px;
+        border-start-start-radius: 0.3em;
+        border-end-start-radius: 0.3em;
     }
-
     :where(.nb-mark-end) {
-        border-start-end-radius: 5px;
-        border-end-end-radius: 5px;
+        border-start-end-radius: 0.3em;
+        border-end-end-radius: 0.3em;
     }
 
-    /*
-     * 带注音的名字：读音小字压在正文字框的顶上（`nb-markdown` 的 `.nb-ruby`），整块上底会盖到它。底色改从读音下沿画起，读音那一截空着。
-     * 底是背景图，不能过渡，光标进出这一段时直接换。
-     */
-    :where(.nb-mark-wash.nb-mark-ruby) {
-        background: linear-gradient(var(--nb-mark-wash-fill) 0 0) bottom / 100% calc(100% - 0.27em) no-repeat;
-    }
-
-    /* 对话的深浅：设置给 `--nb-mark-ink-mix`（轻 78%、标准 100%），混进多少正文色。 */
-    :where(.nb-mark-ink) {
-        color: color-mix(in srgb, var(--nb-mark-ink) var(--nb-mark-ink-mix, 78%), var(--text-main));
-    }
+    :where(.nb-mark-ink) { color: var(--nb-mark-ink-of); }
+    /* 作者手写了字色的字、链接与行内代码：不换色。 */
+    :where(.nb-mark-own-ink) { color: inherit; }
 
     /*
      * 行下的细线。用文字装饰画：跟着字走、折行后每行各一条，不占高度。离字的距离按定稿量的（字号 17 像素时线顶在行中线下 10.5 像素）。
      * 小字在正文外面的一层里（`components/annotations/AnnotationNoteLayer.vue`）。
      */
     :where(.nb-mark-note) {
-        text-decoration: underline solid 1px color-mix(in srgb, var(--nb-mark-note) var(--nb-mark-note-strength, 42%), transparent);
+        text-decoration: underline solid 1px color-mix(in srgb, var(--nb-mark-note-of) calc(var(--nb-mark-note-strength, 42%) * var(--nb-mark-fresh)), transparent);
         text-decoration-skip-ink: none;
         text-underline-offset: 0.185em;
         transition: text-decoration-color 160ms var(--ease-layout);
     }
-
     :where(.nb-mark-note-warning) {
         --nb-mark-note-strength: 55%;
         text-decoration-style: dashed;
     }
-
     :where(.nb-mark-here .nb-mark-note) { --nb-mark-note-strength: 90%; }
 
-    /* 作者选中的字上不留底色：两层底叠在一起，看不出选到哪里。 */
-    :where(.nb-mark-wash.nb-mark-yield) {
-        background: none;
+    :where(.nb-mark-fresh) { animation: nb-mark-in 260ms ease-out; }
+}
+
+@keyframes nb-mark-in {
+    from {
+        --nb-mark-fresh: 0;
+        color: var(--text-main);
     }
-
-    :where(.nb-mark-wash-fresh) { animation: nb-mark-wash-in 260ms ease-out; }
-    :where(.nb-mark-ink-fresh) { animation: nb-mark-ink-in 260ms ease-out; }
-    :where(.nb-mark-note-fresh:not(.nb-mark-wash-fresh, .nb-mark-ink-fresh)) { animation: nb-mark-note-in 260ms ease-out; }
-    :where(.nb-mark-wash-fresh.nb-mark-ink-fresh) { animation: nb-mark-wash-in 260ms ease-out, nb-mark-ink-in 260ms ease-out; }
-}
-
-@keyframes nb-mark-wash-in {
-    from { background-color: transparent; }
-}
-
-@keyframes nb-mark-ink-in {
-    from { color: var(--text-main); }
-}
-
-@keyframes nb-mark-note-in {
-    from { text-decoration-color: transparent; }
 }
 
 @layer base {
     @media (prefers-reduced-motion: reduce) {
-        :where(.nb-mark-wash, .nb-mark-note) { transition: none; }
-        :where(.nb-mark-wash-fresh, .nb-mark-ink-fresh, .nb-mark-note-fresh) { animation: none; }
+        :where(.ProseMirror p, .nb-mark-note) { transition: none; }
+        :where(.nb-mark-fresh) { animation: none; }
     }
 
     /* 高对比与强制配色下淡底看不清也不可靠，字色由系统定：都不画。 */
     @media (forced-colors: active) {
-        :where(.nb-mark-wash) { background: none; }
+        :where(.nb-mark-speech, .nb-mark-name, .nb-mark-wash) { background: none; }
+        :where(.nb-mark-speech)::before { display: none; }
     }
 }

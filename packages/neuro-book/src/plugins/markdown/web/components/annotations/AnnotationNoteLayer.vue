@@ -29,6 +29,8 @@ interface Shown extends NoteSpot {
     readonly note: PaintedNote;
     /** 它的那一段在“只亮当前段”里是哪一档。 */
     readonly focus: "here" | "near" | undefined;
+    /** 光标在它那一段。 */
+    readonly here: boolean;
 }
 
 const layer = ref<HTMLElement | null>(null);
@@ -100,7 +102,7 @@ function place(): void {
     shown.value = layout.spots.map((spot) => {
         const {note, block} = byKey.get(spot.key)!;
         const classes = block instanceof Element ? block.classList : null;
-        return {...spot, note, focus: classes?.contains("nb-paragraph-here") === true ? "here" : classes?.contains("nb-paragraph-near") === true ? "near" : undefined};
+        return {...spot, note, focus: classes?.contains("nb-paragraph-here") === true ? "here" : classes?.contains("nb-paragraph-near") === true ? "near" : undefined, here: classes?.contains("nb-mark-here") === true};
     });
 }
 
@@ -160,7 +162,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div ref="layer" class="annotation-notes" :class="{'annotation-notes--dragging': dragging}" :style="style" role="group" :aria-label="shown.length === 0 ? undefined : t('annotations.notes')" data-prose-notes>
-        <button v-for="(spot, index) in shown" :key="spot.key" type="button" tabindex="-1" class="annotation-notes__note" :style="{left: `${String(spot.x)}px`, top: `${String(spot.y)}px`, width: `${String(spot.width)}px`, height: `${String(size?.line ?? 0)}px`, color: `var(--nb-mark-${spot.note.tone})`}" :title="spot.clipped ? port.t(spot.note.note.text) : undefined" :data-prose-note="index" :data-note-kind="spot.note.kind" :data-paragraph="spot.focus" @pointerdown.stop @mousedown.prevent.stop @click="emit('pick', spot.note)">{{ spot.text }}</button>
+        <button v-for="(spot, index) in shown" :key="spot.key" type="button" tabindex="-1" class="annotation-notes__note" :style="{left: `${String(spot.x)}px`, top: `${String(spot.y)}px`, width: `${String(spot.width)}px`, height: `${String(size?.line ?? 0)}px`, color: `var(--nb-mark-${spot.note.tone})`}" :title="spot.clipped ? port.t(spot.note.note.text) : undefined" :data-prose-note="index" :data-note-kind="spot.note.kind" :data-paragraph="spot.focus" :data-here="spot.here ? '' : undefined" @pointerdown.stop @mousedown.prevent.stop @click="emit('pick', spot.note)">{{ spot.text }}</button>
     </div>
 </template>
 
@@ -189,11 +191,14 @@ onBeforeUnmount(() => {
     text-align: start;
     text-overflow: ellipsis;
     white-space: nowrap;
+    opacity: 0.76;
     cursor: pointer;
     pointer-events: auto;
     animation: annotation-note-in 260ms ease-out;
     transition: opacity 200ms var(--ease-layout), background-color 160ms var(--ease-layout);
 }
+.annotation-notes__note[data-here],
+.annotation-notes__note:hover { opacity: 0.96; }
 .annotation-notes__note:hover { background: color-mix(in srgb, currentColor 12%, var(--bg-panel)); }
 .annotation-notes--dragging .annotation-notes__note { pointer-events: none; }
 

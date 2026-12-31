@@ -142,9 +142,9 @@
         },
         "dialogue": {
             "switchTitle": "Tint dialogue",
-            "switchHint": "Lines inside paired quotes take a softer ink",
+            "switchHint": "Sets lines inside paired quotes apart from narration",
             "title": "Dialogue",
-            "sample": "Hello"
+            "sample": "“Hi”"
         },
         "menu": {
             "title": "Text marks",
@@ -159,7 +159,7 @@
             "tabOnly": "This tab only, until you close it",
             "reset": "Reset",
             "saveFailed": "Could not save the setting",
-            "settings": "Text mark settings…"
+            "settings": "Colour and mark settings…"
         },
         "card": {
             "loading": "Reading “{{title}}”",
@@ -169,11 +169,79 @@
         },
         "notes": "Notes under the lines"
     },
+    "palette": {
+        "title": "Text colours",
+        "side": {
+            "label": "Paper",
+            "light": "Light",
+            "dark": "Dark"
+        },
+        "method": {
+            "title": "Style",
+            "speechWash": "Tint dialogue",
+            "nameWash": "Tint names"
+        },
+        "schemes": {
+            "title": "Palette",
+            "cinnabar": "Cinnabar",
+            "amber": "Amber"
+        },
+        "changed": "{{name}} (changed)",
+        "strength": "Strength",
+        "byKind": "Colour by kind",
+        "colors": "Colours and strength",
+        "row": {
+            "speech": "Dialogue",
+            "name": "Names",
+            "person": "People",
+            "place": "Places",
+            "organization": "Organisations",
+            "thing": "Things and ideas"
+        },
+        "strengthOf": "{{name}}: strength",
+        "colorOf": "{{name}}: change colour",
+        "faint": "May be hard to read on this paper",
+        "restore": "Restore",
+        "restoreOne": "Restore {{name}}",
+        "restoreTo": "Back to {{name}}",
+        "save": {
+            "open": "Save as palette…",
+            "title": "Save as a palette",
+            "name": "Palette name",
+            "confirm": "Save",
+            "empty": "Enter a name",
+            "long": "Up to {{count}} characters",
+            "taken": "That name is taken",
+            "full": "Up to {{count}} palettes"
+        },
+        "remove": "Delete “{{name}}”",
+        "removeHint": "If it is in use, the text goes back to Cinnabar.",
+        "removeConfirm": "Delete",
+        "sample": {
+            "quick": "[person:Mira] “Stay”",
+            "method": "[person:Mira] said, “Buy what you like.”",
+            "scheme": "“A cake for [person:Mira].”",
+            "here": "“Pocket money,” [person:Mira] said. “Buy what you like, and never mind [person:Tomas].”",
+            "rest": "[person:Tomas] pushed [thing:the card] back. “[caution:Not one call.|Blames Mira]” The [place:bakery] was closing, and two of the [organization:Harbour Guild] still stood across the street.",
+            "speech": "“Buy what you like.”",
+            "name": "[name:Mira] at the [name:bakery]",
+            "person": "[person:Mira] “for [person:Tomas]”",
+            "place": "[place:Bakery] “by the [place:old pier]”",
+            "organization": "[organization:Harbour Guild] “the [organization:Watch]”",
+            "thing": "[thing:The card] “this [thing:brass key]”"
+        }
+    },
     "settingsSections": {
         "marks": {
             "title": "Text marks",
-            "description": "Name tints, dialogue colour and notes under the line",
-            "keywords": "highlight, colour, names, dialogue colour"
+            "description": "Which marks to show and where cards appear",
+            "keywords": "highlight, colour, names, dialogue"
+        }
+    },
+    "settingsPages": {
+        "palette": {
+            "title": "Text colours",
+            "keywords": "dialogue colour, name colour, cinnabar, amber, tint, strength, highlight"
         }
     },
     "settings": {
@@ -183,17 +251,6 @@
             },
             "enabled": {
                 "title": "Show text marks"
-            },
-            "wash": {
-                "title": "Name highlight strength",
-                "choices": {
-                    "light": {
-                        "title": "Light"
-                    },
-                    "standard": {
-                        "title": "Standard"
-                    }
-                }
             },
             "cardPlace": {
                 "title": "Where the card appears",
@@ -212,19 +269,53 @@
             "dialogue": {
                 "title": "Colour dialogue inside quotes"
             },
-            "ink": {
-                "title": "Dialogue colour strength",
+            "straightQuotes": {
+                "title": "Treat straight quotes as dialogue"
+            },
+            "method": {
+                "title": "Style",
                 "choices": {
-                    "light": {
-                        "title": "Light"
+                    "speechWash": {
+                        "title": "Tint dialogue, colour names"
                     },
-                    "standard": {
-                        "title": "Standard"
+                    "nameWash": {
+                        "title": "Tint names, colour dialogue"
                     }
                 }
             },
-            "straightQuotes": {
-                "title": "Treat straight quotes as dialogue"
+            "scheme": {
+                "title": "Palette"
+            },
+            "colors": {
+                "title": "Changed colours"
+            },
+            "schemes": {
+                "title": "Saved palettes"
+            },
+            "ink": {
+                "title": "Dialogue strength"
+            },
+            "wash": {
+                "title": "Name strength"
+            },
+            "byKind": {
+                "title": "Colour names by kind",
+                "description": "Separate colours for people, places, organisations and things"
+            },
+            "rest": {
+                "title": "Other paragraphs",
+                "choices": {
+                    "same": {
+                        "title": "Same strength"
+                    },
+                    "soft": {
+                        "title": "Slightly lighter"
+                    },
+                    "faint": {
+                        "title": "Much lighter"
+                    }
+                },
+                "description": "How strong the tint is away from the cursor"
             }
         }
     }
