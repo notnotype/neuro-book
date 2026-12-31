@@ -50,7 +50,7 @@ import {
     type BeatWorld,
     type Telling,
 } from "./story-beat-model";
-import {FAILURE_TEXTS} from "../write-queue";
+import {FAILURE_TEXTS} from "../write-failures";
 import {bt, readableDetail, writeFailureWords} from "./beat-text";
 import type {WriteFailureKey} from "./beat-text";
 

@@ -30,7 +30,11 @@ export interface DraftKeep {
 }
 
 type KeepStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
-type KeepLocks = Pick<LockManager, "request">;
+/** 只写用到的两种调法：这个文件也在没有 DOM 类型的检查范围里，用不了 `LockManager`。 */
+interface KeepLocks {
+    request(name: string, held: () => Promise<void>): Promise<unknown>;
+    request(name: string, options: {readonly signal: AbortSignal}, held: () => Promise<void>): Promise<unknown>;
+}
 
 /** `project` 是作品的 id：两本书的章号会一样。 */
 export function localDraftKeep(project: string, storage: KeepStorage | null = globalThis.localStorage ?? null, locks: KeepLocks | null = globalThis.navigator?.locks ?? null): DraftKeep {
