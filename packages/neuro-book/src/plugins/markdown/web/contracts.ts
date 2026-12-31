@@ -79,6 +79,8 @@ export interface AnnotationProvider {
      * 编辑器代劳不了；不给时编辑器打开设置窗口的“正文标记”。
      */
     enable?(): Promise<boolean>;
+    /** 同 `enable`，关掉（`turnOffAnnotation`）；不给时编辑器只在这个标签页里把它藏起来。 */
+    disable?(): Promise<boolean>;
     /** 依据变了（词表、设置）时叫一声，宿主重新 `open` 再重标；返回取消函数。 */
     onDidInvalidate?(listener: () => void): () => void;
 }

@@ -37,6 +37,12 @@ export function createEditorTabDrag(deps: EditorTabDragDeps): EditorTabDrag {
             const icon = page && tab.kind === "page" ? deps.pages()?.icon(tab) ?? null : null;
             return {label: tabLabel(deps.area(), tab, deps.text, deps.pages()), fileIcon: page ? null : fileIconForName(nameOf(tab.address)), ...(icon === null ? {} : {icon})};
         },
+        title: (tabId) => {
+            const tab = tabOf(tabId)?.tab;
+            if (tab === undefined) return null;
+            const detail = pageIdOf(tab.address) === null ? deps.area().fileTitle(tab.address)?.detail : undefined;
+            return {label: tabLabel(deps.area(), tab, deps.text, deps.pages()), detail: detail === undefined ? null : deps.text.t(detail)};
+        },
         dropOutcome: (tabId, action) => deps.area().moveOutcome(tabId, action.kind === "strip" || action.kind === "center" ? action.panel : null),
         drop: (tabId, action, part, keyboard) => dropTab(deps.area(), tabId, action, part, keyboard),
         dropPanel: (panelId, action, _part, keyboard) => dockGroup(deps.area(), panelId, action, keyboard),

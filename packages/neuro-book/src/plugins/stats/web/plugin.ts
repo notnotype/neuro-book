@@ -208,6 +208,10 @@ function todayItem(today: TodayStore | null): ItemImplementation {
             const added = today?.added.value ?? 0;
             return added === 0 ? statsText("status.unchanged") : added > 0 ? statsText("status.added", {count: added}) : statsText("status.removed", {count: -added});
         },
+        measure: () => {
+            const added = today?.added.value ?? null;
+            return added === null ? null : {of: "today", count: added};
+        },
         tooltip: () => statsText("status.tooltip"),
     };
 }

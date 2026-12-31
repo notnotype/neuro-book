@@ -83,6 +83,8 @@ export const SCENE_COMMAND_DECLARATIONS = {
         args: Type.Object({}, {additionalProperties: false}),
         effect: "write",
         keybinding: "F9",
+        // 笔记本的 F9 常归系统（音量、亮度），浏览器插件也爱占它。
+        alternateKeybinding: "Alt+Shift+Z",
         expose: {agent: "never"},
         when: {requires: [workbenchState.key("layoutReady"), workbenchState.key("zenOffered")]},
     },

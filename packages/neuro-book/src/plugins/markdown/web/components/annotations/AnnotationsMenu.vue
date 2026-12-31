@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** “正文标记”的按钮与弹层，画在编辑组标签条上或禅模式的顶条上（同名 .md）。 */
+/** “正文标记”的按钮与弹层，画在编辑组标签条上（同名 .md）。禅模式的顶条另有 `ZenMarksMenu`。 */
 import {IconButton, Popover, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref, watch} from "vue";
@@ -12,46 +12,35 @@ import "../../parts/annotations/annotations.css";
 
 defineOptions({inheritAttrs: false});
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
     rows: ReadonlyArray<AnnotationRow>;
     shown: boolean;
     enabled: boolean;
     /** 上一次打开没写进设置。 */
     enableFailed: boolean;
-    /** 宿主把全部标记暂时收着没有（禅模式）；给了它，总开关就归宿主。标签条上不给。 */
-    hostHidden?: boolean | undefined;
-}>(), {hostHidden: undefined});
-const emit = defineEmits<{update: [next: AnnotationTabState]; enable: [id: string | null]; settings: []; execute: [command: string]; hostHidden: [hidden: boolean]; open: [open: boolean]}>();
-defineSlots<{/** 换成宿主自己的按钮。 */ trigger?(props: {menu: boolean}): unknown}>();
+}>();
+const emit = defineEmits<{update: [next: AnnotationTabState]; enable: [id: string | null]; settings: []; execute: [command: string]; open: [open: boolean]}>();
 
 const port = useText();
 const t = usePluginText<typeof zhCN>("nbook.markdown");
 
 const open = ref(false);
 watch(open, (value) => emit("open", value));
-const on = computed(() => props.enabled && props.shown && props.hostHidden !== true);
+const on = computed(() => props.enabled && props.shown);
 const hidden = computed(() => new Set(props.rows.filter((row) => row.hidden).map((row) => row.id)));
-const touched = computed(() => !props.shown || hidden.value.size > 0 || props.hostHidden === true);
+const touched = computed(() => !props.shown || hidden.value.size > 0);
 /** 别的打开着的都藏着、只剩它一类。 */
 const isOnly = (row: AnnotationRow): boolean => hidden.value.size > 0 && !row.hidden && props.rows.every((other) => other === row || !other.enabled || other.hidden);
 const empty = computed(() => (on.value ? props.rows.find((row) => row.enabled && !row.hidden && row.status === "empty")?.declaration.empty : undefined));
 
 const set = (next: {readonly shown?: boolean; readonly hidden?: ReadonlySet<string>}): void => emit("update", {shown: next.shown ?? props.shown, hidden: next.hidden ?? hidden.value});
 
-/** 要看得见标记的动作：宿主收着的话先请它放开。 */
-function reveal(): void {
-    if (props.hostHidden === true) emit("hostHidden", false);
-}
-
 function toggleAll(value: boolean): void {
     if (value && !props.enabled) emit("enable", null);
-    if (props.hostHidden === undefined) return set({shown: value});
-    if (value && !props.shown) set({shown: true});
-    emit("hostHidden", !value);
+    set({shown: value});
 }
 
 function reset(): void {
-    reveal();
     set({shown: true, hidden: new Set()});
 }
 
@@ -60,7 +49,6 @@ function toggle(row: AnnotationRow): void {
     if (!row.enabled) {
         next.delete(row.id);
         emit("enable", row.id);
-        reveal();
         set({shown: true, hidden: next});
         return;
     }
@@ -69,13 +57,12 @@ function toggle(row: AnnotationRow): void {
 }
 
 function only(row: AnnotationRow): void {
-    reveal();
     set({shown: true, hidden: isOnly(row) ? new Set() : new Set(props.rows.filter((other) => other !== row).map((other) => other.id))});
 }
 
 function stateOf(row: AnnotationRow): string {
     if (!row.enabled) return t("annotations.menu.off");
-    if (row.hidden || !props.shown || props.hostHidden === true) return t("annotations.menu.hidden");
+    if (row.hidden || !props.shown) return t("annotations.menu.hidden");
     if (row.status === "failed") return t("annotations.menu.failed");
     if (row.status === "empty") return t("annotations.menu.empty");
     return t("annotations.menu.count", {count: row.count});
@@ -95,8 +82,7 @@ function leave(action: () => void): void {
 <template>
     <Popover v-model:open="open" align="end" :label="t('annotations.menu.title')" content-class="max-h-[min(560px,80vh)] w-[308px] overflow-y-auto rounded-[13px] p-1.5">
         <template #trigger>
-            <slot v-if="$slots.trigger !== undefined" name="trigger" :menu="true" />
-            <IconButton v-else size="sm" icon-class="i-lucide-baseline" class="annotations-menu__button" :class="{'annotations-menu__button--off': !on, 'annotations-menu__button--open': open}" :aria-label="t('annotations.menu.title')" :title="t('annotations.menu.title')" data-annotations-button :data-annotations-on="on ? '' : undefined" />
+            <IconButton size="sm" icon-class="i-lucide-baseline" class="annotations-menu__button" :class="{'annotations-menu__button--off': !on, 'annotations-menu__button--open': open}" :aria-label="t('annotations.menu.title')" :title="t('annotations.menu.title')" data-annotations-button :data-annotations-on="on ? '' : undefined" />
         </template>
         <div data-annotations-menu>
             <div class="flex h-9 items-center justify-between ps-[11px] pe-[9px]">
@@ -114,7 +100,7 @@ function leave(action: () => void): void {
             <div class="annotations-menu__hint" role="status" data-annotations-hint>
                 <span v-if="enableFailed">{{ t("annotations.menu.saveFailed") }}</span>
                 <template v-else-if="touched">
-                    <span>{{ hostHidden === true ? t("annotations.menu.suspended") : t("annotations.menu.tabOnly") }}</span>
+                    <span>{{ t("annotations.menu.tabOnly") }}</span>
                     <button type="button" class="annotations-menu__link nb-ui-focus-ring-inset" data-annotations-reset @click="reset">{{ t("annotations.menu.reset") }}</button>
                 </template>
                 <template v-else-if="empty !== undefined">

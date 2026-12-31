@@ -55,7 +55,7 @@ onBeforeUnmount(() => {
             </h2>
             <span ref="afterTitle" class="zen-directory__slot zen-directory__after"></span>
             <span ref="end" class="zen-directory__slot zen-directory__end"></span>
-            <IconButton size="xs" icon-class="i-lucide-x" :aria-label="text('shell.zen.closeDirectory')" :title="text('shell.zen.closeDirectory')" data-zen-directory-close @click="emit('close')" />
+            <IconButton size="xs" icon-class="i-lucide-panel-left" class="zen-directory__close" :aria-label="text('shell.zen.closeDirectory')" :title="text('shell.zen.closeDirectory')" data-zen-directory-close @click="emit('close')" />
         </div>
         <div ref="body" class="zen-directory__body" data-zen-directory-body></div>
     </aside>
@@ -72,8 +72,8 @@ onBeforeUnmount(() => {
     width: min(276px, calc(100vw - 24px));
     overflow: hidden;
     border-radius: 14px;
-    background: var(--shell-tool-surface, var(--panel-surface));
-    box-shadow: var(--elevation-dialog);
+    background: var(--bg-sidebar);
+    box-shadow: var(--elevation-drawer, var(--elevation-dialog));
     color: var(--text-main);
     font-family: var(--font-ui);
     opacity: 0;
@@ -94,9 +94,9 @@ onBeforeUnmount(() => {
     display: flex;
     flex: none;
     align-items: center;
-    gap: var(--space-2);
-    height: 44px;
-    padding-inline: 14px var(--space-4);
+    gap: 1px;
+    height: 48px;
+    padding-inline: 16px 7px;
     container-type: inline-size;
 }
 
@@ -133,7 +133,22 @@ onBeforeUnmount(() => {
     display: none;
 }
 
+/* 头上的几枚按定稿大一号。 */
+.zen-directory__end :deep(button) {
+    width: 27px;
+    height: 27px;
+    border-radius: 8px;
+}
+
+.zen-directory__close {
+    width: 27px;
+    height: 27px;
+    border-radius: 8px;
+}
+
+/* 抽屉里只为换章：目录底下只留“定位到当前章”，显示方式在“更多”里。 */
 .zen-directory__body {
+    --chapters-density-display: none;
     display: flex;
     min-height: 0;
     flex: 1;

@@ -65,8 +65,9 @@ export function createKeymapDispatcher(commands: CommandService, platform: KeyPl
 
     const rebuild = (): void => {
         const next = new Map<string, string>();
-        for (const metadata of commands.list()) {
-            const binding = metadata.keybinding;
+        const declared = commands.list();
+        // 第二组排在所有命令的第一组后面：撞上时让给别的命令的第一组。
+        for (const {metadata, binding} of [...declared.map((metadata) => ({metadata, binding: metadata.keybinding})), ...declared.map((metadata) => ({metadata, binding: metadata.alternateKeybinding}))]) {
             if (binding === undefined) continue;
             const parsed = parseKeybinding(binding, platform);
             if (!parsed.ok) {

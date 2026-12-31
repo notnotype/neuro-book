@@ -22,7 +22,8 @@
 ## 数据
 
 ```ts
-export type SwitchSize = "sm" | "md" | "lg";
+/** `compact` 是 36×21，给弹层里一行一个的开关用。 */
+export type SwitchSize = "sm" | "md" | "lg" | "compact";
 
 type SwitchProps = {
     /** 当前布尔值；传入时受控；默认 undefined（不传时使用 defaultValue） */

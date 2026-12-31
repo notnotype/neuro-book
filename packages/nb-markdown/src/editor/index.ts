@@ -12,7 +12,7 @@ export {isAllowedHref, isSafeHref, MARKDOWN_HOST_TRANSACTION} from "./link-polic
 export {linksTouching, sharedHref} from "./links";
 export type {LinkRange} from "./links";
 export type {EditingAction, EditingArgs} from "./editing-actions";
-export {addBlockComment, canCommentBlockAt, commentsAt, commentsAtPos, commentsEndingAt, findComment, gotoComment, listComments, markShownComment, MarkdownCommentMarkers, MarkdownShownComment, matchComment, nextTerritory, refOf, removeComment, SHOWN_COMMENT_CLASS, setCommentBody, territoryAt, territoryOf} from "./comments";
+export {addBlockComment, canCommentBlockAt, commentsAt, commentsAtPos, commentsEndingAt, findComment, gotoComment, listComments, markShownComment, MarkdownCommentMarkers, MarkdownShownComment, matchComment, nextTerritory, refOf, removeComment, resolveComment, SHOWN_COMMENT_CLASS, setCommentBody, territoryAt, territoryOf} from "./comments";
 export type {CommentInfo, CommentRef} from "./comments";
 export {clearFind, FIND_CLASS, FIND_CURRENT_CLASS, findState, moveFind, placeCaretAtFound, replaceAllFound, replaceFound, selectFound, setFind} from "./find";
 export type {FindMatch, FindState} from "./find";

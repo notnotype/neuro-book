@@ -57,12 +57,22 @@ export interface ViewImplementation {
  */
 export interface ItemImplementation {
     text(): Text;
+    /**
+     * `text()` 说的那个数，给要自己组句子的地方用（禅模式的顶条）。`of` 是数的是谁（哪一份文档、哪一天）：它变了，两个数就不能相减。
+     * 还没读到时为 null。
+     */
+    measure?(): ItemMeasure | null;
     tooltip?(): Text;
     state?(): "normal" | "warning" | "error";
     /** 文字前的图标（外壳四输出 42）；`text()` 为空字符串时只画图标，名字（声明的 `title`）是可访问名称。 */
     icon?(): ItemIcon | null;
     /** 悬停或聚焦时显示的组件（外壳四输出 43），有它时取代 `tooltip()`；组件不收属性，数据由贡献方在 `load()` 里绑好。 */
     readonly hover?: ItemHover;
+}
+
+export interface ItemMeasure {
+    readonly of: string;
+    readonly count: number;
 }
 
 export interface ItemIcon {
@@ -143,6 +153,8 @@ export interface EditorTabDrag {
     dropOutcome(tabId: string, action: LayoutDropAction): EditorTabDropOutcome;
     /** 拖影。 */
     ghost(tabId: string): {readonly label: string; readonly fileIcon: CatppuccinIcon | null; readonly icon?: string} | null;
+    /** 标签写的名字与它的小字（“用钱说话”与“第 2 章”）；没有小字时 `detail` 为 null。 */
+    title?(tabId: string): {readonly label: string; readonly detail: string | null} | null;
     /** `part` 是标签条的分区（固定、普通）：同一个位置可能分属两边。`keyboard`：键盘放下，手势会把焦点还给标签。结果说做成了没有；拒绝的提示由编辑器给。 */
     drop(tabId: string, action: LayoutDropAction, part: string | undefined, keyboard: boolean): Promise<boolean>;
     /** 整个浮动的编辑组停靠：逐个标签走同样的结算、合并与分区，中途被拒绝就停，剩下的留在窗里。 */

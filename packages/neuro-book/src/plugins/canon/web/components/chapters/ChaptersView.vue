@@ -799,7 +799,7 @@ const {width, compact} = useSidebarWidth(useTemplateRef<HTMLElement>("root"));
                             :aria-expanded="menu?.owner === 'density'"
                             :aria-label="text('chapterOutline.density', {name: text(densityNow.key)})"
                             :title="text('chapterOutline.density', {name: text(densityNow.key)})"
-                            class="chapters-view__tool"
+                            class="chapters-view__tool chapters-view__density"
                             data-chapters-density
                             @click="toggleMenu($event, 'density', densityMenu())"
                         />
@@ -857,6 +857,11 @@ const {width, compact} = useSidebarWidth(useTemplateRef<HTMLElement>("root"));
 }
 
 /* 底栏的图标比章名退后一档。 */
+/* 地方只够换章时由外面收掉（禅模式的抽屉）；“更多”里有同样的三项。 */
+.chapters-view__density {
+    display: var(--chapters-density-display, inline-flex);
+}
+
 .chapters-view__tool:not(:hover) {
     color: var(--text-muted);
 }

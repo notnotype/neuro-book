@@ -62,7 +62,7 @@ type Emits = {
 - 右缘被场景里别的东西占着（`editorEdgeTakenKey`）时批注页边不画，收起后照开关回来。写作景（`immersive`）的页边门槛两侧各留 144px，不和右下角收起的搭子叠着。
 - 稿面上缘（[`workbench/editor.md`](../../../../../../../docs/specs/workbench/editor.md) 的“稿面上缘”）：别的插件经 `markdownKey` 的 `registerPaperEdge` 登记组件，插件入口经注入键 `markdownPaperEdgeKey` 交给控件，画在工具栏下面那条不占高度的边里、查找框之下，属性只有 `address`。看不见或没有绑定文档时不画；没有注入（Lab、组件测试）时没有。
 - 空白文档占位（`parts/placeholder.ts`）：未传 `placeholder` 时，普通空 Markdown 文档、空白章节与已有细纲但正文为空的章节在首行光标处分别显示对应语言的柔和占位文字（不斜体、不可选，不写入正文与撤销栈）；切换语言、细纲就绪、正文清空与跨挂载复用实例时同步刷新，只读时由 Tiptap 占位扩展自动隐藏。点击稿纸留白或滚动容器空白处（排除原生滚动条区域）即可直接聚焦正文。
-- 禅模式（注入键 `editorZenKey`，不为 null 时；`parts/zen-page.ts`）：同一个编辑器实例换一张纸，根上标 `data-zen`（值是纸宽）。稿面上缘照 `lead` 补高，进出、换纸宽、换章回来时正在看的那一行停在原处；退出后章末若因此露出空白，临时垫的高度（`--markdown-tail`）滚开就收。“只亮当前段”（`data-paragraph-focus`）用装饰压淡别的段，手动翻看时先把它们提亮；“当前行居中”（`data-zen-center`）只在打字与移动光标后滚，滚轮、触摸、拖滚动条之后与组字中不抢。`marksHidden` 时根上有 `data-marks-hidden`，各类标记按它藏起自己。
+- 禅模式（注入键 `editorZenKey`，不为 null 时；`parts/zen-page.ts`）：同一个编辑器实例换一张纸，根上标 `data-zen`（值是纸宽）。稿面上缘照 `lead` 补高，进出、换纸宽、换章回来时正在看的那一行停在原处；退出后章末若因此露出空白，临时垫的高度（`--markdown-tail`）滚开就收。行距、字距、段距按定稿收一点。“只亮当前段”（`data-paragraph-focus`）用装饰压淡别的段，这一段底下垫一片柔光（`parts/paragraph-lamp.ts`），手动翻看时先把别的段提亮，选区跨段时不压暗也不照灯；“当前行居中”（`data-zen-center`）只在打字与移动光标后滚，滚轮、触摸、拖滚动条之后与组字中不抢。居中时字的左边有一枚小针标着视平线（`data-sight`）。`marksHidden` 时根上有 `data-marks-hidden`，各类标记按它藏起自己；批注不画时（它，或设置里关着）根上是 `data-comments-hidden`，悬停与点击都不出卡片。
 - “回到刚才写的地方”：记的是最后真正改了正文的位置，不是最后点的位置；它滚出视野才在稿纸右下角出现，点了把光标放回去、滚到视野里。随标签的编辑状态保留，换章再回来还在。
 - 正文前后各有一个不占高度的锚点（`head`、`foot`），交给菜单层放纸顶撤回标记与文末续写入口。
 

@@ -122,13 +122,14 @@ let themeObserver: MutationObserver | null = null;
 const cardSpacing = shallowRef<CardSpacing>(FLAT_CARDS);
 function readCardSpacing(): void {
     const root = rootEl.value;
-    if (root === null) return;
+    // 只剩一张铺满的纸时缝与软边都是 0，由样式给；几何这一半留着平时的数，进出时整棵布局不用为它再算一遍。
+    if (root === null || props.bare) return;
     const style = getComputedStyle(root);
     const read = (name: string): number => {
         const value = Number.parseFloat(style.getPropertyValue(name));
         return Number.isFinite(value) ? Math.max(0, value) : 0;
     };
-    const next = props.bare ? FLAT_CARDS : {gap: read("--shell-gap"), block: read("--shell-gap-block"), line: read("--shell-island-line-width")};
+    const next = {gap: read("--shell-gap"), block: read("--shell-gap-block"), line: read("--shell-island-line-width")};
     // 文档根的内联变量一变就会重读：数没变不换对象，整个投影不重算。
     if (JSON.stringify(next) !== JSON.stringify(cardSpacing.value)) cardSpacing.value = next;
     emit("card-spacing", cardSpacing.value);
@@ -147,8 +148,13 @@ const gridSwap = computed<GridSwap | null>(() => {
     const inset = [cardInsetPx(column.top, "block", spacing), cardInsetPx(column.right, "inline", spacing), cardInsetPx(column.bottom, "block", spacing), cardInsetPx(column.left, "inline", spacing)] as const;
     return {...props.swap, gap, window: {inset, radius: cornersOf(column)}};
 });
-// 缝与软边的变量由外壳改成 0，几何这一半要跟着重读。
-watch(() => props.bare, readCardSpacing, {flush: "post"});
+// 里面可能换过主题。等到下一帧再读：当场读会让浏览器在一堆改动中间多排一遍版。
+let spacingFrame = 0;
+watch(() => props.bare, (bare) => {
+    cancelAnimationFrame(spacingFrame);
+    if (!bare) spacingFrame = requestAnimationFrame(readCardSpacing);
+});
+onBeforeUnmount(() => cancelAnimationFrame(spacingFrame));
 onMounted(() => {
     readCardSpacing();
     themeObserver = new MutationObserver(readCardSpacing);

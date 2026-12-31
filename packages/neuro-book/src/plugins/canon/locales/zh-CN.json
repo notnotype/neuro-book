@@ -1671,6 +1671,8 @@
     },
     "annotations": {
         "names": {
+            "switchTitle": "名字高亮与小卡",
+            "switchHint": "设定人物、地点、能力轻底色，悬停看详情",
             "title": "设定名词",
             "sample": "星瑕",
             "empty": "这本书建了条目，名字才会标出来",

@@ -250,6 +250,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         searchShortcut: () => "Ctrl+Shift+P",
         commandTitle: (id) => (id === TOGGLE_SETTINGS_COMMAND ? "设置" : null),
         statusEntries: () => [],
+        statusMeasure: () => null,
         titleEntries: () => [],
         commandShortcut: () => null,
         book: () => null,

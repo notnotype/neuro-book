@@ -251,7 +251,7 @@ defineExpose({show, hide, step, open});
     right: calc(var(--markdown-find-end, 12px) + min(var(--workbench-float-reserve, 0px), max(0px, 100% - 400px)));
     z-index: 3;
     box-sizing: border-box;
-    width: min(376px, calc(100% - 24px));
+    width: min(var(--markdown-find-width, 376px), calc(100% - 24px));
     padding: 6px;
     border: var(--border-w) solid var(--panel-outline);
     border-radius: calc(var(--radius-control) + 6px);

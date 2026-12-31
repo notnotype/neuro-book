@@ -14,8 +14,9 @@
 - 指针进到窗口顶 44 像素以内或停在条上时浮现，离开 700 毫秒后收起；刚进禅模式自己亮相 2.6 秒。按着键拖选划过顶边不算。触屏点一下顶边。
 - 藏着时 Tab 照样走得进来，焦点进来就浮现；焦点在条里、目录开着、标记或版面弹层开着时不收。
 - 在稿纸上打字马上收起，连顶边那道暗标也让开，停手 1.8 秒后暗标才回来。
-- “标记”打开稿纸自己的标记弹层（`marksTool`，和标签条上那枚按钮是同一个组件）：总开关收起或恢复全部标记，和快捷键是同一个状态；下面逐类开关只管这个标签页。没有弹层可开时，这枚按钮直接收起与恢复。
-- 版面弹层：纸宽三档、明暗、“只亮当前段”“当前行居中”。改了立即生效；存下来由外壳做。
+- 章名前写第几章（“第 2 章 · 用钱说话”）。字数写“本章 N 字 · 今日 N”，进来以后写过才在中间多出“本次 +N”；删得比写得多就是负数，在几章之间换着写时加在一起。
+- “标记”打开稿纸自己的弹层（`marksTool`，Markdown 编辑器给的是 `ZenMarksMenu`）：总开关收起或恢复全部标记，和快捷键是同一个状态；下面逐类开关和平时的设置是同一份。没有弹层可开时，这枚按钮直接收起与恢复。
+- 版面弹层：纸宽三档、明暗、“只亮当前段”“当前行居中”两个带说明的开关。不透明，样子和标记弹层共用 `src/shared/zen-popover.css`。改了立即生效；存下来由外壳做。
 
 ## 数据
 
@@ -27,15 +28,15 @@ interface ZenBarCommand {
 }
 
 type Props = {
-    /** 当前章的名字；没有时为 null。 */
+    /** 当前章的号与名字；没有时为 null。 */
     chapter: string | null;
     directoryOpen: boolean;
     /** 命令没有登记时为 null，那一枚不画。 */
     previous: ZenBarCommand | null;
     next: ZenBarCommand | null;
     find: ZenBarCommand | null;
-    /** 字数一类的状态条目；带命令的画成按钮。 */
-    status: ReadonlyArray<StripEntry>;
+    /** 本章、本次、今日的字数；还没读到、没有统计时是 null。 */
+    counts: {chapter: number | null; session: number; today: number | null};
     /** 场景里按需打开的视图（本章剧情）。 */
     actions: ReadonlyArray<ShownSceneAction>;
     /** 写作助手开着没有；这里没有它时为 null。 */
@@ -58,7 +59,7 @@ type Emits = {
     (event: "toggle-directory" | "previous" | "next" | "find" | "toggle-companion" | "toggle-marks" | "exit"): void;
     /** 版面或标记弹层关了、焦点没去别处：外壳把焦点还给正文，不然焦点停在按钮上，顶条不收。 */
     (event: "layout-closed"): void;
-    (event: "run-item" | "run-action", id: string): void;
+    (event: "run-action", id: string): void;
     (event: "update:paper", value: "narrow" | "standard" | "wide"): void;
     (event: "update:focusParagraph" | "update:centerLine", value: boolean): void;
     (event: "set-appearance", value: "light" | "dark"): void;

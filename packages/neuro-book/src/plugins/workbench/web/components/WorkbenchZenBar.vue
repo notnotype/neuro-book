@@ -8,9 +8,9 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import type {Component, FunctionalComponent} from "vue";
 
 import type {ZenPaper} from "../../shared/contracts";
-import type {StripEntry} from "../items/registry";
 import type {ShownSceneAction} from "../titlebar/titlebar-source";
 import {useWorkbenchText} from "../text";
+import "nbook/shared/zen-popover.css";
 
 defineOptions({name: "WorkbenchZenBar"});
 
@@ -23,6 +23,15 @@ const INTRO_MS = 2600;
 /** 打字停下这么久之后，顶边那道暗标才再出现。 */
 const QUIET_MS = 1800;
 
+export interface ZenBarCounts {
+    /** 这一章多少字；还没读到时为 null。 */
+    readonly chapter: number | null;
+    /** 进禅模式以来净增多少字；写过才显示。 */
+    readonly session: number;
+    /** 今日多少字；没有统计时为 null。 */
+    readonly today: number | null;
+}
+
 export interface ZenBarCommand {
     /** 悬停提示，已带上快捷键。 */
     readonly title: string;
@@ -30,14 +39,14 @@ export interface ZenBarCommand {
 }
 
 const props = withDefaults(defineProps<{
-    /** 当前章的名字；没有时为 null。 */
+    /** 当前章的号与名字（“第 2 章 · 用钱说话”）；没有时为 null。 */
     chapter: string | null;
     directoryOpen: boolean;
     /** 命令没有登记时为 null，那一枚不画。 */
     previous: ZenBarCommand | null;
     next: ZenBarCommand | null;
     find: ZenBarCommand | null;
-    status: ReadonlyArray<StripEntry>;
+    counts: ZenBarCounts;
     /** 场景里按需打开的视图（本章剧情）。 */
     actions: ReadonlyArray<ShownSceneAction>;
     /** 写作助手开着没有；这里没有它时为 null。 */
@@ -60,7 +69,6 @@ const emit = defineEmits<{
     (event: "previous"): void;
     (event: "next"): void;
     (event: "find"): void;
-    (event: "run-item", id: string): void;
     (event: "run-action", id: string): void;
     (event: "toggle-companion"): void;
     (event: "toggle-marks"): void;
@@ -150,6 +158,9 @@ watch([layoutOpen, marksOpen], (now, before) => {
     emit("layout-closed");
 });
 
+/** 这次删得比写得多就写负数。 */
+const signed = (count: number): string => (count > 0 ? `+${String(count)}` : `−${String(-count)}`);
+
 const papers = computed(() => (["narrow", "standard", "wide"] as const).map((value) => ({value, label: text(`settings.zenPaper.choices.${value}.title`)})));
 const tones = computed(() => [
     {value: "light", label: text("shell.zen.light"), iconClass: "i-lucide-sun"},
@@ -182,12 +193,10 @@ const tones = computed(() => [
             <button v-if="next !== null" type="button" class="zen-bar__button zen-bar__button--icon nb-ui-focus-ring" :disabled="next.disabled" :title="next.title" :aria-label="next.title" data-zen-next @click="emit('next')">
                 <span class="i-lucide-chevron-right zen-bar__icon" aria-hidden="true"></span>
             </button>
-            <span v-if="status.length > 0" class="zen-bar__status" data-zen-status>
-                <template v-for="(item, index) in status" :key="item.id">
-                    <span v-if="index > 0" aria-hidden="true">·</span>
-                    <button v-if="item.command !== null" type="button" class="zen-bar__count nb-ui-focus-ring" :title="item.tooltip ?? item.title" :disabled="item.disabledReason !== null" :data-zen-status-item="item.id" @click="emit('run-item', item.id)">{{ item.text }}</button>
-                    <span v-else :title="item.tooltip ?? item.title" :data-zen-status-item="item.id">{{ item.text }}</span>
-                </template>
+            <span v-if="counts.chapter !== null || counts.today !== null" class="zen-bar__status" data-zen-status>
+                <template v-if="counts.chapter !== null">{{ text("shell.zen.chapterWords", {count: counts.chapter}) }}<b v-if="counts.session !== 0" class="zen-bar__session" data-zen-session>{{ text("shell.zen.sessionWords", {count: signed(counts.session)}) }}</b></template>
+                <template v-if="counts.chapter !== null && counts.today !== null"> · </template>
+                <template v-if="counts.today !== null">{{ text("shell.zen.todayWords", {count: counts.today}) }}</template>
             </span>
             <span class="zen-bar__gap" aria-hidden="true"></span>
             <component
@@ -204,7 +213,8 @@ const tones = computed(() => [
                     </button>
                 </template>
             </component>
-            <button v-if="find !== null" type="button" class="zen-bar__button zen-bar__button--icon nb-ui-focus-ring" :disabled="find.disabled" :title="find.title" :aria-label="text('shell.zen.find')" data-zen-find @click="emit('find')">
+            <!-- 弹层开着时焦点在弹层里，查找暂时不可用；点下去弹层先关、焦点回正文，这时又能用了，所以不画灰。 -->
+            <button v-if="find !== null" type="button" class="zen-bar__button nb-ui-focus-ring" :disabled="find.disabled && !marksOpen && !layoutOpen" :title="find.title" :aria-label="text('shell.zen.find')" data-zen-find @click="emit('find')">
                 <span class="i-lucide-search zen-bar__icon" aria-hidden="true"></span>
             </button>
             <button v-for="action in actions" :key="action.id" type="button" class="zen-bar__button nb-ui-focus-ring" :aria-pressed="action.pressed ?? undefined" :disabled="action.disabledReason !== null" :title="action.disabledReason ?? action.title" :aria-label="action.title" :data-zen-action="action.id" @click="emit('run-action', action.id)">
@@ -212,66 +222,31 @@ const tones = computed(() => [
                 <span class="zen-bar__label">{{ action.title }}</span>
             </button>
             <button v-if="companion !== null" type="button" class="zen-bar__button nb-ui-focus-ring" :aria-pressed="companion" :title="text('shell.zen.companion')" :aria-label="text('shell.zen.companion')" data-zen-companion @click="emit('toggle-companion')">
-                <span class="i-lucide-message-circle zen-bar__icon" aria-hidden="true"></span>
+                <span class="i-lucide-message-square zen-bar__icon" aria-hidden="true"></span>
                 <span class="zen-bar__label">{{ text("shell.zen.companion") }}</span>
             </button>
             <button ref="layoutButton" type="button" class="zen-bar__button nb-ui-focus-ring" aria-haspopup="dialog" :aria-expanded="layoutOpen" :title="text('shell.zen.layout')" :aria-label="text('shell.zen.layout')" data-zen-layout @click="layoutOpen = !layoutOpen">
                 <span class="i-lucide-sliders-horizontal zen-bar__icon" aria-hidden="true"></span>
                 <span class="zen-bar__label">{{ text("shell.zen.layout") }}</span>
             </button>
+            <span class="zen-bar__gap" aria-hidden="true"></span>
             <button type="button" class="zen-bar__button zen-bar__button--exit nb-ui-focus-ring" :title="exitTitle" :aria-label="text('shell.zen.exitTitle')" data-zen-exit @click="emit('exit')">
                 <span class="i-lucide-x zen-bar__icon" aria-hidden="true"></span>
                 <span class="zen-bar__label">{{ text("shell.zen.exit") }}</span>
             </button>
         </div>
-        <Popover :open="layoutOpen && layoutButton !== null" :anchor="layoutButton" side="bottom" align="end" :side-offset="8" :label="text('shell.zen.layout')" content-class="zen-layout" data-zen-layout-panel @update:open="(open: boolean) => (layoutOpen = open)">
-            <h3 class="zen-layout__title">{{ text("shell.zen.paper") }}</h3>
-            <ViewSwitch class="zen-layout__choices" full-width :model-value="paper" :options="papers" :aria-label="text('shell.zen.paper')" data-zen-paper @update:model-value="(value) => emit('update:paper', value as ZenPaper)" />
-            <h3 class="zen-layout__title">{{ text("shell.zen.tone") }}</h3>
-            <ViewSwitch class="zen-layout__choices" full-width :model-value="appearance" :options="tones" :aria-label="text('shell.zen.tone')" data-zen-tone @update:model-value="(value) => emit('set-appearance', value as 'light' | 'dark')" />
-            <h3 class="zen-layout__title zen-layout__title--apart">{{ text("shell.zen.assist") }}</h3>
-            <Switch class="zen-layout__switch" label-position="start" :model-value="focusParagraph" :label="text('shell.zen.focusParagraph')" :description="text('settings.zenFocusParagraph.description')" data-zen-focus-paragraph @update:model-value="(value) => emit('update:focusParagraph', value)" />
-            <Switch class="zen-layout__switch" label-position="start" :model-value="centerLine" :label="text('shell.zen.centerLine')" :description="text('settings.zenCenterLine.description')" data-zen-center-line @update:model-value="(value) => emit('update:centerLine', value)" />
+        <Popover :open="layoutOpen && layoutButton !== null" :anchor="layoutButton" side="bottom" align="end" :side-offset="8" :label="text('shell.zen.layout')" content-class="zen-popover" data-zen-layout-panel @update:open="(open: boolean) => (layoutOpen = open)">
+            <h3 class="zen-popover__title">{{ text("shell.zen.paper") }}</h3>
+            <ViewSwitch class="zen-popover__choices" full-width :model-value="paper" :options="papers" :aria-label="text('shell.zen.paper')" data-zen-paper @update:model-value="(value) => emit('update:paper', value as ZenPaper)" />
+            <h3 class="zen-popover__title">{{ text("shell.zen.tone") }}</h3>
+            <ViewSwitch class="zen-popover__choices" full-width :model-value="appearance" :options="tones" :aria-label="text('shell.zen.tone')" data-zen-tone @update:model-value="(value) => emit('set-appearance', value as 'light' | 'dark')" />
+            <div class="zen-popover__gap"></div>
+            <h3 class="zen-popover__title">{{ text("shell.zen.assist") }}</h3>
+            <Switch class="zen-popover__switch" size="compact" label-position="start" :model-value="focusParagraph" :label="text('shell.zen.focusParagraph')" :description="text('shell.zen.focusParagraphHint')" data-zen-focus-paragraph @update:model-value="(value) => emit('update:focusParagraph', value)" />
+            <Switch class="zen-popover__switch" size="compact" label-position="start" :model-value="centerLine" :label="text('shell.zen.centerLine')" :description="text('shell.zen.centerLineHint')" data-zen-center-line @update:model-value="(value) => emit('update:centerLine', value)" />
         </Popover>
     </div>
 </template>
-
-<!-- 版面弹层经 Teleport 送到页面根上，写不进 scoped。 -->
-<style>
-.zen-layout {
-    width: min(274px, calc(100vw - 20px));
-    padding: 6px;
-    border-radius: 12px;
-}
-
-.zen-layout__title {
-    margin: 0;
-    padding: 6px 10px 4px;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 400;
-}
-
-.zen-layout__title--apart {
-    margin-top: 7px;
-}
-
-.zen-layout__choices {
-    padding: 0 10px 6px;
-}
-
-.zen-layout__switch {
-    width: 100%;
-    justify-content: space-between;
-    padding: 7px 10px;
-    border-radius: var(--radius-button-md);
-    transition: background-color var(--motion-fast) var(--ease-layout);
-}
-
-.zen-layout__switch:hover {
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
-}
-</style>
 
 <style scoped>
 /* 藏着时不用 `visibility`：Tab 要走得进来，走进来就浮现。 */
@@ -290,7 +265,7 @@ const tones = computed(() => [
     border-radius: 11px;
     background: color-mix(in srgb, var(--panel-surface) 93%, transparent);
     box-shadow:
-        0 0 0 0.5px color-mix(in srgb, var(--text-main) 12%, transparent),
+        0 0 0 0.5px color-mix(in srgb, var(--text-main) var(--zen-bar-line, 10%), transparent),
         0 4px 14px -4px color-mix(in srgb, var(--shadow-color) 16%, transparent),
         0 14px 32px -10px color-mix(in srgb, var(--shadow-color) 18%, transparent);
     font-family: var(--font-ui);
@@ -388,30 +363,19 @@ const tones = computed(() => [
 }
 
 .zen-bar__status {
-    display: inline-flex;
     flex: none;
-    align-items: center;
-    gap: 5px;
     padding: 0 8px;
     color: var(--text-muted);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    user-select: none;
 }
 
-.zen-bar__count {
-    padding: 2px 3px;
-    margin: 0 -3px;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-}
-
-.zen-bar__count:hover {
-    color: var(--text-main);
+.zen-bar__session {
+    margin-left: 5px;
+    color: var(--accent-text);
+    font-weight: 500;
 }
 
 .zen-bar__gap {

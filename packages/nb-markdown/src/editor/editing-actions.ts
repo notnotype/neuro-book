@@ -7,7 +7,7 @@ import type {Editor} from "@tiptap/core";
 import {NodeSelection} from "@tiptap/pm/state";
 
 import {canMoveBlock, deleteBlock, duplicateBlock, moveBlock, selectedBlock, unwrapBlock} from "./block-actions";
-import {addBlockComment, canCommentBlockAt, findComment, removeComment, setCommentBody} from "./comments";
+import {addBlockComment, canCommentBlockAt, findComment, removeComment, resolveComment, setCommentBody} from "./comments";
 import type {CommentRef} from "./comments";
 import {canRequestProperties, requestProperties} from "./frontmatter";
 import {canInsertImages, insertImages} from "./images";
@@ -100,6 +100,9 @@ function canConvertBlock(editor: Editor): boolean {
     return true;
 }
 
+/** 批注写下的时刻由宿主给（本包不取时钟）；不给就不写。 */
+const stamp = (args: EditingArgs): string | null => (typeof args.at === "string" && args.at !== "" ? args.at : null);
+
 export const markdownEditingActions: Readonly<Record<string, EditingAction>> = {
     undo: {run: (editor) => editor.chain().focus().undo().run(), enabled: (editor) => editor.can().undo()},
     redo: {run: (editor) => editor.chain().focus().redo().run(), enabled: (editor) => editor.can().redo()},
@@ -126,7 +129,7 @@ export const markdownEditingActions: Readonly<Record<string, EditingAction>> = {
             const body = text(args).trim();
             if (body === "") return false;
             const before = editor.state.doc;
-            return editor.chain().focus().addComment(body).run() && editor.state.doc !== before;
+            return editor.chain().focus().addComment(body, stamp(args)).run() && editor.state.doc !== before;
         },
         enabled: canComment,
     },
@@ -134,7 +137,7 @@ export const markdownEditingActions: Readonly<Record<string, EditingAction>> = {
     "comment-block": {
         run: (editor, args) => {
             const pos = blockPosition(args);
-            return pos !== null && addBlockComment(editor, pos, text(args).trim());
+            return pos !== null && addBlockComment(editor, pos, text(args).trim(), stamp(args));
         },
         enabled: (editor, args) => {
             const pos = blockPosition(args);
@@ -147,6 +150,16 @@ export const markdownEditingActions: Readonly<Record<string, EditingAction>> = {
             const ref = commentRef(args);
             const body = text(args).trim();
             return ref !== null && body !== "" && setCommentBody(editor, ref, body);
+        },
+        enabled: (editor, args) => {
+            const ref = commentRef(args);
+            return ref !== null && findComment(editor.state.doc, ref) !== null;
+        },
+    },
+    "comment-resolve": {
+        run: (editor, args) => {
+            const ref = commentRef(args);
+            return ref !== null && resolveComment(editor, ref);
         },
         enabled: (editor, args) => {
             const ref = commentRef(args);

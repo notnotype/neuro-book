@@ -128,7 +128,21 @@
         "showChanges": "Changes"
     },
     "annotations": {
+        "zen": {
+            "label": "Marks",
+            "hideAll": "Hide every mark for now",
+            "hideAllHint": "Back to a plain page; your settings stay as they are",
+            "usual": "Shown as in your settings",
+            "notes": "Reminders between lines",
+            "notesHint": "Foreshadowing and who-knows-what notes under the line",
+            "comments": "Comments",
+            "commentsHint": "{{count}} in this chapter; click the mark after the text",
+            "commentsNone": "None in this chapter; select text to add one",
+            "settings": "Open writing and mark settings…"
+        },
         "dialogue": {
+            "switchTitle": "Tint dialogue",
+            "switchHint": "Lines inside paired quotes take a softer ink",
             "title": "Dialogue",
             "sample": "Hello"
         },
@@ -143,7 +157,6 @@
             "only": "Only",
             "hint": "Click to hide, click again to show",
             "tabOnly": "This tab only, until you close it",
-            "suspended": "All marks are hidden for now",
             "reset": "Reset",
             "saveFailed": "Could not save the setting",
             "settings": "Text mark settings…"
@@ -163,6 +176,9 @@
     },
     "settings": {
         "marks": {
+            "comments": {
+                "title": "Show comments in the text"
+            },
             "enabled": {
                 "title": "Show text marks"
             },
