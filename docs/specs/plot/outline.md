@@ -18,7 +18,7 @@ owners:
 - 界面：画在哪、怎么写注释由界面另行定义，本 Spec 只定义读到什么、写进什么。
 - 造句：细纲只给作者写过的文字与结构，不写摘要，不替没写的地点、视角、在场的人补一个。
 - 给没归场的拍存一场戏：临时分的组不写任何标注，作者要留住就自己合成一场（[`plot.beats`](beats.md) 输出 10）。
-- 认出换了说法的秘密：注释、场名、地点只按条目的名字与别名逐字比（输出 13）。绰号、谐音、描述，只有一个字的名字，都认不出，照给。
+- 认出换了说法的秘密：注释、场名、地点只按条目的名字与别名逐字比（输出 13）。绰号、谐音、描述、关系里的称呼、大小写与全角的变体，只有一个字的名字，都认不出，照给。
 - 拦住 Agent 直接改注释记录：它经插件记录写入（[`canon.agent-tools`](../canon/agent-tools.md) 输出 23g），只有内核的校验。
 - 没写人、地点与视角的几拍之间，隔一天以上才断开；同一天里换了场看不出来。
 
@@ -51,7 +51,7 @@ owners:
     挂着讲的拍不断开，也不参与判断后面断不断：跟着前面那一组，在章首时跟后面那一组，并标明是挂着讲的；它夹在作者的一场中间时，那一场不因它切成两段。预叙只算真的讲早了的：后面还有第一次才讲到、却发生在它之前的拍。只因前面某一拍后来又提了一次，不把夹在中间顺着讲的拍算成预叙。
 4. **一组写什么。** 键（拍改了字、组里加减别的拍以后，场的键不变；临时组的键跟着组里第一拍）、场名、地点（按出现先后；归了场而没写地点的拍跟着那一场）、正叙补叙预叙、谁的视角、在场的人、提到的人，以及走进这一组之前各在场的人对一件事知道多少：列组里的拍动到的知识点，和挂在在场的人身上、保密以上、已经出场的知识点，后者标明没动到；每件事另写读者读完上一章时知道不知道。
 5. **一拍写什么。** 原话与描述；写进正文没有、写过但原句找不到了；自己写的地点；在场与提到的人；场景条件；谁从什么程度变成知道到什么程度（只换了从哪听来的不算变化；没排先后的拍只写之后）；让读者怀疑或知道的事；伏笔的节点；设定的变化（知情的变化不重复列）；这一章之外的前因，写明讲在前面、后面还是一直没讲。伏笔与让读者知道的事只取这一章的讲述上的。
-   **怎么接上一章**另给：同一条线上（含它的祖先线）前一个讲这条故事的章，它最后一组的场名、地点、在场的人与最后一拍的原话；第一章没有，上一章一拍都没讲时只给是哪一章。
+   **怎么接上一章**另给：同一条线上（含它的祖先线）前一个讲这条故事的章，它最后一条定了的拍的原话，与这一拍所在的组里定了的几拍的场名、地点、在场的人；设想与待定的拍不算上一章停下的地方。第一章没有；上一章没有定了的拍时只给是哪一章。
 6. **注释写在哪、怎么列。** 能写在整章、一组（作者的一场或临时组）、一拍上。同一处可以有几条，按写下的先后列，不合并。没写过注释的作品，读出来没有注释，挪拍、收起、删拍也不多写任何东西；旧作品不用转换。
 7. **归处。** 每次读都重新算，按这个次序：
     - 写在一拍上的跟着那一拍：改字、挪次序、归进或拿出一场都在它身上。拍讲在几章时在记着的那一章，那一章不讲了取章序最早的一章；
@@ -64,15 +64,20 @@ owners:
 9. **写一条。** 去掉首尾空白以后存。打字的工夫里拍删了、场散了、章删了，照样写下：场没了就只记那几拍，读出来按输出 7、8。
 10. **改字与删。** 都要带作者看到的那一版文字；存着的文字已经不同时拒收（`note-changed`），失败里带现在的文字，不覆盖别人的。挂的东西没了的注释也能改、能删。改成一样的字不产生修订。
 11. **跟着拍改记着的章。** 挪讲述、不讲了、删拍、删章去掉讲述时，归处会变的注释在同一次写入里把记着的章改成新的那一章；拍哪一章都不讲了时，记它最后在的那一章。拍讲在几章、挪走的正是注释所在的那一处时，跟到新去的章。归处不变的注释不写。撤回这一次写入时，拍与注释一起回去；中间改过注释的字，仍能单独撤回那次挪动，字不变。
-12. **进写前简报。** 取简报没给细纲时，细纲段由程序写（[`plot.brief`](brief.md) 输出 1、12）：整章的注释；怎么接上一章（最后一拍的原话、地点、在场的人）；每组一段，写第几场、场名、补叙或预叙、地点、在场的人、这一组的注释，再逐拍写原话，写在这一拍上的注释紧跟着它。注释前面标“作者注释：”。知情、伏笔、设定变化与场景条件不在细纲段写，仍在简报原来的各段。设想与待定的拍不写，只剩这样的拍的组也不写；没处挂的注释不写。一章分段讲几条线时各写各的，整章的注释只写一次。取简报时给了细纲（空串也算给了）就照写，不带现算的，也不带注释。
-13. **不能给写手的不给。** 名字的关卡同 [`plot.brief`](brief.md) 输出 16：
-    - 注释里逐字出现一个不给内容的条目的名字或别名（两个字以上；初值、章首、章末的都算，与写手看得到的条目同名的不算）时，整条不写，不改写成别的话；
-    - 挂在设想或待定的拍上、或整组都是这样的拍的注释不写；
-    - 场名、地点的文字与没建条目的人的称呼碰到同样的名字时，那一项不写；上一章最后一拍的原话碰到时，整句衔接不写；
-    - 各拍的原话照作者写的给，与“本章计划”一段一样。
+12. **进写前简报。** 取简报没给细纲时，细纲段由程序写（[`plot.brief`](brief.md) 输出 1、12）：整章的注释；怎么接上一章（最后一条定了的拍的原话、地点、在场的人）；每组一段，写第几场、场名、补叙或预叙、地点、在场的人、这一组的注释，再逐拍写原话，写在这一拍上的注释紧跟着它。注释前面标“作者注释：”。知情、伏笔、设定变化与场景条件不在细纲段写，仍在简报原来的各段。设想与待定的拍不写，只剩这样的拍的组也不写；没处挂的注释不写。一章分段讲几条线时各写各的，整章的注释只写一次。取简报时给了细纲（空串也算给了）就照写，不带现算的，也不带注释。界面里作者改过细纲、又改回原样时，按没给算。
+13. **不能给写手的不给。** 两条规则，对细纲段里除“本章计划”的原话以外的全部文字（场名、地点、在场的人、写进正文的拍的原话、衔接、三级注释）一样判：
+    - **名字。** 不写不给内容的条目（[`plot.brief`](brief.md) 输出 16）与已删除的条目的名字和别名。逐字出现就算；两个字以上，初值、章首、章末的都算。与写手看得到的条目同名的不算；已删除的条目与活着的条目的别名同名的也不算。
+    - **一个人只用一边的名字。** 一个马甲的揭穿有保密以上而真相没给写手时，不论这一章戴没戴它，都不能让写手把它和戴它的人对上：本名、别名、公开的马甲、改掉的旧名是一边，这样的马甲各自是一边。这一章自己的内容（场名、地点、在场的人、写进正文的拍、三级注释）里，每个这样的人只准用一边。
+        - 先占的是这里改不了的：“本章计划”的原话，与简报别的段对他的写法（这一章有定了的拍让他戴着这样的马甲，就是那个马甲；没有而这一章涉及他，就是本名）。
+        - 先占的都在一边时，别的文字只准用这一边；先占的自己就用了两边时，别的文字一边都不准用，先占的照给。
+        - 没有先占的（这一章跟他无关），作者写了哪一边就用哪一边，两边都写了时用本名。
+        - 上一章末尾的正文不占边：上一章写本名、这一章写马甲名，两个名字各在各的章里，推不出是同一个人；这一章的计划与“在场的人”本来就写着这一章的名字，扣掉也挡不住什么。上一章末尾自己写明了两边的关系时照给，不另管。
+        - 怎么接上一章的那一句另守：它和上一章末尾说的是同一件事，又紧挨着这一章，所以上一章末尾与这一章写出去的都算先占，它只准用与两边都相同的那一边。
 
-    整章的注释对每一段的关卡都要能给。每条没写的注释给一条提示 `nbook.plot.brief.noteWithheld`。
-14. **作者读取。** 细纲经 `nbook.plot/author` 的 `chapterOutline` 读：参数是章与线（可以不给），交回细纲、没给写手的注释 `withheld`（注释 id、原因 `name` 或 `unsettled`、写到的是哪些条目）、名字表与戳。`withheld` 按这一章现在的写作指示判，与此刻拼的简报一致。章不存在时失败（`chapter-not-found`）。
+    写了不准写的时：注释整条不写，不改写成别的话；写进正文的拍，原话换成“（这一拍写到本章不能写的设定，略去）”；场名、地点、在场的人只去掉那一项；衔接的那句原话碰到时整句衔接不写。以本人出场而关卡要写成马甲的人、已删除的人不列在在场的人里。挂在设想或待定的拍上、或整组都是这样的拍的注释不写；这样的拍上的人与地点也不带。
+
+    整章的注释对每一段的关卡都要能给。每条没写的注释给一条提示 `nbook.plot.brief.noteWithheld`，每一拍没写的原话给一条 `nbook.plot.brief.beatWithheld`；场名、地点、在场的人与衔接没写时不提示。
+14. **作者读取。** 细纲经 `nbook.plot/author` 的 `chapterOutline` 读：参数是章与线（可以不给），交回细纲、没给写手的注释 `withheld`（注释 id、原因 `name` 或 `unsettled`、写到的是哪些条目）、原话没给写手的拍 `withheldBeats`（拍的 id、写到的是哪些条目）、名字表与戳。注释与拍的原话本身照样交回，作者都看得到。这两样按这一章现在的写作指示判，与此刻拼的简报一致。章不存在时失败（`chapter-not-found`）。
 
 ## 状态与转换
 
@@ -94,7 +99,7 @@ owners:
 | `note-changed` | 别处先改了这条注释，带现在的文字 `text` | 留着打的字，把现在的文字摆出来让作者定 |
 | `chapter-not-found`、`line-not-found` | 读细纲时章不在章序里、没有这条线 | 换一章、换一条线 |
 
-注释没写进简报不是失败，见输出 13。
+注释或原话没写进简报不是失败，见输出 13。
 
 ## 边界与兼容
 
@@ -107,7 +112,8 @@ owners:
 1. **两个窗口。** 甲、乙开着同一部作品：甲写一条注释、改字、把那一拍挪到别的章、删掉，每一步都能撤回再重做；乙在甲改字之后用旧文字再改同一条，被拒，世界里是甲的字，乙打的字还在乙手里。
 2. **注释跟着一路挪。** 第 1 章的一拍上写着注释：挪到第 3 章，注释在第 3 章那一拍上；先收起，注释列在第 3 章的没处挂；撤回，回到拍上；删掉第 3 章，注释列在每一章的没处挂；章回来，注释回去。
 3. **三十拍的长章。** 一拍不少、次序照讲述次序；写前简报的细纲段超出篇幅时先省地点、在场的人与衔接，各拍的原话与注释一条不少。
-4. **随机的书。** 40 本随机造的书，注释、场名、地点与上一章最后一拍里写到要遮的名字：细纲段里不出现，其余能给的照给。
+4. **身份对不上。** 随机造的书，本人、别名、公开马甲与不能说的马甲随意放进拍的原话、场名、地点、在场的人、三级注释与上一章末尾，拍有写进正文的、没写的、设想的：这一章自己写的文字连同计划的原话，一个人只出现一边的名字；衔接那一句连同上一章末尾与这一章，也只出现一边；没有要让的时一条都不扣，上一章末尾用了哪一边都一样。
+5. **随机的秘密。** 40 本随机造的书，注释、场名、地点、写进正文的拍与上一章最后一拍里写到要遮的名字：细纲段里不出现，其余能给的照给。
 
 Smoke：不适用——由剧情插件的包测试覆盖。
 
@@ -118,11 +124,12 @@ Smoke：不适用——由剧情插件的包测试覆盖。
 - **关键不变量**：
   - 细纲与“本章剧情”同一批拍、同一个次序（输出 1）：[`outline-items.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/outline-items.test.ts)。
   - 没删的注释总读得到（输出 7、8、11）：[`notes.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/notes.test.ts)。
-  - 细纲段不写出要遮的名字（输出 13）：[`secrecy.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/brief/secrecy.test.ts)“细纲现算时：注释、场名、地点与上一章末拍里写到不能给的名字，都不进简报；能给的照样给”。
+  - 细纲段不写出要遮的名字（输出 13）：[`secrecy.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/brief/secrecy.test.ts)“细纲现算时：注释、场名、地点、写进正文的拍与上一章末拍里写到不能给的名字，都不进简报；能给的照样给”。
+  - 一个人只用一边的名字（输出 13）：[`outline-identity.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/brief/outline-identity.test.ts)。细纲段的全部文字经同一个出口，新加的文字也要经它。
 
 ## 证据
 
-- 批准依据：w00076 第 245 条的派工与总管 2026-12-31 的三次回信（分场的断开条件、注释缺省都给写手、碰到不能给的名字整条扣下、取拍口径以“本章剧情”为准）；写手简报与保密沿用 [`plot.brief`](brief.md)。
-- 实现入口：[`index.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/index.ts)、[`groups.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/groups.ts)、[`notes.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/notes.ts)、[`note-writes.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/note-writes.ts)、简报的细纲段 [`outline.ts`](../../../packages/neuro-book/src/plugins/plot/core/brief/outline.ts)、[`author.ts`](../../../packages/neuro-book/src/plugins/plot/backend/author.ts)
-- 合同测试：[`outline.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/outline.test.ts)（输出 1 到 5）、[`notes.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/notes.test.ts)（输出 6 到 11）、[`outline.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/brief/outline.test.ts)（输出 12、13）、[`author-outline.test.ts`](../../../packages/neuro-book/src/plugins/plot/backend/author-outline.test.ts)（输出 14）、[`outline-items.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/outline-items.test.ts)（输出 1）、[`outline-notes.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/outline-notes.dom.test.ts)（场景 1）
+- 批准依据：w00076 第 245 条的派工与总管 2026-12-31 的三次回信（分场的断开条件、注释缺省都给写手、碰到不能给的名字整条扣下、取拍口径以“本章剧情”为准）；独立审查后总管同日定：本章计划没有给的原话同过关卡、衔接不列身份不给写手的人、已删除的条目的名字也扣；写手简报与保密沿用 [`plot.brief`](brief.md)。
+- 实现入口：[`index.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/index.ts)、[`groups.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/groups.ts)、[`notes.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/notes.ts)、[`note-writes.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/note-writes.ts)、简报的细纲段 [`outline.ts`](../../../packages/neuro-book/src/plugins/plot/core/brief/outline.ts) 与 [`faces.ts`](../../../packages/neuro-book/src/plugins/plot/core/brief/faces.ts)、[`author.ts`](../../../packages/neuro-book/src/plugins/plot/backend/author.ts)
+- 合同测试：[`outline.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/outline.test.ts)（输出 1 到 5）、[`notes.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/outline/notes.test.ts)（输出 6 到 11）、[`outline.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/brief/outline.test.ts)（输出 12、13）、[`outline-identity.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/brief/outline-identity.test.ts)（场景 4）、[`author-outline.test.ts`](../../../packages/neuro-book/src/plugins/plot/backend/author-outline.test.ts)（输出 14）、[`outline-items.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/outline-items.test.ts)（输出 1）、[`outline-notes.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/outline-notes.dom.test.ts)（场景 1）、[`chapter-loop.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-loop.test.ts)（输出 12 的改回原样）
 - Smoke：不适用——没有独立的运行入口，由剧情插件的包测试覆盖。
