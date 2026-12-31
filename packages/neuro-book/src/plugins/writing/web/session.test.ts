@@ -11,7 +11,7 @@ import type {ChapterDraft} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary, WorkflowLiveText, WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 
 import type {SettledDraft, StartWritingInput} from "../shared/contracts";
-import {draftProbes, landDraft} from "../shared/landing";
+import {landDraft} from "../shared/landing";
 import {writingText} from "../shared/text";
 import {createChapterDrafts, followFinished} from "./chapter-drafts";
 import {chapterTarget, DRAFT_WAIT_MS, WRITING_FLOWS} from "./chapters";
@@ -136,12 +136,12 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
                     const draft = run.texts.get(input.snapshotId)!;
                     edit(landDraft((disk.text ?? HEAD).slice(HEAD.length), draft.text, {placement: run.input["placement"] as "append", join: run.input["join"] as "paragraph"}));
                     const at = tick();
-                    decide({run: input.runId, chapterId: "12", snapshotId: input.snapshotId, at, cut: draft.cut, beats: ["b1", "b2"], probes: [...draftProbes(draft.text)]});
-                    return {ok: true, value: {committedAt: new Date(at).toISOString(), cut: draft.cut, beats: [{id: "b1", text: ""}, {id: "b2", text: ""}], savedBytesHash: `disk-${String(disk.version)}`}};
+                    decide({run: input.runId, chapterId: "12", snapshotId: input.snapshotId, at, cut: draft.cut});
+                    return {ok: true, value: {committedAt: new Date(at).toISOString(), cut: draft.cut, savedBytesHash: `disk-${String(disk.version)}`}};
                 },
                 dismissDraft: async (input: {readonly runId: string}) => {
                     log.push(`dismiss ${input.runId}`);
-                    const one: SettledDraft = {run: input.runId, chapterId: "12", snapshotId: null, at: tick(), cut: false, beats: [], probes: []};
+                    const one: SettledDraft = {run: input.runId, chapterId: "12", snapshotId: null, at: tick(), cut: false};
                     decide(one);
                     return {ok: true, value: one};
                 },
@@ -155,7 +155,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
             documents: {save: async () => [{ok: options.saveFails !== true}]} as unknown as WritingSessionOptions["documents"],
             newId: () => "id", nameOf: () => "旧信浮现", adopted: (label) => void log.push(`adopted ${label}`), report: () => undefined, signal: new AbortController().signal,
         });
-        const drafts = createChapterDrafts({session, runsUi, files, now: () => clock, report: () => undefined});
+        const drafts = createChapterDrafts({session, runsUi, files, matches: {of: () => null, expect: () => undefined, start: async () => undefined}, now: () => clock, report: () => undefined});
         const scope = effectScope();
         const open = (address: string | null = ADDRESS, paper = true): ChapterDraft => scope.run(() => drafts.open(ref(address), {paper}))!;
         followFinished({runs: list, onPaper: drafts.onPaper, finished: (run: FlowRunSummary, failure: TextRef | null) => void notices.push(`${run.run} ${failure?.key ?? "写好了"}`), moot: (run) => void notices.push(`${run} 收走`)});
@@ -377,28 +377,7 @@ describe("没写成、没收下", () => {
     });
 });
 
-describe("写到哪了", () => {
-    it("收下的稿还在正文里，它的节拍才算写过；撤回、删掉就不算，停在半截的也不算", async () => {
-        const w = await writing();
-        expect(w.draft.prose.value).toMatchObject({empty: true, beats: new Set()});
-        w.finish(await w.write(), "门开了一条缝，里面没有灯。\n他把手放在门板上。");
-        await flush();
-        await w.draft.accept();
-        await flush();
-        expect(w.draft.prose.value).toMatchObject({empty: false, beats: new Set(["b1", "b2"])});
-        w.edit("作者另写的一段，和那一稿没有关系。\n");
-        await flush();
-        expect(w.draft.prose.value).toMatchObject({empty: false, beats: new Set()});
-
-        const half = await writing();
-        half.type(await half.write(), "门开了一条缝，里面没有灯。他伸手去");
-        await half.draft.stop();
-        await flush();
-        await half.draft.accept();
-        await flush();
-        expect(half.draft.prose.value).toMatchObject({empty: false, beats: new Set()});
-    });
-
+describe("放着没定的稿", () => {
     it("早先没定的稿放了一周、或在那之后收下过别的，不再冒出来", async () => {
         const w = world();
         w.finish(w.addRun(), "很久以前的一稿。");

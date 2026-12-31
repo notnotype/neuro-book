@@ -175,14 +175,31 @@ export interface ChapterDraftState {
 /** 这一章的正文此刻写到哪了，按磁盘上的文件算。 */
 export interface ChapterProse {
     readonly empty: boolean;
-    /** 收下过、那一稿也还在正文里的节拍（`InlineBeat.id`）；停在半截的稿不算写到了。 */
-    readonly beats: ReadonlySet<string>;
+}
+
+/** 一条节拍自己说的写没写到。 */
+export interface BeatInProse {
+    readonly id: string;
+    readonly written: boolean;
+    /** 写到过，后来那一句从正文里没了。 */
+    readonly retired: boolean;
+}
+
+/** 正文和节拍还没对上（docs/specs/writing/record.md 输出 7）：正在对，或正文里有没对过的字；`reading` 是还不知道对没对过。 */
+export interface ChapterMatching {
+    readonly phase: "reading" | "running" | "needed";
+    /** 上一次为什么没对成；没试过、作者自己停的为 null。 */
+    readonly failure: ChapterDraftFailure | null;
 }
 
 export interface ChapterDraft {
     readonly state: Readonly<Ref<ChapterDraftState | null>>;
     /** 还没读到时为 null。 */
     readonly prose: Readonly<Ref<ChapterProse | null>>;
+    /** 照这些节拍看，这一章要不要先对上正文；不用时为 null。在响应式的计算里调用。 */
+    matching(beats: readonly BeatInProse[]): ChapterMatching | null;
+    /** 照此刻的正文，把没写到的节拍重对一遍。 */
+    match(): Promise<void>;
     /** 照细纲写：空章从头写，有正文的接着往后写。`targetWords` 是整章的目标，已经写了的自己减掉；没定过为 null。`review`：写完再审修。 */
     start(input: {readonly targetWords: number | null; readonly review: boolean}): Promise<void>;
     /** 停下：写出来的留着，等作者收下或退回；一个字还没写的就当没开始过。 */

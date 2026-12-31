@@ -1925,7 +1925,7 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
             generate: async () => ({outcome: "aborted"}),
             chapterDraft: (address) => shallowRef({
                 state: computed(() => (address.value === "project://a.md" ? state.value : null)),
-                prose: shallowRef<ChapterProse | null>(null),
+                prose: shallowRef<ChapterProse | null>(null), matching: () => null, match: async () => undefined,
                 start: async () => undefined, step: () => undefined, cancelConfirm: () => undefined,
                 stop: async () => void calls.push("stop"),
                 again: async (instruction) => void calls.push(`again:${instruction}`),

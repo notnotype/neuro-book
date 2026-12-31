@@ -65,6 +65,9 @@ export function chapterPlotVenue(): void {
     });
 }
 
+/** 第 2 章的正文；世界要过一会儿才读到。 */
+export const writeProse = (text: string): Promise<void> => writeFile(join(tmp, "Book", "manuscripts.binder", "00002-旧信浮现.md"), text);
+
 export type Window = Awaited<ReturnType<CanonNodeWorld["window"]>>;
 export async function setupWorld(): Promise<{readonly reads: CanonReads; readonly client: PlotAuthorClient; readonly other: Window}> {
     venue = await canonNodeWorld(tmp, {project: [definitionAt("project", storageDescriptor, storageBackendPlugin), definitionAt("project", descriptor, plotProjectPlugin)]});

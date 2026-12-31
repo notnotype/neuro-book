@@ -73,11 +73,12 @@ export function plansOf(frame: Frame, chapter: string): StoryChange[] {
             .filter((change) => change.status === "active" && change.certainty !== "idea" && change.nature !== "fork")
             .map((change) => [change.id, change] as const),
     );
+    const here = allTellings(view).filter((item) => item.owner.kind === "change" && item.telling.chapter === chapter && item.telling.edge === undefined);
+    // 分几处讲的，这一章写到了一处就算写过，与细纲、细纲页的按钮同一个判断。
+    const written = new Set(here.filter(isWrittenTelling).map((item) => item.owner.id));
     const picked = new Map<string, {change: StoryChange; order: number}>();
-    for (const item of allTellings(view)) {
-        if (item.owner.kind !== "change" || item.telling.chapter !== chapter || item.telling.edge !== undefined) continue;
-        const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && !isWrittenTelling(item));
-        if (!unwritten) continue;
+    for (const item of here) {
+        if (written.has(item.owner.id) || (item.telling.source !== "outline" && item.telling.source !== "chapter")) continue;
         const change = eligible.get(item.owner.id);
         if (change === undefined) continue;
         const order = item.telling.order ?? Number.MAX_SAFE_INTEGER;

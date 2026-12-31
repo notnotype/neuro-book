@@ -26,6 +26,7 @@ import type {ItemMark, KnownName, ProseSpot} from "../../beats/chapter-items";
 import {UNKNOWN_TINT} from "../../beats/chapter-people";
 import {beatsSeen, chapterLineOf, stateSeen} from "../../beats/chapter-line";
 import {useChapterWrite} from "../../beats/chapter-write";
+import type {WriteAction} from "../../beats/chapter-write";
 import type {ChapterWriting} from "../../beats/chapter-write";
 import {useChapterLoop} from "../../beats/chapter-loop";
 import type {LoopNotice} from "../../beats/chapter-loop";
@@ -552,21 +553,26 @@ const outlineCount = computed(() => {
 const outlined = computed(() => {
     const outline = outlineReads.value.value;
     if (outline === null || outline.chapter !== chapterId.value) return null;
-    const done = new Set(items.value.filter((item) => item.state === "written").map((item) => item.beatId));
-    return outline.groups.flatMap((group) => group.beats.flatMap((beat) => (beat.idea || beat.held ? [] : [{id: beat.beat, written: done.has(beat.beat)}])));
+    const read = new Map(items.value.map((item) => [item.beatId, item]));
+    return outline.groups.flatMap((group) => group.beats.flatMap((beat) => (beat.idea || beat.held ? [] : [{id: beat.beat, written: read.get(beat.beat)?.state === "written", retired: read.get(beat.beat)?.retired === true}])));
 });
-const {write, label: writeLabel, status: writeStatus} = useChapterWrite({
+const {actions: writeActions, labelOf: writeLabel, run: runWrite, status: writeStatus} = useChapterWrite({
     text, writing: props.writing, chapterId, beats: outlined,
     activeDocument: computed(() => props.activeDocument.value),
     target: computed(() => slot.value?.draft.target ?? null),
 });
-const writeWays = computed<DropdownMenuItemData[]>(() => [{id: "review", label: text("cheat.write.review"), description: text("cheat.write.reviewNote"), iconClass: "i-lucide-spell-check"}]);
+const WRITE_ICON = {write: "i-lucide-feather", review: "i-lucide-spell-check", match: "i-lucide-text-search"} as const satisfies Readonly<Record<WriteAction, string>>;
+const WRITE_NOTE = {write: "cheat.write.moreNote", review: "cheat.write.reviewNote", match: "cheat.write.matchNote"} as const satisfies Readonly<Record<WriteAction, string>>;
+const writeWays = computed<DropdownMenuItemData[]>(() => writeActions.value.slice(1).map((action) => ({id: action, label: writeLabel(action), description: text(WRITE_NOTE[action]), iconClass: WRITE_ICON[action]})));
 /** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
 const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : pane.value === "outline" && writeStatus.value !== null ? `write:${writeStatus.value.id}` : "count"));
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && items.value.length > 0));
 const next = computed(() => {
-    if (pane.value === "outline") return writeLabel.value === null ? null : {id: "prose", label: writeLabel.value, run: () => write()};
+    if (pane.value === "outline") {
+        const action = writeActions.value[0];
+        return action === undefined ? null : {id: action === "match" ? "match" : "prose", label: writeLabel(action), icon: WRITE_ICON[action], run: () => runWrite(action)};
+    }
     if (pane.value !== "write") return null;
     if (leaf.value === "items") return items.value.length === 0 ? null : {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")};
     return items.value.length === 0 ? {id: "note", label: text("cheat.noteFirst"), run: noteFirst} : null;
@@ -927,11 +933,11 @@ const headAt = computed(() => {
                             </div>
                         </Transition>
                         <Transition name="cp-fade">
-                            <span v-if="next?.id === 'prose'" key="prose" class="cp-dock__write">
-                                <DropdownMenu :items="writeWays" align="end" @select="write(true)">
+                            <span v-if="next !== null && 'icon' in next" :key="next.id" class="cp-dock__write">
+                                <DropdownMenu :items="writeWays" align="end" @select="(way: string) => runWrite(way as WriteAction)">
                                     <button type="button" class="cp-dock__ways nb-ui-focus-ring" :disabled="isReadonly" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
                                 </DropdownMenu>
-                                <button type="button" class="cp-dock__go cp-dock__go--main nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" data-cheat-next="prose" @click="next.run()"><span class="i-lucide-feather" aria-hidden="true" />{{ next.label }}</button>
+                                <button type="button" class="cp-dock__go cp-dock__go--main nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
                             </span>
                             <button v-else-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :data-cheat-next="next.id" @click="next.run()">{{ next.label }}</button>
                         </Transition>

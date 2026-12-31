@@ -15,10 +15,11 @@ import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import type {ChapterDraft, ChapterDraftFailure, ChapterDraftSource, ChapterDraftState, ChapterProse} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
-import {draftMarkdown, draftPresent, splitChapter} from "../shared/landing";
+import {draftMarkdown, splitChapter} from "../shared/landing";
 import {bestOf, chapterOfRun, chapterTarget, isStuck, isWriting, tierOf, waitingRuns} from "./chapters";
 import type {ChapterTarget} from "./chapters";
 import {runFailure} from "./failures";
+import type {ChapterMatches} from "./matches";
 import {readDraftText, readRunInput} from "./session";
 import type {RunInput, StartRequest, WritingSession} from "./session";
 
@@ -45,6 +46,7 @@ export interface ChapterDraftsOptions {
     readonly session: Pick<WritingSession, "decisions" | "start" | "accept" | "reject">;
     readonly runsUi: Pick<WorkflowRunsUi, "runs" | "track" | "open">;
     readonly files: Pick<FilesService, "read" | "watch">;
+    readonly matches: ChapterMatches;
     readonly now: () => number;
     readonly report: (message: string) => void;
 }
@@ -56,7 +58,7 @@ export interface ChapterDrafts extends ChapterDraftSource {
 
 const newDesk = (): Desk => ({picked: shallowRef(null), starting: shallowRef(null), refused: shallowRef(null), busy: shallowRef(false), confirming: shallowRef(false)});
 
-export function createChapterDrafts({session, runsUi, files, now, report}: ChapterDraftsOptions): ChapterDrafts {
+export function createChapterDrafts({session, runsUi, files, matches, now, report}: ChapterDraftsOptions): ChapterDrafts {
     const desks = new Map<string, Desk>();
     const deskOf = (chapterId: string): Desk => {
         const found = desks.get(chapterId) ?? newDesk();
@@ -114,7 +116,7 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
     }
 
     /** 磁盘上的正文，文件变了就重读。编辑器里还没存的字不算：存下来以后这里跟着变。 */
-    function proseOf(target: ComputedRef<ChapterTarget | null>): Readonly<Ref<(ChapterProse & {readonly words: number}) | null>> {
+    function proseOf(target: ComputedRef<ChapterTarget | null>): Readonly<Ref<(ChapterProse & {readonly words: number; readonly body: string}) | null>> {
         const body = shallowRef<{readonly address: string; readonly text: string} | null>(null);
         let reads = 0;
         const read = async (): Promise<void> => {
@@ -139,12 +141,8 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
         });
         return computed(() => {
             const {value} = body;
-            const decisions = session.decisions.value;
-            if (value === null || decisions === null || target.value?.address !== value.address) return null;
-            const {chapterId} = target.value;
-            // 停在半截的不知道写到了哪一条，不算；作者撤回、删掉的也不算。
-            const kept = decisions.filter((item) => item.chapterId === chapterId && item.snapshotId !== null && !item.cut && draftPresent(item.probes, value.text));
-            return {empty: value.text.trim() === "", words: [...value.text.replace(/\s+/gu, "")].length, beats: new Set(kept.flatMap((item) => item.beats))};
+            if (value === null || target.value?.address !== value.address) return null;
+            return {empty: value.text.trim() === "", words: [...value.text.replace(/\s+/gu, "")].length, body: value.text};
         });
     }
 
@@ -257,6 +255,17 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
         return {
             state: computed(() => shown.value.state),
             prose,
+            matching: (beats) => {
+                const text = prose.value;
+                const decisions = session.decisions.value;
+                if (chapterId.value === null) return null;
+                if (text === null || decisions === null) return {phase: "reading", failure: null};
+                const accepted = decisions.filter((item) => item.chapterId === chapterId.value && item.snapshotId !== null).map((item) => item.at);
+                return matches.of(chapterId.value, {body: text.body, beats, acceptedAt: accepted.length === 0 ? null : Math.max(...accepted)});
+            },
+            match: async () => {
+                if (target.value !== null) await matches.start(target.value);
+            },
             start: ({targetWords, review}) => during(async (at, chapter) => {
                 // 已经有一次在写、在等作者定：先定它，不多开一次。
                 if (current.value !== null) return;
@@ -308,7 +317,10 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
                     at.refused.value = null;
                     if (run === null || input === null || best === null) return;
                     const accepted = await session.accept({run: run.run, snapshotId: best.snapshotId, chapter: input.chapter, placement: input.placement, replace: given.replace === true});
-                    if (accepted.ok) done = true;
+                    if (accepted.ok) {
+                        done = true;
+                        matches.expect(input.chapter.chapterId);
+                    }
                     else if (accepted.failure === "confirm") at.confirming.value = true;
                     else at.refused.value = {run: run.run, failure: accepted.failure, retry: null};
                 });

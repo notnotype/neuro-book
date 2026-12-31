@@ -100,6 +100,17 @@ describe("收下一稿以后", () => {
         expect(book.change(a)).toMatchObject({description: "刚补的一句", told: [{source: "outline"}]});
     });
 
+    test("正要写进去的那一下正文又变了：等读到新的再算，不写错账，也不当成设定变化套不上", async () => {
+        const [a, b] = [book.beat("1", "星瑾摔碎盒子", 1), book.beat("1", "星瑾离家", 2)];
+        app.model.queue(reply([1, SMASH], [2, LEAVE]));
+        book.beforePublish = () => {
+            book.write("1", `${LEAVE}\n`);
+            book.clock.advance(100);
+        };
+        const run = await app.accept("1", `${SMASH}\n${LEAVE}`);
+        expect([run.state, book.written(), book.change(a).status, app.recorder.result(run.run)!.stuck]).toEqual(["completed", [b], "active", []]);
+    });
+
     test("有一处设定变化套不上：照样是已写，那一处先不生效，说得出是哪条", async () => {
         const [person, secret, box] = [book.plot.person("星瑾"), book.plot.point("盒子里有信", null), book.plot.thing("盒子")];
         const a = book.beat("1", "星瑾读信", 1, {patches: [setSub(person, secret, "程度", "knows"), state(box, "空了")]});

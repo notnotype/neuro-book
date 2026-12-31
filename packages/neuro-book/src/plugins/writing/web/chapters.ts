@@ -3,6 +3,7 @@
 import type {FlowRunSummary} from "nbook/plugins/workflow/shared/contracts";
 
 import type {SettledDraft} from "../shared/contracts";
+import {RECORD_FLOW_ID, RECORD_KEY} from "../shared/match";
 
 const PROJECT = "project://";
 const BINDER = "manuscripts.binder/";
@@ -45,6 +46,9 @@ export const isStuck = (run: FlowRunSummary): boolean => run.state === "paused" 
 const keyOf = (chapterId: string): string => `writing:chapter:${chapterId}`;
 /** 写的是哪一章；不是写作的运行为 null。 */
 export const chapterOfRun = (run: FlowRunSummary): string | null => (tierOf(run.flow) !== null && run.concurrencyKey.startsWith(keyOf("")) ? run.concurrencyKey.slice(keyOf("").length) : null);
+
+/** 把节拍对上正文的那几次对的是哪一章；别的运行为 null。 */
+export const matchedChapterOf = (run: FlowRunSummary): string | null => (run.flow === RECORD_FLOW_ID ? run.concurrencyKey.slice(RECORD_KEY.length) : null);
 
 /**
  * 这一章还等着作者决定的运行，早的在前，一次一版：在写的，与上一次收下、退回之后写的。没写成的只留最新的一次（要说为什么），

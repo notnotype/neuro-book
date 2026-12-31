@@ -1758,7 +1758,7 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
     const RAW_BEAT = "旅人其实是勇者，他在门洞里认出了卫兵";
     /** 简报给写手的是过了保密的细纲，另带没过保密的节拍原话。 */
     const plotBrief: PlotPipelineBriefPort = {
-        fetchPipelineBrief: async ({outline}) => ({text: `## 细纲\n${outline ?? "旅人在门洞里认出了卫兵（注释：别写穿身份）"}`, invariants: [], beats: [{id: "beat-1", text: RAW_BEAT}]}),
+        fetchPipelineBrief: async ({outline, rest}) => ({text: `## 细纲（${rest === true ? "只给剩下的" : "全给"}）\n${outline ?? "旅人在门洞里认出了卫兵（注释：别写穿身份）"}`, invariants: [], beats: [{id: "beat-1", text: RAW_BEAT}]}),
     };
 
     /** 写出这些字以后一直等到被停下。 */
@@ -1837,6 +1837,7 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         w.model.queue(streamed(["门开了一条缝。\n\n“谁？”"]));
         const run = await w.write();
         expect(w.prompt()).toContain("门外的雪很厚。");
+        expect(w.prompt()).toContain("只给剩下的");
         expect(w.prompt()).toContain("旅人在门洞里认出了卫兵");
         expect(w.prompt()).toContain("从它停下的地方往后写");
         expect(w.prompt()).not.toContain("已有正文停在半句上");
@@ -1844,6 +1845,13 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         await w.edit(`${hand}\r\n第二下敲得更重。\r\n`);
         expect((await w.accept(run)).ok).toBe(true);
         expect(await w.text()).toBe(`${hand}\r\n第二下敲得更重。\r\n\r\n门开了一条缝。\r\n\r\n“谁？”\r\n`);
+    });
+
+    it("空章从头写，细纲全给", async () => {
+        const w = await scene("");
+        w.model.queue(streamed(["雪停了，城门还没开。"]));
+        await w.write();
+        expect(w.prompt()).toContain("全给");
     });
 
     it("同一稿点几次、同时点，只写一次、只发一次信号；撤回以后还能再收下", async () => {

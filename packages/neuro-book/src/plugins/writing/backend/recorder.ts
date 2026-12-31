@@ -370,6 +370,11 @@ export class ChapterRecorder {
             if (published.ok) return published.value.revision;
             const {failure} = published;
             if (failure.code === "version-conflict") continue;
+            // 算完到写进去之间正文又变了：等世界读齐再算。
+            if (failure.code === "validation-failed" && JSON.stringify(failure.problems).includes("\"quote-not-found\"")) {
+                await this.#wait();
+                continue;
+            }
             if (failure.code !== "validation-failed") throw new FlowError(RECORD_FAILURES.world, failure.code);
             const given = (change: string, patch: number | null): boolean => patch === null && yields.some((item) => item.change === change && item.patch === null);
             const one = blamed(failure, request);
@@ -394,9 +399,13 @@ export class ChapterRecorder {
             const answer = await ask((await this.#chapterText(project, path)).digest);
             // 刚新建的章，世界连它的文件都还没看见。
             if (answer.ok || (answer.failure.code !== "stale-text" && answer.failure.code !== "chapter-not-found")) return answer;
-            await new Promise<void>((resolve) => void this.options.clock.schedule(resolve, STALE_MS));
+            await this.#wait();
         }
         return ask(null);
+    }
+
+    #wait(): Promise<void> {
+        return new Promise((resolve) => void this.options.clock.schedule(resolve, STALE_MS));
     }
 
     #oneByOne<T>(queue: Map<string, Promise<unknown>>, key: string, work: () => Promise<T>): Promise<T> {

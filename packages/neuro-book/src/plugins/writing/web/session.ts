@@ -216,10 +216,9 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
             report(`writing: commit failed: ${committed.code}`);
             return {ok: false, failure: failureOf(committed.code)};
         }
-        const {beats, cut, savedBytesHash} = committed.value;
+        const {cut, savedBytesHash} = committed.value;
         baselines.set(run, savedBytesHash);
-        // 完整的一条（带原句）随后由推送换上。
-        if (settled.value?.some((item) => item.run === run && item.snapshotId === snapshotId) !== true) decided({run, chapterId: chapter.chapterId, snapshotId, at: Date.parse(committed.value.committedAt), cut, beats: beats.map((beat) => beat.id), probes: []});
+        if (settled.value?.some((item) => item.run === run && item.snapshotId === snapshotId) !== true) decided({run, chapterId: chapter.chapterId, snapshotId, at: Date.parse(committed.value.committedAt), cut});
         return {ok: true};
     };
 

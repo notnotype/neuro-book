@@ -187,7 +187,7 @@ export function sampleWriting(options: SampleOptions): {readonly session: Writin
         },
         commitDraft: async (input: {readonly snapshotId: string}) => {
             record("commit", {snapshotId: input.snapshotId});
-            return {ok: true, value: {committedAt: new Date().toISOString(), cut: false, beats: [], savedBytesHash: "saved"}};
+            return {ok: true, value: {committedAt: new Date().toISOString(), cut: false, savedBytesHash: "saved"}};
         },
         listSettled: async () => ({ok: true, value: []}),
         events: {settled: {subscribe: async (_filter: unknown, sink: (all: readonly SettledDraft[]) => void) => {

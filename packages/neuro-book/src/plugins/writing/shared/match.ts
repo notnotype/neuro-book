@@ -7,6 +7,8 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
+import type {BeatInProse} from "nbook/plugins/inline-ai/shared/contracts";
+
 import {fnv1aHex} from "./hard-gate";
 
 export const RECORD_FLOW_ID = "nbook.writing.record";
@@ -91,13 +93,6 @@ export function freshChars(body: string, seen: readonly string[]): number {
 
 /** 对过以后作者自己又写了这么多，就算有没对过的正文；改几处措辞到不了这个数。 */
 const FRESH_LIMIT = 300;
-
-export interface BeatInProse {
-    readonly id: string;
-    readonly written: boolean;
-    /** 写到过，后来那一句从正文里没了。 */
-    readonly retired: boolean;
-}
 
 /**
  * 正文里有没有还没对过的字：有的话，剩下的节拍说不定已经写了，照细纲接着写会再写一遍。全写到了、正文还空着时没有要对的。

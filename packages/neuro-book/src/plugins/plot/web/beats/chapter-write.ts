@@ -6,7 +6,9 @@
 import {computed, onScopeDispose, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
-import type {ChapterDraft} from "nbook/plugins/inline-ai/shared/contracts";
+import {useText} from "@notnotype/nb-ui/text-port";
+
+import type {BeatInProse, ChapterDraft} from "nbook/plugins/inline-ai/shared/contracts";
 
 import type {usePlotText} from "../text";
 import {parseBinderChapterId} from "./chapter-address";
@@ -28,13 +30,16 @@ export interface ChapterWriteInput {
     readonly chapterId: Readonly<Ref<string | null>>;
     /** 编辑器里此刻开着的文件：不是这一章时，写之前先打开它。 */
     readonly activeDocument: Readonly<Ref<string>>;
-    /** 细纲里算数的节拍，`written` 是正文里已经找得到它。还没读到为 null。 */
-    readonly beats: Readonly<Ref<readonly {readonly id: string; readonly written: boolean}[] | null>>;
+    /** 细纲里算数的节拍；写没写到只看节拍自己。还没读到为 null。 */
+    readonly beats: Readonly<Ref<readonly BeatInProse[] | null>>;
     /** 作者定过的本章字数。 */
     readonly target: Readonly<Ref<number | null>>;
 }
 
+export type WriteAction = "write" | "review" | "match";
+
 export function useChapterWrite({text, writing, chapterId, activeDocument, beats, target}: ChapterWriteInput) {
+    const port = useText();
     const open = computed(() => parseBinderChapterId(activeDocument.value) === chapterId.value);
     /** 看着的这一章的文件：稿的状态跟着章，不跟着编辑器停在哪（停在运行图、别的章时照样认得出有稿在等）。 */
     const address = shallowRef<string | null>(null);
@@ -54,11 +59,9 @@ export function useChapterWrite({text, writing, chapterId, activeDocument, beats
     const draft = computed(() => (writing?.enabled.value === true ? opened?.value ?? null : null));
     /** 说的是看着的这一章：换章以后、找到它的文件以前为 null。 */
     const here = computed(() => (address.value !== null && parseBinderChapterId(address.value) === chapterId.value ? draft.value : null));
-    /** 还没写到的几条；收下过、还在正文里的，与正文里认得出的，都算写到了。 */
-    const left = computed(() => {
-        const covered = here.value?.prose.value?.beats;
-        return (beats.value ?? []).filter((beat) => !beat.written && covered?.has(beat.id) !== true).length;
-    });
+    const left = computed(() => (beats.value ?? []).filter((beat) => !beat.written).length);
+    /** 正文里有没对过的字：先对上再接着写，不然写过的会再写一遍（docs/specs/writing/record.md 输出 7）。 */
+    const matching = computed(() => (beats.value === null ? null : here.value?.matching(beats.value) ?? null));
     /** 点了、正文还没打开：打开以后接着写。换看别的章就不写了。 */
     const waiting = shallowRef<{readonly chapter: string; readonly review: boolean} | null>(null);
     /** 打不开正文的那一章：说一句，换章就不说了。 */
@@ -91,18 +94,33 @@ export function useChapterWrite({text, writing, chapterId, activeDocument, beats
         });
     }
 
+    const started = computed(() => here.value?.prose.value?.empty === false || (beats.value ?? []).some((beat) => beat.written));
+    /** 此刻能做的，第一个是主按钮，其余在旁边的下拉里；没有要写的、已经在写、正在对、等着作者定时一个都没有。 */
+    const actions = computed((): readonly WriteAction[] => {
+        if (draft.value === null || (beats.value ?? []).length === 0 || left.value === 0 || here.value?.state.value != null) return [];
+        const phase = matching.value?.phase ?? null;
+        if (phase === "reading" || phase === "running") return [];
+        if (phase === "needed") return ["match", "write", "review"];
+        // 对过了、还有没认出来的：作者觉得写过，也能再对一次。
+        return here.value?.prose.value?.empty === false ? ["write", "review", "match"] : ["write", "review"];
+    });
+
     return {
-        write,
-        /** 按钮上的字；没有要写的、已经在写、等着作者定时为 null。 */
-        label: computed(() => {
-            if (draft.value === null || (beats.value ?? []).length === 0 || left.value === 0 || here.value?.state.value != null) return null;
-            const started = here.value?.prose.value?.empty === false || beats.value!.some((beat) => beat.written);
-            return text(started ? "cheat.write.more" : "cheat.write.start");
-        }),
+        actions,
+        run: (action: WriteAction): void => {
+            if (action === "match") void here.value?.match();
+            else write(action === "review");
+        },
+        labelOf: (action: WriteAction): string => text(action === "match" ? "cheat.write.match" : action === "review" ? "cheat.write.review" : started.value ? "cheat.write.more" : "cheat.write.start"),
         /** 左边那句话；没有可说的为 null，照旧写条数。 */
         status: computed((): {readonly id: string; readonly text: string; readonly tone: "busy" | "ok" | "warn"} | null => {
             const state = here.value?.state.value ?? null;
             if (state === null && unopened.value !== null && unopened.value === chapterId.value) return {id: "no-file", text: text("cheat.write.noFile"), tone: "warn"};
+            if (state === null && matching.value?.phase === "running") return {id: "matching", text: text("cheat.write.matching"), tone: "busy"};
+            if (state === null && matching.value?.phase === "needed") {
+                const why = matching.value.failure;
+                return why === null ? {id: "unmatched", text: text("cheat.write.unmatched"), tone: "warn"} : {id: "match-failed", text: text("cheat.write.matchFailed", {reason: port.t(why.text)}), tone: "warn"};
+            }
             if (state === null) return draft.value !== null && (beats.value ?? []).length > 0 && left.value === 0 ? {id: "done", text: text("cheat.write.done"), tone: "ok"} : null;
             if (state.phase === "writing") return {id: "writing", text: text("cheat.write.writing"), tone: "busy"};
             if (state.phase === "reviewing") return {id: "reviewing", text: text("cheat.write.reviewing"), tone: "busy"};

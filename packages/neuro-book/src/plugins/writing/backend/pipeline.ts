@@ -105,6 +105,8 @@ export interface PlotPipelineBriefPort {
         readonly chapter: string;
         /** 不给时从节拍现算，带作者的注释。 */
         readonly outline?: string;
+        /** 接着正文往后写：写过的节拍不再给。 */
+        readonly rest?: boolean;
         readonly targetWords: number;
     }): Promise<{
         readonly text: string;
@@ -756,6 +758,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             chapterId: input.chapterId,
             renderTarget: input.contractOverrides?.renderTarget,
         });
+        const written = input.placement === "append" ? await this.#bodyOf(projectId, input.chapterPath) : "";
         const plotBrief =
             this.options.plotBrief === null
                 ? null
@@ -763,12 +766,12 @@ export class WritingPipelineCore implements WritingPipelineService {
                     project: projectId,
                     chapter: input.chapterId,
                     ...(input.outline === undefined ? {} : {outline: input.outline}),
+                    ...(written.trim() === "" ? {} : {rest: true}),
                     targetWords: input.targetWords,
                 });
 
         // 没给细纲又拼不出来时不开写：空手写出来的稿与这一章无关。
         if (plotBrief === null && input.outline === undefined) throw new FlowError("outline-missing", `no brief for chapter ${input.chapterId}`);
-        const written = input.placement === "append" ? await this.#bodyOf(projectId, input.chapterPath) : "";
         const previous = input.revises === undefined ? null : await this.inspectSnapshot(projectId, input.revises.run, input.revises.snapshotId);
 
         const styleTags = normalizeAndValidateStyleSlots(

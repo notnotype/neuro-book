@@ -11,6 +11,7 @@ import type {Component} from "vue";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {documentCoordinatorKey, editorFileTitlesKey} from "nbook/plugins/editor/shared/contracts";
@@ -23,16 +24,27 @@ import type {FlowRunSummary, WorkflowRunHandle} from "nbook/plugins/workflow/sha
 import {windowProjectKey} from "nbook/shared/projects";
 import {windowTextKey} from "nbook/shared/window-text-key";
 import type {DisplayText} from "nbook/shared/localized-text";
+import type {TextRef} from "@notnotype/nb-ui/text";
 
 import {descriptor} from "../plugin";
 import {writingPipelineContract} from "../shared/contracts";
 import {writingText} from "../shared/text";
+import {chapterMatchContract} from "../shared/match";
+import type {MatchResult} from "../shared/match";
 import {createChapterDrafts, followFinished} from "./chapter-drafts";
-import {WRITING_FLOWS} from "./chapters";
+import {chapterTarget, WRITING_FLOWS} from "./chapters";
+import {createChapterMatches, followMatches, worthSaying} from "./matches";
 import {createWritingSession, readRunInput} from "./session";
 import type {WritingSession} from "./session";
 
 const OPEN_COMMAND = "nbook.editor.open";
+const OPEN_RECEIPT_COMMAND = "nbook.canon.open-receipt";
+
+/** 对完以后的那句话：对上几条、还差几条，哪条的设定变化先没生效。停在半截的稿后面本来就没写，不说差几条。 */
+function matchedText({matched, missing, stuck, cut}: MatchResult): TextRef {
+    if (stuck.length > 0) return stuck.length === 1 ? writingText("match.stuckOne", {count: matched, beat: stuck[0]!}) : writingText("match.stuck", {count: matched, stuck: stuck.length});
+    return matched === 0 ? writingText("match.none", {count: missing}) : cut || missing === 0 ? writingText("match.done", {count: matched}) : writingText("match.partly", {count: matched, missing});
+}
 
 /** 运行视图只给 `handle`，写作这边要的会话在这里补上。 */
 const part = (name: string, session: WritingSession, load: () => Promise<Component | {readonly default: Component}>): Component => {
@@ -64,22 +76,26 @@ export const writingBrowserPlugin: PluginDefinition = {
             if (project === null || context.signal.aborted) return {};
             const report = (message: string): void => void diagnostics.record({level: "warn", event: "writing.window", message, source: {plugin: descriptor.id}});
 
+            const newId = (): string => crypto.randomUUID();
+            const plainName = (address: string): string | null => {
+                const title = titles.status === "resolved" ? titles.instance.of(address)?.title : undefined;
+                return title === undefined || windowText.status !== "resolved" ? null : windowText.instance.port.t(title);
+            };
             const session = createWritingSession({
                 project: project.id,
                 remote: context.remote.use(writingPipelineContract),
                 runsUi,
                 documents: documents.status === "resolved" ? documents.instance : null,
                 files,
-                newId: () => crypto.randomUUID(),
-                nameOf: (address) => {
-                    const title = titles.status === "resolved" ? titles.instance.of(address)?.title : undefined;
-                    return title === undefined || windowText.status !== "resolved" ? null : windowText.instance.port.t(title);
-                },
+                newId,
+                nameOf: plainName,
                 adopted: (label) => notifications.notify({tone: "success", message: writingText("adopt.done", {label})}),
                 report,
                 signal: context.signal,
             });
-            const drafts = createChapterDrafts({session, runsUi, files, now: () => Date.now(), report});
+            const matching = context.remote.use(chapterMatchContract);
+            const matches = createChapterMatches({project: project.id, remote: matching, runs: runsUi.runs, clock: systemClock, newId, nameOf: plainName, report, signal: context.signal});
+            const drafts = createChapterDrafts({session, runsUi, files, matches, now: () => Date.now(), report});
             if (inlineAi.status === "resolved") context.onStop(inlineAi.instance.registerChapterDrafts(drafts));
             context.onStop(runsUi.contribute(Object.values(WRITING_FLOWS), {
                 artifact: part("WritingDraftArtifact", session, () => import("./components/DraftArtifact.vue")),
@@ -109,6 +125,46 @@ export const writingBrowserPlugin: PluginDefinition = {
                 notices.delete(run);
             };
             context.onStop(followFinished({runs: runsUi.runs, onPaper: drafts.onPaper, finished: (run, failure) => void finished(run, failure), moot}));
+
+            const undoMatch = async (run: string, revision: string): Promise<void> => {
+                const undone = await matching.undo({project: project.id, run});
+                if (undone.ok) return void notifications.notify({tone: "success", message: writingText("match.undone")});
+                if (undone.code !== "has-dependents") {
+                    report(`writing: undoing match ${run} failed: ${undone.code}`);
+                    return void notifications.notify({tone: "warning", message: writingText("match.undoFailed"), action: {label: writingText("match.undo"), run: () => void undoMatch(run, revision)}});
+                }
+                notifications.notify({
+                    tone: "warning", message: writingText("match.changed"),
+                    ...(commands.status === "resolved" ? {action: {label: writingText("match.open"), run: () => void commands.instance.execute(OPEN_RECEIPT_COMMAND, {revision}, {source: "user"})}} : {}),
+                });
+            };
+            const matched = async (run: FlowRunSummary): Promise<void> => {
+                const found = await matching.result({project: project.id, run: run.run});
+                if (!found.ok) return report(`writing: reading match ${run.run} failed: ${found.code}`);
+                if (found.value === null || context.signal.aborted || !worthSaying(found.value)) return;
+                const {revision} = found.value;
+                // 不用作者做什么，过一会儿自己收起；要撤回还能从通知中心点。
+                notifications.notify({
+                    tone: found.value.stuck.length > 0 ? "warning" : "success", title: run.note ?? "", message: matchedText(found.value), sticky: false, background: true,
+                    ...(revision === null ? {} : {action: {label: writingText("match.undo"), run: () => void undoMatch(run.run, revision)}}),
+                });
+            };
+            const again = async (run: string): Promise<void> => {
+                const handle = runsUi.track(run);
+                const input = await handle.input();
+                handle.release();
+                const path = input.ok ? (input.value as {readonly path?: unknown} | null)?.path : undefined;
+                const target = typeof path === "string" ? chapterTarget(`project://${path}`) : null;
+                if (target !== null) await matches.start(target);
+            };
+            context.onStop(followMatches({
+                runs: runsUi.runs,
+                done: (run) => void matched(run),
+                failed: (run, {text}) => void notifications.notify({
+                    tone: "warning", title: writingText("match.failed", {chapter: run.note ?? ""}), message: text, background: true,
+                    action: {label: writingText("match.again"), run: () => void again(run.run)},
+                }),
+            }));
             return {};
         },
     })],

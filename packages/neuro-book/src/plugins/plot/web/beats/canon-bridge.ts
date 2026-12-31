@@ -179,11 +179,8 @@ export async function fetchWorldBeatsSnapshot(
         }
 
         const changes: StoryChange[] = [];
-        const writtenBeatIds = new Set<string>();
-        for (const item of changesRes.value.items) {
-            changes.push(item.change);
-            if (item.written) writtenBeatIds.add(item.change.id);
-        }
+        for (const item of changesRes.value.items) changes.push(item.change);
+        const writtenBeatIds = new Set(tellingsRes.value.items.filter((item) => item.owner.kind === "change" && isWrittenTelling(item)).map((item) => item.owner.id));
 
         const recordsByKind: Record<string, readonly PluginRecord[]> = {
             [RECORD_IDS.beatScene]: scenesRes.value.items.map((item) => item.record),

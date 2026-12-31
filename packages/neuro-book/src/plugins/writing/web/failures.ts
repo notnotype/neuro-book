@@ -5,9 +5,10 @@ import type {TextRef} from "@notnotype/nb-ui/text";
 import type {ChapterDraftFailure} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary} from "nbook/plugins/workflow/shared/contracts";
 
+import {RECORD_FAILURES} from "../shared/match";
 import {writingText} from "../shared/text";
 
-type Known = "unbound" | "auth" | "quota" | "rate-limit" | "network" | "length" | "gate" | "context" | "style" | "limit" | "interrupted" | "outline" | "active" | "changed" | "moved" | "blocked" | "other";
+type Known = "unbound" | "auth" | "quota" | "rate-limit" | "network" | "length" | "gate" | "context" | "style" | "limit" | "interrupted" | "outline" | "active" | "changed" | "moved" | "blocked" | "unreadable" | "world" | "cut-off" | "unmatched" | "other";
 
 /** 服务端与运行上的错误码归到几句话里；运行上的模型错误码是 `model-` 加模型服务交回的类别。 */
 const REASONS: Readonly<Record<string, Known>> = {
@@ -27,6 +28,9 @@ const REASONS: Readonly<Record<string, Known>> = {
     "already-active": "active",
     "baseline-changed": "changed",
     "chapter-missing": "moved",
+    [RECORD_FAILURES.unreadable]: "unreadable",
+    [RECORD_FAILURES.world]: "world",
+    [RECORD_FAILURES.refused]: "world",
 };
 const SETTINGS: Partial<Record<Known, NonNullable<ChapterDraftFailure["settings"]>>> = {unbound: "roles", auth: "providers", quota: "providers"};
 
@@ -40,4 +44,10 @@ export function runFailure(run: FlowRunSummary, written: boolean): ChapterDraftF
     if (run.state === "interrupted") return say("interrupted");
     if (run.state === "completed") return written ? null : say("gate");
     return run.state === "paused" ? (written ? null : say("other")) : run.state === "incompatible" ? say("other") : null;
+}
+
+/** 没对上正文的原因；作者自己停的、对完了的为 null。 */
+export function matchFailure(run: FlowRunSummary): ChapterDraftFailure | null {
+    if (run.state === "interrupted") return say("cut-off");
+    return run.state === "failed" || run.state === "incompatible" ? say(REASONS[run.error ?? ""] ?? "unmatched") : null;
 }

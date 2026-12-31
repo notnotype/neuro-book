@@ -37,6 +37,8 @@ export interface BriefInput {
     readonly instruction?: InstructionSnapshot;
     /** 调用方自己的细纲，照写（空串也是给了）；不给时用从节拍算出来的，带上作者的注释。 */
     readonly outline?: string;
+    /** 只用于 `composePipelineBrief`：接着正文往后写，现算的细纲里不再给写过的拍。 */
+    readonly rest?: boolean;
     readonly targetWords: number;
     /** 由后端用插件清单的版本注入，不由远程调用方给。 */
     readonly pluginVersion: string;
@@ -266,7 +268,8 @@ export function composePipelineBrief(input: BriefInput): PipelineBriefResult | "
     const full = composeBrief(input);
     if (typeof full === "string") return full;
 
-    const commonHead = full.common.filter((section) => section.key === "outline");
+    // 写过的拍也参与了“每个人只用哪一边的名字”的判断，算完再拿掉。
+    const commonHead = full.common.filter((section) => section.key === "outline").map((section) => (input.rest === true ? {...section, items: section.items.filter((item) => item.written !== true)} : section));
     const closing = full.common.filter((section) => section.key === "previous");
     const strippedParts: BriefPart[] = full.parts.map((part) => ({
         label: part.label,
@@ -373,14 +376,14 @@ export function composePipelineBrief(input: BriefInput): PipelineBriefResult | "
     };
 }
 
-/** 设想的、待定的不算数，不列。同一拍在回溯前后都讲到时只列一次。 */
-function plannedBeats({view, chapter, instruction}: BriefInput): PipelineBriefResult["beats"] {
+/** 这一稿要写的节拍：接着写的不列写过的。设想的、待定的不算数，不列。同一拍在回溯前后都讲到时只列一次。 */
+function plannedBeats({view, chapter, instruction, rest}: BriefInput): PipelineBriefResult["beats"] {
     const frames = framesOf(view, chapter, instruction);
     if (typeof frames === "string") return [];
     const beats = new Map<string, string>();
     for (const frame of frames) {
         for (const group of chapterOutline(frame.view, chapter).groups) {
-            for (const beat of group.beats) if (!beat.idea && !beat.held && !beats.has(beat.beat)) beats.set(beat.beat, beat.text);
+            for (const beat of group.beats) if (!beat.idea && !beat.held && (rest !== true || beat.state !== "written") && !beats.has(beat.beat)) beats.set(beat.beat, beat.text);
         }
     }
     return [...beats].map(([id, text]) => ({id, text}));

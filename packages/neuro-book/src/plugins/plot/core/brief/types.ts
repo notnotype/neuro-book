@@ -17,6 +17,8 @@ export interface BriefItem {
     readonly label: string;
     readonly text: string;
     readonly protect?: boolean;
+    /** 细纲里已经写进正文的一拍，或只讲这样的拍的一场：接着写的稿不再给。 */
+    readonly written?: boolean;
 }
 
 export interface BriefSection {
