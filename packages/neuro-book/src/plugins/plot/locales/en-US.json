@@ -2602,5 +2602,56 @@
     "caution": {
         "misbelieves": "Wrongly thinks",
         "unaware": "Doesn't know"
+    },
+    "annotations": {
+        "knowing": {
+            "title": "Who doesn't know",
+            "sample": "brother"
+        },
+        "foreshadow": {
+            "title": "Foreshadowing",
+            "sample": "card"
+        }
+    },
+    "notes": {
+        "unaware": "{{people}}: doesn't know “{{point}}”",
+        "forgot": "{{people}}: forgot “{{point}}”",
+        "misbelieves": "{{people}} thinks: {{belief}}",
+        "two": "{{one}} and {{other}}",
+        "many": "{{one}}, {{other}} and others ({{count}})",
+        "role": {
+            "plant": "Planted",
+            "echo": "Mentioned",
+            "mislead": "Misdirection",
+            "partial": "Partly paid off",
+            "payoff": "Paid off"
+        },
+        "named": "{{name}}: {{line}}",
+        "next": "{{role}} · ch. {{index}} {{next}}",
+        "dropped": "{{role}} · won't be paid off",
+        "planted": "{{role}} · planted in ch. {{index}}",
+        "card": {
+            "point": "Knowledge",
+            "foreshadow": "Foreshadowing",
+            "people": "Who",
+            "knows": "Who knows",
+            "reader": "Reader",
+            "readerDegree": {
+                "knows": "Already knows",
+                "suspects": "Suspects",
+                "unaware": "Doesn't know yet"
+            },
+            "open": "Open entry"
+        }
+    },
+    "settings": {
+        "notes": {
+            "knowing": {
+                "title": "Under the line: who doesn't know or is wrong"
+            },
+            "foreshadow": {
+                "title": "Under the line: foreshadowing"
+            }
+        }
     }
 }

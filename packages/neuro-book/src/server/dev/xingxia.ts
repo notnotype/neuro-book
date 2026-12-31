@@ -29,6 +29,7 @@ import type {PrototypeSample, SampleTypes} from "@notnotype/nb-canon/sample";
 import {BINDER_DIR, BINDER_MANIFEST} from "../../plugins/canon/backend/binder";
 import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS, LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT} from "../../plugins/canon/shared/components";
+import {nameSettings} from "../../plugins/canon/shared/name-marks";
 import {BUILTIN_TAG_DECLARATIONS} from "../../plugins/canon/shared/tags";
 import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_RECORDS} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
@@ -201,6 +202,9 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
     const projectId = options.projectId ?? crypto.randomUUID();
     await mkdir(join(target, ".nbook"), {recursive: true});
     if (options.adopt !== true) await writeFile(join(target, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: projectId, title: "星瑕"})}\n`);
+    // “联邦币”不是“联邦”：正文里的钱不当成组织名标出来（正文标记的“不标的词”）。已经有设置的作品不动。
+    const settings = join(target, ".nbook", "settings.json");
+    if (!(await Bun.file(settings).exists())) await writeFile(settings, `${JSON.stringify({[nameSettings.settings["names.never"].key]: ["联邦币"]}, null, 4)}\n`);
     const binder = join(target, BINDER_DIR);
     await mkdir(binder, {recursive: true});
     const fileOf = (chapter: {readonly id: string; readonly title: string}): string => join(binder, `${chapter.id.padStart(5, "0")}-${titleOf(chapter.title)}.md`);

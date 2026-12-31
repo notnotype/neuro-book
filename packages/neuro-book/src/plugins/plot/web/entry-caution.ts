@@ -6,15 +6,16 @@
 import type {EntryCaution, EntryCautionSource} from "nbook/plugins/canon/shared/contracts";
 
 import type {AuthorKnowing} from "../core/author/knowing";
+import {knowingTopic} from "../shared/note-marks";
 import {plotText} from "../shared/text";
 import type {PlotAuthorClient} from "./author";
 
-export function cautionOf(knowing: {readonly secrets: readonly AuthorKnowing[]; readonly others: readonly AuthorKnowing[]}, nameOf: (point: string) => string | null): EntryCaution | null {
+export function cautionOf(person: string, knowing: {readonly secrets: readonly AuthorKnowing[]; readonly others: readonly AuthorKnowing[]}, nameOf: (point: string) => string | null): EntryCaution | null {
     const rows = [...knowing.secrets, ...knowing.others];
     const wrong = rows.find((row) => row.degree === "misbelieves" && (row.belief?.trim() ?? "") !== "");
-    if (wrong !== undefined) return {label: plotText("caution.misbelieves"), text: wrong.belief!.trim()};
+    if (wrong !== undefined) return {label: plotText("caution.misbelieves"), text: wrong.belief!.trim(), topic: knowingTopic(person, wrong.point)};
     const unaware = rows.find((row) => row.degree === "unaware" && nameOf(row.point) !== null) ?? knowing.secrets.find((row) => row.degree === "none" && nameOf(row.point) !== null);
-    return unaware === undefined ? null : {label: plotText("caution.unaware"), text: nameOf(unaware.point)!};
+    return unaware === undefined ? null : {label: plotText("caution.unaware"), text: nameOf(unaware.point)!, topic: knowingTopic(person, unaware.point)};
 }
 
 export function entryCautionSource(client: Pick<PlotAuthorClient, "call">): EntryCautionSource {
@@ -23,7 +24,7 @@ export function entryCautionSource(client: Pick<PlotAuthorClient, "call">): Entr
             const read = await client.call("person", {person, position, mode: "actual"});
             if (!read.ok) return null;
             const {names} = read.value;
-            return cautionOf(read.value, (point) => (names[point] === undefined || names[point].deleted === true ? null : names[point].name));
+            return cautionOf(person, read.value, (point) => (names[point] === undefined || names[point].deleted === true ? null : names[point].name));
         },
     };
 }

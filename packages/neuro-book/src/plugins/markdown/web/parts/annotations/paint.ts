@@ -21,6 +21,14 @@ export interface PaintedHit {
     readonly to: number;
     readonly tone: AnnotationTone;
     readonly detail?: string;
+    readonly note?: NoteText;
+}
+
+/** 行下的一句小字。 */
+export interface NoteText {
+    readonly text: string;
+    readonly short?: string;
+    readonly topics: ReadonlyArray<string>;
 }
 
 /** 某一类在一段上的全部标记；空数组就是清掉。 */
@@ -42,26 +50,34 @@ interface PaintSpec {
     readonly end: boolean;
     /** 贡献方给这一处的引用；开卡片时原样交回。 */
     readonly detail?: string;
+    readonly note?: NoteText;
+}
+
+/** 这一类怎么画。`warning` 只对 `note` 有用。 */
+export interface PaintStyle {
+    readonly channel: AnnotationChannel;
+    readonly warning: boolean;
 }
 
 type PaintMeta =
-    | {readonly type: "paint"; readonly kind: string; readonly channel: AnnotationChannel; readonly blocks: ReadonlyArray<BlockPaint>}
+    | {readonly type: "paint"; readonly kind: string; readonly style: PaintStyle; readonly blocks: ReadonlyArray<BlockPaint>}
     | {readonly type: "clear"; readonly kind: string | null}
     | {readonly type: "settle"};
 
 const paintKey = new PluginKey<DecorationSet>("markdownAnnotations");
 const contextKey = new PluginKey<DecorationSet>("markdownAnnotationContext");
 
-/** 作者手写的字色与底色占着的那种画法，自动标记不再往上画。 */
-const TAKEN_BY: Readonly<Record<AnnotationChannel, string>> = {ink: "markdownTextColor", wash: "markdownHighlight"};
+/** 作者手写的字色与底色占着的那种画法，自动标记不再往上画。行下的线不占字色与底色，不用让。 */
+const TAKEN_BY: Readonly<Record<AnnotationChannel, string | null>> = {ink: "markdownTextColor", wash: "markdownHighlight", note: null};
 
-function piecesOf(block: PMNode, pos: number, kind: string, channel: AnnotationChannel, hit: PaintedHit, freshAt: (from: number, to: number) => boolean): Decoration[] {
+function piecesOf(block: PMNode, pos: number, kind: string, {channel, warning}: PaintStyle, hit: PaintedHit, freshAt: (from: number, to: number) => boolean): Decoration[] {
     const start = pos + 1;
+    const taken = TAKEN_BY[channel];
     const spans: Array<{readonly from: number; readonly to: number; readonly drawn: boolean; readonly ruby: boolean}> = [];
     block.nodesBetween(hit.from, hit.to, (node, at) => {
         if (!node.isText) return false;
         const names = node.marks.map((mark) => mark.type.name);
-        spans.push({from: Math.max(hit.from, at), to: Math.min(hit.to, at + node.nodeSize), drawn: !names.includes(TAKEN_BY[channel]) && !names.some((name) => SKIPPED_MARKS.has(name)), ruby: names.includes("markdownRuby")});
+        spans.push({from: Math.max(hit.from, at), to: Math.min(hit.to, at + node.nodeSize), drawn: !(taken !== null && names.includes(taken)) && !names.some((name) => SKIPPED_MARKS.has(name)), ruby: names.includes("markdownRuby")});
         return false;
     });
     // 名字里只要有一个字带注音，整个名字的底都从读音下面画起，不一高一低。
@@ -69,13 +85,15 @@ function piecesOf(block: PMNode, pos: number, kind: string, channel: AnnotationC
     return spans.filter((span) => span.drawn && span.from < span.to).map((span) => {
         const from = start + span.from;
         const to = start + span.to;
-        const look = [`nb-mark-${channel}`, `nb-mark-${hit.tone}-${channel}`, ...(channel === "wash" && span.from === hit.from ? ["nb-mark-start"] : []), ...(channel === "wash" && span.to === hit.to ? ["nb-mark-end"] : []), ...(ruby ? ["nb-mark-ruby"] : [])].join(" ");
+        const look = [`nb-mark-${channel}`, `nb-mark-${hit.tone}-${channel}`, ...(channel === "wash" && span.from === hit.from ? ["nb-mark-start"] : []), ...(channel === "wash" && span.to === hit.to ? ["nb-mark-end"] : []), ...(ruby ? ["nb-mark-ruby"] : []), ...(warning && channel === "note" ? ["nb-mark-note-warning"] : [])].join(" ");
         const fresh = freshAt(from, to);
-        return Decoration.inline(from, to, {class: fresh ? `${look} nb-mark-${channel}-fresh` : look}, {kind, look, fresh, wash: channel === "wash", tone: hit.tone, start: span.from === hit.from, end: span.to === hit.to, ...(hit.detail === undefined ? {} : {detail: hit.detail})} satisfies PaintSpec);
+        return Decoration.inline(from, to, {class: fresh ? `${look} nb-mark-${channel}-fresh` : look}, {kind, look, fresh, wash: channel === "wash", tone: hit.tone, start: span.from === hit.from, end: span.to === hit.to, ...(hit.detail === undefined ? {} : {detail: hit.detail}), ...(hit.note === undefined ? {} : {note: hit.note})} satisfies PaintSpec);
     });
 }
 
 const specOf = (decoration: Decoration): PaintSpec => decoration.spec as PaintSpec;
+/** 同一类里几处重叠时（只有行下的小字会），按说的是什么分开。 */
+const sameHit = (a: PaintSpec, b: PaintSpec): boolean => a.detail === b.detail && a.note?.text === b.note?.text && a.note?.short === b.note?.short && (a.note?.topics.join("\n") ?? "") === (b.note?.topics.join("\n") ?? "");
 
 function repaint(set: DecorationSet, doc: PMNode, meta: Extract<PaintMeta, {type: "paint"}>): DecorationSet {
     const stale: Decoration[] = [];
@@ -85,10 +103,10 @@ function repaint(set: DecorationSet, doc: PMNode, meta: Extract<PaintMeta, {type
         if (block === null || !block.isTextblock) continue;
         const existing = set.find(pos + 1, pos + 1 + block.content.size, (spec) => (spec as PaintSpec).kind === meta.kind);
         // 原来就盖着这里的（名字长了一个字、对话多打了几个字）不算新标出来的，不再淡入一次。
-        const wanted = hits.flatMap((hit) => piecesOf(block, pos, meta.kind, meta.channel, hit, (from, to) => !existing.some((item) => item.from < to && item.to > from)));
+        const wanted = hits.flatMap((hit) => piecesOf(block, pos, meta.kind, meta.style, hit, (from, to) => !existing.some((item) => item.from < to && item.to > from)));
         const kept = new Set<Decoration>();
         for (const next of wanted) {
-            const same = existing.find((item) => !kept.has(item) && item.from === next.from && item.to === next.to && specOf(item).look === specOf(next).look && specOf(item).detail === specOf(next).detail);
+            const same = existing.find((item) => !kept.has(item) && item.from === next.from && item.to === next.to && specOf(item).look === specOf(next).look && sameHit(specOf(item), specOf(next)));
             if (same === undefined) added.push(next);
             else kept.add(same);
         }
@@ -155,8 +173,8 @@ function dispatch(editor: Editor, meta: PaintMeta): void {
     editor.view.dispatch(editor.state.tr.setMeta(paintKey, meta).setMeta("addToHistory", false));
 }
 
-export function paintAnnotations(editor: Editor, kind: string, channel: AnnotationChannel, blocks: ReadonlyArray<BlockPaint>): void {
-    if (blocks.length > 0) dispatch(editor, {type: "paint", kind, channel, blocks});
+export function paintAnnotations(editor: Editor, kind: string, style: PaintStyle, blocks: ReadonlyArray<BlockPaint>): void {
+    if (blocks.length > 0) dispatch(editor, {type: "paint", kind, style, blocks});
 }
 
 /** 清掉一类；`null` 是全部。本来就没有时不派发事务。 */
@@ -188,8 +206,9 @@ export function annotationsAt(editor: Editor, pos: number): ReadonlyArray<Painte
     if (painted === undefined || depth === 0) return [];
     const start = editor.state.doc.resolve(pos).start();
     return painted.find(pos, pos).filter((piece) => piece.from <= pos && pos < piece.to).map((piece) => {
-        const {kind, tone, detail} = specOf(piece);
-        const pieces = painted.find(start, start + parent.content.size, (spec) => (spec as PaintSpec).kind === kind).sort((a, b) => a.from - b.from);
+        const spec = specOf(piece);
+        const {kind, tone, detail} = spec;
+        const pieces = painted.find(start, start + parent.content.size, (other) => (other as PaintSpec).kind === kind && sameHit(other as PaintSpec, spec)).sort((a, b) => a.from - b.from);
         // `find` 每次交回新的对象，按起止认。
         let first = pieces.findIndex((item) => item.from === piece.from && item.to === piece.to);
         let last = first;
@@ -197,4 +216,26 @@ export function annotationsAt(editor: Editor, pos: number): ReadonlyArray<Painte
         while (last < pieces.length - 1 && !specOf(pieces[last]!).end) last += 1;
         return {kind, tone, from: pieces[first]!.from, to: pieces[last]!.to, ...(detail === undefined ? {} : {detail})};
     });
+}
+
+/** 一处行下的小字：从哪到哪，写什么。 */
+export interface PaintedNote extends PaintedAnnotation {
+    readonly note: NoteText;
+}
+
+/** 画着的全部小字，按正文的先后。一处被样式切成几片时合成一处。 */
+export function paintedNotes(editor: Editor): ReadonlyArray<PaintedNote> {
+    const pieces = paintKey.getState(editor.state)?.find(undefined, undefined, (spec) => (spec as PaintSpec).note !== undefined).sort((a, b) => a.from - b.from) ?? [];
+    const notes: Array<PaintedNote & {to: number}> = [];
+    // 还没等到最后一片的那几处。
+    const open: Array<{readonly spec: PaintSpec; readonly at: number}> = [];
+    for (const piece of pieces) {
+        const spec = specOf(piece);
+        const known = spec.start ? -1 : open.findIndex((item) => item.spec.kind === spec.kind && sameHit(item.spec, spec));
+        const at = known === -1 ? notes.push({kind: spec.kind, tone: spec.tone, from: piece.from, to: piece.to, note: spec.note!, ...(spec.detail === undefined ? {} : {detail: spec.detail})}) - 1 : open[known]!.at;
+        notes[at]!.to = piece.to;
+        if (known === -1 && !spec.end) open.push({spec, at});
+        if (known !== -1 && spec.end) open.splice(known, 1);
+    }
+    return notes;
 }

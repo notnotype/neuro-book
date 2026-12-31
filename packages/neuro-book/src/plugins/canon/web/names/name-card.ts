@@ -18,6 +18,8 @@ type Row = AnnotationCardItem["rows"][number];
 
 /** 一章里最多写两个人的称呼，再多一行放不下。 */
 const MAX_CALLS = 2;
+/** 卡片画得下几行；提醒那一行可能因为行下已经写了而去掉，这时多给一行补上。 */
+const MAX_ROWS = 3;
 
 function fieldOf(read: Read, namespace: string, field: string): unknown {
     return read.view.namespaces[namespace]?.fields[field]?.value;
@@ -69,7 +71,7 @@ export function nameCard(read: Read, entry: NamedEntry, all: ReadonlyMap<string,
     const aliases = masked ? [] : read.view.aliases.map((alias) => alias.trim()).filter((alias) => alias !== "" && alias !== read.view.name.trim() && !masks.has(alias));
     const rows: Row[] = [
         ...callsOf(read, entry, all),
-        ...(caution === null || masked ? [] : [{label: caution.label, text: caution.text, warn: true}]),
+        ...(caution === null || masked ? [] : [{label: caution.label, text: caution.text, warn: true, ...(caution.topic === undefined ? {} : {topic: caution.topic})}]),
         ...(kind === "person" ? firstRow(
             [canonText("annotations.names.card.state"), wordsOf(read, "character", "现在的状态")],
             [canonText("annotations.names.card.wearing"), wordsOf(read, "look", "现在穿的")],
@@ -82,7 +84,7 @@ export function nameCard(read: Read, entry: NamedEntry, all: ReadonlyMap<string,
     ];
     // 人物写身份比写“人物”两个字有用；别的写种类。
     const what = (kind === "person" ? wordsOf(read, "character", "身份") : null) ?? kindText(entry);
-    return {title: read.view.name, tone: NAME_TONES[kind], ...(what === undefined || what === summary ? {} : {kind: what}), ...(summary === "" ? {} : {lead: summary}), rows: rows.slice(0, 3), open: openEntry(entry.id)};
+    return {title: read.view.name, tone: NAME_TONES[kind], ...(what === undefined || what === summary ? {} : {kind: what}), ...(summary === "" ? {} : {lead: summary}), rows: rows.slice(0, caution?.topic === undefined ? MAX_ROWS : MAX_ROWS + 1), open: openEntry(entry.id)};
 }
 
 /** 同名的几个里的一个：一行只写种类与简介。 */

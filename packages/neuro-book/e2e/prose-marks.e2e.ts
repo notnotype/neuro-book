@@ -19,6 +19,8 @@ import type {ProductServer} from "./fixtures";
 test.use({viewport: {width: 1440, height: 900}});
 
 const CHAPTERS = {
+    // 第 2 章换掉样本的正文，留下样本里标过的几句原话：挤在一行的、下一行全是读音的、带粗体又折行的。
+    2: `她说完就走。压在蛋糕旁边的那张卡，星瑾没去碰那张卡。淡金色的长发拢进帽子，第二条，好像也不太对。\n\n${"<ruby>灯<rt>dēng</rt></ruby>影在墙上晃，".repeat(9)}“你走的那几年，一个电话都没有。”${"<ruby>雨<rt>yǔ</rt></ruby>声大起来，".repeat(9)}\n`,
     4: "**星**瑕推开门，星瑾没有抬头。\n\n“你回来了。”星瑾说：“我以为‘明天’才到。”\n\n<ruby>星<rt>xīng</rt></ruby><ruby>瑕<rt>xiá</rt></ruby>把<ruby>彗<rt>huì</rt></ruby>星<ruby>徽章<rt>huīzhāng</rt></ruby>放在桌上，又看了一眼星瑾，灯影在墙上晃了晃，两个人谁也没有先开口，雨声一点一点大起来。\n\n他说：“半句没说完\n\n“好。”她应了一声。\n",
     5: "星瑕走了。\n",
     6: "星瑕与星瑾。\n",
@@ -36,7 +38,7 @@ test.beforeAll(async () => {
     const {stdout} = await promisify(execFile)("bun", [join("scripts", "canon-sample.ts"), "--plot", projectDir], {cwd: PACKAGE_ROOT});
     const {projectId} = JSON.parse(stdout) as {projectId: string};
     const binder = join(projectDir, "manuscripts.binder");
-    for (const [id, text] of Object.entries(CHAPTERS)) await writeFile(join(binder, `0000${id}-第${id}章.md`), text);
+    for (const [id, text] of Object.entries(CHAPTERS)) await writeFile(join(binder, id === "2" ? "00002-用钱说话.md" : `0000${id}-第${id}章.md`), text);
     await writeFile(join(binder, "binder.xml"), "<binder nextId=\"8\">\n<group title=\"卷一 入学\"><chapter id=\"1\"/><chapter id=\"2\"/><chapter id=\"3\"/></group>\n<group title=\"卷二 回家\"><chapter id=\"4\"/><chapter id=\"5\"/><chapter id=\"6\"/><chapter id=\"7\"/></group>\n</binder>\n");
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: projectDir}]}));
@@ -243,4 +245,72 @@ test("暗色里标记换成暗色那一套颜色：台词比纸面亮，看得�
     await page.evaluate((now) => document.documentElement.setAttribute("data-nb-appearance", now), before === "dark" ? "light" : "dark");
     seen[before === "dark" ? "light" : "dark"] = await inkOf();
     expect(seen).toEqual({light: "#1f5f58", dark: "#9fd2c6"});
+});
+
+const notes = (page: Page): Locator => page.locator("[data-editor-control=\"markdown\"] [data-prose-note]:visible");
+
+/** 行下的小字摆得对不对：在自己那句话最后一行的下面、不出栏、互不压着、不压在读音上。交回不对的地方。 */
+const misplaced = (page: Page): Promise<string[]> => page.locator("[data-editor-control=\"markdown\"]:visible").evaluate((control) => {
+    const problems: string[] = [];
+    const column = control.querySelector(".ProseMirror")!.getBoundingClientRect();
+    const readings = [...control.querySelectorAll("rt")].map((item) => item.getBoundingClientRect());
+    const lines = [...control.querySelectorAll(".nb-mark-note")].flatMap((item) => [...item.getClientRects()]);
+    const boxes = [...control.querySelectorAll<HTMLElement>("[data-prose-note]")].map((item) => ({text: item.textContent ?? "", box: item.getBoundingClientRect()}));
+    const crosses = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+    for (const [index, {text, box}] of boxes.entries()) {
+        if (box.left < column.left - 5 || box.right > column.right + 5) problems.push(`出栏：${text}`);
+        if (!lines.some((line) => box.top > (line.top + line.bottom) / 2 && box.top < line.bottom + 6)) problems.push(`不在画线的那一行下面：${text}`);
+        if (boxes.some((other, at) => at > index && crosses(box, other.box))) problems.push(`压着别的小字：${text}`);
+        if (readings.some((reading) => crosses(box, reading))) problems.push(`压着读音：${text}`);
+    }
+    return problems;
+});
+
+test("行下的小字：伏笔与信错了的写在自己那一行下面，开关它们一个字都不挪；挤、窄、不缩进时也摆得下", async ({page}) => {
+    await openChapter(page, "2");
+    await expect(notes(page).filter({hasText: "星瑾以为哥哥那几年不想回家"})).toHaveCount(1);
+    await expect(notes(page).filter({hasText: "埋下"}).first()).toBeVisible();
+    expect(await misplaced(page)).toEqual([]);
+    // 线只用文字装饰画，告诫是虚线。
+    const drawn = await editor(page).locator(".nb-mark-note").evaluateAll((items) => items.map((item) => getComputedStyle(item)).map(({textDecorationLine, textDecorationStyle}) => `${textDecorationLine} ${textDecorationStyle}`));
+    expect(new Set(drawn)).toEqual(new Set(["underline solid", "underline dashed"]));
+
+    const marked = await layout(page);
+    await button(page).click();
+    for (const id of ["nbook.plot.knowing", "nbook.plot.foreshadow"]) await menu(page).locator(`[data-annotation-row="${id}"] button`).first().click();
+    await expect(notes(page)).toHaveCount(0);
+    await expect(editor(page).locator(".nb-mark-note")).toHaveCount(0);
+    const plain = await layout(page);
+    expect(Math.max(...plain.map((value, index) => Math.abs(value - marked[index]!)))).toBeLessThanOrEqual(0.2);
+    await menu(page).locator("[data-annotations-reset]").click();
+    await page.keyboard.press("Escape");
+    await expect(notes(page).first()).toBeVisible();
+
+    for (const settings of [{"nbook.editor/markdown.firstLineIndent": false}, {"nbook.editor/markdown.fontSize": 22}, {}]) {
+        await writeFile(settingsFile, JSON.stringify(settings));
+        for (const width of [1440, 900, 700]) {
+            await page.setViewportSize({width, height: 900});
+            await expect.poll(() => misplaced(page)).toEqual([]);
+            await expect(notes(page).first()).toBeVisible();
+        }
+    }
+    await rm(settingsFile, {force: true});
+});
+
+test("行下的小字跟着打字走；点它出说明、不动光标；名字的卡片不把小字说过的再说一遍", async ({page}) => {
+    await openChapter(page, "2");
+    const first = editor(page).locator("p").first();
+    const plant = notes(page).filter({hasText: "第 3 章回收"}).first();
+    await expect(plant).toBeVisible();
+    await first.click();
+    await page.keyboard.press("Home");
+    await page.keyboard.type("雨停了，天还没亮，巷子里一个人也没有。她站在门口听了一会儿。");
+    await expect.poll(() => misplaced(page)).toEqual([]);
+    const caret = await page.evaluate(() => getSelection()!.focusOffset);
+    await plant.click();
+    await expect(card(page)).toHaveAttribute("data-state", "ready");
+    await expect(card(page)).toContainText("那张卡");
+    expect(await page.evaluate(() => getSelection()!.focusOffset)).toBe(caret);
+    await page.keyboard.press("Escape");
+    await expect(card(page)).toHaveCount(0);
 });

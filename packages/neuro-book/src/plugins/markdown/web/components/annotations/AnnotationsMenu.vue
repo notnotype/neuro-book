@@ -82,8 +82,8 @@ function stateOf(row: AnnotationRow): string {
 }
 
 const sampleClass = (row: AnnotationRow): string => {
-    const {channel, sample} = row.declaration;
-    return `nb-mark-${channel} nb-mark-${sample.tone}-${channel}${channel === "wash" ? " nb-mark-start nb-mark-end" : ""}`;
+    const {channel, sample, level} = row.declaration;
+    return `nb-mark-${channel} nb-mark-${sample.tone}-${channel}${channel === "wash" ? " nb-mark-start nb-mark-end" : ""}${channel === "note" && level === "warning" ? " nb-mark-note-warning" : ""}`;
 };
 
 function leave(action: () => void): void {

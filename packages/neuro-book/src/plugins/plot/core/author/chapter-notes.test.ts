@@ -117,5 +117,7 @@ describe("伏笔的节点", () => {
         w.texts.set("ch1", "电话响了，没人接。\n\n她听着，电话响了又停。\n");
         w.change(chapter("ch1"), {told: [{...quoted("ch1", "电话响了", node(call, "plant")), nth: 2}]});
         expect(chapterNotes(w.view(), "ch1").foreshadows.map(({anchor}) => anchor)).toEqual([{quote: "电话响了", context: {before: "她听着，", after: "又停。"}}]);
+        w.texts.set("ch1", "电话响了。\n\n电话响了。\n");
+        expect(chapterNotes(w.view(), "ch1").foreshadows).toEqual([]);
     });
 });

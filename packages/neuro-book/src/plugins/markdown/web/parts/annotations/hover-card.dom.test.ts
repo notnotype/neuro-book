@@ -14,8 +14,9 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import type {AnnotationCard, AnnotationProvider, AnnotationResult, AnnotationTarget} from "../../contracts";
 import type {ActiveAnnotation} from "./catalog";
-import {CARD_DELAY_MS, CARD_GRACE_MS, CARD_TIMEOUT_MS, HoverCard} from "./hover-card";
+import {CARD_DELAY_MS, CARD_GRACE_MS, CARD_TIMEOUT_MS, HoverCard, NOTE_CARD_DELAY_MS} from "./hover-card";
 import {MarkdownAnnotations, paintAnnotations} from "./paint";
+import type {PaintedNote} from "./paint";
 
 const language = defaultMarkdownLanguage();
 const cleanups: Array<() => void> = [];
@@ -26,19 +27,22 @@ afterEach(() => {
 const cardFor = (title: string): AnnotationResult<AnnotationCard> => ({ok: true, value: {items: [{title, tone: "rose", rows: []}]}});
 
 /** 正文里的“星瑕”“星瑾”都标上；`星瑕` 的“瑕”带注音，画成两片。 */
-function open(describe: AnnotationProvider["describe"]) {
+function open(describe: AnnotationProvider["describe"], noted: ReadonlySet<string> = new Set()) {
     const host = document.createElement("div");
     document.body.append(host);
     const editor = new Editor({element: host, extensions: [...createMarkdownEditorExtensions({language, placeholder: "", host: {base: () => null, assets: null, chips: defaultChipEnv}, commentMarkerLabel: null}), MarkdownAnnotations]});
     editor.commands.setContent(codecFor(editor.schema, language).read("星<ruby>瑕<rt>xiá</rt></ruby>看着星瑾。\n").doc.toJSON());
     const provider: AnnotationProvider = {scan: async () => ({ok: true, value: []}), ...(describe === undefined ? {} : {describe})};
     const kind: ActiveAnnotation = {id: "test.names", declaration: {title: "名字", channel: "wash", setting: "test/on", order: 1, sample: {text: "样", tone: "rose"}}, setting: {} as ActiveAnnotation["setting"], provider: () => provider};
-    paintAnnotations(editor, kind.id, "wash", [{pos: 0, hits: [{from: 0, to: 2, tone: "rose", detail: "xia"}, {from: 4, to: 6, tone: "rose", detail: "jin"}]}]);
+    paintAnnotations(editor, kind.id, {channel: "wash", warning: false}, [{pos: 0, hits: [{from: 0, to: 2, tone: "rose", detail: "xia"}, {from: 4, to: 6, tone: "rose", detail: "jin"}]}]);
+    // 行下的一条小字；真的由 `AnnotationNoteLayer` 画。
+    const small = document.createElement("button");
+    const note: PaintedNote = {kind: kind.id, tone: "rust", from: 5, to: 7, detail: "jin", note: {text: "星瑾还不知道", topics: []}};
     const clock = new ManualClock();
     const problems: string[] = [];
     let kinds: ReadonlyArray<ActiveAnnotation> = [kind];
     let onTheWay = false;
-    const hover = new HoverCard({clock, report: (_kind, code) => problems.push(code), kinds: () => kinds, onTheWay: () => onTheWay});
+    const hover = new HoverCard({clock, report: (_kind, code) => problems.push(code), kinds: () => kinds, onTheWay: () => onTheWay, noteAt: (node) => (node === small ? note : null), noted: () => noted});
     hover.attach(editor, "甲", "project://a.md");
     cleanups.push(() => {
         hover.detach();
@@ -53,7 +57,7 @@ function open(describe: AnnotationProvider["describe"]) {
         hover.move(event);
     };
     const mark = (text: string): Element => [...host.querySelectorAll(".nb-mark-wash")].find((item) => item.textContent === text)!;
-    return {editor, host, hover, clock, problems, over, mark, plain: host.querySelector("p")!, setKinds: (next: typeof kinds) => (kinds = next), setOnTheWay: (next: boolean) => (onTheWay = next)};
+    return {small, note, editor, host, hover, clock, problems, over, mark, plain: host.querySelector("p")!, setKinds: (next: typeof kinds) => (kinds = next), setOnTheWay: (next: boolean) => (onTheWay = next)};
 }
 
 const ready = (hover: HoverCard, title: string) => waitUntil(`${title} 的卡片出来`, () => {
@@ -206,4 +210,40 @@ it("不合格的内容与抛错都写没读到，各记一条诊断", async () =
     hover.retry();
     await waitUntil("第二次没读到", () => (problems.length === 2 && hover.shown.value?.state === "failed" ? true : null));
     expect(problems).toEqual(["bad-card", "threw"]);
+});
+
+it("停在行下的小字上短一些就出；点一下当场出；选着字时都不出", async () => {
+    const asked: AnnotationTarget[] = [];
+    const {editor, hover, clock, over, small, note} = open(async (target) => {
+        asked.push(target);
+        return cardFor("那件事");
+    });
+    over(small);
+    clock.advance(NOTE_CARD_DELAY_MS - 1);
+    expect(asked).toEqual([]);
+    clock.advance(1);
+    await ready(hover, "那件事");
+    expect(asked).toMatchObject([{text: "星瑾", detail: "jin"}]);
+    hover.close();
+    hover.pick(note);
+    await ready(hover, "那件事");
+    expect(asked).toHaveLength(2);
+    hover.close();
+    editor.commands.setTextSelection({from: 1, to: 3});
+    hover.pick(note);
+    expect(hover.shown.value).toBeNull();
+    expect(asked).toHaveLength(2);
+});
+
+it("行下的小字正写着的那件事，名字的卡片不再写；从小字自己打开的照写", async () => {
+    const rows = [{label: "误以为", text: "哥哥不想回家", topic: "这件事"}, {label: "不知道", text: "另一件", topic: "别的事"}, {label: "状态", text: "生气"}];
+    const {hover, clock, over, mark, note} = open(async () => ({ok: true, value: {items: [{title: "星瑾", tone: "rose", rows}]}}), new Set(["这件事"]));
+    over(mark("星瑾"));
+    clock.advance(CARD_DELAY_MS);
+    await ready(hover, "星瑾");
+    expect(hover.shown.value!.card!.items[0]!.rows.map(({label}) => label)).toEqual(["不知道", "状态"]);
+    hover.close();
+    hover.pick(note);
+    await ready(hover, "星瑾");
+    expect(hover.shown.value!.card!.items[0]!.rows).toHaveLength(3);
 });

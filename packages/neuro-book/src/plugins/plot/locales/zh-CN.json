@@ -2553,5 +2553,56 @@
     "caution": {
         "misbelieves": "误以为",
         "unaware": "不知道"
+    },
+    "annotations": {
+        "knowing": {
+            "title": "谁还不知道",
+            "sample": "哥哥"
+        },
+        "foreshadow": {
+            "title": "伏笔",
+            "sample": "那张卡"
+        }
+    },
+    "notes": {
+        "unaware": "{{people}}还不知道{{point}}",
+        "forgot": "{{people}}忘了{{point}}",
+        "misbelieves": "{{people}}以为{{belief}}",
+        "two": "{{one}}和{{other}}",
+        "many": "{{one}}、{{other}}等 {{count}} 人",
+        "role": {
+            "plant": "埋下",
+            "echo": "提到",
+            "mislead": "误导",
+            "partial": "部分回收",
+            "payoff": "回收"
+        },
+        "named": "{{name}}，{{line}}",
+        "next": "{{role}}，第 {{index}} 章{{next}}",
+        "dropped": "{{role}}，不打算回收",
+        "planted": "{{role}}，第 {{index}} 章埋下",
+        "card": {
+            "point": "知情",
+            "foreshadow": "伏笔",
+            "people": "他们",
+            "knows": "知道的",
+            "reader": "读者",
+            "readerDegree": {
+                "knows": "已经知道",
+                "suspects": "起了疑心",
+                "unaware": "还不知道"
+            },
+            "open": "打开条目"
+        }
+    },
+    "settings": {
+        "notes": {
+            "knowing": {
+                "title": "行下写谁还不知道、谁信错了"
+            },
+            "foreshadow": {
+                "title": "行下写伏笔"
+            }
+        }
     }
 }

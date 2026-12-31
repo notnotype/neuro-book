@@ -14,6 +14,8 @@
     --nb-mark-neutral: #7c7264;
     --nb-mark-teal: #16908c;
     --nb-mark-pine: #1f5f58;
+    --nb-mark-rust: #a84e10;
+    --nb-mark-blue: #235370;
     --nb-mark-wash-strength: 23%;
 }
 
@@ -27,6 +29,8 @@
     --nb-mark-neutral: #bdb2a2;
     --nb-mark-teal: #63cfc8;
     --nb-mark-pine: #9fd2c6;
+    --nb-mark-rust: #e3a247;
+    --nb-mark-blue: #7eb5d6;
     --nb-mark-wash-strength: 24%;
 }
 
@@ -46,6 +50,17 @@
 :where(.nb-mark-neutral-ink) { --nb-mark-ink: var(--nb-mark-neutral); }
 :where(.nb-mark-teal-ink) { --nb-mark-ink: var(--nb-mark-teal); }
 :where(.nb-mark-pine-ink) { --nb-mark-ink: var(--nb-mark-pine); }
+:where(.nb-mark-rose-note) { --nb-mark-note: var(--nb-mark-rose); }
+:where(.nb-mark-green-note) { --nb-mark-note: var(--nb-mark-green); }
+:where(.nb-mark-indigo-note) { --nb-mark-note: var(--nb-mark-indigo); }
+:where(.nb-mark-amber-note) { --nb-mark-note: var(--nb-mark-amber); }
+:where(.nb-mark-clay-note) { --nb-mark-note: var(--nb-mark-clay); }
+:where(.nb-mark-neutral-note) { --nb-mark-note: var(--nb-mark-neutral); }
+:where(.nb-mark-teal-note) { --nb-mark-note: var(--nb-mark-teal); }
+:where(.nb-mark-pine-note) { --nb-mark-note: var(--nb-mark-pine); }
+:where(.nb-mark-blue-note) { --nb-mark-note: var(--nb-mark-blue); }
+/* 同一截字上既有提醒又有告诫时只画告诫的线：两类叠在一起时后写的生效，所以告诫常用的颜色排最后。 */
+:where(.nb-mark-rust-note) { --nb-mark-note: var(--nb-mark-rust); }
 
 /*
  * 淡底的浓淡：`--nb-mark-wash-level` 由设置给（轻 0.72、标准 1），`--nb-mark-wash-focus` 在光标所在的段是 1、别的段是 0.66。
@@ -85,6 +100,24 @@
     color: color-mix(in srgb, var(--nb-mark-ink) var(--nb-mark-ink-mix, 78%), var(--text-main));
 }
 
+/*
+ * 行下的细线。用文字装饰画：跟着字走、折行后每行各一条，不占高度。离字的距离按定稿量的（字号 17 像素时线顶在行中线下 10.5 像素）。
+ * 小字在正文外面的一层里（`components/annotations/AnnotationNoteLayer.vue`）。
+ */
+:where(.nb-mark-note) {
+    text-decoration: underline solid 1.5px color-mix(in srgb, var(--nb-mark-note) var(--nb-mark-note-strength, 42%), transparent);
+    text-decoration-skip-ink: none;
+    text-underline-offset: 0.185em;
+    transition: text-decoration-color 160ms var(--ease-layout);
+}
+
+:where(.nb-mark-note-warning) {
+    --nb-mark-note-strength: 55%;
+    text-decoration-style: dashed;
+}
+
+:where(.nb-mark-here .nb-mark-note) { --nb-mark-note-strength: 90%; }
+
 /* 作者选中的字上不留底色：两层底叠在一起，看不出选到哪里。 */
 :where(.nb-mark-wash.nb-mark-yield) {
     background: none;
@@ -92,6 +125,7 @@
 
 :where(.nb-mark-wash-fresh) { animation: nb-mark-wash-in 260ms ease-out; }
 :where(.nb-mark-ink-fresh) { animation: nb-mark-ink-in 260ms ease-out; }
+:where(.nb-mark-note-fresh:not(.nb-mark-wash-fresh, .nb-mark-ink-fresh)) { animation: nb-mark-note-in 260ms ease-out; }
 :where(.nb-mark-wash-fresh.nb-mark-ink-fresh) { animation: nb-mark-wash-in 260ms ease-out, nb-mark-ink-in 260ms ease-out; }
 
 @keyframes nb-mark-wash-in {
@@ -102,9 +136,13 @@
     from { color: var(--text-main); }
 }
 
+@keyframes nb-mark-note-in {
+    from { text-decoration-color: transparent; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-    :where(.nb-mark-wash) { transition: none; }
-    :where(.nb-mark-wash-fresh, .nb-mark-ink-fresh) { animation: none; }
+    :where(.nb-mark-wash, .nb-mark-note) { transition: none; }
+    :where(.nb-mark-wash-fresh, .nb-mark-ink-fresh, .nb-mark-note-fresh) { animation: none; }
 }
 
 /* 高对比与强制配色下淡底看不清也不可靠，字色由系统定：都不画。 */

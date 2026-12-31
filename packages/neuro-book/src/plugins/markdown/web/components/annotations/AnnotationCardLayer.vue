@@ -7,6 +7,8 @@ import type {AnnotationCardItem} from "../../../shared/annotations";
 import {onTheWay, placeCard} from "../../parts/annotations/card-place";
 import type {Box, CardPlace, PlacedCard} from "../../parts/annotations/card-place";
 import type {HoverCard} from "../../parts/annotations/hover-card";
+import {noteSize, noteTop} from "../../parts/annotations/note-layout";
+import {blockAt, linesOf, union} from "../../parts/annotations/text-lines";
 import AnnotationCard from "./AnnotationCard.vue";
 
 const props = defineProps<{
@@ -22,36 +24,12 @@ const layer = ref<HTMLElement | null>(null);
 const card = ref<HTMLElement | null>(null);
 const at = shallowRef<PlacedCard | null>(null);
 
-const union = (rects: ReadonlyArray<Box>): Box => ({top: Math.min(...rects.map(({top}) => top)), bottom: Math.max(...rects.map(({bottom}) => bottom)), left: Math.min(...rects.map(({left}) => left)), right: Math.max(...rects.map(({right}) => right))});
-
-/** 一个词占的那几行，只算正文字；读音另算（`withReadings`）。 */
-function linesOf(editor: Editor, from: number, to: number): Box[] {
-    const start = editor.view.domAtPos(from, 1);
-    const end = editor.view.domAtPos(to, -1);
-    const whole = document.createRange();
-    whole.setStart(start.node, start.offset);
-    whole.setEnd(end.node, end.offset);
-    const lines: Box[] = [];
-    const walker = document.createTreeWalker(blockAt(editor, from), NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-        if (!whole.intersectsNode(node) || node.parentElement?.closest(".nb-ruby-text") != null) continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        if (node === start.node) range.setStart(node, start.offset);
-        if (node === end.node) range.setEnd(node, end.offset);
-        for (const rect of [...range.getClientRects()].filter(({width, height}) => width > 0 && height > 0)) {
-            const near = lines.findIndex((line) => rect.top < line.bottom && rect.bottom > line.top);
-            if (near === -1) lines.push(rect);
-            else lines[near] = union([lines[near]!, rect]);
-        }
-    }
-    return lines.sort((a, b) => a.top - b.top);
-}
-
-/** 这个位置所在的那一段。 */
-function blockAt(editor: Editor, pos: number): Node {
-    const at = editor.state.doc.resolve(pos);
-    return (at.depth === 0 ? null : editor.view.nodeDOM(at.before())) ?? editor.view.dom;
+/** 从小字上打开的卡片连小字一起让开：摆在下面时从小字的底下起。 */
+function withNote(editor: Editor, line: Box, note: boolean): Box {
+    if (!note) return line;
+    const {fontSize, lineHeight} = getComputedStyle(editor.view.dom);
+    const metrics = {fontSize: Number.parseFloat(fontSize), lineHeight: Number.parseFloat(lineHeight)};
+    return {...line, bottom: Math.max(line.bottom, (line.top + line.bottom) / 2 + noteTop(metrics.fontSize) + (noteSize(metrics)?.line ?? 0))};
 }
 
 /** 这一行上有注音时连读音一起算：卡片在上面时从最高的读音顶上让开，不只看这个词自己的。 */
@@ -76,7 +54,7 @@ function measure(): void {
     const {head} = editor.state.selection;
     const caretLine = withReadings(editor, head, editor.view.coordsAtPos(head));
     const caret = caretLine.bottom > area.top && caretLine.top < area.bottom ? caretLine : null;
-    const placed = placeCard({area, column: editor.view.dom.getBoundingClientRect(), first: withReadings(editor, shown.target.from, first), last, caret}, {width: card.value.offsetWidth, height: card.value.offsetHeight}, props.place);
+    const placed = placeCard({area, column: editor.view.dom.getBoundingClientRect(), first: withReadings(editor, shown.target.from, first), last: withNote(editor, last, shown.target.note), caret}, {width: card.value.offsetWidth, height: card.value.offsetHeight}, props.place);
     if (placed === null) return props.hover.close();
     const origin = layer.value.getBoundingClientRect();
     at.value = {...placed, x: placed.x - origin.left, y: placed.y - origin.top};
@@ -88,7 +66,8 @@ defineExpose({
         const shown = props.hover.shown.value;
         if (shown === null || props.editor === null || card.value === null) return false;
         const lines = linesOf(props.editor, shown.target.from, shown.target.to);
-        return lines.length > 0 && onTheWay(point, union(lines), card.value.getBoundingClientRect());
+        const last = lines.at(-1);
+        return last !== undefined && onTheWay(point, union([...lines, withNote(props.editor, last, shown.target.note)]), card.value.getBoundingClientRect());
     },
 });
 

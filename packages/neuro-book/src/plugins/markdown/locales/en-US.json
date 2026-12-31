@@ -140,7 +140,8 @@
             "failed": "Couldn't read this",
             "retry": "Try again",
             "same": "{{count}} entries with this name"
-        }
+        },
+        "notes": "Notes under the lines"
     },
     "settingsSections": {
         "marks": {

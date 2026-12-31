@@ -40,6 +40,10 @@ export interface AnnotationHit {
     readonly tone: AnnotationTone;
     /** 这一处指的是什么，由贡献方自己定；`describe` 时原样交回。没有就不给。 */
     readonly detail?: string;
+    /** 行下的小字，`note` 这种画法必给。`text` 是一句短话；`short` 是同一行放不下时换上的几个字，不给就不换。 */
+    readonly note?: {readonly text: string; readonly short?: string};
+    /** 小字说的是哪几件事，由贡献方起名：小卡片里同名的一行（`rows[].topic`）不再写一遍。 */
+    readonly topics?: ReadonlyArray<string>;
 }
 
 export type AnnotationResult<Value> = {readonly ok: true; readonly value: Value} | {readonly ok: false; readonly code: string};

@@ -11,21 +11,14 @@ import {extractProseDocument} from "nbook/shared/prose-spans";
 import type {ProseDocument} from "nbook/shared/prose-spans";
 
 import {ENTRY_TYPES, MARK_IDS} from "../../shared/declarations";
+import {ANCHOR_CONTEXT, placesOf} from "../../shared/note-anchor";
+import type {NoteAnchor} from "../../shared/note-anchor";
 import {positionKeyOf} from "../change-index";
 import {foreshadowIndex} from "../foreshadowing";
 import type {ForeshadowIndex, Role} from "../foreshadowing";
 import {knowingChangesOf, knowingIndex, readerTellings, toldSegments} from "../knowledge";
 import {perViewCache} from "../view-cache";
 import {authorPeople, bodyOf, isSecret, secrecyOf} from "./knowing";
-
-/** 前后各带这么多字，用来认出是同样几个字里的哪一处。 */
-const CONTEXT = 24;
-
-/** 一句话在看得见的正文里的样子。这一章只出现一次时 `context` 为 null；几次时给前后的字。 */
-export interface NoteAnchor {
-    readonly quote: string;
-    readonly context: {readonly before: string; readonly after: string} | null;
-}
 
 /** 几个人对同一件事一样不知道、一样忘了时并成一条；信错了的各信各的，一人一条。 */
 export interface KnowingNote {
@@ -208,11 +201,15 @@ class Anchors {
         const end = last.literal ? Math.min(last.visibleEnd, last.visibleStart + to - last.rawStart) : last.visibleEnd;
         const quote = block.visibleText.slice(begin, end);
         if (quote.trim() === "") return null;
-        const once = this.#count(quote) === 1;
-        return {quote, context: once ? null : {before: block.visibleText.slice(Math.max(0, begin - CONTEXT), begin), after: block.visibleText.slice(end, end + CONTEXT)}};
+        const plain: NoteAnchor = {quote, context: null};
+        if (this.#count(plain) === 1) return plain;
+        const text = block.visibleText;
+        const placed: NoteAnchor = {quote, context: {before: text.slice(Math.max(0, begin - ANCHOR_CONTEXT), begin), after: text.slice(end, end + ANCHOR_CONTEXT)}};
+        // 连前后的字都一样：分不清是哪一处，不标。
+        return this.#count(placed) === 1 ? placed : null;
     }
 
-    #count(quote: string): number {
-        return this.#document.blocks.reduce((sum, block) => sum + block.visibleText.split(quote).length - 1, 0);
+    #count(anchor: NoteAnchor): number {
+        return this.#document.blocks.reduce((sum, block) => sum + placesOf(block.visibleText, anchor).length, 0);
     }
 }
