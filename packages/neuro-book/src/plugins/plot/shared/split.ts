@@ -35,9 +35,10 @@ export const SplitBeatSchema = Type.Object({
     place: Type.Union([Type.Object({entry: Id}), Type.Object({label: Name}), Type.Null()]),
     /** 前因：已有的节拍，或这一次拆出来的第几条（从 0 起，总在它前面）。 */
     causes: Type.Array(Type.Union([Type.Object({change: Id}), Type.Object({nth: Type.Integer({minimum: 0})})])),
+    /** 设定变化。知情与关系一律写成“改那一行”，写入时再看那一行此刻在不在（`core/split/settings.ts`）。 */
     patches: Type.Array(PatchSchema),
     seeds: Type.Array(Type.Object({foreshadow: Id, role: Type.Union([Type.Literal("plant"), Type.Literal("echo"), Type.Literal("mislead"), Type.Literal("partial"), Type.Literal("payoff")])})),
-    /** 说的就是这条已有的节拍，不另建。 */
+    /** 模型说这就是哪条已有的节拍；算不算数由写入时定。 */
     same: Type.Union([Id, Type.Null()]),
 });
 export type SplitBeat = Static<typeof SplitBeatSchema>;
@@ -48,13 +49,22 @@ const Beats = {
     half: Type.Boolean(),
     /** 交去拆了、没拆出东西的几段，只留字的写法；只回了一半时不知道，是空的。 */
     passed: Type.Array(Type.String()),
+    /**
+     * 这几处变化动到的列表行，在这一章开头有没有：`条目|know.知情[秘密]`。窗口读不到条目的值，由核对的这一步带过去；没有这一行时，写入的是
+     * 新加一行，不是改一行。
+     */
+    rows: Type.Array(Type.Object({row: Type.String(), there: Type.Boolean()})),
 };
-/** 拆好、等着写进世界的一份。 */
-export const SplitResultSchema = Type.Object({chapter: Id, line: Id, ...Beats});
+const Again = {
+    /** 作者点了“再拆一遍”：看过、没拆出东西的也拆；这一章一条拆出来的都不剩时，删掉过的也重新拆。 */
+    again: Type.Boolean(),
+};
+/** 拆好、等着写进世界的一份。`seen` 是开拆时在场的节拍：拆的途中才删掉的，不算作者不要新的这句。 */
+export const SplitResultSchema = Type.Object({chapter: Id, line: Id, seen: Type.Array(Id), ...Again, ...Beats});
 export type SplitResult = Static<typeof SplitResultSchema>;
 
 /** 流程的输入：开拆那一刻的粗纲，与上次没拆出东西、这次也不拆的几段。 */
-export const SplitInputSchema = Type.Object({chapter: Id, line: Id, text: Type.String({minLength: 1, maxLength: DRAFT_TEXT_MAX}), passed: Type.Array(Type.String())});
+export const SplitInputSchema = Type.Object({chapter: Id, line: Id, text: Type.String({minLength: 1, maxLength: DRAFT_TEXT_MAX}), passed: Type.Array(Type.String()), ...Again});
 export type SplitInput = Static<typeof SplitInputSchema>;
 
 /** 流程自己的失败码；模型那边的照搬 `nbook.workflow` 的（`model-network`、`role-unbound` 等）。 */
@@ -102,7 +112,7 @@ export const plotSplitWorkContract = defineRemoteService({
         /** `reply` 是模型回的全文；`cut` 为真是撞上长度上限断的。一行都认不出时 `readable` 为假。 */
         check: {
             input: Type.Object({...SplitInputSchema.properties, refs: SplitRefsSchema, reply: Type.String(), cut: Type.Boolean()}),
-            output: Type.Object({readable: Type.Boolean(), ...Beats}),
+            output: Type.Object({readable: Type.Boolean(), seen: Type.Array(Id), ...Beats}),
             effect: "read",
             errors: {plot: Code},
         },

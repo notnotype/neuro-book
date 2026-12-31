@@ -11,19 +11,32 @@ import type {CanonReadView, Mark, StoryChange, StoryChangeDraft} from "@notnotyp
 import {MARK_IDS} from "../../shared/declarations";
 import {discardedBeatIds} from "../beats/checks";
 import {explicitBeatPlaceOf, writtenBeatIdSet} from "../beats/read";
+import {likeness} from "./clauses";
 import type {DraftText} from "./clauses";
 
 export interface DraftMark {
     readonly chapter: string;
     readonly quote: string;
     readonly wrote?: string;
+    /** 作者从这一拍里去掉过的设定（`settingKey`）：再拆也不写回来。 */
+    readonly without?: readonly string[];
+    /** 拆的时候标上的伏笔。 */
+    readonly seeds?: readonly string[];
 }
 
 export function draftMarkOf(change: Pick<StoryChange, "marks">): DraftMark | null {
     const mark = (change.marks ?? []).find((item) => item.kind === MARK_IDS.fromDraft);
-    return mark === undefined || typeof mark.chapter !== "string" || typeof mark.quote !== "string" ? null : {chapter: mark.chapter, quote: mark.quote, ...(typeof mark.wrote === "string" ? {wrote: mark.wrote} : {})};
+    if (mark === undefined || typeof mark.chapter !== "string" || typeof mark.quote !== "string") return null;
+    const words = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
+    const [without, seeds] = [words(mark.without), words(mark.seeds)];
+    return {chapter: mark.chapter, quote: mark.quote, ...(typeof mark.wrote === "string" ? {wrote: mark.wrote} : {}), ...(without.length === 0 ? {} : {without}), ...(seeds.length === 0 ? {} : {seeds})};
 }
-export const draftMark = (mark: DraftMark): Mark => ({kind: MARK_IDS.fromDraft, version: 1, ...mark});
+export const draftMark = ({chapter, quote, wrote, without = [], seeds = []}: DraftMark): Mark => ({
+    kind: MARK_IDS.fromDraft, version: 1, chapter, quote,
+    ...(wrote === undefined ? {} : {wrote}),
+    ...(without.length === 0 ? {} : {without: [...without]}),
+    ...(seeds.length === 0 ? {} : {seeds: [...seeds]}),
+});
 
 /**
  * 拆的时候会写的几项的摘要。前因与伏笔节点不算：再拆只往里加、从不去掉，作者改没改过都不会丢。补丁只取写入时给的三项，别的由内核补。
@@ -77,6 +90,9 @@ export function draftBeats(view: CanonReadView, chapter: string): DraftBeat[] {
     });
 }
 
+/** 两句原话像到这个程度，是同一句改过的。 */
+const SAME_SENTENCE = 0.8;
+
 export interface Alignment {
     /** 原话还在的：在第几段到第几段。 */
     readonly found: ReadonlyMap<string, {readonly from: number; readonly to: number}>;
@@ -88,11 +104,16 @@ export interface Alignment {
     readonly passed: readonly number[];
 }
 
-/** `passed` 是上次没拆出东西的几段，只留字的写法。 */
-export function alignDraft(draft: DraftText, beats: readonly DraftBeat[], passed: readonly string[]): Alignment {
+/**
+ * `passed` 是上次没拆出东西的几段，只留字的写法。`again` 是作者点了“再拆一遍”：看过的也算没拆；拆出来的一条都不剩时，删掉过的那几句
+ * 也算没拆，不然这一章再也拆不出东西。还剩着几条时，作者一条条删掉的仍然不回来。
+ */
+export function alignDraft(draft: DraftText, all: readonly DraftBeat[], passed: readonly string[], again = false): Alignment {
+    const beats = again && all.every((beat) => beat.state === "dropped") ? [] : all;
     const found = new Map<string, {readonly from: number; readonly to: number}>();
     const taken = new Set<string>();
     const lost: DraftBeat[] = [];
+    const byId = new Map(beats.map((beat) => [beat.change.id, beat] as const));
     // 同一句话写了两遍、拆成两条时各认各的；一句话拆成几条的认同一处。
     for (const beat of beats) {
         const places = draft.find(beat.mark.quote);
@@ -104,8 +125,17 @@ export function alignDraft(draft: DraftText, beats: readonly DraftBeat[], passed
         taken.add(`${String(place.from)}:${String(place.to)}`);
         found.set(beat.change.id, place);
     }
+    // 作者删掉了一句话的几条里的一条，那句话改过又改回原样：删掉的那条原话对上了，还在的几条却停在改过的说法上。这句要重新拆，
+    // 删掉的那条照旧不回来（配对时认得出它）。
+    for (const beat of beats) {
+        if (beat.state !== "dropped" || !found.has(beat.change.id) || !lost.some((other) => other.state === "fresh" && likeness(other.mark.quote, beat.mark.quote) >= SAME_SENTENCE)) continue;
+        const {from, to} = found.get(beat.change.id)!;
+        if ([...found].some(([id, place]) => id !== beat.change.id && byId.get(id)!.state !== "dropped" && place.from === from && place.to === to)) continue;
+        found.delete(beat.change.id);
+        lost.push(beat);
+    }
     const covered = new Set([...found.values()].flatMap(({from, to}) => Array.from({length: to - from + 1}, (_none, step) => from + step)));
-    const seen = new Set(passed);
+    const seen = new Set(again ? [] : passed);
     const open = draft.clauses.flatMap((_clause, index) => (covered.has(index) ? [] : [index]));
     return {
         found,

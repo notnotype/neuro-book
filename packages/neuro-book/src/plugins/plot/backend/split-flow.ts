@@ -24,7 +24,7 @@ type Reply<T> = {readonly ok: true; readonly value: T} | {readonly ok: false; re
 /** 项目那边的两步。 */
 export interface SplitWork {
     prompt(project: string, input: SplitInput): Promise<Reply<SplitPrompt | null>>;
-    check(project: string, input: SplitInput & {readonly refs: SplitPrompt["refs"]; readonly reply: string; readonly cut: boolean}): Promise<Reply<Pick<SplitResult, "beats" | "half" | "passed"> & {readonly readable: boolean}>>;
+    check(project: string, input: SplitInput & {readonly refs: SplitPrompt["refs"]; readonly reply: string; readonly cut: boolean}): Promise<Reply<Pick<SplitResult, "beats" | "half" | "passed" | "seen" | "rows"> & {readonly readable: boolean}>>;
 }
 
 /** 合同里的值都是可序列化的 JSON；只是类型上没有索引签名。 */
@@ -77,8 +77,9 @@ export function splitFlow(work: SplitWork): FlowDefinition {
                     const checked = worldRead(await work.check(project, input as unknown as Parameters<SplitWork["check"]>[1]));
                     if (!checked.readable) throw new FlowError(SPLIT_FAILURES.unreadable, "no line of the reply could be read");
                     if (checked.beats.length === 0) throw new FlowError(SPLIT_FAILURES.empty, "the reply has no beats");
-                    const {chapter, line} = input as unknown as SplitInput;
-                    return json({chapter, line, beats: checked.beats, half: checked.half, passed: checked.passed} satisfies SplitResult);
+                    const {chapter, line, again} = input as unknown as SplitInput;
+                    const {beats, half, passed, seen, rows} = checked;
+                    return json({chapter, line, again, beats, half, passed, seen, rows} satisfies SplitResult);
                 }),
             },
         },

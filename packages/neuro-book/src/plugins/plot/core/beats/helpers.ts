@@ -119,6 +119,18 @@ export class WriteStage {
     puts(): WriteRequest["puts"] {
         return [...this.#items.values()];
     }
+
+    /** 正在改成什么样；还没动过它时为 null。只看不改：`change()` 会把它算进要写的里面。 */
+    peek(id: string): StoryChangeDraft | null {
+        return (this.#items.get(this.key({kind: "change", id}))?.after as StoryChangeDraft | undefined) ?? null;
+    }
+
+    /** 收下另一个组合函数算好的写入。里面有这里已经在改的对象时一样都不收，返回 false：两边都从库里那份改起，合不到一起。 */
+    adopt(puts: WriteRequest["puts"]): boolean {
+        if (puts.some((put) => this.#items.has(this.key(put.ref)))) return false;
+        for (const put of puts) this.#items.set(this.key(put.ref), {ref: put.ref, after: put.after});
+        return true;
+    }
 }
 
 /* ---------- 写前引用清理（沿 mergedInto 解析并丢弃已删记录与已删条目） ---------- */

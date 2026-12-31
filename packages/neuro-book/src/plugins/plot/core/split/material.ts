@@ -19,9 +19,9 @@ import {SPLIT_SYSTEM} from "./prompt";
 const ENTRIES_MAX = 160;
 const SUMMARY_MAX = 60;
 const BEATS_BEFORE_MAX = 24;
-/** 至少给这么多输出；粗纲长时按字数加。 */
-const OUTPUT_MIN = 4_000;
-const OUTPUT_PER_CHAR = 3;
+/** 至少给这么多输出；粗纲长时按字数加。会先想一遍的模型，想的那部分也算在里面，给少了一条都写不出来。 */
+const OUTPUT_MIN = 12_000;
+const OUTPUT_PER_CHAR = 4;
 const OUTPUT_MAX = 32_000;
 
 const PLACE = "地点";
@@ -35,6 +35,12 @@ export function entryNow(view: CanonReadView, chapter: string, id: string): Entr
         if (read !== null && !isPositionFailure(read)) return read.deleted ? null : read;
     }
     return null;
+}
+
+/** 这一章开头的条目；读不出来为 null。 */
+export function chapterStart(view: CanonReadView, chapter: string, id: string): EntryView | null {
+    const read = view.entry(id, {kind: "chapter", chapter, edge: "start"}, "planned");
+    return read === null || isPositionFailure(read) || read.deleted ? null : read;
 }
 
 /** 一处能改的设定：数、几选一的，与“现在的状态”这类一笔一笔往下记的。别的文字改写成什么没有准数，留给维护设定的 Agent。 */
@@ -99,6 +105,9 @@ function nearBeats(view: CanonReadView, chapter: string): StoryChange[] {
     return [...(before === null ? [] : beatsIn(view, before)), ...beatsIn(view, chapter)];
 }
 
+/** 粗纲里写着和材料边界一样的标签时，换成全角括号，不会把后面的字读到材料外面去。 */
+const inert = (text: string): string => text.replace(/<(?=\s*\/?\s*(?:draft|world|beats|reply|reading)\b)/giu, "＜");
+
 const clip = (text: string, max: number): string => {
     const line = text.replace(/\s+/gu, " ").trim();
     return [...line].length <= max ? line : `${[...line].slice(0, max).join("")}…`;
@@ -108,8 +117,7 @@ const clip = (text: string, max: number): string => {
 export function splitPrompt(view: CanonReadView, input: SplitInput): SplitPrompt | null {
     const draft = readDraft(input.text);
     const known = draftBeats(view, input.chapter);
-    const aligned = alignDraft(draft, known, input.passed);
-    const sent = aligned.pending.length > 0 ? aligned.pending : aligned.passed;
+    const sent = alignDraft(draft, known, input.passed, input.again).pending;
     if (sent.length === 0) return null;
 
     const read = new Map<string, EntryView>();
@@ -158,7 +166,7 @@ export function splitPrompt(view: CanonReadView, input: SplitInput): SplitPrompt
         "</beats>",
         "",
         "<draft>",
-        ...draft.clauses.map((_clause, index) => `[${String(index + 1)}] ${draft.quote(index, index).replace(/\s+/gu, " ")}`),
+        ...draft.clauses.map((_clause, index) => `[${String(index + 1)}] ${inert(draft.quote(index, index).replace(/\s+/gu, " "))}`),
         "</draft>",
         "",
         `要拆的段：${rangesOf(sent)}${sent.length === draft.clauses.length ? "（全部）" : "。别的段已经有节拍了，只供你读懂上下文。"}`,

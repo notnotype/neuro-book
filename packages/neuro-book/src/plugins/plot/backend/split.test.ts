@@ -79,7 +79,7 @@ async function venue(root?: string) {
     const tasks = remote.use(tasksContract);
     let requests = 0;
     const start = async (chapter = "1", text = TEXT): Promise<string> => {
-        const started = await split.start({project: "P", requestId: `r${String(++requests)}-${crypto.randomUUID()}`, window: "w1", chapter, line: "main", text, passed: []});
+        const started = await split.start({project: "P", requestId: `r${String(++requests)}-${crypto.randomUUID()}`, window: "w1", chapter, line: "main", text, passed: [], again: false});
         if (!started.ok) throw new Error(JSON.stringify(started));
         return started.value.run;
     };
@@ -194,7 +194,7 @@ describe("没拆成", () => {
     test("没有可用的模型：当场说，不留下一条失败的运行", async () => {
         const {model, split, rows} = await venue();
         model.unresolved = "no-model";
-        expect(await split.start({project: "P", requestId: "r", window: "w", chapter: "1", line: "main", text: TEXT, passed: []})).toMatchObject({ok: false, code: "unconfigured", detail: {code: "no-model"}});
+        expect(await split.start({project: "P", requestId: "r", window: "w", chapter: "1", line: "main", text: TEXT, passed: [], again: false})).toMatchObject({ok: false, code: "unconfigured", detail: {code: "no-model"}});
         expect(await rows()).toEqual([]);
     });
 

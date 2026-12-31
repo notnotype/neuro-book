@@ -138,3 +138,17 @@ export function likeness(a: string, b: string): number {
     }
     return (2 * same) / (left.length + right.length - 2);
 }
+
+/** 一段话里相邻两个字的组合，数字不算：“三百”改成“五百”说的还是同一件事。 */
+function pairsOf(text: string): string[] {
+    const plain = plainText(text).replace(/[\d零〇一二两三四五六七八九十百千万亿]/gu, "");
+    return Array.from({length: Math.max(0, plain.length - 1)}, (_none, index) => plain.slice(index, index + 2));
+}
+
+/** `text` 说的有多少在 `within` 里也说了，0 到 1；短得没法比时为 0。`except` 里说过的那部分先从 `within` 里去掉。 */
+export function coverage(text: string, within: string, except = ""): number {
+    const pairs = pairsOf(text);
+    const spent = new Set(pairsOf(except));
+    const known = new Set(pairsOf(within).filter((pair) => !spent.has(pair)));
+    return pairs.length === 0 ? 0 : pairs.filter((pair) => known.has(pair)).length / pairs.length;
+}
