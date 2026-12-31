@@ -1,7 +1,7 @@
 /**
  * `nbook.workbench` 浏览器入口：提供窗口挂载的页面表（`/` 与 `/workbench`），定义页面贡献点 `workbench.pages`、视图贡献点
  * `workbench.views`、编辑器槽贡献点 `workbench.editor-area`、三个条目贡献点（状态栏、标题栏、活动栏底部）、页面浮层贡献点
- * `workbench.overlays`、`workbench.companions` 与无项目首页贡献点 `workbench.home`；向活动栏底部贡献头像占位；
+ * `workbench.overlays`、`workbench.companions`、账号头像位贡献点 `workbench.account` 与无项目首页贡献点 `workbench.home`；
  * 向命令系统贡献面板入口命令、切换主题与明暗的命令、五条面板命令，向其它插件提供选择服务（命令面板的选择模式），
  * 公开外壳的布局状态（`state.public`）；`/` 页挂着命令宿主（命令面板与浏览器键位分发）与文档根的设置（界面语言、
  * 产品主题）。布局 store 在外壳页面第一次挂载时才创建（`state/layout-host.ts`）；视图注册表在激活时就建立，接收者从
@@ -28,6 +28,7 @@ import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared
 import {settingsPage} from "nbook/ui/settings/settings-page";
 import {windowConnectionKey, windowDesktopKey, windowNavigationKey, windowPluginFilesKey, windowPluginsKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
+import {createComponentSlot} from "nbook/web/component-slot";
 
 import {descriptor} from "../plugin";
 import {OPEN_COMMANDS_DECLARATION, OPEN_COMMANDS_ID, PaletteSlot} from "./commands/open-commands";
@@ -58,6 +59,7 @@ import {ThemeEditorSession} from "./components/theme-editor/theme-editor-session
 import {EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
 import {workbenchText} from "../shared/text";
 import {USER_THEME_PLUGIN} from "../shared/user-themes";
+import {accountPoint, WORKBENCH_ACCOUNT_POINT} from "../shared/account";
 import {completeHomeDeclaration, validateHomeContribution, WORKBENCH_HOME_POINT, WORKBENCH_PATH} from "../shared/home";
 import {activityBarItemsPoint, statusbarItemsPoint, titlebarItemsPoint, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT} from "../shared/items";
 import type {ActivityBarItemDeclaration, ItemDeclaration} from "../shared/items";
@@ -70,7 +72,6 @@ import {viewContainersPoint, viewsPoint, WORKBENCH_VIEW_CONTAINERS_POINT, WORKBE
 import type {ViewContainerDeclaration, ViewDeclaration} from "../shared/views";
 import {workbenchRootKey} from "./contracts";
 import {createWorkbenchCatalog} from "./catalog";
-import type {ActivityBarItemImplementation} from "./contracts";
 import {EditorAreaSlot, validateEditorAreaContribution} from "./editor-area";
 import {recordGridIssues} from "./grid-diagnostics";
 import type {WorkbenchGridIssue} from "./grid-diagnostics";
@@ -103,18 +104,8 @@ import {createLocalServiceStatus} from "./local-service-status";
 const CommandHost = defineAsyncComponent(() => import("./commands/WorkbenchCommandHost.vue"));
 const Notifications = defineAsyncComponent(() => import("./components/WorkbenchNotifications.vue"));
 
-/**
- * 头像占位（docs/specs/ui/workbench-shell.md 输出 40）：账户插件迁回前不可点，样子同书架右上角的头像位；账户插件迁回时由它
- * 贡献真正的头像，这一条随之删去。
- */
-const PROFILE_ITEM = "nbook.workbench.profile";
 /** 换主题与明暗，排在“外观”页最上面；两项设置各自一行，所以小标题也由页面画。 */
 const THEME_SETTINGS_PAGE_DECLARATION: WrittenSettingsPageDeclaration = {icon: "i-lucide-palette", category: "app", place: "appearance", order: 5, ownHeadings: true, settingRows: true, description: workbenchText("settingsPages.themes.description")};
-const PROFILE_DECLARATION: Omit<ActivityBarItemDeclaration, "title"> = {
-    icon: "i-lucide-user-round",
-    order: 900,
-};
-const NO_IMPLEMENTATION: ActivityBarItemImplementation = Object.freeze({});
 
 /**
  * “通知”视图（docs/specs/workbench/notifications.md 输出 14）：第一次放在底部面板，排在“后台任务”（order 10）之后；标题与
@@ -139,6 +130,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
         statusbarItemsPoint,
         titlebarItemsPoint,
         activityBarItemsPoint,
+        accountPoint,
         overlaysPoint,
         titlebarBookPoint,
         companionsPoint,
@@ -151,10 +143,9 @@ export const workbenchBrowserPlugin: PluginDefinition = {
         location: "browser",
         dependencies: [{key: diagnosticsKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: windowNavigationKey}, {key: settingsKey}, {key: storageKey}, {key: publicStateKey}, {key: windowPluginsKey, required: false}, {key: windowPluginFilesKey, required: false}, {key: windowTextKey, required: false}, {key: windowDesktopKey, required: false}, {key: windowConnectionKey, required: false}, {key: localServiceStateKey, required: false}],
         provides: [workbenchRootKey, quickPickKey, notificationsKey, editorPanelsKey, workbenchCatalogKey, externalQuotaSlotKey],
-        receives: [WORKBENCH_THEMES_POINT, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_VIEWS_POINT, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_COMPANIONS_POINT, WORKBENCH_HOME_POINT, WORKBENCH_TITLEBAR_BOOK_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT],
+        receives: [WORKBENCH_THEMES_POINT, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_VIEWS_POINT, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_ACCOUNT_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_COMPANIONS_POINT, WORKBENCH_HOME_POINT, WORKBENCH_TITLEBAR_BOOK_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT],
         contributions: [
             {capability: SETTINGS_CHOICES_POINT, id: THEME_CHOICES_PROVIDER, declaration: {}},
-            {capability: WORKBENCH_ACTIVITYBAR_ITEMS_POINT, id: PROFILE_ITEM, declaration: PROFILE_DECLARATION},
             {capability: COMMANDS_POINT, id: OPEN_COMMANDS_ID, declaration: OPEN_COMMANDS_DECLARATION},
             {capability: COMMANDS_POINT, id: SWITCH_THEME_COMMAND, declaration: SWITCH_THEME_DECLARATION},
             {capability: COMMANDS_POINT, id: SWITCH_APPEARANCE_COMMAND, declaration: SWITCH_APPEARANCE_DECLARATION},
@@ -210,7 +201,9 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             const titlebarMenu = new MenuItemRegistry(context.declarations.list<TitlebarMenuItemDeclaration>(WORKBENCH_TITLEBAR_MENU_POINT), context.signal);
             const viewTitle = new MenuItemRegistry(context.declarations.list<ViewTitleItemDeclaration>(WORKBENCH_VIEW_TITLE_POINT), context.signal);
             const titlebarBook = new TitlebarBookSlot(context.declarations, reportItem);
-            const chrome = createShellChrome({commands, book: titlebarBook, state: stateService, statusItems, titleItems, activityItems, titlebarMenu, viewTitle, platform: currentKeyPlatform(), signal: context.signal});
+            // 工作台账号头像位（docs/specs/ui/workbench-shell.md 输出 40、46）：外壳加载时才向贡献方要组件；没有启用或加载失败时不画。
+            const account = createComponentSlot(WORKBENCH_ACCOUNT_POINT, (event, message) => diagnostics.record({level: "warn", event, message, source: {plugin: descriptor.id}}));
+            const chrome = createShellChrome({commands, book: titlebarBook, account: () => account.component.value, state: stateService, statusItems, titleItems, activityItems, titlebarMenu, viewTitle, platform: currentKeyPlatform(), signal: context.signal});
             const overlays = new OverlaySlot(context.signal);
             const OverlayHost = createOverlayHost(overlays, (message) => diagnostics.record({level: "warn", event: "workbench.overlays", message, source: {plugin: descriptor.id}}));
             const companions = new CompanionSlot(context.signal);
@@ -452,6 +445,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 // 未读完”），记录到了再变过去，侧栏、面板从缺省尺寸动画收起，缺省可见的视图也被加载。
                 shell: {load: async () => {
                     layout.acquire();
+                    account.want();
                     return (await import("./components/WorkbenchShell.vue")).default;
                 }, props: () => ({layout: layout.acquire(), scenes, auxiliaryHeader, sceneTabs, commands, views, editorArea, companions, companionHost: CompanionHost, reportCompanionCorner: (reserve: number) => {
                     companionCorner.value = reserve;
@@ -491,10 +485,9 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                         text: resolverFor(() => displayLocale(settings), text),
                     })),
                 ],
-                receivers: {[WORKBENCH_THEMES_POINT]: themes.receiver(), [WORKBENCH_THEME_SCENES_POINT]: themes.sceneReceiver(), [WORKBENCH_PAGES_POINT]: pages.receiver(), [WORKBENCH_VIEWS_POINT]: views.receiver(), [WORKBENCH_EDITOR_AREA_POINT]: editorArea.receiver(), [WORKBENCH_STATUSBAR_ITEMS_POINT]: statusItems.receiver(), [WORKBENCH_TITLEBAR_ITEMS_POINT]: titleItems.receiver(), [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: activityItems.receiver(), [WORKBENCH_OVERLAYS_POINT]: overlays.receiver(), [WORKBENCH_COMPANIONS_POINT]: companions.receiver(), [WORKBENCH_HOME_POINT]: homeSlot.receiver(), [WORKBENCH_TITLEBAR_BOOK_POINT]: titlebarBook.receiver(), [WORKBENCH_TITLEBAR_MENU_POINT]: titlebarMenu.receiver(), [WORKBENCH_VIEW_TITLE_POINT]: viewTitle.receiver()},
+                receivers: {[WORKBENCH_THEMES_POINT]: themes.receiver(), [WORKBENCH_THEME_SCENES_POINT]: themes.sceneReceiver(), [WORKBENCH_PAGES_POINT]: pages.receiver(), [WORKBENCH_VIEWS_POINT]: views.receiver(), [WORKBENCH_EDITOR_AREA_POINT]: editorArea.receiver(), [WORKBENCH_STATUSBAR_ITEMS_POINT]: statusItems.receiver(), [WORKBENCH_TITLEBAR_ITEMS_POINT]: titleItems.receiver(), [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: activityItems.receiver(), [WORKBENCH_ACCOUNT_POINT]: account.receiver, [WORKBENCH_OVERLAYS_POINT]: overlays.receiver(), [WORKBENCH_COMPANIONS_POINT]: companions.receiver(), [WORKBENCH_HOME_POINT]: homeSlot.receiver(), [WORKBENCH_TITLEBAR_BOOK_POINT]: titlebarBook.receiver(), [WORKBENCH_TITLEBAR_MENU_POINT]: titlebarMenu.receiver(), [WORKBENCH_VIEW_TITLE_POINT]: viewTitle.receiver()},
                 contributions: {
                     [SETTINGS_CHOICES_POINT]: {[THEME_CHOICES_PROVIDER]: {source: () => computed(() => ({status: "ready" as const, items: themes.list.map((entry) => ({value: entry.id, label: entry.plugin === USER_THEME_PLUGIN ? `${text.t(entry.declaration.title)} · ${text.t(workbenchText("themes.mine"))}` : text.t(entry.declaration.title)}))}))}},
-                    [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: {[PROFILE_ITEM]: NO_IMPLEMENTATION},
                     [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(WORKBENCH_TITLEBAR_MENU_ITEMS),
                     [EDITOR_PAGES_POINT]: {[THEME_EDITOR_PAGE_ID]: themeEditorPage(editorSession, () => themes.list)},
                     [WORKBENCH_OVERLAYS_POINT]: {[THEME_EDITOR_OVERLAY]: themeEditorOverlay(editorSession, () => themes.list)},

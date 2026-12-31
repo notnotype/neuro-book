@@ -68,6 +68,9 @@ const sameTarget = (a: CardTarget | null, b: CardTarget | null): boolean => a !=
 /** 选着字、开着改写框时不出：那里浮着选中菜单或改写框，两块会叠在一起。 */
 const occupied = (editor: Editor): boolean => !editor.state.selection.empty || inlineDrafts(editor.state).length > 0;
 
+/** 停得住的几种画法；行下的小字另有自己的一层。 */
+const MARKS = ".nb-mark-name, .nb-mark-speech, .nb-mark-wash, .nb-mark-ink";
+
 export class HoverCard {
     readonly shown: ShallowRef<ShownCard | null> = shallowRef(null);
     readonly #options: HoverCardOptions;
@@ -177,7 +180,7 @@ export class HoverCard {
         const note = this.#options.noteAt(node);
         if (note !== null) return this.#noteTarget(note);
         // 停在注音的小字上时，标记在它旁边的正文字上。
-        const mark = node.closest(".nb-mark-wash, .nb-mark-ink") ?? node.closest(".nb-ruby")?.querySelector(".nb-mark-wash, .nb-mark-ink") ?? null;
+        const mark = node.closest(MARKS) ?? node.closest(".nb-ruby")?.querySelector(MARKS) ?? null;
         if (mark === null || !editor.view.dom.contains(mark) || occupied(editor)) return null;
         const kinds = this.#options.kinds();
         for (const hit of annotationsAt(editor, editor.view.posAtDOM(mark, 0))) {

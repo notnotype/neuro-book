@@ -47,11 +47,11 @@ const port = testTextPort("zh-CN", {"nbook.markdown": markdownCatalogs});
 const PROJECT = [["a.md", "临渊说：“三更到。”\n\n影税到了三更\n"], ["b.md", "三更的钟\n"]] as const;
 
 /** 第三方的一种标记：把“三更”标成时间词。 */
-const timeKind = defineAnnotationKind({plugin: "test.time", name: "time", channel: "wash", order: 300, title: "时间词", sample: {text: "三更", tone: "teal"}, toggle: {name: "marks.time", default: true, title: "标出时间词"}});
+const timeKind = defineAnnotationKind({plugin: "test.time", name: "time", channel: "wash", order: 300, title: "时间词", sample: {text: "三更", tone: "quiet"}, toggle: {name: "marks.time", default: true, title: "标出时间词"}});
 const seen: string[] = [];
 const timeScan: AnnotationProvider = {scan: async ({address, blocks}) => {
     seen.push(address);
-    return {ok: true, value: blocks.flatMap(({key, text}) => [...text.matchAll(/三更/gu)].map((match) => ({block: key, from: match.index, to: match.index + 2, tone: "teal" as const})))};
+    return {ok: true, value: blocks.flatMap(({key, text}) => [...text.matchAll(/三更/gu)].map((match) => ({block: key, from: match.index, to: match.index + 2, tone: "quiet" as const})))};
 }};
 /** `enable: false`：不给 `enable` 的第三方。 */
 const timePlugin = ({contributions = [timeKind.settingContribution], enable = true}: {readonly contributions?: ReadonlyArray<typeof timeKind.settingContribution>; readonly enable?: boolean} = {}): PluginDefinition => ({
@@ -119,8 +119,8 @@ interface Shown {
     /** 控件交出来的按钮，由别的地方（禅模式的顶条）来画。 */
     readonly titleTool: () => Component;
     readonly editor: Editor;
-    marked(channel?: "wash" | "ink"): readonly string[];
-    settledTo(expected: readonly string[], channel?: "wash" | "ink"): Promise<unknown>;
+    marked(channel?: "wash" | "speech"): readonly string[];
+    settledTo(expected: readonly string[], channel?: "wash" | "speech"): Promise<unknown>;
 }
 
 /** 在活动组里打开 `name` 并挂上控件，外加编辑组头上的那个按钮。 */
@@ -141,7 +141,13 @@ async function show({components, area}: Venue, name: string, readonly = false, z
     // 第一次挂载要等 Vitest 转换编辑器的模块。
     await waitUntil("控件就绪", () => (handle !== null && wrapper.find(".ProseMirror").exists() ? true : null), {timeoutMs: 30_000});
     let tool: VueWrapper | null = null;
-    const marked = (channel: "wash" | "ink" = "wash"): readonly string[] => wrapper.findAll(`.nb-mark-${channel}`).reduce<string[]>((all, {element}) => {
+    const marked = (channel: "wash" | "speech" = "wash"): readonly string[] => channel === "speech" ? wrapper.findAll(".nb-mark-speech").reduce<string[]>((all, {element}) => {
+        // 一句话切成几片，中间的字又有里外两层：只看最外一层，从开引号起并成一处。
+        if (element.parentElement?.closest(".nb-mark-speech")) return all;
+        if (element.classList.contains("nb-mark-speech-open")) all.push("");
+        all.push(`${all.pop()!}${element.textContent}`);
+        return all;
+    }, []) : wrapper.findAll(`.nb-mark-${channel}`).reduce<string[]>((all, {element}) => {
         // 两种画法叠着时一处会切成挨着的几片，并回一处。
         if (element.previousSibling instanceof HTMLElement && element.previousSibling.classList.contains(`nb-mark-${channel}`)) all.push(`${all.pop() ?? ""}${element.textContent}`);
         else all.push(element.textContent);
@@ -179,20 +185,20 @@ describe("贡献与撤下", () => {
         await venue.window.app.plugins.activate({plugin: "test.time", entry: "browser"});
         const shown = await show(venue, "a.md");
         await shown.settledTo(["三更", "三更"]);
-        await shown.settledTo(["三更到。"], "ink");
+        await shown.settledTo(["“三更到。”"], "speech");
         await openMenu(shown);
         expect([state(dialogueKind.id), state(timeKind.id)]).toEqual(["1 处", "2 处"]);
 
         await scope.close();
         expect(shown.marked()).toEqual([]);
-        expect(shown.marked("ink")).toEqual(["三更到。"]);
+        expect(shown.marked("speech")).toEqual(["“三更到。”"]);
         await waitUntil("少一行", () => (menu(`[data-annotation-row="${timeKind.id}"]`) === null ? true : null));
     });
 
     it("开关对不上自己声明的布尔设置项的标记不生效，记一条诊断", async () => {
         const venue = await start([timePlugin({contributions: []})]);
         const shown = await show(venue, "a.md");
-        await shown.settledTo(["三更到。"], "ink");
+        await shown.settledTo(["“三更到。”"], "speech");
         expect(shown.marked()).toEqual([]);
         expect(world.diagnostics("w").query({}).records.filter((record) => record.event === "markdown.annotations.failed").map((record) => record.data)).toEqual([{kind: timeKind.id, code: "setting-missing"}]);
     });
@@ -240,15 +246,15 @@ describe("随手开关与设置", () => {
         click(`[data-annotation-row="${timeKind.id}"] button`);
         await left.settledTo([]);
         expect(state(timeKind.id)).toBe("已隐藏");
-        expect(left.marked("ink")).toEqual(["三更到。"]);
+        expect(left.marked("speech")).toEqual(["“三更到。”"]);
         expect(right.marked()).toEqual(["三更"]);
 
         click(`[data-annotation-row="${timeKind.id}"] [data-annotation-only]`);
         await left.settledTo(["三更", "三更"]);
-        expect(left.marked("ink")).toEqual([]);
+        expect(left.marked("speech")).toEqual([]);
 
         click("[data-annotations-reset]");
-        await left.settledTo(["三更到。"], "ink");
+        await left.settledTo(["“三更到。”"], "speech");
         expect(menu("[data-annotations-reset]")).toBeNull();
     });
 
@@ -263,7 +269,7 @@ describe("随手开关与设置", () => {
         const page: EditorZen = {paper: "standard", chars: null, setWidth: () => undefined, focusParagraph: false, centerLine: false, marksHidden: true, lead: 84};
         zen.value = page;
         await nextTick();
-        expect([shown.marked(), shown.marked("ink")]).toEqual([[], []]);
+        expect([shown.marked(), shown.marked("speech")]).toEqual([[], []]);
 
         const bar = mount({render: () => h(shown.titleTool(), {
             hidden: zen.value?.marksHidden,
@@ -279,14 +285,14 @@ describe("随手开关与设置", () => {
         // 收着的是这一次，下面几行照旧说平时的样子。
         expect([checked(timeKind.id), checked("nbook.markdown.dialogue"), checked("comments")]).toEqual(["false", "true", "true"]);
         zenMenu("[data-zen-marks-all] [role=\"switch\"]")!.click();
-        await shown.settledTo(["三更到。"], "ink");
+        await shown.settledTo(["“三更到。”"], "speech");
         expect(venue.settings.get(timeKind.setting)).toBe(true);
 
         row(timeKind.id).click();
         await shown.settledTo(["三更", "三更"]);
         row("nbook.markdown.dialogue").click();
         await waitUntil("设置里关掉对话", () => (venue.settings.get(dialogueKind.setting) ? null : true));
-        await shown.settledTo([], "ink");
+        await shown.settledTo([], "speech");
         row("comments").click();
         await waitUntil("设置里关掉批注", () => (venue.settings.get(annotationSettings.settings["marks.comments"]) ? null : true));
         expect(checked("comments")).toBe("false");
@@ -329,7 +335,7 @@ describe("随手开关与设置", () => {
         const venue = await start([timePlugin()]);
         const shown = await show(venue, "a.md");
         expect(await own.update(timeKind.setting, false, {layer: "project"})).toMatchObject({ok: true});
-        await shown.settledTo(["三更到。"], "ink");
+        await shown.settledTo(["“三更到。”"], "speech");
         await shown.settledTo([]);
         await openMenu(shown);
         click(`[data-annotation-row="${timeKind.id}"] button`);
@@ -344,7 +350,7 @@ describe("随手开关与设置", () => {
             return venue.settings.get(master) ? null : true;
         });
         await shown.settledTo([]);
-        expect(shown.marked("ink")).toEqual([]);
+        expect(shown.marked("speech")).toEqual([]);
         click("[data-annotations-all]");
         await shown.settledTo(["三更", "三更"]);
         expect(venue.settings.get(master)).toBe(true);

@@ -282,7 +282,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "editorArea.loading": {"zh-CN": "正在加载编辑器…", "en-US": "Loading the editor…"},
     "editorArea.failed": {"zh-CN": "编辑器加载失败：{reason}", "en-US": "The editor failed to load: {reason}"},
     "items.broken": {"zh-CN": "这个条目出错了：{message}", "en-US": "This item failed: {message}"},
-    "activityItems.profile.title": {"zh-CN": "个人资料尚未开放", "en-US": "Profile is not available yet"},
     "state.layoutReady.reason": {"zh-CN": "布局还在读取", "en-US": "The layout is still loading"},
     "state.panelVisible.reason": {"zh-CN": "面板已隐藏或拖到零", "en-US": "The panel is hidden or dragged closed"},
     "state.sidebarVisible.reason": {"zh-CN": "侧栏已隐藏或拖到零", "en-US": "The sidebar is hidden or dragged closed"},

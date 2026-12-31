@@ -96,6 +96,19 @@ describe("从主视图里分出来的几面（输出 46 的“拆出来的卡”
         expect(layoutSceneFloats([card], input({area: {width: 2400, height: 1400}})).rects.a).toEqual({x: 1300, y: 700, width: 400, height: 500});
     });
 
+    it("用手拿出来的照那张卡的大小：跟着内容长、至少能长到卡那么高；画布放不下才矮，变大又回去", () => {
+        const held = (card: {width: number; height: number}, fit: number | null, height = 856) =>
+            layoutSceneFloats([{...part("a", {position: {x: 100, y: 300}, card}), fit}], input({area: {width: 1060, height}})).rects.a!;
+        expect(held({width: 340, height: 520}, 520)).toEqual({x: 100, y: 300, width: 340, height: 520});
+        // 内容还没量到时先照卡的高，不先画成别的高再跳。
+        expect(held({width: 340, height: 520}, null).height).toBe(520);
+        // 小卡不撑到最小高；里面展开了照样能长。
+        expect([held({width: 340, height: 70}, 70).height, held({width: 340, height: 70}, 300).height]).toEqual([70, 300]);
+        const [short, tall] = [held({width: 340, height: 520}, 520, 400), held({width: 340, height: 520}, 520)];
+        expect(short.y + short.height).toBeLessThan(400);
+        expect([short.height < 400, tall.height]).toEqual([true, 520]);
+    });
+
     it("右岛开着时也能拖到岛上面", () => {
         const room = input({area: {width: 1060, height: 856}});
         expect(layoutSceneFloats([part("a", at(1080, 100))], room, {width: 1440, height: 856}).rects.a).toMatchObject({x: 1072, y: 100});
@@ -123,6 +136,25 @@ describe("从菜单里浮出来的一面停在哪", () => {
             for (const b of boxes.slice(i + 1)) expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(44);
         }
         expect(area.width - boxes[0]!.x - boxes[0]!.width).toBeLessThan(40);
+    });
+
+    it("八扇都是最高的、开着右岛：一列错开不下就另起一列，后浮出来的不压住前面哪一扇的头", () => {
+        for (const over of [{area: {width: 1046, height: 856}}, {area: {width: 1046, height: 676}}, {area: {width: 630, height: 724}}]) {
+            const boxes = cascade(8, {fit: null, ...over});
+            for (const [i, a] of boxes.entries()) {
+                expect(a.x + a.width).toBeLessThanOrEqual(over.area.width);
+                expect(a.y + a.height).toBeLessThanOrEqual(over.area.height);
+                for (const b of boxes.slice(i + 1)) expect(overlap(boxOf({...a, height: 44}), boxOf(b)), `${JSON.stringify(over.area)} 第 ${String(i + 1)} 扇`).toBe(false);
+            }
+        }
+    });
+
+    it("画布窄、还要让开正在写的那一行：两列搭着一点边时照样摆开，每扇的头至少露出四分之三", () => {
+        const boxes = cascade(8, {fit: 420, area: {width: 750, height: 676}, clear: {top: 150, bottom: 180}});
+        for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) if (overlap(boxOf({...a, height: 44}), boxOf(b))) {
+            const shared = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+            expect(shared / a.width, `第 ${String(i + 1)} 扇`).toBeLessThanOrEqual(0.25);
+        }
     });
 
     it("光标在中间、一段放不下几扇错开的时候，也不盖住前一扇的头", () => {

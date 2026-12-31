@@ -86,7 +86,7 @@ onBeforeUnmount(() => observer?.disconnect());
     <Transition v-else :css="false" v-bind="motion">
         <section v-if="mode === 'here'" ref="here" class="cp-card" :aria-label="text(CARD_NAMES[props.card])" v-bind="$attrs" :data-cheat-card="props.card" :data-scene-card="headAttrs['data-scene-detach']">
             <slot v-if="$slots.sheet" name="sheet" :attrs="headAttrs" />
-            <h3 v-else class="cp-head" v-bind="headAttrs"><slot name="head" /><span v-if="headAttrs['data-scene-detach'] !== undefined" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" /></h3>
+            <h3 v-else class="cp-head" v-bind="headAttrs" :title="headAttrs['data-scene-detach'] === undefined ? undefined : text('cheat.dragOut')"><slot name="head" /><span v-if="headAttrs['data-scene-detach'] !== undefined" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" /></h3>
             <slot />
         </section>
         <ChapterCardAway v-else :card="props.card" :height="height" />
@@ -108,13 +108,13 @@ onBeforeUnmount(() => observer?.disconnect());
     flex: none;
     padding-inline-end: max(12px, var(--workbench-own-head-inset-end, 0px));
     cursor: grab;
+    touch-action: none;
     user-select: none;
 }
 
+/* 比面板里多一个章名：窄的时候它先让，头不折成两行，拿起来的那一刻下面的内容才不跳。 */
 .ccd-float__head {
-    min-height: 40px;
-    padding-block: 0;
-    font-size: 13px;
+    white-space: nowrap;
 }
 
 .ccd-float__chapter {

@@ -106,7 +106,7 @@ test("空章：写的字直接出现在稿纸上，换章、刷新、切禅模�
     await sees(LINES);
     await showOutline(page);
     await expect(writeButton(page)).toHaveCount(0);
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "done");
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
 
     // 一步退回空章，按钮回到“写正文”；再重做，仍是一份。
     await prose(page).press("Control+z");
@@ -119,7 +119,7 @@ test("空章：写的字直接出现在稿纸上，换章、刷新、切禅模�
     await page.keyboard.press("Control+s");
     await expect.poll(() => venue.disk()).toBe(`${DRAFT}\n`);
     await sees(LINES);
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "done");
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
 });
 
 test("收下整稿以后删掉结尾：那几条节拍回到未写，还能接着写，交给写手的只有剩下的", async ({page}) => {
@@ -128,7 +128,7 @@ test("收下整稿以后删掉结尾：那几条节拍回到未写，还能接�
     await writeButton(page).click();
     await ready(page);
     await accept(page).click();
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "done");
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
     await expect(writtenBeats(page)).toHaveCount(3);
 
     await prose(page).locator("p").last().click();
@@ -149,7 +149,7 @@ test("收下整稿以后删掉结尾：那几条节拍回到未写，还能接�
     expect(asked).not.toContain(BEAT);
     await accept(page).click();
     await expect.poll(async () => (await venue.disk()).trim()).toBe(DRAFT);
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "done");
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
 });
 
 test("停在半截也能收下，“继续写正文”从断的那句接着写，拼起来一字不差", async ({page}) => {
@@ -179,7 +179,7 @@ test("停在半截也能收下，“继续写正文”从断的那句接着写�
     await accept(page).click();
     await expect.poll(() => venue.disk()).toBe(`${DRAFT}\n`);
     await taken(page);
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "done");
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
 });
 
 test("作者自己写过一部分、写的时候又打了字、收下之前文件在别处也改了：都还在，新稿接在最后", async ({page}) => {
@@ -405,6 +405,6 @@ test("去写别的章：写好了有一条能点回来的通知；从稿纸点�
     await goChapter(page, "3");
     await taken(page);
     await expect.poll(() => paper(page)).toEqual(LINES);
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "done");
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
     expect(await venue.disk()).toBe(`${DRAFT}\n`);
 });

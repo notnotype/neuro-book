@@ -27,6 +27,12 @@ const TEETH = [0, 45, 90, 135, 180, 225, 270, 315];
                 <path class="cs" d="M12 19.4v-5.2" stroke-width="1" />
                 <circle class="c" cx="12" cy="13" r="1.25" />
             </g>
+            <template v-else-if="place === 'palette'">
+                <path class="a" d="M12 5.1c-4 0-7.1 2.95-7.1 6.75 0 3.9 3.05 6.95 6.9 6.95 1.05 0 1.7-.75 1.7-1.65 0-.45-.15-.8-.4-1.15-.25-.3-.4-.65-.4-1.05 0-.9.7-1.6 1.65-1.6h1.75c1.7 0 3-1.3 3-3 0-3.05-3.15-5.25-7.1-5.25z" />
+                <circle class="c" cx="8.1" cy="12.3" r="1.15" />
+                <circle class="c" cx="10" cy="8.7" r="1.15" />
+                <circle class="c" cx="14.1" cy="8.4" r="1.15" />
+            </template>
             <template v-else-if="place === 'works'">
                 <rect class="a" x="5.2" y="5.8" width="3.7" height="12.6" rx="1" />
                 <rect class="b" x="9.7" y="5.8" width="3.7" height="12.6" rx="1" />
@@ -103,6 +109,7 @@ const TEETH = [0, 45, 90, 135, 180, 225, 270, 315];
 
 .settings-place-tile[data-place="appearance"] { --settings-tile: var(--settings-tile-appearance); }
 .settings-place-tile[data-place="writing"] { --settings-tile: var(--settings-tile-writing); }
+.settings-place-tile[data-place="palette"] { --settings-tile: var(--settings-tile-palette); }
 .settings-place-tile[data-place="works"] { --settings-tile: var(--settings-tile-works); }
 .settings-place-tile[data-place="models"] { --settings-tile: var(--settings-tile-models); }
 .settings-place-tile[data-place="bots"] { --settings-tile: var(--settings-tile-bots); }

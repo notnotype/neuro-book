@@ -7,7 +7,7 @@ import {expect} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 
 /** 左栏的十一页（`src/plugins/settings/shared` 的 `place`）；没有写 `place` 的插件分区用自己的 id 当一页。 */
-export type SettingsPlaceId = "appearance" | "writing" | "works" | "models" | "bots" | "skills" | "external" | "network" | "privacy" | "plugins" | "advanced";
+export type SettingsPlaceId = "appearance" | "writing" | "palette" | "works" | "models" | "bots" | "skills" | "external" | "network" | "privacy" | "plugins" | "advanced";
 
 export const settingsWindow = (page: Page): Locator => page.locator("[data-settings-window]");
 

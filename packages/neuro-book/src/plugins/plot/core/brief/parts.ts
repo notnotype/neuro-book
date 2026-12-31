@@ -14,7 +14,7 @@ import {bodyOf, knowingIndex, readerKnowing} from "../knowledge";
 import {isSecretPlus, planReveals, type Participant} from "./context";
 import * as fixed from "./fixed";
 import type {Gate} from "./gate";
-import {aboutEntries, type SecretsResult} from "./secrets";
+import {aboutEntries, type DecisionRouting, type SecretsResult} from "./secrets";
 import type {BriefHint, BriefItem} from "./types";
 
 const DEGREE_TEXT: Readonly<Record<string, string>> = {knows: "知道", suspects: "怀疑", misbelieves: "误信", unaware: "不知道", forgot: "忘了"};
@@ -145,7 +145,7 @@ export function peopleItems(gate: Gate, chapter: string, participants: readonly 
     const items: BriefItem[] = bodies.map((who) => {
         const lines = [gate.name(who)];
         // 身份不给写手的本体：只写马甲，不把他的目标与态度挂到马甲名下（开发者 2026-11-10 定）。
-        if (gate.identityWithheld(who)) return {label: gate.name(who), text: lines.join("\n"), protect: who === povBody};
+        if (gate.identityWithheld(who)) return {label: gate.name(who), text: lines.join("\n"), protect: who === povBody, told: {kind: "person", name: gate.name(who), lines: []}};
         // 目标按写出来的名字再按 id 排：条目在内部表里的先后（发布的批次）不能改变简报的文字。藏着秘密的目标写出来都一样，谁先无所谓。
         const goals = goalsOf(view, who, gate.frame.position, "planned").map((goal) => ({goal, shown: gate.name(goal.id)}));
         for (const {goal} of goals.sort((a, b) => (a.shown < b.shown ? -1 : a.shown > b.shown ? 1 : a.goal.id < b.goal.id ? -1 : 1))) {
@@ -168,10 +168,11 @@ export function peopleItems(gate: Gate, chapter: string, participants: readonly 
             const showCause = typeof cause === "string" && gate.kind(cause) === "plain";
             lines.push(`对${gate.name(object)}的态度：${row.态度}${showCause ? `（起因：${gate.name(cause)}）` : ""}`);
         }
-        return {label: gate.name(who), text: lines.join("\n"), protect: who === povBody};
+        // 藏着秘密的目标只是指到秘密那一段：那边写了，这里不再给作者说一遍。
+        return {label: gate.name(who), text: lines.join("\n"), protect: who === povBody, told: {kind: "person", name: gate.name(who), lines: lines.slice(1).filter((line) => line !== fixed.hiddenGoalSeeSecrets)}};
     });
-    for (const label of labels) items.push({label, text: label});
-    if (bodies.length + labels.length > 1) items.push({label: "其他人", text: fixed.OTHERS_NO_ATTITUDE});
+    for (const label of labels) items.push({label, text: label, told: {kind: "person", name: label, lines: []}});
+    if (bodies.length + labels.length > 1) items.push({label: "其他人", text: fixed.OTHERS_NO_ATTITUDE, told: {kind: "aside"}});
     return {header: pov === null ? fixed.PEOPLE_HEADER_NO_POV : fixed.PEOPLE_HEADER, items};
 }
 
@@ -211,9 +212,9 @@ export function addressItems(gates: readonly Gate[], participantsByFrame: readon
         const appears = gates.filter((_gate, index) => participantsByFrame[index]!.some((member) => member.who !== undefined && bodyOf(view, member.who) === person));
         const gate = appears.find((candidate) => candidate.maskOf(person) !== undefined && !candidate.recognizes(povBody, person)) ?? appears.find((candidate) => candidate.kind(person) !== "plain") ?? appears[0] ?? gates[0]!;
         const name = gate.narrativeName(pov, person);
-        items.push({label: name, text: `${name} = ${gate.name(person)}`});
+        items.push({label: name, text: `${name} = ${gate.name(person)}`, told: {kind: "address", write: name, person: gate.name(person)}});
     }
-    for (const label of labels) items.push({label, text: `${label} = ${label}`});
+    for (const label of labels) items.push({label, text: `${label} = ${label}`, told: {kind: "address", write: label, person: label}});
     if (items.length > 0) items.push({label: "末尾", text: fixed.ADDRESS_FOOTER, protect: true});
     return items;
 }
@@ -235,6 +236,7 @@ export function foreshadowItems(gate: Gate, chapter: string, plans: readonly Sto
         if (nodes.length === 0 && !foreshadow.objects.some((id) => entries.has(id))) continue;
         const title = gate.name(foreshadow.id);
         const lines = [title];
+        const steps: Array<{what: string; detail: string | null}> = [];
         for (const node of nodes) {
             if (node.role === "payoff" || node.role === "partial") {
                 const blocks = gate.blocks(foreshadow.id);
@@ -243,17 +245,23 @@ export function foreshadowItems(gate: Gate, chapter: string, plans: readonly Sto
                 const reason = secretAnswer ? "answer" : (blocks.find((block) => block.withheld !== null)?.withheld ?? null);
                 const role = node.role === "payoff" ? "回收" : "部分回收";
                 if (reason !== null) {
+                    steps.push({what: role, detail: fixed.PAYOFF_BY_OUTLINE});
                     lines.push(`${role}：${fixed.PAYOFF_BY_OUTLINE}`);
                     hints.push({code: "nbook.plot.brief.payoffWithheld", objects: [{kind: "entry", id: foreshadow.id}], range: {from: chapter, to: chapter}, reason});
                 } else {
                     // 主文字写打算怎么回收（术语）；还没写时退回一句话描述与名字。
                     const text = blocks.map((block) => block.text).join("\n");
                     const main = text !== "" ? text : gate.summary(foreshadow.id) || title;
+                    steps.push({what: role, detail: node.note ?? (main === title ? null : main)});
                     lines.push(`${role}：${main}${node.note === undefined ? "" : `（指示：${node.note}）`}`);
                 }
-            } else lines.push(`${node.role === "plant" ? "埋下" : node.role === "mislead" ? "误导" : "呼应"}${node.note === undefined ? "" : `（指示：${node.note}）`}；${fixed.DONT_BREAK}`);
+            } else {
+                const what = node.role === "plant" ? "埋下" : node.role === "mislead" ? "误导" : "呼应";
+                steps.push({what, detail: node.note ?? null});
+                lines.push(`${what}${node.note === undefined ? "" : `（指示：${node.note}）`}；${fixed.DONT_BREAK}`);
+            }
         }
-        items.push({label: title, text: lines.join("\n")});
+        items.push({label: title, text: lines.join("\n"), told: {kind: "foreshadow", name: title, steps}});
     }
     return items;
 }
@@ -262,8 +270,8 @@ export function foreshadowItems(gate: Gate, chapter: string, plans: readonly Sto
  * 决策（输出 9）：不涉秘密的原话、挂在秘密里的指向，加上 `due` 不晚于本章的待定决策；待定决策挂着秘密（给不给内容都算）时文字
  * 天然带秘密，只写“有一条涉及保密设定的待定决定到期了”。
  */
-export function decisionItems(gate: Gate, lines: readonly string[], pendingDue: readonly Decision[]): BriefItem[] {
-    const items = lines.map((text) => ({label: text.slice(0, 12), text}));
+export function decisionItems(gate: Gate, lines: DecisionRouting["inDecisions"], pendingDue: readonly Decision[]): BriefItem[] {
+    const items: BriefItem[] = lines.map(({text, pointer}) => ({label: text.slice(0, 12), text, ...(pointer ? {told: {kind: "aside"}} : {})}));
     for (const decision of pendingDue) {
         const secret = aboutEntries(decision).some((id) => gate.secretClass(id) !== "none");
         items.push(secret ? {label: "待定决定", text: fixed.DECISION_DUE_ABOUT_SECRET} : {label: decision.text.slice(0, 12), text: `待定（到期）：${decision.text}`});
@@ -285,7 +293,7 @@ export function readerItems(gate: Gate, chapter: string, points: readonly string
         // 不在这一场的秘密里、又涉及秘密的（保密以上、不给写手的揭穿、已删除）不写；不给内容的那一项名字就是真相，用称呼代替。
         if (secret === undefined && gate.secretClass(point) !== "none") continue;
         const what = secret === undefined ? gate.name(point) : secret.hidden ? fixed.READER_SEES_HIDDEN : `（见这一场的秘密：${secret.name}）`;
-        items.push({label: secret?.hidden === true ? fixed.HIDDEN_NAME : gate.name(point), text: `${degree === "knows" ? "读者已经知道" : "读者已经在怀疑"}：${what}`});
+        items.push({label: secret?.hidden === true ? fixed.HIDDEN_NAME : gate.name(point), text: `${degree === "knows" ? "读者已经知道" : "读者已经在怀疑"}：${what}`, told: {kind: "reader", point: secret === undefined || secret.hidden ? null : point, what: secret?.hidden === true ? fixed.aPrivateMatter : gate.name(point), degree: degree === "knows" ? "knows" : "suspects"}});
     }
     return items;
 }

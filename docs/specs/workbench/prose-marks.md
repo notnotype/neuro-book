@@ -13,7 +13,7 @@ owners:
 
 ## 目标与非目标
 
-作者在富文本里写正文时，编辑器自动把一些字标出来：设定里的名字垫一层淡底，引号里的对话换一种字色，碰到在场的人还不知道的事、碰到伏笔时在那一行下面写一句小字。标记只是显示，不进文件。鼠标停在名字上，出一张小卡片说这是谁。编辑器只会“在一段文字的一截上画标记”，哪一截、哪一类由插件经贡献点 `markdown.annotations` 交来；内置的几类和第三方的走同一条路。
+作者在富文本里写正文时，编辑器自动把一些字标出来：引号里的对话垫一层淡底，设定里的名字换一种字色（两者可以对调），碰到在场的人还不知道的事、碰到伏笔时在那一行下面写一句小字。颜色有两套内置的，作者能改、能存成自己的一套。标记只是显示，不进文件。鼠标停在名字上，出一张小卡片说这是谁。编辑器只会“在一段文字的一截上画标记”，哪一截、哪一类由插件经贡献点 `markdown.annotations` 交来；内置的几类和第三方的走同一条路。
 
 不承诺：
 
@@ -31,6 +31,8 @@ owners:
 - **行下的小字**：写在一行正文下面的一句短话，对应的字下面有细线。
 - **小卡片**：停在一处命中上出的浮层，内容由贡献方给。
 - **随手开关**：编辑组标签条右侧的按钮与弹层，只管一个标签页。
+- **画法**：对话与设定名词谁铺底、谁换字色。“对话铺底”是对话铺底、名词换字色；“名词铺底”反过来。
+- **配色**：一套颜色，亮色、暗色各一份，每份够两种画法与按类分色用。内置“朱批”“琥珀”两套，其余是作者自己存的。
 - **马甲**：条目写了 `sameAs`，是另一个条目的另一重身份（[`canon.model`](../canon/model.md)）。
 
 ## 输入与前置条件
@@ -42,7 +44,7 @@ owners:
 | 字段 | 规则 |
 |---|---|
 | `title` | 随手开关里的名字；省略时按约定键 `annotations.<本地 id>.title` 取 |
-| `channel` | `wash`（字下面的淡底）、`ink`（只换字色）或 `note`（字下面的细线，行下面一句小字）；几种可以叠在同一截字上 |
+| `channel` | `speech`（一句对话，命中连首尾的引号）、`name`（一个名字）、`wash`（字下面的淡底）、`ink`（只换字色）或 `note`（字下面的细线，行下面一句小字）；几种可以叠在同一截字上。`speech` 与 `name` 铺底还是换字色由作者选的画法定，两者总是相反 |
 | `level` | 只对 `note` 有用：`warning` 是写错了会出岔子的，画虚线；省略是 `notice`，画实线 |
 | `setting` | 控制它开不开的设置项的键，是这个插件自己声明的布尔项 |
 | `order` | 随手开关里的先后，小的在前 |
@@ -50,7 +52,7 @@ owners:
 | `sample` | 随手开关里的样例：`text` 画成标出来的样子，可带 `before`、`after` 与颜色 `tone` |
 | `empty` | 可选。还没有可标的东西时写的一句，可带一个去处（文字与命令 id） |
 
-颜色是一组固定的名字（`rose`、`green`、`indigo`、`amber`、`clay`、`neutral`、`teal`、`pine`、`rust`、`blue`），亮暗两套数值归编辑器。`defineAnnotationKind` 从一份定义同时得出设置项与贡献。
+颜色是一组固定的名字，说的是用在哪，不是什么颜色，数值取作者正在用的配色：`speech`（对话）、`name`（设定名词）、`person`（人物）、`place`（地点）、`organization`（组织）、`thing`（物品与概念）、`quiet`（不出声的灰）、`caution`（要留神的，设定名词的颜色收灰一档）。没有打开按类分色时，中间四种都是 `name` 的颜色。`defineAnnotationKind` 从一份定义同时得出设置项与贡献。
 
 实现（类型在 `markdown/web/contracts.ts` 的 `AnnotationProvider`）只收发纯数据，拿不到编辑器与页面元素：
 
@@ -64,12 +66,11 @@ owners:
 
 ### 设置
 
-设置窗口“写作与编辑”下的“正文标记”分区（`nbook.markdown.marks`）。各类标记的开关指到这个分区，装上新插件就多出它的行。
+设置窗口里的两个分区：“正文配色”（`nbook.markdown.palette`，自己画的页面，单独占一页，见输出 39 到 45）与“正文标记”（`nbook.markdown.marks`，在“写作与编辑”页里）。各类标记的开关指到后一个，装上新插件就多出它的行。
 
 | 键 | 缺省 | 层 |
 |---|---|---|
 | `nbook.markdown/marks.enabled` 显示正文标记 | 开 | 用户 |
-| `nbook.markdown/marks.wash` 名字底色深浅 | 轻 | 用户 |
 | `nbook.markdown/marks.cardPlace` 小卡片出现的位置：稿纸右侧、名字旁边、稿纸左侧 | 稿纸右侧 | 用户 |
 | `nbook.markdown/marks.comments` 在正文里显示批注 | 开 | 用户 |
 | `nbook.canon/names.enabled` 标出设定名词 | 开 | 用户、作品 |
@@ -79,8 +80,15 @@ owners:
 | `nbook.canon/names.always` 始终标出的名字 | 空 | 作品 |
 | `nbook.canon/names.never` 不标的词 | 空 | 作品 |
 | `nbook.markdown/marks.dialogue` 给引号里的对话着色 | 开 | 用户、作品 |
-| `nbook.markdown/marks.ink` 对话颜色深浅 | 轻 | 用户 |
 | `nbook.markdown/marks.straightQuotes` 直引号也算对话 | 开 | 用户、作品 |
+| `nbook.markdown/marks.method` 画法：对话铺底、名词铺底 | 对话铺底 | 用户 |
+| `nbook.markdown/marks.scheme` 正在用的配色 | 朱批 | 用户 |
+| `nbook.markdown/marks.colors` 在各套配色上改过的颜色，与换走时调到的浓淡 | 空 | 用户 |
+| `nbook.markdown/marks.schemes` 自己存的配色，至多 12 套 | 空 | 用户 |
+| `nbook.markdown/marks.ink` 正在用的配色里，对话的浓淡，60 到 140 | 100 | 用户 |
+| `nbook.markdown/marks.wash` 正在用的配色里，设定名词的浓淡，60 到 140 | 100 | 用户 |
+| `nbook.markdown/marks.byKind` 按类分色 | 关 | 用户 |
+| `nbook.markdown/marks.rest` 光标不在的段落：一样浓、退轻一点、明显退后 | 退轻一点 | 用户 |
 | `nbook.plot/notes.knowing` 行下写谁还不知道、谁信错了 | 开 | 用户、作品 |
 | `nbook.plot/notes.foreshadow` 行下写伏笔 | 开 | 用户、作品 |
 
@@ -89,10 +97,10 @@ owners:
 ### 画法
 
 1. **只是显示**：标记不改文档，不进撤销历史，不让文件变脏，不影响字数、复制、查找与导出。开关标记时字不挪位，行高不变。
-2. **跨格式**：命中跨过粗体、注音等格式时整个标出来，圆角只在两头。
+2. **跨格式**：命中跨过粗体、注音等格式，或者里面夹着别的标记时，整个标出来，中间没有缝，圆角只在两头。
 3. **注音**：命中里有一个字带注音，整个命中的底色都从读音下沿画起，不盖住读音。
-4. **给手写的让位**：作者手写了底色的字不再垫底，手写了字色的字不再换色。选区碰到的命中收起底色，选区离开又回来。查找命中、改稿与保持的选区的样式盖过标记。
-5. **深浅**：光标所在的段底色浓一档。新标出来的淡入 260 毫秒；同一处加长或缩短不再淡入。减弱动态效果时没有过渡；强制配色下不画底色。
+4. **给手写的让位**：作者手写了底色的字不再垫底，手写了字色的字不再换色。选区碰到的命中整个收起底色，选区离开又回来；一句对话收起时，里面没碰到的名词照旧。查找命中、改稿与保持的选区的样式盖过标记，查找命中的字用正文色。
+5. **深浅**：光标所在的段底色是足色，别的段按 `marks.rest` 取足色的 100%、82% 或 60%；字色各段一样。新标出来的淡入 260 毫秒；同一处加长或缩短不再淡入。减弱动态效果时没有过渡；强制配色下不画底色。
 6. **不合格的命中**：越界、空的、切开一个字、段对不上或颜色不认识的只丢那一处，记一条诊断。同一类里重叠的留先开始的，同一处开始的留长的；`note` 的可以重叠，只去掉同一处开始、说得一样的。
 
 ### 什么时候算、什么时候撤
@@ -108,17 +116,17 @@ owners:
 ### 设定名词
 
 14. **来源**：正在写的文件是活页夹里的一章时，用这一章开头有效、已经出场的条目的名字与别名，按这一章所在的世界线读。别的文件不标。写到一半换了世界线的章不标。剧情自己用的条目（设定树里不列的种类）不算名字。
-15. **颜色**：人物 `rose`、地点 `green`、组织 `indigo`、物品 `amber`、物种 `clay`，别的种类 `neutral`。
+15. **颜色**：人物 `person`、地点 `place`、组织 `organization`，物品、物种与别的种类都是 `thing`。
 16. **长名优先**：从左往右认，同一处取最长的名字，“星瑕城”里不标“星瑕”。“不标的词”照样占位：不标“星瑕城”时，也不标出其中的“星瑕”。
 17. **保守**：单个字的名字一律不标。“先生”“妹妹”“今天”一类常用词缺省不标。写进“始终标出的名字”的不受这两条、种类与别名开关限制，但只对条目真有的名字有效。同时写进两张表时听“不标的词”。拉丁字母与数字的名字要是完整的词，区分大小写。
-18. **同名**：几个条目叫同一个名字时只标一次，不替作者选；它们的颜色不同时用 `neutral`。
+18. **同名**：几个条目叫同一个名字时只标一次，不替作者选；它们的颜色不同时用 `name`。
 19. **马甲**：马甲只认它自己的名字，不认它的别名。本体的别名里写着马甲名时，这个名字只算马甲的。
 20. **刷新**：设定改了、章表或条目种类变了、断线重连之后，在后台重取名字；和手上的不一样才重标。只保存正文不重取。
 21. **还没有条目**：作品一个条目都没有时是 `empty`，随手开关写“这本书建了条目，名字才会标出来”，带“去建条目”。
 
 ### 对话
 
-22. 成对引号里的字换色，引号本身不换。认引号的规则同[全书查找](../search/search.md)的“引号里”：一段一算，嵌套的算在外层里，漏了半边只影响这一段后面的字。关掉“直引号也算对话”后只认弯引号与直角引号。
+22. 标出成对的引号与里面的字。对话铺底时底色从左引号的墨迹前铺到右引号的墨迹后，全角引号空着的那半边不铺；一句折成几行时，断开的那一头渐渐淡下去，看得出还没说完。名词铺底时只有引号里的字换色，引号不换。认引号的规则同[全书查找](../search/search.md)的“引号里”：一段一算，嵌套的算在外层里，漏了半边只影响这一段后面的字。关掉“直引号也算对话”后只认弯引号与直角引号。
 
 ### 随手开关
 
@@ -137,8 +145,8 @@ owners:
 
 ### 行下的小字
 
-32. **一直显示**：`note` 的命中在字下面画细线，在这句话最后一行的下面写小字，绝不写在上方；不等光标或鼠标走到。正文的行高、折行与字的位置不因为有没有小字而变。线 1 像素，`notice` 实线、`warning` 虚线，光标所在的段更深；同一截字上几条线叠着时只看得见一条，既有 `rust` 又有别的颜色时是 `rust` 的。
-33. **排位**：小字 11.5 像素，和那一行里的字左对齐，不出正文栏；同一段里下面紧跟着一行时再往上贴 1.5 像素，不挨着下一行。同一行有几条时从左到右隔 8 像素；放不下时从后往前换成短的，再放不下从后往前只留线，至少留一条，写不下用省略号。下一行有注音时横着让开读音。行距紧时（缺省 1.8 倍即是）小字先往上抬到细线下面，还放不下才缩小，小到 9 像素还放不下就只留线（缺省行距下 13 像素及更小的正文即如此）。
+32. **一直显示**：`note` 的命中在字下面画细线，在这句话最后一行的下面写小字，绝不写在上方；不等光标或鼠标走到。正文的行高、折行与字的位置不因为有没有小字而变。线 1 像素，`notice` 实线、`warning` 虚线，光标所在的段线与小字都更深；同一截字上几条线叠着时只看得见一条，既有 `caution` 又有别的颜色时是 `caution` 的。
+33. **排位**：小字 11.5 像素，和那一行里的字左对齐，不出正文栏；同一段里下面紧跟着一行时再往上贴 1.5 像素，不挨着下一行。同一行有几条时从左到右隔 8 像素；放不下时从后往前换成短的，再放不下从后往前只留线，至少留一条，写不下用省略号。下一行有注音时横着让开读音。行距紧时（缺省 1.8 倍即是）小字先往上抬到细线下面，还放不下才缩小，小到 9 像素还放不下就只留线（缺省行距下 13 像素及更小的正文即如此）。对话与名词的底随行距收紧而收窄：行距 2 倍上下时和字框一样高，1.8 倍及更紧时约 1.15 倍字高，小字落在上下两行的底之间，不压着它们。
 34. **重摆**：正文、标记、栏宽、字号或字体变了就重摆。用输入法选字时不摆，除非正文的高度变了。
 35. **小字的卡片**：鼠标停在小字上 320 毫秒或点一下，出这件事的小卡片，挨着小字、不盖住它，不照名字的小卡片那样放到稿纸一侧；点小字不动光标。正拖着选字时小字不接指针。
 36. **不说两遍**：名字的小卡片里带 `topic` 的一行，看得见的小字正写全着同一件事时不画。小字藏起、滚出视野或被截断时照画。
@@ -147,6 +155,16 @@ owners:
 ### 禅模式的“标记”弹层
 
 38. **两层开关**：从顶条的“标记”打开。最上面“暂时隐藏全部标记”只管这一次禅模式，与 `Alt+M` 是同一个：开着时正文标记、行下的小字与批注都不画，字不挪，不改设置，退出禅模式时恢复。下面“随平时设置显示”，每类一行带说明的开关，写的就是平时的设置；`note` 的几类并成一行“行下提醒”，有一类开着就算开着，拨动时一起写；最后一行是批注（`marks.comments`），写出这一章有几条。拨开一类时，这个标签页里藏着它的也一并放出来。暂时隐藏开着时下面几行变淡，仍能拨。没写进设置时写一句原因。底下“打开写作与标记设置…”打开设置窗口的“正文标记”。
+
+### 画法与配色
+
+39. **两处入口、一份设置**：随手开关的弹层里能换画法、换配色、调整体浓淡、开关按类分色、把改过的配色还原；设置窗口的“正文配色”页里另能改每种颜色、分开调两样的浓淡、存成一套、还原；弹层底下一行直接去这一页，这一页的末尾能去“正文标记”。两处写的是同一份用户设置，改了以后所有开着的正文（分屏、禅模式、IDE）当场换过来，字不挪位，不重新标。
+40. **内置的两套**：“朱批”（缺省）与“琥珀”，亮色、暗色各有自己的数值，两种画法都能用。内置的颜色里没有蓝色与青蓝色。
+41. **按类分色**（界面上写“按设定类型分色”）：缺省关，设定名词只有一种颜色，设置里不出现分类的颜色。打开后人物、地点、组织、物品与概念各用一种（缺省朱批、琥珀、浓藤、苍绿），设置里多出这四行，各自能改。
+42. **改颜色**：亮色、暗色分开改，在“正文配色”里换着看，不改应用自己的明暗。对话与设定名词各有一个颜色，两种画法各记各的（一处是底色、一处是字色）。改过的记在这套配色名下：换到别的配色再换回来还在；单项或整套能还原。颜色淡到看不清时在那一行写明，不拦着。
+43. **存成一套**：把此刻看到的颜色与浓淡存成一套，亮色、暗色、两种画法与四类都在内，随即换用它，原来那套上的改动撤掉。名字 1 到 12 个字，不能和已有的重名。存满 12 套时不能再存。自己存的能删；删掉正在用的，换回“朱批”。
+44. **浓淡**：60% 到 140%。弹层里另能点“淡、适中、浓”直接到 60%、100%、140%。底色按比例加深变浅，字色往正文的颜色靠拢或更鲜明。拖着的时候正文当场跟着变，松手才写进设置。浓淡跟着配色走：换到一套就用它的浓淡（自己存的是存下时的那样，内置的是 100%），在哪一套上调过也像改过的颜色一样记在它名下，换走再换回来还在；还原时连浓淡一起还原。
+45. **写不进**：弹层里写明没能写进设置，设置窗口照[通用的写入失败](../settings/settings-window.md)发通知，画面回到实际的设置。
 
 小字写什么见[剧情的作者界面](../plot/author-ui.md)的“正文里的提醒”。
 
@@ -179,7 +197,10 @@ owners:
 
 ## 边界与兼容
 
-公开接口是贡献点 `markdown.annotations`、它的声明与 `AnnotationProvider`、分区 id `nbook.markdown.marks`、`defineAnnotationKind`、`turnOnAnnotation`、`turnOffAnnotation` 与 `annotationShown`（按设置看这一类会不会画）。以后加画法只增加 `channel` 的值。标签条上的按钮经控件合同的 `titleTool` 交给编辑区（[`workbench.editor`](editor.md) 输出 34），编辑区不认识标记。
+公开接口是贡献点 `markdown.annotations`、它的声明与 `AnnotationProvider`、分区 id `nbook.markdown.marks`、`defineAnnotationKind`、`turnOnAnnotation`、`turnOffAnnotation` 与 `annotationShown`（按设置看这一类会不会画）。以后加画法只增加 `channel` 的值。
+
+`marks.wash` 与 `marks.ink` 以前存的是“轻”“标准”两个词，照旧读得到：“轻”就是 100%，作者自己换成“标准”的算 120%。`marks.scheme` 指着不存在的一套时按“朱批”画。
+标签条上的按钮经控件合同的 `titleTool` 交给编辑区（[`workbench.editor`](editor.md) 输出 34），编辑区不认识标记。
 
 ## 验收与 Smoke
 
@@ -192,9 +213,13 @@ owners:
 
 7. Given 禅模式里的一章，When 从顶条的“标记”打开弹层、打开“暂时隐藏全部标记”，Then 名字、对话、行下的小字与批注的线都不画，字不挪，顶条写“已收起标记”；When 按 `Alt+M`，Then 都回来；When 在弹层里关掉“行下提醒”，Then 小字撤掉，设置里写谁还不知道与写伏笔的两项都关了，退出禅模式后仍关着。
 8. Given 停在“星瑕”上出着小卡片，When 选中一段字，Then 小卡片收起、选中菜单出来；禅模式里也一样，按 Escape 先收菜单，不退出禅模式。
-9. Given 一章里写着“星瑾没去碰那张卡”、第 3 章打算回收“那张卡”，When 打开这一章，Then 这句话下面有蓝色细线，行下写着“提到，第 3 章回收”；When 开关这一类，Then 每一行的位置与高度都不变。
+9. Given 一章里写着“星瑾没去碰那张卡”、第 3 章打算回收“那张卡”，When 打开这一章，Then 这句话下面有灰色细线，行下写着“提到，第 3 章回收”；When 开关这一类，Then 每一行的位置与高度都不变。
 10. Given 带注音、折成两行、段首空两格的段落，与窄到 360 像素的分屏，Then 小字都在自己那一行下面，不出栏、不互相盖住、不压在读音上。
 11. Given 星瑾在上一章就信错了，这一章的行下写着“星瑾以为哥哥那几年不想回家”，When 鼠标停在“星瑾”上，Then 小卡片里没有“误以为”那一行；When 在随手开关里藏起这一类，Then 有。
+
+12. Given 一章里有折成两行的对话，里面夹着名字与带注音的字，When 换画法、换配色、开关按类分色、把浓淡拖到两头，Then 每个字与每行的位置都不变，底色在名字两边没有缝；When 选中其中一个字，Then 整句的底色收起（夹着的名词底下也不留），选区离开又回来。
+13. Given 同一章开在两个分屏里，When 在弹层里换成“琥珀”，Then 两边一起换；When 打开设置窗口的“正文配色”，Then 选中的是“琥珀”；When 把对话的颜色改掉、浓淡调到 130%、存成“夜雨”、刷新，Then 正文仍是改过的颜色，“夜雨”选中；When 换到“朱批”，Then 浓淡是 100%；When 换回“夜雨”，Then 又是 130%。
+14. Given 设置文件里还写着 `"marks.wash": "standard"`，When 打开应用，Then 没有报错，设定名词的浓淡是 120%。
 
 Smoke：`packages/neuro-book/e2e/prose-marks.e2e.ts`；禅模式在 `workbench-zen.e2e.ts` 与 `inline-ai.e2e.ts`。
 
@@ -202,7 +227,9 @@ Smoke：`packages/neuro-book/e2e/prose-marks.e2e.ts`；禅模式在 `workbench-z
 
 - 公开入口：`nbook/plugins/markdown/shared/contracts`（贡献点 id、分区 id、`defineAnnotationKind`、`turnOnAnnotation`、`turnOffAnnotation`、`annotationShown`）与 `nbook/plugins/markdown/web/contracts` 的类型。
 - owner 与依赖方向：贡献点、画法、调度与随手开关归 `nbook.markdown`；设定名词归 `nbook.canon`，知情与伏笔归 `nbook.plot`，都只引前者的公开入口；编辑区只认 `titleTool`。
+- 不变量：换画法、配色、浓淡只换页面根上的一组样式变量（`mark-look.ts` 算、`mark-style.ts` 写），不重新标、不派发事务（`mark-look.test.ts`、`prose-marks.e2e.ts`）。
 - 不变量：标记只有 ProseMirror 装饰，派发的事务没有改动文档的步骤（`session.dom.test.ts`）。
+- 不变量：正文超过八屏时只有视口前后各一屏画得精细，别处从简：每一处底仍从开引号铺到闭引号、圆头也在，只是折行的断口不淡下去，中间的一截字少一层元素（`paint-range.ts`、`session.dom.test.ts`）；滚动停下才换，一次跳过一屏以上当场换，正文高度与字的位置不变（`prose-marks.e2e.ts`）。
 - 不变量：行下的小字画在可编辑区域外面的一层里，高度为 0；细线是文字装饰，不占位（`prose-marks.e2e.ts`）。
 - 不变量：结果按段落节点记，节点不可变，所以改过的段一定重算，迟到的结果不会画错（`session.dom.test.ts`）。
 - 不变量：设置只由声明它的插件写，编辑器不代写（`annotations.dom.test.ts`）。
@@ -212,6 +239,6 @@ Smoke：`packages/neuro-book/e2e/prose-marks.e2e.ts`；禅模式在 `workbench-z
 ## 证据
 
 - 批准依据：开发者 2026-12 的决定，记在主工作区 master 的 `.agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t21-prose-marks/`。
-- 实现入口：[`markdown/web/parts/annotations/`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/session.ts)、[`markdown/shared/annotations.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/annotations.ts)、[`canon/web/names/`](../../../packages/neuro-book/src/plugins/canon/web/names/name-provider.ts)
-- 合同测试：[`session.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/session.dom.test.ts)、[`annotations.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/annotations.dom.test.ts)、[`hover-card.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/hover-card.dom.test.ts)、[`note-layout.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/note-layout.test.ts)、[`card-place.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/card-place.test.ts)、[`name-card.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-card.test.ts)、[`entry-caution.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/entry-caution.test.ts)、[`name-index.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-index.test.ts)、[`name-provider.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-provider.dom.test.ts)
+- 实现入口：[`markdown/web/parts/annotations/`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/session.ts)、[`markdown/shared/annotations.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/annotations.ts)、[`markdown/shared/mark-look.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/mark-look.ts)、[`canon/web/names/`](../../../packages/neuro-book/src/plugins/canon/web/names/name-provider.ts)
+- 合同测试：[`mark-look.test.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/mark-look.test.ts)、[`MarkPalettePage.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/annotations/MarkPalettePage.dom.test.ts)、[`session.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/session.dom.test.ts)、[`annotations.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/annotations.dom.test.ts)、[`hover-card.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/hover-card.dom.test.ts)、[`note-layout.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/note-layout.test.ts)、[`card-place.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/parts/annotations/card-place.test.ts)、[`name-card.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-card.test.ts)、[`entry-caution.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/entry-caution.test.ts)、[`name-index.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-index.test.ts)、[`name-provider.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/names/name-provider.dom.test.ts)
 - Smoke：[`prose-marks.e2e.ts`](../../../packages/neuro-book/e2e/prose-marks.e2e.ts)

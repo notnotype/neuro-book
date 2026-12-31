@@ -5,7 +5,7 @@ import {describe, expect, test} from "bun:test";
 import type {CastMember} from "@notnotype/nb-canon";
 
 import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
-import {chapter, PlotWorld, present, type ChangeOptions} from "../../testing/world";
+import {addRow, chapter, PlotWorld, present, type ChangeOptions} from "../../testing/world";
 import {chapterOutline} from "../outline";
 import {composeAddOutlineNote, composeEditOutlineNote} from "../outline/note-writes";
 import type {NoteTarget} from "../outline/note-writes";
@@ -213,15 +213,48 @@ describe("现算的细纲段", () => {
         expect(withheldFromOutline(w.view(), "1", undefined).notes).toEqual([{note, reason: "name", entries: [hero]}]);
     });
 
-    test("揭穿只到保密档，但简报没写它的真相：不算给了，本名照样不给", () => {
+    describe("马甲只在写进正文的拍里戴着：和在没写的拍里戴着一样", () => {
+        const book = (secrecy: "secret" | "topSecret", tell: "tell" | "written") => {
+            const w = new Book(["0", "1"]);
+            const [hero, guard] = [w.person("星瑕"), w.person("卫兵")];
+            const mask = w.person("灰袍客", {sameAs: hero});
+            const point = w.point("谁在袍子底下", null, {保密: secrecy, 揭穿: {ref: mask}});
+            w.change(chapter("0"), {patches: [addRow(guard, point, {程度: "suspects"})]});
+            const beat = w[tell]("1", "登台", {cast: [{who: hero, as: mask, role: "present"}, ...cast(guard)]});
+            const note = w.note("1", {kind: "beat", beat}, "星瑕要慢");
+            const result = w.brief("1");
+            const section = (key: string) => result.parts[0]!.sections.find((item) => item.key === key)!.items.map((item) => item.text);
+            return {result, note, secrets: section("secrets"), people: section("people")};
+        };
+
+        test("保密档：真相与谁知道多少都给写手，逐字一致；真相给了，本名也照给", () => {
+            const [written, planned] = [book("secret", "written"), book("secret", "tell")];
+            expect(written.secrets).toEqual(["谁在袍子底下\n真相：谁在袍子底下（谁在袍子底下）\n写手知道；知道的：无；不知道的：灰袍客、卫兵（只是怀疑）；误信的：无"]);
+            expect([written.secrets, written.people]).toEqual([planned.secrets, planned.people]);
+            expect(outlineOf(written.result)).toContain("星瑕要慢");
+            expect(outlineOf(written.result)).toBe(outlineOf(planned.result));
+        });
+
+        test("绝密：全程不给真相与本名", () => {
+            const [written, planned] = [book("topSecret", "written"), book("topSecret", "tell")];
+            expect([written.secrets, written.people]).toEqual([planned.secrets, planned.people]);
+            expect(written.result.text).not.toContain("谁在袍子底下");
+            expect(written.result.text).not.toContain("星瑕");
+            expect(written.result.hints.filter((hint) => hint.code === "nbook.plot.brief.noteWithheld").map((hint) => hint.objects![0]!.id)).toEqual([written.note]);
+        });
+    });
+
+    test("保密档的马甲这一章没有人戴、却写到了它：简报没给真相，本名照样不给", () => {
         const w = new Book(["1"]);
         const hero = w.person("星瑕");
         const mask = w.person("灰袍客", {sameAs: hero});
         w.point("谁在袍子底下", null, {保密: "secret", 揭穿: {ref: mask}});
-        const bad = w.written("1", "星瑕在钟楼换上灰袍", {cast: [{who: hero, as: mask, role: "present"}]});
+        const guard = cast(w.person("卫兵"));
+        w.tell("1", "卫兵盯着灰袍客的背影", {cast: guard});
+        const bad = w.written("1", "卫兵想起了星瑕", {cast: guard});
         const result = w.brief("1");
         expect(result.text).not.toContain("谁在袍子底下");
-        expect(outlineOf(result)).toBe(`第 1 场\n在场：灰袍客\n${WITHHELD}`);
+        expect(result.text).not.toContain("星瑕");
         expect(result.hints).toContainEqual(beatHint("1", bad) as never);
     });
 
@@ -458,4 +491,23 @@ describe("现算的细纲段", () => {
         w.note("1", {kind: "beat", beat}, "写一下小青的笑声");
         expect(outlineOf(w.brief("1"))).toContain("作者注释：写一下小青的笑声");
     });
+});
+
+test("大半已经写进正文的章：谁知道、谁在场、怎么称呼按整章的拍算，写过的也算；计划仍只列没写的", () => {
+    const w = new Book(["0", "1"]);
+    const [sister, brother, friend] = [w.person("星瑾"), w.person("星瑕"), w.person("彗")];
+    const point = w.point("那几年是被软禁", brother, {保密: "secret"});
+    w.change(chapter("0"), {patches: [addRow(brother, point, {程度: "knows"}), addRow(sister, point, {程度: "misbelieves", 他以为的: "他不想回家"})]});
+    w.written("1", "晚饭时对峙", {cast: cast(sister, brother)});
+    w.written("1", "说起彗", {cast: [present(sister), {who: friend, role: "mentioned"}]});
+    w.tell("1", "把卡推回来");
+    const pov = {chapter: "1", version: 1, pov: {kind: "entry", id: sister}, povMode: "limited"} as unknown as NonNullable<BriefInput["instruction"]>;
+    const result = w.brief("1", {instruction: pov});
+    const section = (key: string) => result.parts[0]!.sections.find((item) => item.key === key)!.items.map((item) => item.text);
+    expect(section("plan")).toEqual(["把卡推回来"]);
+    expect(section("secrets")[0]).toContain("知道的：星瑕；不知道的：无；误信的：星瑾（他以为：他不想回家）");
+    expect(section("people").slice(1, 3)).toEqual(["星瑾", "星瑕"]);
+    // 只被提到的人不算在场，称谓照给。
+    expect(section("people").join("\n")).not.toContain("彗");
+    expect(section("address").filter((line) => line.includes(" = ")).map((line) => line.split(" = ")[1])).toEqual(["星瑕", "彗"]);
 });

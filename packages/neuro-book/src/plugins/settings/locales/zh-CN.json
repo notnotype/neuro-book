@@ -28,6 +28,7 @@
     "places": {
         "appearance": "外观",
         "writing": "写作与编辑",
+        "palette": "正文配色",
         "works": "作品",
         "models": "服务商与模型",
         "bots": "Bot",

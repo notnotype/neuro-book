@@ -99,8 +99,6 @@ export interface GateInput {
     readonly reveals: ReadonlyMap<string, "hint" | "explicit">;
     /** 这一场涉及的知识点（简报一侧的集合）。 */
     readonly points: readonly string[];
-    /** 只准把这些知识点当作给了内容的：参与者比简报那份多时用，简报没写真相的不能因此算给了。 */
-    readonly given?: ReadonlySet<string>;
 }
 
 /** 章末：要写的这一章在这个框架的线上的章末（框架的视图已经在那条线上）。 */
@@ -222,7 +220,7 @@ export function makeGate(input: GateInput): Gate {
     // 这一场戴着的马甲的整组揭穿并进这一场涉及的知识点：组里的保密档本来写手就该知道，漏选会把整组连同作者的揭示一起扣掉。
     const points = [...new Set([...input.points, ...[...wornAll.values()].flatMap((masks) => [...masks]).flatMap((mask) => unmasks(mask))])].sort();
     // 到章末还没出场的知识点不给内容（名字也是占位，见 kind）。
-    const shown = new Set(points.filter((point) => input.given?.has(point) !== false && !late(point) && (secrecy(point) === "secret" || (secrecy(point) === "topSecret" && input.reveals.has(point)))));
+    const shown = new Set(points.filter((point) => !late(point) && (secrecy(point) === "secret" || (secrecy(point) === "topSecret" && input.reveals.has(point)))));
     // 身份按马甲判，不看这一场戴没戴它：揭穿它的那组里有保密以上的，身份就是秘密；其中有一条不给内容，身份就不给写手，整组都按
     // 不给内容写（没戴的马甲，组里的知识点多半不在这一场，自然不给）。作者最可能在马甲条目里写出他是谁，与戴不戴无关。
     const secretMask = (mask: string) => unmasks(mask).some((point) => isSecretPlus(secrecy(point)));

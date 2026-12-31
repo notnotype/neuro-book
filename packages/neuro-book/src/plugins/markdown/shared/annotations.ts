@@ -23,22 +23,25 @@ export const MARKDOWN_ANNOTATIONS_POINT = "markdown.annotations";
 /** 设置窗口里的“正文标记”：每类标记的开关声明时指到这里，就自动多一行。 */
 export const ANNOTATIONS_SECTION = "nbook.markdown.marks";
 
-/** 画得出的颜色。名字只说颜色，不说用途；亮暗两套数值在 `web/parts/annotations/annotations.css`。 */
+/**
+ * 画得出的颜色。名字说的是用在哪：什么颜色由作者选的配色定（`mark-look.ts`），贡献方不知道、也不用知道。`person` 到 `thing` 四种
+ * 只在按类分色时各是各的，平时都是 `name` 的颜色。
+ */
 const AnnotationToneSchema = Type.Union([
-    Type.Literal("rose"), Type.Literal("green"), Type.Literal("indigo"), Type.Literal("amber"),
-    Type.Literal("clay"), Type.Literal("neutral"), Type.Literal("teal"), Type.Literal("pine"),
-    Type.Literal("rust"), Type.Literal("blue"),
+    Type.Literal("speech"), Type.Literal("name"), Type.Literal("person"), Type.Literal("place"),
+    Type.Literal("organization"), Type.Literal("thing"), Type.Literal("quiet"), Type.Literal("caution"),
 ]);
 export type AnnotationTone = Static<typeof AnnotationToneSchema>;
 export const ANNOTATION_TONES: ReadonlyArray<AnnotationTone> = AnnotationToneSchema.anyOf.map((tone) => tone.const);
 
 /**
- * 占哪一种画法：`wash` 是字下面的淡底，`ink` 只换字色。两种可以叠在同一截字上；两类标记用同一种画法又落在同一截字上时，只看得见其中
+ * 占哪一种画法：`speech` 是一句对话（命中连首尾的引号，至少两个字符），`name` 是一个名字：谁铺底、谁换字色由作者选的画法定，总是相反。
+ * `wash` 是字下面的淡底，`ink` 只换字色，不跟着画法变。几种可以叠在同一截字上；两类标记用同一种画法又落在同一截字上时，只看得见其中
  * 一个颜色，是哪一个不保证。
  * `note` 是字下面一条细线、行下面一句小字：字的颜色与底不动，和前两种互不相干。每一处要交小字（`AnnotationHit.note`）；几处可以重叠，
  * 线只画最要紧的一条，小字各写各的。
  */
-const AnnotationChannelSchema = Type.Union([Type.Literal("wash"), Type.Literal("ink"), Type.Literal("note")]);
+const AnnotationChannelSchema = Type.Union([Type.Literal("speech"), Type.Literal("name"), Type.Literal("wash"), Type.Literal("ink"), Type.Literal("note")]);
 export type AnnotationChannel = Static<typeof AnnotationChannelSchema>;
 
 export const AnnotationDeclarationSchema = Type.Object({

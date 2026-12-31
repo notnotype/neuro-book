@@ -13,6 +13,8 @@ const props = defineProps<{
     char: number;
     /** 编辑区此刻放得下几个字；量不出时为 null。不到 20 时不画把手，宽度去弹层里调。 */
     fits: number | null;
+    /** 纸面平时不露静止指示（禅模式），悬停与拖动照旧。 */
+    quiet?: boolean;
 }>();
 const emit = defineEmits<{
     /** 开始拖：稿纸记下正在看的那一行。 */
@@ -37,15 +39,19 @@ const SLOW_FRAME_MS = 14;
 const LABEL_ROOM = 104;
 const LABEL_ROOM_AT_END = 168;
 const LABEL_SLACK = 24;
+/** 静止指示出现时正文每侧至少要有的空间（48px 稿纸留白加外侧余量，也给左侧 55px 的块按钮留出间隙）。 */
+const HINT_ROOM = 58;
 
 const anchor = ref<HTMLElement | null>(null);
 const view = ref(0);
+const room = ref(false);
 const hot = ref<"left" | "right" | null>(null);
 const dragging = ref<"left" | "right" | null>(null);
 /** 拖动中的字数，以及指针是否已经拖过放得下的地方。 */
 const live = ref({count: 0, atEnd: false});
 const above = ref(false);
 const usable = computed(() => props.fits === null || props.fits >= LINE_CHARS_MIN);
+const hintShown = computed(() => !props.quiet && usable.value && (props.fits === null || props.fits > LINE_CHARS_MIN) && room.value);
 const label = computed(() => t(live.value.atEnd ? "measure.atEnd" : "measure.perLine", {count: live.value.count}));
 
 interface Drag {
@@ -183,20 +189,45 @@ const quiet = (): void => {
     hot.value = null;
 };
 
-// 稿纸先于滚动容器的模板引用挂好：跟着这个属性接监听，不在挂载时读一次。
-watch(() => props.scroller, (box, _before, onCleanup) => {
-    if (box === null) return;
+/** 两侧可用空间（扣掉滚动条与页边/浮窗让位）都够时才露静止指示，窄窗口或满宽铺满时不出现。 */
+function measureRoom(): void {
+    const box = props.scroller;
+    const el = anchor.value;
+    if (box === null || el === null) {
+        room.value = false;
+        return;
+    }
+    const text = el.getBoundingClientRect();
+    const rect = box.getBoundingClientRect();
+    if (text.width <= 0 || rect.width <= 0) return;
+    const style = getComputedStyle(box);
+    const padStart = Number.parseFloat(style.paddingInlineStart) || 0;
+    const padEnd = Number.parseFloat(style.paddingInlineEnd) || 0;
+    const innerRight = rect.left + (box.clientWidth > 0 ? box.clientWidth : rect.width) - padEnd;
+    room.value = text.left - (rect.left + padStart) >= HINT_ROOM && innerRight - text.right >= HINT_ROOM;
+}
+
+// 稿纸先于滚动容器的模板引用挂好：跟着属性与锚点接监听，不在挂载时读一次。
+watch([() => props.scroller, anchor], ([box, el], _before, onCleanup) => {
+    if (box === null) {
+        room.value = false;
+        return;
+    }
     view.value = box.clientHeight;
+    measureRoom();
     box.addEventListener("keydown", quiet, true);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
         view.value = box.clientHeight;
+        measureRoom();
     }) : null;
     observer?.observe(box);
+    if (el !== null) observer?.observe(el);
     onCleanup(() => {
         observer?.disconnect();
         box.removeEventListener("keydown", quiet, true);
     });
 }, {immediate: true});
+watch(() => [props.fits, props.char, props.quiet] as const, measureRoom, {flush: "post"});
 onBeforeUnmount(() => finish(false));
 </script>
 
@@ -221,6 +252,7 @@ onBeforeUnmount(() => finish(false));
             @dblclick.prevent.stop="emit('reset')"
             @mousedown.prevent.stop
         >
+            <span v-if="hintShown" class="measure-handles__hint" data-measure-hint></span>
             <span class="measure-handles__line"></span>
             <span class="measure-handles__grip"></span>
             <Transition name="measure-label">
@@ -264,6 +296,49 @@ onBeforeUnmount(() => finish(false));
 
 .measure-handles__side--right {
     right: -14px;
+}
+
+/* 静止时稿纸两侧的双丝游标：极轻地提示左右可拖，打字时不动，悬停与拖动时交棒给通高竖线与拉耳。 */
+.measure-handles__hint {
+    position: absolute;
+    top: 50%;
+    box-sizing: border-box;
+    width: 4px;
+    height: 18px;
+    margin-top: -9px;
+    border-inline: 1px solid color-mix(in srgb, var(--text-main) 24%, transparent);
+    pointer-events: none;
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+.measure-handles__side--left .measure-handles__hint {
+    left: 1px;
+}
+
+.measure-handles__side--right .measure-handles__hint {
+    right: 1px;
+}
+
+:global([data-nb-appearance="dark"]) .measure-handles__hint {
+    border-inline-color: color-mix(in srgb, var(--text-main) 28%, transparent);
+}
+
+@media (prefers-contrast: more) {
+    .measure-handles__hint,
+    :global([data-nb-appearance="dark"]) .measure-handles__hint {
+        border-inline-color: color-mix(in srgb, var(--text-main) 48%, transparent);
+    }
+}
+
+.measure-handles__side[data-shown] .measure-handles__hint {
+    opacity: 0;
+    transition-delay: 140ms;
+}
+
+.measure-handles__side:active .measure-handles__hint,
+[data-measure-dragging] .measure-handles__side .measure-handles__hint {
+    opacity: 0;
+    transition-delay: 0ms;
 }
 
 .measure-handles__line,
@@ -326,6 +401,9 @@ onBeforeUnmount(() => finish(false));
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .measure-handles__hint,
+    .measure-handles__line,
+    .measure-handles__grip,
     .measure-label-enter-active,
     .measure-label-leave-active {
         transition: none;

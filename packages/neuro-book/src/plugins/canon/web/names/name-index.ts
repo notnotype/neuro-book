@@ -7,7 +7,7 @@
 
 import type {AnnotationTone} from "nbook/plugins/markdown/shared/contracts";
 
-import {nameKindOf, NAME_TONES} from "../../shared/name-marks";
+import {MIXED_TONE, nameKindOf, NAME_TONES} from "../../shared/name-marks";
 import type {NameKind} from "../../shared/name-marks";
 
 /** 一个条目在这一章开头的称呼；没出场的、已删除的由调用方先去掉。 */
@@ -94,7 +94,7 @@ export function buildNameIndex(entries: readonly NamedEntry[], rules: NameRules)
         const candidates = all.filter((entry) => !masked.has(entry.id));
         const found = candidates.length === 0 ? all : candidates;
         const tones = new Set(found.map((entry) => NAME_TONES[nameKindOf(entry.kind)]));
-        words.set(word, {text: word, hit: {tone: tones.size === 1 ? [...tones][0]! : NAME_TONES.other, entries: found.map((entry) => entry.id).sort()}});
+        words.set(word, {text: word, hit: {tone: tones.size === 1 ? [...tones][0]! : MIXED_TONE, entries: found.map((entry) => entry.id).sort()}});
     }
     const buckets = new Map<string, Word[]>();
     for (const word of words.values()) {

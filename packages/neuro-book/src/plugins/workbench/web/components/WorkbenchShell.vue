@@ -41,7 +41,7 @@ import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
 import {AGENT_CONVERSATION_CONTAINER, zenEditorPanel} from "../state/scene-projection";
-import {companionCorner, layoutSceneFloat, layoutSceneFloats, SCENE_DOCK_BAND, SCENE_NARROW_WIDTH, sceneFloatPanelId, spotForCompanion, spotForPart} from "../state/scene-floats";
+import {companionCorner, heldCardSize, PART_MAX_HEIGHT, layoutSceneFloat, layoutSceneFloats, SCENE_DOCK_BAND, SCENE_NARROW_WIDTH, sceneFloatPanelId, spotForCompanion, spotForPart} from "../state/scene-floats";
 import type {SceneClearBand, SceneFloatLayouts, SceneFloatRoom} from "../state/scene-floats";
 import {scenePieces} from "../state/scene-store";
 import type {ScenePiece, SceneStore} from "../state/scene-store";
@@ -298,7 +298,10 @@ const sceneFloatRoom = computed((): SceneFloatRoom | null => {
 const sceneFloatLayout = computed((): SceneFloatLayouts | null => {
     const room = sceneFloats.value.length === 0 ? null : sceneFloatRoom.value;
     if (room === null) return null;
-    return layoutSceneFloats(sceneFloats.value.map((piece) => ({...piece, fit: instances.headOf(piece.viewId)?.head.fit?.value ?? null})), room, state.value.extent ?? room.area);
+    // 拿起的只是露出的一截、内容还没量到：先开一般高，量到了再顺着长。
+    const lifted = props.scenes?.state.ephemeral.lifted ?? null;
+    const unmeasured = (viewId: string): number | null => (lifted?.peek === true && lifted.viewId === viewId ? PART_MAX_HEIGHT : null);
+    return layoutSceneFloats(sceneFloats.value.map((piece) => ({...piece, fit: instances.headOf(piece.viewId)?.head.fit?.value ?? unmeasured(piece.viewId)})), room, state.value.extent ?? room.area);
 });
 // 同步写：缩放、拖动落账时预览先撤，晚一拍就会先跳回旧矩形再到新的。
 watch(sceneFloatLayout, (next) => {
@@ -404,16 +407,36 @@ function moveFloat(panel: string, position: {readonly x: number; readonly y: num
     if (piece === null) props.layout.actions.moveFloat(panel, position);
     else if (rect !== undefined) movePiece(piece, {...rect, ...position});
 }
-/** 场景的一块挪到这里。分出来的一面没缩放过时跟着内容长，挪它不定下大小。 */
-function movePiece(piece: ScenePiece, rect: LayoutFloatRect): void {
-    if (piece.from === null) setPieceRect(piece, rect);
-    else if (activeScene.value !== null) props.scenes?.actions.movePart(activeScene.value.id, piece.viewId, {position: {x: Math.round(rect.x), y: Math.round(rect.y)}});
+/** 场景的一块挪到这里。分出来的一面没缩放过时跟着内容长，挪它不定下大小；`card` 是用手从主视图里拿出来的那张多大。 */
+function movePiece(piece: ScenePiece, rect: LayoutFloatRect, card?: GridExtent): void {
+    if (piece.from === null) {
+        setPieceRect(piece, rect);
+        return;
+    }
+    if (activeScene.value === null) return;
+    props.scenes?.actions.movePart(activeScene.value.id, piece.viewId, {position: {x: Math.round(rect.x), y: Math.round(rect.y)}, ...(card === undefined ? {} : {card})});
+}
+/** 松手处放不下整扇窗，被挪回画布里：从手里的位置滑过去。 */
+function slideInto(viewId: string, from: LayoutFloatRect): void {
+    const to = sceneFloatLayout.value?.rects[viewId];
+    if (to === undefined || (to.x === from.x && to.y === from.y)) return;
+    const panel = CSS.escape(sceneFloatPanelId(viewId));
+    void nextTick(() => {
+        // 外框、内容与窗头按钮是三层，一起滑。
+        for (const layer of hostEl.value?.querySelectorAll<HTMLElement>(`[data-leaf="${panel}"], [data-content-leaf="${panel}"], [data-float-chrome="${panel}"]`) ?? []) {
+            const duration = motionMs(layer, "--motion-move");
+            if (duration > 0) layer.animate([{translate: `${String(from.x - to.x)}px ${String(from.y - to.y)}px`}, {translate: "0px 0px"}], {duration, easing: getComputedStyle(layer).getPropertyValue("--ease-layout") || "ease-out"});
+        }
+    });
 }
 /** 场景自己管的一块放下：改场景的摆法；别的都归布局。 */
 function commitDrop(source: WorkbenchDragSource, action: WorkbenchDropAction, part: string | undefined, keyboard: boolean): void {
     const tab = source.kind === "tab" ? source.tab : source.kind === "panel" ? (effectiveDoc.value.panels[source.panel]?.active ?? null) : null;
     const piece = tab === null ? undefined : scenePieceList.value.find((item) => viewKey(item.viewId) === tab && !ownedByIde(item));
-    if (piece !== undefined && action.kind === "float") movePiece(piece, action.rect);
+    if (piece !== undefined && action.kind === "float") {
+        movePiece(piece, action.rect, source.kind === "tab" && !keyboard && pickedUp?.viewId === piece.viewId ? pickedUp.card : undefined);
+        if (piece.from !== null && !keyboard) slideInto(piece.viewId, action.rect);
+    }
     else props.layout.actions.commitDrop(source, action, part, keyboard);
 }
 /** 分隔线松手：场景里拖着收起、拉开侧栏只改这个场景，布局文档不动。 */
@@ -1997,7 +2020,7 @@ const sceneDragRules: SceneDragRules = {
         const {width, height} = piece.from === null
             ? layoutSceneFloat({...room, companion: false, placement: {position: null}}).rect
             : layoutSceneFloats([{viewId: piece.viewId, from: piece.from, placement: {position: null}}], room).rects[piece.viewId]!;
-        return {size: piece.placement.size ?? {width, height}, places: () => scenePlaces(piece), lift: (origin) => (piece.form === "stacked" ? liftPiece(piece, origin, {width, height}) : null), over: (place) => props.scenes?.actions.setLifted({viewId: piece.viewId, rect: props.scenes.state.ephemeral.lifted?.rect ?? null, returning: place?.id === "stack"})};
+        return {size: piece.placement.size ?? {width, height}, places: () => scenePlaces(piece), lift: (origin) => (piece.form === "stacked" ? liftPiece(piece, origin) : null), over: (place) => props.scenes?.actions.setLifted({...(props.scenes.state.ephemeral.lifted ?? {rect: null}), viewId: piece.viewId, returning: place?.id === "stack"})};
     },
     end: () => {
         const {lifted} = props.scenes?.state.ephemeral ?? {lifted: null};
@@ -2007,21 +2030,46 @@ const sceneDragRules: SceneDragRules = {
         if (from !== undefined) void nextTick(() => landCard(lifted.viewId, from));
     },
 };
-/** 拿起叠着的一张卡：它的窗就开在卡此刻的位置上，和卡一样高，左右各宽出一点。 */
-function liftPiece({viewId}: ScenePiece, origin: GridDropPoint, size: GridExtent): {readonly panel: string; readonly rect: LayoutFloatRect} | null {
-    const card = sceneCard(viewId)?.getBoundingClientRect();
-    if (card === undefined) return null;
-    const rect = roundFloatRect({x: card.left - origin.x - (size.width - card.width) / 2, y: card.top - origin.y, width: size.width, height: Math.min(size.height, card.height)});
-    props.scenes?.actions.setLifted({viewId, rect, returning: true});
-    return {panel: sceneFloatPanelId(viewId), rect};
+/** 上一次用手从主视图里拿起来的是哪一张、多大：放下时（`commitDrop`）窗照这么大。 */
+let pickedUp: {readonly viewId: string; readonly card: GridExtent} | null = null;
+/**
+ * 拿起叠着的一张卡：它的窗就开在卡此刻的位置上，和卡一样大，里面的字不重新折行；画布放不下时才矮一些，矮掉的那截本来就在画布外面。
+ * 拿的是叠在后面、只露出一截的那张时量不到它多高，按画布放得下的给，窗跟着内容长。
+ */
+function liftPiece({viewId}: ScenePiece, origin: GridDropPoint): {readonly panel: string; readonly rect: LayoutFloatRect} | null {
+    const at = sceneCard(viewId);
+    const canvas = state.value.extent;
+    if (at === null || canvas === null) return null;
+    const peek = at.dataset.sceneCardPeek !== undefined;
+    // 露出的那一截两边各缩进一点，整张和放它的那一栏一样宽。
+    const [top, box] = [at.getBoundingClientRect().top, (peek ? (at.parentElement ?? at) : at).getBoundingClientRect()];
+    const card = heldCardSize({width: Math.round(box.width), height: peek ? canvas.height : Math.round(box.height)}, canvas);
+    const rect = roundFloatRect({x: box.left - origin.x, y: top - origin.y, ...card});
+    pickedUp = {viewId, card};
+    props.scenes?.actions.setLifted({viewId, rect, returning: true, ...(peek ? {peek} : {})});
+    return {panel: sceneFloatPanelId(viewId), rect: peek ? {...rect, height: sceneFloatLayout.value?.rects[viewId]?.height ?? rect.height} : rect};
 }
+// 拿着的是只露出一截的那张：窗画出来才量得到内容多高，跟着改手里那扇的高。
+watch(() => {
+    const lifted = props.scenes?.state.ephemeral.lifted ?? null;
+    return lifted?.peek === true ? (sceneFloatLayout.value?.rects[lifted.viewId]?.height ?? null) : null;
+}, (height) => {
+    const lifted = props.scenes?.state.ephemeral.lifted ?? null;
+    if (height !== null && lifted !== null && lifted.rect !== null) props.layout.actions.previewFloat(sceneFloatPanelId(lifted.viewId), {...lifted.rect, height}, "move");
+}, {flush: "sync"});
 /** 松手放回主视图：卡从手里的位置落到自己的地方。 */
 function landCard(viewId: string, from: DOMRect): void {
     const card = sceneCard(viewId);
     const duration = card === null ? 0 : motionMs(card, "--motion-move");
     if (card === null || duration <= 0) return;
     const to = card.getBoundingClientRect();
-    card.animate([{transform: `translate(${String(from.left - to.left)}px, ${String(from.top - to.top)}px)`}, {transform: "none"}], {duration, easing: getComputedStyle(card).getPropertyValue("--ease-layout") || "ease-out"});
+    const lift = getComputedStyle(hostEl.value!.querySelector("[data-workbench-surface]") ?? card);
+    // 手里的比原来大一圈、影子深一层，落下去时一起收回来。按中线对齐：窗比卡宽一点。
+    card.animate([{
+        transform: `translate(${String((from.left + from.right - to.left - to.right) / 2)}px, ${String(from.top - to.top)}px) scale(${lift.getPropertyValue("--part-lift-scale").trim() || "1"})`,
+        transformOrigin: "top center",
+        boxShadow: lift.getPropertyValue("--part-lift-shadow").trim() || "none",
+    }, {transform: "none", transformOrigin: "top center"}], {duration, easing: getComputedStyle(card).getPropertyValue("--ease-layout") || "ease-out"});
 }
 onMounted(() => {
     drag.value = createLayoutDrag({
@@ -2223,6 +2271,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :scene-actions="sceneActions"
                     :appearance="appearance"
                     :settings="settingsEntry"
+                    :account="effectiveDoc.hiddenBars.includes('activitybar') ? (chrome.account?.() ?? null) : null"
                     :bot-waiting="otherBotWaiting"
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"
@@ -2299,6 +2348,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                         :highlighted="mergeEntry"
                         :slide-token="slides.sidebar"
                         :items="stripItems"
+                        :account="chrome?.account?.() ?? null"
                         :drag-hint="message('shell.drag.hint')"
                         @select="(id) => selectRegionEntry('sidebar', id)"
                         @run-item="(id) => chrome?.runItem(id)"

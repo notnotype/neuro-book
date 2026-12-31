@@ -132,7 +132,7 @@ test("版心把手：拖到放不下时停在放得下的字数并记下它；�
     // 前面几下都不写；往里拖得动，写下的从看到的宽度起算。
     expect(await written("nbook.editor/markdown.lineWidth")).toBe(46);
     await page.locator("[data-annotations-button]:visible").click();
-    await expect(page.locator("[data-annotations-fits]")).toHaveText(`这里放得下 ${String(fits)} 字`);
+    await expect(page.locator("[data-annotations-fits]")).toHaveText(`放得下 ${String(fits)} 字`);
     await page.keyboard.press("Escape");
     await hold(page, "right", -40);
     await page.mouse.up();
@@ -173,7 +173,7 @@ test("版心把手：贴着正文与页边照常单击与选字，在把手上�
 test("版心把手：名字小卡开着时拖动，版心照常跟着走，卡片不留在原地", async ({page}) => {
     await openChapter(page, "4");
     const before = Number(await chars(page));
-    await editor(page).locator(".nb-mark-wash").first().hover();
+    await editor(page).locator(".nb-mark-name").first().hover();
     await expect(page.locator("[data-annotation-card]")).toHaveAttribute("data-state", "ready");
     await hold(page, "right", -90);
     await expect.poll(async () => Number(/\d+/u.exec(await label(page).innerText())?.[0])).toBeLessThan(before);

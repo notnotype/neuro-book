@@ -86,14 +86,18 @@ describe("AccountPanel", () => {
         expect(unavailable.find("button").exists()).toBe(false);
     });
 
-    it("原因位常驻：没有问题时是空的；发起失败优先于上次授权留下的原因；已登录时不显示旧原因", () => {
-        expect(panel(view()).get("[data-account-problem]").text()).toBe("");
+    it("原因位常驻 DOM：没有问题时为空且在浮层变体下标记 is-empty 收起高度；发起失败优先于上次授权留下的原因；已登录时不显示旧原因", () => {
+        const empty = panel(view()).get("[data-account-problem]");
+        expect(empty.text()).toBe("");
+        expect(empty.classes()).toContain("is-empty");
         const start = panel(view({startError: "discovery-failed", status: status({lastError: "network"})}));
         expect(start.get("[data-account-problem]").text()).not.toBe("");
+        expect(start.get("[data-account-problem]").classes()).not.toContain("is-empty");
         const denied = panel(view({status: status({lastError: "access-denied"})}));
         expect(denied.get("[data-account-problem]").text()).toContain("取消");
         const signedIn = panel(view({status: status({phase: "signed-in", account: ME, lastError: "network"})}));
         expect(signedIn.get("[data-account-problem]").text()).toBe("");
+        expect(signedIn.get("[data-account-problem]").classes()).toContain("is-empty");
     });
 });
 
@@ -123,5 +127,19 @@ describe("AccountAvatar", () => {
         expect(login).not.toBeNull();
         login?.click();
         expect(wrapper.emitted("login")).toHaveLength(1);
+    });
+
+    it("titlebar 与 rail 位置：尺寸为 28px 档；rail 位置挂 data-rail-item 接入侧轨方向键，且三种登录态都正常显示", () => {
+        const bar = mount(AccountAvatar, {global, props: {view: view({status: status({phase: "signed-in", account: ME})}), placement: "titlebar"}, attachTo: document.body});
+        mounted.push(bar);
+        expect(bar.get("[data-account-avatar]").classes()).toContain("account-avatar--titlebar");
+        expect(bar.get("[data-account-avatar]").attributes("data-rail-item")).toBeUndefined();
+        expect(bar.get("[data-account-avatar]").text()).toBe("林");
+
+        const rail = mount(AccountAvatar, {global, props: {view: view({status: status({phase: "expired", account: ME})}), placement: "rail"}, attachTo: document.body});
+        mounted.push(rail);
+        expect(rail.get("[data-account-avatar]").classes()).toContain("account-avatar--rail");
+        expect(rail.get("[data-account-avatar]").attributes("data-rail-item")).toBe("");
+        expect(rail.find(".account-avatar__dot").exists()).toBe(true);
     });
 });

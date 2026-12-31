@@ -156,7 +156,7 @@ const lineOf = (item: AnnotationCardItem): string => port.t(item.lead ?? item.ti
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.annotation-card__row--warn dt { color: var(--nb-mark-rust); font-weight: 600; }
+.annotation-card__row--warn dt { color: var(--nb-mark-caution); font-weight: 600; }
 .annotation-card__row--warn dd { color: var(--text-main); }
 
 .annotation-card__same {

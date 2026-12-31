@@ -31,7 +31,7 @@ describe("一个名字的小卡片", () => {
             look: {外貌: "银发，眼角有痣"},
             rel: {关系: [{id: "jin", 关系: "妹妹", 称呼: "小瑾"}, {id: "anya", 称呼: "安医生"}]},
         }), STAR, ALL, CAUTION);
-        expect(card).toMatchObject({title: "星瑕", tone: "rose", kind: "高中生", lead: "替妹妹扛下一切的哥哥", open: {command: OPEN_ENTRY_COMMAND, args: {id: "star"}}});
+        expect(card).toMatchObject({title: "星瑕", tone: "person", kind: "高中生", lead: "替妹妹扛下一切的哥哥", open: {command: OPEN_ENTRY_COMMAND, args: {id: "star"}}});
         expect(rowsOf(card)).toEqual(["callsLabel：calls 星瑾 小瑾 安雅 安医生", "不知道：哥哥每天夜里去了哪里", "look：银发，眼角有痣"]);
         expect(card.rows.map((row) => row.warn === true)).toEqual([false, true, false]);
     });
@@ -76,9 +76,9 @@ describe("一个名字的小卡片", () => {
         const shop: NamedEntry = {id: "shop", name: "旧书店", aliases: [], kind: "地点"};
         const watch: NamedEntry = {id: "watch", name: "怀表", aliases: [], kind: "物品"};
         const place = nameCard(read(shop, "", {place: {现状: "正在盘点"}}), shop, ALL, null);
-        expect([place.tone, place.kind, rowsOf(place)]).toEqual(["green", "地点", ["now：正在盘点"]]);
+        expect([place.tone, place.kind, rowsOf(place)]).toEqual(["place", "地点", ["now：正在盘点"]]);
         const item = nameCard(read(watch, "停在三点", {item: {持有者: {ref: "jin"}, 状态: "碎了"}}, {jin: "星瑾"}), watch, ALL, null);
-        expect([item.tone, item.kind, rowsOf(item)]).toEqual(["amber", "物品", ["holder：星瑾", "now：碎了"]]);
+        expect([item.tone, item.kind, rowsOf(item)]).toEqual(["thing", "物品", ["holder：星瑾", "now：碎了"]]);
     });
 
     it("同名的一行写种类与简介", () => {

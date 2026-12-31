@@ -19,11 +19,11 @@ const FLOAT_END = 16;
 const FLOAT_TOP = 56;
 const FLOAT_MAX_HEIGHT = 680;
 /** 分出来的一面没拉过大小时跟着内容长，最高到这里：盖在稿纸上，少盖几行。 */
-const PART_MAX_HEIGHT = 420;
+export const PART_MAX_HEIGHT = 420;
 const PART_MIN_HEIGHT = 96;
 /** 几面一起浮出来时，后一扇往左、往下错开多少。 */
 const PART_STEP = {x: 28, y: 48};
-/** 往下错开这么多，或整扇让到旁边，前一扇的头才露得出来。 */
+/** 窗头这么高：后浮出来的一扇在上面，不能压到前面哪一扇的这一条，不然那扇就拖不动了。 */
 const PART_HEAD = 44;
 /** 和搭子上下分时至少要这么高：放得下头、章名与一两条。 */
 const FLOAT_MIN_HEIGHT = 240;
@@ -46,7 +46,7 @@ export const isSceneFloatPanel = (panel: string): boolean => panel.startsWith(SC
 /** 场景的浮窗里是哪个视图；不是场景的浮窗时为 null。 */
 export const sceneFloatViewOf = (panel: string): string | null => (isSceneFloatPanel(panel) ? panel.slice(SCENE_FLOAT_PREFIX.length) : null);
 
-type FloatPlacement = Pick<ScenePartPlacement, "position" | "size">;
+type FloatPlacement = Pick<ScenePartPlacement, "position" | "size" | "card">;
 
 export interface SceneFloatRoom {
     /** 画布（布局树的区域），不算右岛占的。 */
@@ -123,25 +123,42 @@ export interface ScenePartSpotInput {
     readonly clear: SceneClearBand | null;
 }
 
-/** 没拉过大小的一面多高：跟着内容，不高过上限，也不长到 `room` 外面。 */
-const partHeight = (fit: number | null, room: number): number => Math.max(Math.min(PART_MIN_HEIGHT, room), Math.min(fit ?? PART_MAX_HEIGHT, PART_MAX_HEIGHT, room));
+/** 没拉过大小的一面多高：跟着内容，不高过上限，也不长到 `room` 外面。`card` 是用手拿出来的那张卡多高，窗照它来。 */
+const partHeight = (fit: number | null, room: number, card?: number): number =>
+    Math.max(Math.min(PART_MIN_HEIGHT, card ?? PART_MIN_HEIGHT, room), Math.min(fit ?? card ?? PART_MAX_HEIGHT, Math.max(PART_MAX_HEIGHT, card ?? 0), room));
+
+/** 拿起来的卡能有多大：窗整扇要放得进画布，上下留一点；放不下才矮一些。 */
+export const heldCardSize = (card: GridExtent, canvas: GridExtent): GridExtent => ({width: Math.min(card.width, canvas.width), height: Math.min(card.height, Math.max(0, canvas.height - NARROW_MARGIN * 2))});
+
+/** 窄窗口里两列摆不开时，新的一扇最多搭住别人的头这么宽一截。 */
+const PART_HEAD_LAP = 0.25;
 
 /** 收矮以后至少还有这么高：放得下窗头与两三行。 */
 const PART_SQUEEZED_HEIGHT = 200;
 
 /**
  * 分出来的一面不是拖出来的（从菜单里浮出来）时停在哪：贴着画布右缘（右岛开着时就是岛的左边），右边被主视图或搭子占着就到它们左边；
- * 和别的几面错开，不盖住正在写的那一行。哪里都放不下整扇窗时停到最宽裕的一段、收矮，那时 `size` 才有值。
+ * 和别的几面错开，每一扇的头都露着；这一列错开不下了就到左边另起一列。不盖住正在写的那一行。哪里都放不下整扇窗时停到最宽裕的一段、
+ * 收矮，那时 `size` 才有值。
  */
 export function spotForPart({area, fit, taken, avoid, clear}: ScenePartSpotInput): Pick<ScenePartPlacement, "position" | "size"> {
     const width = Math.min(FLOAT_WIDTH, Math.max(0, area.width - NARROW_MARGIN * 2));
     const [top, bottom] = [FLOAT_TOP, area.height - FLOAT_BOTTOM];
     const height = partHeight(fit, Math.max(0, bottom - top));
-    const columns = [area.width - FLOAT_END - width, ...avoid.map((rect) => rect.x - FLOAT_GAP - width)].filter((x) => x >= NARROW_MARGIN);
-    const starts = (columns.length === 0 ? [NARROW_MARGIN] : columns).flatMap((x) => [0, 1, 2, 3, 4, 5, 6, 7, 8].map((step) => ({
+    /** 已经排着的那一摞的左边：另起的一列。 */
+    const beyond = Math.min(...taken.map((rect) => rect.x)) - FLOAT_GAP - width;
+    const columns = [...new Set([area.width - FLOAT_END - width, ...avoid.map((rect) => rect.x - FLOAT_GAP - width), beyond, NARROW_MARGIN])].filter((x) => Number.isFinite(x) && x >= NARROW_MARGIN);
+    const STEPS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    const starts = columns.flatMap((x) => STEPS.map((step) => ({
         x: Math.max(NARROW_MARGIN, x - step * PART_STEP.x), y: Math.max(0, Math.min(top + step * PART_STEP.y, bottom - height)), width, height,
     })));
-    const covers = (a: LayoutFloatRect): boolean => taken.some((b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + PART_HEAD && b.y < a.y + PART_HEAD);
+    /** 停在这里，已经排着的每扇窗的头各被压住多宽（占窗宽的几分之几）。没定下大小的窗跟着内容长，按长到最高算。 */
+    const covered = (a: LayoutFloatRect): ReadonlyArray<number> => {
+        const reach = a.y + (a.height === height ? PART_MAX_HEIGHT : a.height);
+        return taken.filter((b) => a.y < b.y + PART_HEAD && b.y < reach)
+            .map((b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) / b.width);
+    };
+    const total = (at: LayoutFloatRect): number => covered(at).reduce((sum, part) => sum + part, 0);
     /** 这一列里没被占着的几段。 */
     const gaps = (x: number): ReadonlyArray<readonly [number, number]> => {
         const blocked = [
@@ -162,11 +179,16 @@ export function spotForPart({area, fit, taken, avoid, clear}: ScenePartSpotInput
         .sort((a, b) => Math.abs(a.y - at.y) - Math.abs(b.y - at.y))
         .slice(0, 1));
     const squeezed = starts.flatMap((at) => gaps(at.x)
-        .filter(([from, to]) => to - from >= Math.min(PART_SQUEEZED_HEIGHT, height))
-        .map(([from, to]) => ({...at, y: from, height: Math.min(height, to - from)})))
+        .flatMap(([from, to]) => STEPS.map((step) => from + step * PART_STEP.y)
+            .filter((y) => to - y >= Math.min(PART_SQUEEZED_HEIGHT, height))
+            .map((y) => ({...at, y, height: Math.min(height, to - y)}))))
         .sort((a, b) => b.height - a.height);
-    // 到处都太窄（窗口很矮）：盖一点也比缩成一条好。
-    const spot = [...whole, ...squeezed, ...starts].find((at) => !covers(at)) ?? whole[0] ?? squeezed[0] ?? starts.at(-1)!;
+    const roomy = [...whole, ...squeezed];
+    // 先找一个头都不压的；没有就容许搭上边上一小截，头还认得出、拖得动；到处都太窄（窗口很矮）才挑压得最少的。
+    const spot = [...roomy, ...starts].find((at) => total(at) === 0)
+        ?? roomy.find((at) => covered(at).every((part) => part <= PART_HEAD_LAP))
+        ?? roomy.reduce<LayoutFloatRect | undefined>((best, at) => (best === undefined || total(at) < total(best) ? at : best), undefined)
+        ?? starts.at(-1)!;
     return {position: {x: spot.x, y: spot.y}, ...(spot.height === height ? {} : {size: {width, height: spot.height}})};
 }
 
@@ -200,8 +222,11 @@ export function layoutSceneFloats(windows: ReadonlyArray<SceneFloatWindow>, room
     const parts = windows.filter(({from}) => from !== null);
     for (const {viewId, placement, fit = null} of [...parts].sort((left, right) => Number(left.placement.position === null) - Number(right.placement.position === null))) {
         const {position, size} = placement.position === null ? spotForPart({area: room.area, fit, taken: Object.values(rects), avoid, clear: null}) : placement;
-        const [width, height] = [Math.min(size?.width ?? FLOAT_WIDTH, canvas.width), size === undefined ? partHeight(fit, canvas.height) : Math.min(size.height, canvas.height)];
-        rects[viewId] = {x: Math.max(0, Math.min(position!.x, canvas.width - width)), y: Math.max(0, Math.min(position!.y, canvas.height - height)), width, height};
+        const {card} = placement;
+        // 照卡片大小开的窗常常顶到画布底，留一条边。
+        const edge = card !== undefined && size === undefined ? NARROW_MARGIN : 0;
+        const [width, height] = [Math.min(size?.width ?? card?.width ?? FLOAT_WIDTH, canvas.width), size === undefined ? partHeight(fit, heldCardSize({width: 0, height: canvas.height}, canvas).height, card?.height) : Math.min(size.height, canvas.height)];
+        rects[viewId] = {x: Math.max(0, Math.min(position!.x, canvas.width - width)), y: Math.max(0, Math.min(position!.y, canvas.height - height - edge)), width, height};
     }
     return {rects, ...shared};
 }

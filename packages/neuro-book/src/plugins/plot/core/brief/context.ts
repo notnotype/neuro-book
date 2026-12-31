@@ -115,18 +115,12 @@ export function defaultPovOf(view: CanonReadView, chapter: string): string | nul
 
 /** 本章计划的参与者（去重，同一个人按出现的先后；`who` 与 `as` 都记下）。 */
 export function participantsOf(plans: readonly StoryChange[]): Participant[] {
-    const seen = new Set<string>();
-    const result: Participant[] = [];
-    for (const plan of plans) {
-        for (const member of plan.cast ?? []) {
-            const key = `${member.who ?? ""}|${member.label ?? ""}|${member.as ?? ""}|${member.role}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            result.push({...(member.who === undefined ? {} : {who: member.who}), ...(member.label === undefined ? {} : {label: member.label}), ...(member.as === undefined ? {} : {as: member.as}), role: member.role});
-        }
-    }
-    return result;
+    return distinctParticipants(plans.flatMap((plan) => (plan.cast ?? []).map((member) => ({...(member.who === undefined ? {} : {who: member.who}), ...(member.label === undefined ? {} : {label: member.label}), ...(member.as === undefined ? {} : {as: member.as}), role: member.role}))));
 }
+
+/** 去重，按出现的先后。 */
+export const distinctParticipants = (all: readonly Participant[]): Participant[] =>
+    [...new Map(all.map((member) => [`${member.who ?? ""}|${member.label ?? ""}|${member.as ?? ""}|${member.role}`, member] as const)).values()];
 
 const secrecyOf = (frame: Frame, id: string, mode: Mode): Secrecy | null => {
     const stored = frame.view.object({kind: "entry", id}) as {type?: string; deleted?: boolean} | undefined;

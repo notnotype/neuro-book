@@ -128,7 +128,7 @@ function onBody(): void {
                 <p v-if="props.failure !== null" class="cns-failure" role="alert" data-note-failure>{{ props.failure }}</p>
                 <p class="cns-foot">
                     <button type="button" class="cp-hit nb-ui-focus-ring" data-note-cancel @click="after(() => emit('cancel'))">{{ text(theirs === null ? "cheat.addBeatCancel" : "cheat.keepTheirs") }}</button>
-                    <button type="button" class="cp-hit nb-ui-focus-ring" data-main :disabled="words.trim() === '' || props.blocked !== null || props.busy" :aria-busy="props.busy || undefined" :title="props.blocked ?? 'Ctrl+Enter'" data-note-save @click="emit('save')">{{ text(theirs === null ? "cheat.note.save" : "cheat.keepMine") }}</button>
+                    <button type="button" class="cp-hit nb-ui-focus-ring" data-main :disabled="words.trim() === '' || props.blocked !== null" :aria-disabled="props.busy || undefined" :aria-busy="props.busy || undefined" :title="props.blocked ?? 'Ctrl+Enter'" data-note-save @click="emit('save')">{{ text(theirs === null ? "cheat.note.save" : "cheat.keepMine") }}</button>
                 </p>
             </div></div>
         </Transition>

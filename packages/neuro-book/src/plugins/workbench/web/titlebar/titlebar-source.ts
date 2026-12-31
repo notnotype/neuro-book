@@ -6,6 +6,7 @@
  */
 
 import {shallowRef} from "@vue/reactivity";
+import type {Component} from "vue";
 
 import {arrangeMenu, formatKeybinding} from "nbook/plugins/commands/shared/contracts";
 import type {CommandService, KeyPlatform, MenuFacts, MenuItemRegistry} from "nbook/plugins/commands/shared/contracts";
@@ -58,6 +59,8 @@ export interface ShellChrome {
     commandShortcut(id: string): string | null;
     /** 左上角那本书（`workbench.titlebar-book`）；没有贡献时为 null。 */
     book(): TitlebarBook | null;
+    /** 账号头像组件（`workbench.account`）；没有贡献、未加载完或加载失败时为 null。 */
+    account?(): Component | null;
     /** 点了那本书：执行贡献方声明的命令。没有贡献、或命令不在目录里时返回 false。 */
     runBook(): boolean;
     statusEntries(text: TextResolver): StripEntry[];
@@ -120,6 +123,8 @@ export interface ShellChromeOptions {
     readonly platform: KeyPlatform;
     /** 标题栏的书；测试里不关心它时不给。 */
     readonly book?: TitlebarBookSlot;
+    /** 工作台账号头像位（`workbench.account`）；测试里不关心它时不给。 */
+    readonly account?: () => Component | null;
     readonly signal: AbortSignal;
 }
 
@@ -207,6 +212,7 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
         searchShortcut: () => shortcutOf(OPEN_COMMANDS_ID),
         commandShortcut: shortcutOf,
         book: () => options.book?.read() ?? null,
+        account: () => options.account?.() ?? null,
         runBook: () => {
             const command = options.book?.read()?.command;
             if (command === undefined || !commands.get(command).ok) return false;

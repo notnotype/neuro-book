@@ -134,7 +134,7 @@ test("IDE 写正文顶栏入口：本章剧情随章同步、对称开关、全�
     await expect(page.locator("[data-story-beat-arrange]")).toBeVisible({timeout: 15_000});
 });
 
-test("写作景里还没打开正文就点“并排打开编排”：打开这一章的稿面，编排在它旁边，不离开写作景", async ({page}) => {
+test("写作景里还没打开正文就点“并排看编排”：打开这一章的稿面，编排在它旁边，不离开写作景", async ({page}) => {
     const fresh = await startAt(join(tmp, "fresh-state"), join(tmp, "Fresh"));
     try {
         await page.goto(new URL("/?project=book", fresh.url).href);
@@ -146,7 +146,8 @@ test("写作景里还没打开正文就点“并排打开编排”：打开这�
         await expect(page.locator("[data-editor-prose]")).toHaveCount(0);
         await page.locator('[data-tab-value="people"]').click();
         await page.locator("[data-cheat-more]:visible").click();
-        await page.getByRole("menuitem", {name: "并排打开编排"}).click();
+        await page.getByRole("menuitem", {name: "去别处看"}).click();
+        await page.getByRole("menuitem", {name: "并排看编排"}).click();
 
         await expect(page.locator("[data-story-beat-arrange]")).toBeVisible({timeout: 15_000});
         const prose = page.locator("[data-editor-prose]").first();

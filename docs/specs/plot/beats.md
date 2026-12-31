@@ -83,7 +83,7 @@ owners:
 | `nbook.plot.tellingPerspective` | 讲述 | `{perspective}`：这条讲述的视角 | `perspective`：`record`，`recordKinds` 为 `nbook.plot.perspective` |
 | `nbook.plot.sceneBreak` | 讲述 | `{before}`：布尔，这条讲述之前断不断开；只在与缺省（输出 12）不同时存，剧情插件只写 `true` | 无 |
 | `nbook.plot.key` | 讲述 | `{}`：作者把这一拍设为这一章的重点（[`plot.author-ui`](author-ui.md) 输出 35） | 无 |
-| `nbook.plot.matched` | 讲述 | 程序对上正文的讲述（[`writing.record`](../writing/record.md)）：`booked` 对上以前就已记账，`dropped` 套不上、先没生效的设定变化与它原来的位置，`held` 整条先待定，`off` 那句从正文里没了时记着它的章与原句；都可省 | 无 |
+| `nbook.plot.matched` | 讲述 | 程序对上正文的讲述（[`writing.record`](../writing/record.md)）：`booked` 对上以前就已记账，`dropped` 套不上、先没生效的设定变化与它原来的位置，`held` 整条先待定，`off` 那句从正文里没了时记着它的章、原句与时刻，`was` 这一阵改动以前的写法与从什么时候改起；都可省 | 无 |
 
 读与写：
 
