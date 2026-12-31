@@ -557,11 +557,6 @@
         "broken": "This item failed: {{message}}",
         "titled": "{{title}}: {{text}}"
     },
-    "activityItems": {
-        "profile": {
-            "title": "Profile is not available yet"
-        }
-    },
     "state": {
         "layoutReady": {
             "reason": "The layout is still loading"

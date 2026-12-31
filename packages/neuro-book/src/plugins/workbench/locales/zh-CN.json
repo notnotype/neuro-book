@@ -557,11 +557,6 @@
         "broken": "这个条目出错了：{{message}}",
         "titled": "{{title}}：{{text}}"
     },
-    "activityItems": {
-        "profile": {
-            "title": "个人资料尚未开放"
-        }
-    },
     "state": {
         "layoutReady": {
             "reason": "布局还在读取"
