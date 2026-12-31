@@ -1686,7 +1686,7 @@
     "annotations": {
         "names": {
             "switchTitle": "Highlight names, with cards",
-            "switchHint": "A light wash on people, places and abilities; hover for details",
+            "switchHint": "Marks people, places and abilities; hover for details",
             "title": "Lore names",
             "sample": "Vega",
             "empty": "Names are marked once this work has lore entries",

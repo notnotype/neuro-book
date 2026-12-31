@@ -34,7 +34,11 @@ export default defineComponent({
 </script>
 
 <style scoped>
-.marked-sample__noted { position: relative; }
+/* 划线的几个字不拆行：小字按这个框定位，拆成两行时会落到别的字下面。 */
+.marked-sample__noted {
+    position: relative;
+    white-space: nowrap;
+}
 .marked-sample__note {
     position: absolute;
     top: calc(100% - 0.35em);
