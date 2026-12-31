@@ -144,6 +144,14 @@ test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不挤正文、不
     const before = await lines(page);
     await expect(prompt.getByRole("textbox")).toBeFocused();
     expect(await selected(page)).toBe(ORIGINAL);
+    // 预设清单撑高浮层，正文照样不动；Escape 只收清单，焦点留在输入框。
+    await page.keyboard.press("ArrowDown");
+    await expect(prompt.locator("[data-inline-ai-preset]")).toHaveCount(5);
+    await expect(prompt.locator("[data-inline-ai-preset]").last()).toBeInViewport();
+    expect(await lines(page)).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(prompt.locator("[data-inline-ai-preset]")).toHaveCount(0);
+    await expect(prompt.getByRole("textbox")).toBeFocused();
     await page.keyboard.type("补一个指尖的动作");
 
     await endpointControl(endpoint.control).script({chunks: [REWRITTEN.slice(0, 9), REWRITTEN.slice(9)]});

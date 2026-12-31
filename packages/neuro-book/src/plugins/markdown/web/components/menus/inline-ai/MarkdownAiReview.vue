@@ -33,7 +33,6 @@ const props = defineProps<{
     length: number;
     cut: boolean;
     failure: InlineFailure | null;
-    handoff: boolean;
 }>();
 const emit = defineEmits<{
     (event: "stop"): void;
@@ -44,7 +43,6 @@ const emit = defineEmits<{
     (event: "step", by: 1 | -1): void;
     /** 改一处的取舍；`accepted` 为假是保留原文。 */
     (event: "decide", hunk: number, accepted: boolean): void;
-    (event: "handoff"): void;
     (event: "settings", failure: InlineFailure): void;
 }>();
 
@@ -167,7 +165,6 @@ function send(): void {
                     <IconButton size="xs" icon-class="i-lucide-chevron-right" :title="text('ai.next')" :aria-label="text('ai.next')" :disabled="props.version >= props.versions" @click="emit('step', 1)" />
                 </div>
                 <div class="markdown-ai-review__actions">
-                    <IconButton v-if="props.handoff" size="sm" icon-class="i-lucide-message-circle" :title="text('ai.handoff')" :aria-label="text('ai.handoff')" data-inline-ai-handoff @click="emit('handoff')" />
                     <Button size="sm" variant="ghost" data-inline-ai-reject @click="emit('reject')">{{ text("ai.reject") }}</Button>
                     <Button size="sm" variant="secondary" data-inline-ai-again @click="emit('again')">{{ text("ai.again") }}</Button>
                     <Button size="sm" variant="primary" :disabled="!acceptable" data-inline-ai-accept @click="emit('accept')">{{ text("ai.accept") }}</Button>

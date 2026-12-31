@@ -107,7 +107,7 @@ const commentLayer = useTemplateRef<InstanceType<typeof MarkdownCommentLayer>>("
 const commentWriting = ref(false);
 const {visible: menuOpen, resume: resumeMenu} = useSelectionMenu(props, () => cardOpen.value || commentWriting.value);
 /** 文末带子上那一拍要留意的事：那一拍真的讲到在场的人还不知道的事才有。 */
-const footCaution = computed(() => cautionFor(chapter.value?.knowing.value ?? [], {beat: footBeat.value}));
+const footCaution = computed(() => cautionFor(chapter.value?.knowing.value ?? [], footBeat.value));
 /** 右键菜单开着：批注浮层不弹（点在批注文字上时光标会移进去）。 */
 const contextOpen = ref(false);
 /** 卡片里预填的文字与有没有“移除注音”：按打开那一刻的选区算（输出 9）。 */

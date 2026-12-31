@@ -183,7 +183,7 @@ test("验收 2：七种接不上各有说法与主按钮；修好之后不重贴
     }
 });
 
-test("没有模型时从正文转交写作搭子：先带去接模型，接好后引用与写的要求都在输入框里", async ({browser}) => {
+test("没有模型时从正文转交写作搭子：先带去接模型，接好后引用在输入框里", async ({browser}) => {
     const w = await world("handoff");
     try {
         const context = await browser.newContext({reducedMotion: "reduce", viewport: {width: 1440, height: 900}});
@@ -194,10 +194,8 @@ test("没有模型时从正文转交写作搭子：先带去接模型，接好�
         const prose = page.locator("[data-editor-prose]:visible").first();
         await expect(prose).toContainText("开头。");
         await prose.locator("p").first().click({clickCount: 3});
-        await page.keyboard.press("Control+j");
-        await expect(page.locator("[data-inline-ai-prompt]").getByRole("textbox")).toBeFocused();
-        await page.keyboard.type("写得更紧张");
-        await page.locator("[data-inline-ai-handoff]").click();
+        await page.locator("[data-inline-ai-more]").click();
+        await page.getByRole("menuitem", {name: "转交写作搭子"}).click();
         await expect(panel(page)).toBeVisible();
         await expect(page.getByText("没有插入引用")).toHaveCount(0);
 
@@ -210,7 +208,6 @@ test("没有模型时从正文转交写作搭子：先带去接模型，接好�
         await panel(page).locator("[data-connect-use]").click();
         const input = chat(page).getByRole("textbox", {name: "消息输入框"});
         await expect(input).toContainText("第一章.md");
-        await expect(input).toContainText("写得更紧张");
         await context.close();
     } finally {
         await closeWorld(w);

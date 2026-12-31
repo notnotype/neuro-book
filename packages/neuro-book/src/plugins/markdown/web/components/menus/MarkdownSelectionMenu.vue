@@ -13,6 +13,7 @@ import type zhCN from "../../../locales/zh-CN.json";
 import {useMarkdownColors} from "../../colors";
 import {blockMenuItems} from "./block-menu";
 import type {InlineAiAction} from "./inline-ai/entries";
+import {INLINE_PRESETS} from "./inline-ai/presets";
 import MarkdownBlockTypeMenu from "./MarkdownBlockTypeMenu.vue";
 import MarkdownColorButton from "./MarkdownColorButton.vue";
 import {HIGHLIGHT_COLORS, TEXT_COLORS} from "./palette";
@@ -121,8 +122,7 @@ function onMore(id: string): void {
 }
 
 const aiMenu = computed<DropdownMenuItemData[]>(() => [
-    {id: "expand", label: text("ai.expand"), iconClass: "i-lucide-unfold-vertical"},
-    {id: "tone", label: text("ai.tone"), iconClass: "i-lucide-audio-lines"},
+    ...INLINE_PRESETS.map((preset) => ({id: preset.id, label: text(`ai.preset.${preset.id}.name`), iconClass: "i-lucide-sparkles", ...(preset.completes ? {shortcut: text("ai.preset.needsWords")} : {})})),
     ...(props.ai?.handoff === true ? [{id: "sep", label: "", separator: true}, {id: "handoff", label: text("ai.handoff"), iconClass: "i-lucide-message-circle"}] : []),
 ]);
 
