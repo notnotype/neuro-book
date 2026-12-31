@@ -634,9 +634,8 @@ const newest = (): Element | null => root.value?.querySelector(".ccv-leaf:not(.c
 watch([() => incoming.value.length, () => working.value && leaf.value === "items"], ([, on]) => {
     if (!on || !following || scroller.value === null) return;
     const wait = motionMs(scroller.value, "--motion-move");
-    clearTimeout(seeking);
-    // 新的一条从零高长出来：等它长完再滚，先滚会差一截。
-    seeking = setTimeout(() => following && newest()?.scrollIntoView({block: "nearest", behavior: wait > 0 ? "smooth" : "auto"}), wait);
+    // 新的一条从零高长出来：等它长完再滚，先滚会差一截。每来一条各等各的，不取消前一次：模型写得快时一条接一条，取消了就一直轮不到滚。
+    setTimeout(() => working.value && following && newest()?.scrollIntoView({block: "nearest", behavior: wait > 0 ? "smooth" : "auto"}), wait);
 });
 let scrolledTo = 0;
 /** 跟着滚只会往下，往上的就是作者自己滚的：不再跟；他又滚回末尾才接着跟。内容变短被夹住的不算。 */
