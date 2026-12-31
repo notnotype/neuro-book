@@ -24,7 +24,7 @@ updated: 2026-12-30
 | 写作提醒 | 定：行下小字底注，不放在文字上方 |
 | 书籍信息弹窗 | 真机打回：还原度不够（字体没跟主题、按钮不够圆、没有默认封面、契约那块是空的），原因见 [feedback.md](feedback.md) 第 33 条，返修中 |
 | 动效规范 | 补充条文 [motion-additions.md](motion-additions.md) 随书籍信息弹窗的实装并进 `design-language.md` |
-| 本章剧情 | 第十四轮已上板待定（`artifacts/chapter-plot-r14/`）：叠着、上下摆、浮起来三种摆法，样子锁第九轮 |
+| 本章剧情 | **设计收口，进实机**：样子照 `artifacts/chapter-plot-r13/a/`（条目即第九轮样子），交互毛病清单见 `artifacts/chapter-plot-r14/v1/notes.md`；摆法、拖拽、浮动在实机里用 `nb-layout` 做，不照搬稿子里的演示代码 |
 | 连续滚动的稿面 | 换章样式定稿；第一批（护住没上屏的字）做完，已并进预览分支，报告 [continuous-batch1-report.md](continuous-batch1-report.md)；第二批计划 [continuous-batch2-plan.md](continuous-batch2-plan.md)，等合并预览经开发者看过再开工 |
 | 选中菜单与改写框 | 真机看过。改写框定：去掉“参考”“留意”和聊天图标，换成一枚“预设”，只有内置五条（样子照 `artifacts/rewrite-presets-r1/a/`，不做新增、编辑、排序、保存）。真机改动进行中 |
 | 真名契约 | 从本 Task 的稿子里拿掉；做成星璃调用的工具，用 `agent.toolCards` 登记卡片 |
