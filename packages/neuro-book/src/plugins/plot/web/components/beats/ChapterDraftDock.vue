@@ -78,7 +78,7 @@ const said = computed<Said>(() => {
     if (resting.value === "empty" && props.split.plan.value.gone.length === 0) return {id: "empty", text: text("cheat.draftEmpty"), tone: undefined};
     const {pending, passed, gone, before, emptied} = props.split.plan.value;
     if (!props.split.available) return {id: "saved", text: text("cheat.draftSaved"), tone: "ok"};
-    if (before && (pending > 0 || gone.length > 0)) return {id: "changed", text: text("cheat.split.changed"), tone: "warn"};
+    if (before && props.split.behind.value) return {id: "changed", text: text("cheat.split.changed"), tone: "warn"};
     if (pending === 0 && emptied) return {id: "emptied", text: text("cheat.split.emptied"), tone: undefined};
     if (pending === 0 && passed > 0) return {id: "passed", text: text("cheat.split.passed", {count: passed}), tone: "ok"};
     return pending === 0 && before ? {id: "synced", text: text("cheat.split.synced"), tone: "ok"} : {id: "saved", text: text("cheat.draftSaved"), tone: "ok"};
@@ -95,9 +95,9 @@ const next = computed<Step | null>(() => {
     if (now.kind === "unwritten") return {id: "write", label: text("cheat.split.writeAgain"), primary: true, run: () => split.retryWrite()};
     // 收起说明以后还留着入口。接没接上只有再试一次才知道：没接上时说明又出来。
     if (now.kind === "failed" && isNoModel(now.code)) return {id: "connect", label: text(now.folded ? "cheat.split.noModelOpen" : "cheat.split.retry"), primary: now.folded, run: () => split.start()};
-    const {pending, gone, before} = split.plan.value;
+    const {pending, before} = split.plan.value;
     if (now.kind === "failed") return {id: "split", label: text("cheat.split.retry"), primary: true, run: () => split.start(pending === 0)};
-    if (pending > 0 || gone.length > 0) return {id: "split", label: text(before ? "cheat.split.update" : "cheat.split.start"), primary: true, run: () => split.start()};
+    if (split.behind.value) return {id: "split", label: text(before ? "cheat.split.update" : "cheat.split.start"), primary: true, run: () => split.start()};
     if (empty.value) return null;
     if (!before) return {id: "again", label: text("cheat.split.again"), run: () => split.start(true)};
     return props.outline ? {id: "outline", label: text("cheat.goOutline"), run: () => emit("outline")} : null;

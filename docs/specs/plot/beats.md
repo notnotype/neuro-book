@@ -78,7 +78,7 @@ owners:
 | `nbook.plot.inScene` | 剧情变更 | `{scene}`：所属的一场戏；一条变更至多一条 | `scene`：`record`，`recordKinds` 为 `nbook.plot.beatScene` |
 | `nbook.plot.where` | 剧情变更 | `{entry}` 或 `{label}`（同一场戏的 `place`）：这一拍的地点 | `entry`：`entry` |
 | `nbook.plot.labels` | 剧情变更 | `{labels}`：标签的有序列表，1 到 20 项，不重复 | `labels[]`：`record`，`recordKinds` 为 `nbook.plot.label` |
-| `nbook.plot.fromDraft` | 剧情变更 | `{chapter, quote, wrote?}`：这一拍说的是哪一章粗纲里的哪几个字（`quote` 至多 2000 个 UTF-16 码元）；`wrote` 是拆的时候写成的样子的摘要（[`plot.split`](split.md)） | 无 |
+| `nbook.plot.fromDraft` | 剧情变更 | `{chapter, quote, wrote?, without?, seeds?}`：这一拍说的是哪一章粗纲里的哪几个字（`quote` 至多 2000 个 UTF-16 码元）；`wrote` 是拆的时候写成的样子的摘要，`without` 是作者去掉过的设定，`seeds` 是拆的时候标上的伏笔（[`plot.split`](split.md)） | 无 |
 | `nbook.plot.opening` | 剧情变更 | `{}` | 无 |
 | `nbook.plot.ending` | 剧情变更 | `{}` | 无 |
 | `nbook.plot.tellingPerspective` | 讲述 | `{perspective}`：这条讲述的视角 | `perspective`：`record`，`recordKinds` 为 `nbook.plot.perspective` |

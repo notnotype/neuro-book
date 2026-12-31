@@ -1,5 +1,5 @@
 /**
- * 粗纲的底栏与它上面那一条要的拆分状态（docs/specs/plot/split.md 输出 8 到 11）：叠着的与单独摆着的粗纲同一套。在组件的 `setup` 里调用。
+ * 粗纲的底栏与它上面那一条要的拆分状态（docs/specs/plot/split.md 输出 8 到 12）：叠着的与单独摆着的粗纲同一套。在组件的 `setup` 里调用。
  */
 
 import {computed, onScopeDispose, ref, shallowRef, watch} from "vue";
@@ -29,6 +29,8 @@ export interface ChapterSplitUi {
     /** 清单展开着。 */
     readonly open: Ref<boolean>;
     readonly gone: ComputedRef<SplitPlan["gone"]>;
+    /** 粗纲里有节拍还没跟上的：点“更新节拍”有用。正问着留不留的几条不算，那一问自己会答。 */
+    readonly behind: ComputedRef<boolean>;
     /** 清单里、问留不留里没写成的原因。 */
     readonly failure: Readonly<Ref<string | null>>;
     readonly working: Readonly<Ref<boolean>>;
@@ -51,6 +53,7 @@ export function useChapterSplit(client: PlotAuthorClient, chapterId: Readonly<Re
     const state = computed(() => (chapterId.value === null ? IDLE : splits?.state(chapterId.value) ?? IDLE));
     const plan = computed(() => at((chapter, on) => splits!.plan(chapter, on)) ?? NOTHING);
     const gone = computed(() => at((chapter, on) => splits!.gone(chapter, on)) ?? []);
+    const behind = computed(() => plan.value.pending > 0 || (plan.value.gone.length > 0 && gone.value.length === 0));
     const done = computed(() => (state.value.kind === "done" ? state.value.done : null));
     const open = ref(false);
     const held = ref(false);
@@ -87,7 +90,7 @@ export function useChapterSplit(client: PlotAuthorClient, chapterId: Readonly<Re
     };
     return {
         available: splits !== null,
-        state, plan, done, open, gone, failure, working,
+        state, plan, done, open, gone, behind, failure, working,
         start: (again = false) => void at((chapter, on) => splits!.start(chapter, on, again)),
         stop: () => void at((chapter) => splits!.stop(chapter)),
         useHalf: () => at((chapter) => splits!.useHalf(chapter)),

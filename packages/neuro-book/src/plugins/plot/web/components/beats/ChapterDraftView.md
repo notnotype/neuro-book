@@ -10,7 +10,7 @@
 ## 布局与交互
 
 - **头**：标题“粗纲”、正在看的那一章，场景里还有“摆法”菜单（`web/beats/draft-place.ts`）。面板头没给位置时不画。
-- **正文**是一张铺满的纸卡，里面是 [`ChapterDraftLeaf`](ChapterDraftLeaf.md)；字少时点空白处也能写。底栏是 [`ChapterDraftDock`](ChapterDraftDock.md)，拆完换成 [`ChapterSplitNote`](ChapterSplitNote.md)，清单与留不留在底栏上面（[`ChapterSplitPanel`](ChapterSplitPanel.md)），别处也改过时上面是 [`ChapterDraftClash`](ChapterDraftClash.md)。
+- **正文**是一张铺满的纸卡，里面是 [`ChapterDraftLeaf`](ChapterDraftLeaf.md)；字少时点空白处也能写；没拆成、没接模型时顶上是 [`ChapterSplitStrip`](ChapterSplitStrip.md)。底栏是 [`ChapterDraftDock`](ChapterDraftDock.md)，拆完换成 [`ChapterSplitNote`](ChapterSplitNote.md)，清单与留不留在底栏上面（[`ChapterSplitPanel`](ChapterSplitPanel.md)），别处也改过时上面是 [`ChapterDraftClash`](ChapterDraftClash.md)。
 - **看哪一章**与“本章剧情”用同一套（`web/beats/use-chapter-focus.ts`），两块不会各看各的。字、存盘状态与选区在 `chapter-draft-store.ts`，换摆法时都不变。
 - 在节拍上点“看原话”，这里选中那一句；点粗纲下面的名字，“本章剧情”翻到对应的那一页（它没开着时打开设定页）。两边经 `web/beats/chapter-cheat-session.ts` 递话。
 

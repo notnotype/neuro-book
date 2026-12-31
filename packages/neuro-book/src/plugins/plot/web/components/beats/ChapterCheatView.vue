@@ -385,6 +385,8 @@ function noteFirst(): void {
 function noteSelf(): void {
     split.fold();
     noteFirst();
+    // 已经有好多条时“记一条”在下面看不见的地方：等翻过来、高度走完再滚。
+    if (scroller.value !== null) setTimeout(() => boxOf("[data-cheat-add-text]")?.scrollIntoView({block: "nearest"}), motionMs(scroller.value, "--motion-move"));
 }
 // 刚新建的一章打开以后，光标直接进粗纲：新建完接着就写，不用再点一次。
 watch(() => session.fresh.value !== null && session.fresh.value === chapterId.value && leaf.value === "draft" && slot.value?.phase === "ready" && chapter.value !== null, (ready) => {
@@ -598,7 +600,7 @@ const working = computed(() => splitState.value.kind === "running" || splitState
 /** 纸卡标题下面那块说明：没拆成、没接模型。粗纲单独摆着时在它那边。 */
 const strip = computed(() => (!detached.value && splitState.value.kind === "failed" && splitState.value.folded !== true ? splitState.value.code : null));
 /** 看着节拍时粗纲又有了新内容：底栏给“更新节拍”，不用先翻回去。 */
-const outdated = computed(() => !detached.value && split.available && pane.value === "write" && leaf.value === "items" && split.plan.value.before && (split.plan.value.pending > 0 || split.plan.value.gone.length > 0));
+const outdated = computed(() => !detached.value && split.available && pane.value === "write" && leaf.value === "items" && split.plan.value.before && split.behind.value);
 const drafting = computed(() => !detached.value && leaf.value === "draft" && pane.value === "write");
 /** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
 const dock = computed(() => {

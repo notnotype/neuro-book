@@ -384,6 +384,8 @@ it("改了几句再拆：拆的途中不问留不留；拆完才问，问着的�
     expect(shown.wrapper.get("[data-cheat-split-gone]").text()).toContain("粗纲里没再提这件事");
     expect(shown.wrapper.get("[data-cheat-split-gone] ul").text()).toBe("星瑕转身走了");
     expect(said(shown)).toBe("拆出 1 条");
+    // 这一问自己会答，不再催一次更新。
+    expect([shown.wrapper.find('[data-cheat-next="update"]').exists(), shown.wrapper.find('[data-cheat-split="split"]').exists()]).toEqual([false, false]);
 
     await click("[data-cheat-split-done]");
     await waitUntil("清单也在", () => shown.wrapper.find("[data-cheat-split-list]").exists());

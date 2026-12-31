@@ -1,7 +1,8 @@
 /**
  * 粗纲拆成节拍（docs/specs/plot/split.md）在真实 Chrome 与真实服务端上：样例作品《星瑕》，模型是本机的假端点，答案照真实提示词里的代号写。
- * 只看接起来才看得到的：刷新以后接着拆、两个窗口只写一份、后台任务里有这一行、写进真实的世界再一步撤回。各种失败的说法、停下、只回一半在
- * `src/plugins/plot/web/beats/chapter-split.dom.test.ts`，拆与核对在 `src/plugins/plot/core/split/split.test.ts`。
+ * 只看接起来才看得到的：刷新以后接着拆、两个窗口只写一份、后台任务里有这一行、写进真实的世界再一步撤回，改了粗纲再拆以后磁盘上剩下什么。
+ * 各种失败的说法、停下、只回一半在 `src/plugins/plot/web/beats/chapter-split.dom.test.ts`，拆、核对与再拆的规则在
+ * `src/plugins/plot/core/split/`。
  *
  * 跑的是开发会话，不用先构建。
  */
@@ -30,6 +31,8 @@ const PAID = "星瑕把三百块钱塞给星瑾，说是学校退的";
 const DOUBT = "星瑾没信，晚上翻了星瑕的书包";
 
 let tmp = "";
+let book = "";
+let copies = 0;
 let endpoint: ProcessHandle & {readonly control: string; readonly child: ReturnType<typeof spawn>};
 let session: DevSession;
 const control = async (path: string, body: unknown = {}): Promise<unknown> => (await fetch(`${endpoint.control}${path}`, {method: "POST", body: JSON.stringify(body)})).json();
@@ -37,7 +40,7 @@ const control = async (path: string, body: unknown = {}): Promise<unknown> => (a
 test.beforeAll(async () => {
     test.setTimeout(180_000);
     tmp = await createTestTmpRoot("neuro-book-e2e", "plot-split-beats");
-    const book = join(tmp, "Book");
+    book = join(tmp, "Book");
     const stateRoot = join(tmp, "state");
     const {stdout} = await promisify(execFile)("bun", [join("scripts", "canon-sample.ts"), "--plot", book], {cwd: PACKAGE_ROOT});
     const {projectId} = JSON.parse(stdout) as {projectId: string};
@@ -63,34 +66,57 @@ test.afterEach(async () => {
     await control("/reset");
 });
 
-/** 开着第 2 章和它的“本章剧情”，翻到粗纲。 */
-async function openDraft(page: Page): Promise<Locator> {
+/** 磁盘上这一章的节拍，与星瑕在章末的存款。 */
+async function onDisk(chapter: string): Promise<{readonly beats: readonly {readonly id: string; readonly text: string; readonly quote: string | null}[]; readonly value: number}> {
+    copies += 1;
+    const {stdout} = await promisify(execFile)("bun", [join("e2e", "support", "read-plot.ts"), book, join(tmp, `copy-${String(copies)}`), chapter, "星瑕", "panel.存款"], {cwd: PACKAGE_ROOT});
+    return JSON.parse(stdout) as Awaited<ReturnType<typeof onDisk>>;
+}
+
+/** 开着一章和它的“本章剧情”，翻到粗纲。 */
+async function openDraft(page: Page, {id, name} = {id: "2", name: "用钱说话"}): Promise<Locator> {
     await page.goto(new URL("/?project=book", session.pageUrl).href);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true", {timeout: 90_000});
     const cheat = page.locator("[data-plot-chapter-cheat]:visible");
-    await page.locator("[data-workbench-shell]").getByText("用钱说话").first().click();
-    await expect(page.locator("[data-editor-prose]:visible").first()).toContainText("星瑕");
+    await page.locator("[data-workbench-shell]").getByText(name).first().click();
+    await expect(page.locator("[data-editor-prose]:visible").first()).toBeVisible();
     if (await cheat.count() === 0) await page.locator('[data-titlebar-scene-action="cheat"]').click();
-    await expect(cheat).toHaveAttribute("data-cheat-chapter", "2");
+    await expect(cheat).toHaveAttribute("data-cheat-chapter", id);
     await expect(cheat.locator("[data-cheat-leaf]")).toBeVisible();
     if (await cheat.locator('[data-cheat-turn="draft"]').count() > 0) await cheat.locator('[data-cheat-turn="draft"]').click();
     await expect(cheat.locator("[data-cheat-draft-text]")).toBeEnabled();
     return cheat;
 }
 
+type Row = Readonly<Record<string, unknown>>;
 /** 等这次请求到了端点，照它给的代号写出答案；端点还压着不回。 */
-async function answerFor(): Promise<string[]> {
+async function answerWith(rows: (code: (name: string) => string) => readonly Row[]): Promise<string[]> {
     await control("/hold/arrived");
     const requests = await (await fetch(`${endpoint.control}/requests`)).json() as Array<{messages: Array<{role: string; content: unknown}>}>;
     const asked = JSON.stringify(requests.at(-1)!.messages.findLast((message) => message.role === "user")!.content);
     const code = (name: string): string => new RegExp(String.raw`(e\d+) ${name}：`, "u").exec(asked)![1]!;
-    const [xia, jin] = [code("星瑕"), code("星瑾")];
-    return [
-        {from: [1, 1], text: GONE, people: [xia], place: "车站"},
-        {from: [2, 3], text: PAID, people: [xia, jin], because: ["#1"], change: [{who: xia, field: "panel.存款", add: -300}]},
-        {from: [4, 5], text: DOUBT, people: [jin], because: ["#2"]},
-        {done: true},
-    ].map((line) => `${JSON.stringify(line)}\n`);
+    return [...rows(code), {done: true}].map((line) => `${JSON.stringify(line)}\n`);
+}
+const answerFor = (): Promise<string[]> => answerWith((code) => [
+    {from: [1, 1], text: GONE, people: [code("星瑕")], place: "车站"},
+    {from: [2, 3], text: PAID, people: [code("星瑕"), code("星瑾")], because: ["#1"], change: [{who: code("星瑕"), field: "panel.存款", add: -300}]},
+    {from: [4, 5], text: DOUBT, people: [code("星瑾")], because: ["#2"]},
+]);
+/** 把粗纲写成 `draft`，点右下角那一枚，等模型回完、写进去。 */
+async function splitDraft(cheat: Locator, draft: string, rows: Parameters<typeof answerWith>[0]): Promise<Locator> {
+    if (await cheat.locator('[data-cheat-turn="draft"]').count() > 0) await cheat.locator('[data-cheat-turn="draft"]').click();
+    await cheat.locator("[data-cheat-draft-text]").fill(draft);
+    await control("/hold");
+    await cheat.locator('[data-cheat-split="split"]').click();
+    // 一开拆就翻到节拍，看着它拆。
+    await expect(cheat.locator("[data-cheat-leaf]")).toHaveAttribute("data-cheat-leaf", "items");
+    await expect(cheat.locator("[data-cheat-split-progress]")).toBeVisible();
+    await expect(cheat.locator("[data-cheat-split-gone]")).toHaveCount(0);
+    await control("/script", [{chunks: await answerWith(rows)}]);
+    await control("/hold/release");
+    const done = cheat.locator("[data-cheat-split-done]");
+    await expect(done).toBeVisible();
+    return done;
 }
 
 const beats = (cheat: Locator): Locator => cheat.locator("[data-cheat-beat] [data-cheat-toggle]");
@@ -118,7 +144,7 @@ test("拆到一半刷新：接着拆、写进去，说清改了什么；去掉�
     await control("/script", [{chunks: reply}]);
     await control("/hold/release");
     const done = cheat.locator("[data-cheat-split-done]");
-    await expect(done).toContainText("拆出 3 条，其中 1 条会改设定");
+    await expect(done).toContainText("拆出 3 条 · 1 条改设定");
     if (await cheat.locator('[data-cheat-turn="items"]').count() > 0) await cheat.locator('[data-cheat-turn="items"]').click();
     await expect(beats(cheat)).toHaveText([...before, GONE, PAID, DOUBT]);
 
@@ -150,15 +176,51 @@ test("两个窗口开着同一章：都看得到在拆，只写一份；再加�
     await expect(beats(cheat).filter({hasText: PAID})).toHaveCount(1);
     const kept = await cheat.locator("[data-cheat-beat]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-cheat-beat")!));
 
-    await cheat.locator('[data-cheat-turn="draft"]').click();
-    await cheat.locator("[data-cheat-draft-text]").fill(DRAFT.replace("星瑾没信", "夜里下起了雨。星瑾没信"));
-    await control("/script", [{chunks: [`${JSON.stringify({from: [4, 4], text: "夜里下起了雨"})}\n`, '{"done":true}\n']}]);
-    await cheat.locator('[data-cheat-split="split"]').click();
-    await expect(cheat.locator("[data-cheat-split-done]")).toHaveText("拆出 1 条");
+    await expect(await splitDraft(cheat, DRAFT.replace("星瑾没信", "夜里下起了雨。星瑾没信"), () => [{from: [4, 4], text: "夜里下起了雨"}])).toHaveText("拆出 1 条");
     await expect.poll(() => beats(cheat).allInnerTexts().then((all) => all.slice(-4))).toEqual([GONE, PAID, "夜里下起了雨", DOUBT]);
     const now = await cheat.locator("[data-cheat-beat]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-cheat-beat")!));
     // 只多了那一条：另一个窗口没有再写一份，原来的几条身份与先后都没变。
     expect(now).toHaveLength(kept.length + 1);
     expect(now.filter((id) => kept.includes(id))).toEqual(kept);
     await second.close();
+});
+
+test("改几个字、加一句、删一句再拆：没动过的跟着新的说法，作者改过的一字不变，存款只算最后一遍；磁盘上没有重复的，也不停在“更新节拍”", async ({page}) => {
+    const cheat = await openDraft(page, {id: "3", name: "第 3 章"});
+    const before = await onDisk("3");
+    const pay = (words: string, amount: number) => (code: (name: string) => string): Row => ({from: [2, 2], text: `星瑕把${words}块钱塞给星瑾`, people: [code("星瑕"), code("星瑾")], change: [{who: code("星瑕"), field: "panel.存款", add: -amount}]});
+    await splitDraft(cheat, "星瑕去了车站。星瑕把三百块钱塞给星瑾。星瑾转身就走了。", (code) => [{from: [1, 1], text: "星瑕去了车站"}, pay("三百", 300)(code), {from: [3, 3], text: "星瑾转身就走了"}]);
+    const first = await onDisk("3");
+    const mine = first.beats.slice(before.beats.length);
+    expect(mine.map((beat) => beat.text)).toEqual(["星瑕去了车站", "星瑕把三百块钱塞给星瑾", "星瑾转身就走了"]);
+    expect(first.value).toBe(before.value - 300);
+
+    // 作者自己改一条。
+    await beats(cheat).filter({hasText: "星瑾转身就走了"}).dblclick();
+    await cheat.locator("[data-cheat-edit-text]").fill("星瑾摔了杯子才走");
+    await cheat.locator("[data-cheat-edit-text]").press("Enter");
+    await expect(beats(cheat).filter({hasText: "星瑾摔了杯子才走"})).toHaveCount(1);
+
+    const done = await splitDraft(cheat, "星瑕去了车站。星瑕把五百块钱塞给星瑾。星瑾头也不回地转身就走了。", (code) => [pay("五百", 500)(code), {from: [3, 3], text: "星瑾头也不回地走了"}]);
+    await expect(done).toHaveText("改了 1 条 · 1 条改设定 · 1 条你改过，没动");
+    const second = await onDisk("3");
+    expect(second.beats.slice(before.beats.length).map(({id, text}) => ({id, text}))).toEqual([
+        {id: mine[0]!.id, text: "星瑕去了车站"},
+        {id: mine[1]!.id, text: "星瑕把五百块钱塞给星瑾"},
+        {id: mine[2]!.id, text: "星瑾摔了杯子才走"},
+    ]);
+    expect(second.value).toBe(before.value - 500);
+
+    await splitDraft(cheat, "星瑕把五百块钱塞给星瑾。星瑾头也不回地转身就走了。夜里下起了雨。", () => [{from: [3, 3], text: "夜里下起了雨"}]);
+    const gone = cheat.locator("[data-cheat-split-gone]");
+    await expect(gone).toContainText("粗纲里没再提这件事");
+    await expect(gone.locator("li")).toHaveText(["星瑕去了车站"]);
+    await gone.locator("[data-cheat-split-remove]").click();
+    await expect(gone).toHaveCount(0);
+    await cheat.locator('[data-cheat-turn="draft"]').click();
+    await expect(cheat.locator('[data-cheat-split="split"]')).toHaveCount(0);
+    const third = await onDisk("3");
+    expect(third.beats.slice(0, before.beats.length)).toEqual(before.beats);
+    expect(third.beats.slice(before.beats.length).map((beat) => beat.text)).toEqual(["星瑕把五百块钱塞给星瑾", "星瑾摔了杯子才走", "夜里下起了雨"]);
+    expect(third.value).toBe(before.value - 500);
 });
