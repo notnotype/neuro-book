@@ -188,6 +188,24 @@ describe("撤回", () => {
         expect([book.written(), second.state]).toEqual([[], "completed"]);
     });
 
+    test("收下、清掉、再收下同一稿：那句回来了就照旧标上；撤回当初那一次，全退，也不自己又标上", async () => {
+        const a = book.beat("1", "星瑾摔碎盒子", 1);
+        app.recorder.open(PROJECT);
+        app.model.fallback = reply([1, SMASH]);
+        const first = await app.accept("1", SMASH);
+        book.write("1", "");
+        await app.quiet();
+        expect(book.written()).toEqual([]);
+        await app.accept("1", SMASH);
+        expect([book.written(), book.change(a).told.length]).toEqual([[a], 1]);
+        expect(await app.recorder.undo(first.run)).toEqual({ok: true});
+        for (const body of [`${SMASH}\n\n夜里很静。\n`, `夜里很静。\n\n${SMASH}\n`]) {
+            book.write("1", body);
+            await app.quiet();
+            expect(book.written()).toEqual([]);
+        }
+    });
+
     test("撤回时把后来自动退回的几条也牵回来了：照此刻的正文再跟一遍", async () => {
         const [a, b] = [book.beat("1", "星瑾摔碎盒子", 1), book.beat("1", "星瑾离家", 2)];
         app.recorder.open(PROJECT);

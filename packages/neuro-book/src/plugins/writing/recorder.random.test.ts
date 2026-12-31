@@ -30,7 +30,8 @@ function generator(seed: number): () => number {
     };
 }
 
-/** 一句话：写的是哪条节拍（没有就是闲笔），改过几次字。`copy` 分开同一条节拍先后写的几遍；`half` 是又写了一遍那一份、断在一半。 */
+/** 一句话：写的是哪条节拍（没有就是闲笔），改过几次字。`copy` 分开同一条节拍先后写的几遍；`half` 是又写了一遍那一份、断在一半，
+ * 写几回都是同样的字，算同一句。 */
 interface Line {
     readonly beat: number | null;
     readonly copy: number;
@@ -205,7 +206,7 @@ class Game {
         const again = left.flatMap((beat) => this.#wrote.get(chapter)!.filter((line) => line.beat === beat && !this.fates.get(chapter)![beat]!.refused.has(line.copy) && !this.typed.get(chapter)!.some((item) => item.copy === line.copy || item.half === line.copy)));
         if (cut && again.length > 0 && this.chance(0.6)) {
             const {beat, copy} = this.pick(again);
-            added.splice(0, added.length, ...added.filter((line) => line.beat !== beat), {beat, copy: ++this.#copies, edits: 0, half: copy});
+            added.splice(0, added.length, ...added.filter((line) => line.beat !== beat), {beat, copy: -copy, edits: 0, half: copy});
         }
         this.#wrote.get(chapter)!.push(...added.filter((line) => line.beat !== null && line.half === undefined));
         if (added.length === 0) added.push({beat: null, copy: ++this.#copies, edits: 0});
