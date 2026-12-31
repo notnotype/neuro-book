@@ -25,9 +25,11 @@ import type {AuthorExperienceItem} from "../core/author/experience";
 import {defaultPeople, secretsTable} from "../core/author/secrets";
 import type {SecretRow} from "../core/author/secrets";
 import type {BeatPlace} from "../core/beats/types";
+import {withheldOutlineNotes} from "../core/brief";
 import {chapterOutline} from "../core/outline";
 import type {ChapterOutline, OutlineMember} from "../core/outline";
 import type {plotAuthorContract} from "../shared/author";
+import type {InstructionSnapshot} from "../shared/instructions";
 import {ENTRY_TYPES} from "../shared/declarations";
 import {digest, fail, fitted, latest, lineViewOf, pagedList} from "./results";
 import type {Failure, Ok} from "./results";
@@ -106,8 +108,11 @@ function nameOutline(names: NameTable, outline: ChapterOutline): void {
     }
 }
 
-/** 只用到世界的快照（规模脚本因此能在进程内的世界服务上直接量这些方法）。 */
-export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImplementation<typeof plotAuthorContract> {
+/**
+ * 只用到世界的快照（规模脚本因此能在进程内的世界服务上直接量这些方法）。`instructionOf` 取一章的写作指示：细纲要说清哪条注释没给写手，
+ * 得和简报用同一份指示判（补叙的章读的位置不同）。
+ */
+export function remoteAuthor(canon: Pick<CanonProject, "snapshot">, instructionOf: (chapter: string) => InstructionSnapshot | undefined = () => undefined): RemoteImplementation<typeof plotAuthorContract> {
     /** 取一份快照，换到读取位置那条线的视图，同步算完；结果带戳、线与名字表。 */
     const read = async (input: {readonly position?: ReadPosition; readonly mode?: Mode}, run: (read: Read, names: NameTable) => Record<string, unknown> | Failure): Promise<Ok<unknown> | Failure> => {
         const snapshot = await canon.snapshot();
@@ -273,8 +278,10 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
             }),
             chapterOutline: ({chapter, line}) => read({position: {kind: "chapter", chapter, edge: "end", ...(line === undefined ? {} : {line})}, mode: "planned"}, ({view}, names) => {
                 const outline = chapterOutline(view, chapter);
+                const withheld = withheldOutlineNotes(view, chapter, instructionOf(chapter));
                 nameOutline(names, outline);
-                return {...outline};
+                for (const {entries} of withheld) for (const id of entries) names.add(id);
+                return {...outline, withheld};
             }),
             experience: (input) => paged(input, {method: "author.experience", person: input.person}, ({view, position, mode}) => {
                 if (!isEntry(view, input.person, PEOPLE)) return fail("not-found");

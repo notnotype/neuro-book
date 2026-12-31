@@ -49,6 +49,11 @@ export interface Gate {
     summary(id: string): string;
     aliases(id: string): readonly string[];
     secretClass(id: string): SecretClass;
+    /**
+     * 作者写的这段文字里，写到了哪些不能给写手的条目：本名或别名逐字出现就算。换个说法、只写一个字的名字认不出来。
+     * 名字与写手看得到的条目相同的不算（马甲的名字常常也是本体的别名）。
+     */
+    withheldIn(text: string): readonly string[];
     /** 目标藏着保密以上的知识点（或已删除、读不到的）时的情况；不藏的为 null。 */
     hiding(goal: string): HidingGoal | null;
     /** 这一场用的马甲（只看参与者的 `as`；身份是不是秘密都算）。 */
@@ -297,6 +302,25 @@ export function makeGate(input: GateInput): Gate {
     };
 
     const isEntry = (id: string) => stored(id) !== undefined;
+    // 拼简报要问几十段文字，条目的名字只收一遍。
+    let hiddenNames: readonly (readonly [string, readonly string[]])[] | null = null;
+    const withheldIn = (text: string): readonly string[] => {
+        if (hiddenNames === null) {
+            // 名字会随剧情改：初值、章首、章末的都算。
+            const namesOf = (id: string): readonly string[] => {
+                const init = (stored(id) as {readonly init?: {readonly name?: string; readonly aliases?: readonly string[]}} | undefined)?.init;
+                return [init, read(id, frame.position), read(id, end)].flatMap((item) => [item?.name ?? "", ...(item?.aliases ?? [])]).map((item) => item.trim()).filter((item) => [...item].length >= 2);
+            };
+            const all = view.entries().map((entry) => entry.id);
+            const open = new Set(all.filter((id) => kind(id) === "plain").map((id) => realName(id)));
+            hiddenNames = all.flatMap((id) => {
+                if (kind(id) === "plain" || secretClass(id) !== "withheld") return [];
+                const names = [...new Set(namesOf(id))].filter((item) => !open.has(item));
+                return names.length === 0 ? [] : [[id, names] as const];
+            });
+        }
+        return hiddenNames.flatMap(([id, names]) => (names.some((item) => text.includes(item)) ? [id] : []));
+    };
     // 本体这一场身份不给写手时，他名下别的马甲（哪怕揭穿它只是普通档）的简介也会写出本名，同样不给。
     const describable = (id: string) => kind(id) === "plain" && !withheldPerson(id);
     const summary = (id: string) => (describable(id) ? (read(id, frame.position)?.summary ?? "") : "");
@@ -430,5 +454,5 @@ export function makeGate(input: GateInput): Gate {
         return found?.type === ENTRY_TYPES.goal && typeof found.parent === "string" && identityWithheld(found.parent);
     };
 
-    return {frame, shown, points, secrecy, isEntry, kind, name, describable, summary, aliases, identityWithheld, ownedByWithheld, relationVisible, secretClass, hiding, maskOf: (body) => worn.get(body), recognizes, value, blocks, subject, truth, hiddenGoal, narrativeName, rowName};
+    return {frame, shown, points, secrecy, isEntry, kind, name, describable, summary, aliases, identityWithheld, ownedByWithheld, relationVisible, secretClass, withheldIn, hiding, maskOf: (body) => worn.get(body), recognizes, value, blocks, subject, truth, hiddenGoal, narrativeName, rowName};
 }

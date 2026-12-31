@@ -129,7 +129,11 @@ export const RECORD_IDS = {
     beatScene: `${PLOT_PLUGIN_ID}.beatScene`,
     perspective: `${PLOT_PLUGIN_ID}.perspective`,
     label: `${PLOT_PLUGIN_ID}.label`,
+    outlineNote: `${PLOT_PLUGIN_ID}.outlineNote`,
 } as const;
+
+/** 一条细纲注释最长多少码元（docs/specs/plot/outline.md）：是给写手的一句提醒，不是正文。 */
+export const OUTLINE_NOTE_MAX = 4_000;
 
 /** 地点载荷（一场戏的 `place` 与拍的 `where` 共用）：条目引用或没建条目的文字二者之一；顶层显式写 `properties` 供 `refs` 静态寻址。 */
 const PLACE_SCHEMA = {
@@ -206,6 +210,25 @@ export const PLOT_RECORDS: readonly RecordDeclaration[] = [
             required: ["name", "color", "hidden"],
             additionalProperties: false,
         },
+    },
+    {
+        // 挂在一拍上写 `beat`；挂在一场或临时的一组上写 `beats`（写下时那几拍），是作者的一场时另有 `scene`；都没有的是整章的。
+        id: RECORD_IDS.outlineNote,
+        version: 1,
+        label: "细纲注释",
+        schema: {
+            type: "object",
+            properties: {
+                text: {type: "string", minLength: 1, maxLength: OUTLINE_NOTE_MAX},
+                chapter: {type: "string", minLength: 1},
+                beat: {type: "string", minLength: 1},
+                scene: {type: "string", minLength: 1},
+                beats: {type: "array", items: {type: "string", minLength: 1}},
+            },
+            required: ["text", "chapter"],
+            additionalProperties: false,
+        },
+        refs: [{path: "beat", kind: "change"}, {path: "scene", kind: "record", recordKinds: [RECORD_IDS.beatScene]}, {path: "beats[]", kind: "change"}],
     },
 ];
 

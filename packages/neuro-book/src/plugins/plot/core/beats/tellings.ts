@@ -11,6 +11,7 @@ import type {Mark, RelativeAt, StoryChange, TellingDraft} from "@notnotype/nb-ca
 
 import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import {effectiveTellings} from "../change-index";
+import {carryOutlineNotes} from "../outline/note-writes";
 import {composeCreateBeat} from "./beats";
 import {beatSceneIdOf} from "./checks";
 import {
@@ -308,6 +309,7 @@ export function composeMoveTellings(
         draft.told = draft.told.map((t, j) => (j === idx ? updated : t));
     }
 
+    carryOutlineNotes(view, stage);
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
 
@@ -370,6 +372,7 @@ export function composeUntell(ctx: BeatWriteContext, changeId: string, tellingId
     const draft = stage.change(changeId)!;
     draft.told = draft.told.filter((t) => t.id !== tellingId);
 
+    carryOutlineNotes(view, stage);
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
 
@@ -481,6 +484,7 @@ export function composeUntellMany(
         const draft = stage.change(item.changeId)!;
         draft.told = draft.told.filter((t) => t.id !== item.tellingId);
     }
+    carryOutlineNotes(view, stage);
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
 
@@ -584,5 +588,6 @@ export function composeClearChapterTellings(ctx: BeatWriteContext, chapter: stri
         draft.told = draft.told.filter((t) => t.id === undefined || !removeIds.has(t.id));
     }
 
+    carryOutlineNotes(view, stage);
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
