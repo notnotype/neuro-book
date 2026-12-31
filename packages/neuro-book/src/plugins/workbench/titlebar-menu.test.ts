@@ -210,7 +210,7 @@ describe("标题栏菜单的贡献", () => {
         expect(label.value).toBeNull();
     });
 
-    it("场景动作：按下态跟着公开状态，命令不可用时写原因；命令不在目录里、或参数指的视图或薄纸没有登记的不画（workbench-shell 输出 46）", async () => {
+    it("场景动作：按下态跟着公开状态，命令不可用时写原因；命令不在目录里、或参数指的视图没有登记的不画（workbench-shell 输出 46）", async () => {
         const commands = control();
         const {chrome} = await start([commandPlugin([], commands)]);
         const actions: ReadonlyArray<SceneActionDecl> = [
@@ -219,7 +219,6 @@ describe("标题栏菜单的贡献", () => {
             {id: "later", title: title("稍后"), icon: "i-lucide-x", command: {id: "test.menu.later"}},
             {id: "nope", title: title("没有命令"), icon: "i-lucide-x", command: {id: "test.menu.nope"}},
             {id: "view", title: title("没有视图"), icon: "i-lucide-x", command: {id: "test.menu.open", args: {viewId: "test.view"}}},
-            {id: "sheet", title: title("没有薄纸"), icon: "i-lucide-x", command: {id: "test.menu.open", args: {sheetId: "test.sheet"}}},
         ];
         const shown = computed(() => chrome.sceneActions(actions, workbenchTestText("zh-CN"), () => false).map((action) => [action.id, action.pressed, action.dot, action.disabledReason]));
         expect(shown.value).toEqual([["toggle", false, false, null], ["needs", null, false, "先打开一章"], ["later", null, false, "还没准备好"]]);

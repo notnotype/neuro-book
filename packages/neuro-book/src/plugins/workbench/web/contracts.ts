@@ -5,6 +5,7 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {Text} from "@notnotype/nb-ui/text";
 
+import type {LineChars} from "nbook/shared/line-chars";
 import type {CatppuccinIcon} from "nbook/ui/file-icons/catppuccin";
 
 import type {WorkbenchPageDeclaration, ZenPaper} from "../shared/contracts";
@@ -111,14 +112,6 @@ export interface WorkbenchCompanionImplementation {
     load(): Promise<Component>;
 }
 
-/**
- * 页边薄纸的实现（`workbench.margin-sheets`，`shared/margin-sheets.ts`）：只取得组件定义。组件不收属性，要收起时发 `close`，数据由贡献方在
- * `load()` 里绑好；底色、位置与进出由编辑器控件管，组件只画纸上的内容，自己滚动。加载失败或渲染出错只影响这张纸。
- */
-export interface WorkbenchMarginSheetImplementation {
-    load(): Promise<Component>;
-}
-
 /** 标题栏那本书此刻的样子（`workbench.titlebar-book`，`shared/titlebar-book.ts`）。 */
 export interface TitlebarBook {
     /** 书名；没有书名时是目录原名。 */
@@ -207,8 +200,6 @@ export interface EditorAreaContext {
     readonly visible: Readonly<Ref<boolean>>;
     /** 沉浸写作：场景声明了 `focusEditor`（写作景）时为真，编辑组收起面包屑与格式工具条，只留标签与稿面。缺省按假。 */
     readonly focus?: Readonly<Ref<boolean>>;
-    /** 场景的页边薄纸：这个场景没有时为 null，掀开着时 `open` 为假。由能让出页边的控件（Markdown）盖在稿面右缘。 */
-    readonly marginSheet?: Readonly<Ref<MarginSheetSlot | null>>;
     /** 稿面右缘的归属：写作景里同时只开一样。缺省按没被占。 */
     readonly rightEdge?: RightEdge;
     /** 禅模式的稿纸怎么画；不在禅模式里是 null。控件要在它变的那一刻量位置：原样交下去，不要另包一层。 */
@@ -218,25 +209,20 @@ export interface EditorAreaContext {
 /** 外壳交给稿纸的禅模式设定；与编辑器的 `EditorZen` 同形（编辑器依赖工作台，类型在这里再写一份）。 */
 export interface ZenPageSettings {
     readonly paper: ZenPaper;
+    readonly chars: LineChars | null;
+    setWidth(patch: {readonly paper?: ZenPaper; readonly chars: LineChars | null}): void;
     readonly focusParagraph: boolean;
     readonly centerLine: boolean;
     readonly marksHidden: boolean;
     readonly lead: number;
 }
 
-/** 稿面右缘与场景里别的东西（右岛、薄纸、展开的搭子）共用：编辑器自己的批注页边从这里知道能不能画、要用时请它们让开。 */
+/** 稿面右缘与场景里别的东西（右岛、展开的搭子）共用：编辑器自己的批注页边从这里知道能不能画、要用时请它们让开。 */
 export interface RightEdge {
     /** 此刻被占着：页边先不画，开关不动，占着的收起后照原样回来。 */
     readonly taken: Readonly<Ref<boolean>>;
     /** 收起占着右缘的东西。 */
     yield(): void;
-}
-
-/** 交给编辑器控件的一张页边薄纸；`component` 发 `close` 时调 `close()`。 */
-export interface MarginSheetSlot {
-    readonly component: Component;
-    readonly open: boolean;
-    close(): void;
 }
 
 /** 视图组件经只读的 `context` 属性收到它。 */

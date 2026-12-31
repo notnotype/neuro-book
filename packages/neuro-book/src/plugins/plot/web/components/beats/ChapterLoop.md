@@ -1,34 +1,31 @@
 ---
-标签: [state:local, env:timer]
+标签: [state:local]
 别名: ["写前简报与章节体检"]
 ---
 
 # ChapterLoop
 
-写之前与写之后要做的两件事：上面一行写前简报（[`ChapterBrief`](ChapterBrief.md)），下面一行章节体检（[`ChapterCheck`](ChapterCheck.md)），中间一道细线（宿主设 `--cl-rule: 0` 时不画，“本章剧情”就这样）。“本章剧情”（[`ChapterCheatView`](ChapterCheatView.md)）与页边的写作提醒（[`ChapterVellum`](ChapterVellum.md)）都放它，一样地用。
+写之前与写之后要做的两件事：上面一行写前简报（[`ChapterBrief`](ChapterBrief.md)），下面一行章节体检（[`ChapterCheck`](ChapterCheck.md)），中间一道细线。放在“本章剧情”（[`ChapterCheatView`](ChapterCheatView.md)）里。
 
 ## 布局与交互
 
 铺满给它的宽，260 像素起不横向溢出，高度随内容，滚动归外面。
 
 - 生成简报以后替作者展开；在这里点的体检有了结果也展开。别处（写作助手、另一个窗口）跑完的只换状态，不展开。
-- 换章时两行收起。每章拼过的简报、改过的细纲与字数留到这个组件卸载。
+- 换章时两行收起。每章拼过的简报、改过的细纲与字数在窗口里留着。
 
 ## 数据
 
 ```ts
 type Props = {
-    reads: CanonReads;
-    client: PlotAuthorClient;
+    /** `useChapterLoop` 的结果，跟着同一章走。 */
+    state: ChapterLoopState;
     chapterId: string;
-    /** 从拍归纳的细纲，一行一拍。 */
-    outline: readonly string[];
-    nameOf: (ref: {kind: string; id: string}) => string | null;
     onOpenModels: () => void;
 };
 ```
 
-读取与开始、取消都经传进来的 `reads` 与 `client`，两个载体共用这一处。`client` 没有 `brief` 或 `check` 时不画那一行。
+读取与开始、取消都在 `beats/chapter-loop.ts` 的 `useChapterLoop` 里，由外面的视图拿着：收起来的时候，“更多”上也要看得出简报或体检过期了。接不上简报或体检的服务时不画那一行。
 
 ## 状态
 
@@ -36,5 +33,4 @@ type Props = {
 
 ## 隐藏通道理由
 
-- `env:timer`：只在别处开的体检还在跑时轮询，卸载时清掉。
-- `state:local`：两行开着没有、每章的草稿。
+- `state:local`：两行开着没有。

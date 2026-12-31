@@ -1,14 +1,15 @@
 /**
  * 章节目录的微摘来源（canon 的 `chapterDigestsKey`）：每章讲了几拍、正文里找得到几拍、各拍连成一行。数据来自窗口共用的拍商店，
- * 目录第一次看得见时才读，之后跟着商店的数据版本重算。
+ * 目录第一次看得见时才读，之后跟着商店的数据版本与窗口在看的线重算；只算各章按的那条线上看得到的拍。
  */
 
 import {computed} from "vue";
 
 import type {ChapterBeat, ChapterDigest, ChapterDigestSource} from "nbook/plugins/canon/shared/contracts";
 
-import type {PlotBeatsSharedStore} from "./shared-store";
 import type {WorldBeatsSnapshot} from "./canon-bridge";
+import {chapterBeatFilter} from "./chapter-line";
+import type {PlotBeatsSharedStore} from "./shared-store";
 import type {BeatState} from "./story-beat-model";
 
 /** 一行微摘最多取几拍：目录里只露得出一行，长章不把几十拍都拼进去。 */
@@ -47,12 +48,15 @@ export function chapterDigests(state: Pick<BeatState, "beats" | "tellings">, spo
 
 const NONE: ReadonlyMap<string, ChapterDigest> = new Map();
 
-export function chapterDigestSource(store: Pick<PlotBeatsSharedStore, "beatState" | "dataRevision" | "ensureLoaded" | "snapshot">): ChapterDigestSource {
+/** `picked` 是窗口选的线，空串是跟着各章。 */
+export function chapterDigestSource(store: Pick<PlotBeatsSharedStore, "beatState" | "canonView" | "dataRevision" | "ensureLoaded" | "snapshot">, picked: () => string): ChapterDigestSource {
     const digests = computed(() => {
         void store.dataRevision.value;
         const snapshot = store.snapshot.value;
         const state = snapshot === null ? null : store.beatState();
-        return snapshot === null || state === null ? NONE : chapterDigests(state, beatSpots(snapshot.tellings));
+        if (snapshot === null || state === null) return NONE;
+        const seen = chapterBeatFilter(store, picked());
+        return chapterDigests({beats: state.beats, tellings: state.tellings.filter((telling) => seen(telling.chapterId, telling.beatId))}, beatSpots(snapshot.tellings));
     });
     return {
         digests: () => digests.value,

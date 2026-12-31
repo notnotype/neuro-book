@@ -152,6 +152,14 @@ function attach(editor: Editor, scroller: HTMLElement): () => void {
         sized = true;
     });
     observer.observe(scroller);
+    // 版心变宽变窄（拖把手、改“每行字数”）时滚动容器不变尺寸：看正文的宽。打字只改高度，不理。
+    let proseWidth = 0;
+    const measure = new ResizeObserver(() => {
+        const width = editor.view.dom.clientWidth;
+        if (proseWidth !== 0 && width !== proseWidth) follow();
+        proseWidth = width;
+    });
+    measure.observe(editor.view.dom);
     const onPadding = (event: TransitionEvent): void => {
         if (event.target === scroller && event.propertyName.startsWith("padding")) follow();
     };
@@ -167,6 +175,7 @@ function attach(editor: Editor, scroller: HTMLElement): () => void {
         scroller.removeEventListener("transitionrun", onPadding);
         cancelAnimationFrame(settling);
         observer.disconnect();
+        measure.disconnect();
     };
 }
 let detach: (() => void) | null = null;

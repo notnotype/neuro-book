@@ -2,7 +2,7 @@
 /**
  * “本章剧情”：读取与共享 store 接在编排的样本上，跟着场景给的章走；开别的界面的几个入口不做事。
  *
- * `story*` 与 `writing` 用《星瑕》第 87 章的定稿样本，各画成右岛与写作景整景，和设计稿一比一对照；其余场景是《雾港》，看读取与空态。
+ * `story*` 与 `writing` 用《星瑕》第 87 章的样本，各画成右岛与写作景整景，和设计稿一比一对照；其余场景是《雾港》，看读取与空态。
  */
 import {onMounted, onUnmounted, shallowRef, useTemplateRef} from "vue";
 
@@ -39,14 +39,14 @@ const collapsed = shallowRef<readonly string[]>(xingxiaOutline.outline.flatMap((
 const density = shallowRef<"beats" | "digests" | "lines">("beats");
 const nothing = (): void => undefined;
 
-// 停在哪一页是组件自己的状态：这两个场景替人点一下页签，读完之前页签还没画出来。
+// 停在哪一页、哪一面是组件自己的状态：这几个场景替人点一下，读完之前还没画出来。
 const root = useTemplateRef<HTMLElement>("root");
-const pane = {"story-foreshadow": "foreshadow", "story-people": "people"}[props.scene];
+const press = {"story-foreshadow": '[data-tab-value="seeds"]', "story-people": '[data-tab-value="people"]', "story-draft": '[data-cheat-turn="draft"]'}[props.scene];
 let watcher: MutationObserver | null = null;
 onMounted(() => {
-    if (pane === undefined || root.value === null) return;
+    if (press === undefined || root.value === null) return;
     watcher = new MutationObserver(() => {
-        const tab = root.value?.querySelector<HTMLElement>(`[data-tab-value="${pane}"]`);
+        const tab = root.value?.querySelector<HTMLElement>(press);
         if (tab == null) return;
         watcher?.disconnect();
         tab.click();

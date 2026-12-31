@@ -223,6 +223,7 @@ export const MARK_IDS = {
     ending: `${PLOT_PLUGIN_ID}.ending`,
     tellingPerspective: `${PLOT_PLUGIN_ID}.tellingPerspective`,
     sceneBreak: `${PLOT_PLUGIN_ID}.sceneBreak`,
+    key: `${PLOT_PLUGIN_ID}.key`,
 } as const;
 
 export const PLOT_MARKS: readonly MarkDeclaration[] = [
@@ -339,6 +340,13 @@ export const PLOT_MARKS: readonly MarkDeclaration[] = [
         label: "分场",
         attachTo: ["telling"],
         schema: {type: "object", properties: {before: {type: "boolean"}}, required: ["before"], additionalProperties: false},
+    },
+    {
+        id: MARK_IDS.key,
+        version: 1,
+        label: "重点",
+        attachTo: ["telling"],
+        schema: {type: "object", properties: {}, additionalProperties: false},
     },
 ];
 

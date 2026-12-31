@@ -12,7 +12,7 @@
  * 判定是纯读：预览用提交时的同一个函数（`applyLayoutDrop`）算，放回原处的落点只显示、不提交。结构键变了整场取消（输出 32），放下时提交再验一次接受矩阵（领域操作自己验）。
  */
 
-import {applyLayoutDrop, enumerateDropCandidates, findTab, isFloating, isPanelShown, isSectionCollapsed, LAYOUT_FLOAT_EDGE_RATIO, LAYOUT_MAX_FLOATS, layoutDropOverPanel, layoutDropPanelAt, layoutDropSectors, layoutSeamsOf, previewEdgeDrop, previewPanelRects, rectContains, removeTab, resolveLayoutDrop, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {applyLayoutDrop, enumerateDropCandidates, findTab, isFloating, isPanelShown, isSectionCollapsed, LAYOUT_FLOAT_EDGE_RATIO, LAYOUT_MAX_FLOATS, layoutDropOverPanel, layoutDropPanelAt, layoutDropSectors, layoutSeamsOf, previewEdgeDrop, previewPanelRects, rectContains, regionNodeOf, removeTab, resolveLayoutDrop, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {GridDropPoint, GridDropRect, GridExtent, GridFloatInput, GridOrientation, GridRect} from "@notnotype/nb-layout";
 import type {LayoutDoc, LayoutDropAction, LayoutDropCandidate, LayoutDropInput, LayoutDropPanelGeometry, LayoutDropSector, LayoutDropSectorId, LayoutDropSource, LayoutFloatRect, LayoutPolicy, LayoutProjectionOptions, LayoutSource, PanelName, TabRef} from "@notnotype/nb-workbench-layout";
 import {createLiveDragSession} from "@notnotype/nb-layout/vue";
@@ -27,14 +27,15 @@ import {centerOf, collapsedGeometry, heldTabIn, offset, sortedOffset, stripIndex
 import type {DragGeometry, EntryBand, FrozenGeometry, WindowDrag} from "./drag-geometry";
 import {barStops, pointOfCandidate} from "./drag-keyboard";
 import {applyEntryDrop, barSpotAt, dropKeyOf, dropStripOf, entryDropAt, entryStripOf, homeStripOf, isEntryAction, regionOfEntryStrip, soleRegionContainer} from "./entry-drop";
-import type {BarEntryRect, ContainerSource, EntryDropAction, WorkbenchDragSource, WorkbenchDropAction} from "./entry-drop";
+import type {BarEntryRect, ContainerSource, EntryDropAction, WorkbenchDragSource, WorkbenchDropAction, WorkbenchJudgedAction} from "./entry-drop";
 
 import {EDITOR_TAB_TYPE, editorTabIdOf} from "../shared/editor-panels";
 import {CUSTOM_CONTAINER_PREFIX} from "../shared/views";
 import type {EditorTabDrag} from "./contracts";
 import {containerRegion, regionAnchor} from "./state/containers";
-import {defaultFloatRect, EDITOR_GROUP_MINIMUM, floatRectAt, wholeInTree} from "./state/layout-constraints";
+import {defaultFloatRect, EDITOR_GROUP_MINIMUM, floatRectAt, panelConstraints, wholeInTree} from "./state/layout-constraints";
 import {guardPlacement, hasConfinedViews} from "./state/placement";
+import {SCENE_DOCK_BAND} from "./state/scene-floats";
 import {isSoleWindow, layoutStructureKey, viewIdOf, viewKey} from "./state/layout-present";
 import type {ViewCatalog} from "./views/registry";
 
@@ -53,7 +54,7 @@ export interface LayoutLiveView {
     /** 已显示的空位（相对网格根）；没有新面板时为 null。 */
     readonly slot: Readonly<Ref<GridRect | null>>;
     /** 已显示的落点动作；预览的是别的（来源收起、没有、摆不出来）时为 null。 */
-    readonly shownAction: Readonly<Ref<WorkbenchDropAction | null>>;
+    readonly shownAction: Readonly<Ref<WorkbenchJudgedAction | null>>;
 }
 
 /** 被拖的是一个标签。实时布局只有这一种：整个浮动窗本身就在跟手。 */
@@ -80,7 +81,7 @@ export interface LayoutDragSectors {
 }
 
 /** `A` 收窄到库的落点：资源树的文件、编辑器标签的落点不会在活动栏上。 */
-export interface LayoutDragDrop<A extends WorkbenchDropAction = WorkbenchDropAction> {
+export interface LayoutDragDrop<A extends WorkbenchJudgedAction = WorkbenchJudgedAction> {
     readonly action: A;
     /** 编辑组标签条的分区（`EditorTabInsertion.part`）。 */
     readonly part?: string;
@@ -91,9 +92,29 @@ export interface LayoutDragDrop<A extends WorkbenchDropAction = WorkbenchDropAct
     readonly sectors?: LayoutDragSectors;
 }
 
+/** 场景里拖动的规矩。 */
+export interface SceneDragRules {
+    /** 场景右侧开着的那个视图；没开着、或它用的是 IDE 里自己浮出来的那扇窗时为 null。 */
+    readonly arranged: {
+        readonly tab: string;
+        /** 有没有右岛可停；禅模式与窄窗口里没有。 */
+        readonly dockable: boolean;
+        /** 浮出来多大。 */
+        readonly size: GridExtent;
+        /** 放在“停到右侧”上：改的是场景自己的摆法，不经 `commit`。 */
+        dock(): void;
+    } | null;
+}
+
 export interface LayoutDragOptions {
     readonly root: HTMLElement;
+    /** 此刻画出来的文档：场景里是投影后的那份，判定与预览才和屏幕上一致。 */
     doc(): LayoutDoc;
+    /**
+     * 画的是场景（docs/specs/ui/workbench-shell.md 输出 46 的“场景里的拖放”）：视图与入口在哪由场景定，拿不起来；IDE 里浮出来的工具窗只能移动，不停靠。
+     * 编辑器标签两种模式共用，照常拖。只有场景右侧那个视图（`arranged`）能在右岛与浮窗之间拖。IDE 模式是 null。
+     */
+    scene(): SceneDragRules | null;
     catalog(): ViewCatalog;
     policy(): LayoutPolicy;
     /** 投影选项，含此刻放不下被收走的面板：预览要和真实结果同一个呈现树；传文档时按该文档重算自适应顶头等呈现事实。 */
@@ -187,6 +208,8 @@ export function windowDragRegion(element: Element): Element | null {
 
 /** 键盘的“浮动”区域：没有指针，无落点要明确选。 */
 const FLOAT_REGION = "float";
+/** 键盘的“停到右侧”区域：只有场景右侧那个视图有。 */
+const DOCK_REGION = "scene-dock";
 /** 文件还不是文档里的标签：判定按一个编辑器标签问接受矩阵，提交归编辑器。 */
 const FILE_SOURCE: LayoutDropSource = {kind: "new", tab: {kind: "tab", type: EDITOR_TAB_TYPE, tabId: "file"}};
 
@@ -242,6 +265,8 @@ interface DragRun {
     readonly pressedAt: GridDropPoint | null;
     /** 这一场新建容器要用的 id（输出 45）：拿起时定，落点每帧比较，判定一次换一个的话落点永远不稳定。 */
     readonly newContainer: string;
+    /** 场景右侧的视图停在右岛时，拿起那一刻岛的矩形：预览里岛收起了，拖回这里仍算放回原处。 */
+    sceneIsland: GridDropRect | null;
     windowDrag: WindowDrag | null;
     /** 最后一次判定。 */
     judged: Judgement;
@@ -259,6 +284,7 @@ const idleRun = (judged: Judgement): DragRun => ({
     transient: null,
     pressedAt: null,
     newContainer: "",
+    sceneIsland: null,
     windowDrag: null,
     judged,
     sort: {element: null, grab: null},
@@ -296,7 +322,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
     const previewKey = shallowRef("none");
     const card = shallowRef<{readonly key: string} | null>(null);
     const slot = shallowRef<GridRect | null>(null);
-    const shownAction = shallowRef<WorkbenchDropAction | null>(null);
+    const shownAction = shallowRef<WorkbenchJudgedAction | null>(null);
     const liveView: LayoutLiveView = {active: readonly(liveActive), previewKey: readonly(previewKey), card, slot, shownAction};
     function showLive(state: LiveDragState, engine: LiveDrag<LayoutTabSource, LayoutDragDrop, FrozenGeometry>): void {
         liveActive.value = state.active;
@@ -318,6 +344,8 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         if (drop.inPlace) return null;
         const doc = options.doc();
         const {action} = drop;
+        // 已经停着是放回原处；浮着的拖的是整窗，不走实时布局。
+        if (action.kind === "scene-dock") return null;
         // 活动栏的入口之间：入口滑开，来源在空位上显示成入口，侧栏不切（输出 38、45）。入口上不吸收，同中央。
         if (isEntryAction(action) && action.kind !== "join-container") {
             const result = guardPlacement(doc, applyEntryDrop(doc, source, action, options.policy(), {commit: false}), options.catalog());
@@ -690,12 +718,47 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         run.previews.clear();
     };
 
+    /** 拖的是场景右侧那个视图（它的标题，或它那扇窗）时交回它的规矩。 */
+    function arrangedOf(source: WorkbenchDragSource): SceneDragRules["arranged"] {
+        const arranged = options.scene()?.arranged ?? null;
+        if (arranged === null || source.kind === "container") return null;
+        const tab = source.kind === "tab" ? source.tab : options.doc().panels[source.panel]?.active;
+        return tab === arranged.tab ? arranged : null;
+    }
+    const inDockBand = (point: GridDropPoint): boolean => {
+        const box = rectOf(surface());
+        return box !== null && point.x >= box.right - SCENE_DOCK_BAND;
+    };
+    /** 停到右侧：岛占的地方按右栏自己的宽画。已经停着就是放回原处。 */
+    function dockDrop(doc: LayoutDoc, tab: string): LayoutDragDrop {
+        const found = findTab(doc, tab);
+        const box = rectOf(surface());
+        const width = regionNodeOf(doc, "auxiliarybar")?.node.size.width ?? 0;
+        const {minimumSize, maximumSize} = panelConstraints({role: "tool", tabs: found === null ? [] : [found.tab], active: tab}, "auxiliarybar", options.catalog(), options.extent()?.width ?? 0);
+        const areaRect = run.sceneIsland ?? (box === null ? null : {...box, left: box.right - Math.min(maximumSize.width, Math.max(minimumSize.width, width))});
+        return {action: {kind: "scene-dock"}, inPlace: found !== null && !isFloating(doc, found.panel), preview: {areaRect, indicator: null, orientation: "horizontal"}};
+    }
+    /** 场景右侧的视图停在岛里时拖它的标题，或键盘拿起它：只有停到右侧与浮动两种结果，别的面板都不接收它。 */
+    function arrangedDrop(arranged: NonNullable<SceneDragRules["arranged"]>, source: LayoutTabSource, point: GridDropPoint, region: KeyboardRegion | null): LayoutDragDrop {
+        const doc = options.doc();
+        const docking = region === null ? inDockBand(point) || (run.sceneIsland !== null && rectContains(run.sceneIsland, point)) : region.id === DOCK_REGION;
+        if (docking && arranged.dockable) return dockDrop(doc, arranged.tab);
+        const drop = floatDrop(doc, options.floatMinimum(source), region === null ? point : null, geometry(doc), arranged.size);
+        const home = findTab(doc, source.tab)?.panel;
+        return {...drop, inPlace: region !== null && home !== undefined && isFloating(doc, home)};
+    }
+
     /**
      * 整窗的判定：窗一直在跟手，所以“放不进”都是移动（输出 39），反馈不画。只有标签条、缝和窄带能停靠，经过中央继续浮着。
      */
     function windowDrop(drag: WindowDrag, source: Extract<LayoutSource, {readonly kind: "panel"}>, point: GridDropPoint): LayoutDragDrop {
         const doc = options.doc();
         const moved: LayoutDragDrop = {action: {kind: "float", rect: windowRect(drag, point, options.extent())}, inPlace: false, preview: {areaRect: null, indicator: null, orientation: "horizontal"}};
+        const scene = options.scene();
+        if (scene !== null && doc.panels[source.panel]?.role !== "editor") {
+            const arranged = arrangedOf(source);
+            return arranged?.dockable === true && inDockBand(point) ? dockDrop(doc, arranged.tab) : moved;
+        }
         // 窗经过活动栏继续浮着：停靠只有标签条、缝与窄带（输出 39），活动栏的入口条不收整个窗（输出 45 只说工具视图）。
         const seen = geometry(doc);
         dropOrigin(doc);
@@ -812,7 +875,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
     }
 
     /** 分区不进预览缓存：缓存按动作存，画的是指针所在的那块。 */
-    function withSectors<A extends WorkbenchDropAction>(drop: LayoutDragDrop<A>, input: LayoutDropInput): LayoutDragDrop<A> {
+    function withSectors<A extends WorkbenchJudgedAction>(drop: LayoutDragDrop<A>, input: LayoutDropInput): LayoutDragDrop<A> {
         // 缝上没有分区：缝不属于哪一块面板（输出 37）。
         // 实时布局不画分区：预览就是反馈（输出 38）。
         if (!options.sectors() || live.state().active || (drop.action.kind === "edge" && drop.action.target.kind === "between")) return drop;
@@ -838,7 +901,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             const {source} = region;
             return {axis: "both", points: band === undefined || source === undefined ? points : points.filter((point) => entryDrop(source, point, band) !== null)};
         }
-        if (region.id === FLOAT_REGION) {
+        if (region.id === FLOAT_REGION || region.id === DOCK_REGION) {
             const box = rectOf(surface());
             return {axis: "both", points: box === null ? [] : [centerOf(box)]};
         }
@@ -865,15 +928,20 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             const onHead = element.closest("[data-panel-strip], [data-panel-head]") !== null;
             if (tab === undefined ? onHead : options.doc().panels[floating]?.tabs.length === 1) return {kind: "panel", panel: floating};
         }
+        // 场景右岛的头被视图的页签占着，标题按钮小到按不住：整条头都是拖动源，和它浮着时一样。
+        const arranged = options.scene()?.arranged ?? null;
+        const head = element.closest<HTMLElement>("[data-panel-head]")?.dataset.panelHead;
+        if (tab === undefined && arranged !== null && head !== undefined && findTab(options.doc(), arranged.tab)?.panel === head) return {kind: "tab", tab: arranged.tab};
         return tab === undefined ? null : {kind: "tab", tab};
     };
 
     /** 声明 `movable: false` 的视图不起拖：不出现“拿起了却落不下去”。 */
     function movable(source: WorkbenchDragSource): boolean {
-        if (source.kind === "container") return source.container !== "";
+        if (source.kind === "container") return source.container !== "" && options.scene() === null;
         if (source.kind === "panel") return isFloating(options.doc(), source.panel);
         if (findTab(options.doc(), source.tab) === null) return false;
         const viewId = viewIdOf(source.tab);
+        if (options.scene() !== null && viewId !== null) return arrangedOf(source)?.dockable === true;
         return viewId === null || options.catalog().get(viewId)?.movable !== false;
     }
 
@@ -893,6 +961,8 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         }
         // 来源收起、展开那一刻屏幕上的判定，指针没动之前一直是它（被拒绝、编辑器的拒绝跟着留下）。排在遮挡之前：预览重排可能让按钮区滑到静止的指针下，那一次判定不能把它盖掉。
         if (region === null && live.unmoved(point)) return run.judged;
+        const arranged = arrangedOf(source);
+        if (arranged !== null) return covered ? NOT_JUDGED : judgementOf(arrangedDrop(arranged, source, point, region));
         const onButtons = region === null && top?.closest("[data-no-drag]") != null;
         // 侧轨上入口带以外的地方（视图段、底段、展开按钮、手柄、展开时入口列下面的空白，输出 50 的“落点”）：拒收区，松手是取消、不开新窗，
         // 和停在面板上被拒绝同一种结果。入口带照常是落点（下面按几何判）。
@@ -934,6 +1004,8 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             run = freshRun(source.kind === "tab" && !keyboard ? (at?.pressed ?? null) : null, `${CUSTOM_CONTAINER_PREFIX}${crypto.randomUUID()}`);
             // 拖含几个视图的入口是落点指示，不走实时布局（输出 38、46）。
             if (source.kind === "container") return true;
+            const home = source.kind === "tab" && arrangedOf(source) !== null ? findTab(options.doc(), source.tab)?.panel : undefined;
+            if (home !== undefined && !isFloating(options.doc(), home)) run.sceneIsland = geometryOf(options.doc(), home)?.frame ?? null;
             if (source.kind === "panel") {
                 // 窗本身就在跟手，不走实时布局：它没有卡片可缩，候选文档里它已经没了。
                 const rect = options.floats().find((float) => float.id === source.panel)?.rect;
@@ -973,7 +1045,10 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         // 实时布局这一场由会话另外取“或”。
         commitsUnderPointer: (keyboard) => !keyboard && run.windowDrag !== null,
         actionKey: (drop) => (drop.inPlace ? null : dropKeyOf(drop.action, drop.part)),
-        commit: (drop, source, keyboard) => options.commit(source, drop.action, drop.part, keyboard),
+        commit: (drop, source, keyboard) => {
+            if (drop.action.kind === "scene-dock") options.scene()?.arranged?.dock();
+            else options.commit(source, drop.action, drop.part, keyboard);
+        },
         // 编辑器不让放的落点上松手：拖动中只读、不结算，为什么不让要松手才说。照常交给编辑器，它在同一处拒绝（与 `dropOutcome` 同一判据）并在组顶部写提示（docs/specs/workbench/editor.md 输出 55）。
         // 这时 `run` 已经是收场换上的空闲那份，带着最后一次判定。
         onEnd: (end, last) => {
@@ -1011,6 +1086,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
                 const bars = geometry(doc).bands.map((band) => entryStripOf(band.region));
                 if (from.kind === "container") return bars.map((id) => ({id, candidates: [], entries: false, source: from})).filter((region) => stopsOf(region).points.length > 0);
                 const source = from;
+                if (arrangedOf(source) !== null) return [DOCK_REGION, FLOAT_REGION].map((id) => ({id, candidates: []}));
                 // 位置限制（views.md 输出 22）按模拟出的文档判，和指针的落点、提交同一道关；目录里没有受限视图时不必每个候选都模拟一遍。
                 const confines = hasConfinedViews(options.catalog());
                 const candidates = enumerateDropCandidates({
@@ -1052,7 +1128,9 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
                 const tab = source.kind === "tab" ? source.tab : "";
                 const stripRegion = origin.closest<HTMLElement>("[data-rail]")?.dataset.rail ?? origin.closest<HTMLElement>("[data-region-strip]")?.dataset.regionStrip;
                 const home = fromBar ? entryStripOf(stripRegion === "auxiliarybar" || stripRegion === "panel" ? stripRegion : "sidebar") : findTab(options.doc(), tab)?.panel;
-                const region = Math.max(0, regions.findIndex((candidate) => candidate.id === home));
+                const floating = home !== undefined && isFloating(options.doc(), home);
+                const start = arrangedOf(source) === null ? home : floating ? FLOAT_REGION : DOCK_REGION;
+                const region = Math.max(0, regions.findIndex((candidate) => candidate.id === start));
                 const own = fromBar ? null : root.querySelector(`[data-panel-tab="${escape(tab)}"]`);
                 return {region, at: centerOf(rectOf(own) ?? rectOf(origin) ?? {left: 0, top: 0, right: 0, bottom: 0})};
             },

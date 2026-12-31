@@ -16,8 +16,7 @@ import type {InlineAiAction} from "./entries";
 import MarkdownAiPrompt from "./MarkdownAiPrompt.vue";
 import MarkdownAiReview from "./MarkdownAiReview.vue";
 import MarkdownAiUndo from "./MarkdownAiUndo.vue";
-import {INLINE_PRESETS, isInlinePreset} from "./presets";
-import type {InlinePresetId} from "./presets";
+import {isInlinePreset} from "./presets";
 import {createInlineAiSession} from "./session";
 import type {OpenInline} from "./session";
 
@@ -151,13 +150,6 @@ function undo(): void {
 function toCompanion(): void {
     if (props.address !== null) props.menus.execute(HANDOFF_COMMAND, {addresses: [props.address]});
 }
-/** 点了一条预设：话说全了的直接生成；要补几个字的只填进输入框，光标停在末尾。写不成时话留在框里，原因照常写在下面。 */
-function applyPreset(id: InlinePresetId): void {
-    presetsOpen.value = false;
-    instruction.value = text(`ai.preset.${id}.text`);
-    if (INLINE_PRESETS.some((preset) => preset.id === id && preset.completes)) void nextTick(() => promptCard.value?.focus());
-    else void session.generate();
-}
 function openSettings(reason: InlineFailure): void {
     props.menus.execute(OPEN_SETTINGS_COMMAND, {section: reason === "unconfigured" ? ROLES_SECTION : PROVIDERS_SECTION});
 }
@@ -190,8 +182,8 @@ defineExpose({
     act: (action: InlineAiAction): void => {
         if (action === "handoff") toCompanion();
         else if (!props.enabled) return;
-        else if (!isInlinePreset(action)) session.open({task: "rewrite"});
-        else session.open({task: "rewrite", instruction: text(`ai.preset.${action}.text`), start: !INLINE_PRESETS.some((preset) => preset.id === action && preset.completes)});
+        // 预设只填字：打开改写框后由它自己写进去，Ctrl+Z 才退得回。
+        else if (session.open({task: "rewrite"}) && isInlinePreset(action)) void nextTick(() => promptCard.value?.fill(action));
     },
 });
 </script>
@@ -212,7 +204,6 @@ defineExpose({
                     :too-long="tooLong"
                     @submit="session.generate()"
                     @cancel="cancel"
-                    @preset="applyPreset"
                     @settings="openSettings"
                 />
                 <MarkdownAiReview

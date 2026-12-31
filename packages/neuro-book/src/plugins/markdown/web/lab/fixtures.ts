@@ -63,7 +63,7 @@ const NOTES = [
     annotation("knowing", "谁还不知道", {channel: "note", level: "warning", sample: {text: "哥哥", tone: "caution"}}, {count: 2}),
     annotation("foreshadow", "伏笔", {channel: "note", sample: {text: "那张卡", tone: "quiet"}}, {count: 4}),
 ];
-const ANNOTATIONS = {shown: true, enabled: true, enableFailed: false, look: DEFAULT_LOOK} as const;
+const ANNOTATIONS = {shown: true, enabled: true, enableFailed: false, look: DEFAULT_LOOK, chars: 34, fits: null} as const;
 
 const MINE: MarkLook["own"][number] = {...BUILTIN_SCHEMES[1]!, id: "own-1", name: "旧信纸"};
 const OWN_LOOK: MarkLook = {...DEFAULT_LOOK, method: "nameWash", scheme: "own-1", own: [MINE], tweaks: {"own-1": {light: {place: "#406b4c"}}}, speech: 120, byKind: true};
@@ -103,7 +103,7 @@ export const fixtures: LabFixture[] = [
             {id: "off", label: "这个标签页全都不看", input: {props: {...ANNOTATIONS, shown: false, rows: [NAMES(), DIALOGUE()]}}},
             {id: "english", label: "英文界面", input: {props: {...ANNOTATIONS, rows: [NAMES(), DIALOGUE({hidden: true})]}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof AnnotationsMenu>((await import("nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue")).default, {events: ["update", "enable", "settings", "execute", "look", "lookPreview"], frame: "flex h-[720px] w-[400px] justify-end p-2"})),
+        load: async () => withText(createSubjectFixture<typeof AnnotationsMenu>((await import("nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue")).default, {events: ["update", "enable", "settings", "execute", "look", "lookPreview", "chars"], frame: "flex h-[720px] w-[400px] justify-end p-2"})),
     }),
     defineLabFixture<typeof MarkedSample>({
         component: "MarkedSample",
@@ -173,7 +173,7 @@ export const fixtures: LabFixture[] = [
             {id: "too-long", label: "选得太长：不能生成", input: {props: {...PROMPT, tooLong: true}, model: {instruction: INSTRUCTION, presetsOpen: false}}},
             {id: "english", label: "英文界面", input: {props: PROMPT, model: {instruction: "", presetsOpen: true}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiPrompt>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue")).default, {events: ["submit", "cancel", "preset", "settings"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiPrompt>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue")).default, {events: ["submit", "cancel", "settings"], frame: PAPER})),
     }),
     defineLabFixture<typeof MarkdownAiReview>({
         component: "MarkdownAiReview",

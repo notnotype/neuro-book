@@ -27,14 +27,14 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
-import {annotationShown, MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
+import {MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
 import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation} from "nbook/plugins/workbench/web/contracts";
+import type {ViewContext, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {windowCloseKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
@@ -50,7 +50,6 @@ import {
     CHAPTER_ARRANGE_PAGE,
     CHAPTER_CHEAT_PAGE,
     CHAPTER_CHEAT_VIEW,
-    CHAPTER_VELLUM_SHEET,
     DECISIONS_PAGE,
     GOALS_PAGE,
     LEDGER_PAGE,
@@ -80,9 +79,12 @@ import {arrangeStrandsOf, arrangeStrandsStore, memoryArrangeStrands} from "./bea
 import {createArrangeIsland} from "./beats/arrange-island";
 import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-address";
 import {chapterDigestSource} from "./beats/chapter-digest";
+import {chapterDraftsOf} from "./beats/chapter-draft-store";
 import {chapterEditSource} from "./beats/chapter-edits";
+import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
+import {chapterBeatFilter} from "./beats/chapter-line";
 import {inlineChapterSource} from "./beats/inline-chapter";
-import type {VellumInline} from "./beats/chapter-vellum";
+import type {ProseSpot} from "./beats/chapter-items";
 import {createChapterNoteProviders} from "./chapter-notes";
 import {entryCautionSource} from "./entry-caution";
 import {entryForeshadowSource} from "./entry-foreshadows";
@@ -362,7 +364,6 @@ export const plotBrowserPlugin: PluginDefinition = {
             {capability: WORKBENCH_VIEWS_POINT, id: PLOT_NAV_VIEW, declaration: PLOT_NAV_VIEW_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_CHEAT_PAGE, declaration: CHAPTER_CHEAT_PAGE_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: CHAPTER_CHEAT_VIEW, declaration: CHAPTER_CHEAT_VIEW_DECLARATION},
-            {capability: WORKBENCH_MARGIN_SHEETS_POINT, id: CHAPTER_VELLUM_SHEET, declaration: {}},
             ...plotState.contributions,
             ...EDITOR_TITLE_ITEMS.map(({id, declaration}) => ({capability: EDITOR_TITLE_POINT, id, declaration})),
             ...EXPLORER_CONTEXT_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
@@ -394,7 +395,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             });
             context.scope.register({kind: "plot-beats-store", label: `${descriptor.id} beats store`, value: beatsStore, release: (value) => value.dispose()});
             /** 各章的拍：章节目录与“剧情”分节里章节编排的小图共用。 */
-            const digestSource = chapterDigestSource(beatsStore);
+            const digestSource = chapterDigestSource(beatsStore, () => reads.line.value);
             const chapterDigests = await context.services.resolve(chapterDigestsKey);
             if (chapterDigests.status === "resolved") {
                 const release = chapterDigests.instance.register(digestSource);
@@ -420,10 +421,6 @@ export const plotBrowserPlugin: PluginDefinition = {
             const text = boundText<typeof zhCN>(await windowTextPort(context.services, () => "zh-CN"), PLOT_TEXT_NAMESPACE);
             const settings = await context.services.resolve(settingsKey);
             const turn = (setting: typeof knowingMarks.setting) => async (on: boolean): Promise<boolean> => settings.status === "resolved" && (on ? turnOnAnnotation : turnOffAnnotation)(settings.instance, setting);
-            /** 行下此刻画着哪几类：写作提醒不再说一遍。 */
-            const notesDrawn = (): VellumInline => (settings.status === "resolved" ? {knowing: annotationShown(settings.instance, knowingMarks.setting), foreshadow: annotationShown(settings.instance, foreshadowMarks.setting)} : {knowing: false, foreshadow: false});
-            const inlineNotes = shallowRef(notesDrawn());
-            if (settings.status === "resolved" && !context.signal.aborted) context.signal.addEventListener("abort", settings.instance.onDidChange(() => { inlineNotes.value = notesDrawn(); }), {once: true});
             const chapterNotes = createChapterNoteProviders({reads, client, text, switchKnowing: turn(knowingMarks.setting), switchForeshadow: turn(foreshadowMarks.setting)});
             context.signal.addEventListener("abort", () => chapterNotes.dispose(), {once: true});
             if (inlineAi.status === "resolved" && !context.signal.aborted) {
@@ -476,7 +473,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                 const viewId = stateText(SCENE_AUX_VIEW_STATE);
                 if (viewId !== "" && (globalThis as {readonly innerWidth?: number}).innerWidth! < DUAL_VIEW_ISLAND_MIN_WIDTH) await commands?.execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId});
             };
-            /** “本章剧情”视图实例（场景模式右岛/轻浮窗，或老用户留在右栏的视图）与编辑区分屏页的可见态。 */
+            /** “本章剧情”视图实例（场景模式的右岛或浮窗，或老用户留在右栏的视图）与编辑区分屏页的可见态。 */
             const cheatContext = shallowRef<ViewContext | null>(null);
             let cheatPagesMounted = 0;
             const cheatPageMounted = shallowRef(false);
@@ -514,8 +511,9 @@ export const plotBrowserPlugin: PluginDefinition = {
                 if (!loaded.ok) return null;
                 const state = beatsStore.beatState();
                 if (state === null) return null;
+                const seen = chapterBeatFilter(beatsStore, reads.line.value);
                 const telling = state.tellings
-                    .filter((t) => t.chapterId === chapterId)
+                    .filter((t) => t.chapterId === chapterId && seen(chapterId, t.beatId))
                     .slice()
                     .sort((a, b) => a.order - b.order)[0];
                 return telling?.beatId ?? null;
@@ -644,18 +642,24 @@ export const plotBrowserPlugin: PluginDefinition = {
             const stopGuarding = guardCalendarDraft(calendarDraft, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, () => execute(OPEN_TIMELINE_COMMAND, {}));
             if (context.signal.aborted) stopGuarding();
             else context.signal.addEventListener("abort", stopGuarding, {once: true});
-
-            /** 写作景的写作提醒：盖在稿面右缘，跟着正在编辑的章。 */
-            const chapterVellum: WorkbenchMarginSheetImplementation = {
-                load: async () => {
-                    const {default: Vellum} = await import("./components/beats/ChapterVellum.vue");
-                    return defineComponent({
-                        name: "ChapterVellumHost",
-                        emits: ["close"],
-                        setup: (_props, {emit}) => () => h(Vellum, {reads, client, beatsStore, activeDocument, inlineNotes, onOpenModels: openModels, onClose: () => emit("close")}),
-                    });
-                },
-            };
+            if (boundProject.status === "resolved" && boundProject.instance.project !== null && !context.signal.aborted) {
+                const keep = localDraftKeep(boundProject.instance.project.id);
+                const drafts = chapterDraftsOf(client, keep);
+                const stopDraftGuard = guardDrafts(drafts, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, (chapter) => {
+                    drafts.turn(chapter, "draft");
+                    execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
+                    if (!cheatShown.value) execute(TOGGLE_CHAPTER_CHEAT_COMMAND, {});
+                });
+                // 不等作者打开那一章：上次没存完的，连上就补存。
+                const stopRecover = watch(() => reads.connection.value, (now) => {
+                    if (now === "online") drafts.recover();
+                }, {immediate: true});
+                context.signal.addEventListener("abort", () => {
+                    stopDraftGuard();
+                    stopRecover();
+                    keep.close();
+                }, {once: true});
+            }
 
             const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
@@ -686,7 +690,8 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
                                 onOpenArrange: (chapterId: string) => openArrange(chapterId),
                                 onOpenArrangeSplit: (chapterId?: string) => openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
-                                onOpenChapter: (chapter: string) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),
+                                onOpenChapter: (chapter: string, spot?: ProseSpot) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter, ...(spot === undefined ? {} : {spot})}),
+                                onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
                                 onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
                                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
@@ -787,7 +792,8 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
                                 onOpenArrange: (chapterId: string) => openArrange(chapterId),
                                 onOpenArrangeSplit: (chapterId?: string) => void openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
-                                onOpenChapter: (chapter: string) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),
+                                onOpenChapter: (chapter: string, spot?: ProseSpot) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter, ...(spot === undefined ? {} : {spot})}),
+                                onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
                                 onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
                                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
@@ -836,7 +842,6 @@ export const plotBrowserPlugin: PluginDefinition = {
                     },
                     [MARKDOWN_ANNOTATIONS_POINT]: {[knowingMarks.id]: chapterNotes.knowing, [foreshadowMarks.id]: chapterNotes.foreshadow},
                     [WORKBENCH_VIEWS_POINT]: {[PLOT_NAV_VIEW]: plotNavView, [CHAPTER_CHEAT_VIEW]: chapterCheatView},
-                    [WORKBENCH_MARGIN_SHEETS_POINT]: {[CHAPTER_VELLUM_SHEET]: chapterVellum},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publishedState.bindings),
                     [EDITOR_TITLE_POINT]: menuImplementations(EDITOR_TITLE_ITEMS),
                     [EXPLORER_CONTEXT_POINT]: menuImplementations(EXPLORER_CONTEXT_ITEMS),

@@ -16,7 +16,6 @@ import type WorkbenchStatusBar from "nbook/plugins/workbench/web/components/Work
 import type TitlebarBookButton from "nbook/plugins/workbench/web/components/TitlebarBookButton.vue";
 import type WorkbenchTitleBar from "nbook/plugins/workbench/web/components/WorkbenchTitleBar.vue";
 import type WorkbenchSceneBar from "nbook/plugins/workbench/web/components/WorkbenchSceneBar.vue";
-import type WorkbenchSceneFloat from "nbook/plugins/workbench/web/components/WorkbenchSceneFloat.vue";
 import type WorkbenchItemStrip from "nbook/plugins/workbench/web/components/WorkbenchItemStrip.vue";
 import type WorkbenchDragFeedback from "nbook/plugins/workbench/web/components/WorkbenchDragFeedback.vue";
 import type WorkbenchViewFrame from "nbook/plugins/workbench/web/components/WorkbenchViewFrame.vue";
@@ -451,7 +450,7 @@ export const fixtures: LabFixture[] = [
                 {id: "no-shelf", label: "没有书架插件：标志不可点", input: {props: {...base, project: "雾港"}}},
                 {id: "items", label: "带条目", input: {props: {...base, project: "雾港", items: [{id: "test.items.sync", text: "已同步", title: "同步状态", alignment: "right" as const, order: 0, priority: 0, command: null, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
                 {id: "long", label: "长英文项目名、英文界面与条目（窄宽度验收 35）", input: {props: {...base, project: "The Lighthouse Keeper's Chronicle, Volume Two", items: [{id: "test.items.sync", text: "Synced", title: "Sync status", alignment: "right" as const, order: 0, priority: 0, command: null, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
-                {id: "scene", label: "场景模式：6 景含扮演全展、无底槽浮纸切换、固定看着一条线", input: {props: {...base, project: "星瑕", book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, shelf: "回到书架", mode: "scene" as const, settings: {open: false, shortcut: "Ctrl+,"}, appearance: "light" as const, activeSceneId: "nbook.scene.writing", scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}, {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"}], sceneActions: [{id: "vellum", title: "写作提醒", icon: "i-lucide-layers", pressed: false, badge: null, dot: false, disabledReason: null}, {id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}], items: [{id: "test.items.line", text: "在看「回溯以后」", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.unpin", args: {}}, dismisses: true, tooltip: null, state: "warning" as const, disabledReason: null, icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null}]}}},
+                {id: "scene", label: "场景模式：6 景含扮演全展、无底槽浮纸切换、固定看着一条线", input: {props: {...base, project: "星瑕", book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, shelf: "回到书架", mode: "scene" as const, settings: {open: false, shortcut: "Ctrl+,"}, appearance: "light" as const, activeSceneId: "nbook.scene.writing", scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}, {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"}], sceneActions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}], items: [{id: "test.items.line", text: "在看「回溯以后」", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.unpin", args: {}}, dismisses: true, tooltip: null, state: "warning" as const, disabledReason: null, icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null}]}}},
             ];
         })(),
         // 场景 `long` 一直是英文界面，id 被 e2e 引用，所以点名。
@@ -481,7 +480,7 @@ export const fixtures: LabFixture[] = [
                     {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"},
                     {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"},
                 ],
-                actions: [{id: "vellum", title: "写作提醒", icon: "i-lucide-layers", pressed: false, badge: null, dot: false, disabledReason: null}, {id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}],
+                actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}],
                 leading: [{id: "test.items.line", text: "在看「回溯以后」", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.unpin", args: {}}, dismisses: true, tooltip: null, state: "warning" as const, disabledReason: null, icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null}],
             };
             return [
@@ -495,20 +494,6 @@ export const fixtures: LabFixture[] = [
             ];
         })(),
         load: async () => withWorkbenchText((await import("./WorkbenchSceneBarFixture.vue")).default),
-    }),
-    defineLabFixture<typeof WorkbenchSceneFloat>({
-        component: "WorkbenchSceneFloat",
-        scenes: (() => {
-            const base = {open: true, label: "本章剧情", viewHead: null, dockable: true, topInset: 0, cornerReserve: 0};
-            const model = {position: null};
-            return [
-                {id: "open", label: "开着，停在右下角", input: {props: base, model}},
-                {id: "narrow", label: "窄屏：没有“停靠到右侧”", input: {props: {...base, dockable: false}, model}},
-                {id: "closed", label: "关着", input: {props: {...base, open: false}, model}},
-                {id: "open-english", label: "英文界面", input: {props: base, model}},
-            ];
-        })(),
-        load: async () => withWorkbenchText(createSubjectFixture<typeof WorkbenchSceneFloat>((await import("nbook/plugins/workbench/web/components/WorkbenchSceneFloat.vue")).default, {events: ["close", "dock"]})),
     }),
     defineLabFixture<typeof WorkbenchItemStrip>({
         component: "WorkbenchItemStrip",

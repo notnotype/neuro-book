@@ -20,6 +20,7 @@ import StoryBeatArrangeCard from "../components/beats/StoryBeatArrangeCard.vue";
 import StoryBeatArrangeHLanes from "../components/beats/StoryBeatArrangeHLanes.vue";
 import StoryBeatNetFind from "../components/beats/StoryBeatNetFind.vue";
 import {cardOf} from "./beat-parts";
+import type {PlotText} from "../text";
 import type {BeatParts} from "./beat-parts";
 import {sampleBeatsStore, sampleReads} from "./beat-sample";
 import type {BeatSampleKind} from "./beat-sample";
@@ -52,7 +53,7 @@ export interface PartFixtureOptions {
     /** 产品里由宿主按固定尺寸排的节点（拍卡、一场戏、引用节点）：用画布的同一份常量。 */
     readonly size?: {readonly w: number; readonly h: number};
     /** 按场景给运行期属性。 */
-    readonly runtime?: (scene: string) => Props;
+    readonly runtime?: (scene: string, text: PlotText) => Props;
     /** 绝对定位的零件。 */
     readonly positioned?: boolean;
     readonly slots?: Readonly<Record<string, (slotProps: never) => VNodeChild>>;
@@ -63,11 +64,11 @@ export function partFixture(component: Component, options: PartFixtureOptions = 
         name: "BeatPartFixture",
         props: fixtureProps,
         setup(props) {
-            providePlotText(props.scene);
+            const text = providePlotText(props.scene);
             const subject = useSubject(props, options.events ?? []);
             const size = options.size === undefined ? undefined : {width: `${String(options.size.w)}px`, maxWidth: "100%", height: `${String(options.size.h)}px`};
             return () => {
-                const node = h(component, {...options.runtime?.(props.scene), ...subject.bindings.value, class: typeof options.class === "function" ? options.class(props.scene) : options.class, style: size, "data-lab-subject": ""}, (options.slots ?? {}) as never);
+                const node = h(component, {...options.runtime?.(props.scene, text), ...subject.bindings.value, class: typeof options.class === "function" ? options.class(props.scene) : options.class, style: size, "data-lab-subject": ""}, (options.slots ?? {}) as never);
                 return options.positioned === true ? onCanvas(node) : node;
             };
         },

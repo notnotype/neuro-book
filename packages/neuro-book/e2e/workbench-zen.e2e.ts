@@ -90,7 +90,7 @@ async function clickInto(page: Page, index: number): Promise<void> {
     }).toPass();
 }
 
-test("平时稿纸变窄重新折行，正在看的那一行停在原来的高度：同时打开写作提醒与本章剧情，再都关上", async ({page}) => {
+test("平时稿纸变窄重新折行，正在看的那一行停在原来的高度：打开本章剧情，再关上", async ({page}) => {
     await page.setViewportSize({width: 1280, height: 900});
     await open(page, "4");
     await scrollTo(page, 20);
@@ -106,11 +106,11 @@ test("平时稿纸变窄重新折行，正在看的那一行停在原来的高�
     const top = await caretTop();
     const width = async (): Promise<number> => (await prose(page).boundingBox())!.width;
     const before = await width();
-    const action = (id: string) => page.locator(`[data-titlebar-scene-action="${id}"]`);
-    for (const id of ["vellum", "cheat"]) await action(id).click();
+    const cheat = page.locator('[data-titlebar-scene-action="cheat"]');
+    await cheat.click();
     await expect.poll(width).toBeLessThan(before - 40);
     await expect.poll(async () => Math.abs(await caretTop() - top)).toBeLessThanOrEqual(2);
-    for (const id of ["cheat", "vellum"]) await action(id).click();
+    await cheat.click();
     await expect.poll(width).toBe(before);
     await expect.poll(async () => Math.abs(await caretTop() - top)).toBeLessThanOrEqual(2);
 });
@@ -188,11 +188,18 @@ test("顶条与抽屉都盖在稿纸上：目录、剧情、助手、查找、�
 
     await page.mouse.move(720, 5);
     await page.locator("[data-zen-action]").click();
-    await expect(page.locator("[data-scene-float]")).toHaveAttribute("data-open", /.*/u);
+    const plot = page.locator('[data-leaf^="scene-float:"]');
+    await expect(plot).toBeVisible();
     await stays(page, 15, top);
+    // 剧情与助手能同时开，互不盖住；稿纸不挪。
     await page.locator("[data-zen-companion]").click();
     await expect(page.locator("[data-writing-companion]")).toHaveAttribute("data-mode", "float");
     await stays(page, 15, top);
+    await expect(plot).toBeVisible();
+    await expect.poll(async () => {
+        const [above, below] = [(await plot.boundingBox())!, (await page.locator("[data-writing-companion]").boundingBox())!];
+        return above.y + above.height <= below.y || above.x + above.width <= below.x;
+    }).toBe(true);
     await page.locator("[data-zen-companion]").click();
     await expect(page.locator("[data-writing-companion]")).toHaveAttribute("data-mode", "collapsed");
 

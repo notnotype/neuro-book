@@ -1909,7 +1909,7 @@ test("状态栏条目：Markdown 有字数、没有光标位置；输入后出�
     await closeAll(page);
 });
 
-test("纸面与空态：没有标签时正中是淡色标志与三行提示，点提示执行对应命令；Markdown 正文在 720px 版心里、17px、行距 1.95，编辑区是面板底色、外壳根是主题的窗体底", async ({page}) => {
+test("纸面与空态：没有标签时正中是淡色标志与三行提示，点提示执行对应命令；Markdown 正文缺省一行 36 个汉字（17px 时版心 715px）、17px、行距 1.8，编辑区是面板底色、外壳根是主题的窗体底", async ({page}) => {
     await open(page);
     await closeAll(page);
     const empty = page.locator("[data-editor-group-active] [data-editor-empty]");
@@ -1950,12 +1950,12 @@ test("纸面与空态：没有标签时正中是淡色标志与三行提示，�
         return {
             group: getComputedStyle(group).backgroundColor === surface,
             shell: getComputedStyle(document.querySelector("[data-workbench-shell]")!).backgroundColor === ground,
-            measure: getComputedStyle(control).maxWidth,
+            measure: Math.round(Number.parseFloat(getComputedStyle(control).maxWidth)),
             size: text.fontSize,
             leading: text.lineHeight,
         };
     });
-    expect(paper).toEqual({group: true, shell: true, measure: "720px", size: "17px", leading: "33.15px"});
+    expect(paper).toEqual({group: true, shell: true, measure: 715, size: "17px", leading: "30.6px"});
     await closeAll(page);
 });
 

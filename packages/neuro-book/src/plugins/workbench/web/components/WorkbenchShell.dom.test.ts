@@ -93,9 +93,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const ephemeral = computed<SceneEphemeralState>(() => ({
         sidebarView: {},
         auxView: auxView.value,
-        auxFloating: {},
-        auxPosition: null,
-        marginSheet: {},
+        arrangement: {},
         stageEditorOpen: false,
         panelOpen: {},
         sidebarHidden: sidebarHidden.value,
@@ -166,6 +164,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             floatBounds: () => ({min: {width: 240, height: 180}, max: {width: 800, height: 600}}),
             previewFloat: () => undefined,
             resizeFloat: () => undefined,
+            acceptSceneFloatRect: () => undefined,
             moveFloat: () => undefined,
             previewRailWidth: () => undefined,
             commitRailWidth: () => undefined,
@@ -198,9 +197,8 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             setCompanionNarrow: () => undefined,
             setZenDirectory: (directory: boolean) => patchZen({directory}),
             setAuxView: (_scene: string, auxView: string | null) => patchZen({auxView}),
-            setMarginSheet: () => undefined,
             yieldRightEdge: () => undefined,
-            setAuxPosition: () => undefined,
+            setAuxRect: () => undefined,
             setStageEditorOpen: () => undefined,
             setCompanionMode: () => undefined,
             setCompanionPosition: () => undefined,
@@ -213,7 +211,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const commands = {
         execute: async (id: string, args: Record<string, unknown> = {}) => {
             executed.push({id, args});
-            if (id === TOGGLE_ZEN_COMMAND) zen.value = zen.value === null ? {directory: false, auxView: null, auxPosition: null, companion: false, companionPosition: null, marksHidden: false} : null;
+            if (id === TOGGLE_ZEN_COMMAND) zen.value = zen.value === null ? {directory: false, auxView: null, auxRect: null, companion: false, companionPosition: null, marksHidden: false} : null;
             if (id === SET_PART_HIDDEN_COMMAND && args.part === "sidebar") {
                 const nextHidden = typeof args.hidden === "boolean" ? args.hidden : sidebarVisible.value;
                 if (mode.value === "scene") {

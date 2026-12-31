@@ -1,6 +1,6 @@
 /**
  * 写前简报与章节体检在真实 Chrome 与生产构建上的验收（docs/specs/plot/author-ui.md 输出 25、26）：没有模型时体检写明原因并能去设置；
- * 有模型时（本机假端点）从“本章剧情”生成简报、跑体检、看到发现与原句，写作提醒上是同一份结果，改了正文结果过期。
+ * 有模型时（本机假端点）从“本章剧情”生成简报、跑体检、看到发现与原句，写作景里是同一份结果，改了正文结果过期。
  */
 
 import {execFile} from "node:child_process";
@@ -101,6 +101,12 @@ test.afterEach(() => {
     expect(errors).toEqual([]);
 });
 
+/** 从“更多”展开写前简报与体检；“更多”在面板头那一行，不在视图里面。 */
+async function openLoop(page: Page): Promise<void> {
+    await page.locator("[data-cheat-more]:visible").click();
+    await page.getByRole("menuitem", {name: "写前简报与体检"}).click();
+}
+
 /** IDE 模式里开着第 2 章正文，旁边是它的“本章剧情”。 */
 async function openChapterTwo(page: Page, server: ProductServer) {
     await page.goto(new URL("/?project=book", server.url).href);
@@ -117,6 +123,7 @@ async function openChapterTwo(page: Page, server: ProductServer) {
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     const cheat = page.locator("[data-plot-chapter-cheat]");
     await expect(cheat).toHaveAttribute("data-cheat-chapter", "2");
+    await openLoop(page);
     return {cheat, brief: cheat.locator("[data-chapter-brief]"), check: cheat.locator("[data-chapter-check]")};
 }
 
@@ -134,7 +141,7 @@ test("没有模型：简报照样能拼，体检写明原因、不报错，“�
     await expect(page.locator("[data-settings-window]")).toBeVisible();
 });
 
-test("生成简报、复制全文、跑体检看到发现与原句；写作提醒上是同一份；改了正文结果过期", async ({page}) => {
+test("生成简报、复制全文、跑体检看到发现与原句；写作景里是同一份；改了正文结果过期", async ({page}) => {
     const {brief, check} = await openChapterTwo(page, wired);
 
     await brief.locator("[data-brief-generate]").click();
@@ -155,6 +162,7 @@ test("生成简报、复制全文、跑体检看到发现与原句；写作提�
         await expect(check).toHaveAttribute("data-check-phase", "running");
         // 刷新页面不打断它：检查在项目进程里跑，回来以后接着显示体检中。
         await page.reload();
+        await openLoop(page);
         await expect(check).toHaveAttribute("data-check-phase", "running");
         await expect(check.locator("[data-check-cancel]")).toBeVisible();
     } finally {
@@ -175,19 +183,20 @@ test("生成简报、复制全文、跑体检看到发现与原句；写作提�
     await expect(check.locator("[data-check-usage]")).toContainText("调用");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
 
-    // 写作景的写作提醒：同一章、同一份结果。
+    // 写作景的右岛：同一章、同一份结果。
     await page.locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
     await page.getByRole("tab", {name: "用钱说话"}).first().click();
-    await page.locator('[data-titlebar-scene-action="vellum"]').click();
-    const sheet = page.locator("[data-margin-sheet] [data-chapter-vellum]");
-    await expect(sheet).toHaveAttribute("data-vellum-chapter", "2");
-    await expect(sheet.locator("[data-chapter-check] [data-loop-status]")).toHaveText("1 项待处理");
+    await page.locator('[data-titlebar-scene-action="cheat"]').click();
+    const island = page.locator("[data-plot-chapter-cheat]:visible");
+    await expect(island).toHaveAttribute("data-cheat-chapter", "2");
+    if (await island.locator("[data-chapter-check]").count() === 0) await openLoop(page);
+    await expect(island.locator("[data-chapter-check] [data-loop-status]")).toHaveText("1 项待处理");
 
     const prose = page.locator("[data-editor-group-active] [data-editor-prose]");
     await prose.click();
     await page.keyboard.press("Control+End");
     await page.keyboard.type("她把卡收了回去。");
     await page.keyboard.press("Control+s");
-    await expect(sheet.locator("[data-chapter-check]")).toHaveAttribute("data-check-phase", "stale");
-    await expect(sheet.locator("[data-check-finding]")).toHaveCount(0);
+    await expect(island.locator("[data-chapter-check]")).toHaveAttribute("data-check-phase", "stale");
+    await expect(island.locator("[data-check-finding]")).toHaveCount(0);
 });

@@ -34,6 +34,7 @@ import type {ViewCatalog} from "../views/registry";
 import {cardInsetPx, FLAT_CARDS} from "../shell/adjacency";
 import type {CardSpacing} from "../shell/adjacency";
 import {regionContainers} from "./containers";
+import {isSceneFloatPanel} from "./scene-floats";
 
 export const PANEL_HEAD_HEIGHT = SHELL_PANEL_COLLAPSED_HEIGHT;
 
@@ -44,7 +45,7 @@ export function hasAuxiliaryHeaderStrip(doc: LayoutDoc, auxiliaryHeader?: boolea
 
 /**
  * 每块工具面板的头多高（输出 20、52）：侧栏里独占一栏的一节（48px）、右栏每个容器最上面一节（46px）是岛顶行；侧栏里上下叠着的几节一样高，不分上下
- * （`SHELL_SIDEBAR_SECTION_HEAD_HEIGHT`）；别的节、底部面板与浮动窗是普通的头。
+ * （`SHELL_SIDEBAR_SECTION_HEAD_HEIGHT`）；别的节、底部面板与浮动窗是普通的头，场景右侧的视图浮着时除外（同右岛）。
  * 右栏顶上出现第一层区域切换栏（`auxiliaryStrip`）时，右栏每个容器最上面一节退为第二层紧凑内头（34px），单视图无第一层时仍为 46px 岛顶行。
  * 按容器算、不看它是不是当前的：切换容器时换上来的那一列在滑进来之前就是对的高度。
  * `hidden` 是场景里不画的面板（`sceneRemoved`）：场景的左岛只剩一节时，它是独占一栏的。
@@ -57,6 +58,8 @@ export function panelHeadHeights(doc: LayoutDoc, options: {readonly auxiliaryStr
     }
     const auxTopHeight = options.auxiliaryStrip === true ? SHELL_AUXILIARY_TIER2_HEAD_HEIGHT : SHELL_ISLAND_HEAD_HEIGHT;
     for (const container of regionContainers(doc, "auxiliarybar")) for (const top of container.sections.slice(0, 1)) heights.set(top, auxTopHeight);
+    // 场景右侧的视图浮出来还是同一个头：停着、浮着换来换去头高不变。
+    for (const {panel} of doc.floats) if (isSceneFloatPanel(panel)) heights.set(panel, SHELL_ISLAND_HEAD_HEIGHT);
     return (panel) => heights.get(panel) ?? PANEL_HEAD_HEIGHT;
 }
 /** 浮动编辑窗的最小尺寸；树里的编辑组高同它，宽按列数取 `editorColumnMinimum`。 */

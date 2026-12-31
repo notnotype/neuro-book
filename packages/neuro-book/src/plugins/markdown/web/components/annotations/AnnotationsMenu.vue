@@ -5,6 +5,8 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref, watch} from "vue";
 
 import {usePluginText} from "nbook/shared/use-plugin-text";
+import type {LineChars} from "nbook/shared/line-chars";
+import LineCharsInput from "nbook/ui/LineCharsInput.vue";
 import {usePageDark} from "nbook/ui/theme/use-page-dark";
 
 import type zhCN from "../../../locales/zh-CN.json";
@@ -27,8 +29,12 @@ const props = defineProps<{
     enableFailed: boolean;
     /** 画法、配色与浓淡，含正在拖的预览。 */
     look: MarkLook;
+    /** 正文每行几个字（设置“正文行宽”）。 */
+    chars: LineChars;
+    /** 编辑区此刻放得下几个字；量不出时为 null。设的比它多时在下面说一句。 */
+    fits: number | null;
 }>();
-const emit = defineEmits<{update: [next: AnnotationTabState]; enable: [id: string | null]; settings: []; execute: [command: string]; open: [open: boolean]; look: [change: LookChange]; lookPreview: [change: LookChange | null]}>();
+const emit = defineEmits<{update: [next: AnnotationTabState]; enable: [id: string | null]; settings: []; execute: [command: string]; open: [open: boolean]; look: [change: LookChange]; lookPreview: [change: LookChange | null]; chars: [value: LineChars]}>();
 
 const port = useText();
 const t = usePluginText<typeof zhCN>("nbook.markdown");
@@ -146,6 +152,12 @@ function leave(action: () => void): void {
                 </template>
                 <span v-else>{{ t("annotations.menu.hint") }}</span>
             </div>
+            <div class="annotations-menu__measure" data-annotations-line-chars>
+                <span class="i-lucide-ruler h-[15px] w-[15px] text-[var(--text-secondary)]" aria-hidden="true"></span>
+                <span class="annotations-menu__name">{{ t("measure.label") }}</span>
+                <LineCharsInput :value="chars" :full-text="t('measure.full')" :label="t('measure.label')" @update="(value) => emit('chars', value)" />
+            </div>
+            <div v-if="typeof chars === 'number' && fits !== null && chars > fits" class="annotations-menu__fits" data-annotations-fits>{{ t("measure.fits", {count: fits}) }}</div>
             <button type="button" class="annotations-menu__settings nb-ui-focus-ring-inset" data-annotations-settings @click="leave(() => emit('settings'))">
                 <span class="i-lucide-palette h-[15px] w-[15px] text-[var(--text-secondary)]" aria-hidden="true"></span>
                 {{ t("annotations.menu.settings") }}
@@ -274,6 +286,23 @@ function leave(action: () => void): void {
     cursor: pointer;
 }
 .annotations-menu__link:hover { text-decoration: underline; }
+
+.annotations-menu__measure {
+    display: grid;
+    grid-template-columns: 15px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding-inline: 11px;
+    font-size: 13px;
+}
+
+.annotations-menu__fits {
+    padding: 0 11px 6px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    text-align: end;
+}
 
 .annotations-menu__settings {
     display: flex;

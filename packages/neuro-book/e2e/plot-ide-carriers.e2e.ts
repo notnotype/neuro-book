@@ -144,6 +144,7 @@ test("写作景里还没打开正文就点“并排打开编排”：打开这�
         await cheat.locator("[data-cheat-pick-chapter]").first().click();
         await expect(cheat).toHaveAttribute("data-cheat-chapter", "1");
         await expect(page.locator("[data-editor-prose]")).toHaveCount(0);
+        await page.locator('[data-tab-value="people"]').click();
         await cheat.locator("[data-cheat-split-arrange]").click();
 
         await expect(page.locator("[data-story-beat-arrange]")).toBeVisible({timeout: 15_000});

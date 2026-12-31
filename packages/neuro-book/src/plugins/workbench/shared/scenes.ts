@@ -65,15 +65,11 @@ const CANON_GALLERY_PAGE = "nbook.canon.gallery";
 const CANON_REVISIONS_VIEW = "nbook.canon.revisions";
 const AGENT_CONVERSATION_VIEW = "nbook.agent.conversation";
 const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
-/** 剧情插件交的页边薄纸（`shared/margin-sheets.ts`）。 */
-const CHAPTER_VELLUM_SHEET = "nbook.plot.chapter-vellum";
 
 /** 场景动作用到的工作台命令；实现在 `web/commands/`。 */
 export const TOGGLE_SCENE_VIEW_COMMAND = "nbook.view.toggle-scene-view";
-/** 右栏按需打开的视图在右岛与轻浮窗之间切换。 */
+/** 右侧按需打开的视图在右岛与浮窗之间切换。 */
 export const TOGGLE_SCENE_VIEW_FLOAT_COMMAND = "nbook.view.toggle-scene-view-float";
-/** 场景的页边薄纸盖上或掀开。 */
-export const TOGGLE_MARGIN_SHEET_COMMAND = "nbook.view.toggle-margin-sheet";
 export const TOGGLE_STAGE_EDITOR_COMMAND = "nbook.view.toggle-stage-editor";
 /** 进出禅模式；暂时不画正文里的标记。 */
 export const TOGGLE_ZEN_COMMAND = "nbook.view.toggle-zen";
@@ -85,7 +81,6 @@ export const WORKBENCH_ACTIVE_SCENE_STATE = "nbook.workbench/activeScene";
 export const SCENE_SIDEBAR_VIEW_STATE = "nbook.workbench/sceneSidebarView";
 export const SCENE_AUX_VIEW_STATE = "nbook.workbench/sceneAuxView";
 export const ZEN_STATE = "nbook.workbench/zen";
-export const SCENE_MARGIN_SHEET_STATE = "nbook.workbench/sceneMarginSheet";
 
 const Name = Type.String({pattern: "\\S"});
 
@@ -94,7 +89,7 @@ export const SCENE_ACTIONS_MAX = 3;
 
 /**
  * 场景在顶栏右侧的一枚高频动作：点了执行命令，其余都是读公开状态画出来的样子，动作自己不带逻辑。
- * 命令不在目录里（贡献它的插件没启用），或 `args.viewId` 指的视图、`args.sheetId` 指的页边薄纸没有登记时，这一枚不画。
+ * 命令不在目录里（贡献它的插件没启用），或 `args.viewId` 指的视图没有登记时，这一枚不画。
  */
 export const SceneActionSchema = Type.Object({
     /** 场景内唯一；`data-titlebar-scene-action` 写它。 */
@@ -164,8 +159,6 @@ export const SceneDeclarationSchema = Type.Object({
     hideEditorTabs: Type.Optional(Type.Boolean()),
     /** 右栏里可以按需打开的视图：平时右栏收着，`nbook.view.toggle-scene-view` 或打开视图的命令把它展开成右岛。 */
     onDemandAuxViews: Type.Optional(Type.Array(Name, {maxItems: 8})),
-    /** 稿面右缘可以盖上的页边薄纸（`workbench.margin-sheets` 的 id）；平时掀开，与右岛、展开的搭子同时只留一样。 */
-    marginSheet: Type.Optional(Name),
     /** 左岛可以换着看的侧栏视图；第一个是缺省的那个，应当在 `sidebarContainer` 里。 */
     sidebarTabs: Type.Optional(Type.Array(Name, {maxItems: 8})),
     /**
@@ -239,17 +232,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             tabScope: "manuscript",
             sidebarTabs: [CANON_CHAPTERS_VIEW, CANON_ENTRIES_VIEW],
             onDemandAuxViews: [CHAPTER_CHEAT_VIEW],
-            marginSheet: CHAPTER_VELLUM_SHEET,
             titlebarActions: [
-                {
-                    id: "vellum",
-                    title: workbenchText("scenes.writing.actions.vellum"),
-                    icon: "i-lucide-layers",
-                    command: {id: TOGGLE_MARGIN_SHEET_COMMAND, args: {sheetId: CHAPTER_VELLUM_SHEET}},
-                    toggled: {key: SCENE_MARGIN_SHEET_STATE, value: CHAPTER_VELLUM_SHEET},
-                    // 薄纸盖在有批注页边的稿面上；停在欢迎页或别的编辑器时没有地方放。
-                    needs: {key: "nbook.editor/hasComments", reason: workbenchText("scenes.writing.actions.vellumNeeds")},
-                },
                 {
                     id: "cheat",
                     title: workbenchText("scenes.writing.actions.cheat"),
@@ -262,7 +245,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                     title: workbenchText("scenes.writing.actions.zen"),
                     icon: "i-lucide-maximize-2",
                     command: {id: TOGGLE_ZEN_COMMAND},
-                    needs: {key: "nbook.editor/hasComments", reason: workbenchText("scenes.writing.actions.vellumNeeds")},
+                    needs: {key: "nbook.editor/hasComments", reason: workbenchText("scenes.writing.actions.needsChapter")},
                 },
             ],
             zen: {

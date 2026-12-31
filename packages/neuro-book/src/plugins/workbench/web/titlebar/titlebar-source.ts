@@ -68,7 +68,7 @@ export interface ShellChrome {
     /**
      * 场景声明的动作（输出 46）：命令不在目录里、或参数指的视图没有登记的不画。`hasView` 由外壳按视图目录回答。
      */
-    sceneActions(actions: ReadonlyArray<SceneActionDecl>, text: TextResolver, hasTarget: (kind: "view" | "sheet", id: string) => boolean): ShownSceneAction[];
+    sceneActions(actions: ReadonlyArray<SceneActionDecl>, text: TextResolver, hasView: (id: string) => boolean): ShownSceneAction[];
     /** 一个布尔公开状态此刻为真；没有声明、还没就绪时为假。 */
     isOn(key: string): boolean;
     /** 点了场景的一枚动作：执行它声明的命令。 */
@@ -172,11 +172,11 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
 
     return {
         isOn: (key) => readState(key) === true,
-        sceneActions: (actions, text, hasTarget) => {
+        sceneActions: (actions, text, hasView) => {
             void version.value;
             return actions.flatMap((action): ShownSceneAction[] => {
-                const {viewId, sheetId} = action.command.args ?? {};
-                if (!commands.get(action.command.id).ok || (typeof viewId === "string" && !hasTarget("view", viewId)) || (typeof sheetId === "string" && !hasTarget("sheet", sheetId))) return [];
+                const {viewId} = action.command.args ?? {};
+                if (!commands.get(action.command.id).ok || (typeof viewId === "string" && !hasView(viewId))) return [];
                 const title = text.t(action.title);
                 const {toggled, badge, dot, needs} = action;
                 const count = badge === undefined ? null : readState(badge);

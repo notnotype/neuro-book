@@ -24,6 +24,7 @@ import {defaultLayoutDoc, INITIAL_EDITOR_PANEL, openNewViewSection} from "./defa
 import {createLayoutPolicy, layoutProjectionOptions, railBaseline, railBudget} from "./layout-constraints";
 import {effectiveVisibleTabs} from "./layout-present";
 import {sceneAuxFloat} from "./scene-store";
+import {sceneFloatPanelId} from "./scene-floats";
 import {projectSceneLayout} from "./scene-projection";
 import {buildSceneCatalog} from "./scene-store";
 import type {SceneEphemeralState} from "./scene-store";
@@ -50,9 +51,7 @@ const PRODUCT_CONTAINERS: ContainerCatalog = new Map([
 const BASE_EPHEMERAL: SceneEphemeralState = {
     sidebarView: {},
     auxView: {},
-    auxFloating: {},
-    auxPosition: null,
-    marginSheet: {},
+    arrangement: {},
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},
@@ -137,7 +136,7 @@ describe("单树非破坏场景投影", () => {
         };
         const scene = sceneById(WRITING_SCENE_ID);
         const plain = projectSceneLayout(doc, {scene, ephemeral: open}, 1600, PRODUCT_VIEWS);
-        const zen = {directory: true, auxView: null, auxPosition: null, companion: false, companionPosition: null, marksHidden: false};
+        const zen = {directory: true, auxView: null, auxRect: null, companion: false, companionPosition: null, marksHidden: false};
 
         for (const current of groups) {
             const projected = projectSceneLayout({...doc, currentEditor: current}, {scene, ephemeral: {...open, zen}}, 1600, PRODUCT_VIEWS);
@@ -268,14 +267,14 @@ describe("单树非破坏场景投影", () => {
         expect(regionIn(move("nbook.canon.pending", "sidebar"), CANON_SCENE_ID, "nbook.canon.pending", {panelOpen: {[CANON_SCENE_ID]: true}})).toBe("panel");
     });
 
-    it("IDE 里浮着的按需视图在场景里画成轻浮窗时（窄屏或改为浮窗），它的浮动窗原样留着", () => {
+    it("IDE 里浮着的按需视图在场景里也要浮着时（窄屏或改为浮窗），用原来那扇窗", () => {
         const floated = floatTab(makeProductDoc(), {tab: "view:nbook.plot.chapter-cheat", rect: {x: 40, y: 40, width: 300, height: 400}}, createLayoutPolicy());
         const opened = floated.ok ? floated : openNewViewSection(makeProductDoc(), "nbook.plot.chapter-cheat", "sidebar", "view:nbook.plot.chapter-cheat", PRODUCT_VIEWS);
         if (!opened.ok) throw new Error(opened.message);
         const float = floated.ok ? floated : floatTab(opened.doc, {tab: "view:nbook.plot.chapter-cheat", rect: {x: 40, y: 40, width: 300, height: 400}}, createLayoutPolicy());
         if (!float.ok) throw new Error(float.message);
         const open = {...BASE_EPHEMERAL, auxView: {[WRITING_SCENE_ID]: "nbook.plot.chapter-cheat"}};
-        for (const [ephemeral, width] of [[open, 500], [{...open, auxFloating: {[WRITING_SCENE_ID]: true}}, 1600]] as const) {
+        for (const [ephemeral, width] of [[open, 500], [{...open, arrangement: {[WRITING_SCENE_ID]: {aux: {form: "float" as const, position: null}}}}, 1600]] as const) {
             const projected = projectSceneLayout(float.doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral}, width, PRODUCT_VIEWS);
             expect(projected.doc.floats).toEqual(float.doc.floats);
             expect(findTab(projected.doc, "view:nbook.plot.chapter-cheat")).toEqual(findTab(float.doc, "view:nbook.plot.chapter-cheat"));
@@ -320,21 +319,35 @@ describe("单树非破坏场景投影", () => {
         expect(active).toContain("nbook.canon.pending");
     });
 
-    it("右侧视图画成轻浮窗：右栏收着、不留窄轨，正文不让宽；窄屏不管选没选浮窗都这样", () => {
+    it("右侧视图浮着：开成一扇自己的浮动窗，右栏收着、不留窄轨；窄屏不管选没选浮窗都这样；布局文档不动", () => {
         const doc = makeProductDoc();
         const cheat = "nbook.plot.chapter-cheat";
         const scene = sceneById(WRITING_SCENE_ID);
         const open = {...BASE_EPHEMERAL, auxView: {[WRITING_SCENE_ID]: cheat}};
-        const floating = {...open, auxFloating: {[WRITING_SCENE_ID]: true}};
+        const floating = {...open, arrangement: {[WRITING_SCENE_ID]: {aux: {form: "float" as const, position: null}}}};
+        const rect = {x: 1000, y: 56, width: 368, height: 600};
+        // IDE 里已经有别的浮动窗：场景那扇压在上面，或被它压着。
+        const other = floatTab(doc, {tab: "view:nbook.explorer", rect: {x: 10, y: 10, width: 300, height: 200}}, createLayoutPolicy());
+        if (!other.ok) throw new Error(other.message);
+        const before = JSON.stringify(other.doc);
 
-        const projected = projectSceneLayout(doc, {scene, ephemeral: floating}, 1440);
-        expect(projected.doc.panels.auxiliarybar?.hidden).toBe(true);
-        expect(projected.hideAuxiliaryRail).toBe(true);
-        expect(projectSceneLayout(doc, {scene, ephemeral: open}, 600).doc.panels.auxiliarybar?.hidden).toBe(true);
+        for (const [ephemeral, width] of [[floating, 1440], [open, 600]] as const) for (const front of [true, false]) {
+            const projected = projectSceneLayout(other.doc, {scene, ephemeral}, width, PRODUCT_VIEWS, {rect, front});
+            const id = sceneFloatPanelId(cheat);
+            expect(projected.doc.panels.auxiliarybar?.hidden).toBe(true);
+            expect(projected.hideAuxiliaryRail).toBe(true);
+            expect(findTab(projected.doc, `view:${cheat}`)?.panel).toBe(id);
+            expect(projected.doc.floats.find((float) => float.panel === id)?.rect).toEqual(rect);
+            expect(projected.doc.floats).toHaveLength(2);
+            expect(projected.doc.floats.at(-1)?.panel === id).toBe(front);
+        }
+        expect(JSON.stringify(other.doc)).toBe(before);
 
         expect(sceneAuxFloat(scene, open, 1440)).toBeNull();
-        expect(sceneAuxFloat(scene, floating, 1440)).toEqual({viewId: cheat, open: true});
-        expect(sceneAuxFloat(scene, open, 600)).toEqual({viewId: cheat, open: true});
+        expect(sceneAuxFloat(scene, floating, 1440)).toBe(cheat);
+        expect(sceneAuxFloat(scene, open, 600)).toBe(cheat);
+        // 收着时没有窗。
+        expect(projectSceneLayout(doc, {scene, ephemeral: {...floating, auxView: {}}}, 1440, PRODUCT_VIEWS).doc.floats).toEqual([]);
     });
 
     it("设定景：侧栏切到真实设定目录树，底部面板默认按需隐藏、展开时聚焦待处理视图", () => {

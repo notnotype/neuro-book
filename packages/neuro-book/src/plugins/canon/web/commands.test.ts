@@ -7,7 +7,7 @@ import {describe, expect, it} from "bun:test";
 
 import {OPEN_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 
-import {canonCommands, NEXT_CHAPTER_COMMAND, PENDING_VIEW, PREVIOUS_CHAPTER_COMMAND, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
+import {CANON_OPEN_CHAPTER_COMMAND, canonCommands, NEXT_CHAPTER_COMMAND, PENDING_VIEW, PREVIOUS_CHAPTER_COMMAND, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
 import {neighbourChapter} from "./chapter-step";
 import {pendingViewState, pickFirstPending} from "./pending-view";
 
@@ -71,5 +71,15 @@ describe("上一章、下一章", () => {
         expect(await at("3")[NEXT_CHAPTER_COMMAND]!.run({})).toMatchObject({ok: true, value: {opened: false}});
         expect(opened).toEqual(["2", "1"]);
         expect(await at("4", false)[NEXT_CHAPTER_COMMAND]!.run({})).toMatchObject({ok: false, code: "execution-error"});
+    });
+
+    it("按 id 打开一章：给了正文里的一句时一起交过去", async () => {
+        const opened: unknown[] = [];
+        const {commands} = recording();
+        const open = canonCommands(commands, {newEntry: () => undefined, pendingShown: () => undefined, pickLine: async () => ({ok: true, value: null}), unpinLine: () => undefined, openChapter: async (...given) => { opened.push(given); return true; }})[CANON_OPEN_CHAPTER_COMMAND]!;
+        const spot = {paragraph: 3, offset: 0, quote: "钟停了"};
+        expect(await open.run({chapter: "2", spot})).toEqual({ok: true, value: {opened: true}});
+        await open.run({chapter: "2"});
+        expect(opened).toEqual([["2", spot], ["2", undefined]]);
     });
 });

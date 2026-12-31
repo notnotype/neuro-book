@@ -46,9 +46,11 @@ import {recordFindings} from "../core/checks/findings";
 import {readerKnown, revealDependencies, secretLedger} from "../core/checks/ledgers";
 import {createCheckSource} from "../core/checks/source";
 import {CheckDependenciesSchema, CheckRecordSchema, plotChecksContract, SelfReportSchema, type CheckDependencies, type CheckRecord, type SelfReport} from "../shared/checks";
+import {plotChapterDraftContract} from "../shared/chapter-draft";
 import {plotModelContract} from "../shared/model";
 import {InstructionSnapshotSchema, plotInstructionsContract, type InstructionSnapshot} from "../shared/instructions";
 import {remoteCheckModels} from "./check-models";
+import {remoteChapterDraft} from "./chapter-draft";
 import {createChecks, writeBackDependencies} from "./checks";
 import {BinderManager} from "./binder";
 import {followBinderFiles} from "./binder-follow";
@@ -210,7 +212,7 @@ export const plotProjectPlugin: PluginDefinition = {
         location: "project",
         activationEvents: ["onStartup"],
         dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}, {key: currentProjectKey}, {key: clockKey}, {key: workspaceFilesKey, required: false}],
-        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract],
+        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract, plotChapterDraftContract],
         contributions: [{capability: SEARCH_PROVIDERS_POINT, id: BEATS_SEARCH_PROVIDER_ID, declaration: PLOT_SEARCH_DECLARATION}],
         activate: async (context) => {
             const canon = context.services.require(canonProjectKey);
@@ -294,6 +296,8 @@ export const plotProjectPlugin: PluginDefinition = {
                             return {ok: true as const, value: {dataVersion: instructions.version}};
                         });
                     },
+                    // 读不出来时不能回“没写过”：接着写回去就把原有的几项丢了。
+                    get: ({chapter}) => (usable ? {ok: true as const, value: {snapshot: instructions.get(chapter) ?? null, dataVersion: instructions.version}} : fail("storage-unavailable")),
                     current: () => ({ok: true as const, value: {dataVersion: instructions.version}}),
                 },
                 events: {},
@@ -358,9 +362,10 @@ export const plotProjectPlugin: PluginDefinition = {
                 events: {},
             }));
             const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon));
+            const draftRemote = provideRemote(plotChapterDraftContract, () => remoteChapterDraft(storage));
             const beatsRemote = provideRemote(plotBeatsContract, () => remoteBeatsPlacement(placementStore, binderManager));
             return {
-                remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote],
+                remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote, draftRemote],
                 contributions: {[SEARCH_PROVIDERS_POINT]: {[BEATS_SEARCH_PROVIDER_ID]: createPlotBeatsSearchProvider(canon)}},
             };
         },

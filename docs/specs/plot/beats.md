@@ -80,6 +80,7 @@ owners:
 | `nbook.plot.ending` | 剧情变更 | `{}` | 无 |
 | `nbook.plot.tellingPerspective` | 讲述 | `{perspective}`：这条讲述的视角 | `perspective`：`record`，`recordKinds` 为 `nbook.plot.perspective` |
 | `nbook.plot.sceneBreak` | 讲述 | `{before}`：布尔，这条讲述之前断不断开；只在与缺省（输出 12）不同时存，剧情插件只写 `true` | 无 |
+| `nbook.plot.key` | 讲述 | `{}`：作者把这一拍设为这一章的重点（[`plot.author-ui`](author-ui.md) 输出 35） | 无 |
 
 读与写：
 
@@ -228,13 +229,14 @@ owners:
 | `name-taken` | 视角或标签与别的没删除的重名 | 写原因，输入留着 |
 | `label-unknown` | 给拍写了不存在或已删除的标签 | 写原因，输入留着 |
 
-内核的拒收（`validation-failed` 的各码与别的失败码，[`canon.revisions`](../canon/revisions.md) “失败与恢复”）一律照原样转给界面，界面写内核给的原因；常见的有 `invalid-causal`、`causal-inverted`、`adjust-mismatch`、`invalid-certainty`、`candidate-certainty`、`invalid-telling`、`telling-ambiguous`、`invalid-change`（字数、前因条数超限）、`invalid-at`、`order-exhausted`、`line-out-of-bounds`、`line-ended`、`invalid-transition`、`version-conflict`、`too-large`、`ref-invalid`、`record-invalid`、`record-kind-unknown`、`record-version-unsupported`、`author-source-required`、`author-source-invalid`，还原时另有 `has-dependents`。不在这里列出的码同样照转，不当成“未知错误”。
+内核的拒收（`validation-failed` 的各码与别的失败码，[`canon.revisions`](../canon/revisions.md) “失败与恢复”）一律照原样转给界面，界面写成作者看得懂的一句，不露失败码；没有专门写法的，用内核给的说明，说明是内部写法时写“这次改动没有成功”；常见的有 `invalid-causal`、`causal-inverted`、`adjust-mismatch`、`invalid-certainty`、`candidate-certainty`、`invalid-telling`、`telling-ambiguous`、`invalid-change`（字数、前因条数超限）、`invalid-at`、`order-exhausted`、`line-out-of-bounds`、`line-ended`、`invalid-transition`、`version-conflict`、`too-large`、`ref-invalid`、`record-invalid`、`record-kind-unknown`、`record-version-unsupported`、`author-source-required`、`author-source-invalid`，还原时另有 `has-dependents`。不在这里列出的码同样照转，不当成“未知错误”。
 
 章操作一边成功、另一边失败时（输出 17）：不自动重试另一边；界面写清哪一边改了、哪一边没改，撤销栈里这一步按已成功的那一边记，撤销只补偿那一边。
 
 ## 边界与兼容
 
-- 公开接口：插件记录种类 `nbook.plot.beatScene`、`nbook.plot.perspective`、`nbook.plot.label`，标注种类 `nbook.plot.inScene`、`nbook.plot.where`、`nbook.plot.labels`、`nbook.plot.opening`、`nbook.plot.ending`、`nbook.plot.tellingPerspective`、`nbook.plot.sceneBreak` 的载荷与版本；输出 19、20 的诊断 id 与判据。改载荷形状要升版本；内核对版本对不上的记录与标注只读。
+- 公开接口：插件记录种类 `nbook.plot.beatScene`、`nbook.plot.perspective`、`nbook.plot.label`，标注种类 `nbook.plot.inScene`、`nbook.plot.where`、`nbook.plot.labels`、`nbook.plot.opening`、`nbook.plot.ending`、`nbook.plot.tellingPerspective`、`nbook.plot.sceneBreak`、`nbook.plot.key` 的载荷与版本；输出 19、20 的诊断 id 与判据。改载荷形状要升版本；内核对版本对不上的记录与标注只读。
+- `nbook.plot.key` 是后加的，旧作品没有它，不用转换，读出来与以前一样。不认识它的旧版本照常读这一拍与讲述，改别的字段、挪章也写得进去，这条标注原样留着、不起作用；待处理的提示里多一条“有不认识的标记”。
 - Agent 经 eval 的 `canon` 对象写剧情变更时可以带这些标注（[`canon.agent-tools`](../canon/agent-tools.md) 输出 23c），也能新建、改、删、恢复这三种插件记录（同一 Spec 输出 23g）；校验只有内核的（种类、版本、schema、引用），剧情插件的规则（不变量、重名、删被用着的视角）不拦它们的写入，由输出 20 报出。
 - 依赖方向：`nbook.plot` → `nbook.canon`；内核不读这些记录与标注的意思。
 

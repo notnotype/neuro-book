@@ -1,12 +1,28 @@
 /**
  * 写前简报与章节体检的样本（docs/specs/plot/brief.md、checks.md）：接着《雾港》第 2 章。发现每一类各有一条，形状同 `recordFindings` 给的。
  */
+import {computed, defineComponent, h, toRef} from "vue";
+import type {PropType} from "vue";
+
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+
 import type {CheckFinding, CheckRecord, PlotChecksOutputs} from "../../shared/checks";
 import {ZERO_USAGE} from "../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../shared/declarations";
 import type {BriefOutput, PlotAuthorClient} from "../author";
-import {briefView} from "../beats/chapter-loop";
+import {briefView, useChapterLoop} from "../beats/chapter-loop";
 import type {CheckReport} from "../beats/chapter-loop";
+import ChapterLoop from "../components/beats/ChapterLoop.vue";
+
+/** 单独看这两行时的外层：替“本章剧情”拿着读取与运行的状态。 */
+export const LoopHost = defineComponent({
+    name: "ChapterLoopHost",
+    props: {reads: {type: Object as PropType<CanonReads>, required: true}, client: {type: Object as PropType<PlotAuthorClient>, required: true}, chapterId: {type: String, required: true}, outline: {type: Array as PropType<readonly string[]>, required: true}, onOpenModels: {type: Function as PropType<() => void>, required: true}},
+    setup: (props) => {
+        const state = useChapterLoop({reads: props.reads, client: props.client, chapterId: toRef(props, "chapterId"), derivedOutline: computed(() => props.outline.join("\n")), nameOf: () => null});
+        return () => h(ChapterLoop, {state, chapterId: props.chapterId, onOpenModels: props.onOpenModels});
+    },
+});
 
 export const SAMPLE_OUTLINE = "浓雾封港，渡轮晚了三个钟头\n沈砚在舱底找到一只湿透的皮箱\n老周认出箱上的火漆";
 

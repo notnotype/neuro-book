@@ -5,7 +5,7 @@ import {describe, expect, it} from "bun:test";
 import {GREGORIAN} from "@notnotype/nb-time";
 
 import type {AuthorLedgerRow} from "../../core/author/ledger";
-import {chapterBeats, chapterForeshadows, chapterOutline, chapterPlace} from "./chapter-cheat";
+import {chapterBeats, chapterForeshadows, chapterPlace} from "./chapter-cheat";
 import {buildBeatIndex} from "./story-beat-model";
 import type {Beat, BeatState, Telling} from "./story-beat-model";
 
@@ -42,11 +42,6 @@ describe("本章的拍与细纲", () => {
         expect(beats.map((item) => [item.beat.id, item.orderIndex, item.status])).toEqual([["a", 1, "written"], ["b", 2, "lost"]]);
         expect(beats[1]!.cause).toBe("a 的一句话");
         expect(chapterBeats(state, index, "3").map((item) => item.status)).toEqual(["planned"]);
-    });
-
-    it("概要去重：人物只列一次，拍没写地点时用它那一场的", () => {
-        const outline = chapterOutline(chapterBeats(state, index, "2"), index);
-        expect(outline).toEqual({lines: ["a 的一句话", "b 的一句话"], perspectives: ["星瑕"], people: ["星瑕", "星瑾"], places: ["旧钟楼"]});
     });
 
     it("本章在卷里的位置不算前史；前后章跨卷，头尾没有", () => {

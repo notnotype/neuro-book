@@ -244,7 +244,7 @@ defineExpose({show, hide, step, open});
 </template>
 
 <style scoped>
-/* 不透明的一块，盖在稿面右上角，不推正文；右边开着轻浮窗时和稿纸一样让开它。禅模式里要落到顶条下面，位置由稿面的两个变量给。 */
+/* 不透明的一块，盖在稿面右上角，不推正文；右边开着浮窗时和稿纸一样让开它。禅模式里要落到顶条下面，位置由稿面的两个变量给。 */
 .markdown-find {
     position: absolute;
     top: var(--markdown-find-top, 8px);

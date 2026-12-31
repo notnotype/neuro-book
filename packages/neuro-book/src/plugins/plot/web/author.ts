@@ -11,6 +11,7 @@ import type {CanonInput, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugi
 
 import type {BeforeWriting} from "../core/before-writing";
 import type {BriefResult} from "../core/brief";
+import type {ChapterChange} from "../core/author/chapter-changes";
 import type {ChapterNotes} from "../core/author/chapter-notes";
 import type {AuthorDecisionCounts, AuthorDecisionItem} from "../core/author/decisions";
 import type {AuthorExperienceItem} from "../core/author/experience";
@@ -22,10 +23,14 @@ import {plotAuthorContract} from "../shared/author";
 import type {PlotAuthorInput, PlotAuthorMethod} from "../shared/author";
 import {plotBeatsContract} from "../shared/beats";
 import type {PlotBeatsInput, PlotBeatsMethod, PlotBeatsOutput} from "../shared/beats";
+import {plotChapterDraftContract} from "../shared/chapter-draft";
+import type {ChapterDraftInput, ChapterDraftMethod, ChapterDraftOutput} from "../shared/chapter-draft";
 import {plotChecksContract} from "../shared/checks";
 import type {PlotChecksInput, PlotChecksMethod, PlotChecksOutputs} from "../shared/checks";
 import {plotWorldContract} from "../shared/contracts";
 import type {PlotInput} from "../shared/contracts";
+import {plotInstructionsContract} from "../shared/instructions";
+import type {InstructionSnapshot} from "../shared/instructions";
 
 /** 每个结果都带的：读取输入、实际读的线、名字表。 */
 export interface AuthorStamp {
@@ -59,6 +64,7 @@ export interface AuthorOutputs {
     readonly ledger: AuthorPage<AuthorLedgerRow> & {readonly counts: Readonly<Record<LedgerSegment, number>>};
     readonly decisions: AuthorPage<AuthorDecisionItem> & {readonly counts: AuthorDecisionCounts};
     readonly chapterNotes: AuthorStamp & ChapterNotes;
+    readonly chapterChanges: AuthorStamp & {readonly items: readonly ChapterChange[]};
     readonly experience: AuthorPage<AuthorExperienceItem> & {readonly uncast: number};
 }
 
@@ -99,6 +105,13 @@ export interface PlotAuthorClient {
     beforeWriting?(chapter: string): Promise<CanonResult<BeforeWritingOutput>>;
     /** 写前简报（docs/specs/plot/brief.md）：程序拼的，不调模型。 */
     brief?(input: PlotInput<"brief">): Promise<CanonResult<BriefOutput>>;
+    /** 一章的草稿、作用与目标字数（docs/specs/plot/author-ui.md 输出 36）。 */
+    draft?<M extends ChapterDraftMethod>(method: M, input: ChapterDraftInput<M>): Promise<CanonResult<ChapterDraftOutput<M>>>;
+    /** 一章的写作指示：整份读、整份换，`base` 是读到的数据版本。 */
+    readonly instructions?: {
+        get(chapter: string): Promise<CanonResult<{readonly snapshot: InstructionSnapshot | null; readonly dataVersion: string}>>;
+        put(chapter: string, snapshot: InstructionSnapshot | null, base: string): Promise<CanonResult<{readonly dataVersion: string}>>;
+    };
     /** 章节体检（docs/specs/plot/checks.md）。`run` 跑完才返回，要几分钟；窗口断开它也照跑，回来以后读 `status` 与 `record`。 */
     check?<M extends PlotChecksMethod>(method: M, input: PlotChecksInput<M>): Promise<CanonResult<PlotChecksOutputs[M]>>;
 }
@@ -130,6 +143,14 @@ export function createPlotAuthorClient(access: () => DelegatedRemoteAccess): Plo
         },
         beforeWriting: async (chapter) => resultOf(await access().use(plotWorldContract).beforeWriting({chapter}) as Raw),
         brief: async (input) => resultOf(await access().use(plotWorldContract).brief(input) as Raw),
+        draft: async (method, input) => {
+            const invoke = access().use(plotChapterDraftContract)[method] as (input: unknown) => Promise<Raw>;
+            return resultOf(await invoke(input));
+        },
+        instructions: {
+            get: async (chapter) => resultOf(await access().use(plotInstructionsContract).get({chapter}) as Raw),
+            put: async (chapter, snapshot, base) => resultOf(await access().use(plotInstructionsContract).put({chapter, snapshot, base}) as Raw),
+        },
         check: async (method, input) => {
             const invoke = access().use(plotChecksContract)[method] as (input: unknown) => Promise<Raw>;
             return resultOf(await invoke(input));

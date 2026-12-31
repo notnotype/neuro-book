@@ -50,7 +50,9 @@ import {
     type BeatWorld,
     type Telling,
 } from "./story-beat-model";
-import {bt} from "./beat-text";
+import {FAILURE_TEXTS} from "../write-failures";
+import {bt, readableDetail, writeFailureWords} from "./beat-text";
+import type {WriteFailureKey} from "./beat-text";
 
 export type WorldLineSummary = CanonOutputs["lines"]["lines"][number];
 
@@ -87,10 +89,10 @@ export interface WorldBeatsSnapshot {
 const SWATCH_HUE = new Map(PERSPECTIVE_SWATCHES.map((s) => [s.id, s.hue] as const));
 const NEUTRAL_HUE = "var(--text-muted)";
 
-export function paletteHueOf(color: string | null | undefined): string {
-    if (!color) return NEUTRAL_HUE;
-    return SWATCH_HUE.get(color) ?? NEUTRAL_HUE;
-}
+/** 视角色；没选过、或记着的不是色板里的一档时为 null。 */
+export const swatchHueOf = (color: string | null | undefined): string | null => SWATCH_HUE.get(color ?? "") ?? null;
+
+export const paletteHueOf = (color: string | null | undefined): string => swatchHueOf(color) ?? NEUTRAL_HUE;
 
 async function fetchAllPages<Item>(
     fetchPage: (cursor: string | undefined) => Promise<CanonResult<{readonly items: readonly Item[]; readonly cursor?: string; readonly version: number}>>,
@@ -737,7 +739,7 @@ export function projectToBeatState(
 
 /**
  * 把剧情插件组合失败或内核写入失败格式化为作者可读的简体中文原因（docs/specs/plot/beats.md 失败与恢复表）。
- * 不吞掉任何未知内核码：保底返回原码与内核说明。
+ * 不把失败码给作者看：认不出的写服务给的说明，说明是内部写法时写“没有成功”。
  */
 export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, snapshot?: WorldBeatsSnapshot | null): string {
     const code = failure.code;
@@ -837,17 +839,10 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
             return bt("theInputIsntValid");
         }
         default: {
-            const detail = (failure as {readonly detail?: unknown; readonly message?: unknown}).detail;
-            const message = (failure as {readonly message?: unknown}).message;
-            if (typeof detail === "string" && detail.trim() !== "") return bt("text2", {code, detail});
-            if (typeof message === "string" && message.trim() !== "") return bt("text2", {code, detail: message});
-            const problems = (failure as {readonly problems?: readonly {readonly message?: string; readonly code?: string}[]}).problems;
-            if (Array.isArray(problems) && problems.length > 0) {
-                const first = problems[0];
-                if (first?.message) return first.message;
-                if (first?.code) return bt("text2", {code, detail: first.code});
-            }
-            return bt("theChangeWasRefused", {code});
+            const known = (FAILURE_TEXTS as Readonly<Record<string, WriteFailureKey | undefined>>)[code];
+            if (known !== undefined) return writeFailureWords(known);
+            const {detail, message, problems} = failure as {readonly detail?: unknown; readonly message?: unknown; readonly problems?: readonly {readonly message?: unknown}[]};
+            return readableDetail(detail) ?? readableDetail(message) ?? readableDetail(Array.isArray(problems) ? problems[0]?.message : null) ?? writeFailureWords("writeFailure.other");
         }
     }
 }

@@ -18,6 +18,7 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {PlotAuthorClient} from "./author";
 import type {PlotText} from "./text";
+import {FAILURE_TEXTS} from "./write-failures";
 
 /** 打开锚定浮层时绑定的读取快照，防止换线/换位置/重筛选后把旧行误写到新上下文。 */
 export interface PopoverSnapshot {
@@ -52,23 +53,6 @@ export function formatCanonFailure(failure: CanonFailure): string {
     }
     return failure.code;
 }
-
-/** 写入被拒时常碰到的几种，写成作者看得懂、知道下一步做什么的一句。 */
-const FAILURE_TEXTS = {
-    "version-conflict": "writeFailure.changed",
-    "baseline-conflict": "writeFailure.changed",
-    "value-conflict": "writeFailure.changed",
-    "element-missing": "writeFailure.changed",
-    "author-source-required": "writeFailure.confirmAgain",
-    "not-found": "writeFailure.gone",
-    "element-from-change": "writeFailure.fromChange",
-    "write-failed": "writeFailure.notWritten",
-    "world-locked": "writeFailure.locked",
-    "world-read-only": "writeFailure.readOnly",
-    busy: "writeFailure.busy",
-    "unknown-outcome": "writeFailure.unknown",
-    "write-unknown": "writeFailure.unknown",
-} as const;
 
 /** 写入失败给作者看的一句：不写失败码；认不出的，检查说明原样带上。 */
 export function writeFailureText(failure: CanonFailure, text: PlotText): string {

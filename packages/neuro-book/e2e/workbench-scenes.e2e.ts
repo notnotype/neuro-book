@@ -255,55 +255,205 @@ test("写作助手浮窗里按 Escape 收成胶囊", async ({page}) => {
     await expect(companionWindow(page)).toHaveAttribute("data-mode", "collapsed");
 });
 
-test("写作景的写作提醒：没打开正文时按不了；盖上时稿纸让开、宽度不变；与本章剧情能一起开着，搭子展开时两样都收；Escape 掀开并还焦点（输出 46）", async ({page}) => {
+test("写作助手浮窗里焦点在输入框时，按 Escape 也收成胶囊", async ({page}) => {
+    const settings = join(tmp, "state", "settings.json");
+    // 配好模型，输入框才不被“接上模型”盖着；这里不发话，端点不用真的在。
+    await writeFile(settings, JSON.stringify(localModelSettings("http://127.0.0.1:1/v1")));
+    try {
+        await page.setViewportSize({width: 1440, height: 900});
+        await open(page);
+        await capsule(page).click();
+        const companion = companionWindow(page);
+        await expect(companion).toHaveAttribute("data-mode", "float");
+        const input = companion.locator("[contenteditable='true'], textarea").first();
+        await expect(async () => {
+            await input.focus();
+            await expect(input).toBeFocused({timeout: 500});
+        }).toPass();
+        await expect(companion.locator("[data-model-door-connect]")).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(companion).toHaveAttribute("data-mode", "collapsed");
+    } finally {
+        await rm(settings, {force: true});
+    }
+});
+
+test("右岛与展开的搭子只开一样：展开搭子收起本章剧情，打开本章剧情收起搭子（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
-    const vellum = titlebar(page).locator('[data-titlebar-scene-action="vellum"]');
     const cheat = titlebar(page).locator('[data-titlebar-scene-action="cheat"]');
-    const sheet = page.locator("[data-margin-sheet]");
-    const paper = page.locator(".markdown-control:visible");
-    await expect(vellum).toBeDisabled();
-    await expect(vellum).toHaveAttribute("title", "先打开一章正文");
-
-    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
-    await page.locator('[data-explorer-row="project://notes"]').click();
-    await page.locator('[data-explorer-row="project://notes/a.md"]').dblclick();
-    await expect(editorTab(page, "a")).toHaveAttribute("aria-selected", "true");
-    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
-    await editorTab(page, "a").click();
-    await expect(vellum).toBeEnabled();
-    const width = (await paper.boundingBox())!.width;
-
-    await vellum.click();
-    await expect(vellum).toHaveAttribute("aria-pressed", "true");
-    await expect(sheet.locator("[data-chapter-vellum]")).toBeVisible();
-    await expect.poll(async () => {
-        const [paperBox, sheetBox] = [await paper.boundingBox(), await sheet.boundingBox()];
-        return paperBox !== null && sheetBox !== null && paperBox.x + paperBox.width <= sheetBox.x && paperBox.width === width;
-    }).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
-
     /** 右缘此刻开着哪几样。 */
     const shown = async (): Promise<string[]> => [
-        ...(await sheet.count() > 0 ? ["sheet"] : []),
         ...(await cheat.getAttribute("aria-pressed") === "true" ? ["cheat"] : []),
         ...(await companionWindow(page).getAttribute("data-mode") === "collapsed" ? [] : ["companion"]),
     ];
+    await expect(titlebar(page).locator("[data-titlebar-scene-action]")).toHaveCount(2);
     await cheat.click();
-    await expect.poll(shown).toEqual(["sheet", "cheat"]);
-    await vellum.click();
     await expect.poll(shown).toEqual(["cheat"]);
-    await vellum.click();
-    await expect.poll(shown).toEqual(["sheet", "cheat"]);
     await capsule(page).click();
     await expect.poll(shown).toEqual(["companion"]);
-    await vellum.click();
-    await expect.poll(shown).toEqual(["sheet"]);
+    await cheat.click();
+    await expect.poll(shown).toEqual(["cheat"]);
+});
 
-    await sheet.locator("[data-vellum-close]").focus();
+test("场景里的拖放只动场景：左岛的标题拿不起来；编辑器标签分屏时预览仍是场景的样子，两种模式都是两组（输出 46 的“场景里的拖放”）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    // 实时布局才摆预览；减弱动效时只有落点指示。
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    await open(page);
+    const mode = (value: string) => titlebar(page).locator(`[data-titlebar-mode-switch] [data-value="${value}"]`).click();
+    await mode("ide");
+    for (const name of ["a", "b"]) {
+        const row = page.locator(`[data-explorer-row="project://notes/${name}.md"]`);
+        if (await row.count() === 0) await page.locator('[data-explorer-row="project://notes"]').click();
+        await row.dblclick();
+        await expect(editorTab(page, name)).toHaveAttribute("aria-selected", "true");
+    }
+    await mode("scene");
+    await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");
+    const ideParts = page.locator("[data-rail], [data-explorer-row], [data-panel-toggle]").filter({visible: true});
+    const outline = page.locator('[data-panel-tab="view:nbook.canon.chapters"]');
+    const groups = page.locator("[data-editor-group-head]").filter({visible: true});
+    const dragging = page.locator("html[data-workbench-dragging]");
+    await expect(ideParts).toHaveCount(0);
+
+    /** 按住 `source`，停在 `to`，不松手。 */
+    const hold = async (source: ReturnType<Page["locator"]>, to: {readonly x: number; readonly y: number}): Promise<void> => {
+        const box = (await source.boundingBox())!;
+        await page.mouse.move(box.x + 20, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 50, box.y + box.height / 2 + 8, {steps: 3});
+        await page.mouse.move(to.x, to.y, {steps: 6});
+    };
+    const placed = await outline.boundingBox();
+    await hold(outline, {x: 760, y: 500});
+    await expect(dragging).toHaveCount(0);
+    await page.mouse.up();
+    expect(await outline.boundingBox()).toEqual(placed);
+
+    const paper = (await page.locator("[data-editor-group-active]").boundingBox())!;
+    await hold(editorTab(page, "b"), {x: paper.x + paper.width - 40, y: paper.y + paper.height / 2});
+    await expect(dragging).toHaveCount(1);
+    await expect(page.locator("[data-live-slot]")).toBeVisible();
+    await expect(ideParts).toHaveCount(0);
+    expect(await outline.boundingBox()).toEqual(placed);
+    await page.mouse.up();
+    await expect(groups).toHaveCount(2);
+    await mode("ide");
+    await expect(groups).toHaveCount(2);
+});
+
+/** 场景右侧那个视图浮着时的窗：头与外框在一层，内容在另一层。 */
+const sceneWindow = (page: Page) => page.locator('[data-leaf^="scene-float:"]');
+type Box = {readonly x: number; readonly y: number; readonly width: number; readonly height: number};
+const overlap = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+/** 等过渡走完：连着两次量到的一样。 */
+async function settledBox(locator: ReturnType<Page["locator"]>): Promise<Box> {
+    let last = "";
+    await expect.poll(async () => {
+        const now = JSON.stringify(await locator.boundingBox());
+        const same = now === last && now !== "null";
+        last = now;
+        return same;
+    }).toBe(true);
+    return JSON.parse(last) as Box;
+}
+
+test("本章剧情在右岛与浮窗之间拖：拖出来浮在松手处，关掉、刷新后再打开还在原处；拖到画布右缘停回右岛；IDE 布局不变（输出 46 的“右岛与浮窗”“场景自己的摆法”）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    await open(page);
+    const cheat = titlebar(page).locator('[data-titlebar-scene-action="cheat"]');
+    const view = page.locator("[data-plot-chapter-cheat]");
+    const float = sceneWindow(page);
+    /** 按住视图的头（它的框架按钮左边那一段空白），停在 `to`，不松手。 */
+    const hold = async (to: {readonly x: number; readonly y: number}): Promise<void> => {
+        const button = (await page.locator('[data-panel-action="nbook.view.toggle-scene-view-float"]').boundingBox())!;
+        const from = {x: button.x - 90, y: button.y + button.height / 2};
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(from.x - 12, from.y + 12, {steps: 3});
+        await page.mouse.move(to.x, to.y, {steps: 8});
+    };
+    await cheat.click();
+    const island = await settledBox(view);
+    await expect(float).toHaveCount(0);
+
+    // 从右岛拖到一半又拖回来：和没拖过一样。
+    await hold({x: 700, y: 400});
+    await expect(page.locator("html[data-workbench-dragging]")).toHaveCount(1);
+    await page.mouse.move(island.x + island.width / 2, 400, {steps: 6});
+    await page.mouse.up();
+    await expect(float).toHaveCount(0);
+    expect(await settledBox(view)).toEqual(island);
+
+    await hold({x: 620, y: 200});
+    await page.mouse.up();
+    await expect(float).toBeVisible();
+    const placed = await settledBox(float);
+    expect(placed.x).toBeLessThan(620);
+    expect(placed.x + placed.width).toBeGreaterThan(620);
+    // 四角能缩放，大小也记住。
+    await page.mouse.move(placed.x + placed.width - 2, placed.y + placed.height - 2);
+    await page.mouse.down();
+    await page.mouse.move(placed.x + placed.width + 60, placed.y + placed.height - 80, {steps: 5});
+    await page.mouse.up();
+    const sized = await settledBox(float);
+    expect(sized.width).toBeGreaterThan(placed.width + 40);
+
+    await page.reload();
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode-ready", "true");
+    await expect(cheat).toHaveAttribute("aria-pressed", "false");
+    await cheat.click();
+    await expect(float).toBeVisible();
+    expect(await settledBox(float)).toEqual(sized);
+
+    // 停到右侧：岛占的地方先画出来，松手停过去。
+    await hold({x: 1424, y: 420});
+    await expect(page.locator("[data-drop-feedback-label]")).toContainText("停到右侧");
+    await page.mouse.up();
+    await expect(float).toHaveCount(0);
+    expect(await settledBox(view)).toEqual(island);
+
+    // 焦点在里面按 Escape 只关浮窗；焦点回到打开它的那一枚。
+    await page.locator('[data-panel-action="nbook.view.toggle-scene-view-float"]').click();
+    await expect(float).toBeVisible();
+    await page.locator('[data-panel-action="nbook.view.toggle-scene-view-float"]').focus();
     await page.keyboard.press("Escape");
-    await expect.poll(shown).toEqual([]);
-    await expect(vellum).toBeFocused();
+    await expect(float).toHaveCount(0);
+    await expect(cheat).toBeFocused();
+
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    await expect(view.filter({visible: true})).toHaveCount(0);
+    await expect(float).toHaveCount(0);
+});
+
+test("浮着的本章剧情能和展开的写作助手同时开：都没动过时互不盖住，稿纸不窄于 480；拖开一样，另一样回到自己的大小（输出 46 的“不盖住正文与按钮”）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page);
+    const float = sceneWindow(page);
+    const assistant = companionWindow(page);
+    await titlebar(page).locator('[data-titlebar-scene-action="cheat"]').click();
+    await page.locator('[data-panel-action="nbook.view.toggle-scene-view-float"]').click();
+    await expect(float).toBeVisible();
+    await capsule(page).click();
+    await expect(assistant).toHaveAttribute("data-mode", "float");
+    for (const size of [{width: 1440, height: 900}, {width: 1920, height: 1080}, {width: 1280, height: 720}]) {
+        await page.setViewportSize(size);
+        const [plot, chat] = [await settledBox(float), await settledBox(assistant)];
+        expect(overlap(plot, chat), JSON.stringify({size, plot, chat})).toBe(false);
+        const paper = await settledBox(page.locator("[data-editor-group-active]"));
+        expect(Math.min(plot.x, chat.x) - paper.x, JSON.stringify(size)).toBeGreaterThanOrEqual(480);
+    }
+    await page.setViewportSize({width: 1440, height: 900});
+    const halved = await settledBox(assistant);
+    const plot = await settledBox(float);
+    const button = (await page.locator('[data-panel-action="nbook.view.toggle-scene-view-float"]').boundingBox())!;
+    await page.mouse.move(button.x - 90, button.y + button.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(plot.x - 300, plot.y + 60, {steps: 8});
+    await page.mouse.up();
+    await expect.poll(async () => (await assistant.boundingBox())!.height).toBeGreaterThan(halved.height + 100);
 });
 
 test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横向滚动；场景动作在应用菜单里点得到；明暗按钮换整页（输出 46）", async ({page}) => {

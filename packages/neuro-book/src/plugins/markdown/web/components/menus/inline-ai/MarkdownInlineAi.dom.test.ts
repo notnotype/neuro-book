@@ -318,6 +318,21 @@ describe("改写", () => {
         expect(float.dataset.mode).toBe("card");
     });
 
+    it.each([["还停在光标处", 1], ["只跟上了一半", 2]])("刚选中就按 Ctrl+J，编辑器自己的选区%s：按浏览器里选中的那几个字改写", async (_, to) => {
+        const {editor} = harness("他掏钱。\n");
+        editor.commands.setTextSelection({from: 1, to});
+        // 机器忙时 `selectionchange` 晚到：拦住它，浏览器已经选中三个字，编辑器还不知道。
+        const late = (event: Event): void => event.stopImmediatePropagation();
+        window.addEventListener("selectionchange", late, true);
+        cleanups.push(() => window.removeEventListener("selectionchange", late, true));
+        const text = editor.view.dom.querySelector("p")!.firstChild!;
+        document.getSelection()!.setBaseAndExtent(text, 0, text, 3);
+        expect(editor.state.selection.to).toBe(to);
+        await pressJ(editor);
+        expect(texts(".nb-markdown-held-selection")).toEqual(["他掏钱"]);
+        expect(document.querySelector("[data-inline-ai-presets]")).not.toBeNull();
+    });
+
     it("开着时再按 Ctrl+J 不丢写了一半的要求，也不让浏览器拿去开下载记录", async () => {
         const {editor} = harness("他掏钱。\n");
         select(editor, "他掏钱。");
@@ -417,7 +432,7 @@ describe("入口", () => {
 
     it("转交写作搭子在“改写”的小箭头里：只把这一章作为引用交过去；没有搭子时没有这一项，改写框里没有转交", async () => {
         const first = harness("他掏钱。\n");
-        expect(await openAiMenu(first.editor)).toEqual(["扩写", "短一点", "去 AI 味", "冷一点", "换语气补词"]);
+        expect(await openAiMenu(first.editor)).toEqual(["扩写", "短一点", "去 AI 味", "冷一点", "换语气"]);
         cleanups.splice(0).reverse().forEach((cleanup) => cleanup());
         document.body.innerHTML = "";
 
@@ -440,7 +455,14 @@ describe("预设", () => {
         return event;
     };
 
-    it("点一条直接生成，带着这句话；本章参考全带上，框里没有参考与留意", async () => {
+    const SHORTER = "删掉多余修饰与解释，句子收短，节奏更紧";
+    const COLDER = "压低情绪温度，克制留白，不直接点破心理";
+    const pick = async (id: string): Promise<void> => {
+        await click("[data-inline-ai-presets]");
+        await click(`[data-inline-ai-preset='${id}']`);
+    };
+
+    it("点预设不发请求：这句话写进输入框、清单收起、光标在末尾，回车才带着它生成", async () => {
         const {editor, generations} = harness("他掏钱。\n");
         select(editor, "他掏钱。");
         await pressJ(editor);
@@ -448,22 +470,37 @@ describe("预设", () => {
         await click("[data-inline-ai-presets]");
         expect(rows()).toEqual(["expand", "shorter", "plain", "colder", "tone"]);
         await click("[data-inline-ai-preset='shorter']");
-        expect(generations[0]!.request).toMatchObject({instruction: "删掉多余修饰与解释，句子收短，节奏更紧", knowing: ["星瑾还不知道哥哥是谁"], beats: ["掏钱买单 · 星瑕", "雨檐下僵持 · 星瑕、星瑾", "回家复盘 · 星瑕"]});
-    });
-
-    it("“换语气”只填进输入框，光标停在冒号后", async () => {
-        const {editor, generations} = harness("他掏钱。\n");
-        select(editor, "他掏钱。");
-        await pressJ(editor);
-        await click("[data-inline-ai-presets]");
-        await click("[data-inline-ai-preset='tone']");
         expect(generations).toEqual([]);
         expect(rows()).toEqual([]);
         expect(document.activeElement).toBe(input());
-        expect([input().value, input().selectionStart]).toEqual(["换一种语气：", 6]);
+        expect([input().value, input().selectionStart]).toEqual([SHORTER, SHORTER.length]);
+
+        await press("Enter");
+        expect(generations[0]!.request).toMatchObject({instruction: SHORTER, knowing: ["星瑾还不知道哥哥是谁"], beats: ["掏钱买单 · 星瑕", "雨檐下僵持 · 星瑕、星瑾", "回家复盘 · 星瑕"]});
     });
 
-    it("空框按下方向键打开，上下换、回车用；Escape 先收清单再退", async () => {
+    it("框里还是上一条预设的原话就换掉；作者写过或改过的接在后面，不覆盖", async () => {
+        const {editor, generations} = harness("他掏钱。\n");
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await pick("shorter");
+        await pick("tone");
+        expect([input().value, input().selectionStart]).toEqual(["换一种语气：", 6]);
+        await pick("colder");
+        expect(input().value).toBe(COLDER);
+
+        await write(input(), `${COLDER}，对白别动`);
+        await pick("shorter");
+        expect(input().value).toBe(`${COLDER}，对白别动\n${SHORTER}`);
+        expect(input().selectionStart).toBe(input().value.length);
+
+        await write(input(), "更笨拙\n");
+        await pick("colder");
+        expect(input().value).toBe(`更笨拙\n${COLDER}`);
+        expect(generations).toEqual([]);
+    });
+
+    it("空框按下方向键打开，上下换、回车只填字，选中回车不连带生成；Escape 先收清单再退", async () => {
         const {editor, generations} = harness("他掏钱。\n");
         select(editor, "他掏钱。");
         await pressJ(editor);
@@ -477,8 +514,15 @@ describe("预设", () => {
 
         await press("ArrowDown");
         await press("ArrowDown");
+        expect((await press("Enter")).defaultPrevented).toBe(true);
+        expect(input().value).toBe(SHORTER);
+        expect(rows()).toEqual([]);
+        // 按住没放的回车也不算。
+        input().dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", repeat: true, bubbles: true, cancelable: true}));
+        await flushPromises();
+        expect(generations).toEqual([]);
         await press("Enter");
-        expect(generations.map(({request}) => request.instruction)).toEqual(["删掉多余修饰与解释，句子收短，节奏更紧"]);
+        expect(generations.map(({request}) => request.instruction)).toEqual([SHORTER]);
     });
 
     it("框里有字时下方向键归光标；清单开着时打字就收起，回车发打的这句", async () => {
@@ -504,32 +548,25 @@ describe("预设", () => {
         expect(rows()).toEqual([]);
     });
 
-    it("没接模型时点一条：说明要先接模型，这句话留在框里", async () => {
+    it("没接模型时点一条再生成：说明要先接模型，这句话留在框里", async () => {
         const {editor, generations} = harness("他掏钱。\n");
         select(editor, "他掏钱。");
         await pressJ(editor);
-        await click("[data-inline-ai-presets]");
-        await click("[data-inline-ai-preset='colder']");
+        await pick("colder");
+        await press("Enter");
         generations[0]!.finish({outcome: "failed", reason: "unconfigured"});
         await flushPromises();
         expect(find("[data-inline-ai-failure]").textContent).toContain("还没有选好写作用的模型");
-        expect(input().value).toBe("压低情绪温度，克制留白，不直接点破心理");
+        expect(input().value).toBe(COLDER);
     });
 
-    it("小箭头里的同一份：前四条直接生成，“换语气”打开改写框等作者补", async () => {
+    it("小箭头里的同一份：打开改写框、填好这句话，不生成", async () => {
         const {editor, generations} = harness("他掏钱。\n");
-        await openAiMenu(editor);
+        expect(await openAiMenu(editor)).toEqual(["扩写", "短一点", "去 AI 味", "冷一点", "换语气"]);
         await pickMenu("冷一点");
-        expect(generations.map(({request}) => request.instruction)).toEqual(["压低情绪温度，克制留白，不直接点破心理"]);
-        key(find("[data-inline-ai-stop]"), {key: "Escape"});
-        await flushPromises();
-        key(input(), {key: "Escape"});
-        await flushPromises();
-
-        await openAiMenu(editor);
-        await pickMenu("换语气");
-        expect(generations).toHaveLength(1);
-        expect(input().value).toBe("换一种语气：");
+        expect(input().value).toBe(COLDER);
+        expect(document.activeElement).toBe(input());
+        expect(generations).toEqual([]);
     });
 });
 

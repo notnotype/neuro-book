@@ -1,6 +1,5 @@
 /**
- * 一章的写前简报与章节体检（docs/specs/plot/author-ui.md 的“写前简报与章节体检”）：由 `ChapterLoop.vue` 调用，“本章剧情”与页边的
- * 写作提醒都放它。
+ * 一章的写前简报与章节体检（docs/specs/plot/author-ui.md 的“写前简报与章节体检”）：由 `ChapterLoop.vue` 调用，放在“本章剧情”里。
  *
  * - 简报由程序拼，点了才拼；剧情后来改过、或者细纲与字数又动过，只标出“不是最新的”，不自己重拼，免得作者正在读的东西换掉。
  * - 体检在项目进程里跑，几分钟，不随窗口走：这里读它的状态与记录。这个窗口开的，等 `run` 返回；别处（写作助手、另一个窗口、刷新之前）
@@ -92,14 +91,15 @@ export interface ChapterBriefState {
 
 interface BriefDraft {
     outline?: string;
-    targetWords: number;
+    /** 在简报里单独改过的字数；没改过时跟着这一章定的。 */
+    targetWords?: number;
     result?: {readonly view: BriefView; readonly version: number; readonly outline: string; readonly targetWords: number};
     failure: CanonFailure | null;
     busy: boolean;
 }
 
 /**
- * 每章的草稿，跟着窗口的剧情客户端走，不跟组件：写作提醒换章、掀开时会卸载，“本章剧情”与它看的又是同一章，两处要是同一份。
+ * 每章的草稿，跟着窗口的剧情客户端走，不跟组件：“本章剧情”会收起、会同时开在右岛与对照页里，两处要是同一份。
  */
 const draftsOf = new WeakMap<PlotAuthorClient, Map<string, BriefDraft>>();
 
@@ -111,18 +111,20 @@ export function useChapterBrief(options: {
     /** 从这一章的拍归纳的细纲；作者没动过细纲时用它。 */
     readonly derivedOutline: Readonly<Ref<string>>;
     readonly nameOf: NameOf;
+    /** 作者给这一章定的目标字数；没定时按 {@link DEFAULT_TARGET_WORDS}。 */
+    readonly plannedWords?: Readonly<Ref<number | null>>;
 }): ChapterBriefState {
     const {reads, client, chapterId, derivedOutline, nameOf} = options;
     const kept = draftsOf.get(client) ?? reactive(new Map<string, BriefDraft>());
     draftsOf.set(client, kept);
     const drafts = kept;
     const draftOf = (id: string): BriefDraft => {
-        if (!drafts.has(id)) drafts.set(id, {targetWords: DEFAULT_TARGET_WORDS, failure: null, busy: false});
+        if (!drafts.has(id)) drafts.set(id, {failure: null, busy: false});
         return drafts.get(id)!;
     };
     const current = computed(() => (chapterId.value === null ? undefined : drafts.get(chapterId.value)));
     const outline = computed(() => current.value?.outline ?? derivedOutline.value);
-    const targetWords = computed(() => current.value?.targetWords ?? DEFAULT_TARGET_WORDS);
+    const targetWords = computed(() => current.value?.targetWords ?? options.plannedWords?.value ?? DEFAULT_TARGET_WORDS);
 
     async function generate(): Promise<void> {
         const id = chapterId.value;
@@ -301,4 +303,36 @@ export function useChapterCheck(options: {readonly reads: CanonReads; readonly c
             if (!answer.ok) cancelling.delete(id);
         },
     };
+}
+
+// ── 两件事合起来 ──
+
+/** 还没处理的发现：标成按决策处理过的、只是提示的不算。 */
+export const pendingFindings = (report: CheckReport | null): readonly CheckFinding[] => (report?.findings ?? []).filter((item) => item.handledBy === undefined && item.level === "pending");
+
+/** 收在“更多”里的简报与体检有什么要作者看的；`count` 是待处理的发现有几项。 */
+export type LoopNotice = {readonly kind: "briefOutdated" | "briefFailed" | "checkStale" | "checkFailed"} | {readonly kind: "checkPending"; readonly count: number};
+
+export interface ChapterLoopState {
+    readonly brief: ChapterBriefState;
+    readonly check: ChapterCheckState;
+    /** 没拼过、没体检过不算：那是还没到要做的时候。 */
+    readonly notices: ComputedRef<readonly LoopNotice[]>;
+}
+
+/** 在组件的 `setup` 里调用：“本章剧情”拿着它，收着的时候也看得出要不要点开。 */
+export function useChapterLoop(options: Parameters<typeof useChapterBrief>[0]): ChapterLoopState {
+    const brief = useChapterBrief(options);
+    const check = useChapterCheck(options);
+    const notices = computed((): readonly LoopNotice[] => {
+        const found: LoopNotice[] = [];
+        if (brief.failure.value !== null) found.push({kind: "briefFailed"});
+        else if (brief.outdated.value) found.push({kind: "briefOutdated"});
+        const count = pendingFindings(check.report.value).length;
+        if (check.phase.value === "stale") found.push({kind: "checkStale"});
+        else if (check.phase.value === "valid" && count > 0) found.push({kind: "checkPending", count});
+        else if (check.phase.value !== "running" && check.phase.value !== "unread" && check.failure.value !== null) found.push({kind: "checkFailed"});
+        return found;
+    });
+    return {brief, check, notices};
 }

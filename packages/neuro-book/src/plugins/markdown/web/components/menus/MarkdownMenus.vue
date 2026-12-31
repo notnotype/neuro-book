@@ -7,7 +7,7 @@ import type {Editor} from "@tiptap/core";
 import {TextSelection} from "@tiptap/pm/state";
 import {computed, inject, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 
-import type {EditorEditing, EditorMarginSheet, EditorMenus} from "nbook/plugins/editor/shared/contracts";
+import type {EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 import type {InlineBeat} from "nbook/plugins/inline-ai/shared/contracts";
 import type {StickerPickerItem} from "nbook/plugins/stickers/shared/contracts";
 import {usePluginText} from "nbook/shared/use-plugin-text";
@@ -36,11 +36,12 @@ import MarkdownInlineAi from "./inline-ai/MarkdownInlineAi.vue";
 import {useAiSafety} from "./inline-ai/safety";
 import {altOfName, altOfUrl} from "./image-card-text";
 import {linkRequest} from "./link-input";
+import {catchUpSelection} from "./dom-selection";
 import {cautionFor} from "./inline-ai/caution";
 import {useSelectionMenu} from "./selection-menu";
 import {selectionAnchor} from "./selection-anchor";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     editor: Editor | null;
     scroller: HTMLElement | null;
     editing: EditorEditing;
@@ -49,10 +50,8 @@ const props = defineProps<{
     binding: string | null;
     /** 批注页边此刻画得出来（输出 33）：`MarkdownControl` 按开关与宽度算好。 */
     marginDrawn: boolean;
-    /** 正文上画着批注；收起时悬停、点击都不出卡片。 */
+    /** 正文上画着批注，缺省画；收起时悬停、点击都不出卡片。 */
     commentsShown?: boolean;
-    /** 盖在稿面右缘的薄纸；没有为 null。 */
-    sheet: EditorMarginSheet | null;
     /** 此刻正在编辑的文件的地址：链接与图片写成相对它的地址（输出 57）。按函数取，换文档不重建。 */
     base: () => string | null;
     /** 同一个地址，响应式的：正文里的 AI 按它读这一章的剧情。控件藏着时为 null。 */
@@ -67,7 +66,7 @@ const props = defineProps<{
     head?: HTMLElement | null;
     /** 插图能力（输出 54、58）：null 是宿主没有提供，插图卡片只能插入网址的图片。 */
     media: MarkdownMedia | null;
-}>();
+}>(), {commentsShown: true});
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 
@@ -231,10 +230,13 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     // 改写与续写（Ctrl+J）：开着时再按是回到输入框（焦点已在改写框里时由它自己接）。开不了（代码块里、已在审阅）时不拦。
     if (aiEntries.value !== null && props.menus.keyMatches(INLINE_AI_KEY, event)) {
+        catchUpSelection(editor);
         if (aiLayer.value?.open({task: editor.state.selection.empty ? "continue" : "rewrite"}) === true) event.preventDefault();
         return;
     }
-    if (!props.menus.matches("link", event) || !props.editing.enabled("link")) return;
+    if (!props.menus.matches("link", event)) return;
+    catchUpSelection(editor);
+    if (!props.editing.enabled("link")) return;
     event.preventDefault();
     openPrompt("link");
 }
@@ -454,7 +456,6 @@ defineExpose({
         :blocked="cardOpen || contextOpen || aiActive"
         :margin-drawn="props.marginDrawn"
         :hidden="!props.commentsShown"
-        :sheet="props.sheet"
         :rewrite-label="aiEnabled ? text('ai.fromComment') : null"
         @writing="(writing) => { commentWriting = writing; }"
         @added="dismissMenu"

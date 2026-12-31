@@ -8,6 +8,7 @@ import type {LayoutDropAction, LayoutEdge, LayoutEdgeTarget, LayoutFloatRect} fr
 
 import {Type} from "typebox";
 
+import {LINE_CHARS_MAX, LINE_CHARS_MIN} from "nbook/shared/line-chars";
 import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 import type {DisplayText} from "nbook/shared/localized-text";
 import {defineSetting} from "nbook/shared/settings";
@@ -32,7 +33,6 @@ export {WORKBENCH_OVERLAYS_POINT} from "./overlays";
 export {TITLEBAR_BOOK_SELECTOR, WORKBENCH_TITLEBAR_BOOK_POINT} from "./titlebar-book";
 export type {TitlebarBookDeclaration} from "./titlebar-book";
 export {WORKBENCH_COMPANIONS_POINT} from "./companions";
-export {WORKBENCH_MARGIN_SHEETS_POINT} from "./margin-sheets";
 export type {CompanionMode, CompanionPosition} from "./companions";
 export type {OverlayDeclaration} from "./overlays";
 export {WORKBENCH_HOME_POINT, WORKBENCH_PATH} from "./home";
@@ -322,6 +322,14 @@ export const zenPaperSetting = defineSetting({
         {value: "standard", title: workbenchText("settings.zenPaper.choices.standard.title")},
         {value: "wide", title: workbenchText("settings.zenPaper.choices.wide.title")},
     ],
+});
+/** 禅模式里在稿纸上拖出来的每行字数，与平时的“正文行宽”分开记；`preset` 是跟 `zenPaper` 那一档。设置窗口不列它。 */
+export const zenLineCharsSetting = defineSetting({
+    plugin: "nbook.workbench",
+    name: "zenLineChars",
+    schema: Type.Union([Type.Integer({minimum: LINE_CHARS_MIN, maximum: LINE_CHARS_MAX}), Type.Literal("full"), Type.Literal("preset")]),
+    default: "preset",
+    layers: ["user"],
 });
 export const zenFocusParagraphSetting = defineSetting({
     plugin: "nbook.workbench",

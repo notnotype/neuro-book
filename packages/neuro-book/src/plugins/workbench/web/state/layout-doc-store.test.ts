@@ -101,7 +101,7 @@ function sectionOf(store: LayoutDocStore, viewId: string): string {
 const containersIn = (doc: DeepReadonly<LayoutDoc>, region: PanelName): ReadonlyArray<readonly [string, ReadonlyArray<string>]> => regionContainers(doc as LayoutDoc, region).map((container) => [container.id, container.views] as const);
 
 /** 场景里什么都没有临时改过。 */
-const NO_EPHEMERAL: SceneEphemeralState = {zen: null, sidebarView: {}, auxView: {}, auxFloating: {}, auxPosition: null, marginSheet: {}, stageEditorOpen: false, panelOpen: {}, sidebarHidden: {}, agentRailCollapsed: false, stageContainer: {}};
+const NO_EPHEMERAL: SceneEphemeralState = {zen: null, sidebarView: {}, auxView: {}, arrangement: {}, stageEditorOpen: false, panelOpen: {}, sidebarHidden: {}, agentRailCollapsed: false, stageContainer: {}};
 /** 右栏停靠着、每个区域都在的场景：只有场景里的右栏画侧轨。 */
 const DOCKED_SCENE = buildSceneCatalog([{
     capability: BUILTIN_SCENE_CONTRIBUTIONS[0]!.capability,

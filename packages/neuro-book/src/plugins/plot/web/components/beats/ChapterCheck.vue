@@ -8,7 +8,7 @@ import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 
 import type {CheckFinding} from "../../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../../shared/declarations";
-import {CHECK_GROUPS, checkGroupOf} from "../../beats/chapter-loop";
+import {CHECK_GROUPS, checkGroupOf, pendingFindings} from "../../beats/chapter-loop";
 import type {CheckPhase, CheckReport} from "../../beats/chapter-loop";
 import {failureText} from "../../page-shell";
 import {usePlotText} from "../../text";
@@ -34,7 +34,7 @@ const emit = defineEmits<{
 const text = usePlotText();
 
 const live = computed(() => (props.report?.findings ?? []).filter((item) => item.handledBy === undefined));
-const pending = computed(() => live.value.filter((item) => item.level === "pending"));
+const pending = computed(() => pendingFindings(props.report));
 const handled = computed(() => (props.report?.findings.length ?? 0) - live.value.length);
 
 const GROUP_KEY = {slip: "loop.check.slip", earlyReveal: "loop.check.earlyReveal", violated: "loop.check.violated", newFact: "loop.check.newFact", fork: "loop.check.fork", object: "loop.check.object"} as const;

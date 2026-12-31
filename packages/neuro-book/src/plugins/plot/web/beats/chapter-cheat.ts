@@ -1,5 +1,5 @@
 /**
- * “本章剧情”（`ChapterCheatView.vue`）的数据：本章讲的拍、这一章的细纲概要、伏笔、要留意的事与在场人物各知道什么。
+ * 一章的剧情归纳：本章讲的拍、它在卷里的位置、伏笔、要留意的事与在场人物各知道什么，给“本章剧情”与正文里的 AI 用。
  * 全是从拍商店与剧情服务的结果算出来的，不存东西；没有的不编。
  */
 
@@ -14,7 +14,7 @@ import type {AuthorOutputs} from "../author";
 import type {PlotText} from "../text";
 import type {Beat, BeatIndex, BeatState, Telling} from "./story-beat-model";
 
-// ── 拍与细纲 ──
+// ── 拍 ──
 
 export interface CheatBeat {
     readonly telling: Telling;
@@ -48,25 +48,6 @@ export function chapterBeats(state: BeatState, index: BeatIndex, chapterId: stri
                 cause: cause === undefined ? null : (index.beatById.get(cause.beatId)?.text ?? null),
             };
         });
-}
-
-/** 这一章的细纲：作者没有另写一段的地方，由本章各拍归纳。 */
-export interface ChapterOutline {
-    /** 各拍的一句话，按讲述先后。 */
-    readonly lines: readonly string[];
-    readonly perspectives: readonly string[];
-    readonly people: readonly string[];
-    readonly places: readonly string[];
-}
-
-export function chapterOutline(beats: readonly CheatBeat[], index: BeatIndex): ChapterOutline {
-    const unique = (values: Iterable<string | null | undefined>): string[] => [...new Set([...values].flatMap((value) => (value == null || value.trim() === "" ? [] : [value.trim()])))];
-    return {
-        lines: beats.map((item) => item.beat.text.trim()).filter((text) => text !== ""),
-        perspectives: unique(beats.map((item) => item.perspectiveName)),
-        people: unique(beats.flatMap((item) => item.beat.participants)),
-        places: unique(beats.map((item) => item.beat.place ?? (item.beat.sceneId === undefined ? null : index.sceneById.get(item.beat.sceneId)?.place))),
-    };
 }
 
 /** 本章在它那一卷里的位置，与前后各一章（按全书先后）。 */
@@ -214,11 +195,10 @@ const weightOf = (item: StageKnowing): number => DEGREE_WEIGHT[item.degree] + (i
 
 /**
  * 在场的每个人对各个秘密知道多少。`present` 是本章拍里的人物 id（按出现先后）；一个都没有时列服务缺省点名的人（主要角色，没有时按知情
- * 记录与名字挑几个）。双方都不知道、又没有保密红线的不列。给了 `only` 时只列这一个人，他不知道的也列出来：换成他的眼睛看，要紧的正是
- * 哪些事他还不能说。
+ * 记录与名字挑几个）。双方都不知道、又没有保密红线的不列。
  */
-export function stagePeople(output: AuthorOutputs["secrets"], present: readonly string[], nameOfEntry: (id: string) => string | null, text: PlotText, only: string | null = null): readonly StagePerson[] {
-    const people = only !== null ? [only] : present.length > 0 ? present : output.people;
+export function stagePeople(output: AuthorOutputs["secrets"], present: readonly string[], nameOfEntry: (id: string) => string | null, text: PlotText): readonly StagePerson[] {
+    const people = present.length > 0 ? present : output.people;
     return people.slice(0, STAGE_PEOPLE_MAX).map((id): StagePerson => {
         const knowing = output.items.flatMap((row): StageKnowing[] => {
             const cell = row.people[id];
@@ -226,7 +206,7 @@ export function stagePeople(output: AuthorOutputs["secrets"], present: readonly 
             const degree: StageDegree = raw === "misbelieves" || raw === "suspects" || raw === "knows" || raw === "forgot" ? raw : "unaware";
             const gap = gapOf(degree, row.reader.degree, text);
             const redline = row.guards.length > 0;
-            if (only === null && degree === "unaware" && gap === null && !redline) return [];
+            if (degree === "unaware" && gap === null && !redline) return [];
             const belief = degree === "misbelieves" ? (cell?.belief?.trim() ?? "") : "";
             return [{pointId: row.point, pointName: output.names[row.point]?.name ?? nameOfEntry(row.point) ?? row.point, degree, belief: belief === "" ? null : belief, gap, redline}];
         });
@@ -234,7 +214,7 @@ export function stagePeople(output: AuthorOutputs["secrets"], present: readonly 
             id,
             name: output.names[id]?.name ?? nameOfEntry(id) ?? id,
             present: present.includes(id),
-            knowing: knowing.sort((a, b) => weightOf(b) - weightOf(a)).slice(0, only === null ? KNOWING_MAX : undefined),
+            knowing: knowing.sort((a, b) => weightOf(b) - weightOf(a)).slice(0, KNOWING_MAX),
         };
     });
 }

@@ -152,7 +152,9 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     const reveals = await publish(service, "揭示", [
         change("tmp:r1", "滤镜散开，镜子里是银白长发的女孩", {told: [inChapter("1", "镜子里那个瘦高的少年像水面一样晃了晃，散开了", [reveal(k1, "explicit")])], cast: [present(xia)]}),
         change("tmp:r2", "银行的月度提醒里提到做魔法少女那几年", {told: [inChapter("1", "做魔法少女那几年赚的钱", [reveal(k2, "explicit")])], cast: [present(xia)]}),
+        // 不写位置会排到第 3 章的计划之后，第 3 章开头就读不到她信错了。
         change("tmp:r3", "星瑾以为哥哥那几年是不想回家", {
+            at: {after: changeOf("星瑾没碰那张卡，说“你走的那几年，一个电话都没有”，回了房间")},
             told: [inChapter("2", "你走的那几年，一个电话都没有", [reveal(k3, "hint")])],
             cast: [present(jin), present(xia)],
             patches: [{op: "listAdd", at: {entry: jin, path: "know.知情"}, value: {id: k3, 程度: "misbelieves", 他以为的: "哥哥那几年不想回家，也不想管她"}}],

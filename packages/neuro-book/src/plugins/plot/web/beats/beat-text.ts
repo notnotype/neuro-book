@@ -17,6 +17,7 @@ import zhCN from "../../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../../shared/text";
 
 export type BeatTextKey = keyof typeof zhCN["beats"] & string;
+export type WriteFailureKey = `writeFailure.${keyof typeof zhCN["writeFailure"] & string}`;
 
 /** 还没交来端口时（模型的单元测试）按源语言取字。 */
 const source = createMinimalTranslator({catalogs: {[PLOT_TEXT_NAMESPACE]: {"zh-CN": zhCN}}});
@@ -32,6 +33,18 @@ export function provideBeatText(next: Pick<TextPort, "locale" | "t">): () => voi
 
 export function beatLocale(): string {
     return port.value?.locale.value ?? "zh-CN";
+}
+
+/** 服务给的说明里能直接给作者看的；内部写法（中文界面里没有一个汉字的）不给，返回 null。 */
+export function readableDetail(detail: unknown): string | null {
+    if (typeof detail !== "string" || detail.trim() === "") return null;
+    return beatLocale().startsWith("zh") && !/\p{Script=Han}/u.test(detail) ? null : detail;
+}
+
+/** 写入失败的几句与各张表共用（`writeFailure`）。 */
+export function writeFailureWords(key: WriteFailureKey): string {
+    const ref = plotText(key);
+    return port.value === null ? source.translate(ref, "zh-CN") : port.value.t(ref);
 }
 
 export function bt(key: BeatTextKey, params?: TextParams): string {

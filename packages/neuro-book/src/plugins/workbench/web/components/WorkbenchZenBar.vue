@@ -56,7 +56,8 @@ const props = withDefaults(defineProps<{
     marksTool?: {readonly component: Component; readonly panelId: string} | null;
     marksTitle: string;
     exitTitle: string;
-    paper: ZenPaper;
+    /** 在稿纸上拖过之后是 null：三档都不亮。 */
+    paper: ZenPaper | null;
     focusParagraph: boolean;
     centerLine: boolean;
     appearance: "light" | "dark";
@@ -237,7 +238,7 @@ const tones = computed(() => [
         </div>
         <Popover :open="layoutOpen && layoutButton !== null" :anchor="layoutButton" side="bottom" align="end" :side-offset="8" :label="text('shell.zen.layout')" content-class="zen-popover" data-zen-layout-panel @update:open="(open: boolean) => (layoutOpen = open)">
             <h3 class="zen-popover__title">{{ text("shell.zen.paper") }}</h3>
-            <ViewSwitch class="zen-popover__choices" full-width :model-value="paper" :options="papers" :aria-label="text('shell.zen.paper')" data-zen-paper @update:model-value="(value) => emit('update:paper', value as ZenPaper)" />
+            <ViewSwitch class="zen-popover__choices" full-width :model-value="paper ?? ''" :options="papers" :aria-label="text('shell.zen.paper')" data-zen-paper @update:model-value="(value) => emit('update:paper', value as ZenPaper)" />
             <h3 class="zen-popover__title">{{ text("shell.zen.tone") }}</h3>
             <ViewSwitch class="zen-popover__choices" full-width :model-value="appearance" :options="tones" :aria-label="text('shell.zen.tone')" data-zen-tone @update:model-value="(value) => emit('set-appearance', value as 'light' | 'dark')" />
             <div class="zen-popover__gap"></div>

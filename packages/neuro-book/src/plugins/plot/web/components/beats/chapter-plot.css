@@ -1,0 +1,122 @@
+/*
+ * “本章剧情”三页共用的材质与几块小样式：纸卡、组标题、卡片里的一行。数值照定稿
+ * （tasks/t20-writing-scene-polish/artifacts/chapter-plot-r13/a）；各页各自挂 `cp-scope`，单独放进 Lab 也是同一个样子。
+ */
+.cp-scope {
+    --cp-wash: color-mix(in srgb, var(--text-main) 6%, transparent);
+    --cp-wash-2: color-mix(in srgb, var(--text-main) 10%, transparent);
+    --cp-line: color-mix(in srgb, var(--text-main) 6%, transparent);
+    --cp-hover: color-mix(in srgb, var(--bg-hover) 56%, transparent);
+    --cp-press: color-mix(in srgb, var(--bg-hover) 92%, transparent);
+    --cp-card: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
+    --cp-lift: 0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+    --cp-paper: 0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 26%, transparent);
+    --cp-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
+    /* 没有视角色的人物各取一档（`tintsOf`）；最后一档是中性的，给名册里找不到的人。 */
+    --cp-tint-0: #2b5f7e;
+    --cp-tint-1: #9e5648;
+    --cp-tint-2: #3b7367;
+    --cp-tint-3: #7b5e96;
+    --cp-tint-4: #8b6d3c;
+    --cp-tint-5: #96496b;
+    --cp-tint-6: #4f5f9e;
+    --cp-tint-7: #6d665c;
+}
+
+:root[data-nb-appearance="dark"] .cp-scope {
+    --cp-paper: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 22px -12px rgb(0 0 0 / 0.75);
+    --cp-tint-0: #76b0d1;
+    --cp-tint-1: #df9b8d;
+    --cp-tint-2: #7ec2b4;
+    --cp-tint-3: #ba9ed6;
+    --cp-tint-4: #cfa968;
+    --cp-tint-5: #dd97b7;
+    --cp-tint-6: #9caae6;
+    --cp-tint-7: #a8a094;
+}
+
+/* 组标题 */
+.cp-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 14px 4px 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+}
+
+.cp-head:first-child {
+    margin-top: 2px;
+}
+
+.cp-head__count {
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.cp-head__act {
+    padding: 2px 6px;
+    border-radius: 6px;
+    color: var(--accent-text);
+    font-size: 12px;
+    font-weight: 500;
+    transition: background-color var(--motion-fast);
+}
+
+.cp-head__act:hover {
+    background: var(--accent-bg);
+}
+
+.cp-head__act[data-quiet] {
+    color: var(--text-muted);
+}
+
+.cp-head > .cp-head__act:first-of-type {
+    margin-inline-start: auto;
+}
+
+.cp-card {
+    margin-bottom: 8px;
+    padding: 4px 0;
+    border-radius: 12px;
+    background: var(--bg-panel);
+    box-shadow: var(--cp-card);
+}
+
+.cp-row {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 12px;
+}
+
+.cp-row + .cp-row::before {
+    position: absolute;
+    top: 0;
+    right: 12px;
+    left: 12px;
+    height: 1px;
+    background: var(--cp-line);
+    content: "";
+}
+
+.cp-none {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+/* 人物的单字印章；颜色由 `--cp-person` 给。 */
+.cp-seal {
+    display: grid;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--cp-person);
+    /* 视角色由作者挑，暗色下有的很浅：底深写白字，底浅写深字。 */
+    color: oklch(from var(--cp-person) clamp(0.18, (0.7 - l) * 1000, 1) 0 0);
+    font-weight: 600;
+    line-height: 1;
+}

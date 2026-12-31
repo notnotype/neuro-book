@@ -351,6 +351,7 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
 
 /** 片 7a 新增的键（见文件头）。 */
 const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
+    "settings.zenLineChars.title": {"zh-CN": "禅模式每行字数", "en-US": "Zen mode line width"},
     "settingsSections.drag.title": {"zh-CN": "拖标签和面板", "en-US": "Dragging Tabs and Panels"},
     "settingsSections.drag.keywords.details": {"zh-CN": "拖动细项、拖动的卡片多久重新排版一次", "en-US": "dragging details, drag card"},
     "settingsSections.drag.keywords.sectors": {"zh-CN": "落点分区、分屏", "en-US": "drop sectors, split"},
@@ -488,12 +489,11 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "commands.nbook.view.toggle-companion.title": {"zh-CN": "展开或收起写作助手", "en-US": "Expand or Collapse Writing Assistant"},
     "commands.nbook.view.toggle-scene-view-float.title": {"zh-CN": "场景右侧视图：右岛或浮窗", "en-US": "Scene Side View: Dock or Float"},
     "shell.sceneFloat.float": {"zh-CN": "改成浮窗", "en-US": "Float"},
-    "shell.sceneFloat.dock": {"zh-CN": "停靠到右侧", "en-US": "Dock to the Right"},
+    "shell.sceneFloat.dock": {"zh-CN": "停到右侧", "en-US": "Dock to the Right"},
     "shell.sceneFloat.close": {"zh-CN": "关闭", "en-US": "Close"},
     "scenes.writing.title": {"zh-CN": "写作", "en-US": "Writing"},
-    "scenes.writing.description": {"zh-CN": "专注正文写作与章节目录，按需唤出写作助手、写作提醒与本章剧情", "en-US": "Focused prose editor and chapter outline, with the writing assistant, writing reminders and chapter plot on demand"},
-    "scenes.writing.actions.vellum": {"zh-CN": "写作提醒", "en-US": "Reminders"},
-    "scenes.writing.actions.vellumNeeds": {"zh-CN": "先打开一章正文", "en-US": "Open a chapter first"},
+    "scenes.writing.description": {"zh-CN": "专注正文写作与章节目录，按需唤出写作助手与本章剧情", "en-US": "Focused prose editor and chapter outline, with the writing assistant and chapter plot on demand"},
+    "scenes.writing.actions.needsChapter": {"zh-CN": "先打开一章正文", "en-US": "Open a chapter first"},
     "scenes.writing.actions.cheat": {"zh-CN": "本章剧情", "en-US": "Chapter plot"},
     "scenes.canon.actions.pending": {"zh-CN": "待处理", "en-US": "Pending"},
     "scenes.agent.actions.stageEditor": {"zh-CN": "对照文档", "en-US": "Documents"},
@@ -508,7 +508,6 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "sceneCommands.noCompanion": {"zh-CN": "没有可用的写作助手", "en-US": "No writing assistant available"},
     "state.sceneStage.reason": {"zh-CN": "当前场景不以对话为主舞台", "en-US": "The current scene is not built around the conversation"},
     "commands.nbook.view.toggle-scene-view.title": {"zh-CN": "展开或收起场景视图", "en-US": "Toggle Scene View"},
-    "commands.nbook.view.toggle-margin-sheet.title": {"zh-CN": "打开或收起写作提醒", "en-US": "Show or Hide Writing Reminders"},
     "commands.nbook.view.toggle-stage-editor.title": {"zh-CN": "展开或收起对照文档", "en-US": "Toggle Documents Beside Conversation"},
     "commands.nbook.view.hide.title": {"zh-CN": "收起视图", "en-US": "Hide View"},
     "sceneCommands.unknownScene": {"zh-CN": "没有这个工作场景：{sceneId}", "en-US": "No such workbench scene: {sceneId}"},

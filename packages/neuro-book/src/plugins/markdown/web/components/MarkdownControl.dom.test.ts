@@ -8,7 +8,7 @@ import type {Editor} from "@tiptap/core";
 import {Slice} from "@tiptap/pm/model";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {EditorState} from "@tiptap/pm/state";
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {computed, defineComponent, h, nextTick, ref, shallowRef} from "vue";
 import type {Component, Ref} from "vue";
@@ -26,8 +26,9 @@ import {editorCatalogs} from "nbook/plugins/editor/web/text";
 
 import {holdSelection, listComments, markdownEditingActions} from "@notnotype/nb-markdown/editor";
 
-import {EDITING_ACTIONS, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorZenKey, markdownEditorOptionsKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
-import type {EditorMarginSheet, EditorControlHandle, EditorMenus, EditorZen, MarkdownEditorOptions, TextEditorBinding} from "nbook/plugins/editor/shared/contracts";
+import {EDITING_ACTIONS, editorImmersiveKey, editorMenusKey, editorZenKey, markdownEditorOptionsKey, markdownLineCharsWriterKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
+import type {LineChars} from "nbook/shared/line-chars";
+import type {EditorControlHandle, EditorMenus, EditorZen, MarkdownEditorOptions, TextEditorBinding} from "nbook/plugins/editor/shared/contracts";
 import {createEditorArea} from "nbook/plugins/editor/web/area";
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import type {EditorArea} from "nbook/plugins/editor/web/area";
@@ -43,6 +44,7 @@ import type {PropertiesOpen} from "../properties-open";
 import {createMarkdownMedia, markdownMediaKey} from "../media";
 import type {MarkdownMedia} from "../media";
 import {markdownCatalogs} from "../text";
+import MeasureHandles from "./MeasureHandles.vue";
 import MarkdownControl from "./MarkdownControl.vue";
 
 /** nbook.markdown 交组件时给的方言目录（`web/plugin.ts`）：这里没有外来方言。 */
@@ -73,7 +75,7 @@ interface Opened {
 }
 
 /** 打开 `a.md`（正文 `text`），挂一个 Markdown 控件到活动组。 */
-async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly stickers?: StickerResolver; readonly zen?: Ref<EditorZen | null>; readonly sheet?: Ref<EditorMarginSheet | null>; readonly paperEdge?: Ref<readonly Component[]>} = {}): Promise<Opened> {
+async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly writeLineChars?: (chars: LineChars | "default") => Promise<boolean>; readonly stickers?: StickerResolver; readonly zen?: Ref<EditorZen | null>; readonly paperEdge?: Ref<readonly Component[]>} = {}): Promise<Opened> {
     const memory = area?.memory ?? createMemoryFiles({project: [["a.md", text]], user: []});
     const editorArea = area?.area ?? createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, report: (error) => {
         throw error;
@@ -100,7 +102,7 @@ async function opened(text: string, area?: {readonly area: EditorArea; readonly 
     const wrapper = mount(MarkdownControl, {props: {binding, host, readonly: false, visible: true, label: "a.md", onReady: (ready: EditorControlHandle | null) => {
         handle = ready;
         editorArea.registerTabHandle(tabId, MARKDOWN_EDITOR, ready);
-    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.immersive === undefined ? {} : {[editorImmersiveKey as symbol]: options.immersive}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.sheet === undefined ? {} : {[editorMarginSheetKey as symbol]: options.sheet}), ...(options.paperEdge === undefined ? {} : {[markdownPaperEdgeKey as symbol]: options.paperEdge}), ...(options.zen === undefined ? {} : {[editorZenKey as symbol]: options.zen}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
+    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.immersive === undefined ? {} : {[editorImmersiveKey as symbol]: options.immersive}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.writeLineChars === undefined ? {} : {[markdownLineCharsWriterKey as symbol]: options.writeLineChars}), ...(options.paperEdge === undefined ? {} : {[markdownPaperEdgeKey as symbol]: options.paperEdge}), ...(options.zen === undefined ? {} : {[editorZenKey as symbol]: options.zen}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
     cleanups.push(() => wrapper.unmount());
     const editor = (host.state as {editor: Editor}).editor;
     return {area: editorArea, memory, binding, editor, handle: handle as unknown as EditorControlHandle, groupId, text: windowText, wrapper, propertiesOpen};
@@ -265,19 +267,74 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
         const plain = await opened("甲\n");
         const root = (wrapper: VueWrapper) => (wrapper.element as HTMLElement).style;
         expect(root(plain.wrapper).getPropertyValue("--markdown-font-size")).toBe("");
-        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 20, lineHeight: 2.2, lineWidth: "standard", showProperties: true, firstLineIndent: true});
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 20, lineHeight: 2.2, lineWidth: 34, showProperties: true, firstLineIndent: true});
         const {wrapper} = await opened("乙\n", undefined, undefined, {paper});
         expect(root(wrapper).getPropertyValue("--markdown-font-size")).toBe("20px");
         expect(root(wrapper).getPropertyValue("--markdown-line-height")).toBe("2.2");
         expect(root(wrapper).getPropertyValue("--markdown-user-font")).toBe("");
-        paper.value = {fontFamily: "Noto Serif SC, serif", fontSize: 18, lineHeight: 1.6, lineWidth: "standard", showProperties: true, firstLineIndent: true};
+        paper.value = {fontFamily: "Noto Serif SC, serif", fontSize: 18, lineHeight: 1.6, lineWidth: 34, showProperties: true, firstLineIndent: true};
         await nextTick();
         expect(root(wrapper).getPropertyValue("--markdown-font-size")).toBe("18px");
         expect(root(wrapper).getPropertyValue("--markdown-user-font")).toBe("Noto Serif SC, serif");
     });
 
+    it("拖把手松手才写设置，双击回到缺省（写作景 34 字、别处 36）；选铺满时根上是 full（输出 52）", async () => {
+        const written: unknown[] = [];
+        const immersive = ref(false);
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: null, showProperties: true, firstLineIndent: true});
+        const {wrapper} = await opened("甲\n", undefined, undefined, {paper, immersive, writeLineChars: async (chars) => {
+            written.push(chars);
+            paper.value = {...paper.value, lineWidth: chars === "default" ? null : chars};
+            return true;
+        }});
+        const root = wrapper.element as HTMLElement;
+        const chars = () => root.style.getPropertyValue("--markdown-line-chars");
+        expect(chars()).toBe("36");
+        immersive.value = true;
+        await nextTick();
+        expect(chars()).toBe("34");
+        const handles = wrapper.findComponent(MeasureHandles);
+        handles.vm.$emit("start");
+        handles.vm.$emit("preview", 400, () => undefined);
+        await nextTick();
+        const sheet = root.querySelector<HTMLElement>(".markdown-control")!;
+        expect(sheet.style.maxWidth).not.toBe("");
+        expect(written).toEqual([]);
+        handles.vm.$emit("end", 40);
+        await vi.waitFor(() => expect(written).toEqual([40]));
+        await vi.waitFor(() => expect(sheet.style.maxWidth).toBe(""));
+        expect(chars()).toBe("40");
+        handles.vm.$emit("reset");
+        await vi.waitFor(() => expect(chars()).toBe("34"));
+        expect(written).toEqual([40, "default"]);
+        paper.value = {...paper.value, lineWidth: "full"};
+        await nextTick();
+        expect(root.getAttribute("data-line-width")).toBe("full");
+    });
+
+    it("上一次还没写完时又拖了一下原样放回，版心停在刚拖出的字数上，不退回旧值（输出 52）", async () => {
+        const finish: (() => void)[] = [];
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: 34, showProperties: true, firstLineIndent: true});
+        const {wrapper} = await opened("甲\n", undefined, undefined, {paper, writeLineChars: (chars) => new Promise<boolean>((resolve) => {
+            finish.push(() => {
+                paper.value = {...paper.value, lineWidth: chars === "default" ? null : chars};
+                resolve(true);
+            });
+        })});
+        const chars = () => (wrapper.element as HTMLElement).style.getPropertyValue("--markdown-line-chars");
+        const handles = wrapper.findComponent(MeasureHandles);
+        handles.vm.$emit("end", 40);
+        handles.vm.$emit("start");
+        handles.vm.$emit("end", null);
+        await nextTick();
+        expect(chars()).toBe("40");
+        finish[0]!();
+        await flushPromises();
+        expect(chars()).toBe("40");
+    });
+
     it("段首空两格：正文段落带记号、根上缺省开着；设置关掉立即摘掉根上的开关，打开补回，原文始终不改（输出 32、52）", async () => {
-        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: "standard", showProperties: true, firstLineIndent: true});
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: 34, showProperties: true, firstLineIndent: true});
         const {wrapper, editor, handle, binding} = await opened("甲\n", undefined, undefined, {paper});
         const root = wrapper.element as HTMLElement;
         expect(editor.view.dom.querySelector("p.nb-prose-indent")?.textContent).toBe("甲");
@@ -294,6 +351,71 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
         expect(root.hasAttribute("data-first-line-indent")).toBe(true);
         handle.flushPendingChange();
         expect(binding.text.value).toBe("甲\n");
+    });
+});
+
+/**
+ * 点稿纸页边与把手带（workbench.editor 输出 52）。happy-dom 没有排版：给各块盒子，`posAtCoords` 按真实浏览器的样子只认落在文字块
+ * 盒子里的点（左半到这一行行首，右半到行尾），落在外面的给到文档开头。
+ */
+describe("点正文旁边的页边", () => {
+    const box = (left: number, right: number, top: number, bottom: number) => () => ({left, right, top, bottom, width: right - left, height: bottom - top, x: left, y: top, toJSON: () => ({})});
+
+    async function laidOut(text: string, blocks: ReadonlyArray<readonly [string, number, number, number, number]>) {
+        const it = await opened(text);
+        const {view} = it.editor;
+        view.dom.parentElement!.getBoundingClientRect = box(100, 700, 0, 200);
+        const spans = new Map<HTMLElement, number[]>();
+        const found: Array<{readonly rect: readonly number[]; readonly start: number; readonly end: number}> = [];
+        view.state.doc.descendants((node, pos) => {
+            const laid = node.isTextblock ? blocks.find(([content]) => content === node.textContent) : undefined;
+            for (let element = view.nodeDOM(pos) as HTMLElement | null; element !== null && element !== view.dom; element = element.parentElement) {
+                // 容器（引用、表格、行、格）的盒子包住里面的文字块，横向放宽到整列。
+                if (element === view.nodeDOM(pos) || laid === undefined) continue;
+                const span = spans.get(element) ?? [laid[3], laid[4]];
+                spans.set(element, [Math.min(span[0]!, laid[3]), Math.max(span[1]!, laid[4])]);
+                element.getBoundingClientRect = box(100, 700, spans.get(element)![0]!, spans.get(element)![1]!);
+            }
+            if (laid !== undefined) {
+                (view.nodeDOM(pos) as HTMLElement).getBoundingClientRect = box(laid[1], laid[2], laid[3], laid[4]);
+                found.push({rect: laid.slice(1) as number[], start: pos + 1, end: pos + 1 + node.content.size});
+            }
+        });
+        view.posAtCoords = ({left, top}) => {
+            const hit = found.find(({rect}) => left >= rect[0]! && left <= rect[1]! && top >= rect[2]! && top <= rect[3]!);
+            return {pos: hit === undefined ? 0 : left < (hit.rect[0]! + hit.rect[1]!) / 2 ? hit.start : hit.end, inside: -1};
+        };
+        const press = (x: number, y: number, shiftKey = false): void => {
+            it.wrapper.get(".markdown-control").element.dispatchEvent(new MouseEvent("mousedown", {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y, shiftKey}));
+            window.dispatchEvent(new MouseEvent("mouseup"));
+        };
+        const caret = () => {
+            const {$head} = it.editor.state.selection;
+            return [$head.parent.textContent, $head.parentOffset];
+        };
+        return {...it, press, caret};
+    }
+
+    it("引用与表格旁单击页边、把手带，光标落在这一行的行首或行尾，表格落进最近的格", async () => {
+        const {wrapper, press, caret} = await laidOut("> 引用里\n\n中段\n\n| 甲 | 乙 |\n| - | - |\n| 丙 | 丁 |\n", [["引用里", 130, 650, 0, 30], ["中段", 100, 700, 40, 70], ["甲", 160, 340, 80, 110], ["乙", 360, 540, 80, 110], ["丙", 160, 340, 120, 150], ["丁", 360, 540, 120, 150]]);
+        press(730, 15);
+        expect(caret()).toEqual(["引用里", 3]);
+        press(60, 15);
+        expect(caret()).toEqual(["引用里", 0]);
+        press(730, 135);
+        expect(caret()).toEqual(["丁", 1]);
+        press(60, 95);
+        expect(caret()).toEqual(["甲", 0]);
+        wrapper.findComponent(MeasureHandles).vm.$emit("tap", "right", 15, false);
+        expect(caret()).toEqual(["引用里", 3]);
+    });
+
+    it("Shift 加单击页边从原来的光标扩选到这一行的那一头", async () => {
+        const {editor, press} = await laidOut("甲乙丙丁\n\n戊己\n", [["甲乙丙丁", 100, 700, 0, 30], ["戊己", 100, 700, 40, 70]]);
+        editor.commands.setTextSelection(3);
+        press(730, 55, true);
+        const {from, to} = editor.state.selection;
+        expect(editor.state.doc.textBetween(from, to, "/")).toBe("丙丁/戊己");
     });
 });
 
@@ -677,10 +799,11 @@ describe("属性面板（workbench.markdown-editing 输出 39–51）", () => {
     });
 
     it("显示文档属性关掉：面板不画、不能新建，改正文交出的 frontmatter 原样；打开后面板回来（editor 输出 52）", async () => {
-        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: "wide", showProperties: false, firstLineIndent: true});
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: 46, showProperties: false, firstLineIndent: true});
         const {wrapper, editor, handle, binding} = await opened("---\r\na: 1\r\n---\r\n甲\r\n", undefined, undefined, {paper});
         expect(wrapper.find("[data-markdown-properties]").exists()).toBe(false);
-        expect(wrapper.get("[data-line-width]").attributes("data-line-width")).toBe("wide");
+        expect(wrapper.get("[data-line-width]").attributes("data-line-width")).toBe("chars");
+        expect(wrapper.get("[data-line-width]").attributes("style")).toContain("--markdown-line-chars: 46");
         expect(handle.editing?.run("properties")).toBe(false);
         editor.commands.insertContentAt(endOfBlock(editor, 0), "乙");
         handle.flushPendingChange();
@@ -1125,37 +1248,6 @@ describe("批注页边（workbench.markdown-editing 输出 33）", () => {
         expect(items()[1]?.textContent).not.toContain("共 2 条");
         expect(popover()).toBeNull();
         expect(editor.view.dom.querySelector(".nb-comment-current")?.textContent).toBe("己庚");
-    });
-
-    it("页边的薄纸：开着才挂上、盖在滚动容器外面，批注退回浮层；Esc 请宿主掀开，掀开以后批注页边回来", async () => {
-        const asked: string[] = [];
-        const paper = defineComponent({emits: ["close"], setup: (_props, {emit: send}) => () => h("button", {"data-test-paper": "", onClick: () => send("close")}, "这一章的事")});
-        const sheet = shallowRef<EditorMarginSheet | null>({component: paper, open: false, close: () => asked.push("close")});
-        const {editor, wrapper} = await opened(TWO, undefined, undefined, {menus: true, margin: true, sheet});
-        await resize(1100);
-        const inPaper = (): HTMLElement | null => document.querySelector("[data-margin-sheet] [data-test-paper]");
-        expect(inPaper()).toBeNull();
-        expect(items()).toHaveLength(2);
-
-        sheet.value = {...sheet.value!, open: true};
-        await nextTick();
-        await nextTick();
-        expect(inPaper()?.textContent).toBe("这一章的事");
-        // 不随正文滚：不在滚动容器里。
-        expect(wrapper.get(".markdown-control__scroller").element.contains(inPaper())).toBe(false);
-        expect(margin()).toBeNull();
-        expect(items()).toHaveLength(0);
-        expect(wrapper.get(".markdown-control-root").attributes("data-sheet-open")).toBeDefined();
-        editor.view.focus();
-        moveOver(commentElement(editor, "乙丙"), {ctrlKey: true});
-        await vi.waitFor(() => expect(popover()?.textContent).toContain("第一条"), {timeout: 3000});
-
-        inPaper()!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
-        inPaper()!.click();
-        expect(asked).toEqual(["close", "close"]);
-        sheet.value = {...sheet.value!, open: false};
-        await vi.waitFor(() => expect(inPaper()).toBeNull(), {timeout: 3000});
-        expect(items()).toHaveLength(2);
     });
 
     it("宽度的迟滞：1032 起画、窄于 1000 才收起，之间不闪；收起后退回浮层，开关不变", async () => {
@@ -1662,7 +1754,7 @@ describe("MarkdownControl：空白文档与空白章节占位", () => {
 describe("禅模式的稿纸", () => {
     const VIEW = 600;
     const BLOCK = 100;
-    const page = (patch: Partial<EditorZen> = {}): EditorZen => ({paper: "standard", focusParagraph: false, centerLine: false, marksHidden: false, lead: 84, ...patch});
+    const page = (patch: Partial<EditorZen> = {}): EditorZen => ({paper: "standard", chars: null, setWidth: () => undefined, focusParagraph: false, centerLine: false, marksHidden: false, lead: 84, ...patch});
 
     async function writing(zen: Ref<EditorZen | null>, blocks = 40): Promise<Opened & {readonly box: HTMLElement; readonly at: (index: number) => number; readonly type: (index: number, text: string) => void; readonly button: () => HTMLElement | null}> {
         const it = await opened(`${Array.from({length: blocks}, (_, index) => `第${String(index)}段`).join("\n\n")}\n`, undefined, undefined, {menus: true, zen});
@@ -1796,5 +1888,23 @@ describe("禅模式的稿纸", () => {
         await nextTick();
         expect([attribute("data-zen"), attribute("data-paragraph-focus"), attribute("data-marks-hidden")]).toEqual([undefined, undefined, undefined]);
         expect(editor.view.dom.querySelector(".nb-paragraph-here")).toBeNull();
+    });
+
+    it("纸上拖出来的字数单独记：盖过档位，双击回到标准档，不写平时的行宽（workbench.editor 输出 52）", async () => {
+        const widths: unknown[] = [];
+        const written: unknown[] = [];
+        const zen = ref<EditorZen | null>(page({paper: "wide", setWidth: (patch) => widths.push(patch)}));
+        const {wrapper} = await writing(zen);
+        const root = wrapper.element as HTMLElement;
+        expect(root.hasAttribute("data-line-width")).toBe(false);
+        const handles = wrapper.findComponent(MeasureHandles);
+        handles.vm.$emit("end", 38);
+        await vi.waitFor(() => expect(widths).toEqual([{chars: 38}]));
+        zen.value = page({paper: "wide", chars: 38, setWidth: (patch) => widths.push(patch)});
+        await nextTick();
+        expect([root.getAttribute("data-line-width"), root.style.getPropertyValue("--markdown-line-chars")]).toEqual(["chars", "38"]);
+        handles.vm.$emit("reset");
+        expect(widths.at(-1)).toEqual({paper: "standard", chars: null});
+        expect(written).toEqual([]);
     });
 });

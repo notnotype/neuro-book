@@ -5,7 +5,6 @@
 
 import {computed, watch} from "vue";
 
-import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import type {Mark, StoryChange} from "@notnotype/nb-canon/schema";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -17,6 +16,7 @@ import type {PlotText} from "../text";
 import {parseBinderChapterId} from "./chapter-address";
 import {chapterBeats} from "./chapter-cheat";
 import type {CheatBeat, StagePerson} from "./chapter-cheat";
+import {beatsSeen, chapterLineOf, stateSeen} from "./chapter-line";
 import {useChapterReads} from "./chapter-reads";
 import type {PlotBeatsSharedStore} from "./shared-store";
 import {buildBeatIndex} from "./story-beat-model";
@@ -67,9 +67,16 @@ export function inlineChapterSource(options: {readonly reads: CanonReads; readon
     const {reads, client, beatsStore, text} = options;
     return {
         open: (address) => {
+            /** 与“本章剧情”按同一条线算；拍还没读到时为 null。 */
+            const line = computed(() => {
+                const [snapshot, id] = [beatsStore.snapshot.value, parseBinderChapterId(address.value)];
+                return snapshot === null || id === null ? null : chapterLineOf(snapshot, id, reads.line.value);
+            });
             const state = computed(() => {
                 void beatsStore.dataRevision.value;
-                return beatsStore.beatState(MAIN_LINE);
+                const view = line.value === null ? null : beatsStore.canonView(line.value);
+                const all = view === null ? null : beatsStore.beatState(view.line);
+                return all === null || view === null ? null : stateSeen(all, beatsSeen(view));
             });
             const index = computed(() => (state.value === null ? null : buildBeatIndex(state.value)));
             const chapterId = computed(() => {
@@ -83,7 +90,7 @@ export function inlineChapterSource(options: {readonly reads: CanonReads; readon
             watch(() => [parseBinderChapterId(address.value), reads.connection.value] as const, ([id, connection]) => {
                 if (id !== null && connection === "online") void beatsStore.ensureLoaded();
             }, {immediate: true});
-            const {foreshadows, people} = useChapterReads({reads, client, beatsStore, chapterId, beats, text});
+            const {foreshadows, people} = useChapterReads({reads, client, beatsStore, chapterId, line, beats, text});
             return {
                 beats: computed(() => inlineBeats(beats.value, quotes.value, text)),
                 knowing: computed(() => inlineKnowing(people.value, tellings.value, text)),

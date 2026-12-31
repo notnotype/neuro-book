@@ -354,10 +354,10 @@
     --zen-desk: var(--bg-main);
     --zen-paper: color-mix(in srgb, var(--bg-panel) 80%, var(--bg-main));
     --zen-ink: color-mix(in srgb, var(--text-main) 98%, var(--bg-panel));
-    /* 批注过的字垫的底。 */
-    --comment-wash: rgb(199 143 44 / 0.13);
+    /* 批注过的字垫的底：很淡的一层暖黄。 */
+    --comment-wash: color-mix(in srgb, var(--status-warning) 9%, transparent);
     /* “只亮当前段”垫在那一段底下的柔光，与别的段的字淡到几成。 */
-    --zen-lamp: rgb(255 254 250 / 0.94);
+    --zen-lamp: color-mix(in srgb, color-mix(in srgb, var(--bg-input) 50%, var(--bg-panel)) 94%, transparent);
     --zen-dim-near: 54%;
     --zen-dim-far: 34%;
     --zen-dim-browse: 74%;
@@ -478,8 +478,8 @@
     --zen-desk: color-mix(in srgb, var(--bg-main) 75%, var(--bg-panel));
     --zen-paper: color-mix(in srgb, var(--bg-panel) 90%, var(--bg-main));
     --zen-ink: var(--text-main);
-    --zen-lamp: rgb(62 55 46 / 0.42);
-    --comment-wash: rgb(227 162 71 / 0.15);
+    --zen-lamp: color-mix(in srgb, var(--border-color) 55%, transparent);
+    --comment-wash: color-mix(in srgb, var(--status-warning) 15%, transparent);
     --zen-dim-near: 52%;
     --zen-dim-far: 32%;
     --zen-dim-browse: 72%;

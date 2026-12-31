@@ -152,6 +152,23 @@ test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不挤正文、不
     await page.keyboard.press("Escape");
     await expect(prompt.locator("[data-inline-ai-preset]")).toHaveCount(0);
     await expect(prompt.getByRole("textbox")).toBeFocused();
+    // 选预设只填字：回车不连带生成，焦点在清单行上按回车也一样；填进去的字 Ctrl+Z 退得回。
+    const box = prompt.getByRole("textbox");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveValue("写得更展开，补上动作、神态与感官，情节不变");
+    await expect(page.locator("[data-inline-ai-review]")).toHaveCount(0);
+    await page.keyboard.press("Control+z");
+    await expect(box).toHaveValue("");
+    await page.keyboard.type("对白别动");
+    await prompt.locator("[data-inline-ai-presets]").click();
+    await prompt.locator("[data-inline-ai-preset='shorter']").press("Enter");
+    await expect(box).toHaveValue("对白别动\n删掉多余修饰与解释，句子收短，节奏更紧");
+    await expect(box).toBeFocused();
+    await page.keyboard.press("Control+z");
+    await expect(box).toHaveValue("对白别动");
+    await expect(page.locator("[data-inline-ai-review]")).toHaveCount(0);
+    await box.fill("");
     await page.keyboard.type("补一个指尖的动作");
 
     await endpointControl(endpoint.control).script({chunks: [REWRITTEN.slice(0, 9), REWRITTEN.slice(9)]});
@@ -271,7 +288,7 @@ test("三档：纯手搓什么入口都没有，轻量协作只有选区菜单�
     expect(await footOf(browser, "deep")).toEqual({foot: "beat", menu: true});
 });
 
-test("批注页边给本章剧情、写作提醒、搭子让位；哪样开着都不盖住稿纸，页边也不压着收起的搭子", async ({page}) => {
+test("批注页边给本章剧情、搭子让位；哪样开着都不盖住稿纸，页边也不压着收起的搭子", async ({page}) => {
     await setAssist("light");
     await openChapter(page);
     const cards = page.locator("[data-markdown-comment-margin] [data-markdown-comment-card]");
@@ -287,13 +304,11 @@ test("批注页边给本章剧情、写作提醒、搭子让位；哪样开着�
     const capsule = (await page.locator("[data-companion-capsule]").boundingBox())!;
     expect(card.x + card.width).toBeLessThan(capsule.x);
 
-    for (const name of ["本章剧情", "写作提醒"]) {
-        await page.getByRole("button", {name, exact: true}).first().click();
-        await expect(cards).toHaveCount(0);
-        // 开关没动：按批注页边，占着的让开，页边回来。
-        await margin.click();
-        await expect(cards.first()).toBeVisible();
-    }
+    await page.getByRole("button", {name: "本章剧情", exact: true}).first().click();
+    await expect(cards).toHaveCount(0);
+    // 开关没动：按批注页边，占着的让开，页边回来。
+    await margin.click();
+    await expect(cards.first()).toBeVisible();
 });
 
 test("批注转入改写：选中它批注的字、意见填进要求；纸顶撤回助手落盘的一轮，能重做，磁盘跟着变", async ({page}) => {
