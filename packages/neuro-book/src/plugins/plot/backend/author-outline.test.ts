@@ -7,6 +7,7 @@ import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import type {AuthorOutputs} from "../web/author";
+import {composeAddOutlineNote} from "../core/outline/note-writes";
 import {MARK_IDS} from "../shared/declarations";
 import {PlotService} from "../testing/service";
 import {chapter, learns, present} from "../testing/world";
@@ -46,6 +47,34 @@ test("细纲带名字表；没有这一章明说；三十拍、拍拍写满的�
         expect([...people, secret, hall].map((id) => found.value.names[id]?.name)).toEqual(["星瑕", "星瑾", "彗", "哥哥就是星瑕", "客厅"]);
         expect(await read({chapter: "9"})).toEqual(fail("chapter-not-found"));
         expect(await read({chapter: "1", line: "没有这条线"})).toEqual(fail("line-not-found"));
+    } finally {
+        await world.stop();
+    }
+});
+
+test("没给写手的注释写明是哪条、写到了谁，名字一起给", async () => {
+    const world = await PlotService.open(join(root, "withheld"), ["1"]);
+    try {
+        const asked: string[] = [];
+        const remote = remoteAuthor({snapshot: async () => world.service.snapshot()} as never, (id) => void asked.push(id) as undefined);
+        const hero = await world.person("林晚");
+        const truth = await world.point("旧宅失火的真凶", hero, {保密: "topSecret"});
+        const beat = await world.change(chapter("1"), {kind: "plan", text: "进门", cast: [present(hero)]});
+        const add = async (text: string): Promise<string> => {
+            const composed = composeAddOutlineNote({view: world.service.snapshot().view}, {chapter: "1", on: {kind: "beat", beat}, text});
+            if (!composed.ok) throw new Error(composed.code);
+            return (await world.publish(composed.puts))["tmp:note"]!;
+        };
+        const kept = await add("进门要慢");
+        const held = await add("旧宅失火的真凶先别露");
+        const found = await remote.methods.chapterOutline({chapter: "1"} as never, undefined as never) as Answer;
+        if (!found.ok) throw new Error(found.detail.code);
+        // 两条作者都看得到，只有写到绝密那条标明没给写手。
+        expect(found.value.groups[0]!.beats[0]!.notes.map((note) => note.id)).toEqual([kept, held]);
+        expect(found.value.withheld).toEqual([{note: held, reason: "name", entries: [truth]}]);
+        expect(found.value.names[truth]?.name).toBe("旧宅失火的真凶");
+        // 与简报用同一份写作指示判。
+        expect(asked).toEqual(["1"]);
     } finally {
         await world.stop();
     }
