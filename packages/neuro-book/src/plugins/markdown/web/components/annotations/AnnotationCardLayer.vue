@@ -29,7 +29,7 @@ function withNote(editor: Editor, line: Box, note: boolean): Box {
     if (!note) return line;
     const {fontSize, lineHeight} = getComputedStyle(editor.view.dom);
     const metrics = {fontSize: Number.parseFloat(fontSize), lineHeight: Number.parseFloat(lineHeight)};
-    return {...line, bottom: Math.max(line.bottom, (line.top + line.bottom) / 2 + noteTop(metrics.fontSize) + (noteSize(metrics)?.line ?? 0))};
+    return {...line, bottom: Math.max(line.bottom, (line.top + line.bottom) / 2 + noteTop(metrics) + (noteSize(metrics)?.line ?? 0))};
 }
 
 /** 这一行上有注音时连读音一起算：卡片在上面时从最高的读音顶上让开，不只看这个词自己的。 */

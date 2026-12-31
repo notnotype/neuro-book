@@ -300,7 +300,7 @@
             },
             "lineHeight": {
                 "title": "Line Spacing",
-                "description": "A percentage of the font size; 195 means 1.95 times",
+                "description": "A percentage of the font size; 180 means 1.8 times",
                 "unit": "%"
             },
             "firstLineIndent": {
