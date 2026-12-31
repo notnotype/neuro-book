@@ -16,12 +16,12 @@ import {involvedDecisions} from "../decisions";
 import type {Digest} from "../guards";
 import {appearanceItems} from "./appearance";
 import {DEFAULT_LIMITS, trim} from "./budget";
-import {defaultPovOf, framesOf, participantsOf, planReveals, plansOf, pointsBeforeWriting, type Frame, type Participant} from "./context";
+import {defaultPovOf, distinctParticipants, framesOf, participantsOf, planReveals, plansOf, pointsBeforeWriting, type Frame} from "./context";
 import * as fixed from "./fixed";
 import {makeGate, participantGoalPoints, type Gate} from "./gate";
 import {chapterOutline} from "../outline";
 import {perViewCache} from "../view-cache";
-import {briefOutline, nothingToWithhold} from "./outline";
+import {briefOutline, castIn, nothingToWithhold} from "./outline";
 import type {OutlineFrame, WithheldBeat, WithheldNote} from "./outline";
 import {addressItems, allowedItems, decisionItems, foreshadowItems, peopleItems, planItems, readerItems, sceneItems, selfReportItems} from "./parts";
 import {buildSecrets, routeDecisions} from "./secrets";
@@ -158,22 +158,13 @@ function instructionLines(gates: readonly Gate[], instruction: InstructionSnapsh
 function gatedFrames(frames: readonly Frame[], chapter: string) {
     return frames.map((frame) => {
         const plans = plansOf(frame, chapter);
-        const participants: readonly Participant[] = participantsOf(plans);
+        const written = chapterOutline(frame.view, chapter);
+        // 谁知道多少、谁在场、怎么称呼按整章算：写进正文的拍里的人，接着往下写时还在。计划里的排在前面，戴哪个马甲也先看计划。
+        const participants = distinctParticipants([...participantsOf(plans), ...castIn(written)]);
         const reveals = planReveals(plans);
         const points = [...new Set([...pointsBeforeWriting(frame, chapter, plans, "planned"), ...participantGoalPoints(frame, chapter, participants)])].sort();
-        const input = {frame, chapter, plans, participants, reveals, points};
-        const gate = makeGate(input);
-        const known = new Set(participants.map((member) => `${member.who ?? ""}|${member.as ?? ""}`));
-        const outline: OutlineFrame = {
-            gate,
-            outline: chapterOutline(frame.view, chapter),
-            plans: new Set(plans.map((plan) => plan.id)),
-            participants,
-            widen: (all) => {
-                const more = all.filter((member) => member.who !== undefined && !known.has(`${member.who}|${member.as ?? ""}`));
-                return more.length === 0 ? gate : makeGate({...input, participants: [...participants, ...more], given: gate.shown});
-            },
-        };
+        const gate = makeGate({frame, chapter, plans, participants, reveals, points});
+        const outline: OutlineFrame = {gate, outline: written, plans: new Set(plans.map((plan) => plan.id)), participants};
         return {frame, plans, participants, reveals, points, gate, outline};
     });
 }

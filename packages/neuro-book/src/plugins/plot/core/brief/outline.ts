@@ -43,14 +43,12 @@ export interface BriefOutline {
     readonly withheldBeats: readonly WithheldBeat[];
 }
 
-/** 一份框架：简报的关卡与它的“本章计划”列了哪几拍、哪些人。 */
+/** 一份框架：简报的关卡、“本章计划”列了哪几拍、整章有哪些人（写进正文的拍里的也算）。 */
 export interface OutlineFrame {
     readonly gate: Gate;
     readonly outline: ChapterOutline;
     readonly plans: ReadonlySet<string>;
     readonly participants: readonly Participant[];
-    /** 加上更多参与者以后的关卡：细纲比计划多列写进正文的拍，那里戴的马甲也算。给了哪些真相仍按简报那份。 */
-    widen(more: readonly Participant[]): Gate;
 }
 
 /** 细纲段的出口。 */
@@ -98,14 +96,9 @@ interface Exits {
     readonly join: Exit;
 }
 
-interface Opened {
-    readonly frame: OutlineFrame;
-    readonly gate: Gate;
-}
-
 /** 一份框架的细纲。 */
-function writeFrame({chapter: exit, join: joinExit}: Exits, {frame, gate}: Opened, all: readonly Opened[], index: number): BriefOutline {
-    const {outline} = frame;
+function writeFrame({chapter: exit, join: joinExit}: Exits, frame: OutlineFrame, all: readonly OutlineFrame[], index: number): BriefOutline {
+    const {gate, outline} = frame;
     const items: BriefItem[] = [];
     const withheld: WithheldNote[] = [];
     const withheldBeats: WithheldBeat[] = [];
@@ -156,25 +149,26 @@ function joinText(exit: Exit, gate: Gate, {last}: OutlineJoin): string | null {
     return [`接上一章：停在“${last.text}”`, ...whereWho(exit, gate, last)].join("；");
 }
 
-const write = (exits: Exits, opened: readonly Opened[]): readonly BriefOutline[] => opened.map((item, index) => writeFrame(exits, item, opened, index));
+const write = (exits: Exits, frames: readonly OutlineFrame[]): readonly BriefOutline[] => frames.map((item, index) => writeFrame(exits, item, frames, index));
 
-const castIn = (outline: ChapterOutline): Participant[] => outline.groups.flatMap((group) => group.beats.filter(settled).flatMap((beat) => (["present", "mentioned"] as const).flatMap((role) =>
+/** 这一章定了的拍里的人，写进正文的拍也算。 */
+export const castIn = (outline: ChapterOutline): Participant[] => outline.groups.flatMap((group) => group.beats.filter(settled).flatMap((beat) => (["present", "mentioned"] as const).flatMap((role) =>
     beat[role].map(({who, label, as}) => ({role, ...(who === null ? {} : {who}), ...(label === null ? {} : {label}), ...(as === null ? {} : {as})})))));
 
 /**
  * 简报别的段写到他时用哪个条目的名字：这一章戴着不能说的马甲就是那个马甲（几个时取计划里最先戴的，和“在场的人”一致），否则这一章涉及
  * 他或他公开的马甲时是本名。只涉及那个马甲的条目时是马甲。
  */
-function elsewhereOf(opened: readonly Opened[], hidden: ReadonlySet<string>): ReadonlyMap<string, string> {
-    const {view} = opened[0]!.gate.frame;
+function elsewhereOf(frames: readonly OutlineFrame[], hidden: ReadonlySet<string>): ReadonlyMap<string, string> {
+    const {view} = frames[0]!.gate.frame;
     const found = new Map<string, string>();
     const add = (entry: string): void => {
         const body = bodyOf(view, entry);
         if (!found.has(body)) found.set(body, entry);
     };
-    const cast = [...opened.map(({frame}) => frame.participants), ...opened.map(({frame}) => castIn(frame.outline))].flat();
+    const cast = frames.flatMap(({participants}) => participants);
     for (const {as} of cast) if (as !== undefined && hidden.has(as)) add(as);
-    const involved = [...cast.flatMap(({who}) => who ?? []), ...opened.flatMap(({frame, gate}) => gate.frame.view.chapterEntries(frame.outline.chapter, "planned"))];
+    const involved = [...cast.flatMap(({who}) => who ?? []), ...frames.flatMap(({gate, outline}) => gate.frame.view.chapterEntries(outline.chapter, "planned"))];
     for (const entry of involved) if (!hidden.has(entry)) add(entry);
     for (const entry of involved) add(entry);
     return found;
@@ -183,12 +177,12 @@ function elsewhereOf(opened: readonly Opened[], hidden: ReadonlySet<string>): Re
 const NO_FACES: Faces = {blockersOf: () => []};
 
 /** 每个人只准用哪一边的名字：分段讲几条线时一起定，写手是一起读的。 */
-function facesFor(opened: readonly Opened[], previousTail: string | null): {readonly chapter: Faces; readonly join: Faces} {
+function facesFor(frames: readonly OutlineFrame[], previousTail: string | null): {readonly chapter: Faces; readonly join: Faces} {
     // 哪些马甲不能说看简报那道关：只有它写出来的真相才算给了写手。
-    const hidden = new Set(opened.flatMap(({frame}) => [...frame.gate.hiddenMasks]));
+    const hidden = new Set(frames.flatMap(({gate}) => [...gate.hiddenMasks]));
     if (hidden.size === 0) return {chapter: NO_FACES, join: NO_FACES};
-    const {view} = opened[0]!.gate.frame;
-    const elsewhere = elsewhereOf(opened, hidden);
+    const {view} = frames[0]!.gate.frame;
+    const elsewhere = elsewhereOf(frames, hidden);
     const recorder = () => {
         const [fixed, asked]: [Words[], Words[]] = [[], []];
         const exit: Exit = {
@@ -202,7 +196,7 @@ function facesFor(opened: readonly Opened[], previousTail: string | null): {read
         return {fixed, asked, exit};
     };
     const [own, joining] = [recorder(), recorder()];
-    write({chapter: own.exit, join: joining.exit}, opened);
+    write({chapter: own.exit, join: joining.exit}, frames);
     const chapter = settleFaces(view, {hidden, elsewhere, fixed: own.fixed, asked: own.asked});
     // 对衔接来说，上一章末尾与这一章写出去的都已经定了。
     const settledWords = [...(previousTail === null ? [] : [{text: previousTail}]), ...own.fixed, ...own.asked.filter((words) => chapter.blockersOf(words).length === 0)];
@@ -211,12 +205,11 @@ function facesFor(opened: readonly Opened[], previousTail: string | null): {read
 
 /** 一章分段讲几条线时，每条线各写自己的细纲，标明是哪一段。`previousTail` 是简报里原样给的上一章末尾，只管衔接那一句。 */
 export function briefOutline(frames: readonly OutlineFrame[], previousTail: string | null): BriefOutline {
-    const opened = frames.map((frame): Opened => ({frame, gate: frame.widen(castIn(frame.outline))}));
-    const faces = facesFor(opened, previousTail);
+    const faces = facesFor(frames, previousTail);
     const exitOf = ({blockersOf}: Faces): Exit => ({verbatim: (text) => text, blockersOf: (gate, words) => [...new Set([...gate.withheldIn(words.text), ...blockersOf(words)])]});
-    const all = write({chapter: exitOf(faces.chapter), join: exitOf(faces.join)}, opened);
+    const all = write({chapter: exitOf(faces.chapter), join: exitOf(faces.join)}, frames);
     // 一拍都没有时只剩段名，不算有细纲。
-    const any = all.some((item, index) => item.items.some((entry) => entry.label !== opened[index]!.gate.frame.label));
+    const any = all.some((item, index) => item.items.some((entry) => entry.label !== frames[index]!.gate.frame.label));
     return {
         items: any ? all.flatMap((item) => item.items) : [],
         withheld: all.flatMap((item) => item.withheld),
