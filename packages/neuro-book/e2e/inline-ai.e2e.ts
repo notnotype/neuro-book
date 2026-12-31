@@ -331,8 +331,14 @@ async function footOf(browser: Browser, assist: Assist): Promise<{foot: string |
     return {foot: kind, menu};
 }
 
-test("三档：纯手搓什么入口都没有，轻量协作只有选区菜单的入口，深度共创在文末摆着下一拍", async ({browser}) => {
-    expect(await footOf(browser, "manual")).toEqual({foot: null, menu: false});
+// 每一档要重新开一次页面，各自一条，不挤在一个总时限里。
+for (const [assist, name, seen] of [
+    ["manual", "纯手搓：什么入口都没有", {foot: null, menu: false}],
+    ["light", "轻量协作：只有选区菜单的入口", {foot: null, menu: true}],
+    ["deep", "深度共创：选区菜单有入口，文末摆着下一拍", {foot: "beat", menu: true}],
+] as const) test(name, async ({browser}) => {
+    expect(await footOf(browser, assist)).toEqual(seen);
+});
     expect(await footOf(browser, "light")).toEqual({foot: null, menu: true});
     expect(await footOf(browser, "deep")).toEqual({foot: "beat", menu: true});
 });

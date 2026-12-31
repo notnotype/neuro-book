@@ -801,7 +801,7 @@
 
 /* 头一个字上面有注音：让到注音左边，与它齐高。注音每边最多探出 0.45em（见上面 `ruby::before`）。 */
 .nb-markdown .nb-inline-draft-number[data-ruby]::before {
-    left: calc(-14px - 0.45em - var(--nb-inline-draft-lead, 0) * 1em);
+    left: calc(-17px - 0.45em - var(--nb-inline-draft-lead, 0) * 1em);
 }
 
 .nb-markdown .nb-inline-draft-number[data-current="false"]::before {
