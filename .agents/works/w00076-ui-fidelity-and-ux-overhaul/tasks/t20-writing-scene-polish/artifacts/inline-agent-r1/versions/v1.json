@@ -1,0 +1,54 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "底部行内编辑器",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "13765bcb01ef0adfc47d1a620881791eb3d12928918fed9a56ece535819f6a42",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-inline-agent-1",
+            "type": "single",
+            "label": "底部行内编辑器，用哪种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：贴着旧版"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：改了什么，正文里直接看得到（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "甲的样子，改完用乙的对照"
+                },
+                {
+                    "value": "no",
+                    "label": "都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T08:36:13.905Z"
+}

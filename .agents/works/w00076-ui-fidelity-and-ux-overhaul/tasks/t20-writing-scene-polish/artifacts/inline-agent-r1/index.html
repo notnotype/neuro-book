@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>底部行内编辑器</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-inline-agent-1" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：贴着旧版|b:乙：改了什么，正文里直接看得到（推荐）|mix:甲的样子，改完用乙的对照|no:都不对，附言里写" data-nbdev-recommend="b">
+<h2>底部行内编辑器，用哪种？</h2><p data-nbdev-desc>点编辑区底边的小把手打开，说一句，看它改，再退回一处。选中正文后也能把那一段加进来。深色条可以直接跳到各种情形。AI 是假的，正文是《星瑕》。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">甲 贴着旧版</button><button type="button" class="tab" role="tab" aria-selected="false">乙 原处对照</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 贴着旧版"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 原处对照"></div></div></div></section>
+<details data-nbdev-archive><summary>附：两份的异同</summary><table><tr><td>改完以后</td><td>甲：整段铺浅绿，下面逐条列出改过的段落，停在改动上能看原文。乙：删掉的字划掉、加上的字标出，框里只留几枚小片，更薄。</td></tr><tr><td>一样的</td><td>直接改进正文，能逐处退、整轮退，能接着说；要改别的章时先问；旧版的会话列表和任务下拉都收掉，改成“换个话题”和几条常用句子，点了只填字。</td></tr><tr><td>和改写框的分工</td><td>改写框就地改选中的一小段，先看草稿再采纳；这里管跨几段、整章的活，它会自己去读别的章节和设定。</td></tr><tr><td>要新加的</td><td>给它单独的短会话、逐处退回的定位、改别的章之前先问。</td></tr></table></details>
+</main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
