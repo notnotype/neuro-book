@@ -1,6 +1,6 @@
 /**
  * `nbook.inline-ai` 的合同（docs/specs/workbench/inline-ai.md）：正文里按选区改写、接着写。服务端只做一件事：收下这次要的原文、前后文与
- * 作者勾选的参考，调一次模型，把文字流回来；它不建会话、不记历史、不读作品文件。浏览器服务 `inlineAiKey` 给正文编辑器用，剧情插件把
+ * 本章参考，调一次模型，把文字流回来；它不建会话、不记历史、不读作品文件。浏览器服务 `inlineAiKey` 给正文编辑器用，剧情插件把
  * “这一章的拍、知情与伏笔”登记进来，两边互不认识。两端共用，不碰 DOM、Bun 与 Node API。
  */
 
@@ -36,7 +36,7 @@ const InlineRequestSchema = Type.Object({
     before: Type.String({maxLength: INLINE_BEFORE_CHARS}),
     after: Type.String({maxLength: INLINE_AFTER_CHARS}),
     beat: Type.String({maxLength: 1000}),
-    /** 作者勾选的参考：本章的拍、在场人物各知道什么、伏笔。没勾的是空数组。 */
+    /** 本章参考：这一章的拍、在场人物各知道什么、伏笔。没有的是空数组。 */
     beats: Type.Array(Type.String({maxLength: 400}), NOTES),
     knowing: Type.Array(Type.String({maxLength: 400}), NOTES),
     foreshadows: Type.Array(Type.String({maxLength: 400}), NOTES),
@@ -105,9 +105,7 @@ export interface InlineKnowing {
     readonly text: string;
     /** 作者标了保密的排在前面，提醒那一行优先写它。 */
     readonly guarded: boolean;
-    /** 正文里点到它的字：标了揭示它的原句，与它自己的名字。所在的段落里有其中一句，改写才提醒。 */
-    readonly passages: readonly string[];
-    /** 讲到它的拍（`InlineBeat.id`）：写到这几拍时提醒。 */
+    /** 讲到它的拍（`InlineBeat.id`）：文末那条带子摆着其中一拍时提醒。 */
     readonly beats: readonly string[];
 }
 

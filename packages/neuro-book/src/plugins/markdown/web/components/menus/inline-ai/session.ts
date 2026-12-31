@@ -9,19 +9,15 @@
 import {applyInlineDraft, closeInlineDraft, decideInlineDraft, inlineDraft, inlineDraftSource, openInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
 import type {InlineDraftView} from "@notnotype/nb-markdown/editor";
 import type {Editor} from "@tiptap/core";
-import type {Node as PMNode} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
-import {computed, onScopeDispose, reactive, ref, shallowRef, watch} from "vue";
+import {computed, onScopeDispose, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import {INLINE_AFTER_CHARS, INLINE_BEFORE_CHARS, INLINE_INSTRUCTION_MAX, INLINE_SELECTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
 import type {InlineAiService, InlineBeat, InlineChapter, InlineFailure, InlineRequest} from "nbook/plugins/inline-ai/shared/contracts";
 
-import {cautionFor} from "./caution";
 
 export type InlineTask = InlineRequest["task"];
-export type InlineContextId = "beats" | "knowing" | "foreshadows";
-export const INLINE_CONTEXTS: readonly InlineContextId[] = ["beats", "knowing", "foreshadows"];
 
 /** 撤回条留多久。 */
 export const UNDO_BAR_MS = 8000;
@@ -44,22 +40,6 @@ export interface OpenInline {
     readonly start?: boolean;
 }
 
-/** 范围碰到的几段的文字；写新稿时光标所在的一段是空的，就看它前面有字的那一段。 */
-function paragraphsAt(doc: PMNode, {from, to}: InlineDraftView): readonly string[] {
-    const found: string[] = [];
-    doc.nodesBetween(from, to, (node) => {
-        if (node.isTextblock) found.push(node.textContent);
-        return !node.isTextblock;
-    });
-    if (from !== to || found.some((text) => text !== "")) return found;
-    let before = "";
-    doc.nodesBetween(0, from, (node) => {
-        if (node.isTextblock && node.textContent !== "") before = node.textContent;
-        return !node.isTextblock;
-    });
-    return [before];
-}
-
 export function createInlineAiSession(options: {
     readonly editor: () => Editor | null;
     /** 没装那个插件时为 null，什么都开不了。 */
@@ -71,13 +51,10 @@ export function createInlineAiSession(options: {
     const task = ref<InlineTask>("rewrite");
     const beat = shallowRef<InlineBeat | null>(null);
     const instruction = ref("");
-    const chosen = reactive<Record<InlineContextId, boolean>>({beats: true, knowing: true, foreshadows: true});
     const drafts = shallowRef<readonly Draft[]>([]);
     const at = ref(0);
     const failure = ref<InlineFailure | null>(null);
     const tooLong = ref(false);
-    /** 要改的字所在的几段（写新稿时是接在后面的那一段）：按它判断有没有要留意的事。 */
-    const paragraphs = shallowRef<readonly string[]>([]);
     /** 编辑器里的草稿此刻的样子：几处改动、收下了几处。 */
     const view = shallowRef<InlineDraftView | null>(null);
     /** 刚写进文档的一次：撤回条据此出现；此后作者再改一个字（或撤回了）就没了，那时撤销退回的已经不是这一次。 */
@@ -89,16 +66,6 @@ export function createInlineAiSession(options: {
     let undoTimer: ReturnType<typeof setTimeout> | null = null;
 
     const current = computed(() => drafts.value[at.value] ?? null);
-    const items = (id: InlineContextId): readonly string[] => {
-        const source = chapter.value;
-        if (source === null) return [];
-        if (id === "beats") return source.beats.value.map((item) => item.detail);
-        return id === "knowing" ? source.knowing.value.map((item) => item.text) : source.foreshadows.value;
-    };
-    const contexts = computed(() => INLINE_CONTEXTS.map((id) => ({id, count: items(id).length, on: chosen[id]})).filter((item) => item.count > 0));
-    /** 提醒一行：只在这几段真的碰到在场的人还不知道的事时有；作者关掉“人物知情”就不提醒。 */
-    const caution = computed(() => (chosen.knowing ? cautionFor(chapter.value?.knowing.value ?? [], {paragraphs: paragraphs.value, beat: beat.value}) : null));
-
     function stopRunning(): void {
         running?.abort();
         running = null;
@@ -155,7 +122,6 @@ export function createInlineAiSession(options: {
         beat.value = request.beat ?? null;
         instruction.value = request.instruction ?? "";
         view.value = inlineDraft(editor.state);
-        paragraphs.value = paragraphsAt(editor.state.doc, view.value!);
         tooLong.value = (inlineDraftSource(editor.state, {before: 0, after: 0})?.selection.length ?? 0) > INLINE_SELECTION_MAX;
         if (request.start === true) void generate();
         return true;
@@ -187,15 +153,16 @@ export function createInlineAiSession(options: {
         failure.value = null;
         phase.value = "streaming";
         const previous = current.value?.text ?? "";
-        const notes = (id: InlineContextId): string[] => (chosen[id] ? items(id).slice(0, NOTES_MAX).map((item) => item.slice(0, NOTE_MAX)) : []);
+        // 本章参考永远全带，界面上不给关。
+        const notes = (items: readonly string[] = []): string[] => items.slice(0, NOTES_MAX).map((item) => item.slice(0, NOTE_MAX));
         const request: InlineRequest = {
             task: task.value,
             instruction: (refine === "" ? instruction.value : refine).trim().slice(0, INLINE_INSTRUCTION_MAX),
             ...source,
             beat: beat.value?.detail.slice(0, BEAT_MAX) ?? "",
-            beats: notes("beats"),
-            knowing: notes("knowing"),
-            foreshadows: notes("foreshadows"),
+            beats: notes(chapter.value?.beats.value.map((item) => item.detail)),
+            knowing: notes(chapter.value?.knowing.value.map((item) => item.text)),
+            foreshadows: notes(chapter.value?.foreshadows.value),
             previous: previous.slice(0, INLINE_SELECTION_MAX * 3),
             refine: refine !== "",
         };
@@ -279,8 +246,6 @@ export function createInlineAiSession(options: {
         task,
         beat,
         instruction,
-        contexts,
-        caution,
         failure,
         tooLong,
         view,
@@ -288,7 +253,6 @@ export function createInlineAiSession(options: {
         current,
         version: computed(() => at.value + 1),
         versions: computed(() => drafts.value.length),
-        toggle: (id: InlineContextId): void => void (chosen[id] = !chosen[id]),
         open,
         generate,
         stop,
