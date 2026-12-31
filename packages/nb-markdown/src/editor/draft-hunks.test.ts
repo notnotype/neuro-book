@@ -38,6 +38,16 @@ describe("改稿的对照", () => {
         expect(applied(segments, hunks, () => false)).toEqual([...segments]);
     });
 
+    test("一处改动的两头没有原样重写的字：不会划掉几个字又写一遍", () => {
+        for (const [, segments, draft] of [...CASES, ["加长一句", ["她看着字，看了很久。"], "她看着字，一笔一画地看过去，像在认一封写错了地址的信。她也没去擦，看了很久。"] as const]) {
+            for (const {segment, from, to, insert} of draftHunks(segments, draft).flatMap((hunk) => hunk.edits)) {
+                const before = segments[segment]!.slice(from, to);
+                if (before === "" || insert === "") continue;
+                expect([before[0] === insert[0], before.at(-1) === insert.at(-1)]).toEqual([false, false]);
+            }
+        }
+    });
+
     test("与原文相同时没有改动", () => {
         expect(draftHunks(["他走过去。"], "他走过去。\n")).toEqual([]);
     });

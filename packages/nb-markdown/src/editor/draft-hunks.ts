@@ -82,7 +82,7 @@ function opsOf(left: readonly DiffPiece[], right: readonly DiffPiece[]): Op[] {
     return ops;
 }
 
-/** 改得多的一行，逐字比较会整行标成换掉：开头、结尾一样的字仍算没改。 */
+/** 一处改动两头一样的字仍算没改：改得多的一行会整行标成换掉，并进来的一两个字也可能正好在头尾，不收掉就是划掉几个字又原样写一遍。 */
 function trimmed(op: Op): Op[] {
     if (op.kind === "same") return [op];
     const {before, after} = op;
@@ -139,7 +139,7 @@ export function draftHunks(segments: readonly string[], draft: string, openEnd =
             if (edits.length > 0) push({edits, removed: null, added: null});
             edits = [];
         };
-        for (const op of absorbed(opsOf(row.left!, row.right!).flatMap(trimmed))) {
+        for (const op of absorbed(opsOf(row.left!, row.right!)).flatMap(trimmed)) {
             if (op.kind === "same") {
                 if (op.before.length > SAME_HUNK_MAX || SENTENCE_END.test(op.before)) settle();
             } else edits.push({segment: reached, from: at, to: at + op.before.length, insert: op.after});

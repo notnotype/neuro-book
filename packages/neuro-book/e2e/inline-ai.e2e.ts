@@ -83,6 +83,8 @@ test.afterEach(() => {
 const prose = (page: Page) => page.locator("[data-editor-prose]:visible").first();
 const disk = (): Promise<string> => readFile(join(book, CHAPTER), "utf8");
 
+/** 接着写时框里的新稿。 */
+const draft = (page: Page) => page.locator("[data-inline-ai-draft]");
 /** 画在正文原处、还没写进文档的新字。 */
 const added = (page: Page) => prose(page).locator("ins");
 /** 改写框不压着这几行。 */
