@@ -960,15 +960,21 @@ function scheduleGlide(): void {
         const to = sheetBox.getBoundingClientRect().width;
         const duration = props.visible ? motionMs(sheetBox, "--motion-move") : 0;
         if (duration <= 0 || Math.abs(to - from) < 0.5) return landWidth();
-        const startedAt = performance.now();
+        // 时间按帧累计、每帧最多算 32 毫秒：改值后的头几帧常很慢（设置页开着时尤其），按时钟算会一两帧就走完，看着还是跳。
+        let elapsed = 0;
+        let previous: number | null = null;
         const step = (now: number): void => {
-            const progress = Math.min(1, Math.max(0, now - startedAt) / duration);
+            elapsed += previous === null ? 16 : Math.min(now - previous, 32);
+            previous = now;
+            const progress = Math.min(1, elapsed / duration);
             sheetBox.style.maxWidth = `${String(from + (to - from) * (1 - (1 - progress) ** 3))}px`;
             zenPage.repin();
             if (progress < 1) gliding = requestAnimationFrame(step);
             else landWidth();
         };
-        step(startedAt);
+        sheetBox.style.maxWidth = `${String(from)}px`;
+        zenPage.repin();
+        gliding = requestAnimationFrame(step);
     });
 }
 onBeforeUnmount(stopGlide);
