@@ -31,12 +31,12 @@
 
 /*
  * 名牌：能点开名单时画成一枚白底描边的块，头像是圆的（快切那几枚仍是圆角方的，看得出哪个是现在这位）。描边画在里面，标题的格子裁掉溢出，
- * 画在外面会缺边。左内边距由面板头按 `--workbench-title-inset*` 减 8px 算（它那条选择器更重），所以改变量：块里头像离边 5px。
+ * 画在外面会缺边。左内边距由面板头按 `--workbench-title-inset*` 减 `--space-2`（4px）算（它那条选择器更重），所以改变量：块里头像离边 5px。
  */
 [data-panel-head][data-panel-head]:has([data-bot-head-new]):has([data-panel-tab][aria-haspopup]) {
     padding-inline-start: 10px;
-    --workbench-title-inset: 13px;
-    --workbench-title-inset-after: 13px;
+    --workbench-title-inset: 9px;
+    --workbench-title-inset-after: 9px;
 }
 
 [data-panel-head][data-panel-head]:has([data-bot-head-new]) [data-panel-tab][aria-haspopup] {
