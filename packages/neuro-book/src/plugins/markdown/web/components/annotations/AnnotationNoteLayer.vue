@@ -90,8 +90,10 @@ function place(): void {
         const nth = said.get(name) ?? 0;
         said.set(name, nth + 1);
         const key = `${name}\n${String(nth)}`;
-        byKey.set(key, {note, block: blockAt(editor, note.from)});
-        return [{key, left: last.left - origin.left, middle: (last.top + last.bottom) / 2 - origin.top, text: note.note.text, ...(note.note.short === undefined ? {} : {short: note.note.short})}];
+        const block = blockAt(editor, note.from);
+        byKey.set(key, {note, block});
+        const followed = block instanceof Element && block.getBoundingClientRect().bottom - last.bottom > (last.bottom - last.top) / 2;
+        return [{key, left: last.left - origin.left, middle: (last.top + last.bottom) / 2 - origin.top, text: note.note.text, followed, ...(note.note.short === undefined ? {} : {short: note.note.short})}];
     });
     const layout = layoutNotes({width: origin.width, fontSize: Number.parseFloat(fontSize), lineHeight: Number.parseFloat(lineHeight)}, asks, readingsNear([...byKey.values()].map(({block}) => block), origin), measure);
     size.value = layout.size;

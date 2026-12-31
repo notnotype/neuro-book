@@ -10,6 +10,8 @@
 const REFERENCE_FONT = 17;
 /** 小字的顶在行中线下面多少。 */
 const TOP = 12;
+/** 同一段里下面紧跟着一行字时往上贴这么多：小字离自己那一行近、离下一行远，看得出说的是谁。 */
+const LIFT = 1.5;
 const TEXT_SIZE = 11.5;
 /** 比这更小就看不清，只留线。 */
 const MIN_TEXT_SIZE = 9.5;
@@ -40,6 +42,8 @@ export interface NoteAsk {
     readonly middle: number;
     readonly text: string;
     readonly short?: string;
+    /** 同一段里下面还有一行。 */
+    readonly followed?: boolean;
 }
 
 /** 下一行的一处读音占的地方。 */
@@ -95,7 +99,7 @@ export function layoutNotes(metrics: NoteMetrics, asks: ReadonlyArray<NoteAsk>, 
         else rows.push([ask]);
     }
     const spots = rows.flatMap((row) => {
-        const y = Math.round(Math.max(...row.map(({middle}) => middle)) + noteTop(metrics.fontSize));
+        const y = Math.round(Math.max(...row.map(({middle}) => middle)) + noteTop(metrics.fontSize) - (row.some(({followed}) => followed === true) ? LIFT : 0));
         const blocked = readings.filter((reading) => reading.top < y + size.line && reading.bottom > y).map(({left, right}) => ({left: left - READING_GAP, right: right + READING_GAP}));
         const items = row.sort((a, b) => a.left - b.left).map((ask): Item => ({ask, text: ask.text, width: widthOf(ask.text), x: ask.left - BLEED}));
         const kept = fit(items, metrics.width + BLEED * 2, widthOf);

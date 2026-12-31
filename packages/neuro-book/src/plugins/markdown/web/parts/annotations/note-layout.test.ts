@@ -17,6 +17,13 @@ describe("行下小字的排位", () => {
         expect([large.size?.font, large.spots[0]!.y]).toEqual([11.5, 124]);
     });
 
+    test("同一段里下面还有一行时往上贴一点，离下一行远些；一行里有一条这样就整行一起", () => {
+        const top = (followed: boolean): number => layoutNotes(METRICS, [ask("a", 0, "埋下"), ask("b", 200, "回收", {followed})], [], measure).spots[1]!.y;
+        expect(top(true)).toBeLessThan(top(false));
+        const both = layoutNotes(METRICS, [ask("a", 0, "埋下"), ask("b", 200, "回收", {followed: true})], [], measure).spots;
+        expect(both[0]!.y).toBe(both[1]!.y);
+    });
+
     test("行距紧时小字先缩小，再紧就一条也不写", () => {
         expect(noteSize({fontSize: 17, lineHeight: 32})?.font).toBeLessThan(11.5);
         expect(noteSize({fontSize: 17, lineHeight: 25.5})).toBeNull();

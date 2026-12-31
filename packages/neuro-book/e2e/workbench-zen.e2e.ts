@@ -82,6 +82,24 @@ async function scrollTo(page: Page, index: number): Promise<void> {
     await frames(page);
 }
 
+test("进出禅模式时块按钮跟着稿纸走，一直在字的左边，不压在字上", async ({page}) => {
+    await open(page, "4");
+    await scrollTo(page, 20);
+    await paragraph(page, 20).click();
+    const gutter = page.locator("[data-markdown-gutter]:visible");
+    /** 按钮的右缘离正文左缘多远，与离这一段第一行多高。 */
+    const offset = async (): Promise<{gap: number; line: boolean}> => {
+        const [button, text, block] = [(await gutter.boundingBox())!, (await prose(page).boundingBox())!, (await paragraph(page, 20).boundingBox())!];
+        return {gap: Math.round(text.x - button.x - button.width), line: button.y > block.y - 12 && button.y < block.y + 24};
+    };
+    await expect.poll(offset).toEqual({gap: 14, line: true});
+    await enter(page);
+    await expect.poll(offset).toEqual({gap: 14, line: true});
+    await page.keyboard.press("F9");
+    await expect(bar(page)).toHaveCount(0);
+    await expect.poll(offset).toEqual({gap: 14, line: true});
+});
+
 test("进出：只剩一张稿纸，正在看的那一行停在原处，退出后目录、标题栏与稿面原样；刷新回到平时的工作台", async ({page}) => {
     await open(page, "4");
     await scrollTo(page, 20);

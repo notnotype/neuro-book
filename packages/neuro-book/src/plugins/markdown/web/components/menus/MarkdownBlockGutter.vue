@@ -23,6 +23,8 @@ const emit = defineEmits<{
 const GROUP_WIDTH = 41;
 const GROUP_HEIGHT = 24;
 const GAP = 14;
+/** 布局变了以后逐帧跟着稿纸多久：比外壳最长的一段布局过渡长。 */
+const SETTLE_MS = 700;
 
 /** 指针停着的块、光标所在的块与菜单打开时的块：按钮对着谁，按这个顺序（菜单优先，开着时指针和选区都可能变）。 */
 const hovered = shallowRef<BlockTarget | null>(null);
@@ -117,9 +119,39 @@ function attach(editor: Editor, scroller: HTMLElement): () => void {
     editor.on("transaction", onTransaction);
     editor.on("focus", onFocus);
     editor.on("blur", onBlur);
-    // 版心宽度变了（拆分、关侧栏）：按钮的横向位置跟着变。
-    const observer = new ResizeObserver(placeTarget);
+    // 版心挪了（拆分、关侧栏、进出禅模式、右边让位）：指针下面多半不是原来那一块了，光标那一块的按钮跟着稿纸走。
+    let settling = 0;
+    let until = 0;
+    let seen = "";
+    const settle = (): void => {
+        settling = 0;
+        const box = editor.view.dom.getBoundingClientRect();
+        const now = `${String(box.left)} ${String(box.top + scroller.scrollTop)}`;
+        if (now !== seen) {
+            seen = now;
+            placeTarget();
+        }
+        if (performance.now() < until) settling = requestAnimationFrame(settle);
+    };
+    // 外壳换布局时尺寸先变、稿纸随后才停下，有的只挪位置不改尺寸，观察者看不到：之后一小段时间逐帧看它停在哪。
+    const follow = (): void => {
+        if (!dragging && !menuOpen.value) hovered.value = null;
+        placeTarget();
+        until = performance.now() + SETTLE_MS;
+        if (settling === 0) settling = requestAnimationFrame(settle);
+    };
+    let sized = false;
+    const observer = new ResizeObserver(() => {
+        // 开始观察时的那一次不是变化。
+        if (sized) follow();
+        else placeTarget();
+        sized = true;
+    });
     observer.observe(scroller);
+    const onPadding = (event: TransitionEvent): void => {
+        if (event.target === scroller && event.propertyName.startsWith("padding")) follow();
+    };
+    scroller.addEventListener("transitionrun", onPadding);
     syncCaret();
     return () => {
         scroller.removeEventListener("pointermove", onPointerMove);
@@ -128,6 +160,8 @@ function attach(editor: Editor, scroller: HTMLElement): () => void {
         editor.off("transaction", onTransaction);
         editor.off("focus", onFocus);
         editor.off("blur", onBlur);
+        scroller.removeEventListener("transitionrun", onPadding);
+        cancelAnimationFrame(settling);
         observer.disconnect();
     };
 }
