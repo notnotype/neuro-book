@@ -502,6 +502,11 @@ function timeSeparatesBeats(
     return false;
 }
 
+/** 两拍一定不在一天之内（输出 10 的时间条件）：细纲给没归场的拍分组时与“合成一场”的提示用同一条判据。 */
+export function certainlyDaysApart(view: CanonReadView, a: StoryChange, b: StoryChange): boolean {
+    return timeSeparatesBeats(view, a, b, ticksPerDayOf(view), calendarLengthsOf(view).months);
+}
+
 /**
  * 判断有序的候选两拍 `(prev, next)` 是否满足输出 10 的单步首尾相接条件（同时被 `joinSceneHints` 与 `composeJoinScene` 共用）。
  * 返回 null 表示满足，否则返回不满足的原因代码。

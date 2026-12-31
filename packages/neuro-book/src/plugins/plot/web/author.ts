@@ -19,6 +19,7 @@ import type {AuthorAttitude, AuthorGoal, AuthorHolder} from "../core/author/goal
 import type {AuthorKnowing, AuthorName, PointRelated} from "../core/author/knowing";
 import type {AuthorLedgerRow, LedgerSegment} from "../core/author/ledger";
 import type {SecretRow, SecretSegment} from "../core/author/secrets";
+import type {ChapterOutline} from "../core/outline";
 import {plotAuthorContract} from "../shared/author";
 import type {PlotAuthorInput, PlotAuthorMethod} from "../shared/author";
 import {plotBeatsContract} from "../shared/beats";
@@ -65,6 +66,7 @@ export interface AuthorOutputs {
     readonly decisions: AuthorPage<AuthorDecisionItem> & {readonly counts: AuthorDecisionCounts};
     readonly chapterNotes: AuthorStamp & ChapterNotes;
     readonly chapterChanges: AuthorStamp & {readonly items: readonly ChapterChange[]};
+    readonly chapterOutline: AuthorStamp & ChapterOutline;
     readonly experience: AuthorPage<AuthorExperienceItem> & {readonly uncast: number};
 }
 
