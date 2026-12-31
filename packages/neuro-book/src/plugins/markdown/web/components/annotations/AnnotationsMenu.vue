@@ -171,6 +171,8 @@ function leave(action: () => void): void {
     overflow: hidden;
     font-family: var(--font-prose);
     font-size: 14px;
+    /* 引号按半个字宽画：整字宽的引号会把样字顶到名称上。 */
+    font-feature-settings: "halt";
     font-weight: 500;
     white-space: nowrap;
 }
