@@ -44,6 +44,8 @@ import {markdownPaperEdgeKey} from "../parts/paper-edge";
 import {focusEditorFromBlankArea, useMarkdownPlaceholder} from "../parts/placeholder";
 import {markdownReportKey} from "../parts/report";
 import {markdownStickersKey} from "../parts/stickers";
+import {glowBoxes} from "../parts/reveal-glow";
+import type {GlowBox} from "../parts/reveal-glow";
 import {useZenPage} from "../parts/zen-page";
 import {syntaxCatalogKey} from "../syntax-catalog";
 
@@ -504,6 +506,7 @@ const leave = (binding: TextEditorBinding): void => {
         closeInlineDraft(editor);
         findBar.value?.hide(false);
         clearFind(editor);
+        glow.value = null;
         annotations?.detach();
         view.state = editor.state;
         view.scroll = scroller.value?.scrollTop ?? 0;
@@ -777,6 +780,10 @@ function scrollPosToComfort(current: Editor, box: HTMLElement | null, pos: numbe
     box.scrollTop += caret.top - area.top - area.height * HIT_REVEAL_AT;
 }
 
+/** 跳到原文时的柔光（`parts/reveal-glow.ts`）；`id` 让同一处再跳一次时重新亮。换文档、改了正文就撤，位置不再作数。 */
+const glow = shallowRef<{readonly id: number; readonly boxes: readonly GlowBox[]} | null>(null);
+let glowed = 0;
+
 const handle: EditorControlHandle = {
     editing,
     // 没有菜单层（Lab、组件测试不经插件挂控件）就没有页边，也不交出批注条数（编辑区标题的“批注 N”据此出现）。
@@ -823,7 +830,7 @@ const handle: EditorControlHandle = {
         editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(doc.resolve(clamp(from)), doc.resolve(clamp(to)))).scrollIntoView());
         editor.view.focus();
     },
-    revealHit: ({rawStart, rawEnd, matchedText, matchCase}) => {
+    revealHit: ({rawStart, rawEnd, matchedText, matchCase, glow: glowing}) => {
         if (editor === null || bound === null) return;
         const doc = editor.state.doc;
         const rawText = bound.text.value;
@@ -887,6 +894,15 @@ const handle: EditorControlHandle = {
             chosenTo = chosenFrom;
         }
 
+        if (glowing === true) {
+            // 光标收在这一处的开头，不建立选区：有选区就会弹出选中文字的菜单。
+            editor.view.dispatch(editor.state.tr.setSelection(Selection.near(doc.resolve(chosenFrom))).setMeta("addToHistory", false));
+            scrollPosToComfort(editor, scroller.value, chosenFrom);
+            glowed += 1;
+            glow.value = chosenFrom === chosenTo || head.value === null ? null : {id: glowed, boxes: glowBoxes(editor, chosenFrom, chosenTo, head.value)};
+            editor.view.focus();
+            return;
+        }
         const selection = chosenFrom === chosenTo
             ? Selection.near(doc.resolve(chosenFrom))
             : TextSelection.create(doc, Math.max(0, Math.min(chosenFrom, doc.content.size)), Math.max(0, Math.min(chosenTo, doc.content.size)));
@@ -916,7 +932,10 @@ const commitWhenSettled = (): void => {
 const onUpdate = ({transaction}: {transaction: Transaction}): void => {
     zenPage.changed(transaction, !loading);
     // 程序换的内容（按文档的正文重载）也改大纲。
-    if (transaction.docChanged) refreshOutline(true);
+    if (transaction.docChanged) {
+        refreshOutline(true);
+        glow.value = null;
+    }
     if (loading || !transaction.docChanged) return;
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(commitWhenSettled, COMMIT_DELAY_MS);
@@ -1069,6 +1088,9 @@ onBeforeUnmount(() => {
                 <div v-if="zen !== null" class="markdown-control__fade markdown-control__fade--top" aria-hidden="true"></div>
                 <div ref="head" class="markdown-control__anchor"></div>
                 <MarkdownProperties v-if="showProperties && frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
+                <div v-if="glow !== null" :key="glow.id" class="markdown-control__glow" aria-hidden="true" data-reveal-glow @animationend="glow = null">
+                    <span v-for="(box, index) in glow.boxes" :key="index" :style="{top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px`}"></span>
+                </div>
                 <div ref="root" @keydown="onBodyKeydown" @compositionend="onCompositionEnd"></div>
                 <div ref="foot" class="markdown-control__anchor"></div>
                 <div v-if="zen !== null" class="markdown-control__fade markdown-control__fade--bottom" aria-hidden="true"></div>
@@ -1429,6 +1451,50 @@ onBeforeUnmount(() => {
 /* 属性面板与正文第一块之间比段距宽一些：面板是关于这一章的资料，不是正文（第 2 轮评审稿）。 */
 .markdown-control__properties {
     margin: 0 0 28px;
+}
+
+/* 跳到原文时亮一下再淡掉；不接指针，盖在字上所以很淡。减弱动效时不渐变，亮满同样长的时间再撤。 */
+.markdown-control__glow {
+    position: relative;
+    z-index: 1;
+    height: 0;
+    animation: markdown-control-glow 2s var(--ease-layout) both;
+    pointer-events: none;
+}
+
+.markdown-control__glow > span {
+    position: absolute;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent-main) 16%, transparent);
+    box-shadow: 0 0 10px 4px color-mix(in srgb, var(--accent-main) 16%, transparent);
+}
+
+@keyframes markdown-control-glow {
+    0% {
+        opacity: 0;
+    }
+
+    10%,
+    45% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .markdown-control__glow {
+        animation-name: markdown-control-glow-still;
+    }
+}
+
+@keyframes markdown-control-glow-still {
+    from,
+    to {
+        opacity: 1;
+    }
 }
 
 .markdown-control__anchor {
