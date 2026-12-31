@@ -569,7 +569,7 @@ describe("人物与伏笔", () => {
         await shown.go("people");
         await waitUntil("两个人的关系", () => shown.wrapper.find("[data-relation]").exists(), WAIT);
         expect(shown.wrapper.findAll("[data-relation-person]").map((item) => item.attributes("data-relation-person")).sort()).toEqual([jin, xia].sort());
-        expect(shown.wrapper.get(`[data-relation="${jin}>${xia}"]`).text()).toContain("哥哥");
+        expect(shown.wrapper.get(`[data-relation-label="${jin}>${xia}"]`).text()).toContain("哥哥");
         expect(shown.wrapper.get("[data-cheat-knowing-when]").text()).toBe("到这一章开头");
         const secret = seeded["tmp:secret"]!;
         await shown.wrapper.get(`[data-cheat-secret="${secret}"]`).trigger("click");
