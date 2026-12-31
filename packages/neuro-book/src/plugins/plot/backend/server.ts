@@ -1,11 +1,12 @@
 /**
  * `nbook.plot` 的服务端入口：替项目入口调模型（`shared/model.ts`）。记账 Agent 用 `main` 角色，试读用 `fast`（Spec 说“便宜模型”；用哪个随实现）。
- * 答案经强制调用一个 `answer` 工具交回；项目入口按 schema 校验。
+ * 答案经强制调用一个 `answer` 工具交回；项目入口按 schema 校验。拆粗纲的流程也在这里登记进 `nbook.workflow`（`split-flow.ts`）。
  */
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {fail, provideRemote} from "@notnotype/nb-runtime/remote";
+import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import type {CoreSettings, JsonValue, ModelPort, ModelRequest, ModelResponse, ToolDeclaration} from "@notnotype/nb-harness/kernel/contracts";
 
@@ -13,6 +14,7 @@ import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 import {CANON_CAUSAL_CHECKS_POINT, ON_CANON_CAUSAL_CHECKS} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CausalChecks} from "nbook/plugins/canon/shared/contracts";
 import {modelsKey} from "nbook/plugins/models/shared/contracts";
+import {workflowHostKey} from "nbook/plugins/workflow/shared/contracts";
 import {projectsKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
@@ -22,6 +24,8 @@ import type {AnswerKind, CheckRole, CheckUsage} from "../shared/checks";
 import {plotWorldContract} from "../shared/contracts";
 import {plotModelContract} from "../shared/model";
 import type {AskOutcome} from "../shared/model";
+import {plotSplitContract, plotSplitWorkContract} from "../shared/split";
+import {remoteSplit, splitFlow} from "./split-flow";
 const ROLES: Readonly<Record<CheckRole, string>> = {ledger: "main", reader: "fast"};
 const TOOL_ID = "plot.answer";
 const PROFILE = "nbook.plot.check";
@@ -96,6 +100,10 @@ export function plotModelImplementation(port: ModelPort | null, consumer: Pick<C
     };
 }
 
+/** 工作流插件没装：拆不了，别的照旧。 */
+const unavailable = () => ({ok: false as const, code: "refused" as const, detail: {code: "unavailable"}});
+const withoutFlows: RemoteImplementation<typeof plotSplitContract> = {methods: {start: unavailable, stop: unavailable, result: unavailable, finish: unavailable}, events: {}};
+
 const CAUSAL_CHECKS_ID = `${descriptor.id}.causal-checks`;
 
 export const plotServerPlugin: PluginDefinition = {
@@ -103,12 +111,13 @@ export const plotServerPlugin: PluginDefinition = {
     entries: [defineEntry({
         id: "server",
         location: "server",
-        activationEvents: [...PLOT_OBJECT_ACTIVATION, ON_CANON_CAUSAL_CHECKS],
-        dependencies: [{key: modelsKey, required: false}, {key: projectsKey, required: false}],
+        // 启动就登记流程：重启前没写完的那次拆分，登记方不在时显示“接不上”。
+        activationEvents: [...PLOT_OBJECT_ACTIVATION, ON_CANON_CAUSAL_CHECKS, "onStartup"],
+        dependencies: [{key: modelsKey, required: false}, {key: projectsKey, required: false}, {key: workflowHostKey, required: false}],
         contributions: [...PLOT_OBJECT_CONTRIBUTIONS, {capability: CANON_CAUSAL_CHECKS_POINT, id: CAUSAL_CHECKS_ID, declaration: {}}],
-        remoteProvides: [plotModelContract],
+        remoteProvides: [plotModelContract, plotSplitContract],
         activate: async (context) => {
-            const [models, projects] = await Promise.all([context.services.resolve(modelsKey), context.services.resolve(projectsKey)]);
+            const [models, projects, workflow] = await Promise.all([context.services.resolve(modelsKey), context.services.resolve(projectsKey), context.services.resolve(workflowHostKey)]);
             const port = models.status === "resolved" ? models.instance.port() : null;
             const agentServices = {projects: projects.status === "resolved" ? projects.instance : null, remote: context.remote};
             const causalChecks: CausalChecks = {
@@ -123,8 +132,17 @@ export const plotServerPlugin: PluginDefinition = {
                     return new Set(result.value as readonly string[]);
                 },
             };
+            const flows = workflow.status === "resolved" ? workflow.instance : null;
+            const work = (project: string) => context.remote.use(plotSplitWorkContract).at({project});
+            if (flows !== null) {
+                const release = flows.register(splitFlow({prompt: (project, input) => work(project).prompt(input), check: (project, input) => work(project).check(input)}));
+                context.signal.addEventListener("abort", release, {once: true});
+            }
             return {
-                remote: [provideRemote(plotModelContract, (consumer) => plotModelImplementation(port, consumer))],
+                remote: [
+                    provideRemote(plotModelContract, (consumer) => plotModelImplementation(port, consumer)),
+                    provideRemote(plotSplitContract, () => (flows === null ? withoutFlows : remoteSplit(flows, port))),
+                ],
                 contributions: {
                     [TOOLS_POINT]: plotObjectMethods(agentServices),
                     [CANON_CAUSAL_CHECKS_POINT]: {[CAUSAL_CHECKS_ID]: causalChecks},

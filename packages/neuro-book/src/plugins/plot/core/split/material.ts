@@ -164,7 +164,7 @@ export function splitPrompt(view: CanonReadView, input: SplitInput): SplitPrompt
         `要拆的段：${rangesOf(sent)}${sent.length === draft.clauses.length ? "（全部）" : "。别的段已经有节拍了，只供你读懂上下文。"}`,
     ].join("\n");
     const chars = sent.reduce((sum, index) => sum + draft.quote(index, index).length, 0);
-    return {system: SPLIT_SYSTEM, user, maxTokens: Math.min(OUTPUT_MAX, OUTPUT_MIN + chars * OUTPUT_PER_CHAR), refs: {entries, beats, sent}};
+    return {system: SPLIT_SYSTEM, user, maxTokens: Math.min(OUTPUT_MAX, OUTPUT_MIN + chars * OUTPUT_PER_CHAR), refs: {entries, beats, sent: [...sent]}};
 }
 
 function settingLines(view: CanonReadView, now: EntryView, codeOf: ReadonlyMap<string, string>): string[] {
