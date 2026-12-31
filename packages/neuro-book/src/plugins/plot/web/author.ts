@@ -29,6 +29,8 @@ import type {ChapterDraftInput, ChapterDraftMethod, ChapterDraftOutput} from "..
 import {plotChecksContract} from "../shared/checks";
 import type {PlotChecksInput, PlotChecksMethod, PlotChecksOutputs} from "../shared/checks";
 import {plotWorldContract} from "../shared/contracts";
+import {plotSplitContract} from "../shared/split";
+import type {SplitCallInput, SplitCallOutput, SplitMethod} from "../shared/split";
 import type {PlotInput} from "../shared/contracts";
 import {plotInstructionsContract} from "../shared/instructions";
 import type {InstructionSnapshot} from "../shared/instructions";
@@ -115,6 +117,8 @@ export interface PlotAuthorClient {
         get(chapter: string): Promise<CanonResult<{readonly snapshot: InstructionSnapshot | null; readonly dataVersion: string}>>;
         put(chapter: string, snapshot: InstructionSnapshot | null, base: string): Promise<CanonResult<{readonly dataVersion: string}>>;
     };
+    /** 把粗纲拆成节拍（docs/specs/plot/split.md）：对服务端那次运行的几个动作。 */
+    split?<M extends SplitMethod>(method: M, input: SplitCallInput<M>): Promise<CanonResult<SplitCallOutput<M>>>;
     /** 章节体检（docs/specs/plot/checks.md）。`run` 跑完才返回，要几分钟；窗口断开它也照跑，回来以后读 `status` 与 `record`。 */
     check?<M extends PlotChecksMethod>(method: M, input: PlotChecksInput<M>): Promise<CanonResult<PlotChecksOutputs[M]>>;
 }
@@ -153,6 +157,12 @@ export function createPlotAuthorClient(access: () => DelegatedRemoteAccess): Plo
         instructions: {
             get: async (chapter) => resultOf(await access().use(plotInstructionsContract).get({chapter}) as Raw),
             put: async (chapter, snapshot, base) => resultOf(await access().use(plotInstructionsContract).put({chapter, snapshot, base}) as Raw),
+        },
+        split: async (method, input) => {
+            const invoke = access().use(plotSplitContract)[method] as (input: unknown) => Promise<Raw>;
+            const raw = await invoke(input);
+            // “没有可用的模型”是哪一种都去同一个地方配：码不换成里面那个。
+            return !raw.ok && raw.code === "unconfigured" ? {ok: false, failure: {code: raw.code, detail: raw.detail}} : resultOf(raw);
         },
         check: async (method, input) => {
             const invoke = access().use(plotChecksContract)[method] as (input: unknown) => Promise<Raw>;

@@ -109,7 +109,7 @@ onUnmounted(() => {
                 :on-open-secrets="nothing"
                 :on-open-models="nothing"
             />
-            <ChapterDraftView v-if="split" class="cheat-lab__draft" :reads="reads" :client="client" :beats-store="store" :active-document="editing.document" :place="place" />
+            <ChapterDraftView v-if="split" class="cheat-lab__draft" :reads="reads" :client="client" :beats-store="store" :active-document="editing.document" :place="place" :on-open-models="() => undefined" />
         </div>
     </div>
 </template>

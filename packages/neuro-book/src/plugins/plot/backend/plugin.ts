@@ -49,6 +49,7 @@ import {CheckDependenciesSchema, CheckRecordSchema, plotChecksContract, SelfRepo
 import {plotChapterDraftContract} from "../shared/chapter-draft";
 import {plotRecordContract} from "../shared/record";
 import {plotModelContract} from "../shared/model";
+import {plotSplitWorkContract} from "../shared/split";
 import {InstructionSnapshotSchema, plotInstructionsContract, type InstructionSnapshot} from "../shared/instructions";
 import {remoteCheckModels} from "./check-models";
 import {remoteChapterDraft} from "./chapter-draft";
@@ -57,6 +58,7 @@ import {BinderManager} from "./binder";
 import {followBinderFiles} from "./binder-follow";
 import {PlacementStore, remoteBeatsPlacement} from "./placement";
 import {remoteRecord} from "./record";
+import {remoteSplitWork} from "./split-work";
 import {createPlotBeatsSearchProvider, PLOT_SEARCH_DECLARATION} from "./search-provider";
 import {PlotStore, type ChapterTable} from "./store";
 
@@ -214,7 +216,7 @@ export const plotProjectPlugin: PluginDefinition = {
         location: "project",
         activationEvents: ["onStartup"],
         dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}, {key: currentProjectKey}, {key: clockKey}, {key: workspaceFilesKey, required: false}],
-        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract, plotChapterDraftContract, plotRecordContract],
+        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract, plotChapterDraftContract, plotRecordContract, plotSplitWorkContract],
         contributions: [{capability: SEARCH_PROVIDERS_POINT, id: BEATS_SEARCH_PROVIDER_ID, declaration: PLOT_SEARCH_DECLARATION}],
         activate: async (context) => {
             const canon = context.services.require(canonProjectKey);
@@ -366,9 +368,10 @@ export const plotProjectPlugin: PluginDefinition = {
             const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon, (chapter) => (usable ? instructions.get(chapter) : undefined)));
             const draftRemote = provideRemote(plotChapterDraftContract, () => remoteChapterDraft(storage));
             const recordRemote = provideRemote(plotRecordContract, () => remoteRecord(canon));
+            const splitRemote = provideRemote(plotSplitWorkContract, () => remoteSplitWork(canon));
             const beatsRemote = provideRemote(plotBeatsContract, () => remoteBeatsPlacement(placementStore, binderManager));
             return {
-                remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote, draftRemote, recordRemote],
+                remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote, draftRemote, recordRemote, splitRemote],
                 contributions: {[SEARCH_PROVIDERS_POINT]: {[BEATS_SEARCH_PROVIDER_ID]: createPlotBeatsSearchProvider(canon)}},
             };
         },

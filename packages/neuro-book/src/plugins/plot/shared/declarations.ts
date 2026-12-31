@@ -232,6 +232,9 @@ export const PLOT_RECORDS: readonly RecordDeclaration[] = [
     },
 ];
 
+/** 一拍记着的那句粗纲原话至多多少码元。 */
+export const DRAFT_QUOTE_MAX = 2_000;
+
 export const MARK_IDS = {
     reveal: `${PLOT_PLUGIN_ID}.reveal`,
     presentLearns: `${PLOT_PLUGIN_ID}.presentLearns`,
@@ -248,6 +251,7 @@ export const MARK_IDS = {
     sceneBreak: `${PLOT_PLUGIN_ID}.sceneBreak`,
     key: `${PLOT_PLUGIN_ID}.key`,
     matched: `${PLOT_PLUGIN_ID}.matched`,
+    fromDraft: `${PLOT_PLUGIN_ID}.fromDraft`,
 } as const;
 
 export const PLOT_MARKS: readonly MarkDeclaration[] = [
@@ -394,6 +398,16 @@ export const PLOT_MARKS: readonly MarkDeclaration[] = [
             },
             additionalProperties: false,
         },
+    },
+    {
+        // 这一拍说的是哪一章粗纲里的哪句话（split.md 输出 4）。`wrote` 是拆的时候写成的样子的摘要，对得上就是作者没动过；作者自己记的没有它。
+        // `copy` 分开粗纲里写了几遍的同一句话，第一遍没有它。
+        // `without` 是作者从这一拍里去掉过的设定，再拆也不写回来；`seeds` 是拆的时候标上的伏笔，新的说法不再提时去掉。
+        id: MARK_IDS.fromDraft,
+        version: 1,
+        label: "来自粗纲",
+        attachTo: ["change"],
+        schema: {type: "object", properties: {chapter: {type: "string", minLength: 1}, quote: {type: "string", minLength: 1, maxLength: DRAFT_QUOTE_MAX}, copy: {type: "integer", minimum: 1}, wrote: {type: "string", minLength: 1}, without: {type: "array", items: {type: "string", minLength: 1}}, seeds: {type: "array", items: {type: "string", minLength: 1}}}, required: ["chapter", "quote"], additionalProperties: false},
     },
 ];
 

@@ -5,7 +5,7 @@ import {computed} from "vue";
 import {motionMs} from "@notnotype/nb-ui/composables";
 
 import {UNKNOWN_TINT} from "../../beats/chapter-people";
-import {patchLook} from "../../beats/item-patch";
+import {changesNothing, patchLook} from "../../beats/item-patch";
 import type {PatchLook} from "../../beats/item-patch";
 import type {ChapterPlot} from "../../beats/use-chapter-plot";
 import {usePlotText} from "../../text";
@@ -19,7 +19,7 @@ const {writes, people, entryName} = props.plot;
 const {aside} = writes;
 const asked = computed(() => aside.value?.change === props.beat);
 /** 移出以后变回去的每一处：这一拍改后的值写在前面。收起的那一下照旧写着，不先空掉。 */
-const lines = computed<readonly {readonly entry: string; readonly look: PatchLook}[]>((before) => (asked.value ? aside.value!.patches.map((patch) => ({entry: patch.entry, look: patchLook(patch, entryName, text)})) : (before ?? [])));
+const lines = computed<readonly {readonly entry: string; readonly look: PatchLook}[]>((before) => (asked.value ? aside.value!.patches.filter((patch) => !changesNothing(patch)).map((patch) => ({entry: patch.entry, look: patchLook(patch, entryName, text)})) : (before ?? [])));
 /** 展开完才知道有多高：靠近底边的一条，按钮会落在看不见的地方。 */
 const show = (element: Element): void => element.scrollIntoView({block: "nearest", behavior: motionMs(element as HTMLElement, "--motion-move") > 0 ? "smooth" : "auto"});
 </script>

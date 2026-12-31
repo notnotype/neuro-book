@@ -14,6 +14,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
+import {draftMarkOf} from "../../core/split/align";
 import type {PlotCard} from "../../shared/sidebar";
 import type {AuthorOutputs, PlotAuthorClient} from "../author";
 import {lineNameOf} from "../labels";
@@ -32,13 +33,15 @@ import type {PeopleReads, SeedReads} from "./chapter-plot-reads";
 import {snapshotName} from "./chapter-reads";
 import {dueDecisions} from "./chapter-seeds";
 import type {FirstChapter} from "./first-chapter-record";
-import {patchLook} from "./item-patch";
+import {changesNothing, patchLook} from "./item-patch";
 import type {PlotBeatsSharedStore} from "./shared-store";
 import {buildBeatIndex} from "./story-beat-model";
 import type {BeatState} from "./story-beat-model";
 import {EMPTY_BEAT_STATE, useChapterFocus, usePlotRoster} from "./use-chapter-focus";
+import {useChapterSplit} from "./use-chapter-split";
 import {useChapterWrites} from "./use-chapter-writes";
 import {useOutlineNotes} from "./use-outline-notes";
+import {useSplitLive} from "./use-split-live";
 import {useTouchedBeats} from "./use-touched-beats";
 
 export interface ChapterPlotOptions {
@@ -164,7 +167,7 @@ function createChapterPlot(options: ChapterPlotOptions) {
         return chapterItems(chapterId.value, {state: lineState.value, index: lineIdx.value, changes: now.changes, tellings: now.tellings, entries: now.entryById, patches: changes.value.value ?? []})
             .map((item) => (saving?.beat === item.beatId ? {...item, text: saving.text} : item));
     });
-    const looks = computed(() => new Map((changes.value.value ?? []).map((item) => [item.change, item.patches.map((patch) => patchLook(patch, entryName, text))])));
+    const looks = computed(() => new Map((changes.value.value ?? []).map((item) => [item.change, item.patches.filter((patch) => !changesNothing(patch)).map((patch) => patchLook(patch, entryName, text))])));
     const written = computed(() => items.value.filter((item) => item.state === "written").length);
     const due = computed(() => {
         if (chapterId.value === null || seeds.value.value === null) return [];
@@ -180,7 +183,17 @@ function createChapterPlot(options: ChapterPlotOptions) {
 
     const drafts = chapterDraftsOf(client);
     const slot = computed(() => (chapterId.value === null ? null : drafts.slot(chapterId.value)));
-    const quotes = computed(() => new Map((slot.value?.draft.sources ?? []).map((source) => [source.beat, source.quote])));
+    /** 每条节拍说的是粗纲里的哪句话。 */
+    const quotes = computed(() => new Map((snapshot.value?.changes ?? []).flatMap((change) => {
+        const mark = draftMarkOf(change);
+        return mark === null || mark.chapter !== chapterId.value ? [] : [[change.id, mark.quote] as const];
+    })));
+    const split = useChapterSplit(client, chapterId, viewLine);
+    const live = useSplitLive(split, items);
+    // 又开拆了：上一句回话说的已经是更早的事。
+    watch(() => split.state.value.kind === "running", (running) => {
+        if (running) writes.hush();
+    }, {flush: "sync"});
     async function instruct(patch: {readonly readerChange?: string; readonly avoid?: readonly string[]}): Promise<string | null> {
         const id = chapterId.value;
         if (id === null) return null;
@@ -516,7 +529,7 @@ function createChapterPlot(options: ChapterPlotOptions) {
     return {
         options, text, session, drafts, writes, places, reads, beatsStore,
         pinned, loaded, beatState, idx, chapterId, chapter, titleOf, snapshot, place, chapterNo, chapterTight, chapterFull, readonlyReason,
-        people, names, entryName, items, looks, written, due, quotes, slot, instruct,
+        people, names, entryName, items, looks, written, due, quotes, slot, instruct, split, live,
         actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, outlineCount, notes, noteCards, lit, outlineChanged, peopleView, seedsView, stale, settled, watchPanes,
         sceneMenu, expanded, metaOpen, spotlight, called, callToAdd, attachPanel, select, toggle, go, openMark, openName, onAction, addNew,
         moveTargets, headProps, pickChapter, stepHistory, onHistoryKey, claimEditor,

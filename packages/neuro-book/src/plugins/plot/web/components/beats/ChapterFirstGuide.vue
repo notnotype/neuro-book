@@ -10,7 +10,7 @@ defineOptions({name: "ChapterFirstGuide"});
 /** 停在哪儿：粗纲还空着、粗纲写了字、正要记第一条节拍，和另外三页。 */
 export type GuideAt = "rough" | "drafted" | "beats" | "outline" | "people" | "seeds";
 
-const props = defineProps<{at: GuideAt}>();
+const props = defineProps<{at: GuideAt; /** 这个窗口拆得了粗纲：拆不了时不提“拆出节拍”，说自己记。 */ split?: boolean}>();
 const emit = defineEmits<{go: [to: "draft" | "beats"]}>();
 
 const text = usePlotText();
@@ -25,7 +25,11 @@ const COPY = {
     people: {now: "beats", done: null, lead: "cheat.guide.peopleLead", sub: "cheat.guide.peopleSub", go: "draft", link: "cheat.guide.goRough"},
     seeds: {now: "beats", done: null, lead: "cheat.guide.seedsLead", sub: "cheat.guide.seedsSub", go: "draft", link: "cheat.guide.goRough"},
 } as const satisfies Readonly<Record<GuideAt, {readonly now: Step; readonly done: Step | null; readonly lead: string; readonly sub: string; readonly go: "draft" | "beats" | null; readonly link: string | null}>>;
-const copy = computed(() => COPY[props.at]);
+const SPLIT_COPY = {
+    rough: {...COPY.rough, sub: "cheat.guide.roughSubSplit"},
+    drafted: {...COPY.drafted, lead: "cheat.guide.draftedLeadSplit", sub: "cheat.guide.draftedSubSplit"},
+} as const;
+const copy = computed(() => (props.split && (props.at === "rough" || props.at === "drafted") ? SPLIT_COPY[props.at] : COPY[props.at]));
 </script>
 
 <template>

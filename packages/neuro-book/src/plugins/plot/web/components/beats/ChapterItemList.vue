@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 节拍列表（同名 .md）：可以拖动、点上移下移或按键换次序，末尾记一条。 */
+/** 节拍列表（同名 .md）：可以拖动、点上移下移或按键换次序，末尾记一条。`tail` 插槽画在最后一条节拍下面。 */
 import {computed, ref, useTemplateRef, watch} from "vue";
 
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
@@ -40,9 +40,11 @@ const props = withDefaults(defineProps<{
     addFailure?: string | null;
     /** 只看这个人的条目：他在场的亮着，别的变淡。 */
     spotlight?: string | null;
+    /** 不画“记一条”：正在拆，末尾那一格让给冒出来的几条（`tail` 插槽）。 */
+    addless?: boolean;
     /** 换次序，`before` 是放到哪一条前面，null 是末尾。写完（成或不成都说过原因）才完成：这段时间列表留着放下的样子。模板里写 `@reorder`。 */
     onReorder?: (beat: string, before: string | null) => void | PromiseLike<unknown>;
-}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], sceneMenu: () => () => [], adding: "", addBusy: false, addFailure: null, spotlight: null, onReorder: undefined});
+}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], sceneMenu: () => () => [], adding: "", addBusy: false, addFailure: null, spotlight: null, addless: false, onReorder: undefined});
 
 const emit = defineEmits<{
     toggle: [beat: string];
@@ -58,7 +60,7 @@ const emit = defineEmits<{
 }>();
 
 /** 一条里面最下面的一块，跟着那一条。 */
-defineSlots<{below?: (given: {readonly beat: string}) => unknown}>();
+defineSlots<{below?: (given: {readonly beat: string}) => unknown; /** 最后一条节拍下面。 */ tail?: () => unknown}>();
 
 const text = usePlotText();
 /** 只有一组；`useSortable` 按组认位置。 */
@@ -212,8 +214,9 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                 ><slot name="below" :beat="item.beatId" /></ChapterItemRow>
             </TransitionGroup>
             <span class="sr-only" role="status">{{ announcement }}</span>
+            <slot name="tail" />
         </div>
-        <div class="cil-add" :data-first="props.items.length === 0 ? '' : undefined" :data-writing="writing ? '' : undefined">
+        <div v-if="!props.addless" class="cil-add" :data-first="props.items.length === 0 ? '' : undefined" :data-writing="writing ? '' : undefined">
             <span class="cil-add__mark i-lucide-plus" aria-hidden="true" @click="addBox?.focus()" />
             <textarea
                 ref="addBox"

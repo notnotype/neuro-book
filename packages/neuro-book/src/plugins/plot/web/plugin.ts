@@ -9,8 +9,9 @@ import {Type} from "typebox";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {Text, TextRef} from "@notnotype/nb-ui/text";
 
-import {computed, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
+import {computed, defineAsyncComponent, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
 
 import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
@@ -36,6 +37,8 @@ import {ARRANGE_SCENE_VIEW_COMMAND, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_
 import type {SceneViewForm, ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn, ViewOwnHeadOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
+import {workflowRunsUiKey} from "nbook/plugins/workflow/shared/contracts";
+import type {WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 import {windowCloseKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
@@ -75,6 +78,7 @@ import type {PlotCard} from "../shared/sidebar";
 import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
+import {chapterOfSplit, SPLIT_FLOW} from "../shared/split";
 import {createAuditStats} from "./audit-stats";
 import {arrangeSketch} from "./nav-items";
 import {createPlotAuthorClient} from "./author";
@@ -85,6 +89,7 @@ import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-addres
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterDraftsOf} from "./beats/chapter-draft-store";
 import {cheatSessionOf} from "./beats/chapter-cheat-session";
+import {createChapterSplits, provideChapterSplits} from "./beats/chapter-split";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {firstChapterOf, firstChapterStore, memoryFirstChapter} from "./beats/first-chapter-record";
 import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
@@ -107,6 +112,7 @@ import {guardCalendarDraft, newCalendarDraftSlot} from "./timeline/calendar-keep
 import type {TimelineAsk, TimelineJumps} from "./timeline/jumps";
 
 export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, GOALS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_GOALS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_TIMELINE_COMMAND, OPEN_WORLDLINES_COMMAND, PLOT_NAV_VIEW, SECRETS_PAGE, TIMELINE_PAGE, TOGGLE_DUAL_VIEW_COMMAND};
+const SPLIT_WORDS = {write: "cheat.split.writeLabel", drop: "cheat.split.dropPatchLabel", keep: "cheat.split.keepLabel", remove: "cheat.split.removeLabel", offline: "cheat.offlineReadonly"} as const;
 /** 窗口不窄于这个宽度时，因果网与章节编排并排还放得下右岛。 */
 const DUAL_VIEW_ISLAND_MIN_WIDTH = 1520;
 /** 原生 nb-layout「本章剧情」视图与呼出命令。 */
@@ -393,7 +399,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: entryCautionsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}, {key: settingsKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: entryCautionsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}, {key: settingsKey, required: false}, {key: workflowRunsUiKey, required: false}],
         contributions: [
             knowingMarks.contribution,
             foreshadowMarks.contribution,
@@ -704,10 +710,60 @@ export const plotBrowserPlugin: PluginDefinition = {
                 const drafts = chapterDraftsOf(client, keep);
                 const typingKeep = localTypingKeep(boundProject.instance.project.id);
                 const typed = keepTypedWords(cheatSessionOf(client), typingKeep, () => reads.connection.value !== "no-project");
-                const stopDraftGuard = guardDrafts(drafts, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, (chapter) => {
-                    drafts.turn(chapter, "draft");
+                const openPlotOf = (chapter: string): void => {
                     execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
                     if (!cheatShown.value) execute(TOGGLE_CHAPTER_CHEAT_COMMAND, {});
+                };
+                const runs = await context.services.resolve(workflowRunsUiKey);
+                if (runs.status === "resolved" && !context.signal.aborted) {
+                    const say = (ref: Text | TextRef): string => (windowText.status === "resolved" ? windowText.instance.port.t(ref) : "");
+                    const splits = createChapterSplits({
+                        project: boundProject.instance.project.id,
+                        window: crypto.randomUUID(),
+                        client,
+                        flows: runs.instance,
+                        drafts,
+                        store: beatsStore,
+                        blocked: () => (reads.writeBlocked.value !== null ? say(reads.writeBlocked.value) : reads.connection.value === "online" ? null : say(plotText("cheat.offlineReadonly"))),
+                        text: (key) => say(plotText(SPLIT_WORDS[key])),
+                        report: (message) => {
+                            if (diagnostics.status === "resolved") diagnostics.instance.record({level: "warn", event: "plot.split", message, source: {plugin: descriptor.id}});
+                        },
+                    });
+                    provideChapterSplits(client, splits);
+                    context.scope.register({kind: "plot-chapter-splits", label: `${descriptor.id} chapter splits`, value: splits, release: (value) => value.dispose()});
+                    // 运行列表里写它在拆哪一章；看运行的人多半是从后台任务点过来的。
+                    const chapterName = (chapter: string): string | null => {
+                        const found = beatsStore.beatState()?.chapters.find((item) => item.id === chapter);
+                        return found === undefined ? null : found.title.trim() === "" || found.title === found.label ? found.label : `${found.label} ${found.title}`;
+                    };
+                    const project = boundProject.instance.project.id;
+                    const Artifact = defineAsyncComponent(async () => (await import("./components/beats/SplitRunArtifact.vue")).default);
+                    const Open = defineAsyncComponent(async () => (await import("./components/beats/SplitRunOpen.vue")).default);
+                    const handleProp = {handle: {type: Object as PropType<WorkflowRunHandle>, required: true}} as const;
+                    const withdraw = runs.instance.contribute([SPLIT_FLOW], {
+                        describeRun: (run) => {
+                            const chapter = chapterOfSplit(run);
+                            const name = chapter === null ? null : chapterName(chapter);
+                            return name === null ? null : {scope: name};
+                        },
+                        stageLabels: {read: plotText("cheat.split.stageRead"), split: plotText("cheat.split.stageSplit"), check: plotText("cheat.split.stageCheck")},
+                        artifact: defineComponent({name: "PlotSplitArtifact", props: handleProp, setup: (own) => () => h(Artifact, {
+                            handle: own.handle,
+                            chapterName,
+                            read: async (run: string) => {
+                                const read = await client.split!("lines", {project, run});
+                                return read.ok ? read.value : null;
+                            },
+                        })}),
+                        // 拆好了等着写、没拆成要改粗纲，都是去那一章。
+                        actions: defineComponent({name: "PlotSplitActions", props: handleProp, setup: (own) => () => h(Open, {handle: own.handle, onOpen: openPlotOf})}),
+                    });
+                    context.signal.addEventListener("abort", withdraw, {once: true});
+                }
+                const stopDraftGuard = guardDrafts(drafts, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, (chapter) => {
+                    drafts.turn(chapter, "draft");
+                    openPlotOf(chapter);
                 });
                 // 不等作者打开那一章：上次没存完的，连上就补存。
                 const stopRecover = watch(() => reads.connection.value, (now) => {
@@ -828,6 +884,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             place: draftPlace.value,
                             headSlots: viewHeadOf(props.context)?.slots.value ?? null,
                             onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
+                            onOpenModels: openModels,
                         }),
                     });
                 },

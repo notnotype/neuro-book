@@ -99,3 +99,6 @@ export function patchLook(patch: ChapterPatch, nameOf: (id: string) => string | 
 
 /** 小片里的改前改后，长的截断。 */
 export const chipValue = (value: string | null): string => (value === null ? "" : clip(value));
+
+/** 改成和原来一样的：再拆时照写着（它可能正是上一次写的那一处），没有变化就不画、不数。 */
+export const changesNothing = (patch: ChapterPatch): boolean => patch.op === "set" && patch.before !== null && patch.before === patch.after;
