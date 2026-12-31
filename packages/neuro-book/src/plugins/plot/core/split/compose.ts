@@ -10,9 +10,11 @@ import type {CanonReadView, Patch, StoryChange, StoryChangeDraft, TellingDraft} 
 import {DRAFT_QUOTE_MAX, MARK_IDS} from "../../shared/declarations";
 import type {SplitBeat} from "../../shared/split";
 import {composeCreateBeat} from "../beats/beats";
+import {becomesIdea} from "../beats/chapter-items";
 import {beatSceneIdOf} from "../beats/checks";
 import {causalClosure, chaptersOf, cleanPlaceForWrite, clone, failCompose, getChange, isLiveEntry, liveViewBeats, replaceMark, setDraftMarks, truncateUtf16, WriteStage} from "../beats/helpers";
 import {chapterTellingsView, liveSceneOf} from "../beats/read";
+import {composeUntellMany} from "../beats/tellings";
 import type {BeatComposeResult, BeatWriteContext} from "../beats/types";
 import {alignDraft, draftBeats, draftMark, wroteDigest} from "./align";
 import type {DraftBeat} from "./align";
@@ -226,8 +228,8 @@ function sceneBetween(view: CanonReadView, sequence: readonly {readonly told: {r
     return before !== null && before === sceneOf(sequence.slice(index + 1).find((item) => item.told !== null)) ? before : null;
 }
 
-/** 粗纲里没有了的话，作者说留着：去掉标注，它就是作者自己的一条，以后再拆不再问它。 */
-export function composeKeepBeat(ctx: BeatWriteContext, beats: readonly string[]): BeatComposeResult {
+/** 粗纲里没有了的话，作者说留着：去掉标注，它们就是作者自己的几条，以后再拆不再问。 */
+export function composeKeepBeats(ctx: BeatWriteContext, beats: readonly string[]): BeatComposeResult {
     const stage = new WriteStage(ctx.view);
     for (const id of beats) {
         const target = stage.change(id);
@@ -235,6 +237,17 @@ export function composeKeepBeat(ctx: BeatWriteContext, beats: readonly string[])
         setDraftMarks(target, replaceMark(target.marks, MARK_IDS.fromDraft, null));
     }
     return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
+/** 粗纲里没有了的话，作者说不要了：移出本章，做法同一条一条地移，合成一次写入。 */
+export function composeRemoveBeats(ctx: BeatWriteContext, cmd: {readonly chapter: string; readonly beats: readonly string[]}): BeatComposeResult {
+    const wanted = new Set(cmd.beats);
+    const untold = composeUntellMany(ctx, chapterTellingsView(ctx.view, cmd.chapter).filter((item) => wanted.has(item.changeId)).map((item) => ({changeId: item.changeId, tellingId: item.telling.id})));
+    if (!untold.ok) return untold;
+    return {...untold, puts: untold.puts.map((put) => {
+        const change = put.ref.kind === "change" && wanted.has(put.ref.id) && put.after !== null ? getChange(ctx.view, put.ref.id) : null;
+        return change === null || !becomesIdea(change, cmd.chapter) ? put : {...put, after: {...(put.after as StoryChangeDraft), certainty: "idea" as const}};
+    })};
 }
 
 /** 拆完单独去掉一处设定变化。这条仍算没被作者动过：去掉的是拆错的，不是作者改写了它。 */

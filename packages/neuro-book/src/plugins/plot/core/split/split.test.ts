@@ -15,7 +15,7 @@ import type {BeatComposeResult, BeatWriteContext} from "../beats/types";
 import {draftBeats, wroteDigest} from "./align";
 import {answerLines, checkAnswer} from "./answer";
 import {cutClauses, likeness, readDraft} from "./clauses";
-import {composeDropPatch, composeKeepBeat, composeSplit, goneBeats, patchKey} from "./compose";
+import {composeDropPatch, composeKeepBeats, composeRemoveBeats, composeSplit, goneBeats, patchKey} from "./compose";
 import {splitPrompt} from "./material";
 import {readNumber, statedNumbers} from "./numbers";
 
@@ -221,9 +221,13 @@ describe("再拆一次", () => {
         const gone = goneBeats(w.view(), "ch1", now).map((beat) => beat.change.id);
         expect(gone).toEqual([beats()[0]!.id]);
         expect(texts()).toHaveLength(2);
-        write(composeKeepBeat(ctx(), gone));
+        write(composeKeepBeats(ctx(), gone));
         expect(goneBeats(w.view(), "ch1", now)).toEqual([]);
         expect(texts()).toHaveLength(2);
+        expect(goneBeats(w.view(), "ch1", "").map((beat) => beat.change.id)).toEqual([beats()[1]!.id]);
+        write(composeRemoveBeats(ctx(), {chapter: "ch1", beats: [beats()[1]!.id]}));
+        expect(texts()).toEqual(["星瑕堵住陈屿"]);
+        expect(splitPrompt(w.view(), {chapter: "ch1", line: "main", text: now, passed: []})).toBeNull();
     });
 
     test("说的就是已有的一条：不另建，只认下原话", () => {

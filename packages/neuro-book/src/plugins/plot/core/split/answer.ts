@@ -60,7 +60,7 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
     const plain = plainText(input.text);
     const answer = answerLines(input.reply);
     const half = input.cut || !answer.done;
-    if (answer.beats.length === 0) return {readable: answer.done, half: false, beats: [], passed: answer.done ? refs.sent.map((index) => plainText(draft.quote(index, index))) : []};
+    if (answer.beats.length === 0) return {readable: answer.done, half: false, beats: [], passed: answer.done ? refs.sent.map((index) => draft.plain(index)) : []};
 
     const views = new Map<string, EntryView | null>();
     const now = (id: string): EntryView | null => {
@@ -209,7 +209,7 @@ export function checkAnswer(view: CanonReadView, input: SplitInput & {readonly r
         if (attitude !== "" && attitude.length <= NOTE_MAX && row !== null) push({op: "note", at: {entry: who, path: `rel.关系[${other}].态度`}, value: attitude});
     }
 
-    return {readable: beats.length > 0 || answer.done, half: half && beats.length > 0, beats, passed: half ? [] : refs.sent.filter((index) => !covered.has(index)).map((index) => plainText(draft.quote(index, index)))};
+    return {readable: beats.length > 0 || answer.done, half: half && beats.length > 0, beats, passed: half ? [] : refs.sent.filter((index) => !covered.has(index)).map((index) => draft.plain(index))};
 }
 
 const SEED_ROLES = ["plant", "echo", "mislead", "partial", "payoff"] as const;

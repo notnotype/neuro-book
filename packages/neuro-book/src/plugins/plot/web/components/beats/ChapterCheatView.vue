@@ -16,6 +16,7 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
 import {CHAPTER_DRAFT_VIEW} from "../../../shared/sidebar";
+import {draftMarkOf} from "../../../core/split/align";
 import type {AuthorOutputs, PlotAuthorClient} from "../../author";
 import {useRealBeatEditHost} from "../../beats/beat-edit-host";
 import {chapterPlace} from "../../beats/chapter-cheat";
@@ -41,6 +42,7 @@ import {buildBeatIndex, buildWorldView, solveBeatTimes} from "../../beats/story-
 import type {BeatState} from "../../beats/story-beat-model";
 import {EMPTY_BEAT_STATE, useChapterFocus, usePlotRoster} from "../../beats/use-chapter-focus";
 import {ROW_MOTION, useHeightFollow} from "../../beats/pane-motion";
+import {useChapterSplit} from "../../beats/use-chapter-split";
 import {useChapterWrites} from "../../beats/use-chapter-writes";
 import {useTouchedBeats} from "../../beats/use-touched-beats";
 import {lineNameOf, listOf} from "../../labels";
@@ -59,6 +61,8 @@ import ChapterPeoplePane from "./ChapterPeoplePane.vue";
 import ChapterSeedsPane from "./ChapterSeedsPane.vue";
 import ChapterSheetBack from "./ChapterSheetBack.vue";
 import ChapterSheetHead from "./ChapterSheetHead.vue";
+import ChapterSplitNote from "./ChapterSplitNote.vue";
+import ChapterSplitPanel from "./ChapterSplitPanel.vue";
 import StoryBeatNetEdit from "./StoryBeatNetEdit.vue";
 import "./chapter-plot.css";
 
@@ -316,7 +320,19 @@ const leaves = useTemplateRef<HTMLElement>("leaves");
 const leafKey = computed(() => `${chapterId.value ?? ""}:${leaf.value}`);
 useHeightFollow(leafKey, () => leaves.value);
 const quoted = computed(() => (session.quote.value !== null && session.quote.value.chapter === chapterId.value ? session.quote.value : null));
-const quotes = computed(() => new Map((slot.value?.draft.sources ?? []).map((source) => [source.beat, source.quote])));
+/** 每条节拍说的是粗纲里的哪句话。 */
+const quotes = computed(() => new Map((snapshot.value?.changes ?? []).flatMap((change) => {
+    const mark = draftMarkOf(change);
+    return mark === null || mark.chapter !== chapterId.value ? [] : [[change.id, mark.quote] as const];
+})));
+const split = useChapterSplit(props.client, chapterId, viewLine);
+const beatTexts = computed(() => new Map((snapshot.value?.changes ?? []).map((change) => [change.id, change.text] as const)));
+const {done: splitDone, open: splitOpen, gone: splitGone, state: splitState} = split;
+/** Ctrl+回车：存下，接着就拆。粗纲已经和节拍对上时只存。 */
+function saveAndSplit(id: string): void {
+    void drafts.flush(id);
+    if (split.plan.value.pending > 0 && readonlyReason.value === null && (splitState.value.kind === "idle" || splitState.value.kind === "failed" || splitState.value.kind === "stopped")) split.start();
+}
 function turn(to: "items" | "draft", quote: string | null = null): void {
     const id = chapterId.value;
     if (id === null) return;
@@ -545,13 +561,17 @@ const outlineCount = computed(() => {
     return count === 0 ? null : outlineScenes.value === 0 ? text("cheat.count", {count}) : text("cheat.outline.scenes", {scenes: outlineScenes.value, count});
 });
 /** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
-const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : "count"));
+/** 拆到一半、没拆成的，看着节拍时底栏也说。 */
+const splitting = computed(() => !["idle", "done", "stopped"].includes(splitState.value.kind));
+const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` : splitDone.value !== null ? `split:${splitDone.value.revision ?? ""}` : !detached.value && splitting.value ? "draft" : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : "count"));
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && items.value.length > 0));
 const next = computed(() => {
     if (pane.value !== "write") return null;
+    if (dock.value === "draft" && splitting.value) return null;
     if (leaf.value === "items") return items.value.length === 0 ? null : {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")};
-    return items.value.length === 0 ? {id: "note", label: text("cheat.noteFirst"), run: noteFirst} : null;
+    // 写了字以后主按钮是“拆出节拍”（`ChapterDraftDock`）；空着的、拆不了的先手记。
+    return items.value.length === 0 && (!split.available || (slot.value?.draft.text.trim() ?? "") === "") ? {id: "note", label: text("cheat.noteFirst"), run: noteFirst} : null;
 });
 
 // ── 第一次写一章时的指引 ──
@@ -825,7 +845,7 @@ const headAt = computed(() => {
                                                             @leave="(caret) => drafts.keepCaret(id, caret)"
                                                             @update:model-value="(words) => drafts.edit(id, {text: words})"
                                                             @blur="drafts.flush(id)"
-                                                            @save="drafts.flush(id)"
+                                                            @save="saveAndSplit(id)"
                                                             @open-name="openName"
                                                         />
                                                     </template>
@@ -898,12 +918,17 @@ const headAt = computed(() => {
             </Transition>
 
             <Transition name="nb-ui-expand">
+                <div v-if="pane === 'write' && !detached && (splitGone.length > 0 || splitOpen)" class="ccv-clash nb-ui-expand"><ChapterSplitPanel :done="splitDone" :gone="splitGone" :text-of="(beat) => beatTexts.get(beat) ?? null" :name-of="entryName" :failure="split.failure.value" :working="split.working.value" :blocked="readonlyReason" @drop="split.drop" @settle="split.settle" /></div>
+            </Transition>
+
+            <Transition name="nb-ui-expand">
                 <div v-if="docked" class="ccv-dock nb-ui-expand"><div>
                     <footer class="cp-dock">
                         <Transition name="cp-fade">
                             <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
                                 <template v-if="reply !== null"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
-                                <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" />
+                                <ChapterSplitNote v-else-if="splitDone !== null" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="stepHistory('undo')" />
+                                <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" outline @outline="showPane('outline')" @models="props.onOpenModels()" />
                                 <span v-else class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
                             </div>
                         </Transition>

@@ -11,7 +11,6 @@ import type {CanonReadView, Mark, StoryChange, StoryChangeDraft} from "@notnotyp
 import {MARK_IDS} from "../../shared/declarations";
 import {discardedBeatIds} from "../beats/checks";
 import {explicitBeatPlaceOf, writtenBeatIdSet} from "../beats/read";
-import {plainText} from "./clauses";
 import type {DraftText} from "./clauses";
 
 export interface DraftMark {
@@ -111,7 +110,7 @@ export function alignDraft(draft: DraftText, beats: readonly DraftBeat[], passed
     return {
         found,
         lost,
-        pending: open.filter((index) => !seen.has(plainText(draft.quote(index, index)))),
-        passed: open.filter((index) => seen.has(plainText(draft.quote(index, index)))),
+        pending: open.filter((index) => !seen.has(draft.plain(index))),
+        passed: open.filter((index) => seen.has(draft.plain(index))),
     };
 }

@@ -80,6 +80,8 @@ export interface DraftText {
     readonly clauses: readonly Span[];
     /** 从第 `from` 段到第 `to` 段（含）的原话。 */
     quote(from: number, to: number): string;
+    /** 一段只留字的写法：改了标点也认得出是同一段。 */
+    plain(index: number): string;
     /** 一句原话在哪几处，每处是从第几段到第几段（含）。要和段的头尾对齐：多写了半句的，那一句就算改过。 */
     find(quote: string): readonly {readonly from: number; readonly to: number}[];
 }
@@ -102,6 +104,7 @@ export function readDraft(text: string): DraftText {
         text,
         clauses,
         quote: (from, to) => text.slice(clauses[from]!.start, clauses[to]!.end),
+        plain: (index) => plainText(text.slice(clauses[index]!.start, clauses[index]!.end)),
         find: (quote) => {
             const wanted = plainText(quote);
             const found: {from: number; to: number}[] = [];

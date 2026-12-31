@@ -9,6 +9,7 @@ import {Type} from "typebox";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {Text, TextRef} from "@notnotype/nb-ui/text";
 
 import {computed, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
@@ -36,6 +37,7 @@ import {ARRANGE_SCENE_VIEW_COMMAND, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_
 import type {ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
+import {workflowRunsUiKey} from "nbook/plugins/workflow/shared/contracts";
 import {windowCloseKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
@@ -72,6 +74,7 @@ import {
 import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
+import {chapterOfSplit, SPLIT_FLOW} from "../shared/split";
 import {createAuditStats} from "./audit-stats";
 import {arrangeSketch} from "./nav-items";
 import {createPlotAuthorClient} from "./author";
@@ -82,6 +85,7 @@ import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-addres
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterDraftsOf} from "./beats/chapter-draft-store";
 import {cheatSessionOf} from "./beats/chapter-cheat-session";
+import {createChapterSplits, provideChapterSplits} from "./beats/chapter-split";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {firstChapterOf, firstChapterStore, memoryFirstChapter} from "./beats/first-chapter-record";
 import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
@@ -101,6 +105,7 @@ import {guardCalendarDraft, newCalendarDraftSlot} from "./timeline/calendar-keep
 import type {TimelineAsk, TimelineJumps} from "./timeline/jumps";
 
 export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, GOALS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_GOALS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_TIMELINE_COMMAND, OPEN_WORLDLINES_COMMAND, PLOT_NAV_VIEW, SECRETS_PAGE, TIMELINE_PAGE, TOGGLE_DUAL_VIEW_COMMAND};
+const SPLIT_WORDS = {write: "cheat.split.writeLabel", drop: "cheat.split.dropPatchLabel", keep: "cheat.split.keepLabel", remove: "cheat.split.removeLabel", offline: "cheat.offlineReadonly"} as const;
 /** 窗口不窄于这个宽度时，因果网与章节编排并排还放得下右岛。 */
 const DUAL_VIEW_ISLAND_MIN_WIDTH = 1520;
 /** 原生 nb-layout「本章剧情」视图与呼出命令。 */
@@ -363,7 +368,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: entryCautionsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}, {key: settingsKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: entryCautionsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}, {key: settingsKey, required: false}, {key: workflowRunsUiKey, required: false}],
         contributions: [
             knowingMarks.contribution,
             foreshadowMarks.contribution,
@@ -662,6 +667,32 @@ export const plotBrowserPlugin: PluginDefinition = {
             if (boundProject.status === "resolved" && boundProject.instance.project !== null && !context.signal.aborted) {
                 const keep = localDraftKeep(boundProject.instance.project.id);
                 const drafts = chapterDraftsOf(client, keep);
+                const runs = await context.services.resolve(workflowRunsUiKey);
+                if (runs.status === "resolved" && !context.signal.aborted) {
+                    const say = (ref: Text | TextRef): string => (windowText.status === "resolved" ? windowText.instance.port.t(ref) : "");
+                    const splits = createChapterSplits({
+                        project: boundProject.instance.project.id,
+                        window: crypto.randomUUID(),
+                        client,
+                        flows: runs.instance,
+                        drafts,
+                        store: beatsStore,
+                        blocked: () => (reads.writeBlocked.value !== null ? say(reads.writeBlocked.value) : reads.connection.value === "online" ? null : say(plotText("cheat.offlineReadonly"))),
+                        text: (key) => say(plotText(SPLIT_WORDS[key])),
+                        report: (message) => {
+                            if (diagnostics.status === "resolved") diagnostics.instance.record({level: "warn", event: "plot.split", message, source: {plugin: descriptor.id}});
+                        },
+                    });
+                    provideChapterSplits(client, splits);
+                    context.scope.register({kind: "plot-chapter-splits", label: `${descriptor.id} chapter splits`, value: splits, release: (value) => value.dispose()});
+                    // 运行列表里写它在拆哪一章；看运行的人多半是从后台任务点过来的。
+                    const withdraw = runs.instance.contribute([SPLIT_FLOW], {describeRun: (run) => {
+                        const chapter = chapterOfSplit(run);
+                        const found = chapter === null ? undefined : beatsStore.beatState()?.chapters.find((item) => item.id === chapter);
+                        return found === undefined ? null : {scope: found.title.trim() === "" || found.title === found.label ? found.label : `${found.label} ${found.title}`};
+                    }});
+                    context.signal.addEventListener("abort", withdraw, {once: true});
+                }
                 const stopDraftGuard = guardDrafts(drafts, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, (chapter) => {
                     drafts.turn(chapter, "draft");
                     execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
@@ -764,6 +795,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             place: draftPlace.value,
                             headSlots: viewHeadOf(props.context)?.slots.value ?? null,
                             onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
+                            onOpenModels: openModels,
                         }),
                     });
                 },
