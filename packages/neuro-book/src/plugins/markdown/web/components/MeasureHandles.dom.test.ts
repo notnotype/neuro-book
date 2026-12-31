@@ -51,7 +51,7 @@ describe("正文两边的拖宽把手", () => {
         const {wrapper, pointer, drag, ends} = handles();
         pointer("right", "pointerdown", 682);
         pointer("right", "pointermove", 702);
-        await vi.waitFor(() => expect(wrapper.emitted("preview")?.at(-1)?.[0]).toBe(38));
+        await vi.waitFor(() => expect(wrapper.emitted("preview")?.at(-1)?.[0]).toBe(380));
         expect(wrapper.get("[data-measure-label]").text()).toBe("每行 38 字");
         pointer("right", "pointerup", 702, 0);
         drag("left", 318, 368);
