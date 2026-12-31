@@ -1,0 +1,52 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r10",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "本章剧情 · 一张纸",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "26b6481acd33b31251f05d52666a4b50cdb004409085cccf464a80b96d8f0b5c",
+    "files": [
+        "flow/index.html",
+        "flow/notes.md",
+        "index.html",
+        "v1/index.html",
+        "v1/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-10",
+            "type": "single",
+            "label": "只有一张能直接写的纸了，“本章剧情”就照这份做吗？",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "就照这份做真机（推荐）"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体可以，有几处要改，附言里写"
+                },
+                {
+                    "value": "no",
+                    "label": "方向不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T05:32:54.941Z"
+}
