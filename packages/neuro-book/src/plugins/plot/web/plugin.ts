@@ -470,7 +470,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                 const viewId = stateText(SCENE_AUX_VIEW_STATE);
                 if (viewId !== "" && (globalThis as {readonly innerWidth?: number}).innerWidth! < DUAL_VIEW_ISLAND_MIN_WIDTH) await commands?.execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId});
             };
-            /** “本章剧情”视图实例（场景模式右岛/轻浮窗，或老用户留在右栏的视图）与编辑区分屏页的可见态。 */
+            /** “本章剧情”视图实例（场景模式的右岛或浮窗，或老用户留在右栏的视图）与编辑区分屏页的可见态。 */
             const cheatContext = shallowRef<ViewContext | null>(null);
             let cheatPagesMounted = 0;
             const cheatPageMounted = shallowRef(false);

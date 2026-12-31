@@ -83,7 +83,7 @@ export function partCommands(
                     part = TOGGLEABLE_PARTS.find((id) => id === picked.id);
                     if (part === undefined) return DONE;
                 }
-                // 画成轻浮窗的按需视图不在右栏里，右栏的可见性说明不了它开没开着。
+                // 浮着的按需视图不在右栏里，右栏的可见性说明不了它开没开着。
                 const auxOpen = part === "auxiliarybar" && scenes != null && scenes.state.mode === "scene" && scenes.state.activeScene !== null
                     && sceneAuxView(scenes.state.activeScene, scenes.state.ephemeral) !== null;
                 // 禅模式里侧栏一直收着，说明不了目录抽屉开没开着。

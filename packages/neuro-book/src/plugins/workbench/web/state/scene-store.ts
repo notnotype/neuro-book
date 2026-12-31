@@ -11,6 +11,7 @@ import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import {computed, effect, shallowRef} from "@vue/reactivity";
 
 import type {ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
+import type {LayoutFloatRect} from "@notnotype/nb-workbench-layout";
 
 import {defineStore} from "nbook/shared/store/store";
 
@@ -18,6 +19,7 @@ import {DEFAULT_SCENE_ID} from "../../shared/scenes";
 import type {SceneDeclaration, WorkbenchMode} from "../../shared/scenes";
 import {COMPANION_STATE_RECORDS, SCENE_ARRANGEMENT_RECORDS, SCENE_STATE_RECORDS} from "./records";
 import type {CompanionStateRecord, SceneArrangement, SceneArrangementsRecord, SceneStateRecord} from "./records";
+import {SCENE_NARROW_WIDTH} from "./scene-floats";
 
 /** 第三方场景未写 `order` 时的缺省排序，排在内置场景之后（同视图缺省 1000）。 */
 const THIRD_PARTY_SCENE_ORDER = 1000;
@@ -71,14 +73,16 @@ export interface ZenState {
     readonly directory: boolean;
     /** 开着的按需视图（本章剧情）；null 是收着。 */
     readonly auxView: string | null;
-    readonly auxPosition: CompanionStateRecord["position"];
+    /** 它的浮窗拖到哪、多大；null 是没动过。 */
+    readonly auxRect: LayoutFloatRect | null;
     readonly companion: boolean;
     readonly companionPosition: CompanionStateRecord["position"];
+    readonly companionSize?: CompanionStateRecord["size"];
     /** 正文里的全部标记暂时不画。 */
     readonly marksHidden: boolean;
 }
 
-const INITIAL_ZEN: ZenState = {directory: false, auxView: null, auxPosition: null, companion: false, companionPosition: null, marksHidden: false};
+const INITIAL_ZEN: ZenState = {directory: false, auxView: null, auxRect: null, companion: false, companionPosition: null, marksHidden: false};
 
 /** 场景内的临时交互覆写，除了 `arrangement` 都只在内存里；都不改写用户 IDE 布局记录。 */
 export interface SceneEphemeralState {
@@ -138,22 +142,18 @@ export function sceneAuxView(scene: SceneEntry, ephemeral: SceneEphemeralState):
 
 const DEFAULT_AUX_PLACEMENT: SceneArrangement["aux"] = {form: "island", position: null};
 
-/** 右侧按需打开的视图在这个场景里怎么摆。禅模式只有浮着这一种，位置是它自己的。 */
+const placementOf = ({x, y, width, height}: LayoutFloatRect): Pick<SceneArrangement["aux"], "position" | "size"> => ({position: {x, y}, size: {width, height}});
+
+/** 右侧按需打开的视图在这个场景里怎么摆。禅模式只有浮着这一种（放一座岛要挪稿纸），位置与大小是它自己的。 */
 export function sceneAuxPlacement(scene: SceneEntry, ephemeral: SceneEphemeralState): SceneArrangement["aux"] {
-    return ephemeral.zen === null ? (ephemeral.arrangement[scene.id]?.aux ?? DEFAULT_AUX_PLACEMENT) : {form: "float", position: ephemeral.zen.auxPosition};
+    if (ephemeral.zen === null) return ephemeral.arrangement[scene.id]?.aux ?? DEFAULT_AUX_PLACEMENT;
+    return {form: "float", ...(ephemeral.zen.auxRect === null ? {position: null} : placementOf(ephemeral.zen.auxRect))};
 }
 
-/** 窄于这个宽度时没有地方放右岛：按需打开的视图一律画成轻浮窗。 */
-const AUX_FLOAT_ONLY_WIDTH = 640;
-
-/** 右栏按需打开的视图此刻画成轻浮窗的话，是哪个视图；开着没开着看 `open`。画成右岛、或这个场景里还没打开过时为 null。 */
-export function sceneAuxFloat(scene: SceneEntry, ephemeral: SceneEphemeralState, windowWidth: number): {readonly viewId: string; readonly open: boolean} | null {
-    const narrow = windowWidth > 0 && windowWidth < AUX_FLOAT_ONLY_WIDTH;
-    // 禅模式里没有右岛：放一座岛要挪稿纸。
-    if (!narrow && sceneAuxPlacement(scene, ephemeral).form === "island") return null;
-    const open = sceneAuxView(scene, ephemeral);
-    const viewId = open ?? scene.declaration.onDemandAuxViews?.[0];
-    return viewId === undefined ? null : {viewId, open: open !== null};
+/** 右侧按需打开的视图此刻要浮着的话，是哪个；收着、或摆成右岛时为 null。`width` 是画布或窗口的宽，0 是还没量到。 */
+export function sceneAuxFloat(scene: SceneEntry, ephemeral: SceneEphemeralState, width: number): string | null {
+    const narrow = width > 0 && width < SCENE_NARROW_WIDTH;
+    return narrow || sceneAuxPlacement(scene, ephemeral).form === "float" ? sceneAuxView(scene, ephemeral) : null;
 }
 
 function defineSceneStore(bound: boolean) {
@@ -256,7 +256,8 @@ function defineSceneStore(bound: boolean) {
         function commitAux(sceneId: string, patch: Partial<SceneArrangement["aux"]>): void {
             const previous = ephemeral.value.arrangement[sceneId]?.aux ?? DEFAULT_AUX_PLACEMENT;
             const aux = {...previous, ...patch};
-            if (aux.form === previous.form && aux.position?.x === previous.position?.x && aux.position?.y === previous.position?.y) return;
+            if (aux.form === previous.form && aux.position?.x === previous.position?.x && aux.position?.y === previous.position?.y
+                && aux.size?.width === previous.size?.width && aux.size?.height === previous.size?.height) return;
             const arrangement = {...ephemeral.value.arrangement, [sceneId]: {...ephemeral.value.arrangement[sceneId], aux}};
             ephemeral.value = {...ephemeral.value, arrangement};
             // 只换这一个场景：别的窗口可能刚存了另一个场景的。
@@ -268,7 +269,7 @@ function defineSceneStore(bound: boolean) {
         const companionOpenedInNarrow = shallowRef(false);
         // 窄窗口里没有自己展开过时按收起呈现：只改呈现，不写记录，宽窗口照旧。
         const companion = computed<CompanionStateRecord>(() => (zen.value !== null
-            ? {mode: zen.value.companion ? "float" : "collapsed", restore: "float", position: zen.value.companionPosition}
+            ? {mode: zen.value.companion ? "float" : "collapsed", restore: "float", position: zen.value.companionPosition, ...(zen.value.companionSize === undefined ? {} : {size: zen.value.companionSize})}
             : companionNarrow.value && !companionOpenedInNarrow.value
             ? {...companionCurrent.value, mode: "collapsed"}
             : companionCurrent.value));
@@ -277,16 +278,20 @@ function defineSceneStore(bound: boolean) {
             companionOpenedInNarrow.value = false;
             if (companionCurrent.value.mode !== "collapsed") commitCompanion({...companionCurrent.value, mode: "collapsed"});
         }
+        /** 这个场景的右侧视图与展开的搭子只能开一样：它是右岛，或窗口窄到一扇浮窗就盖住整页。都浮着时各有地方（`scene-floats.ts`）。 */
+        const excludesCompanion = (sceneId: string): boolean => companionNarrow.value || (zen.value === null && (ephemeral.value.arrangement[sceneId]?.aux ?? DEFAULT_AUX_PLACEMENT).form === "island");
         /**
-         * 搭子展开时收起右岛：右缘同时只留一样。搭子的开合各场景共用，所以每个场景的都收：只收当前场景的话，在别的场景里展开搭子再换回来，
-         * 两样会一起开着。
+         * 搭子展开时收起右岛。搭子的开合各场景共用，所以每个场景的都看：只收当前场景的话，在别的场景里展开搭子再换回来，两样会一起开着。
          */
-        function clearRightEdge(): void {
-            if (Object.keys(ephemeral.value.auxView).length > 0) ephemeral.value = {...ephemeral.value, auxView: {}};
+        function clearIslands(): void {
+            const kept = Object.entries(ephemeral.value.auxView).filter(([sceneId]) => !excludesCompanion(sceneId));
+            if (kept.length < Object.keys(ephemeral.value.auxView).length) ephemeral.value = {...ephemeral.value, auxView: Object.fromEntries(kept)};
         }
+        /** 在禅模式里展开搭子；不在禅模式里时交回 false。 */
+        const expandInZen = (): boolean => patchZen({companion: true, ...(companionNarrow.value ? {auxView: null} : {})});
         function expandShownCompanion(): void {
-            if (patchZen({companion: true, auxView: null})) return;
-            clearRightEdge();
+            if (expandInZen()) return;
+            clearIslands();
             companionOpenedInNarrow.value = companionNarrow.value;
             const shown = companionCurrent.value;
             if (shown.mode === "collapsed") commitCompanion({...shown, mode: shown.restore});
@@ -366,7 +371,7 @@ function defineSceneStore(bound: boolean) {
                         sidebarHidden: {...ephemeral.value.sidebarHidden, [sceneId]: false},
                     };
                 },
-                /** 在右栏按需打开 `viewId`（要在场景的 `onDemandAuxViews` 里）；null 收起。和展开的搭子抢右缘，打开时收起搭子。 */
+                /** 在右侧按需打开 `viewId`（要在场景的 `onDemandAuxViews` 里）；null 收起。和展开的搭子只能开一样时收起搭子。 */
                 setAuxView(sceneId: string, viewId: string | null): void {
                     if (viewId === null) {
                         if (patchZen({auxView: null})) return;
@@ -376,23 +381,24 @@ function defineSceneStore(bound: boolean) {
                     }
                     const scene = scenes.value.find((entry) => entry.id === sceneId);
                     if (scene === undefined || !(scene.declaration.onDemandAuxViews ?? []).includes(viewId)) return;
-                    if (patchZen({auxView: viewId, companion: false})) return;
-                    ephemeral.value = {...ephemeral.value, auxView: {...ephemeral.value.auxView, [sceneId]: viewId}};
-                    collapseCompanion();
+                    if (!patchZen({auxView: viewId})) ephemeral.value = {...ephemeral.value, auxView: {...ephemeral.value.auxView, [sceneId]: viewId}};
+                    if (excludesCompanion(sceneId)) collapseCompanion();
                 },
-                /** 批注页边要用右缘：收起右岛与展开的搭子。 */
+                /** 批注页边要用右缘：收起右侧的视图与展开的搭子。 */
                 yieldRightEdge(): void {
                     if (patchZen({auxView: null, companion: false})) return;
-                    clearRightEdge();
+                    if (Object.keys(ephemeral.value.auxView).length > 0) ephemeral.value = {...ephemeral.value, auxView: {}};
                     collapseCompanion();
                 },
-                /** 右岛与轻浮窗之间切换；只换画法，开着的仍开着。 */
+                /** 右岛与浮窗之间切换，开着的仍开着；换成右岛时收起展开的搭子。禅模式里没有右岛，不动。 */
                 setAuxFloating(sceneId: string, floating: boolean): void {
-                    if (zen.value === null) commitAux(sceneId, {form: floating ? "float" : "island"});
+                    if (zen.value !== null) return;
+                    commitAux(sceneId, {form: floating ? "float" : "island"});
+                    if (!floating && sceneId in ephemeral.value.auxView) collapseCompanion();
                 },
-                /** 轻浮窗拖到的位置；null 回到缺省的右下角。 */
-                setAuxPosition(sceneId: string, position: SceneArrangement["aux"]["position"]): void {
-                    if (!patchZen({auxPosition: position})) commitAux(sceneId, {position});
+                /** 浮在这个地方、这么大（相对画布）：拖动、缩放落账，从右岛拖出来也是它。 */
+                setAuxRect(sceneId: string, rect: LayoutFloatRect): void {
+                    if (!patchZen({auxRect: rect})) commitAux(sceneId, {form: "float", ...placementOf(rect)});
                 },
                 setStageEditorOpen(open: boolean): void {
                     if (ephemeral.value.stageEditorOpen === open) return;
@@ -419,9 +425,9 @@ function defineSceneStore(bound: boolean) {
                 },
                 /** 搭子浮层换形态；换到展开形态时记作 `restore`，收起后回到它。 */
                 setCompanionMode(nextMode: CompanionStateRecord["mode"]): void {
-                    if (patchZen(nextMode === "collapsed" ? {companion: false} : {companion: true, auxView: null})) return;
+                    if (nextMode === "collapsed" ? patchZen({companion: false}) : expandInZen()) return;
                     companionOpenedInNarrow.value = companionNarrow.value && nextMode !== "collapsed";
-                    if (nextMode !== "collapsed") clearRightEdge();
+                    if (nextMode !== "collapsed") clearIslands();
                     const shown = companionCurrent.value;
                     commitCompanion({...shown, mode: nextMode, restore: nextMode === "collapsed" ? shown.restore : nextMode});
                 },
@@ -431,7 +437,7 @@ function defineSceneStore(bound: boolean) {
                 },
                 /** 浮窗被缩放后的大小。 */
                 setCompanionSize(size: CompanionStateRecord["size"]): void {
-                    commitCompanion({...companionCurrent.value, size});
+                    if (!patchZen({companionSize: size})) commitCompanion({...companionCurrent.value, size});
                 },
                 /** 别处要看消息视图（`focus-session` 等）：收起着就回到收起前的形态，已展开不动。 */
                 expandCompanion(): void {

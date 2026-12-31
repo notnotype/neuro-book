@@ -13,7 +13,7 @@ defineOptions({name: "WorkbenchZenDirectory"});
 const props = defineProps<{
     open: boolean;
     label: string;
-    /** 同 `WorkbenchSceneFloat` 的 `viewHead`。 */
+    /** 视图接管标题区的方式（`ViewHeadAlign`）；null 是没有接管，`"end"` 时标题照样由抽屉写。 */
     viewHead: ViewHeadAlign | null;
 }>();
 
@@ -122,7 +122,7 @@ onBeforeUnmount(() => {
     flex: none;
 }
 
-/* 同 `WorkbenchSceneFloat`：视图的搜索框从这里往左盖住标题，右边的关闭留着。 */
+/* 视图的搜索框从这里往左盖住标题，右边的关闭留着。 */
 .zen-directory__end {
     --acv-list-search-width: calc(100cqi - (24px + var(--space-1)));
     position: relative;

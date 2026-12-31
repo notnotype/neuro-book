@@ -488,7 +488,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "commands.nbook.view.toggle-companion.title": {"zh-CN": "展开或收起写作助手", "en-US": "Expand or Collapse Writing Assistant"},
     "commands.nbook.view.toggle-scene-view-float.title": {"zh-CN": "场景右侧视图：右岛或浮窗", "en-US": "Scene Side View: Dock or Float"},
     "shell.sceneFloat.float": {"zh-CN": "改成浮窗", "en-US": "Float"},
-    "shell.sceneFloat.dock": {"zh-CN": "停靠到右侧", "en-US": "Dock to the Right"},
+    "shell.sceneFloat.dock": {"zh-CN": "停到右侧", "en-US": "Dock to the Right"},
     "shell.sceneFloat.close": {"zh-CN": "关闭", "en-US": "Close"},
     "scenes.writing.title": {"zh-CN": "写作", "en-US": "Writing"},
     "scenes.writing.description": {"zh-CN": "专注正文写作与章节目录，按需唤出写作助手与本章剧情", "en-US": "Focused prose editor and chapter outline, with the writing assistant and chapter plot on demand"},

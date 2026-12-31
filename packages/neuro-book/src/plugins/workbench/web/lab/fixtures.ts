@@ -16,7 +16,6 @@ import type WorkbenchStatusBar from "nbook/plugins/workbench/web/components/Work
 import type TitlebarBookButton from "nbook/plugins/workbench/web/components/TitlebarBookButton.vue";
 import type WorkbenchTitleBar from "nbook/plugins/workbench/web/components/WorkbenchTitleBar.vue";
 import type WorkbenchSceneBar from "nbook/plugins/workbench/web/components/WorkbenchSceneBar.vue";
-import type WorkbenchSceneFloat from "nbook/plugins/workbench/web/components/WorkbenchSceneFloat.vue";
 import type WorkbenchItemStrip from "nbook/plugins/workbench/web/components/WorkbenchItemStrip.vue";
 import type WorkbenchDragFeedback from "nbook/plugins/workbench/web/components/WorkbenchDragFeedback.vue";
 import type WorkbenchViewFrame from "nbook/plugins/workbench/web/components/WorkbenchViewFrame.vue";
@@ -495,20 +494,6 @@ export const fixtures: LabFixture[] = [
             ];
         })(),
         load: async () => withWorkbenchText((await import("./WorkbenchSceneBarFixture.vue")).default),
-    }),
-    defineLabFixture<typeof WorkbenchSceneFloat>({
-        component: "WorkbenchSceneFloat",
-        scenes: (() => {
-            const base = {open: true, label: "本章剧情", viewHead: null, dockable: true, topInset: 0, cornerReserve: 0};
-            const model = {position: null};
-            return [
-                {id: "open", label: "开着，停在右下角", input: {props: base, model}},
-                {id: "narrow", label: "窄屏：没有“停靠到右侧”", input: {props: {...base, dockable: false}, model}},
-                {id: "closed", label: "关着", input: {props: {...base, open: false}, model}},
-                {id: "open-english", label: "英文界面", input: {props: base, model}},
-            ];
-        })(),
-        load: async () => withWorkbenchText(createSubjectFixture<typeof WorkbenchSceneFloat>((await import("nbook/plugins/workbench/web/components/WorkbenchSceneFloat.vue")).default, {events: ["close", "dock"]})),
     }),
     defineLabFixture<typeof WorkbenchItemStrip>({
         component: "WorkbenchItemStrip",

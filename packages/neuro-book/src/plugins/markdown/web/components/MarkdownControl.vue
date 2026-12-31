@@ -1284,13 +1284,8 @@ onBeforeUnmount(() => {
     transition: padding-inline-end var(--motion-layout) var(--ease-layout);
 }
 
-/* 右边开着没拖动过的轻浮窗时稿纸让开它（外壳根的 `--workbench-float-reserve`）；编辑区放不下就不让，窗盖在上面。 */
+/* 右边开着没拖动过的浮窗时稿纸让开它（外壳根的 `--workbench-float-reserve`）；至少给稿纸留 480px，再窄就由窗盖在上面。 */
 .markdown-control-root[data-manuscript-paper] .markdown-control__scroller {
-    padding-inline-end: min(var(--workbench-float-reserve, 0px), max(0px, 100% - var(--markdown-measure)));
-}
-
-/* 铺满时版心是 100%，上面那条恒为 0：让出浮窗宽、至少给正文留 480px。 */
-.markdown-control-root[data-manuscript-paper][data-line-width="full"] .markdown-control__scroller {
     padding-inline-end: min(var(--workbench-float-reserve, 0px), max(0px, 100% - 480px));
 }
 

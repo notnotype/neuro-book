@@ -1,0 +1,70 @@
+/** 场景浮窗停在哪（docs/specs/ui/workbench-shell.md 输出 46）：按结果断言互不重叠、稿纸剩多宽、有没有出画布，不断言具体坐标。 */
+
+import {describe, expect, it} from "bun:test";
+
+import {layoutSceneFloat} from "./scene-floats";
+import type {SceneFloatInput} from "./scene-floats";
+
+const UNTOUCHED = {form: "float", position: null} as const;
+const input = (over: Partial<SceneFloatInput>): SceneFloatInput => ({area: {width: 1440, height: 856}, placement: UNTOUCHED, paperStart: 276, corner: 0, companion: false, zen: false, ...over});
+
+interface Box {readonly left: number; readonly top: number; readonly right: number; readonly bottom: number}
+/** 搭子的窗在画布里的位置：贴右下角，离右 22、离底 18；没有给大小时宽 400、高 640（矮窗口按窗口减 96，标题栏占 44）。 */
+const companionBox = ({area}: SceneFloatInput, size: {readonly width: number; readonly height: number} | null): Box => {
+    const {width, height} = size ?? {width: 400, height: Math.min(640, area.height + 44 - 96)};
+    return {left: area.width - 22 - width, top: area.height - 18 - height, right: area.width - 22, bottom: area.height - 18};
+};
+const boxOf = ({x, y, width, height}: {readonly x: number; readonly y: number; readonly width: number; readonly height: number}): Box => ({left: x, top: y, right: x + width, bottom: y + height});
+const overlap = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+describe("没动过的浮窗", () => {
+    it("单独开着：在画布里、不盖收着的搭子，稿纸让开它", () => {
+        const at = input({corner: 70});
+        const {rect, reserve} = layoutSceneFloat(at);
+        const box = boxOf(rect);
+        expect(box.right).toBeLessThanOrEqual(at.area.width);
+        expect(box.bottom).toBeLessThanOrEqual(at.area.height - 70);
+        expect(at.area.width - reserve).toBeLessThanOrEqual(box.left);
+        expect(at.area.width - reserve - at.paperStart).toBeGreaterThanOrEqual(480);
+    });
+
+    it("和展开的搭子一起开：各种窗口大小下互不重叠、都在画布里，稿纸不窄于 480", () => {
+        for (const width of [1280, 1440, 1600, 1920, 2560]) {
+            for (const height of [560, 640, 756, 856, 1036, 1396]) {
+                const at = input({area: {width, height}, companion: true});
+                const {rect, companionSize, reserve} = layoutSceneFloat(at);
+                const box = boxOf(rect);
+                const label = `${String(width)}x${String(height)}`;
+                expect(overlap(box, companionBox(at, companionSize)), label).toBe(false);
+                expect(box.left, label).toBeGreaterThanOrEqual(0);
+                expect(box.bottom, label).toBeLessThanOrEqual(height);
+                expect(width - reserve - at.paperStart, label).toBeGreaterThanOrEqual(480);
+            }
+        }
+    });
+
+    it("宽窗口并排、搭子照自己的大小；矮窗口上下也放不下时停到左边", () => {
+        expect(layoutSceneFloat(input({area: {width: 1920, height: 1036}, companion: true})).companionSize).toBeNull();
+        expect(layoutSceneFloat(input({companion: true})).companionSize).not.toBeNull();
+        // 1280×720 的窗口：各一半放不下搭子，仍排成一列，不停到左边去。
+        const laptop = layoutSceneFloat(input({area: {width: 1280, height: 676}, companion: true}));
+        expect(laptop.companionSize!.height).toBeGreaterThanOrEqual(320);
+        expect(laptop.rect.x).toBeGreaterThan(640);
+        // 左岛 276 宽，稿纸的字从它右边约 48 开始。
+        const short = layoutSceneFloat(input({area: {width: 1440, height: 600}, companion: true}));
+        expect(short.rect.x + short.rect.width).toBeLessThanOrEqual(276 + 40);
+        // 禅模式的稿纸在正中、不让位：再宽也不并排。
+        expect(layoutSceneFloat(input({area: {width: 1920, height: 1080}, companion: true, zen: true, paperStart: 0})).companionSize).not.toBeNull();
+    });
+
+    it("窄窗口按窗口的宽收窄，两边都在画布里", () => {
+        const {rect} = layoutSceneFloat(input({area: {width: 390, height: 800}, paperStart: 0}));
+        expect(rect.x).toBeGreaterThan(0);
+        expect(rect.x + rect.width).toBeLessThan(390);
+    });
+});
+
+it("拖动、缩放过的窗停在记下的地方，不挪稿纸，也不改搭子的大小", () => {
+    const placement = {form: "float", position: {x: 300, y: 80}, size: {width: 420, height: 500}} as const;
+    expect(layoutSceneFloat(input({placement, companion: true}))).toEqual({rect: {x: 300, y: 80, width: 420, height: 500}, companionSize: null, reserve: 0});
+});

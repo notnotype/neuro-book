@@ -7,8 +7,11 @@
 import {findTab} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
 
+import type {TextParams} from "@notnotype/nb-ui/text";
+
+import type {WorkbenchTextKey} from "../shared/text";
 import {dropStripOf} from "./entry-drop";
-import type {WorkbenchDragSource, WorkbenchDropAction} from "./entry-drop";
+import type {WorkbenchDragSource, WorkbenchJudgedAction} from "./entry-drop";
 import type {LayoutDragDrop, LayoutDragSectors, LayoutDropPreview} from "./layout-drag";
 
 export interface DragPresentationInput {
@@ -20,7 +23,7 @@ export interface DragPresentationInput {
     /** 卡片拿着。 */
     readonly lifted: boolean;
     /** 已显示的落点动作；预览的是别的时为 null。 */
-    readonly shownAction: WorkbenchDropAction | null;
+    readonly shownAction: WorkbenchJudgedAction | null;
     /** 画出来的文档。 */
     readonly rendered: LayoutDoc;
     /** 指针在面板上但放不进去。 */
@@ -52,6 +55,21 @@ export interface DragPresentation {
     /** 分区：只有落点指示画。实时布局的预览就是反馈；分区画在判定用的布局上，预览一摆目标就挪了，对不上。 */
     readonly feedbackSectors: LayoutDragSectors | null;
     readonly feedback: DragFeedback;
+}
+
+/** 落点的文字；`entryLabel` 按容器 id 查活动栏入口的名字。 */
+export function dropLabelOf({inPlace, action}: Pick<LayoutDragDrop, "inPlace" | "action">, message: (key: WorkbenchTextKey, params?: TextParams) => string, entryLabel: (container: string) => string | undefined): string {
+    if (inPlace) return message("shell.drop.inPlace");
+    if (action.kind === "new-container") return message("shell.drop.newContainer");
+    // 整个容器搬过来也是“放在这里”：入口落在这个空位，和换序一样。
+    if (action.kind === "move-entry" || action.kind === "move-container" || action.kind === "strip") return message("shell.drop.insert");
+    if (action.kind === "join-container") return message("shell.drop.joinContainer", {part: entryLabel(action.container) ?? action.container});
+    if (action.kind === "center") return message("shell.drop.addTab");
+    if (action.kind === "float") return message("shell.drop.float");
+    if (action.kind === "scene-dock") return message("shell.sceneFloat.dock");
+    // 带容器的外缘落点只有放进空区域这一种（ADR 0050）：整块一个落点，不说拆到哪一边。
+    if (action.container !== undefined) return message("shell.drop.insert");
+    return message(action.target.kind === "between" ? "shell.drop.between" : "shell.drop.split");
 }
 
 const NO_FEEDBACK: DragFeedback = {preview: null, label: null, announce: null, kind: ""};

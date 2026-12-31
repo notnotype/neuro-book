@@ -188,11 +188,18 @@ test("顶条与抽屉都盖在稿纸上：目录、剧情、助手、查找、�
 
     await page.mouse.move(720, 5);
     await page.locator("[data-zen-action]").click();
-    await expect(page.locator("[data-scene-float]")).toHaveAttribute("data-open", /.*/u);
+    const plot = page.locator('[data-leaf^="scene-float:"]');
+    await expect(plot).toBeVisible();
     await stays(page, 15, top);
+    // 剧情与助手能同时开，互不盖住；稿纸不挪。
     await page.locator("[data-zen-companion]").click();
     await expect(page.locator("[data-writing-companion]")).toHaveAttribute("data-mode", "float");
     await stays(page, 15, top);
+    await expect(plot).toBeVisible();
+    await expect.poll(async () => {
+        const [above, below] = [(await plot.boundingBox())!, (await page.locator("[data-writing-companion]").boundingBox())!];
+        return above.y + above.height <= below.y || above.x + above.width <= below.x;
+    }).toBe(true);
     await page.locator("[data-zen-companion]").click();
     await expect(page.locator("[data-writing-companion]")).toHaveAttribute("data-mode", "collapsed");
 

@@ -4,12 +4,13 @@
  * 绝不改写底层布局记录，也绝不销毁/重建树上已有面板与编辑器标签。
  */
 
-import {findTab, isFloating, regionNodeOf, regionOf, removeTab, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
-import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
+import {findTab, isFloating, openFloatPanel, raiseFloat, regionNodeOf, regionOf, removeTab, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
+import type {LayoutDoc, LayoutFloatRect, PanelName} from "@notnotype/nb-workbench-layout";
 
 import {implicitContainerOf, regionAnchor, regionSections} from "./containers";
 import {openNewViewSection} from "./default-tree";
 import {viewKey} from "./layout-present";
+import {sceneFloatPanelId} from "./scene-floats";
 import {sceneAuxFloat, sceneAuxView, sceneSidebarView} from "./scene-store";
 import type {SceneEntry, SceneEphemeralState} from "./scene-store";
 import {CUSTOM_CONTAINER_PREFIX} from "../../shared/views";
@@ -17,6 +18,15 @@ import type {ViewCatalog} from "../views/registry";
 
 export const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
 const EMPTY_SET: ReadonlySet<string> = new Set();
+
+/** 那扇窗停在哪（外壳按 `scene-floats.ts` 算），以及是不是压在 IDE 里浮出来的窗上面。 */
+export interface SceneFloatWindow {
+    readonly rect: LayoutFloatRect;
+    readonly front: boolean;
+}
+
+/** 外壳还没量到画布时先用的矩形：量到之后马上换掉，看不到它。 */
+export const INITIAL_SCENE_FLOAT: SceneFloatWindow = {rect: {x: 0, y: 0, width: 368, height: 480}, front: true};
 
 export interface SceneProjectionSpec {
     readonly scene: SceneEntry;
@@ -45,7 +55,7 @@ export interface ProjectedScene {
 }
 
 /** 根据场景声明与临时覆写，把底层 `LayoutDoc` 投影为当前场景的呈现视图。纯函数，不修改原文档。 */
-export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, viewportWidth: number, catalog?: ViewCatalog): ProjectedScene {
+export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, viewportWidth: number, catalog?: ViewCatalog, float: SceneFloatWindow = INITIAL_SCENE_FLOAT): ProjectedScene {
     const {scene, ephemeral} = spec;
     const decl = scene.declaration;
     let next = doc;
@@ -120,10 +130,11 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const auxFloat = sceneAuxFloat(scene, ephemeral, viewportWidth);
     if (requestedAuxView !== null) {
         const at = findTab(next, viewKey(requestedAuxView));
-        // 要画成轻浮窗、而它在 IDE 里本来就浮着：外壳不再另画一层，那个浮动窗要原样留着。别的情况轻浮窗的内容也来自右栏这一节。
-        if (auxFloat === null || at === null || !isFloating(next, at.panel)) borrow(requestedAuxView, "auxiliarybar");
+        if (auxFloat === null) borrow(requestedAuxView, "auxiliarybar");
+        // 要浮着、而它在 IDE 里本来就浮着：用原来那扇窗。
+        else if ((at === null || !isFloating(next, at.panel)) && (catalog === undefined || catalog.has(auxFloat))) next = floatView(next, auxFloat, float);
     }
-    // 画成轻浮窗时视图由外壳另外画（`WorkbenchSceneFloat`），右栏照收着的画。
+    // 浮着时右栏照收着的画。
     const auxView = auxFloat === null ? requestedAuxView : null;
     const auxSection = auxView === null ? undefined : regionSections(next, "auxiliarybar").find((section) => section.viewId === auxView);
     const auxAnchor = regionAnchor(next, "auxiliarybar");
@@ -268,6 +279,16 @@ function borrowView(doc: LayoutDoc, viewId: string, region: PanelName, catalog: 
     const container = Object.values(without.panels).some((panel) => panel.container === own) ? `${CUSTOM_CONTAINER_PREFIX}scene-${viewId}` : own;
     const placed = openNewViewSection(without, viewId, region, container, catalog, undefined, found === null ? undefined : `scene:${viewId}`);
     return placed.ok ? placed.doc : doc;
+}
+
+/** 把视图从它在 IDE 布局里的位置（没放过就没有）拿出来，单独开一扇窗。只改投影副本。 */
+function floatView(doc: LayoutDoc, viewId: string, {rect, front}: SceneFloatWindow): LayoutDoc {
+    const key = viewKey(viewId);
+    const without = findTab(doc, key) === null ? doc : applyResult(doc, removeTab(doc, key));
+    const below = without.floats.at(-1)?.panel;
+    const opened = openFloatPanel(without, {id: sceneFloatPanelId(viewId), panel: {role: "tool", tabs: [{kind: "view", viewId}], active: key}, rect});
+    if (!opened.ok) return doc;
+    return front || below === undefined ? opened.doc : applyResult(opened.doc, raiseFloat(opened.doc, below));
 }
 
 function addRegionPanels(doc: LayoutDoc, region: PanelName, target: Set<string>): void {

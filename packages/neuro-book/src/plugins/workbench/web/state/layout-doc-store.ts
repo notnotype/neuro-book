@@ -18,7 +18,7 @@ import type {EditorSaveGate} from "../../shared/contracts";
 import {editorTabIdOf} from "../../shared/editor-panels";
 import type {EditorTabDrag} from "../contracts";
 import {applyEntryDrop, isEntryAction} from "../entry-drop";
-import type {WorkbenchDragSource, WorkbenchDropAction} from "../entry-drop";
+import type {EntryDropAction, WorkbenchDragSource} from "../entry-drop";
 import type {ViewCatalog} from "../views/registry";
 import {CUSTOM_CONTAINER_PREFIX, IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
 import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainerTo, NO_CONTAINERS, regionAnchor, regionContainers, regionSections, sectionLanding, settleContainers, viewHome, viewSection} from "./containers";
@@ -33,8 +33,9 @@ import type {ViewRailBounds} from "../../shared/contracts";
 import {effectiveVisibleTabs, mergedSections, regionOccupied, viewKey} from "./layout-present";
 import {LAYOUT_DOC_RECORDS, LAYOUT_PLACEMENT, LAYOUT_TEMPLATE_RECORD} from "./records";
 import type {LayoutDocRecord} from "./records";
-import {projectSceneLayout} from "./scene-projection";
-import type {SceneProjectionSpec} from "./scene-projection";
+import {isSceneFloatPanel} from "./scene-floats";
+import {INITIAL_SCENE_FLOAT, projectSceneLayout} from "./scene-projection";
+import type {SceneFloatWindow, SceneProjectionSpec} from "./scene-projection";
 
 const EMPTY_PANEL_SET: ReadonlySet<string> = new Set();
 
@@ -216,7 +217,8 @@ function defineLayoutDocStore(bound: boolean) {
         const doc = computed<LayoutDoc>(() => settleContainers(reconcileViews(local.value ?? fallback(), catalog.value, containers.value)));
         /** 场景模式下的投影参数；IDE 模式（与未启用场景的测试）为 null，不改动呈现树。 */
         const sceneProjection = shallowRef<SceneProjectionSpec | null>(null);
-        const projectedScene = computed(() => (sceneProjection.value === null ? null : projectSceneLayout(doc.value, sceneProjection.value, extent.value?.width ?? 0, catalog.value)));
+        const sceneFloat = shallowRef<SceneFloatWindow>(INITIAL_SCENE_FLOAT);
+        const projectedScene = computed(() => (sceneProjection.value === null ? null : projectSceneLayout(doc.value, sceneProjection.value, extent.value?.width ?? 0, catalog.value, sceneFloat.value)));
         /** 此刻生效的呈现文档：场景模式下是底层文档的非破坏子集投影，IDE 模式下即底层文档本身。存盘与结构写入始终面向底层 `doc`。 */
         const effectiveDoc = computed<LayoutDoc>(() => projectedScene.value?.doc ?? doc.value);
         const sceneRemoved = computed<ReadonlySet<string>>(() => projectedScene.value?.removedPanels ?? EMPTY_PANEL_SET);
@@ -674,6 +676,12 @@ function defineLayoutDocStore(bound: boolean) {
                     if (spec?.scene.id !== sceneProjection.value?.scene.id) overlayPanel.value = null;
                     sceneProjection.value = spec;
                 },
+                /** 场景浮着的右侧视图停在哪（外壳按画布与搭子现算）。 */
+                acceptSceneFloatRect: (rect: LayoutFloatRect): void => {
+                    const next = roundFloatRect(rect);
+                    const {rect: now} = sceneFloat.value;
+                    if (next.x !== now.x || next.y !== now.y || next.width !== now.width || next.height !== now.height) sceneFloat.value = {...sceneFloat.value, rect: next};
+                },
                 presentation: (): LayoutProjection => projection.value,
                 /** 画出来的文档与呈现树：拖动中可能是预览。只给渲染用。 */
                 rendered: (): LayoutDoc => renderedDoc.value,
@@ -691,7 +699,7 @@ function defineLayoutDocStore(bound: boolean) {
                 floats: (): ReadonlyArray<GridFloatInput> => renderedFloats.value,
                 /** 浮动窗缩放的上下限（画出来的矩形的）：取角色与视图声明的约束；视图段展开着时最小宽加上展开多出来的那段。 */
                 floatBounds: (panel: string): {readonly min: GridExtent; readonly max: GridExtent} => {
-                    const record = doc.value.panels[panel];
+                    const record = effectiveDoc.value.panels[panel];
                     const fallback = {width: 0, height: 0};
                     if (record === undefined) return {min: fallback, max: {width: extent.value?.width ?? 0, height: extent.value?.height ?? 0}};
                     const {minimumSize, maximumSize} = panelConstraints(record, null, catalog.value, extent.value?.width ?? 0);
@@ -706,7 +714,10 @@ function defineLayoutDocStore(bound: boolean) {
                 }, {flush: true}),
                 /** 提到最前（点击、聚焦）；已在最前不写。 */
                 raiseFloat: (panel: string): void => {
-                    if (doc.value.floats.at(-1)?.panel === panel || !isFloating(doc.value, panel)) return;
+                    // 场景那扇窗不在布局文档里：压在别的窗上面还是下面只记在内存里。
+                    const front = isSceneFloatPanel(panel);
+                    if (front !== sceneFloat.value.front) sceneFloat.value = {...sceneFloat.value, front};
+                    if (front || doc.value.floats.at(-1)?.panel === panel || !isFloating(doc.value, panel)) return;
                     apply((current) => raiseFloat(current, panel));
                 },
                 acceptEditorDrag: (drag: EditorTabDrag | null): void => {
@@ -715,7 +726,7 @@ function defineLayoutDocStore(bound: boolean) {
                 /**
                  * 提交一个落点：编辑器的标签要走编辑器区（`EditorTabDrag`），工具视图与只改矩形直接改布局。外壳的拖动和命令都经这里。
                  */
-                commitDrop: (source: WorkbenchDragSource, action: WorkbenchDropAction, part: string | undefined, keyboard: boolean): void => {
+                commitDrop: (source: WorkbenchDragSource, action: LayoutDropAction | EntryDropAction, part: string | undefined, keyboard: boolean): void => {
                     // 活动栏上段的落点（输出 45、46）：容器层面的操作，编辑器的标签放不到这里。换序不动树，不写回尺寸意图。
                     if (isEntryAction(action)) {
                         apply((current) => applyEntryDrop(current, source, action, policy, {commit: true}), {flush: true, rebase: action.kind !== "move-entry"});

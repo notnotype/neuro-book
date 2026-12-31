@@ -847,6 +847,14 @@ defineExpose({
     --workbench-card-shadow: none;
 }
 
+/* 场景右侧的视图浮在稿纸上（docs/specs/ui/workbench-shell.md 输出 46）：和稿面上别的浮层一样的圆角与投影，底色接近稿纸，靠它们分出层次。 */
+.workbench-surface :deep(.nb-grid-frame[data-leaf^="scene-float:"]),
+.workbench-surface :deep(.nb-grid-content[data-content-leaf^="scene-float:"]) {
+    --shell-card-radius: var(--radius-window);
+    --nb-layout-card-radius: var(--radius-window);
+    --nb-layout-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), var(--shadow-float);
+}
+
 /*
  * 同一张卡片里几节之间的线（`panes`，输出 19）是开放式分割线：颜色按主题，沿长轴两端按主题缩进（悬停线也是）。编辑组之间的线取
  * `--shell-seam`、贯通整个高度：卡片主题里几组是同一座岛，两张纸之间露出岛的底色就是分界，不画线（输出 52）。

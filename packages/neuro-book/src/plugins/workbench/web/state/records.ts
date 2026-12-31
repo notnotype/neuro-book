@@ -72,8 +72,10 @@ const SceneArrangementSchema = Type.Object({
     /** 右侧按需打开的视图摆成右岛还是浮着。 */
     aux: Type.Object({
         form: Type.Union([Type.Literal("island"), Type.Literal("float")]),
-        /** 浮窗拖到的左上角；null 是没拖动过，停在缺省的右下角。 */
+        /** 浮窗的左上角（相对画布）；null 是没动过，停在哪由 `scene-floats.ts` 按画布现算。 */
         position: Type.Union([Type.Null(), Type.Object({x: Type.Number(), y: Type.Number()}, {additionalProperties: false})]),
+        /** 浮窗的大小；没缩放过时没有。 */
+        size: Type.Optional(Type.Object({width: Type.Number(), height: Type.Number()}, {additionalProperties: false})),
     }, {additionalProperties: false}),
 }, {additionalProperties: false});
 

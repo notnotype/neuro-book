@@ -405,7 +405,7 @@
         },
         "sceneFloat": {
             "float": "改成浮窗",
-            "dock": "停靠到右侧",
+            "dock": "停到右侧",
             "close": "关闭"
         },
         "drag": {

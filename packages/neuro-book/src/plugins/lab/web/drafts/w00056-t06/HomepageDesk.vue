@@ -56,7 +56,7 @@ import WorkbenchSurface from "nbook/plugins/workbench/web/components/WorkbenchSu
 import WorkbenchToolStrip from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
 import type {ToolStripEntry, ToolStripItem} from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
 import type {EditorTabDrag} from "nbook/plugins/workbench/web/contracts";
-import {presentDrag} from "nbook/plugins/workbench/web/drag-presentation";
+import {dropLabelOf, presentDrag} from "nbook/plugins/workbench/web/drag-presentation";
 import {applyEntryDrop, isEntryAction} from "nbook/plugins/workbench/web/entry-drop";
 import type {WorkbenchDragSource} from "nbook/plugins/workbench/web/entry-drop";
 import {createLayoutDrag} from "nbook/plugins/workbench/web/layout-drag";
@@ -375,7 +375,7 @@ onMounted(() => {
     drag.value = createLayoutDrag({
         root: host.value!,
         doc: () => doc.value,
-        scene: () => false,
+        scene: () => null,
         catalog: () => CATALOG,
         policy: () => POLICY,
         projection: () => projectionOptions.value,
@@ -441,20 +441,8 @@ const mergeTarget = computed(() => dragView.value.mergeTarget);
 
 const message = (key: WorkbenchTextKey, params?: TextParams): string => text.t(workbenchText(key, params));
 
-/** 落点的文字，同外壳的 `dropLabel`。 */
 function dropLabel(drop: LayoutDragDrop): string {
-    if (drop.inPlace) return message("shell.drop.inPlace");
-    const {action} = drop;
-    if (action.kind === "new-container") return message("shell.drop.newContainer");
-    if (action.kind === "move-entry" || action.kind === "move-container" || action.kind === "strip") return message("shell.drop.insert");
-    if (action.kind === "join-container") {
-        const entry = [...activityEntries.value, ...stripEntries("auxiliarybar"), ...stripEntries("panel")].find((item) => item.id === action.container);
-        return message("shell.drop.joinContainer", {part: entry?.label ?? action.container});
-    }
-    if (action.kind === "center") return message("shell.drop.addTab");
-    if (action.kind === "float") return message("shell.drop.float");
-    if (action.container !== undefined) return message("shell.drop.insert");
-    return message(action.target.kind === "between" ? "shell.drop.between" : "shell.drop.split");
+    return dropLabelOf(drop, message, (container) => [...activityEntries.value, ...stripEntries("auxiliarybar"), ...stripEntries("panel")].find((item) => item.id === container)?.label);
 }
 const feedbackLabel = computed(() => {
     const {label} = dragView.value.feedback;

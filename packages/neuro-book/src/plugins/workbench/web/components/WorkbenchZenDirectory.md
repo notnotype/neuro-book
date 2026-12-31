@@ -22,7 +22,7 @@ type Props = {
     open: boolean;
     /** 视图声明的标题：抽屉的可访问名称；视图没有接管标题区时也画在头里。 */
     label: string;
-    /** 视图接管标题区的方式，同 `WorkbenchSceneFloat`；null 是没有。 */
+    /** 视图接管标题区的方式（`ViewHeadAlign`）；null 是没有。 */
     viewHead: true | "start" | "end" | null;
 };
 
