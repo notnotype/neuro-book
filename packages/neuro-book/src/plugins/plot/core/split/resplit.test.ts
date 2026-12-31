@@ -94,6 +94,14 @@ describe("认身份", () => {
         expect([read(chen, "panel", "存款"), read(xia, "panel", "存款")]).toEqual([SAVINGS + 300, SAVINGS - 300]);
     });
 
+    test("上次两条都写了同一笔（模型重复了），作者改过一条，再拆并成一条：照粗纲只剩一笔", () => {
+        const {split, read, chen, write, ctx, beats} = splitWorld();
+        split("星瑕把三百块给了陈屿然后摔门走了", [give("三百块", 300), {...give("钱就走了", 300), text: "星瑕给完钱摔门走了"}]);
+        write(composeSetBeatText(ctx(), beats()[0]!.id, "作者自己的说法"));
+        split("星瑕把三百块给了陈屿接着摔门走了", [{...give("", 300), text: "星瑕给完钱接着摔门走了"}]);
+        expect(read(chen, "panel", "存款")).toBe(SAVINGS + 300);
+    });
+
     test("说的是上一章的事：不另建，上一章那条的来处不动", () => {
         const {split, texts, beats, quoteOf, pending} = splitWorld();
         split("星瑕去过车站", [{from: [1, 1], text: "星瑕去车站"}]);
