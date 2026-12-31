@@ -5,14 +5,18 @@
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, expect, it} from "vitest";
+import {h} from "vue";
 
+import SettingsWindow from "nbook/plugins/settings/web/components/SettingsWindow.vue";
 import {createSettingsPageScene} from "nbook/plugins/settings/web/lab/page-scene";
 import type {SettingsPageSceneOptions} from "nbook/plugins/settings/web/lab/page-scene";
+import {createSettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
 import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
-import {lookSettings} from "../../../shared/settings";
+import {lookSettings, PALETTE_SECTION, PALETTE_SECTION_DECLARATION} from "../../../shared/settings";
+import {createMarkLookPort} from "../../parts/annotations/look-port";
 import {markdownCatalogs} from "../../text";
 import MarkPalettePage from "./MarkPalettePage.vue";
 
@@ -157,4 +161,125 @@ it("设置文件写不了：全部停用", async () => {
     const page = await open({user: {values: {}, invalid: "第 3 行：缺少逗号"}});
     expect(page.wrapper.findAll("[data-mark-card]").every((card) => card.attributes("data-disabled") !== undefined)).toBe(true);
     expect(page.wrapper.get("[data-mark-save]").attributes("disabled")).toBeDefined();
+});
+
+it("键盘调浓淡后点设置窗口“全部还原”：样张、配色卡、滑杆与改过计数一起回到缺省", async () => {
+    const host = createSettingsHost({
+        settings: Object.values(lookSettings.settings).map((definition) => ({plugin: "nbook.markdown", definition: definition as SettingDefinition<unknown>})),
+        sections: [{id: PALETTE_SECTION, plugin: "nbook.markdown", kind: "page", declaration: PALETTE_SECTION_DECLARATION}],
+        catalogs: [{plugin: "nbook.markdown", catalogs: markdownCatalogs.catalogs, source: markdownCatalogs.source}],
+        strict: true,
+        notify: () => undefined,
+        report: () => undefined,
+    });
+    const settings = host.service("nbook.markdown");
+    const look = createMarkLookPort(settings);
+    host.publish(PALETTE_SECTION, async () => ({
+        render: (context) => h(MarkPalettePage, {context, settings, look}),
+    }));
+    host.window.openWindow({section: PALETTE_SECTION});
+    const wrapper = mount(SettingsWindow, {props: {window: host.window}, global: {provide: provideText(host.text)}, attachTo: document.body});
+    cleanup.push(() => {
+        wrapper.unmount();
+        host.dispose();
+    });
+    await flushPromises();
+    await expect.poll(() => document.querySelector("[data-mark-palette]")).not.toBeNull();
+
+    const speechSlider = document.querySelector<HTMLElement>("[data-mark-row=\"speech\"] [role='slider']")!;
+    speechSlider.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
+    await flushPromises();
+    expect(document.querySelector("[data-mark-using]")?.textContent).toBe("朱批（改过）");
+    expect(document.querySelector("[data-mark-card=\"cinnabar\"]")?.textContent).toContain("朱批（改过）");
+    expect(document.querySelector("[data-mark-row=\"speech\"] output")?.textContent).toBe("105%");
+    expect(document.querySelector("[data-settings-changed]")?.textContent).toContain("改过 1 项");
+    expect(host.user.values()).toEqual({[key("marks.ink")]: 105});
+
+    document.querySelector<HTMLElement>("[data-settings-reset-all]")!.click();
+    await flushPromises();
+    const confirm = document.querySelector<HTMLElement>("[data-settings-reset-confirm]")!;
+    [...confirm.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent?.trim() === "全部还原")!.click();
+    await expect.poll(() => host.user.values()).toEqual({});
+    await flushPromises();
+
+    expect(document.querySelector("[data-settings-changed]")).toBeNull();
+    expect(document.querySelector("[data-mark-using]")?.textContent).toBe("朱批");
+    expect(document.querySelector("[data-mark-card=\"cinnabar\"]")?.textContent).not.toContain("改过");
+    expect(document.querySelector("[data-mark-row=\"speech\"] output")?.textContent).toBe("100%");
+    expect(document.querySelector("[data-mark-row=\"speech\"] [data-mark-restore]")).toBeNull();
+});
+
+it("键盘调浓淡后单项还原、换配色与别处改设置都能立刻反映，不再滞留旧预览", async () => {
+    const scene = createSettingsPageScene({plugin: "nbook.markdown", settings: Object.values(lookSettings.settings) as ReadonlyArray<SettingDefinition<unknown>>, strict: true});
+    const look = createMarkLookPort(scene.settings);
+    const wrapper = mount(MarkPalettePage, {props: {context: scene.context, settings: scene.settings, look}, global: {provide: provideText(port)}, attachTo: document.body});
+    cleanup.push(() => {
+        wrapper.unmount();
+        scene.host.dispose();
+    });
+    await flushPromises();
+    const pressRight = async (): Promise<void> => {
+        wrapper.get("[data-mark-row=\"speech\"] [role='slider']").element.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
+        await flushPromises();
+    };
+    const speechOut = (): string => wrapper.get("[data-mark-row=\"speech\"] output").text();
+    const using = (): string => wrapper.get("[data-mark-using]").text();
+
+    // 1. 单项还原
+    await pressRight();
+    expect([using(), speechOut()]).toEqual(["朱批（改过）", "105%"]);
+    wrapper.get<HTMLElement>("[data-mark-row=\"speech\"] [data-mark-restore]").element.click();
+    await flushPromises();
+    expect([using(), speechOut(), scene.host.user.values()]).toEqual(["朱批", "100%", {}]);
+
+    // 2. 换配色
+    await pressRight();
+    expect([using(), speechOut()]).toEqual(["朱批（改过）", "105%"]);
+    wrapper.get<HTMLElement>("[data-mark-card=\"amber\"]").element.click();
+    await flushPromises();
+    expect([using(), speechOut()]).toEqual(["琥珀", "100%"]);
+
+    // 3. 别处（另一个窗口）改了设置：必须立刻跟上，不被键盘留下的预览盖住
+    await pressRight();
+    expect([using(), speechOut()]).toEqual(["琥珀（改过）", "105%"]);
+    scene.host.user.setText(JSON.stringify({[key("marks.scheme")]: "cinnabar", [key("marks.ink")]: 80}));
+    await flushPromises();
+    expect([using(), speechOut()]).toEqual(["朱批（改过）", "80%"]);
+    scene.host.user.setText("{}");
+    await flushPromises();
+    expect([using(), speechOut()]).toEqual(["朱批", "100%"]);
+});
+
+it("鼠标拖动浓淡中途不能被清掉，松手写入后再收掉草稿", async () => {
+    const scene = createSettingsPageScene({plugin: "nbook.markdown", settings: Object.values(lookSettings.settings) as ReadonlyArray<SettingDefinition<unknown>>, strict: true});
+    const look = createMarkLookPort(scene.settings);
+    const wrapper = mount(MarkPalettePage, {props: {context: scene.context, settings: scene.settings, look}, global: {provide: provideText(port)}, attachTo: document.body});
+    cleanup.push(() => {
+        wrapper.unmount();
+        scene.host.dispose();
+    });
+    await flushPromises();
+
+    // 先起一笔写入，在它落地前开始拖动滑杆：前一次写入结束不能清掉正在拖的预览。
+    const priorWrite = look.write({scheme: "amber", speech: 100, name: 100});
+    look.preview({speech: 125});
+    await priorWrite;
+    await flushPromises();
+    expect(wrapper.get("[data-mark-row=\"speech\"] output").text()).toBe("125%");
+    expect(wrapper.get("[data-mark-using]").text()).toBe("琥珀（改过）");
+    expect(scene.host.user.values()).toEqual({[key("marks.scheme")]: "amber"});
+
+    // 继续拖动：一直保持预览值、不写盘。
+    look.preview({speech: 135});
+    await flushPromises();
+    expect(wrapper.get("[data-mark-row=\"speech\"] output").text()).toBe("135%");
+    expect(scene.host.user.values()).toEqual({[key("marks.scheme")]: "amber"});
+
+    // 松手写入后草稿收掉，后续外部重置生效。
+    await look.write({speech: 135});
+    await flushPromises();
+    expect(scene.host.user.values()).toEqual({[key("marks.scheme")]: "amber", [key("marks.ink")]: 135});
+    scene.host.user.setText("{}");
+    await flushPromises();
+    expect([wrapper.get("[data-mark-using]").text(), wrapper.get("[data-mark-row=\"speech\"] output").text()]).toEqual(["朱批", "100%"]);
 });
