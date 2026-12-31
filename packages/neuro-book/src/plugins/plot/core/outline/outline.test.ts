@@ -108,22 +108,31 @@ describe("分场", () => {
         expect(texts(read(w, "2"))).toEqual([["当天", "同一天"], ["五天后"]]);
     });
 
-    test("补叙单独成组并标明；后来又提一次前面的拍，不把中间顺着讲的拍断开", () => {
+    test("只凭补叙、预叙交界：在场的人组里都有就不断开，只在那一拍上标明；来了新人才单独成组，讲完回到正叙再断开", () => {
         const w = book();
-        const cast = [present(w.person("星瑕"))];
-        w.tell("1", "起床", {key: 9, cast});
-        w.tell("1", "早餐", {key: 10, cast});
-        w.tell("1", "三年前被软禁", {key: 1, cast});
-        w.tell("1", "出门", {key: 11, cast});
+        const [xia, jin, hui] = [w.person("星瑕"), w.person("星瑾"), w.person("彗")];
+        w.tell("1", "起床", {key: 9, cast: [present(xia)]});
+        w.tell("1", "早餐", {key: 10, cast: [present(xia), present(jin)]});
+        w.tell("1", "昨晚没睡好", {key: 2, cast: [present(xia)]});
+        w.tell("1", "三年前被软禁", {key: 1, cast: [present(xia), present(hui)]});
+        w.tell("1", "出门", {key: 11, cast: [present(xia)]});
         const {groups} = read(w);
-        expect(groups.map((group) => [group.time, group.beats.map((beat) => beat.text)])).toEqual([["main", ["起床", "早餐"]], ["flashback", ["三年前被软禁"]], ["main", ["出门"]]]);
+        expect(groups.map((group) => [group.time, group.beats.map((beat) => [beat.text, beat.time])])).toEqual([
+            ["main", [["起床", "main"], ["早餐", "main"], ["昨晚没睡好", "flashback"]]],
+            ["flashback", [["三年前被软禁", "flashback"]]],
+            ["main", [["出门", "main"]]],
+        ]);
+    });
 
-        const early = w.tell("2", "办卡", {key: 1, cast});
-        w.tell("2", "回家", {key: 2, cast});
-        w.tell("2", "吵架", {key: 3, cast});
+    test("后来又提一次前面的拍，不把中间顺着讲的拍断开", () => {
+        const w = book();
+        const [xia, jin] = [w.person("星瑕"), w.person("星瑾")];
+        const early = w.tell("2", "办卡", {key: 1, cast: [present(xia)]});
+        w.tell("2", "回家", {key: 2, cast: [present(xia)]});
+        w.tell("2", "吵架", {key: 3, cast: [present(xia), present(jin)]});
         const stored = w.world.data.changes.get(early)!;
         w.publish([{ref: {kind: "change", id: early}, after: {...stored, told: [...stored.told, outline("3", 1)]}}]);
-        expect(texts(read(w, "2"))).toEqual([["办卡", "回家", "吵架"]]);
+        expect(read(w, "2").groups.map((group) => group.beats.map((beat) => [beat.text, beat.time]))).toEqual([[["办卡", "main"], ["回家", "main"], ["吵架", "main"]]]);
     });
 
     test("没有人在场、也没写地点的拍不断开：跟着前面那一组，排在章首跟后面那一组；预叙标在它自己身上", () => {

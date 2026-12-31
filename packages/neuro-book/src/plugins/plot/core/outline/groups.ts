@@ -90,8 +90,11 @@ const isAside = (item: OutlineItem): boolean => item.first.sceneId === null && p
 interface Known {
     readonly place: BeatPlace | null;
     readonly perspective: string | null;
-    readonly time: OutlineTime | null;
     readonly present: readonly string[];
+    /** 这一组讲的是正叙还是补叙、预叙：第一条分得出的拍定，后面夹进来的不改。 */
+    readonly time: OutlineTime | null;
+    /** 这一组里出现过的全部在场的人。 */
+    readonly people: ReadonlySet<string>;
 }
 
 function changed(known: Known, item: OutlineItem): boolean {
@@ -99,7 +102,6 @@ function changed(known: Known, item: OutlineItem): boolean {
     const present = presentKeys(item.change);
     return (known.place !== null && place !== null && !sameJson(known.place, place))
         || (known.perspective !== null && item.first.perspectiveId !== null && known.perspective !== item.first.perspectiveId)
-        || (known.time !== null && item.time !== null && known.time !== item.time)
         || (known.present.length > 0 && present.length > 0 && !present.some((who) => known.present.includes(who)));
 }
 
@@ -108,12 +110,19 @@ function learn(known: Known, item: OutlineItem): Known {
     return {
         place: explicitBeatPlaceOf(item.change) ?? known.place,
         perspective: item.first.perspectiveId ?? known.perspective,
-        time: item.time ?? known.time,
         present: present.length > 0 ? present : known.present,
+        time: known.time ?? item.time,
+        people: new Set([...known.people, ...present]),
     };
 }
 
-const NOTHING: Known = {place: null, perspective: null, time: null, present: []};
+const NOTHING: Known = {place: null, perspective: null, present: [], time: null, people: new Set()};
+
+/**
+ * 正叙与补叙、预叙交界，而且来了组里没有的人。同一晚同样的人，只因先后推出补叙，读起来仍是一场，只在那一拍上标明
+ * （`OutlineItem.time`）。
+ */
+const crossesTime = (known: Known, item: OutlineItem): boolean => known.time !== null && item.time !== null && known.time !== item.time && presentKeys(item.change).some((who) => !known.people.has(who));
 
 /** 正在往里放拍的一组。 */
 interface OpenGroup {
@@ -122,13 +131,15 @@ interface OpenGroup {
     /** 组里最后一条看得出场面的拍；还只有挂着讲的拍时为 null，后面来的那一条不断开，由它定这一组是哪一场。 */
     last: OutlineItem | null;
     known: Known;
+    /** 因为来了新人物而单独成组的补叙、预叙：讲完回到正叙时断开，哪怕在场的人都见过。 */
+    readonly apart: boolean;
 }
 
 function staysIn(view: CanonReadView, group: OpenGroup, item: OutlineItem): boolean {
     if (item.first.explicitBreak) return false;
     if (group.last === null || isAside(item)) return true;
     const {first} = group.last;
-    if (first.sceneId === null && item.first.sceneId === null) return !changed(group.known, item) && !certainlyDaysApart(view, group.last.change, item.change);
+    if (first.sceneId === null && item.first.sceneId === null) return !(group.apart && item.time === "main") && !crossesTime(group.known, item) && !changed(group.known, item) && !certainlyDaysApart(view, group.last.change, item.change);
     return !defaultSceneBreakBetween(first.sceneId, first.perspectiveId, item.first.sceneId, item.first.perspectiveId);
 }
 
@@ -138,7 +149,8 @@ export function outlineGroups(view: CanonReadView, chapter: string): readonly It
     for (const item of outlineItems(view, chapter)) {
         let group = groups.at(-1);
         if (group === undefined || !staysIn(view, group, item)) {
-            group = {items: [], asides: new Set(), last: null, known: NOTHING};
+            const apart = group !== undefined && item.time !== "main" && !isAside(item) && crossesTime(group.known, item);
+            group = {items: [], asides: new Set(), last: null, known: NOTHING, apart};
             groups.push(group);
         }
         group.items.push(item);
