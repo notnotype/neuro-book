@@ -155,8 +155,16 @@ describe("写前简报", () => {
         const state = (): string | undefined => wrapper.get("[data-chapter-brief]").attributes("data-brief-state");
         await wrapper.get("[data-brief-toggle]").trigger("click");
         await waitUntil("拼好", () => state() === "ready");
-        expect(wrapper.findAll("[data-brief-block]").map((block) => block.attributes("data-brief-block"))).toEqual(["notes", "secrets", "people", "scene", "address", "foreshadow", "decisions", "reader"]);
+        expect(wrapper.findAll("[data-brief-block]").map((block) => block.attributes("data-brief-block"))).toEqual(["secrets", "notes", "people", "address", "scene", "foreshadow", "decisions", "reader", "previous"]);
         expect(wrapper.get("[data-brief-block='notes']").text()).toContain("先写雾里的声音");
+        // 一件秘密一行：读者怎样、谁知道多少接在后面；名字就是真相的不写两遍，没有人知道、也没有别的可说时只写名字。
+        const lines = (block: string): readonly string[] => wrapper.findAll(`[data-brief-block='${block}'] li`).map((line) => line.text().replace(/\s+/gu, ""));
+        expect(lines("secrets")).toEqual(["信是陆停藏的·读者怀疑·陆停知道·沈砚误以为“寄信的人早就不在雾港了”·老周怀疑", "火漆的来历火漆十二年前就该销毁只能写到：暗示"]);
+        // 已经写在秘密那一行里的不在“读者已知”里再说；没有称呼差别的不列；只有名字的人合成一行；上一章只写停在哪一句。
+        expect(lines("reader")).toEqual(["渡轮晚了三个钟头·读者知道"]);
+        expect(lines("address")).toEqual(["叙述里把老周写作“看门人”"]);
+        expect(lines("people").at(-1)).toBe("老周、船上的厨子");
+        expect(lines("previous")).toEqual(["“雾散之前，谁也别下船。”"]);
 
         await wrapper.get("[data-brief-adjust]").trigger("click");
         await wrapper.get("[data-brief-words] input, input[data-brief-words]").setValue("4000");

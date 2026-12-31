@@ -6,7 +6,7 @@ import {Button, Field, NumberInput, Textarea} from "@notnotype/nb-ui/components"
 
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 
-import type {BriefNote, BriefView} from "../../beats/chapter-loop";
+import type {BriefNote, BriefRow, BriefView} from "../../beats/chapter-loop";
 import {failureText} from "../../page-shell";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
@@ -38,7 +38,7 @@ const id = useId();
 const status = computed(() => {
     if (props.busy) return text("loop.brief.busy");
     if (props.view === null) return "";
-    return text(props.outdated ? "loop.brief.outdated" : "loop.brief.ready");
+    return text(props.outdated ? "loop.brief.outdated" : "loop.brief.whole");
 });
 /** 收着的时候只说它是什么：点开总是照现在的拼，“不是最新的”那时没有意义。 */
 const meta = computed(() => (props.busy ? text("loop.brief.busy") : props.failure !== null ? text("loop.brief.failed") : props.open && props.view !== null && props.outdated ? text("loop.brief.outdated") : text("loop.brief.what")));
@@ -57,11 +57,29 @@ function setWords(value: string): void {
 const BLOCK_KEY = {notes: "loop.brief.notes", previous: "loop.brief.previous", secrets: "loop.brief.secrets", people: "loop.brief.people", scene: "loop.brief.scene", address: "loop.brief.address", foreshadow: "loop.brief.foreshadow", decisions: "loop.brief.decisions", reader: "loop.brief.reader"} as const;
 const NOTE_KEY = {
     "nbook.plot.brief.noPresentation": "loop.brief.noPresentation",
-    "nbook.plot.brief.noSceneConditions": "loop.brief.noSceneConditions",
     "nbook.plot.brief.payoffWithheld": "loop.brief.payoffWithheld",
     "nbook.plot.instruction.flashbackMismatch": "loop.brief.flashbackMismatch",
 } as const satisfies Readonly<Record<BriefNote["code"], string>>;
 const noteText = (note: BriefNote): string => text(NOTE_KEY[note.code], {names: note.names.join(text("fmt.list"))});
+
+const [READER, WHO] = [
+    {knows: "loop.brief.readerKnows", suspects: "loop.brief.readerSuspects", misbelieves: "loop.brief.readerMisbelieves", unaware: "loop.brief.readerUnaware"},
+    {knows: "loop.brief.whoKnows", suspects: "loop.brief.whoSuspects", misbelieves: "loop.brief.whoMisbelieves", unaware: "loop.brief.whoUnaware"},
+] as const;
+const factText = ({who, degree, believes}: (BriefRow & {kind: "secret"})["facts"][number]): string =>
+    who === null ? text(READER[degree]) : believes === undefined ? text(WHO[degree], {who}) : text("loop.brief.whoBelieves", {who, what: believes});
+/** 一行：打头说的是谁、哪件事，后面跟着一串短的；下面另起的几行。 */
+function lineOf(row: BriefRow): {readonly name: string | null; readonly facts: ReadonlyArray<{readonly text: string; readonly wrong: boolean}>; readonly lines: readonly string[]} {
+    const plain = (words: string) => ({text: words, wrong: false});
+    switch (row.kind) {
+        case "secret": return {name: row.name, facts: row.facts.map((fact) => ({text: factText(fact), wrong: fact.degree === "misbelieves"})), lines: row.lines};
+        case "person": return {name: row.name, facts: [], lines: row.lines};
+        case "address": return {name: null, facts: [plain(text("loop.brief.calls", {who: row.person, name: row.write}))], lines: []};
+        case "foreshadow": return {name: row.name, facts: [plain(row.what)], lines: row.detail === null ? [] : [row.detail]};
+        case "reader": return {name: row.what, facts: [plain(text(READER[row.degree]))], lines: []};
+        case "text": return {name: null, facts: [], lines: [row.text]};
+    }
+}
 
 const hints = computed(() => (props.view === null ? [] : [
     ...props.view.notes.map((note) => ({key: note.code as string, text: noteText(note)})),
@@ -95,7 +113,7 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
             <p v-if="props.view !== null || props.failure !== null" class="cb-bar">
                 <span role="status">{{ status }}</span>
                 <Button v-if="props.view === null || props.outdated || props.failure !== null" size="xs" variant="accent" :loading="props.busy" data-brief-generate @click="emit('generate')">{{ text(props.failure !== null ? "cheat.draftRetry" : "loop.brief.regenerate") }}</Button>
-                <Button v-else size="xs" variant="ghost" :icon-class="COPY[copied].icon" data-brief-copy :data-copied="copied" @click="copy">{{ text(COPY[copied].key) }}</Button>
+                <Button v-else size="xs" variant="subtle" class="cb-copy" :icon-class="COPY[copied].icon" data-brief-copy :data-copied="copied" @click="copy">{{ text(COPY[copied].key) }}</Button>
             </p>
             <div v-if="props.view === null && props.failure === null" class="cp-lines cb-wait" role="status" aria-busy="true"><span class="sr-only">{{ text("loop.brief.busy") }}</span></div>
             <template v-if="props.view !== null">
@@ -106,9 +124,9 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
                 <section v-for="(block, index) in props.view.blocks" :key="index" class="cb-block" :data-brief-block="block.key">
                     <h4 class="cb-title">{{ text(BLOCK_KEY[block.key]) }}<span v-if="block.part !== null" class="cb-part">{{ block.part }}</span></h4>
                     <ul class="cb-items">
-                        <li v-for="(item, at) in block.items" :key="at">
-                            <p v-if="item.name !== null" class="cb-name">{{ item.name }}</p>
-                            <p v-if="item.text !== ''" class="cb-text">{{ item.text }}</p>
+                        <li v-for="(line, at) in block.items.map(lineOf)" :key="at">
+                            <p v-if="line.name !== null || line.facts.length > 0" class="cb-line"><b v-if="line.name !== null">{{ line.name }}</b><template v-for="(fact, nth) in line.facts" :key="nth"><i v-if="nth > 0 || line.name !== null" aria-hidden="true">·</i><span :data-wrong="fact.wrong ? '' : undefined">{{ fact.text }}</span></template></p>
+                            <p v-for="(words, nth) in line.lines" :key="nth" class="cb-text">{{ words }}</p>
                         </li>
                     </ul>
                 </section>
@@ -199,10 +217,11 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
     min-height: 24px;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    margin-bottom: 7px;
+    gap: 10px;
+    margin-bottom: 9px;
     color: var(--text-muted);
     font-size: 11.5px;
+    line-height: 1.5;
 }
 
 .cb-failure {
@@ -265,17 +284,31 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
     flex-direction: column;
     gap: 5px;
 }
-.cb-name,
+.cb-line,
 .cb-text {
     margin: 0;
     overflow-wrap: anywhere;
     line-height: 1.55;
     user-select: text;
 }
-.cb-name {
-    color: var(--text-main);
+.cb-line {
+    color: var(--text-secondary);
     font-size: 12px;
+}
+.cb-line > b {
+    color: var(--text-main);
     font-weight: var(--weight-medium);
+}
+.cb-line > i {
+    margin-inline: 5px;
+    color: var(--text-muted);
+    font-style: normal;
+}
+.cb-line > [data-wrong] {
+    color: var(--status-warning);
+}
+.cb-copy {
+    flex: none;
 }
 .cb-text {
     color: var(--text-secondary);

@@ -9,6 +9,7 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {CheckFinding, CheckRecord, PlotChecksOutputs} from "../../shared/checks";
 import {ZERO_USAGE} from "../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../shared/declarations";
+import type {BriefTold} from "../../core/brief/types";
 import type {BriefOutput, PlotAuthorClient} from "../author";
 import {briefView, useChapterLoop} from "../beats/chapter-loop";
 import type {CheckReport} from "../beats/chapter-loop";
@@ -32,23 +33,35 @@ export const LoopHost = defineComponent({
 
 export const SAMPLE_OUTLINE = "浓雾封港，渡轮晚了三个钟头\n沈砚在舱底找到一只湿透的皮箱\n老周认出箱上的火漆";
 
-const section = (key: string, title: string, items: readonly (readonly [string, string])[]) => ({key, title, items: items.map(([label, text]) => ({label, text}))});
+type SampleItem = readonly [label: string, text: string, told?: BriefTold];
+const section = (key: string, title: string, items: readonly SampleItem[]) => ({key, title, items: items.map(([label, text, told]) => ({label, text, ...(told === undefined ? {} : {told})}))});
 const brief: BriefOutput = {
     version: 1,
     text: "# 写前简报\n\n## 这一场的秘密\n信是陆停藏的\n只能写到：暗示\n沈砚以为：寄信的人早就不在雾港了",
     common: [
         section("outline", "细纲", [["第 1 场", "第 1 场：舱底的皮箱"], ["第 1 场的作者注释", "作者注释：先写雾里的声音，皮箱晚一点再出来"]]),
-        section("address", "称谓", [["沈砚", "沈砚 = 沈砚"], ["老周", "看门人 = 老周"]]),
+        section("address", "称谓", [["沈砚", "沈砚 = 沈砚", {kind: "address", write: "沈砚", person: "沈砚"}], ["看门人", "看门人 = 老周", {kind: "address", write: "看门人", person: "老周"}]]),
         section("decisions", "决策", [["阿芜的年纪", "待定（到期）：阿芜到底几岁"]]),
+        section("previous", "上一章末尾", [["上一章末尾", "他把信折好，放回了抽屉。\n\n“雾散之前，谁也别下船。”"]]),
     ],
     parts: [{
         label: null,
         sections: [
-            section("secrets", "这一场的秘密", [["信是陆停藏的", "信是陆停藏的\n只能写到：暗示\n沈砚以为：寄信的人早就不在雾港了\n陆停在人前的表现：提到信就换话题，手不自觉地去摸表链"]]),
-            section("people", "在场的人", [["沈砚", "沈砚\n目标：找到皮箱的主人（箱子里的潮汐图画错了一处潮位）\n对老周的态度：敬重，但觉得他有事瞒着"], ["老周", "老周\n目标：不让人再提旧章，受挫"]]),
+            section("secrets", "这一场的秘密", [
+                ["信是陆停藏的", "信是陆停藏的\n真相：信是陆停藏的", {kind: "secret", point: "k-letter", name: "信是陆停藏的", truth: "信是陆停藏的", knowing: [{who: "陆停", degree: "knows"}, {who: "沈砚", degree: "misbelieves", believes: "寄信的人早就不在雾港了"}, {who: "老周", degree: "suspects"}], more: []}],
+                ["火漆的来历", "火漆的来历\n真相：火漆十二年前就该销毁\n只能写到：暗示", {kind: "secret", point: "k-seal", name: "火漆的来历", truth: "火漆十二年前就该销毁", knowing: [], more: ["只能写到：暗示"]}],
+            ]),
+            section("people", "在场的人", [
+                ["沈砚", "沈砚", {kind: "person", name: "沈砚", lines: ["目标：找到皮箱的主人（箱子里的潮汐图画错了一处潮位）", "对老周的态度：敬重，但觉得他有事瞒着"]}],
+                ["老周", "老周", {kind: "person", name: "老周", lines: []}],
+                ["船上的厨子", "船上的厨子", {kind: "person", name: "船上的厨子", lines: []}],
+            ]),
             section("scene", "场景条件", [["雾", "雾没有散，十步外只看得见灯"], ["时间", "傍晚六点到九点"]]),
-            section("foreshadow", "伏笔", [["旧章火漆", "旧章火漆\n埋下（指示：老周认得它，却不肯往下说）；不要点破"]]),
-            section("reader", "读者已知", [["火漆", "读者已经在怀疑：火漆十二年前就该销毁"]]),
+            section("foreshadow", "伏笔", [["旧章火漆", "旧章火漆\n埋下（指示：老周认得它，却不肯往下说）；不要点破", {kind: "foreshadow", name: "旧章火漆", steps: [{what: "埋下", detail: "老周认得它，却不肯往下说"}]}]]),
+            section("reader", "读者已知", [
+                ["信", "读者已经在怀疑：（见这一场的秘密：信是陆停藏的）", {kind: "reader", point: "k-letter", what: "信是陆停藏的", degree: "suspects"}],
+                ["渡轮", "读者已经知道：渡轮晚了三个钟头", {kind: "reader", point: null, what: "渡轮晚了三个钟头", degree: "knows"}],
+            ]),
         ],
     }],
     hints: [{code: "nbook.plot.brief.noPresentation", objects: [{kind: "entry", id: "k-seal"}]}],
