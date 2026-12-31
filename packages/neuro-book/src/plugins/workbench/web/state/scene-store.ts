@@ -315,7 +315,9 @@ function defineSceneStore(bound: boolean) {
         function commitArrangement(sceneId: string, next: SceneArrangement): void {
             ephemeral.value = {...ephemeral.value, arrangement: {...ephemeral.value.arrangement, [sceneId]: next}};
             // 只换这一个场景：别的窗口可能刚存了另一个场景的。
-            void arrangementField.commit((current) => ({scenes: {...current.scenes, [sceneId]: next}}));
+            // 上面那一下可能同步引来又一次改动（刚浮出来的一面马上定位置），它先存了：这里存此刻的，不拿旧的盖回去。
+            const latest = ephemeral.value.arrangement[sceneId] ?? next;
+            void arrangementField.commit((current) => ({scenes: {...current.scenes, [sceneId]: latest}}));
         }
         /** 改分出来的一面怎么摆；禅模式里改它自己的那一份。场景没有声明这一面、或没变时不写。 */
         function commitPart(sceneId: string, viewId: string, patch: Partial<ScenePartPlacement>): void {

@@ -21,8 +21,10 @@ const FLOAT_MAX_HEIGHT = 680;
 /** 分出来的一面没拉过大小时跟着内容长，最高到这里：盖在稿纸上，少盖几行。 */
 const PART_MAX_HEIGHT = 420;
 const PART_MIN_HEIGHT = 96;
-/** 几面一起浮出来时，后一扇往左、往下错开多少：露得出前一扇的头。 */
+/** 几面一起浮出来时，后一扇往左、往下错开多少。 */
 const PART_STEP = {x: 28, y: 48};
+/** 往下错开这么多，或整扇让到旁边，前一扇的头才露得出来。 */
+const PART_HEAD = 44;
 /** 和搭子上下分时至少要这么高：放得下头、章名与一两条。 */
 const FLOAT_MIN_HEIGHT = 240;
 const FLOAT_BOTTOM = 16;
@@ -139,7 +141,7 @@ export function spotForPart({area, fit, taken, avoid, clear}: ScenePartSpotInput
     const starts = (columns.length === 0 ? [NARROW_MARGIN] : columns).flatMap((x) => [0, 1, 2, 3, 4, 5, 6, 7, 8].map((step) => ({
         x: Math.max(NARROW_MARGIN, x - step * PART_STEP.x), y: Math.max(0, Math.min(top + step * PART_STEP.y, bottom - height)), width, height,
     })));
-    const covers = (a: LayoutFloatRect): boolean => taken.some((b) => Math.abs(a.x - b.x) < PART_STEP.x && Math.abs(a.y - b.y) < PART_STEP.y);
+    const covers = (a: LayoutFloatRect): boolean => taken.some((b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + PART_HEAD && b.y < a.y + PART_HEAD);
     /** 这一列里没被占着的几段。 */
     const gaps = (x: number): ReadonlyArray<readonly [number, number]> => {
         const blocked = [

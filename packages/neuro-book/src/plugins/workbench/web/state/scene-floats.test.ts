@@ -120,9 +120,14 @@ describe("从菜单里浮出来的一面停在哪", () => {
             expect(Math.min(a.x, a.y)).toBeGreaterThanOrEqual(0);
             expect(a.x + a.width).toBeLessThanOrEqual(area.width);
             expect(a.y + a.height).toBeLessThanOrEqual(area.height);
-            for (const b of boxes.slice(i + 1)) expect(Math.abs(a.x - b.x) >= 28 || Math.abs(a.y - b.y) >= 40).toBe(true);
+            for (const b of boxes.slice(i + 1)) expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(44);
         }
         expect(area.width - boxes[0]!.x - boxes[0]!.width).toBeLessThan(40);
+    });
+
+    it("光标在中间、一段放不下几扇错开的时候，也不盖住前一扇的头", () => {
+        const boxes = cascade(3, {clear: {top: 150, bottom: 180}});
+        for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(44);
     });
 
     it("正在写的那一行在哪都不压住", () => {

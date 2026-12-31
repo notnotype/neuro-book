@@ -282,6 +282,8 @@ interface DragRun {
     places: ReadonlyArray<ScenePlace>;
     /** 跟手的窗此刻停在其中哪一处上面。 */
     over: ScenePlace | null;
+    /** 从主视图里拿起一张卡时给它开的那扇窗。 */
+    lifted: string | null;
     windowDrag: WindowDrag | null;
     /** 最后一次判定。 */
     judged: Judgement;
@@ -301,6 +303,7 @@ const idleRun = (judged: Judgement): DragRun => ({
     newContainer: "",
     places: [],
     over: null,
+    lifted: null,
     windowDrag: null,
     judged,
     sort: {element: null, grab: null},
@@ -1039,6 +1042,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             }
             const lifted = keyboard || at === null ? null : (arrangedOf(source)?.lift(treeOrigin()) ?? null);
             if (lifted !== null && at !== null) {
+                run.lifted = lifted.panel;
                 holdWindow(lifted.panel, lifted.rect, lifted.rect, at.pressed);
                 // 窗这时还没画出来，指针又可能不再动：画出来以后再放一次。
                 const {windowDrag} = run;
@@ -1049,7 +1053,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             return true;
         },
         // 实时布局的判定基准是拿起时的矩形，容器变了就没了，也没法从预览里量回来：整场取消。落点指示按当前位置重算（输出 32）。
-        structure: () => JSON.stringify([layoutStructureKey(options.doc()), options.editorTabs()?.structure() ?? null, engine.state().active ? extentKey(options.extent()) : null]),
+        structure: () => JSON.stringify([layoutStructureKey(options.doc(), run.lifted), options.editorTabs()?.structure() ?? null, engine.state().active ? extentKey(options.extent()) : null]),
         resolve: (input) => {
             const judged = resolveDrop(input);
             run.judged = judged;
