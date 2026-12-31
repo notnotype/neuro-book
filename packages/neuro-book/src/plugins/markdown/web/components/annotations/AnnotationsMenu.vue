@@ -20,7 +20,6 @@ const props = defineProps<{
     enableFailed: boolean;
 }>();
 const emit = defineEmits<{update: [next: AnnotationTabState]; enable: [id: string | null]; settings: []; execute: [command: string]; open: [open: boolean]}>();
-defineSlots<{/** 换成宿主自己的按钮。 */ trigger?(props: {menu: boolean}): unknown}>();
 
 const port = useText();
 const t = usePluginText<typeof zhCN>("nbook.markdown");
@@ -83,8 +82,7 @@ function leave(action: () => void): void {
 <template>
     <Popover v-model:open="open" align="end" :label="t('annotations.menu.title')" content-class="max-h-[min(560px,80vh)] w-[308px] overflow-y-auto rounded-[13px] p-1.5">
         <template #trigger>
-            <slot v-if="$slots.trigger !== undefined" name="trigger" :menu="true" />
-            <IconButton v-else size="sm" icon-class="i-lucide-baseline" class="annotations-menu__button" :class="{'annotations-menu__button--off': !on, 'annotations-menu__button--open': open}" :aria-label="t('annotations.menu.title')" :title="t('annotations.menu.title')" data-annotations-button :data-annotations-on="on ? '' : undefined" />
+            <IconButton size="sm" icon-class="i-lucide-baseline" class="annotations-menu__button" :class="{'annotations-menu__button--off': !on, 'annotations-menu__button--open': open}" :aria-label="t('annotations.menu.title')" :title="t('annotations.menu.title')" data-annotations-button :data-annotations-on="on ? '' : undefined" />
         </template>
         <div data-annotations-menu>
             <div class="flex h-9 items-center justify-between ps-[11px] pe-[9px]">

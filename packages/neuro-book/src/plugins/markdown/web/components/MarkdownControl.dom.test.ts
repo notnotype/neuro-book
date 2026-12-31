@@ -815,7 +815,7 @@ describe("批注卡片（workbench.markdown-editing 输出 28–35）", () => {
     };
     const bodies = (editor: Editor): string[] => listComments(editor.state.doc).map((info) => info.body);
 
-    it("按住 Ctrl 把鼠标停在批注上出卡片，写着意见与“第 i 条，共 n 条”；移开就收起；不按 Ctrl 的悬停与光标走进批注不弹", async () => {
+    it("按住 Ctrl 把鼠标停在批注上出卡片，写着意见与第几条；移开就收起；不按 Ctrl 的悬停与光标走进批注不弹", async () => {
         const {editor} = await opened(TWO, undefined, undefined, {menus: true});
         editor.view.focus();
         await moveTo(editor, find(editor, "乙丙").from + 1);
@@ -825,7 +825,7 @@ describe("批注卡片（workbench.markdown-editing 输出 28–35）", () => {
         expect(card()).toBeNull();
         await hover(editor, "乙丙");
         expect(cardText()).toContain("第一条");
-        expect(cardText()).toContain("第 1 条，共 2 条");
+        expect(cardText()).toContain("1/2");
         await leave(editor);
         await hover(editor, "己庚");
         expect(cardText()).toContain("第二条");

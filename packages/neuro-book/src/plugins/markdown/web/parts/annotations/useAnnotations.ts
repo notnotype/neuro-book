@@ -162,7 +162,7 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
                 },
                 onSettings: host.openSettings,
                 onExecute: host.execute,
-            }, slots)),
+            })),
         })),
     };
 }
