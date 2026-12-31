@@ -76,11 +76,13 @@ const TEST_VIEWS: ViewCatalog = new Map([
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list", location: "sidebar", order: 5, layout: "fill"}],
     ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
     [AGENT_CONVERSATION_VIEW_ID, {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
+    ["nbook.agent.session-groups", {title: "普通会话", icon: "i-lucide-list-tree", location: "auxiliarybar", container: "nbook.agent.sessions-hub", order: 1, layout: "fill", defaultPlaced: false}],
 ]);
 
 const TEST_CONTAINERS: ContainerCatalog = new Map([
     [PROJECT_VIEW_CONTAINER, {title: "项目", icon: "i-lucide-folder-kanban", location: "sidebar", order: 0}],
     ["nbook.story", {title: "故事", icon: "i-lucide-book-open", location: "sidebar", order: 10}],
+    ["nbook.agent.sessions-hub", {title: "会话", icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1}],
 ]);
 
 async function openSceneWindow(world: StorageWorld, id: string, client = "c1") {
@@ -399,7 +401,7 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(JSON.stringify(layout.actions.document())).toBe(floated);
     });
 
-    it("Agent 景里打开右栏的视图：舞台换看它，留在场景里、IDE 的布局不变；打开消息视图就换回来", async () => {
+    it("Agent 景里打开右栏的视图：舞台换看它，留在场景里、IDE 的布局不变；待命视图首次落位也留在场景里；打开消息视图就换回来", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
         worlds.push(world);
@@ -413,6 +415,14 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(layout.actions.document()).toBe(before);
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
         expect(scenes.state.ephemeral.stageContainer).toEqual({});
+
+        // 待命视图（`defaultPlaced: false`）首次经命令落进右栏：主舞台切到它的容器，不退回 IDE 模式。
+        expect(findTab(layout.actions.document(), viewKey("nbook.agent.session-groups"))).toBeNull();
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.agent.session-groups"})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("scene");
+        expect(scenes.state.activeSceneId).toBe(AGENT_SCENE_ID);
+        expect(scenes.state.ephemeral.stageContainer).toEqual({[AGENT_SCENE_ID]: "nbook.agent.sessions-hub"});
+        expect(findTab(layout.actions.document(), viewKey("nbook.agent.session-groups"))).not.toBeNull();
     });
 
     it("场景视图的开关：再按一次收回；当前场景没有备着它时说明原因", async () => {

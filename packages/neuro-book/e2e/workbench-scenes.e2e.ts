@@ -142,7 +142,8 @@ test("Agent 景：右栏的几个入口各自切得动，点当前那个不收�
     await selectScene(page, "agent");
     const band = page.locator('[data-rail="auxiliarybar"] [data-tool-band]');
     const entry = (view: string) => band.locator(`[data-tool-view="${view}"]`);
-    const messages = page.locator("[data-messages-page=bot]");
+    // 限定在消息视图的侧栏名单内：会话容器里的 Bot 对话（`[data-bot-sessions]`）也用同一个名单组件。
+    const messages = page.locator("[data-messages-list-panel] [data-messages-page=bot]");
     await expect(messages).toBeVisible();
 
     const groups = page.locator("[data-session-groups]");
@@ -152,6 +153,8 @@ test("Agent 景：右栏的几个入口各自切得动，点当前那个不收�
     // “会话”默认不占席位，经命令落位后才有入口；它里面有两个视图，入口按容器找。
     const sessions = band.locator('[data-tool-entry="nbook.agent.sessions-hub"]');
     await runCommand(page, "搜索会话");
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode", "scene");
+    await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
     await expect(groups).toBeVisible();
     await expect(messages).toBeHidden();
     await expect(sessions).toHaveAttribute("aria-pressed", "true");

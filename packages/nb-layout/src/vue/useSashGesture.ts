@@ -54,6 +54,8 @@ type SashGestureOptions<S, C> = {
     root: Ref<HTMLElement | null>;
     /** 禁用（宿主声明不可调整）时不开始新手势。 */
     disabled?: () => boolean;
+    /** 指针落在遮挡本 scope 分隔线的层（如浮动窗）上时返回 true：跳过本 scope，不抢悬停与按下，也不妨碍内层 scope。 */
+    ignores?: (target: EventTarget | null) => boolean;
     /**
      * 手势的诊断与被拒的提交（Spec `ui/nested-grid` 输出 139、140）：每批同步交出，被拒的提交是失败本身（带 `ok: false`）。
      * 松手、取消与卸载时它抛出，手势已经收尾；拖动途中某一帧里抛出，手势照常进行，这一批的键已经记下、这一场不再发。异常都照常冒出去。
@@ -69,6 +71,8 @@ type SashScopeEntry = {
     readonly hitsAt: (point: SashPoint, kind: SashPointerKind) => readonly SashHitTarget[];
     /** 禁用或已销毁的 scope 不参与仲裁：它命中也不点灯、不开手势。 */
     readonly blocked: () => boolean;
+    /** 目标落在遮挡本 scope 分隔线的层上时跳过本 scope，不抢悬停、光标与按下。 */
+    readonly ignores: (target: EventTarget | null) => boolean;
 };
 
 const scopeEntries = new WeakMap<HTMLElement, SashScopeEntry>();
@@ -84,7 +88,7 @@ function winningScope(event: PointerEvent, kind: SashPointerKind): {entry: SashS
             continue;
         }
         const entry = scopeEntries.get(target);
-        if (entry === undefined || entry.blocked()) {
+        if (entry === undefined || entry.blocked() || entry.ignores(event.target)) {
             continue;
         }
         const hits = entry.hitsAt({x: event.clientX, y: event.clientY}, kind);
@@ -150,6 +154,7 @@ export function useSashGesture<S, C>(options: SashGestureOptions<S, C>): SashGes
     const entry: SashScopeEntry = {
         hitsAt: (point, kind) => collectSashHits(point, hitTargets(), kind),
         blocked: () => disposed || options.disabled?.() === true,
+        ignores: (target) => options.ignores?.(target) === true,
     };
 
     /** 已注册的分隔线在 DOM 上的可命中目标。 */

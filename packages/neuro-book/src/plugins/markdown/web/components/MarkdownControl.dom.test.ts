@@ -8,11 +8,12 @@ import type {Editor} from "@tiptap/core";
 import {Slice} from "@tiptap/pm/model";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {EditorState} from "@tiptap/pm/state";
+import {compileStyle, parse} from "@vue/compiler-sfc";
 import {mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {computed, defineComponent, h, nextTick, ref, shallowRef} from "vue";
 import type {Component, Ref} from "vue";
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from "vitest";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import type {StickerResolver} from "@notnotype/nb-markdown";
@@ -46,6 +47,7 @@ import type {MarkdownMedia} from "../media";
 import {markdownCatalogs} from "../text";
 import MeasureHandles from "./MeasureHandles.vue";
 import MarkdownControl from "./MarkdownControl.vue";
+import markdownControlSource from "./MarkdownControl.vue?raw";
 
 /** nbook.markdown 交组件时给的方言目录（`web/plugin.ts`）：这里没有外来方言。 */
 const catalog = new SyntaxCatalog({get: () => null, list: () => []}, () => undefined);
@@ -1885,5 +1887,49 @@ describe("禅模式的稿纸", () => {
         handles.vm.$emit("reset");
         expect(widths.at(-1)).toEqual({paper: "standard", chars: null});
         expect(written).toEqual([]);
+    });
+
+    it("禅模式沿用平时的行距、段距与列表条间距，开关段首空两格时两端一致（workbench.editor 输出 32）", async () => {
+        // 测试的 Vite 不处理组件样式，编译并贴入真实样式块，验证禅模式与平时计算出的排版变量一致。
+        const block = parse(markdownControlSource).descriptor.styles[0];
+        if (block === undefined) throw new Error("MarkdownControl.vue 没有样式块");
+        const sheet = document.createElement("style");
+        sheet.textContent = compileStyle({source: block.content, filename: "MarkdownControl.vue", id: "markdown-control", scoped: false}).code
+            .replace(/:deep\(([^)]+)\)/gu, "$1");
+        document.head.append(sheet);
+        onTestFinished(() => sheet.remove());
+
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.8, lineWidth: 34, showProperties: true, firstLineIndent: true});
+        const zen = ref<EditorZen | null>(null);
+        const {wrapper} = await opened("第一段\n\n第二段\n", undefined, undefined, {paper, zen, immersive: ref(true)});
+        const root = wrapper.element as HTMLElement;
+        const prose = root.querySelector<HTMLElement>(".markdown-control__prose")!;
+        const snapshot = () => {
+            const rootStyle = getComputedStyle(root);
+            const proseStyle = getComputedStyle(prose);
+            return {
+                lineHeight: proseStyle.lineHeight,
+                blockGap: rootStyle.getPropertyValue("--markdown-block-gap").trim(),
+                listGap: rootStyle.getPropertyValue("--markdown-list-gap").trim(),
+                indent: root.hasAttribute("data-first-line-indent"),
+            };
+        };
+
+        const normalIndented = snapshot();
+        expect(normalIndented).toEqual({lineHeight: "1.8", blockGap: "0.5em", listGap: "0.25em", indent: true});
+        zen.value = page({paper: "standard", focusParagraph: true, centerLine: true});
+        await nextTick();
+        expect(root.getAttribute("data-zen")).toBe("standard");
+        expect(root.hasAttribute("data-zen-center")).toBe(true);
+        expect(snapshot()).toEqual(normalIndented);
+
+        // 关掉段首空两格：禅模式与平时同样回落到 0.8em 段距，且禅模式设置照常生效。
+        paper.value = {...paper.value, firstLineIndent: false};
+        await nextTick();
+        const zenUnindented = snapshot();
+        expect(zenUnindented).toEqual({lineHeight: "1.8", blockGap: "0.8em", listGap: "0.25em", indent: false});
+        zen.value = null;
+        await nextTick();
+        expect(snapshot()).toEqual(zenUnindented);
     });
 });
