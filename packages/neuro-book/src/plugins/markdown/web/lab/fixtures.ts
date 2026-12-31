@@ -115,7 +115,7 @@ export const fixtures: LabFixture[] = [
             {id: "too-long", label: "选得太长：不能生成", input: {props: {...PROMPT, tooLong: true}, model: {instruction: INSTRUCTION, presetsOpen: false}}},
             {id: "english", label: "英文界面", input: {props: PROMPT, model: {instruction: "", presetsOpen: true}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiPrompt>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue")).default, {events: ["submit", "cancel", "preset", "settings"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiPrompt>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue")).default, {events: ["submit", "cancel", "settings"], frame: PAPER})),
     }),
     defineLabFixture<typeof MarkdownAiReview>({
         component: "MarkdownAiReview",

@@ -48,8 +48,7 @@
             "tone": {
                 "name": "换语气",
                 "text": "换一种语气："
-            },
-            "needsWords": "补词"
+            }
         },
         "handoff": "转交写作搭子",
         "placeholder": "想怎么改这一段，回车生成",

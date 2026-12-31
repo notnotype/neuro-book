@@ -25,7 +25,6 @@ const props = defineProps<{
 const emit = defineEmits<{
     (event: "submit"): void;
     (event: "cancel"): void;
-    (event: "preset", id: InlinePresetId): void;
     (event: "settings", failure: InlineFailure): void;
 }>();
 const instruction = defineModel<string>("instruction", {required: true});
@@ -56,9 +55,28 @@ function focus(): void {
     input.setSelectionRange(input.value.length, input.value.length);
 }
 onMounted(focus);
-defineExpose({focus});
+/**
+ * 把一条预设的话写进输入框，不生成。框里空着、或还是某条预设的原话时整框换掉，否则接在作者的字后面另起一行。
+ *
+ * 用 `insertText` 写而不是改模型值：它进浏览器自己的撤销栈，Ctrl+Z 能退回。接完超过字数上限的不写。
+ */
+function fill(id: InlinePresetId): void {
+    presetsOpen.value = false;
+    const input = root.value?.querySelector("textarea") ?? null;
+    if (input === null) return;
+    const current = input.value;
+    const untouched = current.trim() === "" || INLINE_PRESETS.some((preset) => current === text(`ai.preset.${preset.id}.text`));
+    const added = `${untouched || current.endsWith("\n") ? "" : "\n"}${text(`ai.preset.${id}.text`)}`;
+    focus();
+    if ((untouched ? 0 : current.length) + added.length > INLINE_INSTRUCTION_MAX) return;
+    if (untouched) input.select();
+    // 没有 `execCommand` 的环境（测试用的 DOM）直接改模型值。
+    if (!document.execCommand?.("insertText", false, added)) instruction.value = untouched ? added : current + added;
+    void nextTick(focus);
+}
+defineExpose({focus, fill});
 
-/** 在输入框或“预设”上按键；清单里的每一条是按钮，回车归它自己。 */
+/** 在输入框或“预设”上按键；清单里的每一条是按钮，回车归它自己（等于点它）。 */
 function onKeydown(event: KeyboardEvent): void {
     const target = event.target;
     if (event.isComposing || !(target instanceof HTMLElement) || !target.matches("textarea, [data-inline-ai-presets]")) return;
@@ -68,7 +86,7 @@ function onKeydown(event: KeyboardEvent): void {
             move(event.key === "ArrowDown" ? 1 : -1);
         } else if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
-            emit("preset", INLINE_PRESETS[active.value]!.id);
+            fill(INLINE_PRESETS[active.value]!.id);
         }
         return;
     }
@@ -77,7 +95,8 @@ function onKeydown(event: KeyboardEvent): void {
         presetsOpen.value = true;
     } else if (event.key === "Enter" && !event.shiftKey && target.matches("textarea")) {
         event.preventDefault();
-        if (!props.tooLong) emit("submit");
+        // 按住不放的那串回车不算：用回车选预设时手慢一点，不能接着把它发出去。
+        if (!props.tooLong && !event.repeat) emit("submit");
     }
 }
 /** 换一条，清单矮到要滚时跟着露出来。自己算滚动量：`scrollIntoView` 会连浮层与稿面一起滚。 */
@@ -117,11 +136,11 @@ function move(by: number): void {
                 :data-inline-ai-preset="preset.id"
                 @pointermove="active = at"
                 @focus="active = at"
-                @click="emit('preset', preset.id)"
+                @click="fill(preset.id)"
             >
+                <span class="markdown-ai-prompt__icon" :class="preset.icon" aria-hidden="true" />
                 <span class="markdown-ai-prompt__name">{{ text(`ai.preset.${preset.id}.name`) }}</span>
                 <span class="markdown-ai-prompt__desc">{{ text(`ai.preset.${preset.id}.text`) }}</span>
-                <span v-if="preset.completes" class="markdown-ai-prompt__cue">{{ text("ai.preset.needsWords") }}</span>
             </button>
         </div>
         <MarkdownAiFailure v-if="props.failure !== null" :failure="props.failure" @settings="emit('settings', props.failure)" />
@@ -248,16 +267,24 @@ function move(by: number): void {
     transform: rotate(180deg);
 }
 
-/* 清单压不下时只有它在里面滚，上面一行一直在。 */
+/*
+ * 清单压不下时只有它在里面滚，上面一行一直在。
+ *
+ * 三列由清单定、每一行用 subgrid 跟着：图标列对齐输入框左边的图标，名字列对齐框里的字（`--ai-indent`），
+ * 名字列宽取最长的那个名字，说明从同一条竖线起。
+ */
 .markdown-ai-prompt > .markdown-ai-prompt__list {
     position: relative;
-    display: flex;
+    display: grid;
     min-height: 0;
     flex: 0 1 auto;
-    flex-direction: column;
-    gap: 1px;
+    align-content: start;
+    /* 首列含行的 6px 左内距：subgrid 行的内距占在两端的列里。 */
+    grid-template-columns: 21px max-content minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 1px;
     overflow-y: auto;
-    padding: 7px 10px 6px 31px;
+    padding: 7px 8px 6px;
     background: color-mix(in srgb, var(--bg-subtle) 54%, transparent);
     box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent);
     scrollbar-color: color-mix(in srgb, var(--text-main) 18%, transparent) transparent;
@@ -265,52 +292,43 @@ function move(by: number): void {
 }
 
 .markdown-ai-prompt__preset {
-    display: flex;
-    flex-shrink: 0;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     align-items: center;
-    gap: 8px;
     height: 30px;
-    padding: 0 8px 0 6px;
+    padding-inline: 6px 8px;
     border-radius: 7px;
     text-align: start;
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .markdown-ai-prompt__preset[data-active] {
-    background: color-mix(in srgb, var(--accent-main) 8.5%, var(--bg-panel));
+    background: color-mix(in srgb, var(--text-main) 8.5%, transparent);
+}
+
+.markdown-ai-prompt__icon {
+    width: 15px;
+    height: 15px;
+    color: var(--text-secondary);
 }
 
 .markdown-ai-prompt__name {
-    flex-shrink: 0;
     color: var(--text-main);
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 600;
     line-height: 19.5px;
     white-space: nowrap;
 }
 
-.markdown-ai-prompt__preset[data-active] .markdown-ai-prompt__name {
-    color: var(--accent-text);
-}
-
 .markdown-ai-prompt__desc {
     min-width: 0;
-    flex: 1;
     overflow: hidden;
     color: var(--text-muted);
     font-size: 12px;
     line-height: 18px;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.markdown-ai-prompt__cue {
-    flex-shrink: 0;
-    margin-inline-start: 2px;
-    color: var(--text-muted);
-    font-size: 11px;
-    line-height: 16.5px;
-    opacity: 0.72;
 }
 
 .markdown-ai-prompt__note {
@@ -350,10 +368,6 @@ function move(by: number): void {
 
     .markdown-ai-prompt__presets {
         margin-inline-end: auto;
-    }
-
-    .markdown-ai-prompt > .markdown-ai-prompt__list {
-        padding: 7px 8px 6px 10px;
     }
 }
 </style>
