@@ -1,0 +1,122 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-palette-r1",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "正文配色",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "101aad83b900605ae1e641895e64ae6a1378614f67272509b18900a0ff8f8de7",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t21-palette-default",
+            "type": "single",
+            "label": "正文配色：默认用哪套？",
+            "options": [
+                {
+                    "value": "yan",
+                    "label": "砚彩：人物淡红、地点青、对话墨绿，像彩色钢笔墨水（推荐）"
+                },
+                {
+                    "value": "she",
+                    "label": "设色：人物胭脂、对话石青，国画淡设色"
+                },
+                {
+                    "value": "qing",
+                    "label": "青绿：人物石青、对话石绿，冷色"
+                },
+                {
+                    "value": "zhu",
+                    "label": "朱墨：朱红一色为主，像古籍朱批"
+                },
+                {
+                    "value": "qian",
+                    "label": "铅蜡：只有人名是红的，其余铅灰，最素"
+                },
+                {
+                    "value": "jiao",
+                    "label": "校样：人物淡紫、对话墨蓝，清爽"
+                },
+                {
+                    "value": "other",
+                    "label": "都不满意，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "yan"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 2,
+                "reason": "closed"
+            }
+        },
+        {
+            "id": "t21-palette-keep",
+            "type": "multi",
+            "label": "内置预设留哪几套？（可多选）",
+            "options": [
+                {
+                    "value": "yan",
+                    "label": "砚彩"
+                },
+                {
+                    "value": "qian",
+                    "label": "铅蜡"
+                },
+                {
+                    "value": "shuang",
+                    "label": "双印"
+                },
+                {
+                    "value": "jiao",
+                    "label": "校样"
+                },
+                {
+                    "value": "she",
+                    "label": "设色"
+                },
+                {
+                    "value": "zhu",
+                    "label": "朱墨"
+                },
+                {
+                    "value": "qing",
+                    "label": "青绿"
+                },
+                {
+                    "value": "cai",
+                    "label": "彩笺"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 2,
+                "reason": "closed"
+            }
+        }
+    ],
+    "publishedAt": "2026-12-31T07:38:03.989Z"
+}
