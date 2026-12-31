@@ -1741,12 +1741,13 @@ onBeforeUnmount(() => {
 }
 
 /*
- * 列表项之间与段落之间同样松（不看缩进开关）：行下的小字写在这一条最后一行的下面，挨着的下一条会贴上它。间距不跟小字开没开走，
+ * 列表项之间留半个段距（不看缩进开关）：比段落之间紧，几条短句仍读成一组；又要留得开，行下的小字写在这一条最后一行的下面，
+ * 零间距时下一条会贴上它。下限 0.6em 是给段距较小的禅模式的：那里半个段距只剩不到 1px 的空。间距不跟小字开没开走，
  * 否则拨动小字时正文会跳（docs/specs/workbench/prose-marks.md 的“行下的小字”）。
  */
 .markdown-control :deep(.nb-prose-list li + li),
 .markdown-control :deep(.nb-prose-list li > :is(ul, ol)) {
-    margin-top: var(--markdown-block-gap);
+    margin-top: max(calc(var(--markdown-block-gap) / 2), 0.6em);
 }
 
 .markdown-control :deep(p.is-editor-empty:first-child::before) {
