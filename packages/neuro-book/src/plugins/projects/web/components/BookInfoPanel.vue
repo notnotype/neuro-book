@@ -520,14 +520,62 @@ onBeforeUnmount(() => {
     opacity: 1;
 }
 
-/* 定位的参照：自己滚动的页（历法编辑）用绝对定位铺满它。 */
+/* 定位的参照：自己滚动的页（历法编辑）用绝对定位铺满它。各页里 `md` 的输入框都是 32px 高、圆角 8px、13.5px 的字。 */
 .book-info__body {
+    --control-h-md: 32px;
+    --radius-control: 8px;
+    --text-sm: 13.5px;
+    --control-px: 10px;
     position: relative;
     min-height: 0;
     flex: 1;
     padding: 2px 26px 24px;
     overflow: hidden auto;
     scrollbar-gutter: stable;
+}
+
+/* 几选一的小块：平的细边，选中的描强调色。比别处的浮起的样子轻，和这扇窗的纸卡放在一起不抢眼。 */
+.book-info__body :deep([role="radio"][data-option-key]) {
+    height: 29px;
+    padding: 0 10px;
+    border-color: color-mix(in srgb, var(--text-main) 15%, transparent);
+    border-radius: 7px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.book-info__body :deep([role="radio"][data-option-key]:not(:disabled):hover) {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+
+.book-info__body :deep([role="radio"][data-option-key][aria-checked="true"]) {
+    border-color: var(--accent-main);
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 0.5px var(--accent-main);
+    color: var(--accent-text);
+}
+
+/* 开关 36×21、球 17：和 13.5px 的行题配得上，比 `sm` 大一档。 */
+.book-info__body :deep([role="switch"]) {
+    width: 36px;
+    height: 21px;
+    padding: 1px;
+}
+
+.book-info__body :deep([role="switch"] > [data-state]) {
+    width: 17px;
+    height: 17px;
+}
+
+.book-info__body :deep([role="switch"] > [data-state="checked"]) {
+    translate: 15px 0;
+}
+
+.book-info__foot :deep(button),
+.book-info__guard > button {
+    padding-inline: 11px;
 }
 
 .book-info__body:has([data-book-page-fill]) {

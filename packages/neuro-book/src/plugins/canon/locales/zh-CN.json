@@ -1641,6 +1641,7 @@
         "title": "故事时间",
         "calendarGroup": "历法与起始日",
         "calendar": "历法",
+        "calendarPage": "编辑历法",
         "calendarNote": "决定卷章与时间线里的年月历制",
         "dayOne": "故事起始日",
         "dayOneHint": "设置后，可识别正文里的“第 12 天”等表述",

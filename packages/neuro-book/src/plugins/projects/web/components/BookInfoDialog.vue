@@ -101,6 +101,7 @@ onBeforeUnmount(() => {
     --book-info-rail: color-mix(in srgb, var(--bg-main) 50%, var(--bg-sidebar));
     --text-secondary: color-mix(in srgb, var(--text-main) 78.5%, var(--bg-sidebar));
     --text-muted: color-mix(in srgb, var(--text-main) 69.6%, var(--bg-sidebar));
+    --bg-subtle: color-mix(in srgb, var(--text-main) 2%, var(--bg-sidebar));
     overflow: hidden;
     border: 0;
     border-radius: 16px;

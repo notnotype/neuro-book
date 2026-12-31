@@ -25,6 +25,7 @@ const text = useBookOpeningText();
     border-radius: 6px;
     background: var(--bg-subtle);
     color: var(--text-secondary);
-    font: 12px/1.3 var(--font-ui);
+    font-size: 12px;
+    line-height: 1.3;
 }
 </style>

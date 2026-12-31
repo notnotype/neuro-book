@@ -353,12 +353,15 @@ onMounted(begin);
     margin-top: 9px;
 }
 
-.pact-page__edit--rule .pact-page__actions {
-    margin-top: 1px;
+.pact-page__edit :deep(textarea) {
+    display: block;
+    padding: 6px 10px;
+    resize: none;
 }
 
 .pact-page__remove {
     margin-inline-end: auto;
+    color: var(--status-danger);
 }
 
 .pact-page__refusal {
@@ -418,7 +421,7 @@ onMounted(begin);
     --control-h-sm: 30px;
     --text-xs: 12.5px;
     --radius-button-sm: 8px;
-    padding-inline: 12px;
+    padding-inline: 11px;
 }
 
 @container book-info (max-width: 520px) {

@@ -221,7 +221,7 @@ export const settingsWindowEntry = defineEntry({
                 const own = bookSettings.own.value;
                 const count = own.length;
                 const names = own.slice(0, BOOK_LINE_TITLES).map((setting) => windowOptions.text.t(setting.definition.declaration.title)).join(windowOptions.text.t(settingsText("window.listSeparator")));
-                return {badge: count === 0 ? "" : windowOptions.text.t(settingsText("book.badge", {count})), line: windowOptions.text.t(count === 0 ? settingsText("book.follow") : settingsText(count > BOOK_LINE_TITLES ? "book.lineMore" : "book.line", {count, names})), accent: count > 0};
+                return {badge: count === 0 ? "" : windowOptions.text.t(settingsText("book.badge", {count})), line: windowOptions.text.t(count === 0 ? settingsText("book.followAll") : settingsText(count > BOOK_LINE_TITLES ? "book.lineMore" : "book.line", {count, names})), accent: count > 0};
             },
         };
         const published = bindingsOf(settingsWindowState, {windowOpen: settingsWindow.open});
