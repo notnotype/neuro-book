@@ -49,6 +49,13 @@ export interface Gate {
     summary(id: string): string;
     aliases(id: string): readonly string[];
     secretClass(id: string): SecretClass;
+    /**
+     * 作者写的这段文字里，写到了哪些不能给写手的条目：本名或别名逐字出现就算。换个说法、只写一个字的名字认不出来。
+     * 名字与写手看得到的条目相同的不算（马甲的名字常常也是本体的别名）。已删除的条目也算：简报别处一律不写它的名字。
+     */
+    withheldIn(text: string): readonly string[];
+    /** 不能让写手知道是谁戴的马甲，不管这一场戴没戴：揭穿它的知识点里有保密以上的，而真相没给。 */
+    readonly hiddenMasks: ReadonlySet<string>;
     /** 目标藏着保密以上的知识点（或已删除、读不到的）时的情况；不藏的为 null。 */
     hiding(goal: string): HidingGoal | null;
     /** 这一场用的马甲（只看参与者的 `as`；身份是不是秘密都算）。 */
@@ -92,6 +99,8 @@ export interface GateInput {
     readonly reveals: ReadonlyMap<string, "hint" | "explicit">;
     /** 这一场涉及的知识点（简报一侧的集合）。 */
     readonly points: readonly string[];
+    /** 只准把这些知识点当作给了内容的：参与者比简报那份多时用，简报没写真相的不能因此算给了。 */
+    readonly given?: ReadonlySet<string>;
 }
 
 /** 章末：要写的这一章在这个框架的线上的章末（框架的视图已经在那条线上）。 */
@@ -213,7 +222,7 @@ export function makeGate(input: GateInput): Gate {
     // 这一场戴着的马甲的整组揭穿并进这一场涉及的知识点：组里的保密档本来写手就该知道，漏选会把整组连同作者的揭示一起扣掉。
     const points = [...new Set([...input.points, ...[...wornAll.values()].flatMap((masks) => [...masks]).flatMap((mask) => unmasks(mask))])].sort();
     // 到章末还没出场的知识点不给内容（名字也是占位，见 kind）。
-    const shown = new Set(points.filter((point) => !late(point) && (secrecy(point) === "secret" || (secrecy(point) === "topSecret" && input.reveals.has(point)))));
+    const shown = new Set(points.filter((point) => input.given?.has(point) !== false && !late(point) && (secrecy(point) === "secret" || (secrecy(point) === "topSecret" && input.reveals.has(point)))));
     // 身份按马甲判，不看这一场戴没戴它：揭穿它的那组里有保密以上的，身份就是秘密；其中有一条不给内容，身份就不给写手，整组都按
     // 不给内容写（没戴的马甲，组里的知识点多半不在这一场，自然不给）。作者最可能在马甲条目里写出他是谁，与戴不戴无关。
     const secretMask = (mask: string) => unmasks(mask).some((point) => isSecretPlus(secrecy(point)));
@@ -297,6 +306,28 @@ export function makeGate(input: GateInput): Gate {
     };
 
     const isEntry = (id: string) => stored(id) !== undefined;
+    // 拼简报要问几十段文字，条目的名字只收一遍。
+    let hiddenNames: readonly (readonly [string, readonly string[]])[] | null = null;
+    // 名字会随剧情改：初值、章首、章末的都算。
+    const namesOf = (id: string): readonly string[] => {
+        const init = (stored(id) as {readonly init?: {readonly name?: string; readonly aliases?: readonly string[]}} | undefined)?.init;
+        return [init, read(id, frame.position), read(id, end)].flatMap((item) => [item?.name ?? "", ...(item?.aliases ?? [])]).map((item) => item.trim()).filter((item) => [...item].length >= 2);
+    };
+    const withheldIn = (text: string): readonly string[] => {
+        if (hiddenNames === null) {
+            const all = view.entries().map((entry) => entry.id);
+            const plain = all.filter((id) => kind(id) === "plain");
+            const open = new Set(plain.map((id) => realName(id)));
+            // 删掉的条目已经不是秘密，只是没了：活着的条目拿它当别名，写的就是活着的那个。
+            const alive = new Set([...open, ...plain.flatMap((id) => aliases(id))]);
+            hiddenNames = all.flatMap((id) => {
+                if (kind(id) === "plain" || (secretClass(id) !== "withheld" && !gone(id))) return [];
+                const names = [...new Set(namesOf(id))].filter((item) => !(gone(id) ? alive : open).has(item));
+                return names.length === 0 ? [] : [[id, names] as const];
+            });
+        }
+        return hiddenNames.flatMap(([id, names]) => (names.some((item) => text.includes(item)) ? [id] : []));
+    };
     // 本体这一场身份不给写手时，他名下别的马甲（哪怕揭穿它只是普通档）的简介也会写出本名，同样不给。
     const describable = (id: string) => kind(id) === "plain" && !withheldPerson(id);
     const summary = (id: string) => (describable(id) ? (read(id, frame.position)?.summary ?? "") : "");
@@ -430,5 +461,5 @@ export function makeGate(input: GateInput): Gate {
         return found?.type === ENTRY_TYPES.goal && typeof found.parent === "string" && identityWithheld(found.parent);
     };
 
-    return {frame, shown, points, secrecy, isEntry, kind, name, describable, summary, aliases, identityWithheld, ownedByWithheld, relationVisible, secretClass, hiding, maskOf: (body) => worn.get(body), recognizes, value, blocks, subject, truth, hiddenGoal, narrativeName, rowName};
+    return {frame, shown, points, secrecy, isEntry, kind, name, describable, summary, aliases, identityWithheld, ownedByWithheld, relationVisible, secretClass, withheldIn, hiddenMasks: new Set([...withheldMasks].filter(secretMask)), hiding, maskOf: (body) => worn.get(body), recognizes, value, blocks, subject, truth, hiddenGoal, narrativeName, rowName};
 }

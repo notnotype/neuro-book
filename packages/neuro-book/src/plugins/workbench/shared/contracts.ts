@@ -24,7 +24,7 @@ import {workbenchText} from "./text";
 
 export {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, PROJECT_VIEW_CONTAINER, WORKBENCH_VIEW_CONTAINERS_POINT, WORKBENCH_VIEWS_POINT} from "./views";
 export type {ViewContainerDeclaration, ViewDeclaration, ViewLocation} from "./views";
-export {AGENT_SCENE_ID, ARRANGE_SCENE_VIEW_COMMAND, CANON_SCENE_ID, DEFAULT_SCENE_ID, LAUNCH_SCENE_PARAM, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, sceneFormOf, SCENE_SIDEBAR_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_SCENES_POINT, WRITING_SCENE_ID, ZEN_STATE} from "./scenes";
+export {AGENT_SCENE_ID, ARRANGE_SCENE_VIEW_COMMAND, CANON_SCENE_ID, DEFAULT_SCENE_ID, LAUNCH_SCENE_PARAM, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, SCENE_RETURNING_STATE, sceneFormOf, STACK_SCENE_VIEWS_COMMAND, SCENE_SIDEBAR_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_SCENES_POINT, WRITING_SCENE_ID, ZEN_STATE} from "./scenes";
 export type {SceneActionDecl, SceneAgentMode, SceneDeclaration, SceneTabScope, ScenePanelMode, ScenePrimaryRegion, SceneViewForm, WorkbenchMode, WrittenSceneDeclaration} from "./scenes";
 // 条目贡献点（状态栏、标题栏、活动栏底部）、页面浮层与无项目首页贡献点：定义与校验在各自的模块，其它插件只从这里引用（跨插件运行时导入只能指向 shared/contracts）。
 export {WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT} from "./items";
@@ -718,6 +718,11 @@ export interface ViewHead {
      * 没给按 false。
      */
     readonly collapsed?: Readonly<Ref<boolean>>;
+    /**
+     * 内容自己多高（CSS px，自绘的头算在内），视图写；null 是没有这个说法。场景里分出来浮着的一面（docs/specs/ui/workbench-shell.md 输出 46）没被拉过
+     * 大小时，窗跟着它长；别的地方不看它。
+     */
+    readonly fit?: Ref<number | null>;
 }
 
 /** 以上下文为键：视图手里只有 `context`，不另开一条注入通道。 */

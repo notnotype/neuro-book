@@ -10,7 +10,7 @@ import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contrac
 import type {CanonInput, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
 
 import type {BeforeWriting} from "../core/before-writing";
-import type {BriefResult} from "../core/brief";
+import type {BriefResult, WithheldBeat, WithheldNote} from "../core/brief";
 import type {ChapterChange} from "../core/author/chapter-changes";
 import type {ChapterNotes} from "../core/author/chapter-notes";
 import type {AuthorDecisionCounts, AuthorDecisionItem} from "../core/author/decisions";
@@ -19,6 +19,7 @@ import type {AuthorAttitude, AuthorGoal, AuthorHolder} from "../core/author/goal
 import type {AuthorKnowing, AuthorName, PointRelated} from "../core/author/knowing";
 import type {AuthorLedgerRow, LedgerSegment} from "../core/author/ledger";
 import type {SecretRow, SecretSegment} from "../core/author/secrets";
+import type {ChapterOutline} from "../core/outline";
 import {plotAuthorContract} from "../shared/author";
 import type {PlotAuthorInput, PlotAuthorMethod} from "../shared/author";
 import {plotBeatsContract} from "../shared/beats";
@@ -65,6 +66,8 @@ export interface AuthorOutputs {
     readonly decisions: AuthorPage<AuthorDecisionItem> & {readonly counts: AuthorDecisionCounts};
     readonly chapterNotes: AuthorStamp & ChapterNotes;
     readonly chapterChanges: AuthorStamp & {readonly items: readonly ChapterChange[]};
+    /** `withheld`：这一章的注释里，此刻拼简报会扣下哪几条、因为什么。`withheldBeats`：哪几拍的原话不进细纲段、写到了谁。 */
+    readonly chapterOutline: AuthorStamp & ChapterOutline & {readonly withheld: readonly WithheldNote[]; readonly withheldBeats: readonly WithheldBeat[]};
     readonly experience: AuthorPage<AuthorExperienceItem> & {readonly uncast: number};
 }
 

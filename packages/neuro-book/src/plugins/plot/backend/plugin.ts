@@ -161,11 +161,11 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 return typeof result === "string" ? fail(result) : fitted({version: main.version, inputDigest: main.stamp.inputDigest, ...result});
             }),
             brief: (input) => withView((main) => {
-                const result = composeBrief({view: main, chapter: input.chapter, outline: input.outline, targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
+                const result = composeBrief({view: main, chapter: input.chapter, ...(input.outline === undefined ? {} : {outline: input.outline}), targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
                 return typeof result === "string" ? fail(result) : fitted({version: main.version, ...result});
             }),
             pipelineBrief: (input) => withView((main) => {
-                const result = composePipelineBrief({view: main, chapter: input.chapter, outline: input.outline, targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
+                const result = composePipelineBrief({view: main, chapter: input.chapter, ...(input.outline === undefined ? {} : {outline: input.outline}), targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
                 return typeof result === "string" ? fail(result) : fitted({version: main.version, ...result});
             }),
             openViewpoint: async (input) => {
@@ -361,7 +361,7 @@ export const plotProjectPlugin: PluginDefinition = {
                 },
                 events: {},
             }));
-            const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon));
+            const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon, (chapter) => (usable ? instructions.get(chapter) : undefined)));
             const draftRemote = provideRemote(plotChapterDraftContract, () => remoteChapterDraft(storage));
             const beatsRemote = provideRemote(plotBeatsContract, () => remoteBeatsPlacement(placementStore, binderManager));
             return {

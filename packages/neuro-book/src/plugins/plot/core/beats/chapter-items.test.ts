@@ -94,6 +94,20 @@ describe("先收起", () => {
         expect(told("ch2")).toEqual([after]);
     });
 
+    test("改着数的也收得起来：数引的是细纲里那句话，话跟着讲述走了，数留下、记成作者给的", () => {
+        const {w, ctx, write} = world();
+        const money = w.entry({type: "人物", parent: null, folder: "", order: 0, init: {name: "星瑕", aliases: [], summary: "", text: [], data: {money: {type: MONEY.id, version: 1, enabled: true, fields: {存款: 40_000}}}}});
+        const spend = (quote: string) => ({op: "add" as const, at: {entry: money, path: "money.存款"}, value: -10_000, basis: {kind: "quote" as const, quote}});
+        const said = (id: string, quote: string): TellingDraft => ({...outline(id, 1), quote});
+        const once = w.change(chapter("ch1", 1), {...plan, patches: [spend("给她一万")], told: [said("ch1", "给她一万零花钱")]});
+        write(composeSetAsideItem(ctx(), {chapter: "ch1", beatId: once}));
+        expect(w.view().object({kind: "change", id: once})).toMatchObject({certainty: "idea", told: [], patches: [{value: -10_000, basis: {kind: "author"}}]});
+
+        const twice = w.change(chapter("ch2", 1), {...plan, patches: [spend("再给一万")], told: [said("ch2", "再给一万"), said("ch3", "上次再给一万的事")]});
+        write(composeSetAsideItem(ctx(), {chapter: "ch2", beatId: twice}));
+        expect(w.view().object({kind: "change", id: twice})).toMatchObject({patches: [{basis: {kind: "quote", quote: "再给一万"}}]});
+    });
+
     test("别的章还讲着的只是这一章不讲，照样算数", () => {
         const {w, ctx, write, told} = world();
         const a = w.change(chapter("ch1"), {...plan, told: [outline("ch1"), outline("ch2")]});

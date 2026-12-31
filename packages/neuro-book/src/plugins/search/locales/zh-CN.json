@@ -37,7 +37,7 @@
     },
     "page": {
         "heading": "全书查找",
-        "empty": "输入关键词以检索正文卷章、设定条目与剧情拍点。"
+        "empty": "输入关键词以检索正文卷章、设定条目与剧情节拍。"
     },
     "replace": {
         "groupTitle": "全书替换：{{query}} → {{replacement}}"

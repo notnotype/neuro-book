@@ -7,10 +7,11 @@
  */
 
 import {resolveRecord} from "@notnotype/nb-canon/schema";
-import type {Mark, RelativeAt, StoryChange, TellingDraft} from "@notnotype/nb-canon/schema";
+import type {CanonReadView, Mark, RelativeAt, StoryChange, StoryChangeDraft, TellingDraft} from "@notnotype/nb-canon/schema";
 
 import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import {effectiveTellings} from "../change-index";
+import {carryOutlineNotes} from "../outline/note-writes";
 import {composeCreateBeat} from "./beats";
 import {beatSceneIdOf} from "./checks";
 import {
@@ -308,6 +309,7 @@ export function composeMoveTellings(
         draft.told = draft.told.map((t, j) => (j === idx ? updated : t));
     }
 
+    carryOutlineNotes(view, stage);
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
 
@@ -342,6 +344,19 @@ export function composeSetTellingPerspective(
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
 
+/**
+ * 讲述拿掉以后，引着那句话的数没有了出处：校验按原话找，找不到就整次拒掉（docs/specs/canon/revisions.md 输出 3）。数是对的、只是不讲了，
+ * 依据改记成作者给的。留下的讲述里还有那句话，或还写在别的章的正文里时不改。
+ */
+function keepNumbers(view: CanonReadView, changeId: string, draft: StoryChangeDraft): void {
+    const left = new Set(draft.told.map((telling) => telling.id));
+    if (effectiveTellings(view).some((item) => item.owner.kind === "change" && item.owner.id === changeId && item.telling.source === "chapter" && item.located.kind === "found" && left.has(item.telling.id))) return;
+    draft.patches = draft.patches.map((patch) => {
+        const basis = patch.basis;
+        return basis?.kind !== "quote" || draft.told.some((telling) => telling.quote?.includes(basis.quote) === true) ? patch : {...patch, basis: {kind: "author"}};
+    });
+}
+
 /** 不讲了（输出 15）：去掉细纲或失联正文讲述；生效正文讲述拒成 `telling-written`。不改先后，清理接缝分场。 */
 export function composeUntell(ctx: BeatWriteContext, changeId: string, tellingId: string): BeatComposeResult {
     const {view} = ctx;
@@ -369,7 +384,9 @@ export function composeUntell(ctx: BeatWriteContext, changeId: string, tellingId
 
     const draft = stage.change(changeId)!;
     draft.told = draft.told.filter((t) => t.id !== tellingId);
+    keepNumbers(view, changeId, draft);
 
+    carryOutlineNotes(view, stage);
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
 
@@ -480,7 +497,9 @@ export function composeUntellMany(
     for (const item of items) {
         const draft = stage.change(item.changeId)!;
         draft.told = draft.told.filter((t) => t.id !== item.tellingId);
+        keepNumbers(view, item.changeId, draft);
     }
+    carryOutlineNotes(view, stage);
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
 
@@ -582,7 +601,9 @@ export function composeClearChapterTellings(ctx: BeatWriteContext, chapter: stri
         const draft = stage.change(changeId);
         if (draft === null) continue;
         draft.told = draft.told.filter((t) => t.id === undefined || !removeIds.has(t.id));
+        keepNumbers(view, changeId, draft);
     }
 
+    carryOutlineNotes(view, stage);
     return {ok: true, puts: stage.puts(), receipt: {}};
 }

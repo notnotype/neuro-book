@@ -95,8 +95,8 @@ export interface LayoutDragDrop<A extends WorkbenchJudgedAction = WorkbenchJudge
 export interface ScenePlace extends Omit<SceneDockAction, "kind"> {
     /** 指针进到这里算它；列在前面的先算。 */
     readonly hit: GridDropRect;
-    /** 停下去占的地方，画成落点。 */
-    readonly area: GridDropRect;
+    /** 停下去占的地方，画成落点；主视图自己让出地方时为 null，不另画。 */
+    readonly area: GridDropRect | null;
     /** 现在就在这里：松手是放回原处。 */
     readonly current: boolean;
 }
@@ -109,7 +109,16 @@ export interface SceneDragRules {
         readonly size: GridExtent;
         /** 能停在哪几处；一处都没有时只能浮着。 */
         places(): ReadonlyArray<ScenePlace>;
+        /**
+         * 叠着的一面拿起来就变成它自己的那扇窗，整扇跟着指针（和拖浮窗的头一样）：拿在手里的就是那张卡，不是一块写着名字的牌子。`origin` 是树区域的
+         * 左上角（视口坐标）。交回窗的面板与矩形（相对树区域）；已经不是叠着、或找不到那张卡时为 null，照别的办法拖。
+         */
+        lift(origin: GridDropPoint): {readonly panel: string; readonly rect: LayoutFloatRect} | null;
+        /** 跟手的窗此刻停在哪一处上面；哪一处都不在时为 null。只在变了时调。 */
+        over(place: ScenePlace | null): void;
     } | null;
+    /** 一场结束，提交之前。 */
+    end(): void;
 }
 
 export interface LayoutDragOptions {
@@ -271,6 +280,10 @@ interface DragRun {
     readonly newContainer: string;
     /** 场景右侧的一块能停的几处，拿起那一刻量的：预览里岛会收起，拖回去仍按原来的矩形判。 */
     places: ReadonlyArray<ScenePlace>;
+    /** 跟手的窗此刻停在其中哪一处上面。 */
+    over: ScenePlace | null;
+    /** 从主视图里拿起一张卡时给它开的那扇窗。 */
+    lifted: string | null;
     windowDrag: WindowDrag | null;
     /** 最后一次判定。 */
     judged: Judgement;
@@ -289,6 +302,8 @@ const idleRun = (judged: Judgement): DragRun => ({
     pressedAt: null,
     newContainer: "",
     places: [],
+    over: null,
+    lifted: null,
     windowDrag: null,
     judged,
     sort: {element: null, grab: null},
@@ -747,8 +762,12 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         const doc = options.doc();
         const moved: LayoutDragDrop = {action: {kind: "float", rect: windowRect(drag, point, options.extent())}, inPlace: false, preview: {areaRect: null, indicator: null, orientation: "horizontal"}};
         if (options.scene() !== null && doc.panels[source.panel]?.role !== "editor") {
-            const place = run.places.find((item) => rectContains(item.hit, point));
-            return place === undefined ? moved : placeDrop(place);
+            const place = run.places.find((item) => rectContains(item.hit, point)) ?? null;
+            if (place !== run.over) {
+                run.over = place;
+                arrangedOf(source)?.over(place);
+            }
+            return place === null ? moved : placeDrop(place);
         }
         // 窗经过活动栏继续浮着：停靠只有标签条、缝与窄带（输出 39），活动栏的入口条不收整个窗（输出 45 只说工具视图）。
         const seen = geometry(doc);
@@ -953,10 +972,9 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         // 被菜单、对话框挡住的不接收；键盘没有指针下的元素。指针在窗口外没有元素，算无落点。
         const covered = region === null && top !== null && !root.contains(top);
         if (source.kind === "container") return covered ? NOT_JUDGED : judgementOf(containerDrop(source, point));
-        if (source.kind === "panel") {
-            const {windowDrag} = run;
-            return windowDrag === null || covered ? NOT_JUDGED : judgementOf(windowDrop(windowDrag, source, point));
-        }
+        const {windowDrag} = run;
+        if (windowDrag !== null) return covered ? NOT_JUDGED : judgementOf(windowDrop(windowDrag, {kind: "panel", panel: windowDrag.panel}, point));
+        if (source.kind === "panel") return NOT_JUDGED;
         // 来源收起、展开那一刻屏幕上的判定，指针没动之前一直是它（被拒绝、编辑器的拒绝跟着留下）。排在遮挡之前：预览重排可能让按钮区滑到静止的指针下，那一次判定不能把它盖掉。
         if (region === null && live.unmoved(point)) return run.judged;
         const arranged = arrangedOf(source);
@@ -990,13 +1008,24 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         return next;
     }
 
+    /** 整扇窗跟手：抓住的是按下的那一点，过门槛时指针已经离开它几个像素。 */
+    function holdWindow(panel: string, rect: LayoutFloatRect, recorded: LayoutFloatRect, at: GridDropPoint): void {
+        const origin = treeOrigin();
+        run.windowDrag = {panel, origin, grab: {x: at.x - origin.x - rect.x, y: at.y - origin.y - rect.y}, from: {x: rect.x, y: rect.y}, shown: {width: rect.width, height: rect.height}, size: {width: recorded.width, height: recorded.height}};
+        options.markFloatMove(panel, rect);
+    }
+    function followWindow(drag: WindowDrag, point: GridDropPoint): void {
+        const at = windowRect(drag, point, options.extent());
+        options.placeFloat(drag.panel, {x: Math.round(at.x) - drag.from.x, y: Math.round(at.y) - drag.from.y});
+    }
+
     const handle = createLiveDragSession<WorkbenchDragSource, LayoutDragDrop, KeyboardRegion, LayoutTabSource, FrozenGeometry>(root, (engine) => ({
         host: liveHost(engine),
         grid: () => options.grid(),
         changed: (state) => showLive(state, engine),
         // 最大化时别的面板盖着，预览看不见；容器还没量到没有基准。键盘（没有指针可跟）与减少动效由会话先判。
         // 拖含几个视图的入口是落点指示，不走实时布局（输出 38、46）；整窗本身就在跟手；场景叠着的一面不在布局里，没有东西可收起。
-        live: (source) => (source.kind === "tab" && findTab(options.doc(), source.tab) !== null && options.feel() === "live" && options.maximized() === null && options.extent() !== null ? source : null),
+        live: (source) => (run.windowDrag === null && source.kind === "tab" && findTab(options.doc(), source.tab) !== null && options.feel() === "live" && options.maximized() === null && options.extent() !== null ? source : null),
         sourceAt,
         activate: (source, keyboard, at) => {
             run = freshRun(source.kind === "tab" && !keyboard ? (at?.pressed ?? null) : null, `${CUSTOM_CONTAINER_PREFIX}${crypto.randomUUID()}`);
@@ -1008,17 +1037,23 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
                 const rect = options.floats().find((float) => float.id === source.panel)?.rect;
                 const recorded = options.doc().floats.find((float) => float.panel === source.panel)?.rect;
                 if (rect === undefined || recorded === undefined || at === null) return false;
-                // 抓住的是按下的那一点：过门槛时指针已经离开它几个像素。
-                const origin = treeOrigin();
-                const pressed = {x: at.pressed.x - origin.x, y: at.pressed.y - origin.y};
-                run.windowDrag = {panel: source.panel, origin, grab: {x: pressed.x - rect.x, y: pressed.y - rect.y}, from: {x: rect.x, y: rect.y}, shown: {width: rect.width, height: rect.height}, size: {width: recorded.width, height: recorded.height}};
-                options.markFloatMove(source.panel, rect);
+                holdWindow(source.panel, rect, recorded, at.pressed);
                 return true;
+            }
+            const lifted = keyboard || at === null ? null : (arrangedOf(source)?.lift(treeOrigin()) ?? null);
+            if (lifted !== null && at !== null) {
+                run.lifted = lifted.panel;
+                holdWindow(lifted.panel, lifted.rect, lifted.rect, at.pressed);
+                // 窗这时还没画出来，指针又可能不再动：画出来以后再放一次。
+                const {windowDrag} = run;
+                void nextTick(() => {
+                    if (run.windowDrag === windowDrag && windowDrag !== null) followWindow(windowDrag, at.point);
+                });
             }
             return true;
         },
         // 实时布局的判定基准是拿起时的矩形，容器变了就没了，也没法从预览里量回来：整场取消。落点指示按当前位置重算（输出 32）。
-        structure: () => JSON.stringify([layoutStructureKey(options.doc()), options.editorTabs()?.structure() ?? null, engine.state().active ? extentKey(options.extent()) : null]),
+        structure: () => JSON.stringify([layoutStructureKey(options.doc(), run.lifted), options.editorTabs()?.structure() ?? null, engine.state().active ? extentKey(options.extent()) : null]),
         resolve: (input) => {
             const judged = resolveDrop(input);
             run.judged = judged;
@@ -1028,10 +1063,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             options.moveGhost(input.point);
             // 窗一直跟着指针，放不下也跟。写放在判定读完之后。
             const {windowDrag} = run;
-            if (windowDrag !== null) {
-                const at = windowRect(windowDrag, input.point, options.extent());
-                options.placeFloat(windowDrag.panel, {x: Math.round(at.x) - windowDrag.from.x, y: Math.round(at.y) - windowDrag.from.y});
-            }
+            if (windowDrag !== null) followWindow(windowDrag, input.point);
             return drop;
         },
         // 拖着标签靠近标签条的一端：条在滚就跟着滚（docs/specs/workbench/editor.md 输出 55）。几段各自滚，所以交每一段，不滚的由会话跳过。
@@ -1058,6 +1090,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             root.ownerDocument.documentElement.toggleAttribute("data-workbench-dragging", active);
             if (active) return;
             setRejected(false);
+            options.scene()?.end();
             // 放下、取消、中止都经过这里，并且先于提交：会话在调这里之前结束引擎（撤预览、经 `measureSorted` 放回排序中的标签），撤预览和提交在同一个同步段，不闪。
             if (run.windowDrag !== null) options.placeFloat(run.windowDrag.panel, null);
             run = idleRun(run.judged);

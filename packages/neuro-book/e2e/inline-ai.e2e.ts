@@ -250,7 +250,7 @@ test("深度共创：`/` 把没写的拍排在最前，选它就在原地写，�
     await expect(page.locator("[data-inline-ai-beat-mark]").first()).toBeVisible();
     await expect(page.locator('[data-inline-ai-continue="beat"]')).toBeVisible();
     await page.locator("[data-inline-ai-pick]").click();
-    await expect(page.getByRole("option").first()).toContainText("拍 1");
+    await expect(page.getByRole("option").first()).toContainText("节拍 1");
     await expect(page.locator("[data-inline-ai-continue]")).toHaveCount(0);
 
     await endpointControl(endpoint.control).script("雨檐很窄。\n\n*她在等我先开口。*");

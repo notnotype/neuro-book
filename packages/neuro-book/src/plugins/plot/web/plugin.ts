@@ -32,8 +32,8 @@ import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {ARRANGE_SCENE_VIEW_COMMAND, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, sceneFormOf, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID, ZEN_STATE} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
+import {ARRANGE_SCENE_VIEW_COMMAND, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, SCENE_RETURNING_STATE, sceneFormOf, STACK_SCENE_VIEWS_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, VIEW_OWN_HEAD, VIEW_SURFACE, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID, ZEN_STATE} from "nbook/plugins/workbench/shared/contracts";
+import type {SceneViewForm, ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn, ViewOwnHeadOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {windowCloseKey} from "nbook/shared/host";
@@ -63,12 +63,15 @@ import {
     OPEN_SECRETS_COMMAND,
     OPEN_TIMELINE_COMMAND,
     OPEN_WORLDLINES_COMMAND,
+    PLOT_CARD_VIEWS,
+    PLOT_CARDS,
     PLOT_NAV_VIEW,
     SECRETS_PAGE,
     TIMELINE_PAGE,
     TOGGLE_DUAL_VIEW_COMMAND,
     DUAL_VIEW_SHOWN_STATE,
 } from "../shared/sidebar";
+import type {PlotCard} from "../shared/sidebar";
 import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
@@ -81,11 +84,15 @@ import {createArrangeIsland} from "./beats/arrange-island";
 import {firstBinderChapterId, parseBinderChapterId} from "./beats/chapter-address";
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterDraftsOf} from "./beats/chapter-draft-store";
+import {cheatSessionOf} from "./beats/chapter-cheat-session";
 import {chapterEditSource} from "./beats/chapter-edits";
+import {firstChapterOf, firstChapterStore, memoryFirstChapter} from "./beats/first-chapter-record";
 import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
+import {keepTypedWords, localTypingKeep} from "./beats/typing-keep";
 import {chapterBeatFilter} from "./beats/chapter-line";
 import {inlineChapterSource} from "./beats/inline-chapter";
 import type {ProseSpot} from "./beats/chapter-items";
+import type {CardPlaces} from "./beats/card-places";
 import type {DraftPlace} from "./beats/draft-place";
 import {createChapterNoteProviders} from "./chapter-notes";
 import {entryCautionSource} from "./entry-caution";
@@ -196,6 +203,30 @@ const CHAPTER_DRAFT_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
     defaultPlaced: false,
     minimumSize: {width: 240, height: 140},
 };
+/** “本章剧情”里拿出来单独摆的几张卡：只在写作景里各自浮着，IDE 布局里没有它们的位置。 */
+const PLOT_CARD_ICONS = {
+    beats: "i-lucide-list",
+    outline: "i-lucide-list-tree",
+    relations: "i-lucide-users",
+    knowing: "i-lucide-eye",
+    present: "i-lucide-user-round",
+    wants: "i-lucide-heart",
+    seeds: "i-lucide-flag",
+    due: "i-lucide-clock",
+} as const satisfies Readonly<Record<PlotCard, string>>;
+const plotCardDeclaration = (card: PlotCard): Written<ViewDeclaration, "title"> => ({
+    icon: PLOT_CARD_ICONS[card],
+    location: "auxiliarybar",
+    order: 22 + PLOT_CARDS.indexOf(card),
+    layout: "fill",
+    revealRegion: false,
+    defaultPlaced: false,
+    movable: false,
+    sceneOnly: true,
+    minimumSize: {width: 260, height: 96},
+});
+/** 窗头那一条有多高：带章名的两张纸高一点（`ChapterSheetHead`），别的同卡头。 */
+const PLOT_CARD_BANDS = {beats: 44, outline: 44, relations: 40, knowing: 40, present: 40, wants: 40, seeds: 40, due: 40} as const satisfies Readonly<Record<PlotCard, number>>;
 const CHAPTER_CHEAT_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {
     icon: "i-lucide-scroll-text",
     restore: true,
@@ -376,6 +407,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_CHEAT_PAGE, declaration: CHAPTER_CHEAT_PAGE_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: CHAPTER_CHEAT_VIEW, declaration: CHAPTER_CHEAT_VIEW_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: CHAPTER_DRAFT_VIEW, declaration: CHAPTER_DRAFT_VIEW_DECLARATION},
+            ...PLOT_CARDS.map((card) => ({capability: WORKBENCH_VIEWS_POINT, id: PLOT_CARD_VIEWS[card], declaration: plotCardDeclaration(card)})),
             ...plotState.contributions,
             ...EDITOR_TITLE_ITEMS.map(({id, declaration}) => ({capability: EDITOR_TITLE_POINT, id, declaration})),
             ...EXPLORER_CONTEXT_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
@@ -415,7 +447,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             }
             const chapterEdits = await context.services.resolve(chapterEditsKey);
             if (chapterEdits.status === "resolved" && !context.signal.aborted) {
-                const release = chapterEdits.instance.register(chapterEditSource(beatsStore));
+                const release = chapterEdits.instance.register(chapterEditSource(beatsStore, (chapter) => (cheatSessionOf(client).fresh.value = chapter)));
                 context.signal.addEventListener("abort", release, {once: true});
             }
             const entryForeshadows = await context.services.resolve(entryForeshadowsKey);
@@ -467,6 +499,9 @@ export const plotBrowserPlugin: PluginDefinition = {
             const arrangeStrands = storage.status === "resolved" && diagnostics.status === "resolved" && boundProject.status === "resolved" && boundProject.instance.project !== null
                 ? arrangeStrandsOf(arrangeStrandsStore.create(context, {storage: storage.instance, diagnostics: diagnostics.instance}))
                 : memoryArrangeStrands();
+            const firstChapter = storage.status === "resolved" && diagnostics.status === "resolved"
+                ? firstChapterOf(firstChapterStore.create(context, {storage: storage.instance, diagnostics: diagnostics.instance}))
+                : memoryFirstChapter();
             const arrangeIsland = createArrangeIsland({
                 hosted: () => stateText(WORKBENCH_MODE_STATE) === "scene" && stateText(WORKBENCH_ACTIVE_SCENE_STATE) === ARRANGE_SCENE_ID,
                 visible: () => stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW,
@@ -657,6 +692,8 @@ export const plotBrowserPlugin: PluginDefinition = {
             if (boundProject.status === "resolved" && boundProject.instance.project !== null && !context.signal.aborted) {
                 const keep = localDraftKeep(boundProject.instance.project.id);
                 const drafts = chapterDraftsOf(client, keep);
+                const typingKeep = localTypingKeep(boundProject.instance.project.id);
+                const typed = keepTypedWords(cheatSessionOf(client), typingKeep, () => reads.connection.value !== "no-project");
                 const stopDraftGuard = guardDrafts(drafts, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, (chapter) => {
                     drafts.turn(chapter, "draft");
                     execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
@@ -664,12 +701,16 @@ export const plotBrowserPlugin: PluginDefinition = {
                 });
                 // 不等作者打开那一章：上次没存完的，连上就补存。
                 const stopRecover = watch(() => reads.connection.value, (now) => {
-                    if (now === "online") drafts.recover();
+                    if (now !== "online") return;
+                    drafts.recover();
+                    typed.recover();
                 }, {immediate: true});
                 context.signal.addEventListener("abort", () => {
                     stopDraftGuard();
                     stopRecover();
                     keep.close();
+                    typed.stop();
+                    typingKeep.close();
                 }, {once: true});
             }
 
@@ -688,6 +729,45 @@ export const plotBrowserPlugin: PluginDefinition = {
                     arrange: (next) => execute(ARRANGE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_DRAFT_VIEW, form: next}),
                 };
             });
+            const formOf = (viewId: string): SceneViewForm | null => sceneFormOf(stateText(SCENE_FORMS_STATE), viewId);
+            const cardPlaces: CardPlaces = {
+                get available() {
+                    return PLOT_CARDS.some((card) => formOf(PLOT_CARD_VIEWS[card]) !== null);
+                },
+                floating: (card) => formOf(card === "draft" ? CHAPTER_DRAFT_VIEW : PLOT_CARD_VIEWS[card]) === "float",
+                get returning() {
+                    const viewId = stateText(SCENE_RETURNING_STATE);
+                    return PLOT_CARDS.find((card) => PLOT_CARD_VIEWS[card] === viewId) ?? null;
+                },
+                set: (card, floating) => execute(ARRANGE_SCENE_VIEW_COMMAND, {viewId: PLOT_CARD_VIEWS[card], form: floating ? "float" : "stacked"}),
+                stackAll: () => execute(STACK_SCENE_VIEWS_COMMAND, {}),
+                showPanel: () => {
+                    if (stateText(SCENE_AUX_VIEW_STATE) !== CHAPTER_CHEAT_VIEW) execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW});
+                },
+            };
+            const openArrange = (chapter?: string): void => execute(OPEN_ARRANGE_COMMAND, chapter ? {chapter} : {});
+            /** 稿面旁边打开一张剧情页面：稿面没开着时没有可以并排的，写作景会整页换走，所以先把这一章打开。 */
+            const openBeside = async (command: string, args: Readonly<Record<string, string>>, chapterId?: string): Promise<void> => {
+                await makeRoomForDual();
+                if (chapterId) await commands?.execute(CANON_OPEN_CHAPTER_COMMAND, {chapter: chapterId});
+                execute(command, {group: "side", ...args});
+            };
+            /** 面板与单独摆着的几张卡用同一套：它们看同一份，先挂上的那个建。 */
+            const actions = {
+                reads,
+                client,
+                beatsStore,
+                activeDocument,
+                onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
+                onOpenArrange: (chapterId: string) => openArrange(chapterId),
+                onOpenArrangeSplit: (chapterId?: string) => openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
+                onOpenChapter: (chapter: string, spot?: ProseSpot) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter, ...(spot === undefined ? {} : {spot})}),
+                onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
+                onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
+                onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
+                onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
+                onOpenModels: openModels,
+            };
             const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
                 load: async () => {
@@ -702,35 +782,14 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 // 新一代实例可能已经先挂上了：只清掉自己交的那一份。
                                 if (cheatContext.value === props.context) cheatContext.value = null;
                             });
-                            const openArrange = (chapter?: string): void => execute(OPEN_ARRANGE_COMMAND, chapter ? {chapter} : {});
-                            /** 稿面旁边打开一张剧情页面：稿面没开着时没有可以并排的，写作景会整页换走，所以先把这一章打开。 */
-                            const openBeside = async (command: string, args: Readonly<Record<string, string>>, chapterId?: string): Promise<void> => {
-                                await makeRoomForDual();
-                                if (chapterId) await commands?.execute(CANON_OPEN_CHAPTER_COMMAND, {chapter: chapterId});
-                                execute(command, {group: "side", ...args});
-                            };
-                            const actions = {
-                                reads,
-                                client,
-                                beatsStore,
-                                activeDocument,
-                                onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
-                                onOpenArrange: (chapterId: string) => openArrange(chapterId),
-                                onOpenArrangeSplit: (chapterId?: string) => openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
-                                onOpenChapter: (chapter: string, spot?: ProseSpot) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter, ...(spot === undefined ? {} : {spot})}),
-                                onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
-                                onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
-                                onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
-                                onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
-                                onOpenModels: openModels,
-                            };
                             return () => {
                                 const headSlots = viewHeadOf(props.context)?.slots.value ?? null;
-                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, draftPlace: draftPlace.value, ...actions});
+                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, draftPlace: draftPlace.value, places: cardPlaces, firstChapter, ...actions});
                                 // 编排景：这个视图的位置是三页签的右岛，“本章剧情”是其中一页，跟着编排页当前的章。
                                 const page = arrangeIsland.page.value;
                                 return h(Island, {island: arrangeIsland, headSlots}, () => h(View, {
                                     ...actions,
+                                    firstChapter,
                                     follow: () => page?.chapter() ?? null,
                                     onOpenChapter: (chapter: string) => page?.goChapter(chapter),
                                     // 编排景里“在编排里看”就是换到那一章。
@@ -762,6 +821,27 @@ export const plotBrowserPlugin: PluginDefinition = {
                     });
                 },
             };
+
+            const plotCardView = (card: PlotCard): ViewImplementation & ViewHeadOptIn & ViewOwnHeadOptIn & ViewSurfaceOptIn => ({
+                [VIEW_HEAD]: "start",
+                [VIEW_OWN_HEAD]: {band: PLOT_CARD_BANDS[card]},
+                [VIEW_SURFACE]: "paper",
+                load: async () => {
+                    const {default: View} = await import("./components/beats/ChapterCardView.vue");
+                    return defineComponent({
+                        name: "ChapterCardViewHost",
+                        inheritAttrs: false,
+                        props: {context: {type: Object as PropType<ViewContext>, required: true}},
+                        setup(props) {
+                            const head = viewHeadOf(props.context);
+                            const onFit = (height: number): void => {
+                                if (head?.fit !== undefined) head.fit.value = height;
+                            };
+                            return () => h(View, {card, places: cardPlaces, firstChapter, onFit, ...actions});
+                        },
+                    });
+                },
+            });
 
             /** “剧情”分节实例的上下文，做法同 `cheatContext`。 */
             const navContext = shallowRef<ViewContext | null>(null);
@@ -837,6 +917,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 client,
                                 beatsStore,
                                 activeDocument: followedChapterDocument,
+                                firstChapter,
                                 onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
                                 onOpenArrange: (chapterId: string) => openArrange(chapterId),
                                 onOpenArrangeSplit: (chapterId?: string) => void openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
@@ -889,7 +970,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), newGoalsState, {reads, client, open}),
                     },
                     [MARKDOWN_ANNOTATIONS_POINT]: {[knowingMarks.id]: chapterNotes.knowing, [foreshadowMarks.id]: chapterNotes.foreshadow},
-                    [WORKBENCH_VIEWS_POINT]: {[PLOT_NAV_VIEW]: plotNavView, [CHAPTER_CHEAT_VIEW]: chapterCheatView, [CHAPTER_DRAFT_VIEW]: chapterDraftView},
+                    [WORKBENCH_VIEWS_POINT]: {[PLOT_NAV_VIEW]: plotNavView, [CHAPTER_CHEAT_VIEW]: chapterCheatView, [CHAPTER_DRAFT_VIEW]: chapterDraftView, ...Object.fromEntries(PLOT_CARDS.map((card) => [PLOT_CARD_VIEWS[card], plotCardView(card)]))},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publishedState.bindings),
                     [EDITOR_TITLE_POINT]: menuImplementations(EDITOR_TITLE_ITEMS),
                     [EXPLORER_CONTEXT_POINT]: menuImplementations(EXPLORER_CONTEXT_ITEMS),

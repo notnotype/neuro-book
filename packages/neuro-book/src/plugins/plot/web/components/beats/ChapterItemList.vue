@@ -1,15 +1,14 @@
 <script setup lang="ts">
-/** “写这章”的条目列表（同名 .md）：左侧是本章里互为因果的连线，可以拖动或按键换次序，末尾记一条。 */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
+/** 节拍列表（同名 .md）：可以拖动、点上移下移或按键换次序，末尾记一条。 */
+import {computed, ref, useTemplateRef, watch} from "vue";
 
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {useSortable} from "@notnotype/nb-layout/vue";
-import {motionMs} from "@notnotype/nb-ui/composables";
 
 import {BEAT_TEXT_MAX} from "../../../core/beats/beats";
-import {itemEdges} from "../../beats/chapter-items";
 import type {ChapterItem, ItemMark, KnownName} from "../../beats/chapter-items";
 import type {PlotPerson} from "../../beats/chapter-people";
+import {isComposing} from "../../beats/composing";
 import type {PatchLook} from "../../beats/item-patch";
 import {ROW_MOTION} from "../../beats/pane-motion";
 import {usePlotText} from "../../text";
@@ -33,6 +32,8 @@ const props = withDefaults(defineProps<{
     hasNext?: boolean;
     /** 能挪去的别的章，按卷分组的菜单项。 */
     moveTargets?: readonly DropdownMenuItemData[];
+    /** 这一拍能归进哪几场；本章一场都没有时是空的。 */
+    sceneMenu?: (beat: string) => readonly DropdownMenuItemData[];
     /** 记一条里写着的字（按章存在外面）。 */
     adding?: string;
     addBusy?: boolean;
@@ -41,11 +42,13 @@ const props = withDefaults(defineProps<{
     spotlight?: string | null;
     /** 换次序，`before` 是放到哪一条前面，null 是末尾。写完（成或不成都说过原因）才完成：这段时间列表留着放下的样子。模板里写 `@reorder`。 */
     onReorder?: (beat: string, before: string | null) => void | PromiseLike<unknown>;
-}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], adding: "", addBusy: false, addFailure: null, spotlight: null, onReorder: undefined});
+}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], sceneMenu: () => () => [], adding: "", addBusy: false, addFailure: null, spotlight: null, onReorder: undefined});
 
 const emit = defineEmits<{
     toggle: [beat: string];
     action: [action: string, beat: string];
+    /** 正在改的那句写到哪了。 */
+    typing: [text: string];
     save: [beat: string, text: string];
     "cancel-edit": [];
     "open-person": [person: string];
@@ -53,6 +56,9 @@ const emit = defineEmits<{
     "update:adding": [text: string];
     add: [];
 }>();
+
+/** 一条里面最下面的一块，跟着那一条。 */
+defineSlots<{below?: (given: {readonly beat: string}) => unknown}>();
 
 const text = usePlotText();
 /** 只有一组；`useSortable` 按组认位置。 */
@@ -89,6 +95,7 @@ function menuOf(item: ChapterItem, at: number): readonly DropdownMenuItemData[] 
         write("edit", text("cheat.editLine"), "i-lucide-pencil"),
         ...(props.quotes.has(item.beatId) ? [{id: "quote", label: text("cheat.menuQuote"), iconClass: "i-lucide-quote"}] : []),
         ...(item.state === "written" ? [{id: "prose", label: text("cheat.menuProse"), iconClass: "i-lucide-arrow-right"}] : []),
+        write("note", text("cheat.note.write"), "i-lucide-pen-line"),
         write("more", text("cheat.editMore"), "i-lucide-square-pen"),
         write("key", text(item.keyed ? "cheat.unsetKey" : "cheat.setKey"), item.keyed ? "i-lucide-star-off" : "i-lucide-star"),
         {id: "sep-1", label: "", separator: true},
@@ -104,25 +111,39 @@ function menuOf(item: ChapterItem, at: number): readonly DropdownMenuItemData[] 
     ];
 }
 
-/** 按键挪的那一条：行在页面上换了位置，浏览器会丢掉它的焦点，挪完还给它，接着能再按。 */
-let moved: string | null = null;
+/** 按键或点按钮挪的那一条：行在页面上换了位置，浏览器会丢掉它的焦点，挪完还给它，接着能再按。 */
+let moved: {readonly beat: string; readonly at: string} | null = null;
+/** 刚对它做了会让它离开这一章的事：它走了以后焦点给接替它位置的那一条，键盘不用从头再走一遍。 */
+let leaving: {readonly beat: string; readonly at: number} | null = null;
 watch(() => order.value.join("\n"), () => {
-    const beat = moved;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    const focusIn = (beat: string | undefined, selector: string): void => {
+        if (beat === undefined) return;
+        const row = list.value?.querySelector(`[data-cheat-beat="${CSS.escape(beat)}"]`);
+        (row?.querySelector<HTMLElement>(`${selector}:not(:disabled)`) ?? row?.querySelector<HTMLElement>("[data-cheat-toggle]"))?.focus({preventScroll: true});
+    };
+    if (moved !== null && lost) focusIn(moved.beat, moved.at);
     moved = null;
-    if (beat !== null && (document.activeElement === null || document.activeElement === document.body)) list.value?.querySelector<HTMLElement>(`[data-cheat-beat="${CSS.escape(beat)}"] [data-cheat-toggle]`)?.focus();
+    if (leaving === null || order.value.includes(leaving.beat)) return;
+    if (lost) focusIn(order.value[Math.min(leaving.at, order.value.length - 1)], "[data-cheat-toggle]");
+    leaving = null;
 }, {flush: "post"});
 /** 上移、下移：换次序写成“放到哪一条前面”。 */
-function step(beat: string, by: -1 | 1): void {
+function step(beat: string, by: -1 | 1, from = "[data-cheat-toggle]"): void {
     const at = order.value.indexOf(beat);
     const to = at + by;
     if (props.blocked !== null || at < 0 || to < 0 || to >= order.value.length) return;
-    moved = beat;
+    moved = {beat, at: from};
     mover.value = beat;
     void props.onReorder?.(beat, by < 0 ? order.value[to]! : (order.value[to + 1] ?? null));
 }
 function onAction(action: string, beat: string): void {
-    if (action === "up" || action === "down") step(beat, action === "up" ? -1 : 1);
-    else emit("action", action, beat);
+    if (action === "up" || action === "down") {
+        step(beat, action === "up" ? -1 : 1, `[data-cheat-act="${action}"]`);
+        return;
+    }
+    leaving = {beat, at: order.value.indexOf(beat)};
+    emit("action", action, beat);
 }
 function onKey(event: KeyboardEvent): void {
     const at = event.target as Element;
@@ -133,91 +154,18 @@ function onKey(event: KeyboardEvent): void {
     step(beat, event.key === "ArrowUp" ? -1 : 1);
 }
 
-// ── 左侧连线：两条之间的位置要等行画好才量得到 ──
-
-interface Wire {
-    readonly key: string;
-    readonly path: string;
-    readonly arrow: string;
-    /** `near` 是接着展开那一条的线，别的线这时退淡。 */
-    readonly tone: "near" | "far" | "dim" | undefined;
-}
-const wires = shallowRef<readonly Wire[]>([]);
-/** 条目多过这么多时，隔着几条的连线只在展开其中一条时画：不然左边是一团。 */
-const LONG_LIST = 10;
-const edges = computed(() => itemEdges(props.items));
-/**
- * 节点中心在列表里的位置，按排版算（`offset*`），不按画出来的盒子：换次序、换章时行带着位移动画，量画面会把半路上的位置记下来，而动画完了列表的
- * 高没变，不会再量一次。列表自己是定位元素，往上加到它为止。
- */
-function centerIn(root: HTMLElement, node: HTMLElement): {readonly x: number; readonly y: number} {
-    let [x, y] = [node.offsetWidth / 2, node.offsetHeight / 2];
-    for (let at: HTMLElement | null = node; at !== null && at !== root; at = (at.offsetParent ?? null) as HTMLElement | null) {
-        x += at.offsetLeft;
-        y += at.offsetTop;
-    }
-    return {x, y};
-}
-function measure(): void {
-    const root = list.value;
-    if (root === null) return;
-    const points = [...root.querySelectorAll<HTMLElement>("[data-cheat-node]")].map((node) => centerIn(root, node));
-    const open = props.expanded === null ? -1 : order.value.indexOf(props.expanded);
-    let lane = 0;
-    wires.value = edges.value.flatMap(({from, to}): Wire[] => {
-        const [start, end] = [points[from], points[to]];
-        const touches = open >= 0 && (from === open || to === open);
-        const next = to === from + 1;
-        if (start === undefined || end === undefined || (props.items.length > LONG_LIST && !next && !touches)) return [];
-        const tone = touches ? (next ? "near" : "far") : open >= 0 ? "dim" : undefined;
-        const key = `${order.value[from]!}>${order.value[to]!}`;
-        const n = (value: number): string => value.toFixed(1);
-        if (next) return [{key, tone, path: `M ${n(start.x)} ${n(start.y + 6)} L ${n(end.x)} ${n(end.y - 7)}`, arrow: `${n(end.x)},${n(end.y - 5)} ${n(end.x - 2.6)},${n(end.y - 9.5)} ${n(end.x + 2.6)},${n(end.y - 9.5)}`}];
-        const x = Math.max(5, start.x - 10 - (lane % 3) * 5.5);
-        lane += 1;
-        const r = 6;
-        return [{
-            key, tone,
-            path: `M ${n(start.x - 5)} ${n(start.y)} L ${n(x + r)} ${n(start.y)} Q ${n(x)} ${n(start.y)} ${n(x)} ${n(start.y + r)} L ${n(x)} ${n(end.y - r)} Q ${n(x)} ${n(end.y)} ${n(x + r)} ${n(end.y)} L ${n(end.x - 8)} ${n(end.y)}`,
-            arrow: `${n(end.x - 5.5)},${n(end.y)} ${n(end.x - 10)},${n(end.y - 2.6)} ${n(end.x - 10)},${n(end.y + 2.6)}`,
-        }];
-    });
-}
-watch([edges, () => props.expanded, () => props.editing], () => void nextTick(measure), {immediate: true, flush: "post"});
-/** 换次序时行要滑一会儿才到位，线按到位以后的位置量：滑着的时候线先隐去，到了再现出来，不指着空处。 */
-const sliding = ref(false);
-/** 拖着和等写入的时候，画出来的次序和条目的次序对不上，线没有地方可指。 */
-const wireless = computed(() => sliding.value || held.value !== null || drawn.value !== order.value.join("\n"));
-watch(wireless, (off) => {
-    if (!off) measure();
-}, {flush: "post"});
-let slid: ReturnType<typeof setTimeout> | undefined;
-watch(order, (now, before) => {
-    const kept = before.filter((beat) => now.includes(beat));
-    if (list.value === null || now.filter((beat) => before.includes(beat)).join("\n") === kept.join("\n")) return;
-    clearTimeout(slid);
-    sliding.value = true;
-    slid = setTimeout(() => (sliding.value = false), motionMs(list.value, "--motion-move"));
-});
-onBeforeUnmount(() => clearTimeout(slid));
-/** 设为重点时节点长大，长完圆心挪了一点：再量一次。 */
-function onSettled(event: TransitionEvent): void {
-    if (event.propertyName === "width" && event.target instanceof Element && event.target.matches("[data-cheat-node]")) measure();
-}
-// 展开、折行、面板变宽都会挪动节点：跟着列表的盒子量。
-let resized: ResizeObserver | null = null;
-onMounted(() => {
-    resized = new ResizeObserver(measure);
-    if (list.value !== null) resized.observe(list.value);
-});
-onBeforeUnmount(() => resized?.disconnect());
-
 // ── 记一条 ──
 
 const addBox = useTemplateRef<HTMLTextAreaElement>("addBox");
 const focused = ref(false);
+/** 正在写：加号让开，框铺到纸边，右边是加入与放弃。 */
+const writing = computed(() => focused.value || props.adding !== "");
+function giveUp(): void {
+    emit("update:adding", "");
+    addBox.value?.blur();
+}
 function onAddKey(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isComposing(event)) return;
     if (event.key === "Enter") {
         event.preventDefault();
         if (props.adding.trim() !== "" && !props.addBusy) emit("add");
@@ -231,10 +179,7 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
 
 <template>
     <div class="cil cp-scope">
-        <div ref="list" class="cil-list" :data-cheat-dragging="held === null ? undefined : ''" data-cheat-beats @keydown="onKey" @transitionend="onSettled">
-            <svg class="cil-wires" aria-hidden="true" :data-sliding="wireless ? '' : undefined">
-                <g v-for="wire in wires" :key="wire.key" :data-tone="wire.tone" data-cheat-wire><path :d="wire.path" /><polygon :points="wire.arrow" /></g>
-            </svg>
+        <div ref="list" class="cil-list" :data-cheat-dragging="held === null ? undefined : ''" data-cheat-beats @keydown="onKey">
             <TransitionGroup tag="ol" name="cil-row" class="cil-rows" :css="false" v-bind="ROW_MOTION">
                 <ChapterItemRow
                     v-for="(item, at) in shown"
@@ -248,25 +193,28 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                     :expanded="props.expanded === item.beatId"
                     :editing="props.editing?.beat === item.beatId ? props.editing.text : null"
                     :blocked="props.blocked"
-                    :has-next="props.hasNext"
+                    :first="at === 0"
+                    :last="at === shown.length - 1"
                     :data-mover="mover === item.beatId ? '' : undefined"
                     :data-sortable-key="item.beatId"
                     :data-sortable-section="SECTION"
                     :held="held === item.beatId"
                     :spot="props.spotlight === null ? null : item.cast.some((person) => person.id === props.spotlight) ? 'lit' : 'dim'"
                     :menu="menuOf(item, at)"
+                    :scenes="props.sceneMenu(item.beatId)"
                     @toggle="emit('toggle', item.beatId)"
                     @menu="(action) => onAction(action, item.beatId)"
                     @save="(words) => emit('save', item.beatId, words)"
+                    @typing="(words) => emit('typing', words)"
                     @cancel="emit('cancel-edit')"
                     @open-person="(person) => emit('open-person', person)"
                     @open-mark="(mark) => emit('open-mark', mark)"
-                />
+                ><slot name="below" :beat="item.beatId" /></ChapterItemRow>
             </TransitionGroup>
             <span class="sr-only" role="status">{{ announcement }}</span>
         </div>
-        <div class="cil-add" :data-first="props.items.length === 0 ? '' : undefined">
-            <span class="cil-add__mark i-lucide-plus" aria-hidden="true" />
+        <div class="cil-add" :data-first="props.items.length === 0 ? '' : undefined" :data-writing="writing ? '' : undefined">
+            <span class="cil-add__mark i-lucide-plus" aria-hidden="true" @click="addBox?.focus()" />
             <textarea
                 ref="addBox"
                 class="cil-add__box"
@@ -284,7 +232,8 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                 @focus="focused = true"
                 @blur="focused = false"
             />
-            <Transition name="cp-fade"><button v-if="props.adding.trim() !== ''" type="button" class="cil-add__save nb-ui-focus-ring" :disabled="props.blocked !== null || props.addBusy" :aria-busy="props.addBusy || undefined" data-cheat-add-save @click="emit('add')">{{ text("cheat.addBeatSave") }}</button></Transition>
+            <!-- 按下时框先失焦：这两枚跟着收掉就点不到了，所以按下不抢焦点。 -->
+            <Transition name="cp-fade"><span v-if="writing" class="cil-add__acts" @mousedown.prevent><button type="button" class="cil-add__save cp-hit nb-ui-focus-ring" :disabled="props.adding.trim() === '' || props.blocked !== null || props.addBusy" :aria-busy="props.addBusy || undefined" data-cheat-add-save @click="emit('add')">{{ text("cheat.addBeatSave") }}</button><button type="button" class="cil-add__cancel cp-hit nb-ui-focus-ring" :aria-label="text('cheat.addBeatCancel')" :title="text('cheat.addBeatCancel')" data-cheat-add-cancel @click="giveUp"><span class="i-lucide-x" aria-hidden="true" /></button></span></Transition>
             <Transition name="nb-ui-expand"><div v-if="props.addFailure !== null" class="cil-add__failure nb-ui-expand"><div><p role="alert" data-cheat-add-failure>{{ props.addFailure }}</p></div></div></Transition>
             <span v-if="focused && props.adding.length > BEAT_TEXT_MAX * 0.8" class="cil-add__count" data-cheat-add-count>{{ props.adding.length }}/{{ BEAT_TEXT_MAX }}</span>
         </div>
@@ -308,54 +257,6 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
     user-select: none;
 }
 
-.cil-wires {
-    position: absolute;
-    z-index: 2;
-    top: 0;
-    left: 0;
-    width: 38px;
-    height: 100%;
-    overflow: visible;
-    pointer-events: none;
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.cil-wires[data-sliding] {
-    opacity: 0;
-}
-
-.cil-wires path {
-    fill: none;
-    stroke: color-mix(in srgb, var(--accent-main) 46%, var(--border-strong));
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 1.6;
-    transition: stroke var(--motion-fast), opacity var(--motion-fast);
-}
-
-.cil-wires polygon {
-    fill: color-mix(in srgb, var(--accent-main) 60%, var(--border-strong));
-    transition: fill var(--motion-fast), opacity var(--motion-fast);
-}
-
-.cil-wires [data-tone="near"] path {
-    stroke: var(--accent-main);
-    stroke-width: 2;
-}
-
-.cil-wires [data-tone="far"] path {
-    stroke: var(--accent-main);
-    stroke-width: 1.8;
-}
-
-.cil-wires :is([data-tone="near"], [data-tone="far"]) polygon {
-    fill: var(--accent-main);
-}
-
-.cil-wires [data-tone="dim"] {
-    opacity: 0.22;
-}
-
 /* 两条交错而过时各是一张不透的纸，挪的那条在上面：透着的话两行字叠成一团。 */
 .cil-rows > .cil-row-move {
     background-color: var(--bg-panel);
@@ -370,15 +271,16 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
     position: relative;
     display: grid;
     align-items: start;
-    padding: 6px 10px 9px 6px;
-    grid-template-columns: 32px minmax(0, 1fr) auto;
+    padding: 7px 10px 8px 14px;
+    gap: 0 8px;
+    grid-template-columns: 10px minmax(0, 1fr) auto;
 }
 
 .cil-add:not([data-first])::before {
     position: absolute;
     top: 0;
-    right: 12px;
-    left: 38px;
+    right: 0;
+    left: 0;
     height: 1px;
     background: var(--cp-line);
     content: "";
@@ -387,25 +289,39 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
 .cil-add__mark {
     width: 13px;
     height: 13px;
-    margin: 5px 3px 0 auto;
+    margin: 6.5px -1.5px 0;
+    cursor: text;
     color: var(--text-muted);
+    transition: opacity var(--motion-fast);
+}
+
+.cil-add[data-writing] .cil-add__mark {
+    opacity: 0;
 }
 
 .cil-add__box {
     display: block;
     min-width: 0;
-    margin-inline-start: 2px;
-    padding: 1px 4px;
+    width: calc(100% + 12px);
+    margin-inline: -6px;
+    padding: 3px 6px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 7px;
     outline: 1.5px solid transparent;
     background: transparent;
     color: var(--text-main);
     field-sizing: content;
-    font: 13.5px/1.55 var(--font-ui);
+    font: 13.5px/20px var(--font-ui);
     overflow: hidden;
     resize: none;
-    transition: outline-color var(--motion-fast), background-color var(--motion-fast);
+    transition: outline-color var(--motion-fast), background-color var(--motion-fast), margin-inline-start var(--motion-base) var(--ease-layout), width var(--motion-base) var(--ease-layout), padding-inline-start var(--motion-base) var(--ease-layout);
+}
+
+/* 铺到纸边：盖过让开的加号，左边与“加入”右边的空一样宽。 */
+.cil-add[data-writing] .cil-add__box {
+    width: calc(100% + 24px);
+    margin-inline-start: -22px;
+    padding-inline-start: 9px;
 }
 
 .cil-add__box:hover:not(:focus, :disabled) {
@@ -419,27 +335,52 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
 
 .cil-add__box::placeholder {
     color: var(--text-muted);
+    font-size: 12.5px;
+}
+
+.cil-add__acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
 }
 
 .cil-add__save {
-    height: 23px;
-    margin-inline-start: 6px;
-    padding: 0 9px;
-    border-radius: 6px;
-    background: var(--accent-bg);
-    color: var(--accent-text);
+    position: relative;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 7px;
+    background: var(--accent-main);
+    color: var(--text-inverse);
     font-size: 11.5px;
     font-weight: 500;
+    transition: opacity var(--motion-fast);
     white-space: nowrap;
 }
 
 .cil-add__save:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
+}
+
+.cil-add__cancel {
+    position: relative;
+    display: grid;
+    width: 24px;
+    height: 26px;
+    border-radius: 7px;
+    color: var(--text-muted);
+    font-size: 13px;
+    place-items: center;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cil-add__cancel:hover {
+    background: var(--cp-wash);
+    color: var(--text-main);
 }
 
 /* 按钮淡出时停在原来那一格，不盖到输入框上。 */
-.cil-add__save.cp-fade-leave-active {
-    top: 6px;
+.cil-add__acts.cp-fade-leave-active {
+    top: 7px;
     right: 10px;
 }
 
@@ -449,7 +390,7 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
 
 .cil-add__failure,
 .cil-add__count {
-    margin: 0 0 0 6px;
+    margin: 0;
     font-size: 11.5px;
     grid-column: 2 / -1;
 }
@@ -465,7 +406,8 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .cil-rows > .cil-row-move {
+    .cil-rows > .cil-row-move,
+    .cil-add .cil-add__box {
         transition: none;
     }
 }

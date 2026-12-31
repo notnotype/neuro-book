@@ -129,7 +129,11 @@ export const RECORD_IDS = {
     beatScene: `${PLOT_PLUGIN_ID}.beatScene`,
     perspective: `${PLOT_PLUGIN_ID}.perspective`,
     label: `${PLOT_PLUGIN_ID}.label`,
+    outlineNote: `${PLOT_PLUGIN_ID}.outlineNote`,
 } as const;
+
+/** 一条细纲注释最长多少码元（docs/specs/plot/outline.md）：是给写手的一句提醒，不是正文。 */
+export const OUTLINE_NOTE_MAX = 4_000;
 
 /** 地点载荷（一场戏的 `place` 与拍的 `where` 共用）：条目引用或没建条目的文字二者之一；顶层显式写 `properties` 供 `refs` 静态寻址。 */
 const PLACE_SCHEMA = {
@@ -206,6 +210,25 @@ export const PLOT_RECORDS: readonly RecordDeclaration[] = [
             required: ["name", "color", "hidden"],
             additionalProperties: false,
         },
+    },
+    {
+        // 挂在一拍上写 `beat`；挂在一场或临时的一组上写 `beats`（写下时那几拍），是作者的一场时另有 `scene`；都没有的是整章的。
+        id: RECORD_IDS.outlineNote,
+        version: 1,
+        label: "细纲注释",
+        schema: {
+            type: "object",
+            properties: {
+                text: {type: "string", minLength: 1, maxLength: OUTLINE_NOTE_MAX},
+                chapter: {type: "string", minLength: 1},
+                beat: {type: "string", minLength: 1},
+                scene: {type: "string", minLength: 1},
+                beats: {type: "array", items: {type: "string", minLength: 1}},
+            },
+            required: ["text", "chapter"],
+            additionalProperties: false,
+        },
+        refs: [{path: "beat", kind: "change"}, {path: "scene", kind: "record", recordKinds: [RECORD_IDS.beatScene]}, {path: "beats[]", kind: "change"}],
     },
 ];
 
@@ -463,17 +486,17 @@ export const PLOT_DIAGNOSTICS: readonly DiagnosticDeclaration[] = [
     {id: CHECK_DIAGNOSTIC_IDS.noReaderQuestion, version: 1, level: "hint", label: "试读缺问题", key: ["objects"], inputs: CHECK_INPUTS},
     {id: CHECK_DIAGNOSTIC_IDS.badQuote, version: 1, level: "hint", label: "引文对不上", key: ["range"], inputs: CHECK_INPUTS},
     {id: CHECK_DIAGNOSTIC_IDS.stale, version: 1, level: "hint", label: "检查要重跑", key: ["range"], inputs: CHECK_INPUTS},
-    {id: BEAT_DIAGNOSTIC_IDS.isolated, version: 1, level: "hint", label: "孤立的拍", key: ["objects", "line"], inputs: "生效拍的前因、后果与日常标记"},
+    {id: BEAT_DIAGNOSTIC_IDS.isolated, version: 1, level: "hint", label: "孤立的节拍", key: ["objects", "line"], inputs: "生效拍的前因、后果与日常标记"},
     {id: BEAT_DIAGNOSTIC_IDS.danglingWritten, version: 1, level: "hint", label: "写了没下文", key: ["objects", "line"], inputs: "已写拍的前因、后果与结尾标记"},
     {id: BEAT_DIAGNOSTIC_IDS.rootless, version: 1, level: "hint", label: "没有起因", key: ["objects", "line"], inputs: "生效拍的前因、后果、开端标记与性质"},
     {id: BEAT_DIAGNOSTIC_IDS.unordered, version: 1, level: "hint", label: "没排先后", key: ["objects", "line"], inputs: "生效拍的先后键"},
-    {id: BEAT_DIAGNOSTIC_IDS.sceneSpanBroken, version: 1, level: "hint", label: "一场戏的跨度夹进了别的拍", key: ["objects"], inputs: "一场戏的成员、同时组与线上拍的先后"},
+    {id: BEAT_DIAGNOSTIC_IDS.sceneSpanBroken, version: 1, level: "hint", label: "一场戏的跨度夹进了别的节拍", key: ["objects"], inputs: "一场戏的成员、同时组与线上拍的先后"},
     {id: BEAT_DIAGNOSTIC_IDS.sceneLineMixed, version: 1, level: "hint", label: "一场戏的成员不在同一条线上", key: ["objects"], inputs: "一场戏的成员所在世界线"},
-    {id: BEAT_DIAGNOSTIC_IDS.sceneSingle, version: 1, level: "hint", label: "一场戏的成员少于两拍", key: ["objects"], inputs: "一场戏的成员数量"},
+    {id: BEAT_DIAGNOSTIC_IDS.sceneSingle, version: 1, level: "hint", label: "一场戏的成员少于两条节拍", key: ["objects"], inputs: "一场戏的成员数量"},
     {id: BEAT_DIAGNOSTIC_IDS.simultaneousApart, version: 1, level: "hint", label: "同时组在先后上不挨着", key: ["objects", "line"], inputs: "同时组与线上拍的先后"},
     {id: BEAT_DIAGNOSTIC_IDS.unreachableCause, version: 1, level: "hint", label: "前因在够不着的线上", key: ["objects"], inputs: "拍的前因与世界线树"},
     {id: BEAT_DIAGNOSTIC_IDS.discardedCause, version: 1, level: "hint", label: "前因是落选的备选", key: ["objects"], inputs: "拍的前因与决策的候选组"},
     {id: BEAT_DIAGNOSTIC_IDS.perspectiveAfterRetired, version: 1, level: "hint", label: "讲述排在视角退役之后", key: ["telling"], inputs: "讲述的视角、章序与视角退役章"},
     {id: BEAT_DIAGNOSTIC_IDS.tellingPerspectiveDeleted, version: 1, level: "hint", label: "讲述的视角已删除", key: ["telling"], inputs: "讲述的视角标注与视角记录"},
-    {id: BEAT_DIAGNOSTIC_IDS.beatSceneDeleted, version: 1, level: "hint", label: "拍所属的一场戏已删除", key: ["objects"], inputs: "拍的所属场标注与一场戏记录"},
+    {id: BEAT_DIAGNOSTIC_IDS.beatSceneDeleted, version: 1, level: "hint", label: "节拍所属的一场戏已删除", key: ["objects"], inputs: "拍的所属场标注与一场戏记录"},
 ];

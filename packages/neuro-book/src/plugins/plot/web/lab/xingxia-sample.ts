@@ -17,6 +17,7 @@ import {emptyCanvasPlacement} from "../../shared/beats";
 import {EMPTY_CHAPTER_DRAFT} from "../../shared/chapter-draft";
 import type {ChapterDraft, ChapterDraftInput, ChapterDraftMethod} from "../../shared/chapter-draft";
 import {RECORD_IDS} from "../../shared/declarations";
+import type {ChapterOutline, OutlineBeat, OutlineGroup} from "../../core/outline";
 import type {InstructionSnapshot} from "../../shared/instructions";
 import {sampleClient, toChange} from "./beat-sample";
 import type {SampleBeat} from "./beat-sample";
@@ -75,6 +76,40 @@ export const CHANGES: readonly ChapterChange[] = [
     {change: "x-filter", patches: [patch({before: 40, after: 12})]},
     {change: "x-bottle", patches: [patch({entry: "jin", path: "know.知情", namespace: "know", field: "知情", label: "知情", op: "listAdd", element: "k-key", degree: "suspects"})]},
 ];
+/** 这一章的细纲：一场戏三拍，最后一拍没归场。 */
+const member = (who: string) => ({who, label: null, as: null});
+const TOWER = [{entry: "tower", text: null}] as unknown as OutlineGroup["places"];
+const outlineBeat = (at: number, over: Partial<OutlineBeat> = {}): OutlineBeat => {
+    const beat = BEATS[at]!;
+    return {
+        beat: beat.id, telling: `${beat.id}-t1`, text: beat.text, description: null, state: at < 2 ? "written" : "planned", idea: false, held: false, time: null, aside: false, told: 1, place: null,
+        present: (beat.cast ?? []).map(member), mentioned: [], conditions: [], learns: [], reveals: [], seeds: [], patches: CHANGES.find((change) => change.change === beat.id)?.patches.filter((item) => item.namespace !== "know") ?? [], causes: [], notes: [], ...over,
+    };
+};
+const outlineGroup = (over: Partial<OutlineGroup> & Pick<OutlineGroup, "key" | "beats">): OutlineGroup => ({
+    kind: "loose", scene: null, title: null, continued: false, places: [], time: null, perspective: null, present: [], mentioned: [], knowing: [], notes: [], ...over,
+});
+export const OUTLINE: ChapterOutline = {
+    chapter: XINGXIA_CHAPTER,
+    join: {chapter: "86", last: {kind: "loose", title: null, places: [], present: [member("jin")], beat: "x-letter", text: "星瑾收到没有署名的信"}},
+    groups: [
+        outlineGroup({
+            key: "scene:x-tower", kind: "scene", scene: "x-tower", title: "雨夜钟楼", places: TOWER, present: [member("xia"), member("jin")],
+            knowing: [
+                {point: "k-key", touched: true, secret: true, reader: "unaware", people: [{person: "xia", degree: "knows", belief: null}, {person: "jin", degree: "none", belief: null}]},
+                {point: "k-hair", touched: false, secret: true, reader: "knows", people: [{person: "jin", degree: "none", belief: null}]},
+            ],
+            beats: [
+                outlineBeat(0, {causes: [{beat: "x-letter", text: "星瑾收到没有署名的信", why: null, chapter: "86", told: "before"} as unknown as OutlineBeat["causes"][number]]}),
+                outlineBeat(1),
+                outlineBeat(2, {reveals: [{point: "k-key", mode: "hint"}], seeds: [{foreshadow: "f-bottle", role: "payoff", note: null}]}),
+            ],
+        }),
+        outlineGroup({key: "beat:x-hui", present: [member("hui")], beats: [outlineBeat(3)]}),
+    ],
+    notes: [],
+    unplaced: [],
+};
 /** 这一章的草稿：条目就是照它记下的。 */
 export const DRAFT: ChapterDraft = {
     text: "雨夜，星瑾自己上了旧钟楼，翻出那本旧账本。星瑕赶过去拦，滤镜快撑不住了。\n小瓶滚下去，露出刻痕。\n彗出来解围，说缺的那一页在城南老当铺。",
@@ -117,6 +152,7 @@ export function xingxiaClient(): PlotAuthorClient {
             }),
             getPlacement: () => ({placement: emptyCanvasPlacement()}),
             chapterChanges: (input) => page(input.chapter === XINGXIA_CHAPTER ? CHANGES : []),
+            chapterOutline: (input) => ({...stamp, ...(input.chapter === XINGXIA_CHAPTER ? OUTLINE : {chapter: String(input.chapter), join: null, groups: [], notes: [], unplaced: []}), names: named([...Object.entries(PEOPLE), ["tower", "旧钟楼二层"], ...[...SECRETS, ...LEDGER].map((item) => [item.id, item.name] as const)])}),
             person: (input) => ({...stamp, person: input.person, secrets: knowingOf(String(input.person)), others: [], ...(ABOUT[String(input.person)] ?? {goals: [], attitudes: []})}),
             goals: () => ({...page(Object.entries(ABOUT).map(([holder, about]) => ({holder, ...about}))), names: named(Object.entries(PEOPLE))}),
         };

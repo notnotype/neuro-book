@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** “写这章”纸卡里的一条（同名 .md）：节点、一句话、一行小片，点开是前因后果与能做的事。 */
+/** 节拍纸卡里的一条（同名 .md）：圆点、一句话、一行小片，点开是前因后果与能做的事。 */
 import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
 
 import {DropdownMenu} from "@notnotype/nb-ui/components";
@@ -10,6 +10,7 @@ import {splitNames} from "../../beats/chapter-items";
 import type {ChapterItem, ItemLink, ItemMark, KnownName} from "../../beats/chapter-items";
 import {UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {PlotPerson} from "../../beats/chapter-people";
+import {isComposing} from "../../beats/composing";
 import {chipValue} from "../../beats/item-patch";
 import type {PatchLook} from "../../beats/item-patch";
 import {usePlotText} from "../../text";
@@ -31,26 +32,36 @@ const props = withDefaults(defineProps<{
     editing: string | null;
     /** 有值时不能改，写原因。 */
     blocked?: string | null;
-    /** 本章最后一章没有“下一章”。 */
-    hasNext?: boolean;
+    /** 已经是第一条、最后一条：不能再上移、下移。 */
+    first?: boolean;
+    last?: boolean;
     /** 正被拿着拖（含放下后落回去的那一下）。 */
     held?: boolean;
     /** 从人物卡过来只看他的条目：是他的亮着，不是的变淡。 */
     spot?: "lit" | "dim" | null;
     menu: readonly DropdownMenuItemData[];
-}>(), {quote: null, blocked: null, hasNext: true, held: false, spot: null});
+    /** 能归进的几场；空的不画那一枚。 */
+    scenes?: readonly DropdownMenuItemData[];
+}>(), {scenes: () => [], quote: null, blocked: null, first: false, last: false, held: false, spot: null});
 
 const emit = defineEmits<{
     toggle: [];
     menu: [action: string];
     save: [text: string];
+    typing: [text: string];
     cancel: [];
     "open-person": [person: string];
     "open-mark": [mark: ItemMark];
 }>();
+/** 这一条最下面的一块。 */
+defineSlots<{default?: () => unknown}>();
 
 const text = usePlotText();
 const STATE = {written: "cheat.statusWritten", planned: "cheat.statusPlanned", lost: "cheat.statusLost"} as const;
+const STEPS = [
+    {act: "up", label: "cheat.moveUp", keys: "Alt+↑", icon: "i-lucide-arrow-up"},
+    {act: "down", label: "cheat.moveDown", keys: "Alt+↓", icon: "i-lucide-arrow-down"},
+] as const;
 const SEED = {plant: "cheat.seed.plant", echo: "cheat.seed.echo", mislead: "cheat.seed.mislead", partial: "cheat.seed.partial", payoff: "cheat.seed.payoff"} as const;
 
 const pieces = computed(() => splitNames(props.item.text, props.names));
@@ -84,14 +95,39 @@ const lit = ref<string | null>(null);
 
 const draft = ref("");
 const box = useTemplateRef<HTMLTextAreaElement>("box");
-watch(() => props.editing, (editing) => {
-    if (editing === null) return;
+const sentence = useTemplateRef<HTMLElement>("sentence");
+/** 双击某个字进来改时停在那个字；从按钮、菜单进来是 null，停在句尾。 */
+let caret: number | null = null;
+/** 按键存下或放弃的，焦点回到这一条；点别处失焦存下的，焦点已经在别处，不抢。 */
+let back = false;
+watch(() => props.editing, (editing, before) => {
+    if (editing === null) {
+        if (before != null && back) void nextTick(() => sentence.value?.focus({preventScroll: true}));
+        back = false;
+        return;
+    }
     draft.value = editing;
+    const at = Math.min(caret ?? editing.length, editing.length);
+    caret = null;
     void nextTick(() => {
         box.value?.focus({preventScroll: true});
-        box.value?.setSelectionRange(draft.value.length, draft.value.length);
+        box.value?.setSelectionRange(at, at);
     });
 }, {immediate: true});
+/** 点在这句话的第几个字；浏览器说不出来时为 null。 */
+function offsetAt(event: MouseEvent): number | null {
+    const at = document.caretPositionFromPoint?.(event.clientX, event.clientY) ?? null;
+    if (at === null || sentence.value?.contains(at.offsetNode) !== true) return null;
+    const range = document.createRange();
+    range.setStart(sentence.value, 0);
+    range.setEnd(at.offsetNode, at.offset);
+    return range.toString().length;
+}
+function editAt(event: MouseEvent): void {
+    if (props.blocked !== null || props.editing !== null) return;
+    caret = offsetAt(event);
+    emit("menu", "edit");
+}
 /** 换行没有地方放：一条就是一句话。 */
 function save(): void {
     if (props.editing === null) return;
@@ -101,13 +137,15 @@ function save(): void {
 }
 /** 输入法选字时的回车是选字，不是存。 */
 function onEditKey(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isComposing(event)) return;
     if (event.key === "Enter") {
         event.preventDefault();
+        back = true;
         save();
     } else if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        back = true;
         emit("cancel");
     }
 }
@@ -116,14 +154,19 @@ const hueOf = (id: string): Record<string, string> => {
     const person = props.people.get(id);
     return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? UNKNOWN_TINT)})`};
 };
+/** 双击是进去改：第二下不再开合一次，免得先展开又收起。 */
+function toggle(event: MouseEvent): void {
+    if (event.detail < 2) emit("toggle");
+}
 function onRow(event: MouseEvent): void {
-    if ((event.target as Element).closest("button, textarea") === null) emit("toggle");
+    if ((event.target as Element).closest("button, textarea") === null) toggle(event);
 }
 </script>
 
 <template>
     <li
         class="cir cp-scope"
+        data-note-home
         :data-cheat-beat="props.item.beatId"
         :data-cheat-status="props.item.state"
         :data-expanded="props.expanded ? '' : undefined"
@@ -145,29 +188,30 @@ function onRow(event: MouseEvent): void {
                     :maxlength="BEAT_TEXT_MAX"
                     :aria-label="text('cheat.editLine')"
                     data-cheat-edit-text
+                    @input="emit('typing', draft)"
                     @keydown="onEditKey"
                     @blur="save"
                 />
                 <!-- 整行都能点开；这枚按钮给键盘与读屏用，名字就是这一句。 -->
-                <button v-else type="button" class="cir-text nb-ui-focus-ring" :aria-expanded="props.expanded" data-cheat-toggle data-sortable-grab @click="emit('toggle')"><template v-for="(piece, at) in pieces" :key="at"><span v-if="piece.name !== null" class="cir-name" :data-kind="piece.name.kind" :data-lit="lit === piece.name.entry ? '' : undefined">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></button>
+                <button v-else ref="sentence" type="button" class="cir-text nb-ui-focus-ring" :aria-expanded="props.expanded" data-cheat-toggle data-sortable-grab @click="toggle" @dblclick="editAt"><template v-for="(piece, at) in pieces" :key="at"><span v-if="piece.name !== null" class="cir-name" :data-kind="piece.name.kind" :data-lit="lit === piece.name.entry ? '' : undefined">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></button>
             </div>
             <DropdownMenu :items="[...props.menu]" align="end" @select="(id: string) => emit('menu', id)">
-                <button type="button" class="cir-more nb-ui-focus-ring" :aria-label="text('cheat.lineMenu')" :title="text('cheat.lineMenu')" data-cheat-line-menu><span class="i-lucide-ellipsis" aria-hidden="true" /></button>
+                <button type="button" class="cir-more cp-hit nb-ui-focus-ring" :aria-label="text('cheat.lineMenu')" :title="text('cheat.lineMenu')" data-cheat-line-menu><span class="i-lucide-ellipsis" aria-hidden="true" /></button>
             </DropdownMenu>
         </div>
 
         <!-- 改了设定的什么比条目晚一点读到：原来没有小片的那一条，这一行是展开出来的。 -->
         <Transition name="nb-ui-expand">
             <div v-if="props.item.cast.length + props.patches.length + props.item.marks.length > 0 || before !== null || after !== null" class="nb-ui-expand"><div><div class="cir-strip" data-cheat-strip>
-                <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
+                <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person cp-hit nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
                 <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
                     <template v-if="patch.chip !== null">{{ patch.chip }}</template>
                     <template v-else-if="patch.bars !== null">
-                        <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span class="cir-to" :data-trend="patch.trend">{{ patch.before }}{{ patch.trend === "down" ? "↘" : "↗" }}{{ patch.after }}</span>
+                        <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span>{{ patch.before }} {{ patch.trend === "down" ? "↘" : "↗" }} {{ patch.after }}</span>
                     </template>
-                    <template v-else>{{ chipValue(patch.before) }} ▸ <span class="cir-to">{{ chipValue(patch.after) }}</span></template>
+                    <template v-else>{{ chipValue(patch.before) }} → {{ chipValue(patch.after) }}</template>
                 </span>
-                <button v-for="mark in props.item.marks" :key="`${mark.kind}:${mark.id}`" type="button" class="cir-mark nb-ui-focus-ring" :data-kind="mark.kind" :data-done="mark.kind === 'seed' && mark.role === 'payoff' && props.item.state === 'written' ? '' : undefined" :title="mark.name" :data-cheat-mark="mark.id" @pointerenter="lit = mark.id" @pointerleave="lit = null" @click="emit('open-mark', mark)">
+                <button v-for="mark in props.item.marks" :key="`${mark.kind}:${mark.id}`" type="button" class="cir-mark cp-hit nb-ui-focus-ring" :data-kind="mark.kind" :data-done="mark.kind === 'seed' && mark.role === 'payoff' && props.item.state === 'written' ? '' : undefined" :title="mark.name" :data-cheat-mark="mark.id" @pointerenter="lit = mark.id" @pointerleave="lit = null" @click="emit('open-mark', mark)">
                     <span :class="mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" aria-hidden="true" /><span class="cir-mark__name">{{ mark.kind === "seed" ? text("cheat.seedChip", {role: text(SEED[mark.role]), name: mark.name}) : mark.name }}</span>
                 </button>
                 <span v-if="before !== null" class="cir-away" :title="before.title" data-cheat-cause>← {{ before.label }}</span>
@@ -184,22 +228,29 @@ function onRow(event: MouseEvent): void {
                             <template v-for="fact in facts" :key="fact.key"><dt>{{ fact.label }}</dt><dd><span v-if="fact.at !== null" class="cir-facts__at">{{ fact.at }}</span>{{ fact.text }}</dd></template>
                         </dl>
                         <div class="cir-acts">
-                            <button type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="edit" @click="emit('menu', 'edit')"><span class="i-lucide-pencil" aria-hidden="true" />{{ text("cheat.editLineShort") }}</button>
-                            <button v-if="props.item.state === 'written'" type="button" class="nb-ui-focus-ring" data-cheat-act="prose" @click="emit('menu', 'prose')"><span class="i-lucide-arrow-right" aria-hidden="true" />{{ text("cheat.toProse") }}</button>
-                            <button v-else-if="props.hasNext" type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="next" @click="emit('menu', 'next')"><span class="i-lucide-move-right" aria-hidden="true" />{{ text("cheat.toNextChapterShort") }}</button>
-                            <button type="button" class="nb-ui-focus-ring" data-cheat-act="net" @click="emit('menu', 'net')"><span class="i-lucide-network" aria-hidden="true" />{{ text("cheat.netShort") }}</button>
+                            <button type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="edit" @click="emit('menu', 'edit')"><span class="i-lucide-pencil" aria-hidden="true" />{{ text("cheat.editLineShort") }}</button>
+                            <button type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="note" data-note-open="beat" @click="emit('menu', 'note')"><span class="i-lucide-pen-line" aria-hidden="true" />{{ text("cheat.note.write") }}</button>
+                            <DropdownMenu v-if="props.scenes.length > 0" :items="[...props.scenes]" @select="(id: string) => emit('menu', id)">
+                                <button type="button" class="cir-scene cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? props.item.scene ?? undefined" data-cheat-act="scene"><span class="i-lucide-layers" aria-hidden="true" /><span class="cir-scene__name">{{ props.item.scene === null ? text("cheat.joinScene") : text("cheat.sceneNamed", {title: props.item.scene}) }}</span></button>
+                            </DropdownMenu>
+                            <button type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-act="key" @click="emit('menu', 'key')"><span :class="props.item.keyed ? 'i-lucide-star-off' : 'i-lucide-star'" aria-hidden="true" />{{ text(props.item.keyed ? "cheat.unsetKey" : "cheat.markKey") }}</button>
+                            <button v-if="props.item.state === 'written'" type="button" class="cp-hit nb-ui-focus-ring" data-cheat-act="prose" @click="emit('menu', 'prose')"><span class="i-lucide-arrow-right" aria-hidden="true" />{{ text("cheat.toProse") }}</button>
+                            <span class="cir-step">
+                                <button v-for="way in STEPS" :key="way.act" type="button" class="cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null || (way.act === 'up' ? props.first : props.last)" :aria-label="text(way.label)" :title="props.blocked ?? `${text(way.label)}  ${way.keys}`" :data-cheat-act="way.act" @click="emit('menu', way.act)"><span :class="way.icon" aria-hidden="true" /></button>
+                            </span>
                         </div>
                     </div>
                 </div>
             </div>
         </Transition>
+        <slot />
     </li>
 </template>
 
 <style scoped>
 .cir {
     position: relative;
-    padding: 7px 9px 7px 6px;
+    padding: 7px 10px 7px 14px;
     transition: background-color var(--motion-fast), box-shadow var(--motion-base) var(--ease-layout);
 }
 
@@ -207,7 +258,7 @@ function onRow(event: MouseEvent): void {
     position: absolute;
     top: 0;
     right: 12px;
-    left: 38px;
+    left: 32px;
     height: 1px;
     background: var(--cp-line);
     content: "";
@@ -236,7 +287,7 @@ function onRow(event: MouseEvent): void {
     transition: opacity var(--motion-base);
 }
 
-/* 拿在手里的就是这一条：底不透，抬起一层影子，盖在让位的几条和左侧连线上。位置由 `useSortable` 写 `translate`，换位的 `transform` 不许动它。 */
+/* 拿在手里的就是这一条：底不透，抬起一层影子，盖在让位的几条上。位置由 `useSortable` 写 `translate`，换位的 `transform` 不许动它。 */
 .cir[data-held] {
     z-index: 4;
     border-radius: 10px;
@@ -261,7 +312,7 @@ function onRow(event: MouseEvent): void {
 .cir-head {
     display: flex;
     align-items: flex-start;
-    gap: 4px;
+    gap: 8px;
     cursor: pointer;
 }
 
@@ -269,65 +320,70 @@ function onRow(event: MouseEvent): void {
     position: relative;
     z-index: 3;
     display: flex;
-    width: 32px;
-    height: 22px;
+    width: 10px;
+    height: 21px;
     flex: none;
     align-items: center;
-    justify-content: flex-end;
-    margin-top: 1px;
-    padding-right: 5px;
+    justify-content: center;
     cursor: grab;
     touch-action: none;
 }
 
-.cir-node {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--bg-panel);
-    border: 2px solid var(--accent-main);
-    outline: 3px solid transparent;
-    transition: width var(--motion-move) var(--ease-layout), height var(--motion-move) var(--ease-layout), background-color var(--motion-fast), border-color var(--motion-fast), outline-color var(--motion-fast);
+/* 圆点只有几像素：从纸边到字前面这一整条都拿得住。 */
+.cir-rail::before {
+    position: absolute;
+    content: "";
+    inset: -7px -8px -7px -14px;
 }
 
-.cir-node[data-lost] {
-    border-color: var(--status-danger);
+.cir-node {
+    position: relative;
+    width: 7.5px;
+    height: 7.5px;
+    border-radius: 50%;
+    background: var(--bg-panel);
+    /* 圈画在里面：边框的宽会被取整到整像素，1.7 像素画不出来。 */
+    box-shadow: inset 0 0 0 1.7px var(--accent-main), 0 0 0 0 transparent;
+    transition: width var(--motion-move) var(--ease-layout), height var(--motion-move) var(--ease-layout), background-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .cir[data-hub] .cir-node {
-    width: 10px;
-    height: 10px;
+    width: 8.5px;
+    height: 8.5px;
     background: var(--accent-main);
-    outline-color: color-mix(in srgb, var(--accent-main) 16%, transparent);
+    box-shadow: inset 0 0 0 1.7px var(--accent-main), 0 0 0 3px color-mix(in srgb, var(--accent-main) 16%, transparent);
 }
 
 .cir-node[data-written] {
-    border-color: var(--status-success);
     background: var(--status-success);
+    box-shadow: inset 0 0 0 1.7px var(--status-success), 0 0 0 0 transparent;
 }
 
 .cir[data-hub] .cir-node[data-written] {
     background: var(--status-success);
-    outline-color: color-mix(in srgb, var(--status-success) 18%, transparent);
+    box-shadow: inset 0 0 0 1.7px var(--status-success), 0 0 0 3px color-mix(in srgb, var(--status-success) 18%, transparent);
+}
+
+.cir .cir-node[data-lost] {
+    background: var(--bg-panel);
+    box-shadow: inset 0 0 0 1.9px var(--status-danger), 0 0 0 0 transparent;
 }
 
 .cir .cir-node[data-secret] {
     background: var(--bg-panel);
-    border-color: var(--status-warning);
-    outline-color: color-mix(in srgb, var(--status-warning) 14%, transparent);
+    box-shadow: inset 0 0 0 1.9px var(--status-warning), 0 0 0 2.5px color-mix(in srgb, var(--status-warning) 14%, transparent);
 }
 
 .cir-body {
     min-width: 0;
     flex: 1;
-    padding: 1px 2px;
 }
 
 .cir-text {
     display: block;
     width: calc(100% + 6px);
-    margin: -1px -3px;
-    padding: 1px 3px;
+    margin: -3px;
+    padding: 3px;
     border-radius: 6px;
     color: var(--text-main);
     font-size: 13.5px;
@@ -341,17 +397,9 @@ function onRow(event: MouseEvent): void {
 }
 
 .cir-name {
-    border-bottom: 1.5px dotted color-mix(in srgb, var(--accent-main) 50%, transparent);
+    border-bottom: 1.4px dotted color-mix(in srgb, var(--text-main) 34%, transparent);
     border-radius: 2px;
     transition: background-color var(--motion-fast);
-}
-
-.cir-name[data-kind="seed"] {
-    border-bottom-color: color-mix(in srgb, #35696d 56%, transparent);
-}
-
-.cir-name[data-kind="secret"] {
-    border-bottom-color: color-mix(in srgb, var(--status-warning) 56%, transparent);
 }
 
 .cir-name[data-lit] {
@@ -364,18 +412,19 @@ function onRow(event: MouseEvent): void {
     outline-color: color-mix(in srgb, var(--status-warning) 14%, transparent);
 }
 
+/* 框比字高出来的那一截往下让，不盖住下面那行小片。 */
 .cir-edit {
     display: block;
-    width: calc(100% + 12px);
-    margin: -3px -6px;
-    padding: 3px 6px;
+    width: calc(100% + 16px);
+    margin: -4px -8px 3px;
+    padding: 4px 8px;
     border: 0;
     border-radius: 7px;
     background: var(--bg-input);
     outline: 1.5px solid var(--accent-main);
     color: var(--text-main);
     field-sizing: content;
-    font: 14px/1.6 var(--font-ui);
+    font: 13.5px/1.55 var(--font-ui);
     overflow: hidden;
     resize: none;
 }
@@ -403,7 +452,7 @@ function onRow(event: MouseEvent): void {
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 5px;
-    padding: 4px 2px 1px 36px;
+    padding: 4px 2px 1px 18px;
 }
 
 .cir-person {
@@ -454,7 +503,6 @@ function onRow(event: MouseEvent): void {
 .cir-delta[data-warn] {
     background: color-mix(in srgb, var(--status-warning) 10%, transparent);
     color: var(--status-warning);
-    font-weight: 500;
 }
 
 .cir-spark {
@@ -478,15 +526,6 @@ function onRow(event: MouseEvent): void {
 
 .cir-spark b[data-trend="up"] {
     background: var(--status-success);
-}
-
-.cir-to {
-    color: var(--text-main);
-    font-weight: 600;
-}
-
-.cir-to[data-trend="down"] {
-    color: var(--status-warning);
 }
 
 .cir-mark {
@@ -547,7 +586,7 @@ function onRow(event: MouseEvent): void {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin: 6px 4px 2px 36px;
+    margin: 7px 2px 2px 18px;
     padding-top: 6px;
     border-top: 1px dashed color-mix(in srgb, var(--text-main) 9%, transparent);
 }
@@ -626,17 +665,40 @@ function onRow(event: MouseEvent): void {
     padding-top: 2px;
 }
 
+/* 换次序的两枚靠右，和前面几件事分开。 */
+.cir-step {
+    display: inline-flex;
+    gap: 4px;
+    margin-inline-start: auto;
+}
+
+.cir-acts .cir-step button {
+    width: 26px;
+    justify-content: center;
+    padding: 0;
+}
+
 .cir-acts button {
     display: inline-flex;
     height: 24px;
     align-items: center;
-    gap: 4px;
-    padding: 0 8px;
+    gap: 3px;
+    padding: 0 6px;
     border-radius: 6px;
     background: var(--bg-subtle);
     color: var(--text-secondary);
     font-size: 11.5px;
     transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cir-scene {
+    max-width: 150px;
+}
+
+.cir-scene__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .cir-acts button:hover:not(:disabled) {
@@ -655,12 +717,24 @@ function onRow(event: MouseEvent): void {
 }
 
 @container chapter-plot (max-width: 336px) {
+    .cir {
+        padding: 7px 8px 7px 12px;
+    }
+
+    .cir + .cir::before {
+        left: 29px;
+    }
+
+    .cir-head {
+        gap: 7px;
+    }
+
     .cir-strip {
-        padding-left: 32px;
+        padding-left: 17px;
     }
 
     .cir-detail {
-        margin-left: 28px;
+        margin-left: 17px;
     }
 }
 </style>

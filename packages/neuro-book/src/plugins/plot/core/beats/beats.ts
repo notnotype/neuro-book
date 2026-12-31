@@ -8,6 +8,7 @@ import {changeLine, MAIN_LINE, resolveRecord, sameJson, timeGroups} from "@notno
 import type {CanonReadView, Mark, Patch, PluginRecord, RelativeAt, StoryChange, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon/schema";
 
 import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
+import {carryOutlineNotes} from "../outline/note-writes";
 import {beatSceneIdOf, discardedBeatIds} from "./checks";
 import {
     applyLeaveScenes,
@@ -439,6 +440,7 @@ export function composeDeleteBeat(ctx: BeatWriteContext, beatId: string): BeatCo
         else copy.groups = nextGroups;
     }
 
+    carryOutlineNotes(view, stage);
     return {
         ok: true,
         puts: stage.puts(),

@@ -5,6 +5,8 @@
 
 import {computed} from "vue";
 
+import {compareIds} from "@notnotype/nb-canon/schema";
+
 import type {ChapterBeat, ChapterDigest, ChapterDigestSource} from "nbook/plugins/canon/shared/contracts";
 
 import type {WorldBeatsSnapshot} from "./canon-bridge";
@@ -33,7 +35,7 @@ export function chapterDigests(state: Pick<BeatState, "beats" | "tellings">, spo
         byChapter.set(telling.chapterId, list);
     }
     return new Map([...byChapter].map(([chapter, tellings]) => {
-        tellings.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+        tellings.sort((a, b) => a.order - b.order || compareIds(a.id, b.id));
         // 一拍可以在一章里分几处讲：只列一行，算一拍；有一处写进了正文就算写了，点它去第一处找得到的原句。
         const told = Map.groupBy(tellings, (item) => item.beat);
         const list = [...told.values()].map((times) => ({id: times[0]!.id, text: times[0]!.text, written: times.some((item) => item.written), times}));

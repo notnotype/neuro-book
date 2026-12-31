@@ -85,7 +85,7 @@ export const PROBLEM_HINT: Readonly<Record<FindProblem, string>> = {
 export const PROBLEM_COUNTED: Readonly<Record<FindProblem, boolean>> = {time: true, unlinked: true, dangling: true, unplaced: false, rootless: false};
 const PROBLEM_ALIASES: Readonly<Record<FindProblem, readonly string[]>> = {
     time: ["时间打架", "打架", "时间对不上", "time conflict"],
-    unlinked: ["孤立的拍", "孤立", "未接因", "没接上", "isolated"],
+    unlinked: ["孤立的节拍", "孤立的拍", "孤立", "未接因", "没接上", "isolated"],
     dangling: ["写了没下文", "没下文", "悬尾", "nothing follows"],
     unplaced: ["没排先后", "没先后", "no order"],
     rootless: ["没有起因", "无根", "没起因", "no cause"],

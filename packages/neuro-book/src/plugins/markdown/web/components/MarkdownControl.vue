@@ -1419,7 +1419,7 @@ onBeforeUnmount(() => {
     --markdown-char: calc(var(--markdown-font-size) * 1.01);
 }
 
-/* 段首空两格时段落靠缩进分开，段距收窄，整章读起来成篇。禅模式另有自己的段距，写在后面盖过这里。 */
+/* 段首空两格时段落靠缩进分开，段距收窄，整章读起来成篇；禅模式沿用同一套行距与段距。 */
 .markdown-control-root[data-first-line-indent] {
     --markdown-block-gap: 0.5em;
 }
@@ -1533,10 +1533,6 @@ onBeforeUnmount(() => {
     --markdown-find-width: 296px;
     --zen-desk-color: var(--zen-desk, var(--bg-main));
     --zen-paper-color: var(--zen-paper, var(--panel-surface));
-    /* 定稿的稿面：行距在设置的数上放 0.2（缺省正好 2 倍），段距约 12 像素，列表条间距约 10 像素。字距与写作景相同，进出才不重新折行。 */
-    --markdown-block-gap: 0.72em;
-    --markdown-list-gap: 0.6em;
-    --markdown-paper-leading: 0.2;
     background: var(--zen-desk-color);
 }
 
@@ -1825,7 +1821,7 @@ onBeforeUnmount(() => {
     outline: none;
     color: var(--text-main);
     font-size: var(--markdown-font-size);
-    line-height: calc(var(--markdown-line-height) + var(--markdown-paper-leading, 0));
+    line-height: var(--markdown-line-height);
     letter-spacing: var(--markdown-paper-tracking, 0.01em);
     white-space: pre-wrap;
     overflow-wrap: anywhere;

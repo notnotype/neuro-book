@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 草稿的底栏（同名 .md）：存了没有，没存上、读不出时能做的事。别处改过由 `ChapterDraftClash` 摆在上面选。 */
+/** 粗纲的底栏（同名 .md）：存了没有，没存上、读不出时能做的事。别处改过由 `ChapterDraftClash` 摆在上面选。 */
 import {computed} from "vue";
 
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
@@ -14,6 +14,8 @@ defineOptions({name: "ChapterDraftDock"});
 const props = defineProps<{
     drafts: Pick<ChapterDrafts, "slot" | "flush" | "open">;
     chapterId: string;
+    /** 这一章已经有节拍：没写的只是粗纲，不是整章空白。 */
+    hasBeats?: boolean;
     /** 没存上的原因怎么说。 */
     reason: (failure: CanonFailure) => string;
 }>();
@@ -31,12 +33,12 @@ const state = computed<{readonly text: string; readonly tone: "ok" | "warn" | "b
     if (now.saving === "failed") return {text: text("cheat.draftFailed", {reason: now.failure === null ? "" : props.reason(now.failure)}), tone: "warn"};
     if (now.saving === "conflict") return {text: text("cheat.draftUnsaved"), tone: "warn"};
     if (busyShown.value) return {text: text("cheat.draftSaving"), tone: "busy"};
-    return resting.value === "empty" ? {text: text("cheat.draftEmpty"), tone: undefined} : {text: text("cheat.draftSaved"), tone: "ok"};
+    return resting.value === "empty" ? {text: text(props.hasBeats ? "cheat.roughEmpty" : "cheat.draftEmpty"), tone: undefined} : {text: text("cheat.draftSaved"), tone: "ok"};
 });
 </script>
 
 <template>
     <span class="cp-dock__state" :data-tone="state.tone" data-cheat-draft-state><i aria-hidden="true" /><Transition name="cp-fade"><span :key="state.text">{{ state.text }}</span></Transition></span>
-    <button v-if="slot?.saving === 'failed'" type="button" class="cp-dock__act nb-ui-focus-ring" data-cheat-draft-retry @click="props.drafts.flush(props.chapterId)">{{ text("cheat.draftRetry") }}</button>
-    <button v-else-if="slot?.phase === 'unreadable'" type="button" class="cp-dock__act nb-ui-focus-ring" data-cheat-draft-reread @click="props.drafts.open(props.chapterId)">{{ text("page.retry") }}</button>
+    <button v-if="slot?.saving === 'failed'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-retry @click="props.drafts.flush(props.chapterId)">{{ text("cheat.draftRetry") }}</button>
+    <button v-else-if="slot?.phase === 'unreadable'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-reread @click="props.drafts.open(props.chapterId)">{{ text("page.retry") }}</button>
 </template>

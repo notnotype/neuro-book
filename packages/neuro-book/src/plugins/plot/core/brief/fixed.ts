@@ -83,5 +83,9 @@ export const AN_ITEM = "一项";
 export const A_STRANGER = "一个陌生人";
 /** 涉及条目的样子里被扣下的一块（输出 13）。 */
 export const WITHHELD_BLOCK = "（这一段写到本章不能写的设定，略去）";
+/** 细纲段里作者注释前面的那几个字；界面按它认出哪几行是注释。 */
+export const NOTE_PREFIX = "作者注释：";
+/** 细纲段里原话被扣下的一拍（plot/outline.md 输出 13）：留一行，注释与前后的拍才对得上位置。 */
+export const WITHHELD_BEAT = "（这一拍写到本章不能写的设定，略去）";
 /** 本章计划改了主文字的一块：不写源文（输出 2、16）。 */
 export const textChanged = (owner: string) => `${owner}的主文字改了一块`;

@@ -233,6 +233,9 @@
                 "arrange-scene-view": {
                     "title": "Scene Side View: Arrange"
                 },
+                "stack-scene-views": {
+                    "title": "Put Back All Floating Cards"
+                },
                 "toggle-stage-editor": {
                     "title": "Toggle Documents Beside Conversation"
                 },
@@ -413,7 +416,7 @@
             "float": "Float",
             "dock": "Dock to the Right",
             "split": "Place Below",
-            "stack": "Stack Back",
+            "stack": "Put Back",
             "close": "Close"
         },
         "drag": {
@@ -905,6 +908,7 @@
         "noScenes": "No workbench scenes available",
         "unknownScene": "No such workbench scene: {{sceneId}}",
         "viewNotOffered": "The current scene does not offer this view",
+        "nothingFloating": "No cards are floating",
         "noCompanion": "No writing assistant available"
     }
 }

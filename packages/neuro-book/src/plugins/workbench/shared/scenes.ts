@@ -66,6 +66,17 @@ const CANON_REVISIONS_VIEW = "nbook.canon.revisions";
 const AGENT_CONVERSATION_VIEW = "nbook.agent.conversation";
 const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
 const CHAPTER_DRAFT_VIEW = "nbook.plot.chapter-draft";
+/** “本章剧情”里能单独摆出来的几张卡；视图登记在剧情插件里（`plot/shared/sidebar.ts`）。 */
+const CHAPTER_CARD_VIEWS = [
+    "nbook.plot.chapter-beats",
+    "nbook.plot.chapter-outline",
+    "nbook.plot.chapter-relations",
+    "nbook.plot.chapter-knowing",
+    "nbook.plot.chapter-present",
+    "nbook.plot.chapter-wants",
+    "nbook.plot.chapter-seeds",
+    "nbook.plot.chapter-due",
+] as const;
 
 /** 场景动作用到的工作台命令；实现在 `web/commands/`。 */
 export const TOGGLE_SCENE_VIEW_COMMAND = "nbook.view.toggle-scene-view";
@@ -73,6 +84,8 @@ export const TOGGLE_SCENE_VIEW_COMMAND = "nbook.view.toggle-scene-view";
 export const TOGGLE_SCENE_VIEW_FLOAT_COMMAND = "nbook.view.toggle-scene-view-float";
 /** 右侧视图或从它里面分出来的一面，指定一种摆法；参数见 `SceneViewForm`。 */
 export const ARRANGE_SCENE_VIEW_COMMAND = "nbook.view.arrange-scene-view";
+/** 从右侧视图里分出来浮着的几面，全部叠回去。 */
+export const STACK_SCENE_VIEWS_COMMAND = "nbook.view.stack-scene-views";
 export const TOGGLE_STAGE_EDITOR_COMMAND = "nbook.view.toggle-stage-editor";
 /** 进出禅模式；暂时不画正文里的标记。 */
 export const TOGGLE_ZEN_COMMAND = "nbook.view.toggle-zen";
@@ -83,8 +96,10 @@ export const WORKBENCH_MODE_STATE = "nbook.workbench/mode";
 export const WORKBENCH_ACTIVE_SCENE_STATE = "nbook.workbench/activeScene";
 export const SCENE_SIDEBAR_VIEW_STATE = "nbook.workbench/sceneSidebarView";
 export const SCENE_AUX_VIEW_STATE = "nbook.workbench/sceneAuxView";
-/** 右侧此刻怎么摆：`<视图 id>=<摆法>` 用空格隔开，先主视图、再它能分出来的每一面；没开着或在 IDE 模式里是空串。读它用 `sceneFormOf`。 */
+/** 右侧此刻怎么摆：`<视图 id>=<摆法>` 用空格隔开，先主视图、再它能分出来的每一面；主视图没开着时只有浮着的那几面，在 IDE 模式里是空串。读它用 `sceneFormOf`。 */
 export const SCENE_FORMS_STATE = "nbook.workbench/sceneForms";
+/** 正拿着的那一面此刻停在主视图上面：松手就叠回去，主视图据此给它让出地方；没有时是空串。 */
+export const SCENE_RETURNING_STATE = "nbook.workbench/sceneReturning";
 export const ZEN_STATE = "nbook.workbench/zen";
 
 /** 一面怎么摆：叠在主视图里、停在右岛、自己浮着。主视图没有 `stacked`。 */
@@ -173,7 +188,12 @@ export const SceneDeclarationSchema = Type.Object({
     /** 右栏里可以按需打开的视图：平时右栏收着，`nbook.view.toggle-scene-view` 或打开视图的命令把它展开成右岛。 */
     onDemandAuxViews: Type.Optional(Type.Array(Name, {maxItems: 8})),
     /** 能从右侧视图 `from` 里分出来单独摆的一面（docs/specs/ui/workbench-shell.md 输出 46）：缺省叠在 `from` 里，由 `from` 自己画。`from` 要在 `onDemandAuxViews` 里。 */
-    detachableViews: Type.Optional(Type.Array(Type.Object({view: Name, from: Name}, {additionalProperties: false}), {maxItems: 4})),
+    detachableViews: Type.Optional(Type.Array(Type.Object({
+        view: Name,
+        from: Name,
+        /** 能不能停进右岛、和主视图上下摆；缺省能。不能的只有叠着与浮着两种。 */
+        dockable: Type.Optional(Type.Boolean()),
+    }, {additionalProperties: false}), {maxItems: 12})),
     /** 左岛可以换着看的侧栏视图；第一个是缺省的那个，应当在 `sidebarContainer` 里。 */
     sidebarTabs: Type.Optional(Type.Array(Name, {maxItems: 8})),
     /**
@@ -250,7 +270,10 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             tabScope: "manuscript",
             sidebarTabs: [CANON_CHAPTERS_VIEW, CANON_ENTRIES_VIEW],
             onDemandAuxViews: [CHAPTER_CHEAT_VIEW],
-            detachableViews: [{view: CHAPTER_DRAFT_VIEW, from: CHAPTER_CHEAT_VIEW}],
+            detachableViews: [
+                {view: CHAPTER_DRAFT_VIEW, from: CHAPTER_CHEAT_VIEW},
+                ...CHAPTER_CARD_VIEWS.map((view) => ({view, from: CHAPTER_CHEAT_VIEW, dockable: false})),
+            ],
             titlebarActions: [
                 {
                     id: "cheat",

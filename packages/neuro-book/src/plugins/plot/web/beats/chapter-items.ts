@@ -3,6 +3,7 @@
  * 不存东西；没有的不画、不编。
  */
 
+import {compareIds} from "@notnotype/nb-canon/schema";
 import type {StoryChange, TellingItem} from "@notnotype/nb-canon/schema";
 
 import type {ChapterChange, ChapterPatch} from "../../core/author/chapter-changes";
@@ -27,7 +28,7 @@ export interface ItemLink {
     readonly text: string;
     /** 讲在哪一章（第一次）；哪一章都没讲时为 null。 */
     readonly chapter: string | null;
-    /** 也讲在这一章：左侧连线，不写章号。 */
+    /** 也讲在这一章：小片上不写章号。 */
     readonly here: boolean;
 }
 
@@ -80,7 +81,7 @@ export function chapterItems(chapter: string, source: ItemSource): readonly Chap
     const changeById = new Map(source.changes.map((change) => [change.id, change]));
     const patchesOf = new Map(source.patches.map((item) => [item.change, item.patches]));
     const located = new Map(source.tellings.map((item) => [item.telling.id, item]));
-    const here = state.tellings.filter((telling) => telling.chapterId === chapter && index.beatById.has(telling.beatId)).sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
+    const here = state.tellings.filter((telling) => telling.chapterId === chapter && index.beatById.has(telling.beatId)).sort((a, b) => a.order - b.order || compareIds(a.id, b.id));
     const order = [...new Set(here.map((telling) => telling.beatId))];
     const inChapter = new Set(order);
     const nameOf = (id: string): string | null => entries.get(id)?.name ?? null;
@@ -153,21 +154,6 @@ function marksOf(change: StoryChange | undefined, tellings: ReadonlySet<string>,
     }
     for (const mark of change?.marks ?? []) if (mark.kind === MARK_IDS.presentLearns) secret(mark.point);
     return [...found.values()];
-}
-
-/** 左侧脊线：本章里互为因果的两条，按条目的下标，早的在前。 */
-export function itemEdges(items: readonly ChapterItem[]): readonly {readonly from: number; readonly to: number}[] {
-    const at = new Map(items.map((item, index) => [item.beatId, index]));
-    const seen = new Map<string, {readonly from: number; readonly to: number}>();
-    items.forEach((item, index) => {
-        for (const cause of item.causes) {
-            const other = at.get(cause.beatId);
-            if (other === undefined || other === index) continue;
-            const [from, to] = other < index ? [other, index] : [index, other];
-            seen.set(`${String(from)}>${String(to)}`, {from, to});
-        }
-    });
-    return [...seen.values()];
 }
 
 // ── 句子里认出的名字 ──

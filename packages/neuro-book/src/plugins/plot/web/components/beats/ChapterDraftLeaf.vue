@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** “写这章”纸卡的草稿面（同名 .md）：一整块文字，下面列出写到的人物、物品、地点、秘密与伏笔。 */
+/** 粗纲那张纸（同名 .md）：一整块文字，下面列出写到的人物、物品、地点、秘密与伏笔。 */
 import {computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch} from "vue";
 
 import {DRAFT_TEXT_MAX} from "../../../shared/chapter-draft";
@@ -8,6 +8,7 @@ import {namesIn} from "../../beats/chapter-items";
 import type {KnownName} from "../../beats/chapter-items";
 import {UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {PlotPerson} from "../../beats/chapter-people";
+import {isComposing} from "../../beats/composing";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
 
@@ -24,7 +25,7 @@ const props = withDefaults(defineProps<{
     /** 上次离开时的选区：换一处画时接着用。 */
     caret?: DraftCaret | null;
 }>(), {disabled: false, highlight: null, caret: null});
-const emit = defineEmits<{"update:modelValue": [text: string]; "open-name": [name: KnownName]; blur: []; leave: [caret: DraftCaret]}>();
+const emit = defineEmits<{"update:modelValue": [text: string]; "open-name": [name: KnownName]; blur: []; /** Ctrl+回车：现在就存。 */ save: []; leave: [caret: DraftCaret]}>();
 
 const text = usePlotText();
 const box = useTemplateRef<HTMLTextAreaElement>("box");
@@ -49,6 +50,11 @@ watch(() => props.highlight, (wanted) => {
         box.value.setSelectionRange(at, at + quote.length);
     });
 }, {immediate: true});
+function onKey(event: KeyboardEvent): void {
+    if (isComposing(event) || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    emit("save");
+}
 const tintOf = (name: KnownName): Record<string, string> => {
     const person = props.people.get(name.entry);
     return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? UNKNOWN_TINT)})`};
@@ -68,11 +74,12 @@ defineExpose({focus: () => box.value?.focus({preventScroll: true})});
             :aria-label="text('cheat.draftLabel')"
             data-cheat-draft-text
             @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
+            @keydown="onKey"
             @blur="emit('blur')"
         />
         <div v-if="found.length > 0" class="cdl-found" data-cheat-draft-names>
             <span>{{ text("cheat.draftFound") }}</span>
-            <button v-for="name in found.slice(0, FOUND_MAX)" :key="name.entry" type="button" class="cdl-chip nb-ui-focus-ring" :data-kind="name.kind" :style="tintOf(name)" :data-cheat-draft-name="name.entry" @click="emit('open-name', name)"><i v-if="name.kind === 'person'" aria-hidden="true" />{{ name.word }}</button>
+            <button v-for="name in found.slice(0, FOUND_MAX)" :key="name.entry" type="button" class="cdl-chip cp-hit nb-ui-focus-ring" :data-kind="name.kind" :style="tintOf(name)" :data-cheat-draft-name="name.entry" @click="emit('open-name', name)"><i v-if="name.kind === 'person'" aria-hidden="true" />{{ name.word }}</button>
             <span v-if="found.length > FOUND_MAX">{{ text("cheat.draftFoundMore", {count: found.length - FOUND_MAX}) }}</span>
         </div>
     </div>
@@ -82,8 +89,8 @@ defineExpose({focus: () => box.value?.focus({preventScroll: true})});
 .cdl-text {
     display: block;
     width: 100%;
-    min-height: 172px;
-    padding: 12px 14px 10px;
+    min-height: 190px;
+    padding: 13px 14px 12px;
     border: 0;
     border-radius: 0 0 12px 12px;
     outline: 0;
@@ -100,7 +107,7 @@ defineExpose({focus: () => box.value?.focus({preventScroll: true})});
 
 .cdl-text::placeholder {
     color: var(--text-muted);
-    opacity: 0.82;
+    opacity: 0.78;
 }
 
 .cdl-found {

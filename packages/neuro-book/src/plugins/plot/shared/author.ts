@@ -66,6 +66,8 @@ const methods = {
     chapterNotes: {input: Type.Object({chapter: Type.String()}), output: Out, effect: "read", errors},
     /** 一章讲到的每一拍改了设定里的什么、改前改后（plot/author-ui.md 输出 34、35）。按计划读；不给线时取这一章讲的线。 */
     chapterChanges: {input: Type.Object({chapter: Type.String(), line: Type.Optional(Type.String())}), output: Out, effect: "read", errors},
+    /** 一章的细纲（plot/outline.md）：从节拍与设定现算。按计划读；不给线时取这一章讲的线。 */
+    chapterOutline: {input: Type.Object({chapter: Type.String(), line: Type.Optional(Type.String())}), output: Out, effect: "read", errors},
     /** 作者用的经历（plot/knowledge.md 输出 17）：从晚到早分页。 */
     experience: {input: Type.Object({person: Type.String(), ...At, ...Page}), output: Out, effect: "read", errors},
 } as const;

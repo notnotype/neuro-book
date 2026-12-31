@@ -262,7 +262,7 @@ describe("时间轴", () => {
         await page.until(() => expect(page.one("[data-tl-chapter-line]")).toBeNull());
 
         page.ask.value = {beat: "gone"};
-        await page.until(() => expect(page.one("[data-tl-notice]")?.textContent ?? "").toContain("找不到这一拍"));
+        await page.until(() => expect(page.one("[data-tl-notice]")?.textContent ?? "").toContain("找不到这条节拍"));
     });
 
     it("正在改一句时别处写入：编辑框与打过的字都在；那一句被别处改掉时说出来，写上是另加一句", async () => {

@@ -2191,7 +2191,19 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
 
         await more.click();
         const menu = page.getByRole("menu");
-        expect(await menu.locator('[role^="menuitem"], [role="separator"]').evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("role") === "separator" ? "---" : (node.querySelector(".nb-ui-menu-item__label")?.textContent ?? node.textContent ?? "").trim())))).toEqual(["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开", "---", "测试编辑区按钮", "---", "本章剧情", "全书剧情双视图"]);
+        const entries = await menu.locator('[role^="menuitem"], [role="separator"]').evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("role") === "separator" ? "---" : (node.querySelector(".nb-ui-menu-item__label")?.textContent ?? node.textContent ?? "").trim())));
+        // 核对编辑器自己的节与关键贡献项的相对次序，不写死全量：其它内置插件会按文件类型增减菜单项。
+        const sections = entries.reduce<string[][]>((groups, entry) => {
+            if (entry === "---") groups.push([]);
+            else groups.at(-1)!.push(entry);
+            return groups;
+        }, [[]]);
+        expect(sections[0]).toEqual(["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开"]);
+        const keyItems = ["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开", "测试编辑区按钮", "本章剧情", "全书剧情双视图"];
+        const positions = keyItems.map((label) => entries.indexOf(label));
+        expect(positions.every((index) => index >= 0)).toBe(true);
+        expect(positions).toEqual([...positions].sort((left, right) => left - right));
+        expect(sections.findIndex((group) => group.includes("测试编辑区按钮"))).toBeGreaterThan(0);
         await menu.getByRole("menuitem", {name: "测试编辑区按钮"}).click();
         await expect(page.getByText(`收到 ${JSON.stringify({address: "project://a.md"})}`)).toBeVisible();
     });

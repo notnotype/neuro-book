@@ -145,7 +145,8 @@ test("写作景里还没打开正文就点“并排打开编排”：打开这�
         await expect(cheat).toHaveAttribute("data-cheat-chapter", "1");
         await expect(page.locator("[data-editor-prose]")).toHaveCount(0);
         await page.locator('[data-tab-value="people"]').click();
-        await cheat.locator("[data-cheat-split-arrange]").click();
+        await page.locator("[data-cheat-more]:visible").click();
+        await page.getByRole("menuitem", {name: "并排打开编排"}).click();
 
         await expect(page.locator("[data-story-beat-arrange]")).toBeVisible({timeout: 15_000});
         const prose = page.locator("[data-editor-prose]").first();

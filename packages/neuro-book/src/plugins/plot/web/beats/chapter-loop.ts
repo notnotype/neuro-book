@@ -1,7 +1,7 @@
 /**
- * 一章的写前简报与章节体检（docs/specs/plot/author-ui.md 的“写前简报与章节体检”）：由 `ChapterLoop.vue` 调用，放在“本章剧情”里。
+ * 一章的写前简报与章节体检（docs/specs/plot/author-ui.md 的“写前简报与章节体检”）：由 `ChapterCheatView.vue` 调用；简报画在细纲下面，体检从“更多”里展开。
  *
- * - 简报由程序拼，点了才拼；剧情后来改过、或者细纲与字数又动过，只标出“不是最新的”，不自己重拼，免得作者正在读的东西换掉。
+ * - 简报由程序拼，点开才拼；开着的时候剧情又改过、或者细纲与字数又动过，只标出“不是最新的”，不自己重拼，免得作者正在读的东西换掉。
  * - 体检在项目进程里跑，几分钟，不随窗口走：这里读它的状态与记录。这个窗口开的，等 `run` 返回；别处（写作助手、另一个窗口、刷新之前）
  *   开的，隔一会儿看一次有没有跑完。
  */
@@ -12,8 +12,8 @@ import type {ComputedRef, Ref} from "vue";
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
-import {ADDRESS_FOOTER, NONE, PEOPLE_HEADER, SCENE_MISSING} from "../../core/brief/fixed";
-import type {BriefHint, BriefItem} from "../../core/brief/types";
+import {ADDRESS_FOOTER, NONE, NOTE_PREFIX, PEOPLE_HEADER, SCENE_MISSING} from "../../core/brief/fixed";
+import type {BriefHint, BriefItem, BriefSection} from "../../core/brief/types";
 import type {CheckFinding, CheckUsage, PlotChecksOutputs} from "../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../shared/declarations";
 import type {BriefOutput, PlotAuthorClient} from "../author";
@@ -28,7 +28,7 @@ const POLL_MS = 2000;
 // ── 写前简报 ──
 
 /** 作者写之前要看的几段，按写手拿到的先后。通则、自陈的格式这些是给写手的，全文里有，这里不列。 */
-export const BRIEF_BLOCKS = ["secrets", "people", "scene", "address", "foreshadow", "decisions", "reader"] as const;
+export const BRIEF_BLOCKS = ["notes", "secrets", "people", "scene", "address", "foreshadow", "decisions", "reader", "previous"] as const;
 export type BriefBlockKey = (typeof BRIEF_BLOCKS)[number];
 
 /** 简报里给作者看的一段；`part` 是一章分段讲几条线时的哪一份。 */
@@ -39,8 +39,13 @@ export interface BriefBlock {
     readonly items: ReadonlyArray<{readonly name: string | null; readonly text: string}>;
 }
 
+const WITHHELD_NOTE = "nbook.plot.brief.noteWithheld";
+const WITHHELD_BEAT = "nbook.plot.brief.beatWithheld";
+/** 没给写手的注释与拍另列（`BriefView.withheld`、`withheldBeats`）：要在它们旁边说，不是一句“要留意的”。 */
+type NoteCode = Exclude<BriefHint["code"], typeof WITHHELD_NOTE | typeof WITHHELD_BEAT>;
+
 export interface BriefNote {
-    readonly code: BriefHint["code"];
+    readonly code: NoteCode;
     readonly names: readonly string[];
 }
 
@@ -48,7 +53,19 @@ export interface BriefView {
     readonly text: string;
     readonly blocks: readonly BriefBlock[];
     readonly notes: readonly BriefNote[];
+    /** 没写进这份简报的细纲注释（记录 id）；为什么见 `chapterOutline` 的 `withheld`。 */
+    readonly withheld: readonly string[];
+    /** 原话没写进这份简报细纲段的拍（变更 id）。 */
+    readonly withheldBeats: readonly string[];
     readonly omitted: readonly string[];
+}
+
+/** 细纲段里只挑作者的注释：节拍的原话就在旁边的细纲上，不再列一遍。 */
+function blockItems(key: BriefBlockKey, section: BriefSection): readonly BriefItem[] {
+    if (key === "notes") return section.key !== "outline" ? [] : section.items.flatMap((item) => (item.text.startsWith(NOTE_PREFIX) ? [{...item, text: item.text.slice(NOTE_PREFIX.length)}] : []));
+    // 正文里段与段之间的空行在这一小块里太占地方。
+    if (key === "previous" && section.key === key) return section.items.map((item) => ({...item, text: item.text.replace(/\n{2,}/gu, "\n")}));
+    return section.key === key ? section.items : [];
 }
 
 /** 段里写给写手的说明，不是这一章的事；“没写场景条件”已经在要留意的里。 */
@@ -61,15 +78,18 @@ function blockItem(item: BriefItem): BriefBlock["items"][number] {
 
 export function briefView(brief: BriefOutput, nameOf: NameOf): BriefView {
     const parts = [{label: null, sections: brief.common}, ...brief.parts];
-    const blocks = BRIEF_BLOCKS.flatMap((key) => parts.flatMap((part) => part.sections.filter((section) => section.key === key).map((section): BriefBlock => ({
+    const blocks = BRIEF_BLOCKS.flatMap((key) => parts.flatMap((part) => part.sections.map((section): BriefBlock => ({
         key,
         part: part.label,
-        items: section.items.filter((item) => !FOR_WRITER.includes(item.text)).map(blockItem),
+        items: blockItems(key, section).filter((item) => !FOR_WRITER.includes(item.text)).map(blockItem),
     })))).filter((block) => block.items.length > 0);
+    const withheld = (code: BriefHint["code"]): readonly string[] => brief.hints.flatMap((hint) => (hint.code === code ? (hint.objects ?? []).map((ref) => ref.id) : []));
     return {
         text: brief.text,
         blocks,
-        notes: brief.hints.map((hint) => ({code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)})),
+        notes: brief.hints.flatMap((hint) => (hint.code === WITHHELD_NOTE || hint.code === WITHHELD_BEAT ? [] : [{code: hint.code, names: (hint.objects ?? []).map((ref) => nameOf(ref) ?? ref.id)}])),
+        withheld: withheld(WITHHELD_NOTE),
+        withheldBeats: withheld(WITHHELD_BEAT),
         omitted: brief.record.omitted,
     };
 }
@@ -90,10 +110,11 @@ export interface ChapterBriefState {
 }
 
 interface BriefDraft {
-    outline?: string;
+    /** 作者自己改过的细纲；没改过、或改回了原样时没有。 */
+    outline?: string | undefined;
     /** 在简报里单独改过的字数；没改过时跟着这一章定的。 */
     targetWords?: number;
-    result?: {readonly view: BriefView; readonly version: number; readonly outline: string; readonly targetWords: number};
+    result?: {readonly view: BriefView; readonly version: number; readonly outline: string | undefined; readonly targetWords: number};
     failure: CanonFailure | null;
     busy: boolean;
 }
@@ -108,7 +129,7 @@ export function useChapterBrief(options: {
     readonly reads: CanonReads;
     readonly client: PlotAuthorClient;
     readonly chapterId: Readonly<Ref<string | null>>;
-    /** 从这一章的拍归纳的细纲；作者没动过细纲时用它。 */
+    /** 作者没动过细纲时框里显示的；简报用的是服务端从节拍算出来的那份，带作者的注释。 */
     readonly derivedOutline: Readonly<Ref<string>>;
     readonly nameOf: NameOf;
     /** 作者给这一章定的目标字数；没定时按 {@link DEFAULT_TARGET_WORDS}。 */
@@ -132,9 +153,10 @@ export function useChapterBrief(options: {
         const draft = draftOf(id);
         if (draft.busy) return;
         draft.busy = true;
-        const input = {outline: outline.value, targetWords: targetWords.value};
+        // 作者没改过细纲就不传：由服务端现算，注释也只有那样才给得到写手。
+        const input = {outline: draft.outline, targetWords: targetWords.value};
         try {
-            const read = await client.brief({chapter: id, ...input});
+            const read = await client.brief({chapter: id, targetWords: input.targetWords, ...(input.outline === undefined ? {} : {outline: input.outline})});
             draft.failure = read.ok ? null : read.failure;
             if (read.ok) draft.result = {view: briefView(read.value, nameOf), version: read.value.version, ...input};
         } catch (error) {
@@ -151,12 +173,13 @@ export function useChapterBrief(options: {
         view: computed(() => current.value?.result?.view ?? null),
         outdated: computed(() => {
             const result = current.value?.result;
-            return result !== undefined && ((reads.version.value ?? result.version) > result.version || result.outline !== outline.value || result.targetWords !== targetWords.value);
+            return result !== undefined && ((reads.version.value ?? result.version) > result.version || result.outline !== current.value?.outline || result.targetWords !== targetWords.value);
         }),
         busy: computed(() => current.value?.busy ?? false),
         failure: computed(() => current.value?.failure ?? null),
         setOutline: (value) => {
-            if (chapterId.value !== null) draftOf(chapterId.value).outline = value;
+            // 改回框里原来那几行就是没改过：否则一直按作者另写的发，注释带不上。
+            if (chapterId.value !== null) draftOf(chapterId.value).outline = value === derivedOutline.value ? undefined : value;
         },
         setTargetWords: (value) => {
             if (chapterId.value !== null) draftOf(chapterId.value).targetWords = value;
@@ -310,13 +333,13 @@ export function useChapterCheck(options: {readonly reads: CanonReads; readonly c
 /** 还没处理的发现：标成按决策处理过的、只是提示的不算。 */
 export const pendingFindings = (report: CheckReport | null): readonly CheckFinding[] => (report?.findings ?? []).filter((item) => item.handledBy === undefined && item.level === "pending");
 
-/** 收在“更多”里的简报与体检有什么要作者看的；`count` 是待处理的发现有几项。 */
-export type LoopNotice = {readonly kind: "briefOutdated" | "briefFailed" | "checkStale" | "checkFailed"} | {readonly kind: "checkPending"; readonly count: number};
+/** 收在“更多”里的体检有什么要作者看的；`count` 是待处理的发现有几项。简报不算：每次点开都是照现在拼的。 */
+export type LoopNotice = {readonly kind: "checkStale" | "checkFailed"} | {readonly kind: "checkPending"; readonly count: number};
 
 export interface ChapterLoopState {
     readonly brief: ChapterBriefState;
     readonly check: ChapterCheckState;
-    /** 没拼过、没体检过不算：那是还没到要做的时候。 */
+    /** 没体检过不算：那是还没到要做的时候。 */
     readonly notices: ComputedRef<readonly LoopNotice[]>;
 }
 
@@ -326,8 +349,6 @@ export function useChapterLoop(options: Parameters<typeof useChapterBrief>[0]): 
     const check = useChapterCheck(options);
     const notices = computed((): readonly LoopNotice[] => {
         const found: LoopNotice[] = [];
-        if (brief.failure.value !== null) found.push({kind: "briefFailed"});
-        else if (brief.outdated.value) found.push({kind: "briefOutdated"});
         const count = pendingFindings(check.report.value).length;
         if (check.phase.value === "stale") found.push({kind: "checkStale"});
         else if (check.phase.value === "valid" && count > 0) found.push({kind: "checkPending", count});

@@ -1,7 +1,9 @@
 /**
- * “本章剧情”三页各零件的运行期属性：条目、名册与读取结果是产品自己的代码从《星瑕》第 87 章的样本算的，带 `Map` 与函数，写不成场景的
+ * “本章剧情”四页各零件的运行期属性：条目、名册与读取结果是产品自己的代码从《星瑕》第 87 章的样本算的，带 `Map` 与函数，写不成场景的
  * JSON 输入。场景只登记能在 Lab 里改的那些。
  */
+import {computed, shallowRef} from "vue";
+
 import {EMPTY_CHAPTER_DRAFT} from "../../shared/chapter-draft";
 import type {ChapterDraft} from "../../shared/chapter-draft";
 import {chapterSeeds} from "../beats/chapter-seeds";
@@ -12,8 +14,11 @@ import type {PersonRead, PlotPerson} from "../beats/chapter-people";
 import type {PeopleReads, SeedReads} from "../beats/chapter-plot-reads";
 import {patchLook} from "../beats/item-patch";
 import type {PatchLook} from "../beats/item-patch";
+import {noteCards} from "../beats/chapter-outline-view";
+import type {NoteDraft} from "../beats/chapter-cheat-session";
+import {useOutlineNotes} from "../beats/use-outline-notes";
 import type {PlotText} from "../text";
-import {ABOUT, CHANGES, knowingOf, LEDGER, PEOPLE, SECRETS, XINGXIA_CHAPTER} from "./xingxia-sample";
+import {ABOUT, CHANGES, knowingOf, LEDGER, OUTLINE, PEOPLE, SECRETS, XINGXIA_CHAPTER} from "./xingxia-sample";
 
 const names: Readonly<Record<string, string>> = {...PEOPLE, ...Object.fromEntries([...SECRETS, ...LEDGER].map((item) => [item.id, item.name]))};
 const seals = sealsOf(Object.entries(PEOPLE).map(([id, name]) => ({id, name})));
@@ -39,6 +44,29 @@ function patches(text: PlotText): ReadonlyMap<string, readonly PatchLook[]> {
     return new Map(CHANGES.map((change) => [change.change, change.patches.map((patch) => patchLook(patch, (id) => names[id] ?? null, text))]));
 }
 const base = {names: known, people} as const;
+/** 注释写在一拍、一场、整章上各一条，一条写到了不能给写手的，一条挂的拍已经删了。 */
+const NOTED = {
+    ...OUTLINE,
+    groups: OUTLINE.groups.map((group, at) => (at > 0 ? group : {
+        ...group,
+        notes: [{id: "n-scene", text: "这段别写吵架，声音压平才更扎人；收尾带一眼小瓶。", origin: {kind: "scene" as const, title: group.title, beats: []}, moved: false}],
+        beats: group.beats.map((beat) => (beat.beat !== "x-bottle" ? beat : {...beat, notes: [{id: "n-beat", text: "账本里的密钥这里绝不点破，星瑾只当是记账的数字。", origin: {kind: "beat" as const, title: null, beats: [{beat: beat.beat, text: beat.text}]}, moved: false}]})),
+    })),
+    notes: [{id: "n-chapter", text: "整章雨声不断，对话压短。", origin: {kind: "chapter" as const, title: null, beats: []}, moved: false}],
+    unplaced: [{id: "n-lost", text: "钟停的那一下留半行白。", origin: {kind: "beat" as const, title: null, beats: [{beat: "x-clock", text: "钟停在十一点五十九分"}]}, why: "deleted" as const}],
+};
+const WITHHELD = [{note: "n-beat", reason: "name" as const, entries: ["k-key"]}];
+const noted = {writing: {"87/chapter": {chapter: XINGXIA_CHAPTER, on: {kind: "chapter"}, edit: null, text: "写到一半"}}, clash: {"n-chapter": {chapter: XINGXIA_CHAPTER, on: {kind: "chapter"}, edit: {id: "n-chapter", seen: "整章雨声不断，对话压短。"}, text: "整章雨声不断。", theirs: "整章雨声渐小，对话压短。"}}} satisfies Readonly<Record<string, Readonly<Record<string, NoteDraft>>>>;
+/** 在 setup 里建：写得了、改得了，存的时候说样本不写进作品。 */
+function notesOf(text: PlotText, scene: string) {
+    const outline = scene.startsWith("notes") ? NOTED : OUTLINE;
+    const notes = useOutlineNotes({
+        session: {notes: shallowRef<Readonly<Record<string, NoteDraft>>>(scene === "notes-writing" ? noted.writing : scene === "notes-clash" ? noted.clash : {})},
+        chapterId: computed(() => XINGXIA_CHAPTER), blocked: computed(() => null), outline: () => null, text,
+        write: () => Promise.resolve({ok: false, reason: "世界服务还没启动"}),
+    });
+    return {outline, notes, cards: noteCards({...outline, withheld: WITHHELD}, {text, wordsOf: (id) => (id === "k-key" ? ["账本里的密钥", "密钥"] : [names[id] ?? id])})};
+}
 const DOCKS: Readonly<Record<string, Partial<DraftSlot>>> = {
     failed: {saving: "failed", failure: {code: "unavailable"}, saved: false},
     unreadable: {phase: "unreadable"},
@@ -49,6 +77,15 @@ export const chapterPlotParts = {
     row: (text: PlotText) => ({...base, item: ITEMS[2]!, patches: patches(text).get("x-bottle")!, chapterLabel: (chapter: string) => `第${chapter}章`, menu: [{id: "edit", label: "改这句"}, {id: "next", label: "挪到下一章"}]}),
     list: (text: PlotText) => ({...base, items: ITEMS, patches: patches(text), quotes: new Map([["x-bottle", "小瓶滚下去，露出刻痕"]]), chapterLabel: (chapter: string) => `第${chapter}章`}),
     draft: () => base,
+    outline: (text: PlotText, scene: string) => ({
+        ...notesOf(text, scene), people, items: ITEMS, avoid: ["父母的事先别说破"], lit: new Set(scene === "touched" ? ["x-bottle"] : []),
+        nameOf: (id: string) => names[id] ?? null, chapterNo: (chapter: string) => chapter, chapterLabel: (chapter: string) => `第${chapter}章`,
+    }),
+    notes: (text: PlotText, scene: string) => {
+        const {notes, cards} = notesOf(text, scene);
+        return {notes, cards: ["n-chapter", "n-lost"].map((id) => cards.get(id)!), fresh: notes.open.value.filter((draft) => draft.edit === null), at: "outline"};
+    },
+    head: () => ({chapterId: XINGXIA_CHAPTER, items: [{id: "previous", label: "上一章"}, {id: "next", label: "下一章"}]}),
     clash: () => {
         const mine: ChapterDraft = {...EMPTY_CHAPTER_DRAFT, text: "雨夜，星瑾自己上了旧钟楼，翻出那本旧账本。\n星瑕赶过去拦。"};
         return {mine, theirs: {...mine, text: mine.text.replace("自己上了", "跟着彗上了"), target: 3000}};
@@ -84,7 +121,7 @@ export const chapterPlotParts = {
     },
     seeds: (empty: boolean) => {
         const data: SeedReads = {seeds: empty ? {here: [], others: [], silent: []} : chapterSeeds(XINGXIA_CHAPTER, LEDGER, {}), decisions: [], guards: empty ? [] : [{key: "g", kind: "guard", title: "三年前东区汇款的来路", detail: "第 90 章以前不能说破"}]};
-        return {data, saveWants: () => Promise.resolve(null), chapterNo: (chapter: string) => chapter, here: XINGXIA_CHAPTER};
+        return {data, saveWants: () => Promise.resolve(null), chapterNo: (chapter: string) => chapter, chapterTitle: (chapter: string) => `第 ${chapter} 章`};
     },
 };
 

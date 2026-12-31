@@ -5,7 +5,7 @@
 
 # ChapterMetaStrip
 
-条目上面的一条：这一章的作用、目标字数与不能说破的。都没填、又没在填时整条不出现。
+节拍上面的一条：本章作用、目标字数与不能说破的。都没填、又没在填时整条不出现。
 
 ## 布局与交互
 
@@ -24,11 +24,13 @@ type Props = {
     /** 返回没写成的原因，写成了是 null。 */
     saveAvoid: (avoid: readonly string[]) => Promise<string | null>;
     blocked?: string | null;
+    /** “不能说破”里写着还没加上的字，由宿主按章留着。 */
+    rule?: string;
 };
-type Emits = {"update:open": [open: boolean]; "update:roles": [roles: readonly ChapterRole[]]; "update:target": [target: number | null]};
+type Emits = {"update:open": [open: boolean]; "update:roles": [roles: readonly ChapterRole[]]; "update:target": [target: number | null]; "update:rule": [rule: string]};
 ```
 
 ## 隐藏通道理由
 
-- `state:local`：填到一半的字数、正在加的一句与存的结果。
+- `state:local`：填到一半的字数与存的结果。
 - `state:inject`：经 `usePlotText()` 取翻译端口。

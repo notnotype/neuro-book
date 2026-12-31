@@ -389,7 +389,7 @@ test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对�
 
     // 右岛占掉一截宽度，1440 时画布会高过宽、自动改成纵排（输出 1）；放宽以后仍是横排，往章列里拖。
     await page.setViewportSize({width: 1920, height: 900});
-    await page.getByRole("button", {name: "剧情与拍池", exact: true}).click();
+    await page.getByRole("button", {name: "剧情与节拍池", exact: true}).click();
     const island = page.locator("[data-ba-island]");
     await expect(island).toBeVisible();
     const row = island.locator("[data-ba-pool-row]").first();

@@ -1,6 +1,5 @@
 /*
- * “本章剧情”三页共用的材质与几块小样式：纸卡、组标题、卡片里的一行。数值照定稿
- * （tasks/t20-writing-scene-polish/artifacts/chapter-plot-r13/a）；各页各自挂 `cp-scope`，单独放进 Lab 也是同一个样子。
+ * “本章剧情”几页共用的材质与几块小样式：纸卡、叠在后面的那张、卡头、卡片里的一行。各页各自挂 `cp-scope`，单独放进 Lab 也是同一个样子。
  */
 .cp-scope {
     --cp-wash: color-mix(in srgb, var(--text-main) 6%, transparent);
@@ -8,6 +7,15 @@
     --cp-line: color-mix(in srgb, var(--text-main) 6%, transparent);
     --cp-hover: color-mix(in srgb, var(--bg-hover) 56%, transparent);
     --cp-press: color-mix(in srgb, var(--bg-hover) 92%, transparent);
+    /* 叠在后面的那张纸：比前面的暗一档，快被前面盖住的那一截再暗一点。 */
+    --cp-back: color-mix(in srgb, var(--bg-panel) 30%, var(--bg-sidebar));
+    --cp-back-edge: color-mix(in srgb, var(--cp-back) 95%, var(--shadow-color));
+    /* 指着能拿起来的卡头：整张卡抬起一点，外面一圈浅浅的主色。 */
+    --cp-pickup: 0 0 0 1px color-mix(in srgb, var(--accent-main) 24%, transparent), 0 4px 12px -4px color-mix(in srgb, var(--shadow-color) 16%, transparent), 0 14px 28px -12px color-mix(in srgb, var(--shadow-color) 28%, transparent);
+    /* 作者注释的小笺：纸上贴的一张暖色的。 */
+    --cp-note: color-mix(in srgb, var(--status-warning) 6%, color-mix(in srgb, var(--bg-subtle) 64%, var(--bg-panel)));
+    --cp-note-hover: color-mix(in srgb, var(--status-warning) 9%, color-mix(in srgb, var(--bg-subtle) 64%, var(--bg-panel)));
+    --cp-note-line: color-mix(in srgb, var(--status-warning) 22%, transparent);
     --cp-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
     /* 没有视角色的人物各取一档（`tintsOf`）；最后一档是中性的，给名册里找不到的人。 */
     --cp-tint-0: #2b5f7e;
@@ -21,6 +29,9 @@
 }
 
 :root[data-nb-appearance="dark"] .cp-scope {
+    --cp-note: color-mix(in srgb, var(--status-warning) 7.5%, transparent);
+    --cp-note-hover: color-mix(in srgb, var(--status-warning) 11.5%, transparent);
+    --cp-note-line: color-mix(in srgb, var(--status-warning) 24%, transparent);
     --cp-tint-0: #76b0d1;
     --cp-tint-1: #df9b8d;
     --cp-tint-2: #7ec2b4;
@@ -29,34 +40,59 @@
     --cp-tint-5: #dd97b7;
     --cp-tint-6: #9caae6;
     --cp-tint-7: #a8a094;
+    --cp-back: color-mix(in srgb, var(--bg-panel) 42%, var(--bg-sidebar));
+    --cp-back-edge: color-mix(in srgb, var(--cp-back) 80%, black);
+    --cp-pickup: 0 0 0 1px color-mix(in srgb, var(--accent-main) 36%, transparent), 0 6px 16px -4px rgb(0 0 0 / 56%), 0 18px 34px -12px rgb(0 0 0 / 84%);
 }
 
-/* 纸卡顶上的标题：写在卡里，三页都是一摞纸卡、没有散在外面的字。 */
+/* 看着小、点着不小：点得到的范围至少 28 像素，手指点的时候 40。画出来的大小不变。 */
+.cp-hit {
+    --cp-hit: 28px;
+    position: relative;
+}
+
+.cp-hit::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--cp-hit));
+    height: max(100%, var(--cp-hit));
+    content: "";
+    transform: translate(-50%, -50%);
+}
+
+@media (pointer: coarse) {
+    .cp-hit {
+        --cp-hit: 40px;
+    }
+}
+
+/* 纸卡顶上的标题：写在卡里，几页都是一摞纸卡、没有散在外面的字。 */
 .cp-head {
     display: flex;
-    min-height: 38px;
+    min-height: 33px;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     margin: 0;
-    padding: 4px 8px 0 14px;
-    font-size: 13px;
+    padding: 9px 10px 6px 12px;
+    font-size: 12px;
     font-weight: 600;
     line-height: 18px;
 }
 
 .cp-head__count {
     color: var(--text-muted);
-    font-size: 12px;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
 }
 
 .cp-head__act {
-    padding: 2px 6px;
+    margin-block: -2px;
+    padding: 1px 6px;
     border-radius: 6px;
     color: var(--accent-text);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: 11.5px;
+    font-weight: 400;
     transition: background-color var(--motion-fast);
 }
 
@@ -76,7 +112,19 @@
     margin-inline-start: auto;
 }
 
-/* 三页的纸卡只有这一种边和投影，都在 nb-ui 的纸卡档里；同一层的卡不分轻重，谁更要紧由先后和里面的字说。 */
+/* 一页什么都没有时的那一张：一句话，不放按钮。 */
+.cp-blank {
+    padding: 22px 14px 24px;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.cp-head + .cp-blank {
+    border-top: 1px solid var(--cp-line);
+}
+
+/* 几页的纸卡只有这一种边和投影，都在 nb-ui 的纸卡档里；同一层的卡不分轻重，谁更要紧由先后和里面的字说。 */
 .cp-card {
     border-radius: 12px;
     background: var(--bg-panel);
@@ -85,7 +133,7 @@
 
 /* 间隔跟着每一张自己：一张收走时它的间隔一起收，不等元素拿掉才跳一下。 */
 .cp-stack > .cp-card {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .cp-row {
@@ -93,14 +141,14 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-    padding: 8px 14px 9px;
+    padding: 9px 12px;
 }
 
 .cp-row + .cp-row::before {
     position: absolute;
     top: 0;
-    right: 14px;
-    left: 14px;
+    right: 12px;
+    left: 12px;
     height: 1px;
     background: var(--cp-line);
     content: "";
@@ -127,8 +175,8 @@
 .cp-icon {
     position: relative;
     display: grid;
-    width: 27px;
-    height: 27px;
+    width: 28px;
+    height: 28px;
     flex: none;
     place-items: center;
     border-radius: 8px;
@@ -157,15 +205,15 @@
     mask-image: linear-gradient(to bottom, transparent, black 7px, black calc(100% - 10px), transparent);
 }
 
-/* 底栏：三页同一行高。条目的计数与回话，草稿的存储状态，两页的去处。 */
+/* 底栏一行：左边说此刻怎么样，右边是接着做的那一步。 */
 .cp-dock {
     position: relative;
     display: flex;
-    min-height: 42px;
+    min-height: 46px;
     flex: none;
     align-items: center;
-    gap: 6px;
-    padding: 0 18px 4px;
+    gap: 8px;
+    padding: 0 12px;
     font-size: 12px;
 }
 
@@ -178,12 +226,8 @@
 }
 
 .cp-dock > .cp-fade-leave-active {
-    right: 18px;
-    left: 18px;
-}
-
-.cp-dock__go.cp-fade-leave-active {
-    right: 18px;
+    right: 12px;
+    left: 12px;
 }
 
 .cp-dock__state {
@@ -192,7 +236,7 @@
     min-width: 0;
     align-items: center;
     gap: 6px;
-    padding: 4px 8px;
+    padding: 4px 2px;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
@@ -208,7 +252,7 @@
 
 /* 点后面那一格里换字，旧的从点右边原处淡出。 */
 .cp-dock__state > .cp-fade-leave-active {
-    left: 20px;
+    left: 14px;
     white-space: nowrap;
 }
 
@@ -228,37 +272,35 @@
     background: var(--status-warning);
 }
 
+/* 接着做的那一步：一张小纸片，不和正文里的主按钮抢。 */
 .cp-dock__go {
     display: inline-flex;
-    height: 26px;
+    height: 30px;
     flex: none;
     align-items: center;
-    gap: 5px;
-    padding: 0 8px;
-    border-radius: 7px;
-    color: var(--text-secondary);
+    margin-inline-start: auto;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
+    font-size: 12.5px;
+    font-weight: 500;
     white-space: nowrap;
-    transition: background-color var(--motion-fast), color var(--motion-fast);
+    transition: background-color var(--motion-fast);
 }
 
 .cp-dock__go:hover {
-    background: var(--cp-hover);
-    color: var(--text-main);
+    background: color-mix(in srgb, var(--bg-panel) 94%, var(--text-main));
 }
 
-.cp-dock__go[data-end] {
-    margin-inline-start: auto;
-    color: var(--accent-text);
-}
-
-.cp-dock__go[data-end]:hover {
-    background: var(--accent-bg);
-    color: var(--accent-text);
+.cp-dock > .cp-dock__go.cp-fade-leave-active {
+    right: 12px;
+    left: auto;
 }
 
 .cp-dock__reply {
     min-width: 0;
-    padding: 4px 8px;
+    padding: 4px 2px;
     color: var(--accent-text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -273,11 +315,12 @@
 }
 
 .cp-dock__act {
-    height: 22px;
+    height: 24px;
     flex: none;
-    padding: 0 7px;
-    border-radius: 5px;
-    background: var(--bg-subtle);
+    padding: 0 8px;
+    border-radius: 6px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
     font-size: 11.5px;
     font-weight: 500;
     white-space: nowrap;
@@ -285,13 +328,52 @@
 }
 
 .cp-dock__act:hover:not(:disabled) {
-    background: var(--cp-wash-2);
+    background: color-mix(in srgb, var(--bg-panel) 94%, var(--text-main));
 }
 
-/* 正在写草稿的那张纸描一圈。平时就有一圈透明的：翻过去那一下才加的话，会从文字的颜色淡下来，闪出一道黑边。 */
+/* 正在写粗纲的那张纸描一圈。平时就有一圈透明的：翻过去那一下才加的话，会从文字的颜色淡下来，闪出一道黑边。 */
 .cp-card {
     outline: 1.5px solid transparent;
-    transition: outline-color var(--motion-base);
+    transition: outline-color var(--motion-base), box-shadow var(--motion-base), transform var(--motion-base) var(--ease-layout);
+}
+
+/* 能拿出去单独摆的卡：指着头才露出提手、抬起来一点。 */
+[data-scene-detach] {
+    cursor: grab;
+    user-select: none;
+}
+
+.cp-card:has(> [data-scene-detach]:hover) {
+    box-shadow: var(--cp-pickup);
+}
+
+.cp-card:has(> [data-scene-detach]:active) {
+    transform: translateY(-1px);
+}
+
+.cp-grip {
+    width: 13px;
+    height: 20px;
+    flex: none;
+    margin-inline: 2px -2px;
+    color: var(--text-muted);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast), color var(--motion-fast);
+}
+
+.cp-head > .cp-head__count + .cp-grip,
+.cp-head > span:first-child + .cp-grip {
+    margin-inline-start: auto;
+}
+
+[data-scene-detach]:hover > .cp-grip {
+    opacity: 0.68;
+}
+
+[data-scene-detach]:active > .cp-grip {
+    color: var(--accent-text);
+    opacity: 1;
 }
 
 .cp-card:has([data-cheat-draft-text]:focus) {
@@ -361,6 +443,14 @@
     transition: opacity var(--motion-move) var(--ease-layout);
 }
 
+/* 细纲还没读到：几行空的，和真的在同一处起。 */
+.cp-lines {
+    height: 148px;
+    margin: 12px 14px 16px;
+    background: repeating-linear-gradient(to bottom, var(--cp-wash) 0 8px, transparent 8px 28px);
+    border-radius: 4px;
+}
+
 /* 等得久了：几张空的纸卡，和真的在同一处起，静止不闪。 */
 .cp-wait .cp-card {
     height: 116px;
@@ -393,7 +483,8 @@
     .cp-swap-enter-from,
     .cp-swap-leave-to,
     .cp-pop-enter-from,
-    .cp-pop-leave-to {
+    .cp-pop-leave-to,
+    .cp-card:has(> [data-scene-detach]:active) {
         transform: none;
     }
 }

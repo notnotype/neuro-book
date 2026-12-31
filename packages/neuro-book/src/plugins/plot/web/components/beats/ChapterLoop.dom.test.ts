@@ -1,4 +1,4 @@
-/** 写前简报与章节体检两行（docs/specs/plot/author-ui.md 输出 25、26）：接在一个能推着走的体检服务上，看作者看得到什么。 */
+/** 发给写手的内容（写前简报）与章节体检（docs/specs/plot/author-ui.md 输出 25、26）：接在一个能推着走的体检服务上，看作者看得到什么。 */
 import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
@@ -75,7 +75,7 @@ describe("写前简报", () => {
         };
         const first = show("1");
         expect(first.phase()).toBe("none");
-        await first.wrapper.get("[data-brief-generate]").trigger("click");
+        await first.wrapper.get("[data-brief-toggle]").trigger("click");
         await waitUntil("简报拼好", () => first.phase() === "ready");
         first.wrapper.unmount();
         expect(show("2").phase()).toBe("none");
@@ -150,16 +150,22 @@ describe("章节体检", () => {
 });
 
 describe("写前简报", () => {
-    it("一次点击就生成并展开；改了字数就标成不是最新的；换章收起、换回来还在", async () => {
+    it("点开就照现在的拼好；开着时改了字数只说一声、不换掉，收起再点开才重拼；换章收起，换回来还在", async () => {
         const {wrapper} = open(checkService());
         const state = (): string | undefined => wrapper.get("[data-chapter-brief]").attributes("data-brief-state");
-        await wrapper.get("[data-brief-generate]").trigger("click");
+        await wrapper.get("[data-brief-toggle]").trigger("click");
         await waitUntil("拼好", () => state() === "ready");
-        expect(wrapper.findAll("[data-brief-block]").map((block) => block.attributes("data-brief-block"))).toEqual(["secrets", "people", "scene", "address", "foreshadow", "decisions", "reader"]);
+        expect(wrapper.findAll("[data-brief-block]").map((block) => block.attributes("data-brief-block"))).toEqual(["notes", "secrets", "people", "scene", "address", "foreshadow", "decisions", "reader"]);
+        expect(wrapper.get("[data-brief-block='notes']").text()).toContain("先写雾里的声音");
 
         await wrapper.get("[data-brief-adjust]").trigger("click");
         await wrapper.get("[data-brief-words] input, input[data-brief-words]").setValue("4000");
         expect(state()).toBe("outdated");
+        expect(wrapper.find("[data-brief-block]").exists()).toBe(true);
+        await wrapper.get("[data-brief-toggle]").trigger("click");
+        await wrapper.get("[data-brief-toggle]").trigger("click");
+        await waitUntil("重新拼好", () => state() === "ready");
+        await wrapper.get("[data-brief-words] input, input[data-brief-words]").setValue("5000");
 
         await wrapper.setProps({chapterId: "2"});
         expect(state()).toBe("none");

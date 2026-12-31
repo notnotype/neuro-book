@@ -1,5 +1,5 @@
 /**
- * “本章剧情”三页按章从剧情服务读的东西（docs/specs/plot/author-ui.md 输出 34、37、38）。换章、换线、数据变了、重新连上时重读；晚到的旧结果
+ * “本章剧情”几页按章从剧情服务读的东西（docs/specs/plot/author-ui.md 输出 34、37、38）。换章、换线、数据变了、重新连上时重读；晚到的旧结果
  * 丢弃。断开时留着读到过的。
  *
  * 换了章还没读到时：这个窗口里读过这一章的先给读过的那份，同时重读；没读过的标成 `held`，`value` 仍是上一章的，只能用来把画面留着，
@@ -78,7 +78,7 @@ export function useChapterPlotReads(options: {
     readonly actor: Readonly<Ref<string | null>>;
     /** 关系图画全书主要人物。 */
     readonly wholeBook: Readonly<Ref<boolean>>;
-}): {readonly changes: Reading<readonly ChapterChange[]>; readonly seeds: Reading<SeedReads>; readonly people: Reading<PeopleReads>} {
+}): {readonly changes: Reading<readonly ChapterChange[]>; readonly outline: Reading<AuthorOutputs["chapterOutline"]>; readonly seeds: Reading<SeedReads>; readonly people: Reading<PeopleReads>} {
     const {reads, client, beatsStore, chapterId, nameOf, text} = options;
 
     /** 读不出来时抛失败；`again` 变了就重读，返回 null 时不读、留着读到过的。 */
@@ -150,6 +150,9 @@ export function useChapterPlotReads(options: {
 
     const changes = reading(async (chapter, line) => taken(await client.call("chapterChanges", {chapter, line})).items, () => "", false);
 
+    // 不看细纲页时也跟着读：页签上要不要点一下、换过去时哪几条亮，都靠前后两次比出来。
+    const outline = reading(async (chapter, line) => taken(await client.call("chapterOutline", {chapter, line})), () => "", true);
+
     const seeds = reading(async (chapter, line): Promise<SeedReads> => {
         const position = {kind: "chapter", chapter, edge: "end", line} as const;
         const [rows, decisions, before] = await Promise.all([
@@ -183,5 +186,5 @@ export function useChapterPlotReads(options: {
         return {secrets, main, aims, candidates, reads: answers, columns};
     }, () => (options.peopleShown.value ? JSON.stringify([options.present.value, options.actor.value, options.wholeBook.value]) : null), true);
 
-    return {changes, seeds, people};
+    return {changes, outline, seeds, people};
 }
