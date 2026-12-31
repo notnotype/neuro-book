@@ -472,7 +472,7 @@ describe("page 页面的寿命（输出 6）", () => {
         expect(document.activeElement?.getAttribute("data-target")).toBe("c");
     });
 
-    it("打开时指定的分区画得晚：先滚到现在滚得到的地方，内容出来以后滚到它的顶上；用户自己动过滚轮就不再动（输出 15）", async () => {
+    it("打开时指定的分区画得晚：先滚到现在滚得到的地方，内容出来以后滚到它的顶上，窗口还在展开也停得准；用户自己动过滚轮就不再动（输出 15）", async () => {
         const text = (value: string) => ({"zh-CN": value, "en-US": value});
         const open = async (): Promise<{readonly scroller: HTMLElement; readonly arrive: () => Promise<void>}> => {
             const created = createSettingsHost({
@@ -491,15 +491,20 @@ describe("page 页面的寿命（输出 6）", () => {
             });
             created.window.openWindow({section: "x.late"});
             // happy-dom 不排版：晚到的分区排在 1000 处，窗口高 700；它还空着时整页只有 1100 高，浏览器最多滚到 400。
+            // 窗口正带着缩放展开，此刻画出来的只有四成大；之后只有动画在走，不会再有内容变化来补一次。
+            const isLate = (element: HTMLElement): boolean => element.matches("[data-settings-section='x.late']");
             const measured = HTMLElement.prototype.getBoundingClientRect;
             HTMLElement.prototype.getBoundingClientRect = function () {
-                return new DOMRect(0, this.matches("[data-settings-section='x.late']") ? 1000 - (document.querySelector(".settings-window__scroll")?.scrollTop ?? 0) : 0, 760, 700);
+                return new DOMRect(0, isLate(this) ? 0.4 * (1000 - (document.querySelector(".settings-window__scroll")?.scrollTop ?? 0)) : 0, 304, 280);
             };
+            const laidOut = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop")!;
+            Object.defineProperty(HTMLElement.prototype, "offsetTop", {configurable: true, get(this: HTMLElement) { return isLate(this) ? 1000 : 0; }});
             let top = 0;
             const scrolling = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
-            Object.defineProperty(Element.prototype, "scrollTop", {configurable: true, get: () => top, set: (value: number) => void (top = Math.min(value, document.querySelector("[data-late]") === null ? 400 : 2000))});
+            Object.defineProperty(Element.prototype, "scrollTop", {configurable: true, get(this: Element) { return this.matches(".settings-window__scroll") ? top : 0; }, set: (value: number) => void (top = Math.min(value, document.querySelector("[data-late]") === null ? 400 : 2000))});
             cleanup.push(() => {
                 HTMLElement.prototype.getBoundingClientRect = measured;
+                Object.defineProperty(HTMLElement.prototype, "offsetTop", laidOut);
                 Object.defineProperty(Element.prototype, "scrollTop", scrolling);
             });
             render(created.window);

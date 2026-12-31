@@ -474,14 +474,25 @@ function stopSeeking(): void {
 }
 onBeforeUnmount(stopSeeking);
 
+/**
+ * 元素在滚动区里排在多高的地方，与滚到哪无关。用排版的位置，不用 `getBoundingClientRect`：窗口带着缩放展开，内容常常
+ * 在途中就到，量到的是缩小了的距离；动画走完不会再有内容变化来补一次，就一直停歪在那里。
+ */
+function topWithin(box: HTMLElement, element: HTMLElement): number {
+    let top = 0;
+    for (let at: Element | null = element; at instanceof HTMLElement; at = at.offsetParent) top += at.offsetTop;
+    for (let at: Element | null = box; at instanceof HTMLElement; at = at.offsetParent) top -= at.offsetTop;
+    // 排版位置不看滚动：夹在中间、自己也滚的容器滚掉的要减去。
+    for (let at = element.parentElement; at !== null && at !== box; at = at.parentElement) top -= at.scrollTop;
+    return top;
+}
+
 function bring(element: HTMLElement, center: boolean): void {
     const box = element.closest<HTMLElement>("[data-models-subview-host]") ?? scroller.value;
     if (box === null) return;
-    const from = box.getBoundingClientRect();
-    const at = element.getBoundingClientRect();
     // 标题区浮在滚动区上面，内容的上内边距就是它的高。
     const covered = (Number.parseFloat(getComputedStyle(box).paddingTop) || 0) + 8;
-    box.scrollTop += at.top - from.top - (center ? Math.max(covered, (from.height - at.height) / 2) : covered);
+    box.scrollTop = topWithin(box, element) - (center ? Math.max(covered, (box.offsetHeight - element.offsetHeight) / 2) : covered);
 }
 
 function light(element: HTMLElement): void {
