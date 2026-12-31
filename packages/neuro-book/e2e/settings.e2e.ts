@@ -377,11 +377,12 @@ test("工作台标题栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗
     const problems: string[] = [];
     watchConsole(page, problems);
     await open(page, "/?project=book");
-    // 活动栏最下面只有统计与头像占位，设置不在这里。
+    // 活动栏最下面依次是统计与账户插件贡献的可点头像（设置不在活动栏里，原不可点头像占位已删去）。
     const bottom = page.locator("[data-activity-items] [data-activity-item]");
-    await expect(bottom).toHaveCount(2);
-    expect(await bottom.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-activity-item")))).toEqual(["nbook.stats.dashboard", "nbook.workbench.profile"]);
-    await expect(page.locator("[data-activity-item='nbook.workbench.profile']")).toHaveAttribute("aria-label", "个人资料尚未开放");
+    await expect(bottom).toHaveCount(1);
+    expect(await bottom.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-activity-item")))).toEqual(["nbook.stats.dashboard"]);
+    await expect(page.locator("[data-activity-account] [data-account-avatar]")).toBeVisible();
+    await expect(page.locator("[data-workbench-titlebar] [data-account-avatar]")).toHaveCount(0);
     await expect(workbenchGear(page)).toHaveAttribute("aria-pressed", "false");
 
     await workbenchGear(page).click();
@@ -828,7 +829,7 @@ test("刷新页面后第一次打开：记住的尺寸也居中（左右、上�
 
 // ── 左栏与窄窗口（settings-window.md 输出 1、16）：要真实布局，DOM 测试量不到 ──
 
-test("左栏：自上而下是搜索框、范围两块、四组十二页，最底为关于与版本号，一行一页；悬停与按下不缩放不位移", async ({page}) => {
+test("左栏：自上而下是搜索框、范围两块、四组十三页，最底为关于与版本号，一行一页；悬停与按下不缩放不位移", async ({page}) => {
     await open(page, "/?project=book");
     await workbenchGear(page).click();
     await expect(settingsWindow(page)).toBeVisible();
@@ -838,7 +839,7 @@ test("左栏：自上而下是搜索框、范围两块、四组十二页，最�
     expect(search.y + search.height).toBeLessThanOrEqual(tabs.y);
     const groups = page.locator("[data-settings-nav-group]");
     await expect(groups).toHaveCount(4);
-    await expect(groups.nth(0).locator("[data-settings-nav]")).toHaveText(["外观", "写作与编辑", "作品"]);
+    await expect(groups.nth(0).locator("[data-settings-nav]")).toHaveText(["外观", "写作与编辑", "正文配色", "作品"]);
     await expect(groups.nth(1).locator("[data-settings-nav]")).toHaveText(["服务商与模型", "Bot", "本领与联网", "外部 Agent"]);
     await expect(groups.nth(2).locator("[data-settings-nav]")).toHaveText(["网络代理", "统计与隐私", "插件", "高级"]);
     await expect(groups.nth(3).locator("[data-settings-nav] .settings-side__text")).toHaveText(["关于"]);

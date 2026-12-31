@@ -15,7 +15,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
 
 不承诺：
 
-- 登录界面不在本能力内：入口引导的登录一步与书架页头像位的行为见 [`onboarding.first-run`](../onboarding/first-run.md) 输出 5、12，本能力给后端、远程合同与回调页。
+- 登录界面行为不在本能力后端合同内：入口引导的登录一步与书架页头像位见 [`onboarding.first-run`](../onboarding/first-run.md) 输出 5、12，工作台场景模式标题栏最右与 IDE 模式活动栏底部的头像位见 [`ui.workbench-shell`](../ui/workbench-shell.md) 输出 40、46（均由 `nbook.account` 浏览器入口经 `projects.account`、`workbench.account`、`onboarding.account-step` 三个组件槽贡献同一套 `AccountAvatar` / `AccountPanel` 与窗口服务状态）；本能力给出后端、远程合同与回调页。
 - 不用刷新令牌、不做静默续期：官方站不发刷新令牌，访问令牌 1 小时后过期，过期后要用户重新授权（官方站在浏览器里仍有会话时重新授权不需要再输密码）。
 - 不用一方会话检验端点（`session-check`、`user-status`）：它们只给机密客户端，本地应用是公开客户端。
 - 不管额度：免费额度位恒为空，额度服务另定。
@@ -78,7 +78,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
 
 - **owner**：`nbook.account`；官方站一侧的协议与客户端登记归 [`site.oauth-provider`](../site/oauth-provider.md)，登记公开客户端（回调 `http://127.0.0.1/api/nbook.account/callback`、免确认关）由管理员做。
 - **客户端登记**：缺省的客户端 id 已在官方站登记（回调 `http://127.0.0.1/api/nbook.account/callback`，免确认关）；官方站换了登记要同步改缺省值。
-- 状态只在服务端进程里；多个窗口读同一份。浏览器入口与界面不在本能力内，见 [`onboarding.first-run`](../onboarding/first-run.md) 输出 5、12。
+- 状态只在服务端进程里；多个窗口读同一份。浏览器入口把窗口服务绑定到 `AccountAvatar` / `AccountPanel`，分别贡献至书架页（`projects.account`）、工作台（`workbench.account`，场景模式标题栏最右与 IDE 模式活动栏底部共用；IDE 模式隐藏活动栏时移至标题栏最右，同一屏只画一个）与首次引导（`onboarding.account-step`）；工作台不直接引用账户插件组件，账户插件未启用或组件加载失败时工作台照常、只是没有头像。界面细节见 [`onboarding.first-run`](../onboarding/first-run.md) 输出 5、12 与 [`ui.workbench-shell`](../ui/workbench-shell.md) 输出 28、40、46。
 - 官方站新增刷新令牌或登出端点时，本能力改成静默续期与 RP 发起的登出；此前的“过期后重新授权”是官方站能力的直接结果。
 
 ## 验收与 Smoke

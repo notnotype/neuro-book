@@ -51,7 +51,7 @@
             }
         },
         "handoff": "转交写作搭子",
-        "placeholder": "想怎么改这一段，回车生成",
+        "placeholder": "想怎么改，回车生成；再选一段能一起改",
         "placeholderInsert": "接下来写什么，回车开始",
         "placeholderBeat": "这条节拍有什么要求，回车开始",
         "generate": "生成",
@@ -63,25 +63,40 @@
         "writing": "正在写",
         "review": "改稿对照",
         "reviewInsert": "新稿",
-        "stat": "留 {{accepted}}/{{total}} 处",
-        "statOne": "改了 1 处",
         "statInsert": "新写 {{count}} 字",
         "same": "和原文一样，没有改动",
-        "cut": "没写完，停在半截",
-        "accept": "采纳",
-        "reject": "放弃",
+        "cut": "没写完，停在半截；后面的原文没动",
+        "accept": "收下",
+        "acceptSome": "收下 {{count}} 处",
+        "reject": "退回",
         "again": "换一版",
-        "refine": "继续微调，比如“再短一点”",
-        "refineSend": "按这个要求再改",
+        "refine": "再说一句，接着改",
+        "refineSend": "接着改",
         "previous": "上一版",
         "next": "下一版",
         "version": "第 {{at}} 版，共 {{total}} 版",
-        "hunkAccept": "点一下，采纳这一处",
-        "hunkReject": "点一下，这一处保留原文",
-        "applied": "已采纳改稿",
+        "hunkAccept": "点一下，换成新的",
+        "hunkReject": "点一下，这一处留原文",
+        "applied": "已收下",
         "appliedInsert": "新稿已写进正文",
         "undo": "撤回",
         "dismiss": "关闭提示",
+        "away": {
+            "prompt": "有一句要求还没写完",
+            "streaming": "正在改前面那一段",
+            "review": "有一处改稿还没定",
+            "back": "回去看"
+        },
+        "lost": {
+            "draft": "这一段在别处改过，改稿放不回去了",
+            "request": "这一段在别处改过，没写完的要求收起来了",
+            "copyDraft": "复制改稿",
+            "copyRequest": "复制要求",
+            "copied": "已复制",
+            "failed": "没能复制，再试一次",
+            "draftAt": "第 {{numbers}} 处在别处改过，改稿放不回去了",
+            "placeAt": "第 {{numbers}} 处在别处改过，这一处不改了"
+        },
         "settings": "去设置",
         "continueRegion": "继续写",
         "continueNext": "续写下一段",
@@ -121,10 +136,26 @@
         "moreWays": "更多改写方式",
         "byPlan": "按本章安排改写",
         "byPlanInsert": "接着往下写",
-        "statKept": "已保留原文",
-        "refineLabel": "继续微调",
+        "refineLabel": "接着改的要求",
         "showPlain": "只看新稿",
-        "showChanges": "对照改动"
+        "placeholderMany": "这几处想怎么改，回车生成",
+        "missing": "这一处没写出来",
+        "writeMissing": "写这一处",
+        "appliedMany": "已收下 {{count}} 处",
+        "appliedSome": "收下 {{count}} 处，退回 {{dropped}} 处",
+        "dropped": "已全部退回",
+        "restore": "找回改稿",
+        "places": {
+            "label": "圈了哪几处",
+            "add": "圈上一起改",
+            "go": "第 {{number}} 处：{{quote}}",
+            "drop": "不圈这一处",
+            "left": "还剩 {{count}} 处",
+            "next": "下一处",
+            "acceptAll": "全部收下",
+            "rejectAll": "全部退回",
+            "full": "一次最多圈 {{count}} 处"
+        }
     },
     "measure": {
         "label": "每行字数",
@@ -132,8 +163,9 @@
         "atEnd": "每行 {{count}} 字，到头了",
         "unit": "字",
         "end": "到头",
-        "fits": "这里放得下 {{count}} 字",
-        "full": "铺满"
+        "fits": "放得下 {{count}} 字",
+        "full": "铺满",
+        "fitsFull": "设的比这里放得下的多，现在按 {{count}} 字排"
     },
     "annotations": {
         "zen": {
@@ -150,9 +182,9 @@
         },
         "dialogue": {
             "switchTitle": "对话着色",
-            "switchHint": "成对引号内的台词轻换墨色，引号随叙述",
+            "switchHint": "成对引号里的台词和叙述分开",
             "title": "对话",
-            "sample": "你好"
+            "sample": "“你好”"
         },
         "menu": {
             "title": "正文标记",
@@ -163,11 +195,13 @@
             "empty": "还没有",
             "failed": "暂时标不出来",
             "only": "只看",
-            "hint": "点一下隐藏，再点显示",
             "tabOnly": "只影响这个标签页，关掉标签就恢复",
             "reset": "恢复",
             "saveFailed": "没能写进设置",
-            "settings": "正文标记设置…"
+            "settings": "配色与详细设置…",
+            "hide": "隐藏",
+            "show": "显示",
+            "tabOnlyShort": "只在这个标签页"
         },
         "card": {
             "loading": "正在读取“{{title}}”",
@@ -177,11 +211,116 @@
         },
         "notes": "行下的提醒"
     },
+    "palette": {
+        "title": "正文配色",
+        "side": {
+            "label": "看哪一种纸面",
+            "light": "亮色",
+            "dark": "暗色"
+        },
+        "method": {
+            "title": "画法",
+            "speechWash": "对话铺底",
+            "nameWash": "名词铺底",
+            "speechWashNote": "名词换字色",
+            "nameWashNote": "对话换字色",
+            "speechWashHint": "谁在说话一眼看得出，名字只换字色，满页也不花。",
+            "nameWashHint": "名字一眼找得到，适合整页都是对话的章节。"
+        },
+        "schemes": {
+            "title": "配色",
+            "cinnabar": "朱批",
+            "amber": "琥珀",
+            "cinnabarNote": "赭红点名，暖灰衬对话",
+            "amberNote": "琥珀点名，米黄衬对话",
+            "ownNote": "自己存的"
+        },
+        "changed": "{{name}}（改过）",
+        "strength": "浓淡",
+        "byKind": "按设定类型分色",
+        "colors": "颜色与浓淡",
+        "row": {
+            "speech": "对话",
+            "name": "设定名词",
+            "person": "人物",
+            "place": "地点",
+            "organization": "组织",
+            "thing": "物品与概念",
+            "speechWashNote": "引号里的字铺底",
+            "speechInkNote": "引号里的字换色",
+            "nameWashNote": "名字后面铺底",
+            "nameInkNote": "名字换字色",
+            "nameKindNote": "颜色在下面按类型改",
+            "personNote": "角色的名字与称呼",
+            "placeNote": "场所、地名与区域",
+            "organizationNote": "机构、势力与部门",
+            "thingNote": "道具与专有名词"
+        },
+        "strengthOf": "{{name}}的浓淡",
+        "colorOf": "改{{name}}的颜色",
+        "faint": "这种纸面上可能看不清",
+        "restore": "还原",
+        "restoreOne": "还原{{name}}",
+        "restoreTo": "还原为{{name}}",
+        "save": {
+            "open": "存为新一套…",
+            "title": "存为一套配色",
+            "name": "给这套配色起个名字",
+            "confirm": "保存",
+            "empty": "还没写名字",
+            "long": "最多 {{count}} 个字",
+            "taken": "已经有这个名字了",
+            "full": "最多存 {{count}} 套"
+        },
+        "remove": "删除“{{name}}”",
+        "removeHint": "正在用这一套时，会换回朱批。",
+        "removeConfirm": "删除",
+        "sample": {
+            "method": "[person:星瑕]说：“以后想买什么就买。”",
+            "scheme": "“给[person:星瑾]买草莓蛋糕，[quiet:想买什么就买|埋下]。”",
+            "rest": "“[caution:你走的那几年，一个电话都没有|以为哥哥不想回家]。”",
+            "speech": "“以后想买什么就买。”",
+            "name": "[name:星瑕] · “给[name:星瑾]的卡”",
+            "person": "[person:星瑕] · “提到[person:星瑾]”",
+            "place": "[place:蛋糕店] · “提到[place:旧码头]”",
+            "organization": "[organization:星海会] · “提到[organization:巡夜队]”",
+            "thing": "[thing:那张卡] · “提到[thing:铜钥匙]”",
+            "mini": "“[person:星瑾]别走”",
+            "narration": "[person:星瑕]绕去[place:蛋糕店]，放下[thing:那张卡]，避开[organization:星海会]。",
+            "dialogue": "“零花钱。”[person:星瑕]说，“以后给[person:星瑾]买什么都行。”",
+            "schemeNarration": "[person:星瑕]绕去[place:蛋糕店]，放下[thing:那张卡]。"
+        },
+        "strengthAll": "整体浓淡",
+        "strengthMarks": {
+            "light": "淡",
+            "middle": "适中",
+            "strong": "浓"
+        },
+        "byKindNote": "人物、地点、组织、物品",
+        "more": "其余段落与按类型分色",
+        "marksLink": {
+            "text": "标哪些、小卡片出现在哪：",
+            "open": "正文标记设置"
+        },
+        "recolor": "改色",
+        "tag": {
+            "narration": "叙述",
+            "speech": "对话",
+            "rest": "其余"
+        },
+        "pickHint": "点样张里的对话或名字，直接改色"
+    },
     "settingsSections": {
         "marks": {
             "title": "正文标记",
-            "description": "设定名词的底色、对话的颜色与行下的小字",
-            "keywords": "高亮、着色、人名、对话颜色"
+            "description": "标哪几类、小卡片放在哪里",
+            "keywords": "高亮、着色、人名、对话"
+        }
+    },
+    "settingsPages": {
+        "palette": {
+            "title": "正文配色",
+            "keywords": "对话颜色、名字颜色、朱批、琥珀、底色、浓淡、高亮、按类分色"
         }
     },
     "settings": {
@@ -191,17 +330,6 @@
             },
             "enabled": {
                 "title": "显示正文标记"
-            },
-            "wash": {
-                "title": "名字底色深浅",
-                "choices": {
-                    "light": {
-                        "title": "轻"
-                    },
-                    "standard": {
-                        "title": "标准"
-                    }
-                }
             },
             "cardPlace": {
                 "title": "小卡片出现的位置",
@@ -220,19 +348,53 @@
             "dialogue": {
                 "title": "给引号里的对话着色"
             },
-            "ink": {
-                "title": "对话颜色深浅",
+            "straightQuotes": {
+                "title": "直引号也算对话"
+            },
+            "method": {
+                "title": "画法",
                 "choices": {
-                    "light": {
-                        "title": "轻"
+                    "speechWash": {
+                        "title": "对话铺底，名词换字色"
                     },
-                    "standard": {
-                        "title": "标准"
+                    "nameWash": {
+                        "title": "名词铺底，对话换字色"
                     }
                 }
             },
-            "straightQuotes": {
-                "title": "直引号也算对话"
+            "scheme": {
+                "title": "配色"
+            },
+            "colors": {
+                "title": "改过的颜色"
+            },
+            "schemes": {
+                "title": "自己存的配色"
+            },
+            "ink": {
+                "title": "对话的浓淡"
+            },
+            "wash": {
+                "title": "设定名词的浓淡"
+            },
+            "byKind": {
+                "title": "按设定类型分色",
+                "description": "人物、地点、组织、物品各用一色"
+            },
+            "rest": {
+                "title": "其余段落",
+                "choices": {
+                    "same": {
+                        "title": "一样浓"
+                    },
+                    "soft": {
+                        "title": "退轻一点"
+                    },
+                    "faint": {
+                        "title": "明显退后"
+                    }
+                },
+                "description": "光标离开以后的段落；正在写的那一段不变"
             }
         }
     }

@@ -21,13 +21,14 @@ import {IMAGE_FOLDER_DEFAULT, imageFolderSetting, imageLocationSetting} from "nb
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import type {InlineAiService} from "nbook/plugins/inline-ai/shared/contracts";
 import {filesKey, projectFilesContract} from "nbook/plugins/files/shared/contracts";
-import {displayLocale, OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {stickerPickerKey, stickerResolverKey} from "nbook/plugins/stickers/shared/contracts";
 import type {StickerPicker} from "nbook/plugins/stickers/shared/contracts";
 import {windowProjectKey} from "nbook/shared/projects";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
+import {settingsPage} from "nbook/ui/settings/settings-page";
 
 import {descriptor} from "../plugin";
 import {ANNOTATIONS_SECTION, completeAnnotationDeclaration, MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation, validateAnnotation} from "../shared/annotations";
@@ -35,7 +36,7 @@ import {markdownKey, MARKDOWN_SYNTAXES_POINT, validateSyntaxContribution} from "
 import type {MarkdownService} from "../shared/contracts";
 import {dialectsPoint} from "../shared/plugin";
 import {propertiesPoint} from "../shared/properties";
-import {annotationSettings, dialogueKind} from "../shared/settings";
+import {annotationSettings, dialogueKind, PALETTE_SECTION, PALETTE_SECTION_DECLARATION} from "../shared/settings";
 import {colorsPort, markdownColorsKey, markdownColorsStore, memoryColors} from "./colors";
 import type {MarkdownColors} from "./colors";
 import {createMarkdownMedia, markdownMediaKey} from "./media";
@@ -47,6 +48,8 @@ import type {PropertiesOpen} from "./properties-open";
 import {AnnotationCatalog, annotationHostKey} from "./parts/annotations/catalog";
 import type {AnnotationHost} from "./parts/annotations/catalog";
 import {createDialogueProvider} from "./parts/annotations/dialogue";
+import {createMarkLookPort} from "./parts/annotations/look-port";
+import {installMarkStyle} from "./parts/annotations/mark-style";
 import {createAssetUrls, markdownAssetsKey} from "./parts/asset-urls";
 import type {AssetUrls} from "./parts/asset-urls";
 import {forwardExpose, PROMPT_EDITOR_METHODS} from "./parts/forward-expose";
@@ -120,7 +123,7 @@ export const markdownBrowserPlugin: PluginDefinition = {
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: settingsKey, required: false}, {key: windowTextKey, required: false}, {key: stickerResolverKey, required: false}, {key: stickerPickerKey, required: false}, {key: inlineAiKey, required: false}, {key: commandServiceKey, required: false}],
         provides: [markdownKey],
         receives: [MARKDOWN_SYNTAXES_POINT, MARKDOWN_ANNOTATIONS_POINT],
-        contributions: [dialogueKind.contribution],
+        contributions: [dialogueKind.contribution, {capability: SETTINGS_PAGES_POINT, id: PALETTE_SECTION, declaration: PALETTE_SECTION_DECLARATION}],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const catalog = new SyntaxCatalog(context.declarations, (id, code, message, error) => {
@@ -170,6 +173,8 @@ export const markdownBrowserPlugin: PluginDefinition = {
                 diagnostics.record({level: "warn", event: "markdown.annotations.failed", message, ...(error === undefined ? {} : {error}), data: {kind, code}, source: {plugin: descriptor.id}});
             });
             const read = <T,>(setting: SettingDefinition<T>): T => (settings.status === "resolved" ? settings.instance.get(setting) : setting.declaration.default) as T;
+            const look = createMarkLookPort(settings.status === "resolved" ? settings.instance : null);
+            context.signal.addEventListener("abort", installMarkStyle(look.current), {once: true});
             const annotations: AnnotationHost = {
                 kinds: annotationCatalog.kinds,
                 enabled: () => read(annotationSettings.settings["marks.enabled"]),
@@ -200,10 +205,10 @@ export const markdownBrowserPlugin: PluginDefinition = {
                 },
                 comments: () => read(annotationSettings.settings["marks.comments"]),
                 showComments: async (shown) => settings.status === "resolved" && (await settings.instance.update(annotationSettings.settings["marks.comments"], shown)).ok,
-                washLevel: () => read(annotationSettings.settings["marks.wash"]),
-                inkLevel: () => read(annotationSettings.settings["marks.ink"]),
+                look,
                 cardPlace: () => read(annotationSettings.settings["marks.cardPlace"]),
                 openSettings: () => execute(OPEN_SETTINGS_COMMAND, {section: ANNOTATIONS_SECTION}),
+                openPalette: () => execute(OPEN_SETTINGS_COMMAND, {section: PALETTE_SECTION, layer: "user"}),
                 execute,
                 report: (kind, code, message, error) => diagnostics.record({level: "warn", event: "markdown.annotations.failed", message, ...(error === undefined ? {} : {error}), data: {kind, code}, source: {plugin: descriptor.id}}),
             };
@@ -242,7 +247,10 @@ export const markdownBrowserPlugin: PluginDefinition = {
             return {
                 services: [provideService(markdownKey, service)],
                 receivers: {[MARKDOWN_SYNTAXES_POINT]: catalog.receiver(), [MARKDOWN_ANNOTATIONS_POINT]: annotationCatalog.receiver()},
-                contributions: {[MARKDOWN_ANNOTATIONS_POINT]: {[dialogueKind.id]: dialogue}},
+                contributions: {
+                    [MARKDOWN_ANNOTATIONS_POINT]: {[dialogueKind.id]: dialogue},
+                    [SETTINGS_PAGES_POINT]: {[PALETTE_SECTION]: settingsPage(() => import("./components/annotations/MarkPalettePage.vue"), () => ({look, settings: settings.status === "resolved" ? settings.instance : undefined, openMarks: () => execute(OPEN_SETTINGS_COMMAND, {section: ANNOTATIONS_SECTION})}))},
+                },
             };
         },
     })],

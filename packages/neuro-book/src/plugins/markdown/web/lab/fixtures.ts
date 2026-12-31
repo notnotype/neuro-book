@@ -1,63 +1,73 @@
-import {defineComponent, h} from "vue";
+import {defineComponent, h, onBeforeUnmount} from "vue";
 import type {Component} from "vue";
 
 import {provideEditorText} from "nbook/plugins/editor/web/lab/editor-text";
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type AnnotationCard from "nbook/plugins/markdown/web/components/annotations/AnnotationCard.vue";
 import type AnnotationsMenu from "nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue";
+import type MarkCards from "nbook/plugins/markdown/web/components/annotations/MarkCards.vue";
+import type MarkedSample from "nbook/plugins/markdown/web/components/annotations/MarkedSample.vue";
+import type MarkPalettePage from "nbook/plugins/markdown/web/components/annotations/MarkPalettePage.vue";
+import {BUILTIN_SCHEMES, DEFAULT_LOOK, markVars} from "nbook/plugins/markdown/shared/mark-look";
+import type {MarkLook} from "nbook/plugins/markdown/shared/mark-look";
+import {lookSettings} from "nbook/plugins/markdown/shared/settings";
+import {installMarkStyle} from "nbook/plugins/markdown/web/parts/annotations/mark-style";
 import type {AnnotationRow} from "nbook/plugins/markdown/web/parts/annotations/useAnnotations";
+import type MarkdownAiAway from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiAway.vue";
+import type MarkdownAiBar from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBar.vue";
+import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
+import type {SettingDefinition} from "nbook/shared/settings";
 import type MarkdownAiContinue from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue";
 import type MarkdownAiFailure from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiFailure.vue";
+import type MarkdownAiLost from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue";
+import type MarkdownAiPlaces from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPlaces.vue";
 import type MarkdownAiPrompt from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue";
-import type MarkdownAiReview from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue";
 import type MarkdownAiSafety from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiSafety.vue";
 import type MarkdownAiUndo from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue";
 import type MarkdownImageCard from "nbook/plugins/markdown/web/components/menus/MarkdownImageCard.vue";
 
-/** 给夹具补上翻译端口：`english` 场景用英文界面。 */
+/** 给夹具补上翻译端口与缺省的标记颜色：`english` 场景用英文界面。 */
 const withText = (fixture: Component): Component => defineComponent({
     inheritAttrs: false,
     setup: (_props, {attrs}) => {
         provideEditorText(String(attrs.scene));
+        onBeforeUnmount(installMarkStyle(() => DEFAULT_LOOK));
         return () => h(fixture, attrs);
     },
 });
 /** 这几张排在正文上面或稿纸底下，窄了靠容器查询换排法：框替版心，宽 606 是写作景稿纸的一行 34 字加两边各宽出的一点。 */
 const PAPER = "mx-auto w-full max-w-[606px] [container-type:inline-size]";
 
-const PROMPT = {task: "rewrite", beat: null, failure: null, tooLong: false} as const;
+const PROMPT = {task: "rewrite", beat: null, failure: null, tooLong: false, places: 1, full: false, quiet: false} as const;
 const INSTRUCTION = "加强掏钱的笨拙感，补星瑾指尖一僵";
-/** 两处改动：一处换了几个字，一处是加的；写新稿时整段没有对照。 */
-const CHANGES = [[
-    {hunk: null, parts: [{text: "他掏出那叠", emphasis: false}]},
-    {hunk: 0, accepted: true, removed: [{text: "钱", emphasis: false}], added: [{text: "皱巴巴的钞票", emphasis: false}]},
-    {hunk: null, parts: [{text: "，放在柜台上。", emphasis: false}]},
-    {hunk: 1, accepted: true, removed: [], added: [{text: "指尖僵了一下。", emphasis: false}]},
-    {hunk: null, parts: [{text: "够不够？", emphasis: true}, {text: "他没敢问出口。", emphasis: false}]},
-]] as const;
-const KEPT = [CHANGES[0].map((run) => (run.hunk === 0 ? {...run, accepted: false} : run))];
-const FRESH = [[{hunk: null, parts: [{text: "雨檐很窄，两个人并排站着，谁也没有先开口。", emphasis: false}]}], [{hunk: null, parts: [{text: "“走吗？”星瑾问。", emphasis: false}]}]];
-const REVIEW = {request: INSTRUCTION, lines: CHANGES, prose: false, kind: "rewrite", streaming: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, cut: false, failure: null} as const;
+const SPOTS = [{id: 1, number: 1, quote: "他掏出一叠零钱", state: "waiting"}, {id: 2, number: 2, quote: "“别看我。”", state: "waiting"}, {id: 3, number: 3, quote: "雨檐很窄，两个人并…", state: "waiting"}] as const;
+const PLACES = {spots: SPOTS, current: null, phase: "prompt", acceptable: true} as const;
+const BAR = {request: INSTRUCTION, kind: "rewrite", streaming: false, place: 1, missing: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, plain: false, cut: false, failure: null, quiet: true} as const;
 const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, caution: "星瑾还不知道哥哥就是魔法少女"} as const;
 const SAFETY = {change: {title: "加强掏钱买单的僵硬感", at: "2026-12-23T14:22:00", others: 0}, reverted: false, busy: false, problem: null} as const;
 
 /** 随手开关的一行。 */
 const annotation = (id: string, title: string, declaration: Partial<AnnotationRow["declaration"]>, row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => ({
-    id, declaration: {title, channel: "wash", setting: id, order: 1, sample: {text: "星瑕", tone: "rose"}, ...declaration},
+    id, declaration: {title, channel: "name", setting: id, order: 1, sample: {text: "星瑕", tone: "person"}, ...declaration},
     enabled: true, hidden: false, status: "ready", count: 0, ...row,
 });
 const NAMES = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("names", "设定名词", {empty: {text: "这本书建了条目，名字才会标出来", action: {title: "去建条目", command: "new-entry"}}}, {count: 24, ...row});
-const DIALOGUE = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("dialogue", "对话", {channel: "ink", sample: {before: "“", text: "你好", after: "”", tone: "pine"}}, {count: 12, ...row});
-const TIME = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("time", "时间词", {sample: {text: "三更", tone: "teal"}}, {count: 3, ...row});
+const DIALOGUE = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("dialogue", "对话", {channel: "speech", sample: {text: "“你好”", tone: "speech"}}, {count: 12, ...row});
+const TIME = (row: Partial<Omit<AnnotationRow, "id" | "declaration">> = {}): AnnotationRow => annotation("time", "时间词", {channel: "wash", sample: {text: "三更", tone: "quiet"}}, {count: 3, ...row});
 const NOTES = [
-    annotation("knowing", "谁还不知道", {channel: "note", level: "warning", sample: {text: "哥哥", tone: "rust"}}, {count: 2}),
-    annotation("foreshadow", "伏笔", {channel: "note", sample: {text: "那张卡", tone: "blue"}}, {count: 4}),
+    annotation("knowing", "谁还不知道", {channel: "note", level: "warning", sample: {text: "哥哥", tone: "caution"}}, {count: 2}),
+    annotation("foreshadow", "伏笔", {channel: "note", sample: {text: "那张卡", tone: "quiet"}}, {count: 4}),
 ];
-const ANNOTATIONS = {shown: true, enabled: true, enableFailed: false, chars: 34, fits: null} as const;
+const ANNOTATIONS = {shown: true, enabled: true, enableFailed: false, look: DEFAULT_LOOK, chars: 34, fits: null} as const;
+
+const MINE: MarkLook["own"][number] = {...BUILTIN_SCHEMES[1]!, id: "own-1", name: "旧信纸"};
+const OWN_LOOK: MarkLook = {...DEFAULT_LOOK, method: "nameWash", scheme: "own-1", own: [MINE], tweaks: {"own-1": {light: {place: "#406b4c"}}}, speech: 120, byKind: true};
+
+const CARD_SAMPLE = "“给[person:星瑾]买草莓蛋糕。”";
 
 const openEntry = {title: "打开条目", command: "open-entry"} as const;
-const STAR = {title: "星瑕", tone: "rose", kind: "高中生", lead: "替妹妹扛下一切、夜里变成魔法少女的哥哥", open: openEntry} as const;
-const CARD = {title: "星瑕", tone: "rose", state: "ready", card: null} as const;
+const STAR = {title: "星瑕", tone: "person", kind: "高中生", lead: "替妹妹扛下一切、夜里变成魔法少女的哥哥", open: openEntry} as const;
+const CARD = {title: "星瑕", tone: "person", state: "ready", card: null} as const;
 
 export const fixtures: LabFixture[] = [
     defineLabFixture<typeof AnnotationCard>({
@@ -65,11 +75,11 @@ export const fixtures: LabFixture[] = [
         scenes: [
             {id: "default", label: "人物：一句话、称呼、提醒与外貌", input: {props: {...CARD, card: {items: [{...STAR, rows: [{label: "称呼", text: "叫星瑾“小瑾”，叫安雅“安医生”"}, {label: "误以为", text: "妹妹早就不在意他了", warn: true}, {label: "外貌", text: "银发，眼角有一颗痣，个子很高"}]}]}}}},
             {id: "long", label: "名字、身份、一句话都很长：截断，不撑高", input: {props: {...CARD, card: {items: [{...STAR, title: "阿尔伯特·冯·施特劳斯", kind: "北境第三骑士团前副团长", lead: "从战场上捡回一条命之后再也不肯提剑，靠给人写信过日子，写到第三年收到了一封写给自己的信", rows: [{label: "称呼", text: "叫伊丽莎白·冯·霍恩海姆“我亲爱的伊丽莎白小姐”"}, {label: "不知道", text: "当年下令撤退的就是他一直敬重的那位老师", warn: true}, {label: "状态", text: "右手使不上力，天一冷就疼"}]}]}}}},
-            {id: "no-lead", label: "没写一句话：直接是下面几行", input: {props: {...CARD, card: {items: [{title: "星瑾", tone: "rose", kind: "人物", rows: [{label: "外貌", text: "短发"}, {label: "又叫", text: "小瑾"}], open: openEntry}]}}}},
-            {id: "bare", label: "什么都没写：只有名字", input: {props: {...CARD, card: {items: [{title: "路人甲", tone: "rose", kind: "人物", rows: [], open: openEntry}]}}}},
-            {id: "place", label: "地点", input: {props: {...CARD, title: "旧书店", card: {items: [{title: "旧书店", tone: "green", kind: "地点", lead: "兄妹常去的二手书店，老板从不赶人", rows: [{label: "现状", text: "正在盘点，提早打烊"}], open: openEntry}]}}}},
-            {id: "item", label: "物品", input: {props: {...CARD, title: "怀表", card: {items: [{title: "怀表", tone: "amber", kind: "物品", lead: "停在三点的旧怀表", rows: [{label: "在谁手里", text: "星瑾"}, {label: "现状", text: "表蒙碎了"}], open: openEntry}]}}}},
-            {id: "same", label: "两个同名", input: {props: {...CARD, title: "明月", card: {items: [{title: "明月", tone: "rose", kind: "人物", lead: "城里最红的歌女", rows: [], open: openEntry}, {title: "明月", tone: "green", kind: "地点", lead: "城南临河的酒楼，消息最灵通", rows: [], open: openEntry}]}}}},
+            {id: "no-lead", label: "没写一句话：直接是下面几行", input: {props: {...CARD, card: {items: [{title: "星瑾", tone: "person", kind: "人物", rows: [{label: "外貌", text: "短发"}, {label: "又叫", text: "小瑾"}], open: openEntry}]}}}},
+            {id: "bare", label: "什么都没写：只有名字", input: {props: {...CARD, card: {items: [{title: "路人甲", tone: "person", kind: "人物", rows: [], open: openEntry}]}}}},
+            {id: "place", label: "地点", input: {props: {...CARD, title: "旧书店", card: {items: [{title: "旧书店", tone: "place", kind: "地点", lead: "兄妹常去的二手书店，老板从不赶人", rows: [{label: "现状", text: "正在盘点，提早打烊"}], open: openEntry}]}}}},
+            {id: "item", label: "物品", input: {props: {...CARD, title: "怀表", card: {items: [{title: "怀表", tone: "thing", kind: "物品", lead: "停在三点的旧怀表", rows: [{label: "在谁手里", text: "星瑾"}, {label: "现状", text: "表蒙碎了"}], open: openEntry}]}}}},
+            {id: "same", label: "两个同名", input: {props: {...CARD, title: "明月", card: {items: [{title: "明月", tone: "person", kind: "人物", lead: "城里最红的歌女", rows: [], open: openEntry}, {title: "明月", tone: "place", kind: "地点", lead: "城南临河的酒楼，消息最灵通", rows: [], open: openEntry}]}}}},
             {id: "loading", label: "正在读", input: {props: {...CARD, state: "loading"}}},
             {id: "failed", label: "没读到：能再试", input: {props: {...CARD, state: "failed"}}},
             {id: "english", label: "英文界面", input: {props: {...CARD, state: "failed"}}},
@@ -82,12 +92,55 @@ export const fixtures: LabFixture[] = [
             {id: "default", label: "两类都开着，点按钮打开弹层", input: {props: {...ANNOTATIONS, rows: [NAMES(), DIALOGUE()]}}},
             {id: "notes", label: "四类：行下的两类画线", input: {props: {...ANNOTATIONS, rows: [NAMES(), DIALOGUE(), ...NOTES]}}},
             {id: "mixed", label: "第三方多一行；藏起一类、一类没打开", input: {props: {...ANNOTATIONS, rows: [NAMES({hidden: true}), DIALOGUE(), TIME({enabled: false})]}}},
+            {id: "own", label: "名词铺底、自己存的一套、按类分色，改过颜色", input: {props: {...ANNOTATIONS, look: OWN_LOOK, rows: [NAMES(), DIALOGUE(), ...NOTES]}}},
             {id: "empty", label: "这本书还没有条目，另一类标不出来", input: {props: {...ANNOTATIONS, rows: [NAMES({status: "empty", count: 0}), DIALOGUE({status: "failed", count: 0})]}}},
             {id: "enable-failed", label: "打开时写不进设置", input: {props: {...ANNOTATIONS, enableFailed: true, rows: [NAMES({enabled: false}), DIALOGUE()]}}},
             {id: "off", label: "这个标签页全都不看", input: {props: {...ANNOTATIONS, shown: false, rows: [NAMES(), DIALOGUE()]}}},
             {id: "english", label: "英文界面", input: {props: {...ANNOTATIONS, rows: [NAMES(), DIALOGUE({hidden: true})]}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof AnnotationsMenu>((await import("nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue")).default, {events: ["update", "enable", "settings", "execute", "chars"], frame: "flex h-[420px] w-[360px] justify-end p-2"})),
+        load: async () => withText(createSubjectFixture<typeof AnnotationsMenu>((await import("nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue")).default, {events: ["update", "enable", "settings", "execute", "look", "lookPreview", "chars"], frame: "flex h-[720px] w-[400px] justify-end p-2"})),
+    }),
+    defineLabFixture<typeof MarkedSample>({
+        component: "MarkedSample",
+        scenes: [
+            {id: "speech", label: "一句对话里夹着名字", input: {props: {text: "[person:星瑕]说：“给[person:星瑾]买草莓蛋糕。”"}}},
+            {id: "note", label: "行下的线与小字", input: {props: {text: "“[caution:一个电话都没有|以为哥哥不想回家]。”[quiet:那张卡|第 9 章再用]"}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkedSample>((await import("nbook/plugins/markdown/web/components/annotations/MarkedSample.vue")).default, {events: ["pick"], frame: "p-6 text-[17px] leading-loose [font-family:var(--font-prose)]"})),
+    }),
+    defineLabFixture<typeof MarkCards>({
+        component: "MarkCards",
+        scenes: [
+            {id: "default", label: "两张内置的、一张能删的", input: {props: {label: "配色", selected: "amber", cards: [...BUILTIN_SCHEMES.map((scheme) => ({id: scheme.id, title: scheme.id === "amber" ? "琥珀" : "朱批", samples: [CARD_SAMPLE], vars: markVars(DEFAULT_LOOK, "light", scheme)})), {id: MINE.id, title: MINE.name, samples: [CARD_SAMPLE], vars: markVars(DEFAULT_LOOK, "light", MINE), removeLabel: "删除“旧信纸”"}]}}},
+            {id: "compact", label: "弹层里的小一档", input: {props: {label: "配色", compact: true, selected: "cinnabar", cards: BUILTIN_SCHEMES.map((scheme) => ({id: scheme.id, title: scheme.id === "amber" ? "琥珀" : "朱批", samples: ["[person:星瑾]“别走”"], vars: markVars(DEFAULT_LOOK, "light", scheme)}))}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkCards>((await import("nbook/plugins/markdown/web/components/annotations/MarkCards.vue")).default, {events: ["select", "remove"], frame: "w-full max-w-[520px] p-6"})),
+    }),
+    defineLabFixture<SettingsPageSubject<typeof MarkPalettePage>>({
+        component: "MarkPalettePage",
+        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "缺省：朱批、对话铺底"},
+            {id: "own", label: "名词铺底、自己存的一套、按类分色，改过颜色与浓淡"},
+            {id: "faint", label: "名字的颜色改得太浅：提示看不清"},
+            {id: "blocked", label: "配置写不了：控件停用"},
+            {id: "english", label: "英文界面"},
+        ],
+        load: async () => {
+            const {createSettingsPageFixture} = await import("nbook/plugins/settings/web/lab/page-fixture");
+            const {markdownCatalogs} = await import("nbook/plugins/markdown/web/text");
+            const key = (name: keyof typeof lookSettings.settings): string => lookSettings.settings[name].key;
+            return createSettingsPageFixture((await import("nbook/plugins/markdown/web/components/annotations/MarkPalettePage.vue")).default, {
+                plugin: "nbook.markdown",
+                catalogs: markdownCatalogs,
+                settings: Object.values(lookSettings.settings) as ReadonlyArray<SettingDefinition<unknown>>,
+                layers: {
+                    own: {user: {values: {[key("marks.method")]: "nameWash", [key("marks.scheme")]: MINE.id, [key("marks.schemes")]: [MINE], [key("marks.colors")]: OWN_LOOK.tweaks, [key("marks.ink")]: 120, [key("marks.byKind")]: true}}},
+                    faint: {user: {values: {[key("marks.colors")]: {cinnabar: {light: {nameInk: "#e9b7ae"}, dark: {nameInk: "#6a4038"}}}}}},
+                    blocked: {user: {values: {}, invalid: "第 3 行：缺少逗号"}},
+                },
+            });
+        },
     }),
     defineLabFixture<typeof MarkdownImageCard>({
         component: "MarkdownImageCard",
@@ -109,6 +162,7 @@ export const fixtures: LabFixture[] = [
         scenes: [
             {id: "rewrite", label: "改写：一行，预设收着", input: {props: PROMPT, model: {instruction: INSTRUCTION, presetsOpen: false}}},
             {id: "presets", label: "预设展开", input: {props: PROMPT, model: {instruction: "", presetsOpen: true}}},
+            {id: "many", label: "圈了几处；已经圈满", input: {props: {...PROMPT, places: 10, full: true}, model: {instruction: "", presetsOpen: false}}},
             {id: "continue", label: "接着写：没有预设", input: {props: {...PROMPT, task: "continue"}, model: {instruction: "", presetsOpen: false}}},
             {id: "beat", label: "按一拍写", input: {props: {...PROMPT, task: "beat", beat: "离开书店，兄妹在雨檐下短暂僵持"}, model: {instruction: "", presetsOpen: false}}},
             {id: "unconfigured", label: "还没选好模型：能去设置", input: {props: {...PROMPT, failure: "unconfigured"}, model: {instruction: INSTRUCTION, presetsOpen: false}}},
@@ -117,19 +171,51 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withText(createSubjectFixture<typeof MarkdownAiPrompt>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue")).default, {events: ["submit", "cancel", "settings"], frame: PAPER})),
     }),
-    defineLabFixture<typeof MarkdownAiReview>({
-        component: "MarkdownAiReview",
+    defineLabFixture<typeof MarkdownAiPlaces>({
+        component: "MarkdownAiPlaces",
         scenes: [
-            {id: "ready", label: "写完：留着几处", input: {props: REVIEW}},
-            {id: "versions", label: "第二版，共三版；有一处不要", input: {props: {...REVIEW, version: 2, versions: 3, accepted: 1, lines: KEPT}}},
-            {id: "streaming", label: "边写边看", input: {props: {...REVIEW, streaming: true}}},
-            {id: "insert", label: "写新稿：多少字", input: {props: {...REVIEW, kind: "insert", lines: FRESH, prose: true, total: 0, accepted: 0, length: 214}}},
-            {id: "same", label: "和原文一样：没有可采纳的", input: {props: {...REVIEW, lines: [[{hunk: null, parts: [{text: "他掏出那叠钱，放在柜台上。", emphasis: false}]}]], accepted: 0, total: 0}}},
-            {id: "cut", label: "没写完停在半截", input: {props: {...REVIEW, cut: true}}},
-            {id: "failed", label: "换一版时没写成：上一版还在", input: {props: {...REVIEW, failure: "rate-limit"}}},
-            {id: "english", label: "英文界面", input: {props: {...REVIEW, versions: 2}}},
+            {id: "prompt", label: "写要求：圈了三处，能去掉", input: {props: PLACES}},
+            {id: "streaming", label: "正在写第二处", input: {props: {...PLACES, phase: "streaming", current: 2, spots: SPOTS.map((spot, at) => ({...spot, state: at === 0 ? "ready" : at === 1 ? "writing" : "waiting"}))}}},
+            {id: "review", label: "一处一处定；第三处没写出来", input: {props: {...PLACES, phase: "review", current: 1, spots: SPOTS.map((spot, at) => ({...spot, state: at === 2 ? "missing" : "ready"}))}}},
+            {id: "many", label: "圈满十处：折成几行", input: {props: {...PLACES, spots: Array.from({length: 10}, (_, at) => ({...SPOTS[at % 3]!, id: at + 1, number: at + 1}))}}},
+            {id: "english", label: "英文界面", input: {props: {...PLACES, phase: "review", current: 2, spots: SPOTS.map((spot) => ({...spot, state: "ready"}))}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiReview>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue")).default, {events: ["stop", "accept", "reject", "again", "refine", "step", "decide", "settings"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiPlaces>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPlaces.vue")).default, {events: ["pick", "drop", "next", "accept", "reject"], frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiBar>({
+        component: "MarkdownAiBar",
+        scenes: [
+            {id: "ready", label: "写完：收下、退回、接着改", input: {props: BAR, model: {refinement: ""}}},
+            {id: "streaming", label: "正在写", input: {props: {...BAR, streaming: true}, model: {refinement: ""}}},
+            {id: "refining", label: "写了一句，主按钮变成接着改", input: {props: BAR, model: {refinement: "再短一点，别点破她在难过"}}},
+            {id: "versions", label: "第二版，共三版；有一处不要", input: {props: {...BAR, version: 2, versions: 3, accepted: 1}, model: {refinement: ""}}},
+            {id: "insert", label: "写新稿：多少字", input: {props: {...BAR, kind: "insert", accepted: 0, total: 0, length: 214}, model: {refinement: ""}}},
+            {id: "same", label: "和原文一样：没有可收的", input: {props: {...BAR, accepted: 0, total: 0}, model: {refinement: ""}}},
+            {id: "cut", label: "没写完停在半截", input: {props: {...BAR, cut: true}, model: {refinement: ""}}},
+            {id: "missing", label: "几处一起写时，这一处没写出来", input: {props: {...BAR, missing: true, accepted: 0, total: 0}, model: {refinement: ""}}},
+            {id: "failed", label: "接着改时没写成：上一版还在", input: {props: {...BAR, failure: "rate-limit"}, model: {refinement: "再短一点"}}},
+            {id: "english", label: "英文界面", input: {props: {...BAR, version: 2, versions: 2}, model: {refinement: ""}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiBar>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBar.vue")).default, {events: ["stop", "rush", "accept", "reject", "again", "refine", "step", "plain", "settings"], frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiAway>({
+        component: "MarkdownAiAway",
+        scenes: [
+            {id: "review", label: "改稿还没定", input: {props: {phase: "review"}}},
+            {id: "streaming", label: "正在写", input: {props: {phase: "streaming"}}},
+            {id: "english", label: "英文界面", input: {props: {phase: "prompt"}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiAway>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiAway.vue")).default, {events: ["back"]})),
+    }),
+    defineLabFixture<typeof MarkdownAiLost>({
+        component: "MarkdownAiLost",
+        scenes: [
+            {id: "draft", label: "改稿放不回去", input: {props: {lost: {text: "他慌忙掏出一叠钱。", kind: "draft", numbers: []}}}},
+            {id: "place", label: "在框里：别的几处还没定，去掉的一处没有稿", input: {props: {inside: true, lost: {text: "", kind: "place", numbers: [2]}}}},
+            {id: "request", label: "只有要求", input: {props: {lost: {text: "更笨拙一点", kind: "request", numbers: []}}}},
+            {id: "english", label: "英文界面", input: {props: {lost: {text: "He fumbled for the cash.", kind: "draft", numbers: []}}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiLost>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue")).default, {events: ["close"]})),
     }),
     defineLabFixture<typeof MarkdownAiContinue>({
         component: "MarkdownAiContinue",
@@ -163,9 +249,10 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof MarkdownAiUndo>({
         component: "MarkdownAiUndo",
         scenes: [
-            {id: "rewrite", label: "刚采纳改稿", input: {props: {kind: "rewrite", shortcut: "⌘Z"}}},
-            {id: "insert", label: "新稿写进了正文", input: {props: {kind: "insert", shortcut: "Ctrl+Z"}}},
-            {id: "english", label: "英文界面", input: {props: {kind: "rewrite", shortcut: "Ctrl+Z"}}},
+            {id: "rewrite", label: "刚收下改稿", input: {props: {kind: "rewrite", places: 1, shortcut: "⌘Z"}}},
+            {id: "many", label: "一轮收下了三处", input: {props: {kind: "rewrite", places: 3, shortcut: "Ctrl+Z"}}},
+            {id: "insert", label: "新稿写进了正文", input: {props: {kind: "insert", places: 1, shortcut: "Ctrl+Z"}}},
+            {id: "english", label: "英文界面", input: {props: {kind: "rewrite", places: 1, shortcut: "Ctrl+Z"}}},
         ],
         load: async () => withText(createSubjectFixture<typeof MarkdownAiUndo>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue")).default, {events: ["undo", "close", "hold"]})),
     }),

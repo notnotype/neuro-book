@@ -30,13 +30,24 @@ afterEach(() => {
     for (const cleanup of cleanups.splice(0).reverse()) cleanup();
     document.body.innerHTML = "";
 });
+/** 打开动效：没有样式时时长读出来是零，等于减弱动效，稿子不一个个出字。令牌落到每个元素上：happy-dom 的子元素不继承根上的自定义属性。 */
+function animated(): void {
+    const sheet = document.createElement("style");
+    sheet.textContent = "* {--motion-move: 280ms;}";
+    document.head.append(sheet);
+    cleanups.push(() => sheet.remove());
+}
 
 interface Generation {
     readonly request: InlineRequest;
     readonly signal: AbortSignal;
-    text(value: string): void;
+    /** 第 `place` 处（从 0 起）来到此刻的全文。 */
+    text(value: string, place?: number): void;
     finish(result: InlineResult): void;
 }
+
+/** 写完：一处的稿。 */
+const written = (text: string, cut = false): InlineResult => ({outcome: "text", texts: [{text, cut}]});
 
 const CHAPTER: InlineChapterSource = {
     open: () => ({
@@ -58,7 +69,14 @@ function harness(markdown: string, options: {readonly assist?: AiAssist; readonl
     scroller.append(head, element, foot);
     document.body.append(scroller);
     const editor = new Editor({element, extensions: createMarkdownEditorExtensions({language, placeholder: "", host: {base: () => BASE, assets: null, chips: {targets: schemeTargets, fileIcon: () => null as never}}, commentMarkerLabel: null})});
-    editor.view.updateState(EditorState.create({doc: codecFor(editor.schema, language).read(markdown).doc, plugins: editor.state.plugins}));
+    const {doc, map} = codecFor(editor.schema, language).read(markdown);
+    editor.view.updateState(EditorState.create({doc, plugins: editor.state.plugins}));
+    /** 此刻存盘会写进文件的全文。 */
+    const file = (): string => {
+        const result = codecFor(editor.schema, language).write(editor.state.doc, map);
+        if (!result.ok) throw new Error("写不出来");
+        return result.text;
+    };
     const generations: Generation[] = [];
     const executed: Array<{command: string; args: unknown}> = [];
     const service: InlineAiService = {
@@ -68,7 +86,7 @@ function harness(markdown: string, options: {readonly assist?: AiAssist; readonl
         history: shallowRef(options.history ?? null),
         registerHistory: () => () => undefined,
         generate: (request, {signal, onText}) => new Promise((resolve) => {
-            generations.push({request, signal, text: onText, finish: resolve});
+            generations.push({request, signal, text: (value, place = 0) => onText(place, value), finish: resolve});
             signal.addEventListener("abort", () => resolve({outcome: "aborted"}), {once: true});
         }),
     };
@@ -104,7 +122,21 @@ function harness(markdown: string, options: {readonly assist?: AiAssist; readonl
         scroller.remove();
     });
     editor.view.focus();
-    return {editor, wrapper, generations, executed, service};
+    /** 换章：控件先让菜单层存下没定的改稿，再换编辑状态与绑定。回来时正文可以是改过的（`changed`）。 */
+    const kept = {state: editor.state};
+    const leave = async (): Promise<void> => {
+        (wrapper.vm as unknown as {parkDraft(): void}).parkDraft();
+        kept.state = editor.state;
+        editor.view.updateState(EditorState.create({doc: codecFor(editor.schema, language).read("别的一章。\n").doc, plugins: editor.state.plugins}));
+        await wrapper.setProps({binding: "b", address: "project://manuscripts.binder/00003-别的.md"});
+        await flushPromises();
+    };
+    const back = async (binding = "a", changed: string | null = null): Promise<void> => {
+        editor.view.updateState(changed === null ? kept.state : EditorState.create({doc: codecFor(editor.schema, language).read(changed).doc, plugins: editor.state.plugins}));
+        await wrapper.setProps({binding, address: BASE});
+        await flushPromises();
+    };
+    return {editor, wrapper, generations, executed, service, leave, back, file};
 }
 
 const key = (target: EventTarget, init: KeyboardEventInit): KeyboardEvent => {
@@ -156,11 +188,14 @@ async function pickMenu(label: string): Promise<void> {
     item.click();
     await flushPromises();
 }
+const refine = (): HTMLTextAreaElement => find("[data-inline-ai-review] textarea");
 const texts = (selector: string): string[] => [...document.querySelectorAll(selector)].map((element) => element.textContent ?? "");
+/** 画在正文原处、还没写进文档的新字；没有时为空。 */
+const added = (editor: Editor): string[] => [...editor.view.dom.querySelectorAll("ins")].map((element) => element.textContent ?? "").filter((text) => text !== "");
 const body = (editor: Editor): string => editor.state.doc.textBetween(0, editor.state.doc.content.size, "\n");
 
 describe("改写", () => {
-    it("选着字按 Ctrl+J：选区留着高亮，要求交给模型；边写边看，写完逐字对照，采纳一次写进正文，撤回退到原样", async () => {
+    it("选着字按 Ctrl+J：选区留着高亮，要求交给模型；写完在原处逐字对照，收下一次写进正文，撤回退到原样", async () => {
         const {editor, generations} = harness("他掏出一叠钱。\n\n后来下雨了。\n");
         select(editor, "他掏出一叠钱。");
         expect((await pressJ(editor)).defaultPrevented).toBe(true);
@@ -171,16 +206,11 @@ describe("改写", () => {
         key(input(), {key: "Enter"});
         await flushPromises();
         expect(generations).toHaveLength(1);
-        expect(generations[0]!.request).toMatchObject({task: "rewrite", instruction: "更笨拙一点", selection: "他掏出一叠钱。", before: "", after: "后来下雨了。", beats: ["掏钱买单 · 星瑕", "雨檐下僵持 · 星瑕、星瑾", "回家复盘 · 星瑕"], knowing: ["星瑾还不知道哥哥是谁"], previous: ""});
+        expect(generations[0]!.request).toMatchObject({task: "rewrite", instruction: "更笨拙一点", places: [{selection: "他掏出一叠钱。", before: ""}], after: "后来下雨了。", beats: ["掏钱买单 · 星瑕", "雨檐下僵持 · 星瑕、星瑾", "回家复盘 · 星瑕"], knowing: ["星瑾还不知道哥哥是谁"], previous: ""});
 
-        generations[0]!.text("他慌忙");
-        await waitUntil("新稿边来边画", () => find("[data-inline-ai-draft]").textContent === "他慌忙");
-        expect(body(editor)).toBe("他掏出一叠钱。\n后来下雨了。");
-
-        generations[0]!.finish({outcome: "text", text: "他慌忙掏出一叠钱。", cut: false});
+        generations[0]!.finish(written("他慌忙掏出一叠钱。"));
         await flushPromises();
-        expect(texts("[data-inline-ai-draft] ins")).toEqual(["慌忙"]);
-        expect(find("[data-inline-ai-stat]").textContent).toContain("改了 1 处");
+        expect(added(editor)).toEqual(["慌忙"]);
         expect(body(editor)).toBe("他掏出一叠钱。\n后来下雨了。");
 
         await click("[data-inline-ai-accept]");
@@ -192,12 +222,12 @@ describe("改写", () => {
         expect(document.querySelector("[data-inline-ai-undo]")).toBeNull();
     });
 
-    it("采纳以后作者又打了字：撤回条收起，不会把那几个字退掉", async () => {
+    it("收下以后作者又打了字：撤回条收起，不会把那几个字退掉", async () => {
         const {editor, generations} = harness("他掏钱。\n");
         select(editor, "他掏钱。");
         await pressJ(editor);
         await click("[data-inline-ai-submit]");
-        generations[0]!.finish({outcome: "text", text: "他慌忙掏钱。", cut: false});
+        generations[0]!.finish(written("他慌忙掏钱。"));
         await flushPromises();
         await click("[data-inline-ai-accept]");
         expect(document.querySelector("[data-inline-ai-undo]")).not.toBeNull();
@@ -210,32 +240,33 @@ describe("改写", () => {
         select(editor, "他掏钱。");
         await pressJ(editor);
         await click("[data-inline-ai-submit]");
-        generations[0]!.finish({outcome: "text", text: "他慌忙掏钱。", cut: false});
+        generations[0]!.finish(written("他慌忙掏钱。"));
         await flushPromises();
         expect(document.querySelector("[data-inline-ai-version]")).toBeNull();
         await click("[data-inline-ai-again]");
         expect(generations[1]!.request).toMatchObject({previous: "他慌忙掏钱。", refine: false});
-        generations[1]!.finish({outcome: "text", text: "他笨手笨脚地掏钱。", cut: false});
+        generations[1]!.finish(written("他笨手笨脚地掏钱。"));
         await flushPromises();
         expect(find("[data-inline-ai-version]").textContent).toBe("2/2");
-        expect(texts("[data-inline-ai-draft] ins")).toEqual(["笨手笨脚地"]);
+        expect(added(editor)).toEqual(["笨手笨脚地"]);
 
-        await write(find("[data-inline-ai-refine] input, input[data-inline-ai-refine]"), "短一点");
-        key(find("[data-inline-ai-refine] input, input[data-inline-ai-refine]"), {key: "Enter"});
+        await write(refine(), "短一点");
+        key(refine(), {key: "Enter"});
         await flushPromises();
         expect(generations[2]!.request).toMatchObject({instruction: "短一点", previous: "他笨手笨脚地掏钱。", refine: true});
         await click("[data-inline-ai-stop]");
         expect(generations[2]!.signal.aborted).toBe(true);
         expect(find("[data-inline-ai-version]").textContent).toBe("2/2");
-        expect(texts("[data-inline-ai-draft] ins")).toEqual(["笨手笨脚地"]);
+        expect(refine().value).toBe("短一点");
+        expect(added(editor)).toEqual(["笨手笨脚地"]);
     });
 
-    it("拒绝：正文一个字没变，焦点回到正文", async () => {
+    it("退回：正文一个字没变，焦点回到正文", async () => {
         const {editor, generations} = harness("他掏钱。\n");
         select(editor, "他掏钱。");
         await pressJ(editor);
         await click("[data-inline-ai-submit]");
-        generations[0]!.finish({outcome: "text", text: "他慌忙掏钱。", cut: false});
+        generations[0]!.finish(written("他慌忙掏钱。"));
         await flushPromises();
         await click("[data-inline-ai-reject]");
         expect(body(editor)).toBe("他掏钱。");
@@ -243,61 +274,163 @@ describe("改写", () => {
         expect(editor.isFocused).toBe(true);
     });
 
-    it("逐处取舍：点一处保留原文，再点回来；采纳只写进留着的；全不留时不能采纳", async () => {
+    it("逐处取舍：点正文里的一处保留原文，再点回来；收下只写进留着的；全不留时不能收下", async () => {
         const {editor, generations} = harness("他掏出一叠钱。店员抬起头。\n");
         select(editor, "他掏出一叠钱。店员抬起头。");
         await pressJ(editor);
         await click("[data-inline-ai-submit]");
-        generations[0]!.finish({outcome: "text", text: "他慌忙掏出一叠钱。店员慢慢抬起头。", cut: false});
+        generations[0]!.finish(written("他慌忙掏出一叠钱。店员慢慢抬起头。"));
         await flushPromises();
-        const states = (): string[] => [...document.querySelectorAll<HTMLElement>("[data-inline-ai-hunk]")].map((element) => element.dataset.accepted!);
+        const states = (): string[] => [...editor.view.dom.querySelectorAll<HTMLElement>("[role='checkbox']")].map((element) => element.dataset.accepted!);
         expect(states()).toEqual(["true", "true"]);
-        await click("[data-inline-ai-hunk='0']");
+        await click("[data-draft-hunk='0']");
         expect(states()).toEqual(["false", "true"]);
-        expect(find("[data-inline-ai-stat]").textContent).toContain("留 1/2 处");
-        await click("[data-inline-ai-hunk='1']");
+        expect(find("[data-inline-ai-accept]").textContent).toContain("收下 1 处");
+        await click("[data-draft-hunk='1']");
         expect(find<HTMLButtonElement>("[data-inline-ai-accept]").disabled).toBe(true);
-        key(find("[data-inline-ai-hunk='1']"), {key: "Enter"});
+        find("[data-draft-hunk='1']").focus();
+        key(find("[data-draft-hunk='1']"), {key: "Enter"});
         await flushPromises();
         expect(states()).toEqual(["false", "true"]);
+        expect((document.activeElement as HTMLElement).dataset.draftHunk).toBe("1");
         await click("[data-inline-ai-accept]");
         expect(body(editor)).toBe("他掏出一叠钱。店员慢慢抬起头。");
     });
 
-    it("从打开到放弃，正文的 DOM 里没有插进任何东西", async () => {
+    it("稿子一个字一个字在原处出来，点一下就全出完；退回以后正文与打开之前一样", async () => {
+        animated();
         const {editor, generations} = harness("他掏钱。\n\n后来下雨了。\n");
         select(editor, "他掏钱。");
-        const lines = (): string[] => [...editor.view.dom.children].map((element) => `${element.tagName}:${element.textContent ?? ""}`);
-        const before = lines();
+        const before = editor.view.dom.innerHTML;
         await pressJ(editor);
-        expect(lines()).toEqual(before);
         await click("[data-inline-ai-submit]");
-        generations[0]!.text("他慌忙");
-        await waitUntil("新稿边来边画", () => find("[data-inline-ai-draft]").textContent === "他慌忙");
-        expect(lines()).toEqual(before);
-        generations[0]!.finish({outcome: "text", text: "他慌忙掏钱。", cut: false});
+        const long = "他慌忙把手伸进口袋，摸了半天，先摸出来的是一张皱巴巴的收据，然后才是钱。";
+        generations[0]!.text(long);
+        await waitUntil("先出来几个字", () => added(editor).join("").length > 0);
+        expect(added(editor).join("").length).toBeLessThan(long.length - 1);
+        editor.view.dom.dispatchEvent(new MouseEvent("click", {bubbles: true}));
+        await waitUntil("来了多少画多少", () => added(editor).join("").length > 30);
+        expect(find("[data-inline-ai-review]").dataset.inlineAiReview).toBe("streaming");
+        generations[0]!.finish(written(long));
         await flushPromises();
-        expect(lines()).toEqual(before);
-        expect(editor.view.dom.contains(find("[data-inline-ai-review]"))).toBe(false);
+        expect(find("[data-inline-ai-review]").dataset.inlineAiReview).toBe("ready");
+        await click("[data-inline-ai-reject]");
+        expect(editor.view.dom.innerHTML).toBe(before);
     });
 
-    it("Esc 退一步：正在写时停下，对照时放弃；放弃后选区还在，改写框变回选区菜单", async () => {
+    it("减弱动效：写的时候正文不动，写完直接给结果", async () => {
         const {editor, generations} = harness("他掏钱。\n");
         select(editor, "他掏钱。");
         await pressJ(editor);
         await click("[data-inline-ai-submit]");
+        generations[0]!.text("他慌忙");
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await flushPromises();
+        expect(added(editor)).toEqual([]);
+        generations[0]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+        expect(added(editor)).toEqual(["慌忙"]);
+    });
+
+    it("读完按回车就收下；写了一句再回车是接着改；催它写完的那一下、按住不放的不算收下", async () => {
+        const {editor, generations} = harness("他掏钱。\n");
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        key(input(), {key: "Enter"});
+        await flushPromises();
+        generations[0]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+        expect(document.activeElement).toBe(refine());
+        key(refine(), {key: "Enter"});
+        await flushPromises();
+        expect(body(editor)).toBe("他掏钱。");
+        const now = performance.now;
+        cleanups.push(() => void (performance.now = now));
+        performance.now = () => now.call(performance) + 1000;
+        key(refine(), {key: "Enter", repeat: true});
+        await flushPromises();
+        expect(body(editor)).toBe("他掏钱。");
+        await write(refine(), "再短");
+        key(refine(), {key: "Enter"});
+        await flushPromises();
+        expect(generations[1]!.request).toMatchObject({instruction: "再短", refine: true});
+        generations[1]!.finish(written("他忙掏钱。"));
+        await flushPromises();
+        expect(refine().value).toBe("");
+        performance.now = () => now.call(performance) + 3000;
+        key(refine(), {key: "Enter"});
+        await flushPromises();
+        expect(body(editor)).toBe("他忙掏钱。");
+    });
+
+    it("接着改没写成：说明原因，那句话还在框里，上一版还能收下", async () => {
+        const {editor, generations} = harness("他掏钱。\n");
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+        await write(refine(), "再短");
+        await click("[data-inline-ai-send]");
+        generations[1]!.finish({outcome: "failed", reason: "network"});
+        await flushPromises();
+        expect(find("[data-inline-ai-failure]").textContent).toContain("连不上模型服务");
+        expect(refine().value).toBe("再短");
+        await write(refine(), "");
+        await click("[data-inline-ai-accept]");
+        expect(body(editor)).toBe("他慌忙掏钱。");
+    });
+
+    it("停在半截的稿：说明白，没写到的原文不动", async () => {
+        const {editor, generations} = harness("他掏钱。店员抬起头看了一眼。\n");
+        select(editor, "他掏钱。店员抬起头看了一眼。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("他慌忙掏钱。店员", true));
+        await flushPromises();
+        expect(find("[data-inline-ai-cut]").textContent).toContain("停在半截");
+        await click("[data-inline-ai-accept]");
+        expect(body(editor)).toBe("他慌忙掏钱。店员抬起头看了一眼。");
+    });
+
+    it("Esc 退一步：正在写时停下，对照时退回；退回后选区还在，改写框变回选区菜单", async () => {
+        const {editor, generations} = harness("他掏钱。\n");
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await write(input(), "更笨");
+        await click("[data-inline-ai-submit]");
         generations[0]!.text("他慌忙掏");
-        await waitUntil("新稿边来边画", () => find("[data-inline-ai-draft]").textContent === "他慌忙掏");
         key(find("[data-inline-ai-stop]"), {key: "Escape"});
         await flushPromises();
         expect(generations[0]!.signal.aborted).toBe(true);
-        expect(find("[data-markdown-float]").dataset.mode).toBe("card");
-        key(find("[data-markdown-float] button"), {key: "Escape"});
+        expect(input().value).toBe("更笨");
+        await click("[data-inline-ai-submit]");
+        generations[1]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+        key(refine(), {key: "Escape"});
         await flushPromises();
         expect(find("[data-markdown-float]").dataset.mode).toBe("menu");
         expect(document.querySelector("[data-inline-ai-entry='rewrite']")).not.toBeNull();
         expect(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to)).toBe("他掏钱。");
         expect(body(editor)).toBe("他掏钱。");
+    });
+
+    it("稿子还没定时在别处按 Ctrl+J 或 Esc：回到它的框里，接着打的字不落进正文，稿子也不丢", async () => {
+        const {editor, generations} = harness("他掏钱。\n\n后来下雨了。\n");
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+        for (const init of [{code: "KeyJ", key: "j", ctrlKey: true}, {code: "Escape", key: "Escape"}]) {
+            select(editor, "后来下雨了。");
+            editor.view.focus();
+            expect(key(editor.view.dom, init).defaultPrevented).toBe(true);
+            await flushPromises();
+            expect(document.activeElement).toBe(refine());
+            expect(added(editor)).toEqual(["慌忙"]);
+        }
+        expect(generations).toHaveLength(1);
     });
 
     it("选区菜单在时按 Ctrl+J：同一块浮层变成改写框，先按下的 Ctrl 与别的组合键不把菜单收掉", async () => {
@@ -348,8 +481,8 @@ describe("改写", () => {
     it("选中的字不在眼前时先滚过去；不要了滚回原处，作者自己滚过就留在他看的地方", async () => {
         const {editor} = harness("他掏钱。\n");
         const scroller = document.querySelector<HTMLElement>("body > div")!;
-        // happy-dom 没有布局：露出来的一块给定高宽，文字的盒子都在最顶上，等于选中的字刚好滚出去了。
-        Object.defineProperties(scroller, {clientWidth: {value: 800}, clientHeight: {value: 500}});
+        // happy-dom 没有布局：露出来的一块给定高宽，滚到 400 时选中的字刚好滚出顶边，往回滚就露出来。
+        Object.defineProperties(scroller, {clientWidth: {value: 800}, clientHeight: {value: 500}, getBoundingClientRect: {value: () => new DOMRect(0, scroller.scrollTop - 400, 800, 500)}});
         for (const touched of [false, true]) {
             scroller.scrollTop = 400;
             select(editor, "他掏钱。");
@@ -374,17 +507,558 @@ describe("改写", () => {
         expect(generations[0]!.signal.aborted).toBe(true);
         expect(document.querySelector("[data-inline-ai-review]")).toBeNull();
         expect(body(editor)).toBe("她掏钱。");
+        // 一个字没写、也没写要求：没有可拿回来的，不出提示。
+        expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+    });
+
+    it("分屏在另一栏改到那一句：说明放不回去了，能拿走看着的那一版；关掉、或另开一份才没有", async () => {
+        const {editor, generations} = harness("他掏钱。\n\n后来下雨了。\n");
+        const copied: string[] = [];
+        Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: async (value: string) => void copied.push(value)}});
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("他慌忙掏钱。\n*别看我。*"));
+        await flushPromises();
+        editor.view.dispatch(editor.state.tr.insertText("她", 1, 2).setMeta("addToHistory", false));
+        await flushPromises();
+        expect(body(editor)).toBe("她掏钱。\n后来下雨了。");
+        await click("[data-inline-ai-lost-copy]");
+        expect(copied).toEqual(["他慌忙掏钱。\n别看我。"]);
+        expect(find("[data-inline-ai-lost]").textContent).toContain("已复制");
+        select(editor, "后来下雨了。");
+        await pressJ(editor);
+        expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+        // 只写了要求就作废：要求能拿走。
+        await write(input(), "再冷一点");
+        editor.view.dispatch(editor.state.tr.insertText("又", 7, 8).setMeta("addToHistory", false));
+        await flushPromises();
+        await click("[data-inline-ai-lost-copy]");
+        expect(copied.at(-1)).toBe("再冷一点");
+    });
+
+    it("收下、退回以后不说放不回去", async () => {
+        const {editor, generations} = harness("他掏钱。\n");
+        for (const [index, action] of ["reject", "accept"].entries()) {
+            select(editor, "他掏钱。");
+            await pressJ(editor);
+            await click("[data-inline-ai-submit]");
+            generations[index]!.finish(written("他慌忙掏钱。"));
+            await flushPromises();
+            await click(`[data-inline-ai-${action}]`);
+            expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+        }
+    });
+
+    it("那一段滚出视野、框藏着时：第一下回车、Esc 只滚回去，不收下也不丢掉", async () => {
+        const {editor, generations} = harness("他掏钱。\n");
+        const scroller = document.querySelector<HTMLElement>("body > div")!;
+        // happy-dom 没有布局：露出来的一块给定高宽，没滚时文字的盒子都在它顶边下面 100 像素，往下滚就出了视野。
+        Object.defineProperties(scroller, {clientWidth: {value: 800}, clientHeight: {value: 500}, getBoundingClientRect: {value: () => new DOMRect(0, scroller.scrollTop - 100, 800, 500)}});
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+        // 对照刚出来那一瞬间的回车本来就不算：拨过去，才看得出是藏着才不算。
+        const now = performance.now;
+        cleanups.push(() => void (performance.now = now));
+        performance.now = () => now.call(performance) + 1000;
+        refine().focus();
+        for (const name of ["Enter", "Escape"]) {
+            scroller.scrollTop = 900;
+            scroller.dispatchEvent(new Event("scroll"));
+            await flushPromises();
+            expect(document.querySelector("[data-inline-ai-away]")).not.toBeNull();
+            key(refine(), {key: name});
+            await flushPromises();
+            expect(added(editor)).toEqual(["慌忙"]);
+            expect(body(editor)).toBe("他掏钱。");
+            expect(scroller.scrollTop).toBeLessThan(900);
+            scroller.dispatchEvent(new Event("scroll"));
+            await flushPromises();
+            expect(document.querySelector("[data-inline-ai-away]")).toBeNull();
+        }
+        key(refine(), {key: "Enter"});
+        await flushPromises();
+        expect(body(editor)).toBe("他慌忙掏钱。");
+    });
+
+    it("改动一行都没露着、只剩没改的原文看得见：续写、按拍起稿、长长一处改写，回车与 Esc 都只滚回去，再按才算", async () => {
+        const starts: ReadonlyArray<readonly [string, (editor: Editor) => Promise<unknown>, string, string]> = [
+            ["续写", async (editor) => {
+                editor.commands.setTextSelection(3);
+                await pressJ(editor);
+                await click("[data-inline-ai-submit]");
+            }, "伞收了起来。", "他掏钱。\n\n伞收了起来。\n\n后来下雨了。\n"],
+            ["按拍起稿", () => click("[data-inline-ai-beat]"), "伞收了起来。", "他掏钱。\n\n后来下雨了。\n\n伞收了起来。\n"],
+            ["改写", async (editor) => {
+                editor.commands.selectAll();
+                await pressJ(editor);
+                await click("[data-inline-ai-submit]");
+            }, "他掏钱。\n\n后来下大雨了。", "他掏钱。\n\n后来下大雨了。\n"],
+        ];
+        for (const [name, begin, draft, whole] of starts) for (const pressed of ["Enter", "Escape"]) {
+            const {editor, generations, file} = harness("他掏钱。\n\n后来下雨了。\n", {assist: "deep", immersive: true});
+            const scroller = document.querySelector<HTMLElement>("body > div")!;
+            // happy-dom 没有布局：稿面 500 高，原文在最上面，画出来的改动都在 900 像素以下。
+            Object.defineProperties(scroller, {clientWidth: {value: 800}, clientHeight: {value: 500}, scrollHeight: {value: 2000}, getBoundingClientRect: {value: () => new DOMRect(0, 0, 800, 500)}});
+            const {getClientRects} = Element.prototype;
+            const textRects = Range.prototype.getClientRects;
+            Range.prototype.getClientRects = () => [new DOMRect(0, 20 - scroller.scrollTop, 100, 20)] as unknown as DOMRectList;
+            Element.prototype.getClientRects = function () {
+                return (this.matches("[data-draft-place]") && this.textContent !== "" ? [new DOMRect(0, 900 - scroller.scrollTop, 100, 20)] : []) as unknown as DOMRectList;
+            };
+            const {now} = performance;
+            cleanups.push(() => {
+                Element.prototype.getClientRects = getClientRects;
+                Range.prototype.getClientRects = textRects;
+                performance.now = now;
+            });
+            await flushPromises();
+            await begin(editor);
+            generations[0]!.finish(written(draft));
+            await flushPromises();
+            // 对照刚出来那一瞬间的回车本来就不算：拨过去。
+            performance.now = () => now.call(performance) + 1000;
+            scroller.scrollTop = 0;
+            refine().focus();
+            expect(document.querySelector("[data-inline-ai-away]"), name).toBeNull();
+            key(refine(), {key: pressed});
+            await flushPromises();
+            expect(file(), name).toBe("他掏钱。\n\n后来下雨了。\n");
+            expect(added(editor).length, name).toBeGreaterThan(0);
+            expect(scroller.scrollTop, name).toBeGreaterThan(400);
+            scroller.dispatchEvent(new Event("scroll"));
+            await flushPromises();
+            key(refine(), {key: pressed});
+            await flushPromises();
+            expect(file(), name).toBe(pressed === "Enter" ? whole : "他掏钱。\n\n后来下雨了。\n");
+            expect(added(editor), name).toEqual([]);
+            cleanups.splice(0).reverse().forEach((cleanup) => cleanup());
+        }
+    });
+
+    it("往正在改的原文里打字：字打不进去，框示意一下；别处照常打，不示意", async () => {
+        const {editor, generations} = harness("他掏钱。\n\n后来下雨了。\n");
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+        const float = find("[data-markdown-float]");
+        editor.view.dispatch(editor.state.tr.insertText("又", 8));
+        await nextTick();
+        expect(float.dataset.nudged).toBeUndefined();
+        editor.view.dispatch(editor.state.tr.insertText("坏", 3));
+        await nextTick();
+        expect(float.dataset.nudged).toBe("");
+        expect(body(editor)).toBe("他掏钱。\n后又来下雨了。");
+        await waitUntil("示意完了收起来", () => float.dataset.nudged === undefined);
+    });
+});
+
+describe("几处一起改", () => {
+    const THREE = "雨停了，**谁**也没动。\n\n他掏钱，手在抖。\n\n门关上了，灯灭了。\n";
+    const quotes = (): string[] => texts("[data-inline-ai-place] .markdown-ai-place__quote");
+    const current = (): string | undefined => document.querySelector<HTMLElement>("[data-inline-ai-place][data-current]")?.dataset.inlineAiPlace;
+    /** 圈上这几段字，写好要求、发出去。 */
+    const circled = async (editor: Editor, ...places: readonly string[]): Promise<void> => {
+        for (const text of places) {
+            editor.view.focus();
+            select(editor, text);
+            await pressJ(editor);
+        }
+    };
+    const DRAFTS = ["雨停了，屋檐还在滴水。", "他慌忙掏钱，", "灯灭了。\n*没人说话。*"] as const;
+    const all = (...items: ReadonlyArray<string | null>): InlineResult => ({outcome: "text", texts: items.map((text) => (text === null ? null : {text, cut: false}))});
+    /** 三处都写完，停在第一处等着定。 */
+    const reviewed = async (editor: Editor, generations: readonly Generation[]): Promise<void> => {
+        await circled(editor, "雨停了，", "他掏钱，", "灯灭了。");
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(all(...DRAFTS));
+        await flushPromises();
+    };
+    const WRITTEN = "雨停了，屋檐还在滴水。**谁**也没动。\n\n他慌忙掏钱，手在抖。\n\n门关上了，灯灭了。\n\n*没人说话。*\n";
+
+    it("写要求时再选别处按 Ctrl+J：也圈上，写了一半的话留着；框里按正文的先后列着，能去掉一处；一句话一次发出去", async () => {
+        const {editor, generations} = harness(THREE);
+        select(editor, "他掏钱，");
+        await pressJ(editor);
+        await write(input(), "更笨");
+        expect(document.querySelector("[data-inline-ai-places]")).toBeNull();
+        await circled(editor, "灯灭了。", "雨停了，");
+        expect(quotes()).toEqual(["雨停了，", "他掏钱，", "灯灭了。"]);
+        expect(document.activeElement).toBe(input());
+        find<HTMLElement>('[data-inline-ai-place="3"] .markdown-ai-place__drop').click();
+        await flushPromises();
+        expect(quotes().slice(0, 2)).toEqual(["雨停了，", "他掏钱，"]);
+        await click("[data-inline-ai-submit]");
+        expect(generations.map(({request}) => [request.instruction, request.places, request.after])).toEqual([["更笨", [{before: "", selection: "雨停了，"}, {before: "谁也没动。\n", selection: "他掏钱，"}], "手在抖。\n门关上了，灯灭了。"]]);
+    });
+
+    it("一处一处出字：前一处写完就能看，竖线到了下一处；写完从头一处定起，回车收一处就到下一处，最后一条撤回条整轮退掉", async () => {
+        animated();
+        const {editor, generations, file} = harness(THREE);
+        await circled(editor, "雨停了，", "他掏钱，", "灯灭了。");
+        await click("[data-inline-ai-submit]");
+        generations[0]!.text(DRAFTS[0]);
+        generations[0]!.text("他慌", 1);
+        await waitUntil("写到第二处", () => current() === "2" && added(editor).includes("慌"));
+        expect(added(editor)[0]).toBe("屋檐还在滴水。");
+        expect(file()).toBe(THREE);
+        generations[0]!.finish(all(...DRAFTS));
+        await waitUntil("三处都写完", () => document.querySelector('[data-inline-ai-review="ready"]') !== null);
+        expect(current()).toBe("1");
+        expect(texts("[data-inline-ai-left]")).toEqual(["还剩 3 处"]);
+        await waitUntil("回车算收下", () => {
+            key(refine(), {key: "Enter"});
+            return file() !== THREE;
+        });
+        await flushPromises();
+        expect(file()).toBe("雨停了，屋檐还在滴水。**谁**也没动。\n\n他掏钱，手在抖。\n\n门关上了，灯灭了。\n");
+        expect(current()).toBe("2");
+        // 刚换过来的一处还没看：紧跟着的回车不算。
+        key(refine(), {key: "Enter"});
+        expect(current()).toBe("2");
+        await click("[data-inline-ai-accept]");
+        await click("[data-inline-ai-accept]");
+        expect(file()).toBe(WRITTEN);
+        expect(find("[data-inline-ai-undo]").textContent).toContain("已收下 3 处");
+        await click("[data-inline-ai-undo-action]");
+        expect(file()).toBe(THREE);
+    });
+
+    it("退一处、收一处、跳着看：别处都不受影响；点正文里的改动只留原文；全部收下一步写进去", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await reviewed(editor, generations);
+        key(refine(), {key: "ArrowDown", altKey: true});
+        await flushPromises();
+        expect(current()).toBe("2");
+        await click("[data-inline-ai-reject]");
+        expect([current(), quotes().includes("他掏钱，")]).toEqual(["3", false]);
+        await click('[data-inline-ai-place="1"] button');
+        expect(current()).toBe("1");
+        await click("[data-inline-ai-accept-all]");
+        expect(file()).toBe("雨停了，屋檐还在滴水。**谁**也没动。\n\n他掏钱，手在抖。\n\n门关上了，灯灭了。\n\n*没人说话。*\n");
+        editor.commands.undo();
+        expect(file()).toBe(THREE);
+
+        const other = harness(THREE);
+        await reviewed(other.editor, other.generations);
+        const first = other.editor.view.dom.querySelector<HTMLElement>("ins[data-draft-hunk]")!;
+        first.click();
+        await flushPromises();
+        expect(find<HTMLButtonElement>("[data-inline-ai-accept]").disabled).toBe(true);
+        await click("[data-inline-ai-accept-all]");
+        expect(other.file()).toBe("雨停了，**谁**也没动。\n\n他慌忙掏钱，手在抖。\n\n门关上了，灯灭了。\n\n*没人说话。*\n");
+    });
+
+    it("全部退回：收下过的留着，没定的都回原样，撤回条只退收下过的", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await reviewed(editor, generations);
+        await click("[data-inline-ai-accept]");
+        await click("[data-inline-ai-reject-all]");
+        expect(added(editor)).toEqual([]);
+        expect(file()).toBe("雨停了，屋檐还在滴水。**谁**也没动。\n\n他掏钱，手在抖。\n\n门关上了，灯灭了。\n");
+        await click("[data-inline-ai-undo-action]");
+        expect(file()).toBe(THREE);
+    });
+
+    it("全部退回以后能找回：几处、看着哪一处都照旧；前面收下过的还能一起撤回", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await reviewed(editor, generations);
+        await click("[data-inline-ai-accept]");
+        await click('[data-inline-ai-place="3"] button');
+        await click("[data-inline-ai-reject-all]");
+        expect(added(editor)).toEqual([]);
+        expect(document.querySelector("[data-inline-ai-undo-action]")).not.toBeNull();
+        await click("[data-inline-ai-restore]");
+        expect(find("[data-inline-ai-place][data-current]").dataset.inlineAiPlace).toBe("3");
+        expect(added(editor)).toContain("慌忙");
+        await click("[data-inline-ai-accept-all]");
+        expect(file()).toBe(WRITTEN);
+        await click("[data-inline-ai-undo-action]");
+        expect(file()).toBe(THREE);
+    });
+
+    it("全部退回以后又打了字：照样找得回来，那几个字不会被一起撤掉", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await reviewed(editor, generations);
+        await click("[data-inline-ai-reject-all]");
+        editor.view.dispatch(editor.state.tr.insertText("昨夜", 1));
+        await flushPromises();
+        await click("[data-inline-ai-restore]");
+        await click("[data-inline-ai-accept-all]");
+        await click("[data-inline-ai-undo-action]");
+        expect(file()).toBe(`昨夜${THREE}`);
+    });
+
+    it("圈着的字里再选一小段按 Ctrl+J：换成新圈的那几个字，只有一处时框还浮在旁边；正好选着圈的那几个字时只回到框里", async () => {
+        const {editor, generations} = harness(THREE);
+        await circled(editor, "他掏钱，手在抖。");
+        await write(input(), "更笨");
+        await circled(editor, "手在抖");
+        await circled(editor, "手在抖");
+        expect(document.querySelector("[data-inline-ai-places]")).toBeNull();
+        expect(input().value).toBe("更笨");
+        await circled(editor, "雨停了，", "灯灭了。", "灯灭了");
+        expect(texts(".markdown-ai-place__quote")).toEqual(["雨停了，", "手在抖", "灯灭了"]);
+        await click("[data-inline-ai-submit]");
+        expect(generations[0]!.request.places.map((place) => place.selection)).toEqual(["雨停了，", "手在抖", "灯灭了"]);
+    });
+
+    it("中途作者自己改了别的字：收过的几处不再归撤回条管，免得连作者的字一起退掉", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await reviewed(editor, generations);
+        await click("[data-inline-ai-accept]");
+        editor.commands.insertContentAt(editor.state.doc.content.size - 1, "很黑。");
+        await click("[data-inline-ai-accept-all]");
+        expect(find("[data-inline-ai-undo]").textContent).toContain("已收下 2 处");
+        await click("[data-inline-ai-undo-action]");
+        expect(file()).toBe("雨停了，屋檐还在滴水。**谁**也没动。\n\n他掏钱，手在抖。\n\n门关上了，灯灭了。很黑。\n");
+    });
+
+    it("其中一处的原文在别处被改了：只作废那一处并说一声，改稿拿得走；别的照收", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await reviewed(editor, generations);
+        select(editor, "掏钱");
+        editor.view.dispatch(editor.state.tr.insertText("付账").setMeta("addToHistory", false));
+        await flushPromises();
+        expect(quotes()).toEqual(["雨停了，", "灯灭了。"]);
+        expect(find("[data-inline-ai-lost]").textContent).toContain("第 2 处在别处改过");
+        expect(document.querySelector("[data-inline-ai-lost-copy]")).not.toBeNull();
+        await click("[data-inline-ai-accept-all]");
+        expect(file()).toBe("雨停了，屋檐还在滴水。**谁**也没动。\n\n他付账，手在抖。\n\n门关上了，灯灭了。\n\n*没人说话。*\n");
+    });
+
+    it("写着的时候其中一处作废：别的几处接着写完", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await circled(editor, "雨停了，", "他掏钱，", "灯灭了。");
+        await click("[data-inline-ai-submit]");
+        generations[0]!.text("雨停");
+        select(editor, "雨停了");
+        editor.view.dispatch(editor.state.tr.insertText("雨没停").setMeta("addToHistory", false));
+        await flushPromises();
+        expect(generations[0]!.signal.aborted).toBe(false);
+        generations[0]!.finish(all(...DRAFTS));
+        await flushPromises();
+        await click("[data-inline-ai-accept-all]");
+        expect(file()).toBe("雨没停，**谁**也没动。\n\n他慌忙掏钱，手在抖。\n\n门关上了，灯灭了。\n\n*没人说话。*\n");
+    });
+
+    it("漏了一处：说得出是哪一处，单独再写它；停在半截的那一处接着原文，不丢字", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await circled(editor, "雨停了，", "他掏钱，手在抖。", "灯灭了。");
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish({outcome: "text", texts: [null, {text: "他慌忙掏钱，手", cut: true}, {text: DRAFTS[2], cut: false}]});
+        await flushPromises();
+        expect(find("[data-inline-ai-stat]").textContent).toContain("这一处没写出来");
+        await click("[data-inline-ai-write]");
+        expect(generations[1]!.request.places).toEqual([{before: "", selection: "雨停了，"}]);
+        generations[1]!.finish(written(DRAFTS[0]));
+        await flushPromises();
+        await click("[data-inline-ai-accept-all]");
+        expect(file()).toBe(WRITTEN);
+    });
+
+    it("边写边看时模型跳过了一处、先写后一处：跳过的不当成删掉，原文一个字不动；最后补来了就用它", async () => {
+        for (const late of [null, DRAFTS[0]]) {
+            const {editor, generations, file} = harness(THREE);
+            await circled(editor, "雨停了，", "他掏钱，");
+            await click("[data-inline-ai-submit]");
+            generations[0]!.text(DRAFTS[1], 1);
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            generations[0]!.finish(all(late, DRAFTS[1]));
+            await flushPromises();
+            expect(editor.view.dom.querySelectorAll("del")).toHaveLength(0);
+            expect(added(editor)).toEqual(late === null ? ["慌忙"] : ["屋檐还在滴水。", "慌忙"]);
+            await click("[data-inline-ai-accept-all]");
+            expect(file()).toBe(`雨停了，${late === null ? "" : "屋檐还在滴水。"}**谁**也没动。\n\n他慌忙掏钱，手在抖。\n\n门关上了，灯灭了。\n`);
+            cleanups.splice(0).reverse().forEach((cleanup) => cleanup());
+        }
+    });
+
+    it("写到一半停下：写完的几处留着，没写完的那一处能再写；一处都没写完就回到要求", async () => {
+        animated();
+        const {editor, generations, file} = harness(THREE);
+        await circled(editor, "雨停了，", "他掏钱，");
+        await write(input(), "更笨");
+        await click("[data-inline-ai-submit]");
+        generations[0]!.text("雨停");
+        await click("[data-inline-ai-stop]");
+        expect(input().value).toBe("更笨");
+        expect(added(editor)).toEqual([]);
+        await click("[data-inline-ai-submit]");
+        generations[1]!.text(DRAFTS[0]);
+        generations[1]!.text("他慌", 1);
+        await waitUntil("写到第二处", () => current() === "2");
+        await click("[data-inline-ai-stop]");
+        expect(added(editor)).toEqual(["屋檐还在滴水。"]);
+        await click("[data-inline-ai-accept-all]");
+        expect(file()).toBe("雨停了，屋檐还在滴水。**谁**也没动。\n\n他掏钱，手在抖。\n\n门关上了，灯灭了。\n");
+    });
+
+    it("接着改、换一版只对正看着的那一处", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await reviewed(editor, generations);
+        await click('[data-inline-ai-place="2"] button');
+        await write(refine(), "再慌一点");
+        key(refine(), {key: "Enter"});
+        await flushPromises();
+        expect(generations[1]!.request).toMatchObject({instruction: "再慌一点", previous: DRAFTS[1], refine: true, places: [{selection: "他掏钱，"}]});
+        generations[1]!.finish(written("他手忙脚乱地掏钱，"));
+        await flushPromises();
+        expect([current(), texts("[data-inline-ai-version]")]).toEqual(["2", ["2/2"]]);
+        await click("[data-inline-ai-accept-all]");
+        expect(file()).toBe(WRITTEN.replace("他慌忙掏钱", "他手忙脚乱地掏钱"));
+    });
+
+    it("换章再回来：几处都在原处，取舍照旧；其中一处在别处改过时只作废它", async () => {
+        const {editor, generations, leave, back} = harness(THREE);
+        await reviewed(editor, generations);
+        editor.view.dom.querySelector<HTMLElement>("ins[data-draft-hunk]")!.click();
+        await flushPromises();
+        await leave();
+        expect(document.querySelector("[data-inline-ai-review]")).toBeNull();
+        await back();
+        expect(quotes()).toEqual(["雨停了，", "他掏钱，", "灯灭了。"]);
+        expect(editor.view.dom.querySelector<HTMLElement>("ins")!.dataset.accepted).toBe("false");
+        await leave();
+        await back("a", THREE.replace("掏钱", "付账"));
+        expect(quotes()).toEqual(["雨停了，", "灯灭了。"]);
+        expect(document.querySelector("[data-inline-ai-lost]")).not.toBeNull();
+        await click("[data-inline-ai-accept-all]");
+        expect(body(editor)).toBe("雨停了，谁也没动。\n他付账，手在抖。\n门关上了，灯灭了。\n没人说话。");
+    });
+
+    it("写新稿的要求还没发、又选了字按 Ctrl+J：换成改那几个字，话带着走", async () => {
+        const {editor, generations} = harness(THREE);
+        editor.commands.setTextSelection(3);
+        await pressJ(editor);
+        await write(input(), "更笨");
+        await circled(editor, "他掏钱，");
+        await click("[data-inline-ai-submit]");
+        expect(generations[0]!.request).toMatchObject({task: "rewrite", instruction: "更笨", places: [{selection: "他掏钱，"}]});
+    });
+});
+
+describe("换章再回来", () => {
+    it("切去“设定”再回来（控件藏起来，绑定一起没了）：写完的、正在写的、写了一半的要求都还在，请求不停", async () => {
+        const {editor, wrapper, generations} = harness("他掏出一叠钱。店员抬起头。\n");
+        const away = async (): Promise<void> => {
+            await wrapper.setProps({binding: null, address: null});
+            await flushPromises();
+            expect(added(editor)).toEqual([]);
+            expect(document.querySelector("[data-markdown-float]")).toBeNull();
+        };
+        const back = async (): Promise<void> => {
+            await wrapper.setProps({binding: "a", address: BASE});
+            await flushPromises();
+        };
+        select(editor, "他掏出一叠钱。店员抬起头。");
+        await pressJ(editor);
+        await write(input(), "更笨拙");
+        await away();
+        await back();
+        expect(input().value).toBe("更笨拙");
+        await click("[data-inline-ai-submit]");
+        await away();
+        expect(generations[0]!.signal.aborted).toBe(false);
+        generations[0]!.finish(written("他慌忙掏出一叠钱。店员慢慢抬起头。"));
+        await flushPromises();
+        await back();
+        expect(added(editor)).toEqual(["慌忙", "慢慢"]);
+        await click("[data-draft-hunk='0']");
+        await away();
+        await back();
+        expect(find("[data-inline-ai-accept]").textContent).toContain("1");
+        await click("[data-inline-ai-accept]");
+        expect(body(editor)).toBe("他掏出一叠钱。店员慢慢抬起头。");
+    });
+
+    it("还在这份文档里就变只读：这一次作废，不存", async () => {
+        const {editor, wrapper, generations} = harness("他掏钱。\n");
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        await wrapper.setProps({readonly: true});
+        await flushPromises();
+        expect(generations[0]!.signal.aborted).toBe(true);
+        await wrapper.setProps({readonly: false});
+        await wrapper.setProps({binding: null, address: null});
+        await wrapper.setProps({binding: "a", address: BASE});
+        await flushPromises();
+        expect(document.querySelector("[data-markdown-float]")).toBeNull();
+    });
+
+    it("没定的改稿还在原处：取舍、写了一半的话都在，绑定换过也认得，不抢焦点", async () => {
+        const {editor, generations, leave, back} = harness("他掏出一叠钱。店员抬起头。\n");
+        select(editor, "他掏出一叠钱。店员抬起头。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("他慌忙掏出一叠钱。店员慢慢抬起头。"));
+        await flushPromises();
+        await click("[data-draft-hunk='0']");
+        await write(refine(), "再短");
+        await leave();
+        expect(document.querySelector("[data-inline-ai-review]")).toBeNull();
+        expect(added(editor)).toEqual([]);
+        (document.activeElement as HTMLElement | null)?.blur();
+        await back("c");
+        expect(added(editor)).toEqual(["慌忙", "慢慢"]);
+        expect(refine().value).toBe("再短");
+        expect(document.activeElement).toBe(document.body);
+        await write(refine(), "");
+        await click("[data-inline-ai-accept]");
+        expect(body(editor)).toBe("他掏出一叠钱。店员慢慢抬起头。");
+        expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+    });
+
+    it("正在写时换走，请求不停；回来时已经写完就直接是结果", async () => {
+        const {editor, generations, leave, back} = harness("他掏钱。\n");
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        await leave();
+        expect(generations[0]!.signal.aborted).toBe(false);
+        generations[0]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+        expect(added(editor)).toEqual([]);
+        await back();
+        expect(find("[data-inline-ai-review]").dataset.inlineAiReview).toBe("ready");
+        expect(added(editor)).toEqual(["慌忙"]);
+    });
+
+    it("那段原文不在了：说一声，正文不动；改回来以后再进这一章又接上", async () => {
+        const {editor, generations, leave, back} = harness("他掏钱。\n");
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+        await leave();
+        await back("a", "她走了。\n");
+        expect(document.querySelector("[data-inline-ai-review]")).toBeNull();
+        expect(body(editor)).toBe("她走了。");
+        expect(find("[data-inline-ai-lost]").textContent).toContain("放不回去");
+        await leave();
+        expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+        await back("a", "雨停了。\n\n他掏钱。\n");
+        expect(added(editor)).toEqual(["慌忙"]);
+        await click("[data-inline-ai-accept]");
+        expect(body(editor)).toBe("雨停了。\n他慌忙掏钱。");
     });
 });
 
 describe("入口", () => {
-    it("没有选区按 Ctrl+J：接着这一段写新的，采纳后落在它后面", async () => {
+    it("没有选区按 Ctrl+J：接着这一段写新的，收下后落在它后面", async () => {
         const {editor, generations} = harness("他掏钱。\n\n后来下雨了。\n");
         editor.commands.setTextSelection(3);
         await pressJ(editor);
         await click("[data-inline-ai-submit]");
-        expect(generations[0]!.request).toMatchObject({task: "continue", selection: "", before: "他掏钱。", after: "后来下雨了。"});
-        generations[0]!.finish({outcome: "text", text: "店员愣住了。", cut: false});
+        expect(generations[0]!.request).toMatchObject({task: "continue", places: [{selection: "", before: "他掏钱。"}], after: "后来下雨了。"});
+        generations[0]!.finish(written("店员愣住了。"));
         await flushPromises();
         expect(find("[data-inline-ai-stat]").textContent).toContain("6");
         await click("[data-inline-ai-accept]");
@@ -584,16 +1258,17 @@ describe("写新稿", () => {
         return lines;
     };
 
-    it("行首打“、”：没写的拍排在最前，回车按第一拍起稿；写完是新稿，采纳落进正文，撤回一步退掉", async () => {
+    it("行首打“、”：没写的拍排在最前，回车按第一拍起稿；写完是新稿，收下落进正文，撤回一步退掉", async () => {
         const {editor, generations} = harness("他掏钱。\n");
         await typeSlash(editor, "、");
         expect(options().slice(0, 3)).toEqual([expect.stringContaining("节拍 2 · 雨檐下僵持"), expect.stringContaining("节拍 3 · 回家复盘"), expect.stringContaining("续写下一段")]);
         key(editor.view.dom, {key: "Enter"});
         await flushPromises();
-        expect(generations.map(({request}) => [request.task, request.beat, request.before])).toEqual([["beat", "雨檐下僵持 · 星瑕、星瑾", "他掏钱。"]]);
-        generations[0]!.finish({outcome: "text", text: "雨落下来。", cut: false});
+        expect(generations.map(({request}) => [request.task, request.beat, request.places[0]!.before])).toEqual([["beat", "雨檐下僵持 · 星瑕、星瑾", "他掏钱。"]]);
+        generations[0]!.finish(written("雨落下来。"));
         await flushPromises();
         expect(plain(editor)).toEqual(["他掏钱。", ""]);
+        expect(added(editor)).toEqual(["雨落下来。"]);
         await click("[data-inline-ai-accept]");
         expect(plain(editor)).toEqual(["他掏钱。", "雨落下来。"]);
         await click("[data-inline-ai-undo-action]");
@@ -622,7 +1297,7 @@ describe("写新稿", () => {
         await click("[data-inline-ai-beat]");
         expect(generations[0]!.request.beat).toBe("雨檐下僵持 · 星瑕、星瑾");
         expect(document.querySelector("[data-inline-ai-continue]")).toBeNull();
-        generations[0]!.finish({outcome: "text", text: "雨落下来。", cut: false});
+        generations[0]!.finish(written("雨落下来。"));
         await flushPromises();
         await click("[data-inline-ai-reject]");
         expect(plain(editor)).toEqual(["他掏钱。"]);
@@ -634,7 +1309,7 @@ describe("写新稿", () => {
         expect(document.querySelector("[data-inline-ai-continue]")).toBeNull();
         key(editor.view.dom, {key: "Enter"});
         await flushPromises();
-        generations[1]!.finish({outcome: "text", text: "雨落下来。", cut: false});
+        generations[1]!.finish(written("雨落下来。"));
         await flushPromises();
         await click("[data-inline-ai-reject]");
         expect(plain(editor)).toEqual(["他掏钱。"]);
@@ -648,7 +1323,7 @@ describe("写新稿", () => {
         await pressJ(editor);
         await click("[data-inline-ai-submit]");
         expect(generations[0]!.request.task).toBe("continue");
-        generations[0]!.finish({outcome: "text", text: "雨落下来。", cut: false});
+        generations[0]!.finish(written("雨落下来。"));
         await flushPromises();
         await click("[data-inline-ai-reject]");
 

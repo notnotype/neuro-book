@@ -11,9 +11,9 @@
 
 /**
  * 一条回复：一段文字、分几块流出的文字、一次或几次工具调用（`chunked`：参数分块流出），或一个错误状态码（可带回应头，例如 `retry-after`）。分块的文字可以带 `usage`：
- * 换掉缺省的用量块（OpenAI 的 `usage` 原样，例如带 `prompt_tokens_details` 的缓存命中与写入）。
+ * 换掉缺省的用量块（OpenAI 的 `usage` 原样，例如带 `prompt_tokens_details` 的缓存命中与写入）；`cut` 是写到输出上限停下的，不是说完了。
  */
-export type Scripted = string | {readonly status: number; readonly headers?: Readonly<Record<string, string>>} | {readonly chunks: readonly string[]; readonly usage?: Readonly<Record<string, unknown>>} |{readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
+export type Scripted = string | {readonly status: number; readonly headers?: Readonly<Record<string, string>>} | {readonly chunks: readonly string[]; readonly cut?: boolean; readonly usage?: Readonly<Record<string, unknown>>} |{readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
 
 export interface SeenRequest {
     readonly model: string;
@@ -104,7 +104,7 @@ export function fakeEndpoint(): FakeEndpoint {
             const scriptedCalls = typeof reply === "object" && "tools" in reply ? reply.tools : typeof reply === "object" && "tool" in reply ? [reply] : [];
             const chunked = typeof reply === "object" && "chunked" in reply && reply.chunked === true;
             const parts = texts !== null
-                ? [...texts.map((text) => chunk({choices: [{index: 0, delta: {role: "assistant", content: text}, finish_reason: null}]})), chunk({choices: [{index: 0, delta: {}, finish_reason: "stop"}]})]
+                ? [...texts.map((text) => chunk({choices: [{index: 0, delta: {role: "assistant", content: text}, finish_reason: null}]})), chunk({choices: [{index: 0, delta: {}, finish_reason: typeof reply === "object" && "cut" in reply && reply.cut === true ? "length" : "stop"}]})]
                 : [
                     ...scriptedCalls.flatMap((call, index) => toolCalls(call, index, chunked)),
                     chunk({choices: [{index: 0, delta: {}, finish_reason: "tool_calls"}]}),

@@ -129,7 +129,7 @@ export function createChapterNoteProviders(options: ChapterNoteOptions): {readon
 
     const notesAt = (address: string): Notes | null => chapters.get(parseBinderChapterId(address) ?? "")?.notes ?? null;
     return {
-        knowing: providerOf((notes) => notes.knowing.map((note, index) => knowingLine(note, index, nameIn(notes), text)), "rust", async ({address, detail}, signal) => {
+        knowing: providerOf((notes) => notes.knowing.map((note, index) => knowingLine(note, index, nameIn(notes), text)), "caution", async ({address, detail}, signal) => {
             const notes = notesAt(address);
             const note = notes?.knowing[Number(detail)];
             const chapter = parseBinderChapterId(address);
@@ -138,7 +138,7 @@ export function createChapterNoteProviders(options: ChapterNoteOptions): {readon
             if (signal.aborted) return {ok: false, code: "aborted"};
             return read.ok ? {ok: true, value: {items: [knowingCard(note, notes, read.value, text)]}} : {ok: false, code: read.failure.code};
         }, options.switchKnowing),
-        foreshadow: providerOf((notes) => notes.foreshadows.map((note, index) => foreshadowLine(note, index, nameIn(notes), text)), "blue", async ({address, detail}) => {
+        foreshadow: providerOf((notes) => notes.foreshadows.map((note, index) => foreshadowLine(note, index, nameIn(notes), text)), "quiet", async ({address, detail}) => {
             const notes = notesAt(address);
             const note = notes?.foreshadows[Number(detail)];
             return notes === null || note === undefined ? {ok: false, code: "gone"} : {ok: true, value: {items: [foreshadowCard(note, nameIn(notes), text)]}};
@@ -206,7 +206,7 @@ function knowingCard(note: KnowingNote, notes: Notes, point: AuthorOutputs["poin
         ...(knows.length === 0 ? [] : [{label: text("notes.card.knows"), text: knows.join("、")}]),
         {label: text("notes.card.reader"), text: text(`notes.card.readerDegree.${point.reader.degree}`)},
     ];
-    return {title: nameOf(note.point), tone: "rust", kind: text("notes.card.point"), lead: knowingLine(note, 0, nameOf, text).text, rows, open: {title: text("notes.card.open"), command: OPEN_ENTRY_COMMAND, args: {id: note.point}}};
+    return {title: nameOf(note.point), tone: "caution", kind: text("notes.card.point"), lead: knowingLine(note, 0, nameOf, text).text, rows, open: {title: text("notes.card.open"), command: OPEN_ENTRY_COMMAND, args: {id: note.point}}};
 }
 
 /** 停在伏笔小字上的卡片：一句话（写给写手的话，没有就是条目的简介）、哪章埋的什么、哪章收。 */
@@ -214,7 +214,7 @@ function foreshadowCard(note: ForeshadowNote, nameOf: (id: string) => string, te
     const lead = note.note?.trim() || note.summary || "";
     return {
         title: nameOf(note.foreshadow),
-        tone: "blue",
+        tone: "quiet",
         kind: text("notes.card.foreshadow"),
         ...(lead === "" ? {} : {lead}),
         rows: [

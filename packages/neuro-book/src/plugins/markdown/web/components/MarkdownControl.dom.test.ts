@@ -9,7 +9,7 @@ import {Slice} from "@tiptap/pm/model";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {EditorState} from "@tiptap/pm/state";
 import {compileStyle, parse} from "@vue/compiler-sfc";
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {computed, defineComponent, h, nextTick, ref, shallowRef} from "vue";
 import type {Component, Ref} from "vue";
@@ -297,7 +297,7 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
         expect(chars()).toBe("34");
         const handles = wrapper.findComponent(MeasureHandles);
         handles.vm.$emit("start");
-        handles.vm.$emit("preview", 40, () => undefined);
+        handles.vm.$emit("preview", 400, () => undefined);
         await nextTick();
         const sheet = root.querySelector<HTMLElement>(".markdown-control")!;
         expect(sheet.style.maxWidth).not.toBe("");
@@ -312,6 +312,27 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
         paper.value = {...paper.value, lineWidth: "full"};
         await nextTick();
         expect(root.getAttribute("data-line-width")).toBe("full");
+    });
+
+    it("上一次还没写完时又拖了一下原样放回，版心停在刚拖出的字数上，不退回旧值（输出 52）", async () => {
+        const finish: (() => void)[] = [];
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: 34, showProperties: true, firstLineIndent: true});
+        const {wrapper} = await opened("甲\n", undefined, undefined, {paper, writeLineChars: (chars) => new Promise<boolean>((resolve) => {
+            finish.push(() => {
+                paper.value = {...paper.value, lineWidth: chars === "default" ? null : chars};
+                resolve(true);
+            });
+        })});
+        const chars = () => (wrapper.element as HTMLElement).style.getPropertyValue("--markdown-line-chars");
+        const handles = wrapper.findComponent(MeasureHandles);
+        handles.vm.$emit("end", 40);
+        handles.vm.$emit("start");
+        handles.vm.$emit("end", null);
+        await nextTick();
+        expect(chars()).toBe("40");
+        finish[0]!();
+        await flushPromises();
+        expect(chars()).toBe("40");
     });
 
     it("段首空两格：正文段落带记号、根上缺省开着；设置关掉立即摘掉根上的开关，打开补回，原文始终不改（输出 32、52）", async () => {
@@ -1879,6 +1900,7 @@ describe("禅模式的稿纸", () => {
         const root = wrapper.element as HTMLElement;
         expect(root.hasAttribute("data-line-width")).toBe(false);
         const handles = wrapper.findComponent(MeasureHandles);
+        expect(handles.props("quiet")).toBe(true);
         handles.vm.$emit("end", 38);
         await vi.waitFor(() => expect(widths).toEqual([{chars: 38}]));
         zen.value = page({paper: "wide", chars: 38, setWidth: (patch) => widths.push(patch)});

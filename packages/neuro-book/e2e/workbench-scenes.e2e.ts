@@ -294,6 +294,14 @@ test("右岛与展开的搭子一起开：搭子停在右岛左边，稿纸不�
         ...(await companionWindow(page).getAttribute("data-mode") === "collapsed" ? [] : ["companion"]),
     ];
     await expect(titlebar(page).locator("[data-titlebar-scene-action]")).toHaveCount(2);
+    // 量稿纸宽度要先开着一份稿子：新开的写作景停在欢迎页。
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    const row = page.locator('[data-explorer-row="project://notes/a.md"]');
+    if (await row.count() === 0) await page.locator('[data-explorer-row="project://notes"]').click();
+    await row.dblclick();
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await editorTab(page, "a").click();
+    await expect(paper).toBeVisible();
     await cheat.click();
     await expect.poll(shown).toEqual(["cheat"]);
     await expect(island).toBeVisible();

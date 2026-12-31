@@ -277,7 +277,7 @@ test("稿面还是同一个编辑器：注音、批注、选中菜单、查找�
 
 test("顶条的“标记”弹层：最上面那个只在这一次里收着全部标记，和 Alt+M 是同一个；下面几个就是平时的设置；去设置再回来还在禅模式里", async ({page}) => {
     await open(page, "8");
-    const marks = prose(page).locator(".nb-mark-wash");
+    const marks = prose(page).locator(".nb-mark-name");
     const comment = paragraph(page, 2).locator("comment");
     await expect(marks.first()).toHaveText("星瑕");
     await enter(page);

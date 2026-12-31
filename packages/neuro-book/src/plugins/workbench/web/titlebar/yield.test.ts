@@ -37,10 +37,12 @@ describe("标题栏逐级让位", () => {
         expect(titlebarLevel(widths, edge + TITLEBAR_HYSTERESIS_PX, collapsed)).toBe(1);
     });
 
-    it("明暗与设置两枚跟布局按钮一起收", () => {
-        const tools = {...widths, tools: 60};
-        expect(titlebarRequired(tools, 3) - titlebarRequired(widths, 3)).toBe(60 + widths.gap);
-        expect(titlebarRequired(tools, 4)).toBe(titlebarRequired(widths, 4));
+    it("明暗随布局按钮一起收，设置齿轮在所有档位都留着", () => {
+        const tools = {...widths, tools: 28, settings: 38};
+        expect(titlebarRequired(tools, 3) - titlebarRequired(widths, 3)).toBe(28 + 38 + 2 * widths.gap);
+        // 第 4、5 档没有布局按钮也没有条目，settings 是右组唯一一项，没有多余间距。
+        expect(titlebarRequired(tools, 4) - titlebarRequired(widths, 4)).toBe(38);
+        expect(titlebarRequired(tools, 5) - titlebarRequired(widths, 5)).toBe(38);
     });
 
     it("有条目时条目区的最小宽度也算进去；没有快捷键时第 3 档不省宽度", () => {
