@@ -105,6 +105,21 @@ describe("写到一半的字", () => {
         await waitUntil("收起了", () => !again.wrapper.find("[data-cheat-wants-text]").exists());
     });
 
+    it("刷新前没存完的一句：打开那一章时框带着那些字开着，存下以后不再留；作品里已经是这句的不打开", async () => {
+        const world = await setupWorld();
+        const ids = await seed(world.other);
+        const session = cheatSessionOf(world.client);
+        session.editing.value = {[ids["tmp:b2"]!]: {chapter: "2", text: "星瑕把旧信折回去"}, [ids["tmp:b1"]!]: {chapter: "1", text: "星瑾枯等多年"}};
+        const shown = show(world, "2");
+        await waitUntil("框开着", () => shown.wrapper.find("[data-cheat-edit-text]").exists() && area(shown, "edit-text").value === "星瑕把旧信折回去", WAIT);
+        await shown.wrapper.get("[data-cheat-edit-text]").trigger("keydown", {key: "Enter"});
+        await itemsAre(shown, ["星瑕把旧信折回去", ...SECOND.slice(1)]);
+        shown.activeDocument.value = chapterFile("1");
+        await itemsAre(shown, ["星瑾枯等多年"]);
+        await waitUntil("都不留了", () => Object.keys(session.editing.value).length === 0, WAIT);
+        expect(shown.wrapper.find("[data-cheat-edit-text]").exists()).toBe(false);
+    });
+
     it("输入法选字时的回车、Esc、Ctrl+回车都不算：不存、不关、字还在", async () => {
         const world = await setupWorld();
         await seed(world.other);

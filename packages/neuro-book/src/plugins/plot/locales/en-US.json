@@ -104,7 +104,6 @@
         "stageReaderKnowsSuspects": "Reader knows · character suspects",
         "stageReaderUnaware": "Character knows · reader unaware",
         "stageRedline": "Secrecy redline",
-        "splitArrange": "Open arrange beside",
         "notChapterFile": "Selected file is not a binder chapter",
         "needOpenChapter": "Open a chapter manuscript first to view its chapter plot",
         "title": "Chapter Plot",
@@ -119,7 +118,7 @@
         "actorEveryone": "Everyone present",
         "offlineReadonly": "World service unavailable; read-only",
         "addBeat": "Add a beat",
-        "addBeatSave": "Add to chapter",
+        "addBeatSave": "Add",
         "addBeatCancel": "Cancel",
         "addBeatDone": "Added at the end of this chapter",
         "tabWrite": "Draft",
@@ -353,7 +352,6 @@
             "scene": "Scene {{index}}",
             "sceneAgain": "Scene {{index}}, continued",
             "scenes": "Scenes: {{scenes}} · beats: {{count}}",
-            "bare": "No people or place yet",
             "flashback": "Flashback",
             "foreshadow": "Flash-forward",
             "openBeat": "Edit this in the beats",
@@ -365,10 +363,8 @@
             "readerKnows": "reader knows",
             "readerSuspects": "reader suspects",
             "readerUnaware": "reader unaware",
-            "told": "revealed here",
-            "hinted": "hinted here",
-            "stance": "{{name}} ({{detail}})",
-            "guarded": "Also keep hidden"
+            "guarded": "Also keep hidden",
+            "guardedMore": "{{count}} more to keep hidden"
         },
         "guide": {
             "label": "First-time guide",
@@ -392,7 +388,18 @@
             "goFirst": "Go to “Draft” and write the first lines",
             "goRough": "Go to “Draft” for this chapter",
             "goBeats": "Write the first beat"
-        }
+        },
+        "elsewhere": "Look Elsewhere",
+        "openArrange": "Arrange Beside",
+        "here": "Current",
+        "joinScene": "Add to a scene",
+        "leaveScene": "Take out of this scene",
+        "joinedScene": "Added to “{{title}}”",
+        "leftScene": "Taken out of “{{title}}”",
+        "sceneNamed": "Scene: {{title}}",
+        "markKey": "Mark as key",
+        "roughEmpty": "No rough draft yet",
+        "addBeatMenu": "Add a Beat"
     },
     "nav": {
         "causal-net": {
@@ -1239,7 +1246,12 @@
         "offline": "Can’t reach the service right now. Try again later",
         "unknown": "Not sure whether this was saved. Refresh and check before redoing it",
         "invalid": "Did not pass the check: {{reason}}",
-        "other": "This change did not go through"
+        "other": "This change did not go through",
+        "quoteGone": "A number it changes quotes a line that can’t be found anymore. Check what it changes under “Edit more” first",
+        "entryGone": "An item it mentions is no longer here",
+        "fieldGone": "The field it changes has been removed",
+        "outOfRange": "The new value is outside what this field allows",
+        "rejected": "This would clash with the setting or the order elsewhere, so nothing was changed"
     },
     "time": {
         "comma": ", ",

@@ -104,7 +104,6 @@
         "stageReaderKnowsSuspects": "读者已知 · 角色尚怀疑",
         "stageReaderUnaware": "角色已知 · 读者尚不知",
         "stageRedline": "保密红线",
-        "splitArrange": "并排打开编排",
         "notChapterFile": "所选文件不是活页夹里的章节正文",
         "needOpenChapter": "先打开一章正文才能对照本章剧情",
         "title": "本章剧情",
@@ -119,7 +118,7 @@
         "actorEveryone": "在场的人",
         "offlineReadonly": "世界服务暂不可用，当前只读",
         "addBeat": "记一条",
-        "addBeatSave": "记入本章",
+        "addBeatSave": "加入",
         "addBeatCancel": "取消",
         "addBeatDone": "已记在本章末尾",
         "tabWrite": "粗纲",
@@ -231,7 +230,7 @@
         "roles": "本章作用",
         "targetWords": "目标字数",
         "targetRange": "填 1 到 {{max}}",
-        "words": "{{count}}字",
+        "words": "{{count}} 字",
         "avoid": "不能说破",
         "avoidPlaceholder": "写一条，回车加上",
         "avoidRemove": "去掉“{{text}}”",
@@ -348,12 +347,11 @@
         "lastSeen": "上次提起：{{chapter}}",
         "outline": {
             "empty": "还没有节拍，细纲会随节拍自动汇总。",
-            "join": "接第{{index}}章末",
-            "joinWith": "接第{{index}}章末（{{names}}）",
+            "join": "接第 {{index}} 章末",
+            "joinWith": "接第 {{index}} 章末（{{names}}）",
             "scene": "第 {{index}} 场",
             "sceneAgain": "第 {{index}} 场 · 接着",
             "scenes": "{{scenes}} 场 · {{count}} 条",
-            "bare": "没写人物与地点",
             "flashback": "补叙",
             "foreshadow": "预叙",
             "openBeat": "去节拍里改这一句",
@@ -365,10 +363,8 @@
             "readerKnows": "读者知道",
             "readerSuspects": "读者怀疑",
             "readerUnaware": "读者不知",
-            "told": "这里说破",
-            "hinted": "这里暗示",
-            "stance": "{{name}}（{{detail}}）",
-            "guarded": "还要守住"
+            "guarded": "还要守住",
+            "guardedMore": "还要守住 {{count}} 件"
         },
         "guide": {
             "label": "第一次用时的指引",
@@ -392,7 +388,18 @@
             "goFirst": "去“粗纲”写第一段",
             "goRough": "去“粗纲”写这一章",
             "goBeats": "去记第一条节拍"
-        }
+        },
+        "elsewhere": "去别处看",
+        "openArrange": "并排看编排",
+        "here": "当前",
+        "joinScene": "归入一场",
+        "leaveScene": "移出这一场",
+        "joinedScene": "已归入「{{title}}」",
+        "leftScene": "已移出「{{title}}」",
+        "sceneNamed": "场：{{title}}",
+        "markKey": "标重点",
+        "roughEmpty": "粗纲还没写",
+        "addBeatMenu": "记一条节拍"
     },
     "nav": {
         "causal-net": {
@@ -1232,7 +1239,12 @@
         "offline": "现在连不上，稍后再试",
         "unknown": "不确定这次有没有写进去，刷新看一眼再决定要不要重做",
         "invalid": "没有通过检查：{{reason}}",
-        "other": "这次改动没有成功"
+        "other": "这次改动没有成功",
+        "quoteGone": "它改的一个数引着一句原话，那句话找不到了；先在“编辑更多”里核对它改了什么",
+        "entryGone": "它提到的一个设定条目已经不在了",
+        "fieldGone": "它改的那一项设定已经去掉了",
+        "outOfRange": "改出来的值不合这一项的范围",
+        "rejected": "改完以后和别处的设定或先后对不上，所以没有改"
     },
     "time": {
         "comma": "，",

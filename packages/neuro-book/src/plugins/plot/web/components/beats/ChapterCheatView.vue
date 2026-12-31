@@ -14,6 +14,7 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
 import {CHAPTER_DRAFT_VIEW, PLOT_CARD_VIEWS} from "../../../shared/sidebar";
+import type {PlotCard} from "../../../shared/sidebar";
 import type {PlotAuthorClient} from "../../author";
 import {CARD_FRAME} from "../../beats/card-frame";
 import {CARD_NAMES, cardPlaceItems, pickCardPlace} from "../../beats/card-places";
@@ -35,7 +36,6 @@ import type {PlotTarget, ReadPane} from "../../beats/use-chapter-plot";
 import {listOf} from "../../labels";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
-import ChapterAside from "./ChapterAside.vue";
 import ChapterBeatEditor from "./ChapterBeatEditor.vue";
 import ChapterBeatsLeaf from "./ChapterBeatsLeaf.vue";
 import ChapterCard from "./ChapterCard.vue";
@@ -113,6 +113,7 @@ provide(CARD_FRAME, {places: props.places, floating: null});
 // ── 四页 ──
 
 type Pane = "write" | "outline" | "people" | "seeds";
+const PANE_OF = {beats: "write", outline: "outline", relations: "people", knowing: "people", present: "people", wants: "seeds", seeds: "seeds", due: "seeds"} as const satisfies Readonly<Record<PlotCard, Pane>>;
 const PANES: readonly Pane[] = ["write", "outline", "people", "seeds"];
 const pane = ref<Pane>("write");
 /** 上一章的伏笔还没换下去时照旧，不先灭一下再亮。 */
@@ -253,11 +254,19 @@ function writeDraft(): void {
     turn("draft");
     void nextTick(() => boxOf("[data-cheat-draft-text]")?.focus({preventScroll: true}));
 }
-/** 去记第一条节拍。 */
-function noteFirst(): void {
+/** 去记一条节拍：换到那张，光标在“记一条”里。节拍单独摆着时到那扇窗里。 */
+function noteBeat(): void {
+    if (away("beats")) {
+        plot.callToAdd();
+        return;
+    }
     showPane("write");
     turn("items");
-    void nextTick(() => boxOf("[data-cheat-add-text]")?.focus({preventScroll: true}));
+    void nextTick(() => {
+        const box = boxOf("[data-cheat-add-text]");
+        box?.scrollIntoView({block: "nearest"});
+        box?.focus({preventScroll: true});
+    });
 }
 // 刚新建的一章打开以后，光标直接进粗纲：新建完接着就写，不用再点一次。
 watch(() => session.fresh.value !== null && session.fresh.value === chapterId.value && leaf.value === "draft" && slot.value?.phase === "ready" && chapter.value !== null, (ready) => {
@@ -265,6 +274,10 @@ watch(() => session.fresh.value !== null && session.fresh.value === chapterId.va
     session.fresh.value = null;
     writeDraft();
 }, {flush: "post"});
+/** 手里拿着单独摆着的一张停在面板上：先翻到它那一页，看得见松手落在哪。 */
+watch(() => props.places?.returning ?? null, (card) => {
+    if (card !== null) showPane(PANE_OF[card]);
+});
 // 节拍收回来就摆在前面：刚拿在手里的是它。
 watch(() => away("beats"), (now, before) => {
     if (before && !now && chapterId.value !== null) drafts.turn(chapterId.value, "items");
@@ -337,8 +350,8 @@ const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` 
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && items.value.length > 0));
 const next = computed(() => {
     if (pane.value !== "write") return null;
-    if (leaf.value !== "draft") return items.value.length === 0 ? null : {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")};
-    return items.value.length === 0 && !away("beats") ? {id: "note", label: text("cheat.noteFirst"), run: noteFirst} : null;
+    if (items.value.length > 0) return {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")};
+    return leaf.value === "draft" && !away("beats") ? {id: "note", label: text("cheat.noteFirst"), run: noteBeat} : null;
 });
 
 // ── 第一次写一章时的指引 ──
@@ -351,14 +364,18 @@ const guideAt = computed((): GuideAt => {
 // ── 菜单 ──
 
 const moreItems = computed<DropdownMenuItemData[]>(() => [
-    ...(props.follow === null ? [{id: "split", label: text("cheat.splitArrange"), iconClass: "i-lucide-columns-3"}] : []),
-    {id: "net", label: text("cheat.locateNet"), iconClass: "i-lucide-network", disabled: items.value.length === 0},
-    {id: "ledger", label: text("cheat.ledger"), iconClass: "i-lucide-flag"},
-    ...(props.onOpenSecrets === undefined ? [] : [{id: "secrets", label: text("cheat.whoKnows"), iconClass: "i-lucide-users"}]),
+    {id: "note", label: text("cheat.addBeatMenu"), iconClass: "i-lucide-plus", disabled: readonlyReason.value !== null},
     {id: "loop", label: text(loopShown.value ? "cheat.closeLoop" : "cheat.openLoop"), iconClass: "i-lucide-scroll-text", ...(loopNotice.value === "" ? {} : {description: loopNotice.value})},
+    ...(drafts.available ? [{id: "meta", label: text("cheat.editMeta"), iconClass: "i-lucide-sliders-horizontal"}] : []),
+    {id: "sep", label: "", separator: true},
     ...(props.draftPlace === null || !drafts.available ? [] : [{id: "place", label: text("cheat.placeMenu"), iconClass: "i-lucide-layout-panel-top", children: draftPlaceItems(props.draftPlace, text)}]),
     ...(props.places?.available !== true ? [] : [{id: "cards", label: text("cheat.cardsMenu"), iconClass: "i-lucide-picture-in-picture-2", children: cardPlaceItems(props.places, text)}]),
-    ...(drafts.available ? [{id: "sep", label: "", separator: true}, {id: "meta", label: text("cheat.editMeta"), iconClass: "i-lucide-sliders-horizontal"}] : []),
+    {id: "elsewhere", label: text("cheat.elsewhere"), iconClass: "i-lucide-compass", children: [
+        ...(props.follow === null ? [{id: "split", label: text("cheat.openArrange"), iconClass: "i-lucide-columns-3"}] : []),
+        {id: "net", label: text("cheat.netShort"), iconClass: "i-lucide-network", disabled: items.value.length === 0},
+        {id: "ledger", label: text("cheat.ledger"), iconClass: "i-lucide-flag"},
+        ...(props.onOpenSecrets === undefined ? [] : [{id: "secrets", label: text("cheat.whoKnows"), iconClass: "i-lucide-users"}]),
+    ]},
 ]);
 const loopShown = computed(() => loopOpen.value && pane.value === "write");
 const moreLabel = computed(() => (loopNotice.value === "" ? text("cheat.more") : text("fmt.labeled", {label: text("cheat.more"), value: loopNotice.value})));
@@ -371,7 +388,8 @@ function showLoop(): void {
 function onMore(id: string): void {
     if (props.draftPlace !== null && pickDraftPlace(props.draftPlace, id)) return;
     if (props.places !== null && pickCardPlace(props.places, id)) return;
-    if (id === "split") props.onOpenArrangeSplit(chapterId.value ?? undefined);
+    if (id === "note") noteBeat();
+    else if (id === "split") props.onOpenArrangeSplit(chapterId.value ?? undefined);
     else if (id === "ledger") props.onOpenLedger();
     else if (id === "secrets") props.onOpenSecrets?.();
     else if (id === "net") {
@@ -481,7 +499,6 @@ const headAt = computed(() => {
                                                 </div>
                                             </Transition>
                                         </div>
-                                        <ChapterAside v-if="leaf === 'items'" :plot="plot" />
                                     </section>
                                 </div>
                                 <Transition name="nb-ui-expand" @after-enter="showLoop">
@@ -520,7 +537,7 @@ const headAt = computed(() => {
                                 </template>
                             </div>
                         </Transition>
-                        <Transition :css="false" v-bind="ROW_MOTION"><ChapterFirstGuide v-if="guided" :at="guideAt" @go="(to) => (to === 'draft' ? writeDraft() : noteFirst())" /></Transition>
+                        <Transition :css="false" v-bind="ROW_MOTION"><ChapterFirstGuide v-if="guided" :at="guideAt" @go="(to) => (to === 'draft' ? writeDraft() : noteBeat())" /></Transition>
                     </div>
                 </div>
                 <OverlayScrollbar :target="scroller" />
@@ -536,7 +553,7 @@ const headAt = computed(() => {
                         <Transition name="cp-fade">
                             <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
                                 <template v-if="reply !== null"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="plot.stepHistory('undo', root)">{{ text("cheat.takeBack") }}</button></template>
-                                <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" />
+                                <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :has-beats="items.length > 0" :reason="(failure) => formatBeatFailure(failure, snapshot)" />
                                 <span v-else class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
                             </div>
                         </Transition>
@@ -770,6 +787,19 @@ const headAt = computed(() => {
 .ccv-loop {
     margin-top: 10px;
     padding: 4px 14px;
+}
+
+/* 页签多半画在面板的头里，头自己是容器，没有名字。窗口窄到 1024 时头只有 258 像素：四个页签收紧，右端的关闭才不被挤出屏幕。 */
+@container (max-width: 296px) {
+    .ccv-tabs {
+        gap: 1px;
+    }
+
+    .ccv-tabs .ccv-tab {
+        gap: 2px;
+        padding: 0 5px;
+        font-size: 12.5px;
+    }
 }
 
 @container chapter-plot (max-width: 336px) {

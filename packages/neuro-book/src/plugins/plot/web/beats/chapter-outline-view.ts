@@ -3,7 +3,7 @@
  * （`core/outline`），这里只把编号换成名字、把一组里的归拢成几行，不另算分组和次序。
  */
 
-import type {OutlineBeat, OutlineGroup, OutlineKnowing} from "../../core/outline";
+import type {OutlineBeat, OutlineGroup} from "../../core/outline";
 import type {PlotText} from "../text";
 import {patchLook} from "./item-patch";
 import type {PatchLook} from "./item-patch";
@@ -15,17 +15,18 @@ export interface LedgerPill {
     readonly title: string;
     readonly tone: "warn" | "seed" | "done" | null;
 }
-/** 一件秘密此刻谁知道、谁不知道。 */
+/** 这一组动到的一件秘密：叫什么、读者知不知道。在场的人各知道多少在“人物”页。 */
 export interface LedgerSecret {
     readonly key: string;
-    readonly line: string;
-    /** 这一组没动到、但在场的人身上带着、写的时候要守住的几件，合成一行。 */
-    readonly quiet: boolean;
+    readonly name: string;
+    readonly reader: string;
 }
 export interface OutlineLedger {
     readonly changes: readonly LedgerPill[];
     readonly seeds: readonly LedgerPill[];
     readonly secrets: readonly LedgerSecret[];
+    /** 没动到、但在场的人身上带着、写的时候要守住的几件，只有名字。 */
+    readonly guarded: readonly string[];
     readonly echoes: readonly LedgerPill[];
 }
 
@@ -33,8 +34,6 @@ export interface LedgerSource {
     readonly text: PlotText;
     /** 条目的名字；认不出为 null。 */
     readonly nameOf: (id: string) => string | null;
-    /** 一个人的单字。 */
-    readonly sealOf: (id: string) => string;
     readonly chapterLabel: (chapter: string) => string;
     /** 这一拍引出了哪几章的事：前因在细纲里，后果在条目里。 */
     readonly effectsOf: (beat: string) => readonly {readonly chapter: string | null; readonly text: string}[];
@@ -42,7 +41,6 @@ export interface LedgerSource {
 
 const SEED = {plant: "cheat.seed.plant", echo: "cheat.seed.echo", mislead: "cheat.seed.mislead", partial: "cheat.seed.partial", payoff: "cheat.seed.payoff"} as const;
 const LEARNED = {knows: "cheat.learned.knows", misbelieves: "cheat.learned.misbelieves", suspects: "cheat.learned.suspects", forgot: "cheat.learned.forgot", unaware: "cheat.learned.unaware", none: "cheat.learned.unaware"} as const;
-const DEGREE = {knows: "cheat.degree.knows", suspects: "cheat.degree.suspects", misbelieves: "cheat.degree.misbelieves", forgot: "cheat.degree.forgot", unaware: "cheat.degree.unaware", none: "cheat.degree.unaware"} as const;
 const READER = {knows: "cheat.outline.readerKnows", suspects: "cheat.outline.readerSuspects", unaware: "cheat.outline.readerUnaware"} as const;
 
 /** 一处设定变化写成一枚小片，字同节拍上的小片。 */
@@ -53,22 +51,6 @@ function patchPill(look: PatchLook, text: PlotText): {readonly label: string; re
     if (look.chip !== null) return {label: look.chip, title};
     const arrow = look.trend === "down" ? "↘" : look.trend === "up" ? "↗" : "→";
     return {label: `${look.field} ${look.before ?? ""} ${arrow} ${look.after ?? ""}`, title};
-}
-
-function secretLine(item: OutlineKnowing, group: OutlineGroup, source: LedgerSource): string {
-    const {text} = source;
-    const byDegree = new Map<string, string[]>();
-    for (const person of item.people) {
-        const degree = text(DEGREE[person.degree]);
-        byDegree.set(degree, [...(byDegree.get(degree) ?? []), source.sealOf(person.person)]);
-    }
-    const modes = new Set(group.beats.flatMap((beat) => beat.reveals.filter((reveal) => reveal.point === item.point).map((reveal) => reveal.mode)));
-    const detail = [
-        text(READER[item.reader]),
-        ...[...byDegree].map(([degree, seals]) => `${seals.join("")}${degree}`),
-        ...(modes.has("explicit") ? [text("cheat.outline.told")] : modes.has("hint") ? [text("cheat.outline.hinted")] : []),
-    ].join(text("fmt.dot"));
-    return text("cheat.outline.stance", {name: source.nameOf(item.point) ?? item.point, detail});
 }
 
 export function outlineLedger(group: OutlineGroup, source: LedgerSource): OutlineLedger {
@@ -98,14 +80,11 @@ export function outlineLedger(group: OutlineGroup, source: LedgerSource): Outlin
         for (const effect of source.effectsOf(beat.beat)) echo(`→ ${effect.chapter === null ? text("cheat.effectUntold") : source.chapterLabel(effect.chapter)}`, effect.text);
     }
     // 读者和在场的人都已经知道的，不用守。
-    const guarded = group.knowing.filter((item) => item.secret && !item.touched && (item.reader !== "knows" || item.people.some((person) => person.degree !== "knows"))).map((item) => nameOf(item.point) ?? item.point);
     return {
         changes,
         seeds: [...seeds.values()],
-        secrets: [
-            ...group.knowing.filter((item) => item.secret && item.touched).map((item) => ({key: item.point, line: secretLine(item, group, source), quiet: false})),
-            ...(guarded.length === 0 ? [] : [{key: "guarded", line: text("fmt.labeled", {label: text("cheat.outline.guarded"), value: guarded.join(text("fmt.list"))}), quiet: true}]),
-        ],
+        secrets: group.knowing.filter((item) => item.secret && item.touched).map((item) => ({key: item.point, name: nameOf(item.point) ?? item.point, reader: text(READER[item.reader])})),
+        guarded: group.knowing.filter((item) => item.secret && !item.touched && (item.reader !== "knows" || item.people.some((person) => person.degree !== "knows"))).map((item) => nameOf(item.point) ?? item.point),
         echoes: [...echoes.values()].map(({label, lines}) => ({key: label, label, title: lines.join("\n"), tone: null})),
     };
 }

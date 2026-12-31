@@ -3,12 +3,13 @@
  * 栈顶还是它时底栏才给“撤回”，不然收回的就是别处的改动。
  */
 
-import {computed, nextTick, ref, shallowRef} from "vue";
+import {computed, nextTick, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import type {ChapterChange} from "../../core/author/chapter-changes";
 import {composeSetBeatText} from "../../core/beats/beats";
-import {becomesIdea, composeMoveItemToChapter, composeReorderItem, composeSetAsideItem, composeSetItemKey} from "../../core/beats/chapter-items";
+import {becomesIdea, composeMoveItemToChapter, composeReorderItem, composeSetAsideItem, composeSetItemKey, composeJoinSceneInPlace} from "../../core/beats/chapter-items";
+import {composeRemoveFromScene} from "../../core/beats/scenes";
 import {composeCreateBeatInChapter} from "../../core/beats/tellings";
 import type {PlotText} from "../text";
 import type {CheatSession} from "./chapter-cheat-session";
@@ -42,6 +43,8 @@ export interface ChapterWrites {
     moveTo(beat: string, to: string, at: "start" | "end", label: string): Promise<void>;
     /** 设为这一章的重点，或取消。 */
     setKey(beat: string, on: boolean): Promise<void>;
+    /** 归进一场；null 是拿出它在的那一场。`title` 是那一场的名字，写在底栏。 */
+    setScene(beat: string, scene: string | null, title: string): Promise<void>;
     setAside(beat: string): Promise<void>;
     confirmAside(): Promise<void>;
     cancelAside(): void;
@@ -68,8 +71,8 @@ export function useChapterWrites(options: {
     /** 最新的改动；读不出来为 null。 */
     readonly changes: () => Promise<readonly ChapterChange[] | null>;
     readonly text: PlotText;
-    /** 记一条里写着的字放在窗口里，关掉面板再打开还在。 */
-    readonly session: Pick<CheatSession, "adding">;
+    /** 写到一半的字放在窗口里，关掉面板再打开还在。 */
+    readonly session: Pick<CheatSession, "adding" | "editing" | "typing">;
 }): ChapterWrites {
     const {store, chapterId, blocked, text} = options;
     const done = shallowRef<{readonly chapter: string; readonly revision: string; readonly text: string} | null>(null);
@@ -77,8 +80,14 @@ export function useChapterWrites(options: {
     const editing = shallowRef<{readonly beat: string; readonly text: string} | null>(null);
     /** 正在改的那句写到哪了，与它在哪一章、按哪条线：存的时候面板可能已经换了章。 */
     let typing: {words: string; readonly from: string; readonly at: Place} | null = null;
-    /** 离开以后没存上的，回到那一章再打开。 */
-    const unsaved = new Map<string, {readonly beat: string; readonly text: string}>();
+    /** 没存进作品的那几句；写着的时候就记，刷新也不丢（`typing-keep.ts`）。 */
+    const unsaved = options.session.editing;
+    const keepEdit = (beat: string, kept: {readonly chapter: string; readonly text: string} | null): void => {
+        const {[beat]: _, ...rest} = unsaved.value;
+        unsaved.value = kept === null ? rest : {...rest, [beat]: kept};
+    };
+    /** 正在存的那几句：没存完之前不当成没存上的。 */
+    const sending = shallowRef<ReadonlySet<string>>(new Set());
     const saving = shallowRef<{readonly beat: string; readonly text: string} | null>(null);
     const aside = shallowRef<ChapterChange | null>(null);
     /** 从这里撤销、重做以后 store 说的那句。自己留一份：那边几秒就收，这里要留着“撤回”接着往前撤。 */
@@ -126,19 +135,32 @@ export function useChapterWrites(options: {
         if (editing.value?.beat === beat) editing.value = null;
         const mine = {beat, text: words};
         saving.value = mine;
+        if (at !== null) keepEdit(beat, {chapter: at.chapter, text: words});
+        sending.value = new Set([...sending.value, beat]);
         const wrote = await write(text("cheat.editLine"), text("cheat.savedLine"), (ctx) => composeSetBeatText(ctx, beat, words), at);
         if (saving.value === mine) saving.value = null;
-        if (wrote.ok || at === null) return;
-        // 没存上：框带着作者刚写的字再打开，字不丢；已经换了章的等回到那一章，已经在改别的一条就不抢。
-        if (at.chapter !== chapterId.value) unsaved.set(at.chapter, mine);
-        else if (editing.value === null) edit(beat, words);
+        // 存的途中又改了同一句的，留着后来的字。
+        if (wrote.ok && unsaved.value[beat]?.text === words) keepEdit(beat, null);
+        sending.value = new Set([...sending.value].filter((other) => other !== beat));
     }
-    function edit(beat: string, words: string): void {
+    function edit(beat: string, words: string, from = words): void {
         const at = here();
         if (at === null) return;
-        typing = {words, from: words, at};
+        typing = {words, from, at};
         editing.value = {beat, text: words};
     }
+    /** 这一章有没存上的、上次没写完的一句，又没在改别的：框带着作者写的字再打开。 */
+    watch(() => {
+        const at = here();
+        if (at === null || editing.value !== null) return null;
+        return Object.keys(unsaved.value).find((beat) => unsaved.value[beat]!.chapter === at.chapter && !sending.value.has(beat)) ?? null;
+    }, (beat) => {
+        if (beat === null) return;
+        const [kept, now] = [unsaved.value[beat]!.text, store.snapshot.value?.changes.find((item) => item.id === beat)?.text];
+        // 拍已经不在了，或作品里已经是这句：不用再改。
+        if (now === undefined || now === kept) keepEdit(beat, null);
+        else edit(beat, kept, now);
+    }, {immediate: true});
 
     const setAsideNow = (beat: string): Promise<unknown> => {
         const chapter = chapterId.value!;
@@ -226,10 +248,6 @@ export function useChapterWrites(options: {
         waiting.value = null;
         failure.value = null;
         stepped.value = null;
-        const kept = chapterId.value === null ? undefined : unsaved.get(chapterId.value);
-        if (kept === undefined) return;
-        unsaved.delete(chapterId.value!);
-        edit(kept.beat, kept.text);
     }
 
     return {
@@ -239,9 +257,12 @@ export function useChapterWrites(options: {
         addFailure: computed(() => current.value?.failure ?? null),
         edit,
         typeEdit: (words) => {
-            if (typing !== null) typing.words = words;
+            if (typing === null || editing.value === null) return;
+            typing.words = words;
+            keepEdit(editing.value.beat, words.trim() === "" || words.trim() === typing.from ? null : {chapter: typing.at.chapter, text: words});
         },
         stopEdit: () => {
+            if (editing.value !== null) keepEdit(editing.value.beat, null);
             typing = null;
             editing.value = null;
         },
@@ -257,6 +278,10 @@ export function useChapterWrites(options: {
         setKey: async (beat, on) => {
             const chapter = chapterId.value;
             if (chapter !== null) await write(text(on ? "cheat.setKey" : "cheat.unsetKey"), text(on ? "cheat.keySet" : "cheat.keyUnset"), (ctx) => composeSetItemKey(ctx, {chapter, beatId: beat, on}));
+        },
+        setScene: async (beat, scene, title) => {
+            if (scene === null) await write(text("cheat.leaveScene"), text("cheat.leftScene", {title}), (ctx) => composeRemoveFromScene(ctx, beat));
+            else await write(text("cheat.joinScene"), text("cheat.joinedScene", {title}), (ctx, preview) => composeJoinSceneInPlace(ctx, {beatId: beat, scene}, preview));
         },
         setAside,
         confirmAside: async () => {
@@ -274,8 +299,9 @@ export function useChapterWrites(options: {
         reset: () => {
             typing = null;
             leave();
-            unsaved.clear();
+            unsaved.value = {};
             newOf.value = {};
+            options.session.typing.value = {};
             done.value = null;
         },
     };

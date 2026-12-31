@@ -21,7 +21,6 @@ import {useSharedChapterPlot, viewKey} from "../../beats/use-chapter-plot";
 import type {ReadPane} from "../../beats/use-chapter-plot";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
-import ChapterAside from "./ChapterAside.vue";
 import ChapterBeatEditor from "./ChapterBeatEditor.vue";
 import ChapterBeatsLeaf from "./ChapterBeatsLeaf.vue";
 import ChapterCard from "./ChapterCard.vue";
@@ -65,6 +64,8 @@ plot.watchPanes(() => new Set(pane === null ? [] : [pane]));
 /** 内容写的是哪一章：等着换的时候还是上一章的，窗头跟着内容走。 */
 const showing = computed(() => (pane === "people" ? peopleView.value.chapter : pane === "seeds" ? seedsView.value.chapter : (chapterId.value ?? "")));
 provide(CARD_FRAME, {places: props.places, floating: props.card, chapter: () => (showing.value === "" ? null : titleOf(showing.value)), fit: (height) => props.onFit?.(height)});
+/** 几扇的头都是章名：右边先写这一扇是什么，叠着露出头时分得清。 */
+const counted = (count: string | null): string => [text(CARD_NAMES[props.card]), ...(count === null ? [] : [count])].join(text("fmt.dot"));
 const held = computed(() => pane !== null && pane !== "outline" && stale[pane].value);
 
 const root = useTemplateRef<HTMLElement>("root");
@@ -72,6 +73,12 @@ const root = useTemplateRef<HTMLElement>("root");
 watch(called, (now) => {
     if (now?.card !== props.card) return;
     void nextTick(() => {
+        if (now.add === true) {
+            const box = root.value?.querySelector<HTMLElement>("[data-cheat-add-text]");
+            box?.scrollIntoView({block: "nearest"});
+            box?.focus({preventScroll: true});
+            return;
+        }
         const row = plot.expanded.value === null ? null : root.value?.querySelector(`[data-cheat-beat="${CSS.escape(plot.expanded.value)}"]`);
         const spot = props.card !== "beats" ? null : (root.value?.querySelector('[data-cheat-spot="lit"]') ?? row ?? null);
         spot?.scrollIntoView({block: "nearest"});
@@ -94,15 +101,14 @@ const dy = computed<{readonly at: number; readonly by: number}>((before) => {
             <p v-else class="cp-blank" role="status">{{ text(props.reads.connection.value === "no-project" ? "page.unbound" : loaded ? "cheat.noChapterTitle" : "page.loading") }}</p>
         </ChapterCard>
         <ChapterCard v-else-if="props.card === 'beats'" card="beats">
-            <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps, ...attrs}" :count="items.length === 0 ? null : text('cheat.count', {count: items.length})" @pick="pickChapter" /></template>
+            <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps, ...attrs}" :count="counted(items.length === 0 ? null : text('cheat.count', {count: items.length}))" @pick="pickChapter" /></template>
             <div class="ccw__swap"><Transition name="cp-swap"><div :key="chapter.id"><ChapterBeatsLeaf v-for="id in [chapter.id]" :key="id" :plot="plot" :chapter-id="id" /></div></Transition></div>
-            <ChapterAside :plot="plot" />
             <template #foot>
                 <Transition name="nb-ui-expand"><div v-if="reply !== null" class="ccw__dock nb-ui-expand"><div><p class="cp-dock" role="status" data-cheat-card-dock><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text">{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="plot.stepHistory('undo', root)">{{ text("cheat.takeBack") }}</button></p></div></div></Transition>
             </template>
         </ChapterCard>
         <ChapterCard v-else-if="props.card === 'outline'" card="outline">
-            <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps, ...attrs}" :count="outlineCount" @pick="pickChapter" /></template>
+            <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps, ...attrs}" :count="counted(outlineCount)" @pick="pickChapter" /></template>
             <ChapterOutlineLeaf :plot="plot" />
         </ChapterCard>
         <div v-else class="ccw__pane" :class="{'cp-held': held}" :inert="held"><Transition name="cp-swap">

@@ -88,6 +88,7 @@ import {cheatSessionOf} from "./beats/chapter-cheat-session";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {firstChapterOf, firstChapterStore, memoryFirstChapter} from "./beats/first-chapter-record";
 import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
+import {keepTypedWords, localTypingKeep} from "./beats/typing-keep";
 import {chapterBeatFilter} from "./beats/chapter-line";
 import {inlineChapterSource} from "./beats/inline-chapter";
 import type {ProseSpot} from "./beats/chapter-items";
@@ -691,6 +692,8 @@ export const plotBrowserPlugin: PluginDefinition = {
             if (boundProject.status === "resolved" && boundProject.instance.project !== null && !context.signal.aborted) {
                 const keep = localDraftKeep(boundProject.instance.project.id);
                 const drafts = chapterDraftsOf(client, keep);
+                const typingKeep = localTypingKeep(boundProject.instance.project.id);
+                const typed = keepTypedWords(cheatSessionOf(client), typingKeep, () => reads.connection.value !== "no-project");
                 const stopDraftGuard = guardDrafts(drafts, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, (chapter) => {
                     drafts.turn(chapter, "draft");
                     execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
@@ -698,12 +701,16 @@ export const plotBrowserPlugin: PluginDefinition = {
                 });
                 // 不等作者打开那一章：上次没存完的，连上就补存。
                 const stopRecover = watch(() => reads.connection.value, (now) => {
-                    if (now === "online") drafts.recover();
+                    if (now !== "online") return;
+                    drafts.recover();
+                    typed.recover();
                 }, {immediate: true});
                 context.signal.addEventListener("abort", () => {
                     stopDraftGuard();
                     stopRecover();
                     keep.close();
+                    typed.stop();
+                    typingKeep.close();
                 }, {once: true});
             }
 

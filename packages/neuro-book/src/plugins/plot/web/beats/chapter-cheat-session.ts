@@ -18,6 +18,8 @@ export interface CheatSession {
     readonly openName: ShallowRef<((name: KnownName) => void) | null>;
     /** “记一条”里写着还没记的字，按章；关掉面板、换到别处画时还在。 */
     readonly adding: Ref<Readonly<Record<string, {readonly text: string; readonly failure: string | null}>>>;
+    /** 改到一半、还没存进作品的那几句，键是拍的 id：换章、关面板时存，没存上与刷新以后回到那一章再打开。 */
+    readonly editing: Ref<Readonly<Record<string, {readonly chapter: string; readonly text: string}>>>;
     /** 别的几个框里写到一半的字，键是“哪个框:哪一章”。存下或作者自己放弃了才拿掉。 */
     readonly typing: Ref<Readonly<Record<string, string>>>;
     /** 刚新建、还没落过光标的那一章：打开它时光标直接进粗纲。 */
@@ -36,7 +38,7 @@ const sessions = new WeakMap<PlotAuthorClient, CheatSession>();
 export function cheatSessionOf(client: PlotAuthorClient): CheatSession {
     const known = sessions.get(client);
     if (known !== undefined) return known;
-    const made: CheatSession = {pinned: ref(null), quote: shallowRef(null), openName: shallowRef(null), adding: shallowRef({}), typing: shallowRef({}), fresh: ref(null)};
+    const made: CheatSession = {pinned: ref(null), quote: shallowRef(null), openName: shallowRef(null), adding: shallowRef({}), editing: shallowRef({}), typing: shallowRef({}), fresh: ref(null)};
     sessions.set(client, made);
     return made;
 }

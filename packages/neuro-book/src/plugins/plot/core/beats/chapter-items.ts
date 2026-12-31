@@ -9,9 +9,10 @@ import type {StoryChangeDraft, Telling} from "@notnotype/nb-canon/schema";
 import {effectiveTellings} from "../change-index";
 import {MARK_IDS} from "../../shared/declarations";
 import {failCompose, getChange, replaceMark, setDraftMarks, WriteStage} from "./helpers";
-import {chapterTellingsView} from "./read";
+import {chapterTellingsView, compareBeats, sceneSpansOnLine} from "./read";
+import {composeAddToScene} from "./scenes";
 import {composeMoveTellings, composeUntellMany} from "./tellings";
-import type {BeatComposeResult, BeatWriteContext} from "./types";
+import type {BeatComposeResult, BeatPreviewer, BeatWriteContext} from "./types";
 
 const NOOP: BeatComposeResult = {ok: true, puts: [], receipt: {noop: true}};
 
@@ -60,6 +61,17 @@ export function composeSetAsideItem(ctx: BeatWriteContext, cmd: {readonly chapte
     const untold = composeUntellMany(ctx, items.map((item) => ({changeId: item.changeId, tellingId: item.telling.id})));
     if (!untold.ok || !becomesIdea(change, cmd.chapter)) return untold;
     return {...untold, puts: untold.puts.map((put) => (put.ref.kind === "change" && put.ref.id === change.id && put.after !== null ? {...put, after: {...(put.after as StoryChangeDraft), certainty: "idea" as const}} : put))};
+}
+
+/**
+ * 归进一场：故事里的先后尽量不动，接在那一场里排在它前面的最后一拍后面，前面没有时放在第一拍之前；它还没排先后时放在最后。
+ */
+export async function composeJoinSceneInPlace(ctx: BeatWriteContext, cmd: {readonly beatId: string; readonly scene: string}, preview: BeatPreviewer): Promise<BeatComposeResult> {
+    const beat = getChange(ctx.view, cmd.beatId);
+    const members = sceneSpansOnLine(ctx.view).find((span) => span.sceneId === cmd.scene)?.ordered.filter((item) => item.id !== cmd.beatId) ?? [];
+    if (beat === null || members.length === 0) return failCompose("not-found", beat === null ? {change: cmd.beatId} : {record: cmd.scene});
+    const before = beat.at === undefined ? members.at(-1) : members.filter((item) => compareBeats(item, beat) < 0).at(-1);
+    return composeAddToScene(ctx, {beatId: cmd.beatId, sceneId: cmd.scene, position: before === undefined ? {before: members[0]!.id} : {after: before.id}}, preview);
 }
 
 /** 这一次讲述是作者设的重点。 */

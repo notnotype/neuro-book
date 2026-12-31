@@ -19,3 +19,17 @@ export const FAILURE_TEXTS = {
     "unknown-outcome": "writeFailure.unknown",
     "write-unknown": "writeFailure.unknown",
 } as const;
+
+/** 整次写入没通过检查（`validation-failed`）时，逐条问题里的码。只列作者自己做得到什么的几种。 */
+export const PROBLEM_TEXTS = {
+    "quote-not-found": "writeFailure.quoteGone",
+    "basis-mismatch": "writeFailure.quoteGone",
+    "number-without-basis": "writeFailure.quoteGone",
+    "entry-missing": "writeFailure.entryGone",
+    "ref-invalid": "writeFailure.entryGone",
+    "unknown-field": "writeFailure.fieldGone",
+    "component-disabled": "writeFailure.fieldGone",
+    "type-mismatch": "writeFailure.outOfRange",
+    "constraint-violated": "writeFailure.outOfRange",
+    "number-out-of-range": "writeFailure.outOfRange",
+} as const;

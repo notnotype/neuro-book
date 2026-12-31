@@ -1,29 +1,35 @@
 <script setup lang="ts">
-/** 移出一条之前核对（同名 .md）：它改过的设定会变回什么。没有要核对的时不画。 */
+/** 移出一条之前核对（同名 .md）：它改过的设定会变回什么。画在那一条里面，不是要移它时不画。 */
 import {computed} from "vue";
+
+import {motionMs} from "@notnotype/nb-ui/composables";
 
 import {UNKNOWN_TINT} from "../../beats/chapter-people";
 import {patchLook} from "../../beats/item-patch";
+import type {PatchLook} from "../../beats/item-patch";
 import type {ChapterPlot} from "../../beats/use-chapter-plot";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterAside"});
 
-const props = defineProps<{plot: ChapterPlot}>();
+const props = defineProps<{plot: ChapterPlot; beat: string}>();
 const text = usePlotText();
 const {writes, people, entryName} = props.plot;
 const {aside} = writes;
-/** 移出以后变回去的每一处：这一拍改后的值写在前面。 */
-const lines = computed(() => (aside.value?.patches ?? []).map((patch) => ({entry: patch.entry, look: patchLook(patch, entryName, text)})));
+const asked = computed(() => aside.value?.change === props.beat);
+/** 移出以后变回去的每一处：这一拍改后的值写在前面。收起的那一下照旧写着，不先空掉。 */
+const lines = computed<readonly {readonly entry: string; readonly look: PatchLook}[]>((before) => (asked.value ? aside.value!.patches.map((patch) => ({entry: patch.entry, look: patchLook(patch, entryName, text)})) : (before ?? [])));
+/** 展开完才知道有多高：靠近底边的一条，按钮会落在看不见的地方。 */
+const show = (element: Element): void => element.scrollIntoView({block: "nearest", behavior: motionMs(element as HTMLElement, "--motion-move") > 0 ? "smooth" : "auto"});
 </script>
 
 <template>
-    <Transition name="nb-ui-expand">
-        <div v-if="aside !== null" class="nb-ui-expand"><div>
+    <Transition name="nb-ui-expand" @after-enter="show">
+        <div v-if="asked" class="nb-ui-expand" data-sortable-ignore><div>
             <div class="cas" role="group" :aria-label="text('cheat.asideHeading')" data-cheat-aside>
                 <p class="cas__head"><span>{{ text("cheat.asideHeading") }}</span><button type="button" class="cas__cancel nb-ui-focus-ring" data-cheat-aside-cancel @click="writes.cancelAside()">{{ text("cheat.asideCancel") }}</button><button type="button" class="cas__go nb-ui-focus-ring" data-cheat-aside-confirm @click="writes.confirmAside()">{{ text("cheat.asideConfirm") }}</button></p>
-                <p v-for="(line, at) in lines" :key="at" class="cas__line" data-cheat-aside-line><i :style="{background: people.get(line.entry)?.hue ?? `var(--cp-tint-${people.get(line.entry)?.tint ?? UNKNOWN_TINT})`}" aria-hidden="true" /><span><b>{{ line.look.who }}</b>{{ text("cheat.asideField", {field: line.look.field}) }}<template v-if="line.look.before !== null && line.look.after !== null"> {{ line.look.after }} → {{ line.look.before }}</template><template v-else> {{ text("cheat.asideGone", {value: line.look.after ?? line.look.field}) }}</template></span></p>
+                <p v-for="(line, at) in lines" :key="at" class="cas__line" data-cheat-aside-line><i :style="{background: people.get(line.entry)?.hue ?? `var(--cp-tint-${people.get(line.entry)?.tint ?? UNKNOWN_TINT})`}" aria-hidden="true" /><span><b>{{ line.look.who }}</b>{{ text("cheat.asideField", {field: line.look.field}) }}<template v-if="line.look.before !== null && line.look.after !== null">{{ " " }}{{ line.look.after }} → {{ line.look.before }}</template><template v-else> {{ text("cheat.asideGone", {value: line.look.after ?? line.look.field}) }}</template></span></p>
             </div>
         </div></div>
     </Transition>
@@ -34,10 +40,10 @@ const lines = computed(() => (aside.value?.patches ?? []).map((patch) => ({entry
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 8px 12px 9px 14px;
-    border-top: 1px solid color-mix(in srgb, var(--text-main) 7%, transparent);
-    border-radius: 0 0 12px 12px;
-    background: color-mix(in srgb, var(--bg-subtle) 45%, transparent);
+    margin: 7px 2px 2px 18px;
+    padding: 7px 10px 8px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--status-warning) 7%, transparent);
 }
 
 .cas__head {

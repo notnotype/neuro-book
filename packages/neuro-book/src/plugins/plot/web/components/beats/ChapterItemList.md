@@ -10,7 +10,8 @@
 ## 布局与交互
 
 - 拖一条的圆点、句子或空白处换次序（nb-layout 的 `useSortable`）：手里拿着的就是这一条，底不透、抬起一层影子，跟着指针走，别的条目实时让位，拖到面板边上跟着滚；松手落进让出的位置，写入完成之前次序不变回去；`Escape` 回原处。`Alt+↑`、`Alt+↓`、展开后的上移、下移与“⋯”菜单也能移，挪完焦点还在那一条上；移走一条后焦点给接替它位置的那一条。展开出来的那一块不起拖，里面的字能选。不能改时都不动，悬停写原因。
-- “记一条”平时是一行提示，聚焦后出现按钮；Enter 记下。没记上时原因写在下面、字留着。
+- “记一条”平时是一行提示；聚焦后加号让开、框铺到纸边，右边是“加入”与放弃；Enter 记下。没记上时原因写在下面、字留着。
+- `below` 插槽画在每一条里面的最底下，给移出前核对用。
 
 - 记下、移走的一条按高度长出、收走，换了次序的滑到新位置、挪的那条在上面；条目比设定的变化先读到时，小片后淡入。
 
@@ -29,6 +30,8 @@ type Props = {
     blocked?: string | null;
     hasNext?: boolean;
     moveTargets?: readonly DropdownMenuItemData[];
+    /** 这一拍能归进哪几场；本章一场都没有时是空的。 */
+    sceneMenu?: (beat: string) => readonly DropdownMenuItemData[];
     adding?: string;
     addBusy?: boolean;
     addFailure?: string | null;

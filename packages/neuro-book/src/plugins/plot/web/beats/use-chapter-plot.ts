@@ -78,6 +78,7 @@ export const viewKey = (view: {readonly chapter: string; readonly data: unknown}
 /** 等这么久还没读到，就不留着上一章的了。 */
 const TOO_LONG_MS = 610;
 export const MOVE = "move:";
+const SCENE = "scene:";
 const GO = "go:";
 const LINE = "line:";
 
@@ -254,7 +255,9 @@ function createChapterPlot(options: ChapterPlotOptions) {
     /** 面板还没开时要去的地方；面板挂上时接着去。 */
     let pending: PlotTarget | null = null;
     /** 刚叫到的那扇窗：它自己滚过去、拿焦点。每次都换一个对象。 */
-    const called = shallowRef<{readonly card: PlotCard} | null>(null);
+    const called = shallowRef<{readonly card: PlotCard; readonly add?: boolean} | null>(null);
+    /** 去单独摆着的节拍里记一条。 */
+    const callToAdd = (): void => void (called.value = {card: "beats", add: true});
     function attachPanel(show: (target: PlotTarget) => void): void {
         panel.value = show;
         onScopeDispose(() => {
@@ -318,6 +321,25 @@ function createChapterPlot(options: ChapterPlotOptions) {
 
     // ── 条目上的动作 ──
 
+    /** 这一章讲到的几场，按先讲到的排。 */
+    const scenes = computed(() => {
+        const all = new Map<string, {readonly id: string; readonly title: string; readonly beats: Set<string>}>();
+        for (const {beatId} of items.value) {
+            const id = lineIdx.value.beatById.get(beatId)?.sceneId;
+            const title = id === undefined ? undefined : lineIdx.value.sceneById.get(id)?.title;
+            if (id === undefined || title === undefined) continue;
+            (all.get(id) ?? all.set(id, {id, title, beats: new Set()}).get(id)!).beats.add(beatId);
+        }
+        return [...all.values()];
+    });
+    const sceneMenu = (beat: string): readonly DropdownMenuItemData[] => {
+        const now = scenes.value.find((scene) => scene.beats.has(beat));
+        return [
+            ...scenes.value.map((scene): DropdownMenuItemData => ({id: `${SCENE}${scene.id}`, label: scene.title, ...(scene === now ? {shortcut: text("cheat.here")} : {})})),
+            ...(now === undefined ? [] : [{id: "sep", label: "", separator: true}, {id: SCENE, label: text("cheat.leaveScene")}]),
+        ];
+    };
+
     function onAction(action: string, beat: string): void {
         const item = items.value.find((other) => other.beatId === beat);
         const here = chapterId.value;
@@ -325,6 +347,13 @@ function createChapterPlot(options: ChapterPlotOptions) {
         if (action.startsWith(MOVE)) {
             const to = action.slice(MOVE.length);
             void writes.moveTo(beat, to, "end", titleOf(to));
+            return;
+        }
+        if (action.startsWith(SCENE)) {
+            const to = action.slice(SCENE.length);
+            const now = scenes.value.find((scene) => scene.beats.has(beat));
+            if (to === "") void writes.setScene(beat, null, now?.title ?? "");
+            else if (to !== now?.id) void writes.setScene(beat, to, scenes.value.find((scene) => scene.id === to)?.title ?? "");
             return;
         }
         if (action === "edit") writes.edit(beat, item.text);
@@ -355,10 +384,19 @@ function createChapterPlot(options: ChapterPlotOptions) {
         const loose = chapters.filter((item) => !beatState.value.volumes.some((volume) => volume.id === item.volumeId));
         return [...volumes, ...(loose.length > 0 ? [{id: "", label: text("cheat.noVolume"), chapters: loose}] : [])].filter((volume) => volume.chapters.length > 0);
     });
+    /** 每一章讲到几条，按看着的那条线，和目录的数一样。 */
+    const beatsIn = computed(() => {
+        const all = new Map<string, Set<string>>();
+        for (const {chapterId: id, beatId} of lineState.value.tellings) (all.get(id) ?? all.set(id, new Set()).get(id)!).add(beatId);
+        return all;
+    });
     /** 这一卷的章直接列，别的卷各是一级：几百章的书一张平铺的单子找不到东西。 */
     const pickerItems = computed<DropdownMenuItemData[]>(() => {
         const here = chapterId.value;
-        const option = (id: string): DropdownMenuItemData => ({id: `${GO}${id}`, label: titleOf(id), type: "radio", group: "chapter", checked: id === here});
+        const option = (id: string): DropdownMenuItemData => {
+            const count = beatsIn.value.get(id)?.size ?? 0;
+            return {id: `${GO}${id}`, label: titleOf(id), ...(id === here ? {shortcut: text("cheat.here")} : count === 0 ? {} : {shortcut: text("cheat.count", {count})})};
+        };
         const mine = chaptersByVolume.value.find((volume) => volume.chapters.some((item) => item.id === here));
         const others = chaptersByVolume.value.filter((volume) => volume !== mine);
         const [previous, next] = [place.value?.previous ?? null, place.value?.next ?? null];
@@ -465,7 +503,7 @@ function createChapterPlot(options: ChapterPlotOptions) {
         pinned, loaded, beatState, idx, chapterId, chapter, titleOf, snapshot, place, chapterNo, chapterTight, chapterFull, readonlyReason,
         people, names, entryName, items, looks, written, due, quotes, slot, instruct,
         actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, outlineCount, lit, outlineChanged, peopleView, seedsView, stale, settled, watchPanes,
-        expanded, metaOpen, spotlight, called, attachPanel, select, toggle, go, openMark, openName, onAction, addNew,
+        sceneMenu, expanded, metaOpen, spotlight, called, callToAdd, attachPanel, select, toggle, go, openMark, openName, onAction, addNew,
         moveTargets, headProps, pickChapter, stepHistory, onHistoryKey, claimEditor,
     };
 }

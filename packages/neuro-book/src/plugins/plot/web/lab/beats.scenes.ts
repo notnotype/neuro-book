@@ -339,7 +339,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ChapterDraftViewFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterDraftDock, "drafts" | "chapterId" | "reason">>({
+    defineLabFixture<BeatPartOf<typeof ChapterDraftDock, "drafts" | "chapterId" | "reason" | "hasBeats">>({
         component: "ChapterDraftDock",
         noInput: "样子由草稿的存储状态定，场景各给一种",
         scenes: [

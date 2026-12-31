@@ -24,6 +24,10 @@ const props = defineProps<{
     cancelling: boolean;
     open: boolean;
 }>();
+/** “取消”就出现在“体检本章”的位置：双击开始时第二下落在它上面，不能把刚开始的停掉。 */
+const cancel = (event: MouseEvent): void => {
+    if (event.detail < 2) emit("cancel");
+};
 const emit = defineEmits<{
     (event: "update:open", open: boolean): void;
     (event: "run"): void;
@@ -137,7 +141,7 @@ const usage = computed(() => {
         @update:open="emit('update:open', $event)"
     >
         <template #action>
-            <Button v-if="props.phase === 'running'" size="xs" variant="ghost" :disabled="props.cancelling" data-check-cancel @click="emit('cancel')">{{ text("loop.check.cancel") }}</Button>
+            <Button v-if="props.phase === 'running'" size="xs" variant="ghost" :disabled="props.cancelling" data-check-cancel @click="cancel">{{ text("loop.check.cancel") }}</Button>
             <template v-else>
                 <Button v-if="failed !== null && noModel" size="xs" variant="ghost" data-check-open-models @click="emit('openModels')">{{ text("loop.check.openModels") }}</Button>
                 <Button size="xs" variant="accent" :disabled="props.phase === 'loading' || props.phase === 'unread'" data-check-run @click="emit('run')">{{ text(props.phase === "none" || props.phase === "loading" || props.phase === "unread" ? "loop.check.run" : "loop.check.rerun") }}</Button>
