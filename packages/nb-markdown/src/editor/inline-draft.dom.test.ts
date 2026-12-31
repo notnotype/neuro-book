@@ -94,6 +94,19 @@ describe("改写选中的一段", () => {
         expect(editor.view.dom.innerHTML).toBe(body);
     });
 
+    it("大改一句：开头没变的字一直不动，写完那一刻画出来的与写着的时候接得上", () => {
+        const editor = open("她看着蛋糕上的字，看了很久。\n");
+        select(editor, "她看着蛋糕上的字，看了很久。");
+        openInlineDraft(editor);
+        const long = "她看着蛋糕上的字，一个一个地看过去，像是在认一封写错了地址的信。奶油的边缘已经有点化了，她也没有去擦。过了很久，她才把目光挪开。";
+        for (let length = 9; length < long.length; length += 1) {
+            streamInlineDraft(editor, long.slice(0, length));
+            expect(page(editor)[0]).toMatch(/^她看着蛋糕上的字，/u);
+        }
+        reviewInlineDraft(editor, long);
+        expect(page(editor)[0]).toBe("她看着蛋糕上的字，+一个一个地看过去，像是在认一封写错了地址的信。奶油的边缘已经有点化了，她也没有去擦。过了很久，她才把目光挪开+-看了很久-。");
+    });
+
     it("新加的段画成正文里的一段，写着的时候竖线跟在末尾", () => {
         const editor = open(STORY);
         select(editor, "门关上了。");

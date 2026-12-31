@@ -82,6 +82,20 @@ function opsOf(left: readonly DiffPiece[], right: readonly DiffPiece[]): Op[] {
     return ops;
 }
 
+/** 改得多的一行，逐字比较会整行标成换掉：开头、结尾一样的字仍算没改。 */
+function trimmed(op: Op): Op[] {
+    if (op.kind === "same") return [op];
+    const {before, after} = op;
+    const max = Math.min(before.length, after.length);
+    let head = 0;
+    while (head < max && before[head] === after[head]) head += 1;
+    let tail = 0;
+    while (tail < max - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+    const same = (text: string): Op => ({kind: "same", before: text, after: text});
+    const middle: Op = {kind: "change", before: before.slice(head, before.length - tail), after: after.slice(head, after.length - tail)};
+    return [same(before.slice(0, head)), middle, same(before.slice(before.length - tail))].filter((part) => part.before !== "" || part.after !== "");
+}
+
 function absorbed(ops: readonly Op[]): Op[] {
     const out: Op[] = [];
     ops.forEach((op, index) => {
@@ -125,7 +139,7 @@ export function draftHunks(segments: readonly string[], draft: string, openEnd =
             if (edits.length > 0) push({edits, removed: null, added: null});
             edits = [];
         };
-        for (const op of absorbed(opsOf(row.left!, row.right!))) {
+        for (const op of absorbed(opsOf(row.left!, row.right!).flatMap(trimmed))) {
             if (op.kind === "same") {
                 if (op.before.length > SAME_HUNK_MAX || SENTENCE_END.test(op.before)) settle();
             } else edits.push({segment: reached, from: at, to: at + op.before.length, insert: op.after});

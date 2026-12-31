@@ -448,13 +448,27 @@ export function streamInlineDraft(editor: Editor, text: string): void {
     const segments = segmentsOf(editor.state.doc, draft.from, draft.to);
     const body = draftParagraphs(text).join("\n");
     const {at, shown, fresh} = followDraft(draft.original, body);
-    const hunks = hunksOf(editor.state.doc, draft, segments, body.slice(0, shown) + draft.original.slice(at));
+    // 正在写的几个字不参与比较，直接放在写到的地方：它们每来一个就比一遍的话，前面已经定下的改动会跟着变来变去。
+    const settled = hunksOf(editor.state.doc, draft, segments, body.slice(0, shown - fresh.length) + draft.original.slice(at));
+    const hunks = fresh === "" ? settled : [...settled, freshHunk(editor.state.doc, draft, segments, settled.length, at, fresh)];
     send(editor, {type: "update", draft: {phase: "streaming", text, hunks, rejected: new Set(), caret: {at, fresh: fresh !== ""}}});
 }
 
+/** 正在写的几个字当成一处只加的改动；写到下一段了，后面几段画在这一段之后。 */
+function freshHunk(doc: PMNode, draft: DraftState, segments: readonly Segment[], id: number, at: number, fresh: string): DraftHunk {
+    const position = positionAt(segments, at);
+    const segment = segments.findIndex((item) => position <= item.to);
+    const from = position - segments[segment]!.from;
+    // 选区停在一段中间时多出来的段并进这一段（`draftHunks` 的 `openEnd`）。
+    const [first = "", ...paragraphs] = openEnd(doc, draft) ? [fresh.replaceAll("\n", "")] : fresh.split("\n");
+    return {id, edits: first === "" ? [] : [{segment, from, to: from, insert: first}], removed: null, added: paragraphs.length === 0 ? null : {after: segment, paragraphs}};
+}
+
+/** 原文最后一段后面还有没选中的字。 */
+const openEnd = (doc: PMNode, draft: DraftState): boolean => draft.to < textblockAt(doc, draft.to)!.end - 1;
+
 function hunksOf(doc: PMNode, draft: DraftState, segments: readonly Segment[], text: string): readonly DraftHunk[] {
-    const block = textblockAt(doc, draft.to)!;
-    return draftHunks(segments.map((segment) => segment.text), text, draft.to < block.end - 1);
+    return draftHunks(segments.map((segment) => segment.text), text, openEnd(doc, draft));
 }
 
 /**

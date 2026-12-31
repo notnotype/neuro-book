@@ -707,6 +707,12 @@
     display: contents;
 }
 
+/* 段距同正文的块与块之间（`.nb-markdown > * + *`），它们不是正文的直接子元素，另写一条。 */
+.nb-markdown > .nb-inline-draft-paragraphs:not(:first-child) > p,
+.nb-markdown .nb-inline-draft-paragraphs > p + p {
+    margin-top: var(--markdown-block-gap, 0.75em);
+}
+
 /* 写到哪了：一条不占宽的竖线，跟着最后一个字走。 */
 .nb-markdown .nb-inline-draft-caret {
     display: inline-block;
