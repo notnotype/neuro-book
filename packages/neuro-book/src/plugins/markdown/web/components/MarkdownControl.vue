@@ -46,7 +46,7 @@ import type {AnnotationTabState} from "../parts/annotations/useAnnotations";
 import "../parts/annotations/annotations.css";
 import {markdownAssetsKey} from "../parts/asset-urls";
 import {markdownPaperEdgeKey} from "../parts/paper-edge";
-import {focusEditorFromBlankArea, useMarkdownPlaceholder} from "../parts/placeholder";
+import {focusEditorFromBlankArea, selectBeside, useMarkdownPlaceholder} from "../parts/placeholder";
 import {markdownReportKey} from "../parts/report";
 import {markdownStickersKey} from "../parts/stickers";
 import {glowBoxes} from "../parts/reveal-glow";
@@ -970,12 +970,12 @@ function onMeasureReset(): void {
     }
     void writeChars("default");
 }
-/** 在把手上单击（没拖）：和点在页边一样，把光标放到这一行的这一头。 */
-function onMeasureTap(side: "left" | "right", y: number): void {
-    const rect = root.value?.querySelector<HTMLElement>(".markdown-control__prose")?.getBoundingClientRect();
-    if (editor === null || rect === undefined) return;
-    const found = editor.view.posAtCoords({left: side === "left" ? rect.left + 1 : rect.right - 1, top: y});
-    if (found !== null) editor.commands.focus(found.pos, {scrollIntoView: false});
+/** 在把手上单击（没拖）：和点在页边一样。 */
+function onMeasureTap(side: "left" | "right", y: number, extend: boolean): void {
+    const host = root.value;
+    if (editor === null || host === null) return;
+    const column = host.getBoundingClientRect();
+    selectBeside(editor, host, side === "left" ? column.left : column.right, y, extend);
 }
 
 const HIT_REVEAL_AT = 0.35;

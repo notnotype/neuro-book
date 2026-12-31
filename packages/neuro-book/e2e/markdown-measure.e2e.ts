@@ -116,7 +116,7 @@ test("版心把手：拖到放不下时停在放得下的字数并记下它；�
     await page.setViewportSize({width: 1000, height: 900});
     await openChapter(page, "5");
     await hold(page, "right", 500);
-    await expect(label(page)).toContainText("到头了");
+    await expect(label(page)).toContainText("到头");
     const fits = Number(/\d+/u.exec(await label(page).innerText())![0]);
     await page.mouse.up();
     expect(fits).toBeGreaterThan(20);

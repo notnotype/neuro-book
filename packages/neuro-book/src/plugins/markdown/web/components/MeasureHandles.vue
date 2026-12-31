@@ -22,7 +22,7 @@ const emit = defineEmits<{
     /** 开始过的拖动结束：`chars` 为 null 是字数没变或取消。 */
     end: [chars: number | null];
     /** 按下又原地松开。 */
-    tap: [side: "left" | "right", y: number];
+    tap: [side: "left" | "right", y: number, shift: boolean];
     /** 双击：回到缺省。 */
     reset: [];
 }>();
@@ -152,7 +152,7 @@ function onUp(event: PointerEvent): void {
     const state = drag;
     if (state === null) return;
     finish(true);
-    if (!state.moved && Math.abs(event.clientX - state.startX) < SLOP) emit("tap", state.side, event.clientY);
+    if (!state.moved && Math.abs(event.clientX - state.startX) < SLOP) emit("tap", state.side, event.clientY, event.shiftKey);
 }
 
 function onDragKey(event: KeyboardEvent): void {
@@ -213,7 +213,15 @@ onBeforeUnmount(() => finish(false));
         >
             <span class="measure-handles__line"></span>
             <span class="measure-handles__grip"></span>
-            <span v-if="dragging === side" class="measure-handles__label" :data-above="above ? '' : undefined" data-measure-label>{{ label }}</span>
+            <span v-if="dragging === side" class="measure-handles__label" :data-above="above ? '' : undefined" data-measure-label>
+                <!-- 外侧放不下时只有正文外那条窄边：数字横着写，下面一两个竖排的字。 -->
+                <template v-if="above">
+                    <span>{{ live.count }}</span>
+                    <span>{{ t("measure.unit") }}</span>
+                    <span v-if="live.atEnd" class="measure-handles__end">{{ t("measure.end") }}</span>
+                </template>
+                <template v-else>{{ label }}</template>
+            </span>
         </div>
     </div>
 </template>
@@ -310,14 +318,23 @@ onBeforeUnmount(() => finish(false));
     transform: translateY(-50%);
 }
 
-/* 外侧放不下：竖着写在把手上方，只占正文外那条窄边，不盖字。 */
+/* 外侧放不下：叠成一小条放在把手上方，只占正文外那条窄边，不盖字。 */
 .measure-handles__side .measure-handles__label[data-above] {
     top: auto;
     right: auto;
     bottom: calc(50% + 22px);
     left: 50%;
-    padding: 8px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 2px;
+    line-height: 1.3;
     transform: translateX(-50%);
+}
+
+.measure-handles__end {
+    margin-top: 2px;
+    color: var(--text-muted);
     writing-mode: vertical-rl;
 }
 </style>

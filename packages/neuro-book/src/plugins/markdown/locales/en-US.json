@@ -131,6 +131,8 @@
         "label": "Characters per line",
         "perLine": "{{count}} per line",
         "atEnd": "{{count}} per line, as wide as it goes",
+        "unit": "ch",
+        "end": "max",
         "fits": "Room for {{count}} here",
         "full": "Full"
     },

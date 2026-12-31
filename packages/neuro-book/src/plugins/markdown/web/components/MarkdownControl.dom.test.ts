@@ -333,6 +333,71 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
     });
 });
 
+/**
+ * 点稿纸页边与把手带（workbench.editor 输出 52）。happy-dom 没有排版：给各块盒子，`posAtCoords` 按真实浏览器的样子只认落在文字块
+ * 盒子里的点（左半到这一行行首，右半到行尾），落在外面的给到文档开头。
+ */
+describe("点正文旁边的页边", () => {
+    const box = (left: number, right: number, top: number, bottom: number) => () => ({left, right, top, bottom, width: right - left, height: bottom - top, x: left, y: top, toJSON: () => ({})});
+
+    async function laidOut(text: string, blocks: ReadonlyArray<readonly [string, number, number, number, number]>) {
+        const it = await opened(text);
+        const {view} = it.editor;
+        view.dom.parentElement!.getBoundingClientRect = box(100, 700, 0, 200);
+        const spans = new Map<HTMLElement, number[]>();
+        const found: Array<{readonly rect: readonly number[]; readonly start: number; readonly end: number}> = [];
+        view.state.doc.descendants((node, pos) => {
+            const laid = node.isTextblock ? blocks.find(([content]) => content === node.textContent) : undefined;
+            for (let element = view.nodeDOM(pos) as HTMLElement | null; element !== null && element !== view.dom; element = element.parentElement) {
+                // 容器（引用、表格、行、格）的盒子包住里面的文字块，横向放宽到整列。
+                if (element === view.nodeDOM(pos) || laid === undefined) continue;
+                const span = spans.get(element) ?? [laid[3], laid[4]];
+                spans.set(element, [Math.min(span[0]!, laid[3]), Math.max(span[1]!, laid[4])]);
+                element.getBoundingClientRect = box(100, 700, spans.get(element)![0]!, spans.get(element)![1]!);
+            }
+            if (laid !== undefined) {
+                (view.nodeDOM(pos) as HTMLElement).getBoundingClientRect = box(laid[1], laid[2], laid[3], laid[4]);
+                found.push({rect: laid.slice(1) as number[], start: pos + 1, end: pos + 1 + node.content.size});
+            }
+        });
+        view.posAtCoords = ({left, top}) => {
+            const hit = found.find(({rect}) => left >= rect[0]! && left <= rect[1]! && top >= rect[2]! && top <= rect[3]!);
+            return {pos: hit === undefined ? 0 : left < (hit.rect[0]! + hit.rect[1]!) / 2 ? hit.start : hit.end, inside: -1};
+        };
+        const press = (x: number, y: number, shiftKey = false): void => {
+            it.wrapper.get(".markdown-control").element.dispatchEvent(new MouseEvent("mousedown", {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y, shiftKey}));
+            window.dispatchEvent(new MouseEvent("mouseup"));
+        };
+        const caret = () => {
+            const {$head} = it.editor.state.selection;
+            return [$head.parent.textContent, $head.parentOffset];
+        };
+        return {...it, press, caret};
+    }
+
+    it("引用与表格旁单击页边、把手带，光标落在这一行的行首或行尾，表格落进最近的格", async () => {
+        const {wrapper, press, caret} = await laidOut("> 引用里\n\n中段\n\n| 甲 | 乙 |\n| - | - |\n| 丙 | 丁 |\n", [["引用里", 130, 650, 0, 30], ["中段", 100, 700, 40, 70], ["甲", 160, 340, 80, 110], ["乙", 360, 540, 80, 110], ["丙", 160, 340, 120, 150], ["丁", 360, 540, 120, 150]]);
+        press(730, 15);
+        expect(caret()).toEqual(["引用里", 3]);
+        press(60, 15);
+        expect(caret()).toEqual(["引用里", 0]);
+        press(730, 135);
+        expect(caret()).toEqual(["丁", 1]);
+        press(60, 95);
+        expect(caret()).toEqual(["甲", 0]);
+        wrapper.findComponent(MeasureHandles).vm.$emit("tap", "right", 15, false);
+        expect(caret()).toEqual(["引用里", 3]);
+    });
+
+    it("Shift 加单击页边从原来的光标扩选到这一行的那一头", async () => {
+        const {editor, press} = await laidOut("甲乙丙丁\n\n戊己\n", [["甲乙丙丁", 100, 700, 0, 30], ["戊己", 100, 700, 40, 70]]);
+        editor.commands.setTextSelection(3);
+        press(730, 55, true);
+        const {from, to} = editor.state.selection;
+        expect(editor.state.doc.textBetween(from, to, "/")).toBe("丙丁/戊己");
+    });
+});
+
 describe("在格式的边界打字（workbench.editor 输出 62）", () => {
     const cases: ReadonlyArray<readonly [string, string, "start" | "end" | number, string, string]> = [
         ["引用小块的行尾", "[123](project://123)\n", "end", "后", "[123](project://123)后\n"],
