@@ -4,6 +4,7 @@ import {Editor} from "@tiptap/core";
 import {EditorState, Selection, TextSelection} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
 import type {EditorProps} from "@tiptap/pm/view";
+import {motionMs} from "@notnotype/nb-ui/composables";
 import {computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
 import type {Ref} from "vue";
 
@@ -88,6 +89,10 @@ const writeLineChars = inject(markdownLineCharsWriterKey, null);
 const ownChars = ref<LineChars | null>(null);
 /** 松手后到设置生效前的值。 */
 const draggedChars = ref<LineChars | null>(null);
+/** 还没落定的写设置次数：有的话 `draggedChars` 不能摘。 */
+let writing = 0;
+/** 版心宽过渡在走时的帧号，0 表示没在走。 */
+let gliding = 0;
 const draggingMeasure = ref(false);
 /** 平时（禅模式外）用的字数；没设过时按场合取缺省。 */
 const settingChars = computed<LineChars>(() => ownChars.value ?? paperOptions?.value.lineWidth ?? (immersive.value ? LINE_CHARS_WRITING : LINE_CHARS_IDE));
@@ -845,7 +850,8 @@ const wide = ref(false);
 let measure = 720;
 let shellObserver: ResizeObserver | null = null;
 function updateWide(width: number): void {
-    if (draggingMeasure.value) return;
+    // 版心正跟着指针或过渡走：走完了再决定页边。
+    if (draggingMeasure.value || gliding !== 0) return;
     // 版心在写作景里跟着字号算（`calc()`），变量本身读不出数，量排好的稿纸。
     const limit = paper.value === null ? Number.NaN : measureChars.value === "full" ? FULL_MEASURE_MIN : Number.parseFloat(getComputedStyle(paper.value).maxWidth);
     const appear = (Number.isFinite(limit) ? limit : measure) + MARGIN_SPACE + (immersive.value ? MARGIN_SIDE_IMMERSIVE : MARGIN_SIDE_MIN);
@@ -916,7 +922,62 @@ watch(scroller, (box) => {
 }, {flush: "post"});
 onBeforeUnmount(() => scrollerObserver?.disconnect());
 watch([paperStyle, immersive, measureChars, () => zen.value?.paper, () => props.visible], refreshMeasureUnit, {flush: "post"});
+
+/*
+ * 版心宽的过渡：改宽度的几条路（松手收到整字、Esc、双击回缺省、弹层与设置页、禅模式换档）都走这一条。补间直接写稿纸的
+ * `max-width`，每帧把正在看的那一行放回原处；行下小字与块按钮由各自的尺寸观察器在同一帧里跟上。
+ */
+let glidePending = false;
+function stopGlide(): void {
+    cancelAnimationFrame(gliding);
+    gliding = 0;
+}
+function landWidth(): void {
+    gliding = 0;
+    paper.value?.style.removeProperty("max-width");
+    zenPage.repin();
+    zenPage.unpin();
+    if (shell.value !== null) updateWide(shell.value.clientWidth);
+}
+/** 在改版心之前叫：记下现在的宽与正在看的那一行，DOM 更新以后从这里滑过去。 */
+function scheduleGlide(): void {
+    if (glidePending || paper.value === null) return;
+    const from = paper.value.getBoundingClientRect().width;
+    stopGlide();
+    zenPage.pin();
+    glidePending = true;
+    void nextTick(() => {
+        glidePending = false;
+        const sheetBox = paper.value;
+        if (sheetBox === null || draggingMeasure.value) return;
+        sheetBox.style.removeProperty("max-width");
+        const to = sheetBox.getBoundingClientRect().width;
+        const duration = props.visible ? motionMs(sheetBox, "--motion-move") : 0;
+        if (duration <= 0 || Math.abs(to - from) < 0.5) return landWidth();
+        // 时间按帧累计、每帧最多算 32 毫秒：改值后的头几帧常很慢（设置页开着时尤其），按时钟算会一两帧就走完，看着还是跳。
+        let elapsed = 0;
+        let previous: number | null = null;
+        const step = (now: number): void => {
+            elapsed += previous === null ? 16 : Math.min(now - previous, 32);
+            previous = now;
+            const progress = Math.min(1, elapsed / duration);
+            sheetBox.style.maxWidth = `${String(from + (to - from) * (1 - (1 - progress) ** 3))}px`;
+            zenPage.repin();
+            if (progress < 1) gliding = requestAnimationFrame(step);
+            else landWidth();
+        };
+        sheetBox.style.maxWidth = `${String(from)}px`;
+        zenPage.repin();
+        gliding = requestAnimationFrame(step);
+    });
+}
+onBeforeUnmount(stopGlide);
+// 进出禅模式、换场合（写作景与 IDE）时整个版面一起换，不在这里过渡。
+watch(() => [zen.value !== null, immersive.value, zen.value?.paper, measureChars.value] as const, ([inZen, immersed], [wasZen, wasImmersed]) => {
+    if (inZen === wasZen && immersed === wasImmersed && !draggingMeasure.value && props.visible) scheduleGlide();
+});
 function onMeasureStart(): void {
+    stopGlide();
     refreshMeasureUnit();
     draggingMeasure.value = true;
     zenPage.pin();
@@ -925,10 +986,9 @@ function onMeasureStart(): void {
  * 版心直接写在稿纸的 `max-width` 上，不改根上的 CSS 变量：根上的自定义属性一变，整篇正文都要重算样式，三万字的一章一次 70 到
  * 100 毫秒，直接改稿纸约 12 毫秒。松手时再换回变量。
  */
-function onMeasurePreview(chars: number, done: (cost: number) => void): void {
+function onMeasurePreview(width: number, done: (cost: number) => void): void {
     const started = performance.now();
-    const {char, padding} = measureUnit.value;
-    if (paper.value !== null) paper.value.style.maxWidth = `${String(chars * char + padding + 0.5)}px`;
+    if (paper.value !== null) paper.value.style.maxWidth = `${String(width + measureUnit.value.padding + 0.5)}px`;
     zenPage.repin();
     done(performance.now() - started);
 }
@@ -944,18 +1004,19 @@ async function writeChars(chars: LineChars | "default"): Promise<void> {
         return;
     }
     draggedChars.value = shown;
+    writing += 1;
     await writeLineChars(chars);
-    if (draggedChars.value === shown && !draggingMeasure.value) draggedChars.value = null;
+    writing -= 1;
+    if (writing === 0 && !draggingMeasure.value) draggedChars.value = null;
 }
-async function onMeasureEnd(chars: number | null): Promise<void> {
+function onMeasureEnd(chars: number | null): void {
     draggingMeasure.value = false;
-    draggedChars.value = chars;
-    await nextTick();
-    paper.value?.style.removeProperty("max-width");
-    zenPage.repin();
-    zenPage.unpin();
-    if (chars !== null) void writeChars(chars);
-    if (shell.value !== null) updateWide(shell.value.clientWidth);
+    // 稿纸上还留着拖到的宽：从这里滑到整字上（或取消时滑回原来的宽）。
+    // 先改值再叫过渡：`nextTick` 只等已经排上的那次 DOM 更新。
+    if (chars === null) {
+        if (writing === 0) draggedChars.value = null;
+    } else void writeChars(chars);
+    scheduleGlide();
 }
 function onMeasureReset(): void {
     if (zen.value !== null) {

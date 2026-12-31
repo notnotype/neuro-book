@@ -17,8 +17,8 @@ const props = defineProps<{
 const emit = defineEmits<{
     /** 开始拖：稿纸记下正在看的那一行。 */
     start: [];
-    /** 拖到新的字数（已按一帧一次合并、不重复发）；稿纸改版心并把那一行钉回去，做完回调 `done`。 */
-    preview: [chars: number, done: (cost: number) => void];
+    /** 拖到新的文字列宽（像素，跟着指针连续走，一帧最多一次）；稿纸改版心并把那一行钉回去，做完回调 `done`。 */
+    preview: [width: number, done: (cost: number) => void];
     /** 开始过的拖动结束：`chars` 为 null 是字数没变或取消。 */
     end: [chars: number | null];
     /** 按下又原地松开。 */
@@ -36,6 +36,7 @@ const SLOW_FRAME_MS = 14;
 /** 标签放在把手外侧时，文字边到编辑区边缘要有这么宽（到头了的那句更长）；不够就竖着放在把手上方。 */
 const LABEL_ROOM = 104;
 const LABEL_ROOM_AT_END = 168;
+const LABEL_SLACK = 24;
 
 const anchor = ref<HTMLElement | null>(null);
 const view = ref(0);
@@ -53,10 +54,11 @@ interface Drag {
     readonly startX: number;
     x: number;
     moved: boolean;
-    /** 按下时看到的一行几个字（设得比放得下的多时，以看到的为准）。 */
-    readonly base: number;
-    /** `base` 收进范围后的值：拖回到它就是没改。 */
-    readonly from: number;
+    /** 开始拖时看到的文字列宽（设得比放得下的多时，以看到的为准）。 */
+    width: number;
+    /** 那时的一行几个字：拖回到它就是没改。 */
+    from: number;
+    /** 上一次交出的列宽。 */
     last: number;
 }
 let drag: Drag | null = null;
@@ -66,15 +68,21 @@ let skip = false;
 /** 拖得到的最大字数：放得下多少是多少，不超过上限；拖不出“铺满”。 */
 const limit = (): number => Math.max(LINE_CHARS_MIN, Math.min(LINE_CHARS_MAX, props.fits ?? LINE_CHARS_MAX));
 const clamp = (count: number): number => Math.min(limit(), Math.max(LINE_CHARS_MIN, count));
+/** 一行几个字：整字放得下几个算几个（松手时版心收到这里，不再换行）。 */
+const countOf = (width: number): number => clamp(Math.floor(width / props.char + 0.05));
 /** 两边对称：指针横向挪多少，版心变两倍。 */
-const wanted = (state: Drag): number => state.base + Math.round((2 * (state.side === "right" ? state.x - state.startX : state.startX - state.x)) / props.char);
+const wanted = (state: Drag): number => state.width + 2 * (state.side === "right" ? state.x - state.startX : state.startX - state.x);
+/** 跟指针走的列宽：收在范围里；开始时就比上限宽（看到的不是整字数）时，往外拖不让它先缩回去。 */
+const follow = (state: Drag): number => Math.min(Math.max(limit() * props.char, state.width), Math.max(LINE_CHARS_MIN * props.char, wanted(state)));
 
 /** 版心变了之后看标签放哪里。 */
 function placeLabel(side: "left" | "right"): void {
     const text = anchor.value?.getBoundingClientRect();
     const box = props.scroller?.getBoundingClientRect();
     if (text === undefined || box === undefined) return;
-    above.value = (side === "right" ? box.right - text.right : text.left - box.left) < (live.value.atEnd ? LABEL_ROOM_AT_END : LABEL_ROOM);
+    const need = live.value.atEnd ? LABEL_ROOM_AT_END : LABEL_ROOM;
+    // 已经在上面的要多出一截才挪回外侧，拖在临界处不来回跳。
+    above.value = (side === "right" ? box.right - text.right : text.left - box.left) < (above.value ? need + LABEL_SLACK : need);
 }
 
 function apply(): void {
@@ -85,12 +93,11 @@ function apply(): void {
         frame = requestAnimationFrame(apply);
         return;
     }
-    const count = wanted(drag);
-    const next = clamp(count);
-    live.value = {count: next, atEnd: count > limit()};
+    const next = follow(drag);
+    live.value = {count: countOf(next), atEnd: wanted(drag) > limit() * props.char + props.char / 2};
     const {side} = drag;
     placeLabel(side);
-    if (next === drag.last) return;
+    if (Math.abs(next - drag.last) < 0.5) return;
     drag.last = next;
     emit("preview", next, (cost) => {
         skip = cost > SLOW_FRAME_MS;
@@ -103,12 +110,9 @@ function onDown(event: PointerEvent, side: "left" | "right"): void {
     // 不让稿纸的单击聚焦、标记悬停与选字接手。
     event.preventDefault();
     event.stopPropagation();
-    const rect = anchor.value?.getBoundingClientRect();
-    if (rect === undefined || props.char <= 0) return;
-    const base = Math.floor(rect.width / props.char + 0.05);
-    const from = clamp(base);
-    drag = {pointer: event.pointerId, side, startX: event.clientX, x: event.clientX, moved: false, base, from, last: from};
-    live.value = {count: from, atEnd: false};
+    if (anchor.value === null || props.char <= 0) return;
+    drag = {pointer: event.pointerId, side, startX: event.clientX, x: event.clientX, moved: false, width: 0, from: 0, last: 0};
+    above.value = false;
     // 焦点可能在别处（资源管理器、标签）：挂在窗口的捕获阶段，这一下 Esc 只取消拖动，不再传给别人。
     window.addEventListener("keydown", onDragKey, true);
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
@@ -126,8 +130,13 @@ function onMove(event: PointerEvent, side: "left" | "right"): void {
     if (!drag.moved) {
         if (Math.abs(event.clientX - drag.startX) < SLOP) return;
         drag.moved = true;
-        dragging.value = drag.side;
+        // 先让稿纸停住还在走的过渡，再量此刻看到的宽。
         emit("start");
+        drag.width = anchor.value?.getBoundingClientRect().width ?? 0;
+        drag.from = countOf(drag.width);
+        drag.last = drag.width;
+        live.value = {count: drag.from, atEnd: false};
+        dragging.value = drag.side;
         placeLabel(drag.side);
     }
     if (frame === 0) frame = requestAnimationFrame(apply);
@@ -142,9 +151,10 @@ function finish(commit: boolean): void {
     frame = 0;
     skip = false;
     dragging.value = null;
+    hot.value = null;
     if (!state.moved) return;
     // 最后一下指针移动可能还没轮到它那一帧：按松手时的位置算。
-    const count = clamp(wanted(state));
+    const count = countOf(follow(state));
     emit("end", commit && count !== state.from ? count : null);
 }
 
@@ -213,6 +223,7 @@ onBeforeUnmount(() => finish(false));
         >
             <span class="measure-handles__line"></span>
             <span class="measure-handles__grip"></span>
+            <Transition name="measure-label">
             <span v-if="dragging === side" class="measure-handles__label" :data-above="above ? '' : undefined" data-measure-label>
                 <!-- 外侧放不下时只有正文外那条窄边：数字横着写，下面一两个竖排的字。 -->
                 <template v-if="above">
@@ -222,6 +233,7 @@ onBeforeUnmount(() => finish(false));
                 </template>
                 <template v-else>{{ label }}</template>
             </span>
+            </Transition>
         </div>
     </div>
 </template>
@@ -305,6 +317,24 @@ onBeforeUnmount(() => finish(false));
     font-size: 12px;
     white-space: nowrap;
     pointer-events: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.measure-label-enter-active,
+.measure-label-leave-active {
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .measure-label-enter-active,
+    .measure-label-leave-active {
+        transition: none;
+    }
+}
+
+.measure-label-enter-from,
+.measure-label-leave-to {
+    opacity: 0;
 }
 
 /* 缺省在正文外侧，和把手同高。 */
