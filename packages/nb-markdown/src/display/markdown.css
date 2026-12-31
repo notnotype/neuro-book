@@ -634,14 +634,170 @@
     }
 }
 
-/* 刚收下的 AI 改稿（`editor/inline-draft.ts`）：新写进去的字亮一下再淡掉。减弱动效时时长是零，不亮。 */
-.nb-markdown .nb-inline-draft-accepted {
+/*
+ * 画在正文原处的 AI 改稿（`editor/inline-draft.ts`）。改写盖着的几段退成淡墨，新写的字是正文的墨色：认得出哪几个字是新的，它们又就是收下以后的
+ * 样子；换掉的是划线的浅字。整段都退，不只退选中的那几句：只选了半段时，新字挨着没选中的字也分得开。
+ *
+ * 不换颜色、不铺底：设定名、对白、行下小字的配色作者能换，占了各种颜色与底色，再挑一种总会和哪一套撞；底色还会盖住上一行伸下来的小字。不加粗：
+ * 和作者自己加粗的字分不开。描边只有一丝，整段都是新写的、旁边没有淡字可比时还看得出一点。
+ *
+ * 改 `--text-main` 而不改 `color`：加粗、标题、引用各有自己按它算的颜色，要一起退。淡到 62% 时对纸面仍有 4.5:1。
+ */
+.nb-markdown {
+    --nb-inline-draft-ink: var(--text-main);
+    --nb-inline-draft-quiet: color-mix(in srgb, var(--nb-inline-draft-ink) 62%, var(--bg-main));
+}
+
+.nb-markdown .nb-inline-draft-block {
+    --text-main: var(--nb-inline-draft-quiet);
+    color: var(--text-main);
+    animation: nb-inline-draft-quieten var(--motion-base) var(--ease-layout);
+}
+
+@keyframes nb-inline-draft-quieten {
+    from {
+        color: var(--nb-inline-draft-ink);
+    }
+}
+
+.nb-markdown .nb-inline-draft-added,
+.nb-markdown .nb-inline-draft-removed {
     border-radius: var(--radius-inline, 3px);
-    animation: nb-inline-draft-accepted var(--motion-enter) var(--ease-layout) var(--motion-enter) backwards;
+    text-decoration: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.nb-markdown .nb-inline-draft-added {
+    --text-main: var(--nb-inline-draft-ink);
+    outline: none;
+    color: var(--text-main);
+    -webkit-text-stroke: 0.012em currentColor;
+}
+
+.nb-markdown .nb-inline-draft-removed {
+    color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+    text-decoration: line-through 1px;
+}
+
+/* 这一处不要：旧字照常，新字退成划线的浅字，还能点回来。 */
+.nb-markdown .nb-inline-draft-added[data-accepted="false"] {
+    color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+    text-decoration: line-through 1px;
+    -webkit-text-stroke-width: 0;
+}
+
+.nb-markdown .nb-inline-draft-removed[data-accepted="false"] {
+    color: inherit;
+    text-decoration: none;
+}
+
+/* 悬停时才铺一层淡底，高不过字，不碰上下两行之间的小字。不描边：选完字指针多半就停在这句上，描边看着像已经点了它。 */
+.nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-removed)[title] {
+    cursor: pointer;
+}
+
+.nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-removed)[title]:hover {
+    background: linear-gradient(color-mix(in srgb, var(--text-main) 8%, transparent) 0 0) 50% 50% / 100% 1.2em no-repeat;
+}
+
+.nb-markdown .nb-inline-draft-added:not(:empty):focus-visible,
+.nb-markdown .nb-inline-draft-added:empty:focus-visible + .nb-inline-draft-removed {
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 55%, transparent);
+}
+
+/* 只看新稿：划掉的都藏起来，别的字也不退淡，读着就是收下以后的样子。 */
+.nb-markdown .nb-inline-draft-removed[data-plain][data-accepted="true"],
+.nb-markdown .nb-inline-draft-added[data-plain][data-accepted="false"] {
+    display: none;
+}
+
+.nb-markdown .nb-inline-draft-added[data-plain] {
+    text-decoration: none;
+    -webkit-text-stroke-width: 0;
+}
+
+/*
+ * 一段从中间拆开：末尾一个折行的小记号（不然看不出这里改了，也没有地方可点），后面的字另起一行，隔开段与段的距离。段首空几格由宿主按它的开关给
+ * （`.nb-inline-draft-indent`）。只看新稿、不要这一处时没有记号；不要时也不断开。
+ */
+.nb-markdown .nb-inline-draft-return {
+    display: inline-block;
+    width: 0.8em;
+    height: 0.8em;
+    margin-inline: 0.2em;
+    opacity: 0.62;
+    vertical-align: -0.08em;
+    background: currentcolor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4v7a4 4 0 0 1-4 4H4'/%3E%3Cpath d='m9 10-5 5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4v7a4 4 0 0 1-4 4H4'/%3E%3Cpath d='m9 10-5 5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* 并段：记号上划一道，与划掉的字一样。 */
+.nb-markdown .nb-inline-draft-removed[data-accepted="true"]:has(> .nb-inline-draft-return) {
+    background: linear-gradient(currentcolor 0 0) 50% 56% / 100% 1px no-repeat;
+}
+
+.nb-markdown .nb-inline-draft-break {
+    display: block;
+    height: var(--markdown-block-gap, 0.75em);
+}
+
+.nb-markdown .nb-inline-draft-indent {
+    display: inline-block;
+}
+
+.nb-markdown .nb-inline-draft-added[data-accepted="false"] .nb-inline-draft-break,
+.nb-markdown .nb-inline-draft-added[data-accepted="false"] .nb-inline-draft-indent,
+.nb-markdown [data-plain] .nb-inline-draft-return {
+    display: none;
+}
+
+/* 只看新稿时，并成一段的几段接着排。 */
+.nb-markdown > .nb-inline-draft-joined {
+    display: inline;
+}
+
+/* 新加的几段照正文的段落排，外面这层不占盒子。 */
+.nb-markdown .nb-inline-draft-paragraphs {
+    display: contents;
+}
+
+/* 段距同正文的块与块之间（`.nb-markdown > * + *`），它们不是正文的直接子元素，另写一条。 */
+.nb-markdown > .nb-inline-draft-paragraphs:not(:first-child) > p,
+.nb-markdown .nb-inline-draft-paragraphs > p + p {
+    margin-top: var(--markdown-block-gap, 0.75em);
+}
+
+/* 写到哪了：一条不占宽的竖线，跟着最后一个字走。 */
+.nb-markdown .nb-inline-draft-caret {
+    display: inline-block;
+    width: 0;
+    height: 1.1em;
+    box-shadow: 1px 0 0 0.5px var(--nb-inline-draft-ink);
+    vertical-align: -0.18em;
+}
+
+.nb-markdown .nb-inline-draft-fresh[data-age="1"] {
+    opacity: 0.45;
+}
+
+.nb-markdown .nb-inline-draft-fresh[data-age="2"] {
+    opacity: 0.7;
+}
+
+.nb-markdown .nb-inline-draft-fresh[data-age="3"] {
+    opacity: 0.88;
+}
+
+/* 刚收下的 AI 改稿（`editor/inline-draft.ts`）：改写时退淡的字回到正文的墨色，写新稿时新写的几段由淡到浓。减弱动效时时长是零，当即一样。 */
+.nb-markdown .nb-inline-draft-accepted {
+    animation: nb-inline-draft-accepted var(--motion-enter) var(--ease-layout);
 }
 
 @keyframes nb-inline-draft-accepted {
     from {
-        background-color: var(--diff-add-bg);
+        color: var(--nb-inline-draft-quiet);
     }
 }

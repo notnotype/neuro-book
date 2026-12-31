@@ -1,0 +1,261 @@
+<script setup lang="ts">
+/** 改写框正在写、写完以后的那一行：停下，或收下、退回、接着改（同名 .md）。 */
+import {Button, IconButton, Textarea} from "@notnotype/nb-ui/components";
+import {computed, nextTick, onMounted, useTemplateRef, watch} from "vue";
+
+import {INLINE_INSTRUCTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
+import type {InlineFailure} from "nbook/plugins/inline-ai/shared/contracts";
+import {usePluginText} from "nbook/shared/use-plugin-text";
+
+import type zhCN from "../../../../locales/zh-CN.json";
+import MarkdownAiFailure from "./MarkdownAiFailure.vue";
+
+const props = defineProps<{
+    kind: "rewrite" | "insert";
+    streaming: boolean;
+    /** 正在写时写在这一行里的要求。 */
+    request: string;
+    /** 此刻是第几版，从 1 起。 */
+    version: number;
+    versions: number;
+    /** 几处改动里留着几处；写新稿时不看。 */
+    accepted: number;
+    total: number;
+    /** 新稿有多少字（写新稿时显示）。 */
+    length: number;
+    /** 只看新稿，不画划掉的字。 */
+    plain: boolean;
+    cut: boolean;
+    failure: InlineFailure | null;
+    /** 换文档回来时接上的：不抢焦点。 */
+    quiet: boolean;
+}>();
+const emit = defineEmits<{
+    (event: "stop"): void;
+    /** 正在写时点了这一行、或按了回车、空格：不看打字了，直接出完。 */
+    (event: "rush"): void;
+    (event: "accept"): void;
+    (event: "reject"): void;
+    (event: "again"): void;
+    (event: "refine"): void;
+    (event: "step", by: 1 | -1): void;
+    (event: "plain", plain: boolean): void;
+    (event: "settings", failure: InlineFailure): void;
+}>();
+/** 写了一半的“接着改”；没写成时原话还在，所以由外面拿着。 */
+const refinement = defineModel<string>("refinement", {required: true});
+
+const text = usePluginText<typeof zhCN>("nbook.markdown");
+const same = computed(() => props.kind === "rewrite" && props.total === 0);
+const acceptable = computed(() => props.kind === "insert" || props.accepted > 0);
+const writing = computed(() => refinement.value.trim() !== "");
+const partial = computed(() => props.kind === "rewrite" && props.accepted > 0 && props.accepted < props.total);
+const acceptLabel = computed(() => (partial.value ? text("ai.acceptSome", {count: props.accepted}) : text("ai.accept")));
+
+/** 对照刚出来这么久以内的回车不算收下：那多半是催它快点写完的那一下，作者还没读到。 */
+const SETTLE_MS = 400;
+let readyAt = 0;
+
+const root = useTemplateRef<HTMLElement>("root");
+function focus(): void {
+    const target = props.streaming ? root.value : root.value?.querySelector<HTMLElement>("textarea");
+    // 不让浏览器自己滚：位置由浮层管。
+    target?.focus({preventScroll: true});
+}
+defineExpose({focus});
+/** 焦点在这一行里、或随着换掉的那一张没了时接过来；作者已经点到别处时不抢。 */
+watch(() => props.streaming, async (streaming) => {
+    if (!streaming) readyAt = performance.now();
+    const mine = root.value?.contains(document.activeElement) === true;
+    await nextTick();
+    if (mine) focus();
+}, {flush: "pre"});
+onMounted(() => {
+    const {activeElement} = document;
+    if (!props.quiet && (activeElement === null || activeElement === document.body)) focus();
+});
+
+function onKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || !(event.target instanceof HTMLElement)) return;
+    if (props.streaming) {
+        if (event.target === root.value && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            // 按住不放的是发出要求的那一下。
+            if (!event.repeat) emit("rush");
+        }
+        return;
+    }
+    if (event.key !== "Enter" || event.shiftKey || !event.target.matches("textarea")) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (writing.value) emit("refine");
+    else if (acceptable.value && performance.now() - readyAt > SETTLE_MS) emit("accept");
+}
+</script>
+
+<template>
+    <div
+        ref="root"
+        class="markdown-ai-bar"
+        role="group"
+        tabindex="-1"
+        :aria-label="text(props.kind === 'insert' ? 'ai.reviewInsert' : 'ai.review')"
+        :data-inline-ai-review="props.streaming ? 'streaming' : 'ready'"
+        @keydown="onKeydown"
+    >
+        <div v-if="props.streaming" class="markdown-ai-bar__row" @click="emit('rush')">
+            <span class="markdown-ai-bar__lead" data-busy aria-hidden="true"><span class="i-lucide-sparkles" /></span>
+            <span class="markdown-ai-bar__request">{{ props.request.trim() === "" ? text(props.kind === "insert" ? "ai.byPlanInsert" : "ai.byPlan") : props.request }}</span>
+            <span class="sr-only" role="status">{{ text("ai.writing") }}</span>
+            <div class="markdown-ai-bar__tail">
+                <Button size="sm" variant="secondary" kbd="Esc" class="markdown-ai-bar__button" data-inline-ai-stop @click.stop="emit('stop')">{{ text("ai.stop") }}</Button>
+            </div>
+        </div>
+        <template v-else>
+            <div class="markdown-ai-bar__row" data-ready>
+                <span class="markdown-ai-bar__lead" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
+                <Textarea v-model="refinement" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="22px" class="markdown-ai-bar__input" :placeholder="text('ai.refine')" :aria-label="text('ai.refineLabel')" :maxlength="INLINE_INSTRUCTION_MAX" data-inline-ai-refine />
+                <div class="markdown-ai-bar__tail">
+                    <div v-if="props.versions > 1" class="markdown-ai-bar__pager" role="group" :aria-label="text('ai.version', {at: props.version, total: props.versions})">
+                        <IconButton size="xs" icon-class="i-lucide-chevron-left" :title="text('ai.previous')" :aria-label="text('ai.previous')" :disabled="props.version <= 1" @click="emit('step', -1)" />
+                        <span data-inline-ai-version>{{ props.version }}/{{ props.versions }}</span>
+                        <IconButton size="xs" icon-class="i-lucide-chevron-right" :title="text('ai.next')" :aria-label="text('ai.next')" :disabled="props.version >= props.versions" @click="emit('step', 1)" />
+                    </div>
+                    <IconButton v-if="props.kind === 'rewrite' && props.total > 0" size="sm" icon-class="i-lucide-eye" :variant="props.plain ? 'secondary' : 'default'" :aria-pressed="props.plain" :title="text('ai.showPlain')" :aria-label="text('ai.showPlain')" data-inline-ai-plain @click="emit('plain', !props.plain)" />
+                    <IconButton size="sm" icon-class="i-lucide-refresh-cw" :title="text('ai.again')" :aria-label="text('ai.again')" data-inline-ai-again @click="emit('again')" />
+                    <Button size="sm" variant="secondary" kbd="Esc" class="markdown-ai-bar__button markdown-ai-bar__reject" data-inline-ai-reject @click="emit('reject')">{{ text("ai.reject") }}</Button>
+                    <Button v-if="writing" size="sm" variant="primary" kbd="↵" class="markdown-ai-bar__button markdown-ai-bar__main" data-inline-ai-send @click="emit('refine')">{{ text("ai.refineSend") }}</Button>
+                    <Button v-else size="sm" variant="primary" kbd="↵" class="markdown-ai-bar__button markdown-ai-bar__main" :disabled="!acceptable" data-inline-ai-accept @click="emit('accept')">{{ acceptLabel }}</Button>
+                </div>
+            </div>
+            <p v-if="same || props.cut || props.kind === 'insert'" class="markdown-ai-bar__note" role="status" data-inline-ai-stat>
+                <span v-if="same">{{ text("ai.same") }}</span>
+                <span v-else-if="props.kind === 'insert'">{{ text("ai.statInsert", {count: props.length}) }}</span>
+                <span v-if="props.cut" class="markdown-ai-bar__cut" data-inline-ai-cut>{{ text("ai.cut") }}</span>
+            </p>
+            <MarkdownAiFailure v-if="props.failure !== null" :failure="props.failure" @settings="emit('settings', props.failure)" />
+        </template>
+    </div>
+</template>
+
+<style scoped>
+/* 与写要求的那一行（`MarkdownAiPrompt.vue`）同一套尺寸：换过来时图标、字、右边的主按钮都在原处。 */
+.markdown-ai-bar {
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
+    outline: none;
+}
+
+.markdown-ai-bar__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-height: 44px;
+    padding: 7px 8px 7px 14px;
+}
+
+.markdown-ai-bar__lead {
+    display: grid;
+    flex-shrink: 0;
+    width: 15px;
+    height: 30px;
+    color: var(--accent-main);
+    font-size: 15px;
+    place-items: center;
+}
+
+.markdown-ai-bar__lead[data-busy] {
+    animation: markdown-ai-busy calc(var(--motion-layout) * 2.5) var(--ease-loop) infinite alternate;
+}
+
+@keyframes markdown-ai-busy {
+    to {
+        opacity: 0.3;
+    }
+}
+
+.markdown-ai-bar__request {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 30px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.markdown-ai-bar__input {
+    flex: 1;
+    min-width: 0;
+    margin-block: 4px;
+    font-size: 14px;
+}
+
+.markdown-ai-bar__tail {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 3px;
+    height: 30px;
+    color: var(--text-muted);
+}
+
+.markdown-ai-bar__tail .markdown-ai-bar__button {
+    height: 30px;
+    padding-inline: 11px 8px;
+    gap: 7px;
+    font-size: 12.5px;
+    line-height: 18.75px;
+}
+
+.markdown-ai-bar__tail .markdown-ai-bar__reject {
+    margin-inline-start: 5px;
+}
+
+/* 盖住原来“生成”与关闭的位置：手不用挪。 */
+.markdown-ai-bar__tail .markdown-ai-bar__main {
+    min-width: 84px;
+    margin-inline-start: 3px;
+    font-weight: 600;
+}
+
+.markdown-ai-bar__pager {
+    display: inline-flex;
+    align-items: center;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.markdown-ai-bar__note {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    padding: 0 14px 9px 37px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 18px;
+}
+
+.markdown-ai-bar__cut {
+    color: color-mix(in srgb, var(--status-warning) 70%, var(--text-main));
+}
+
+/* 一行放不下输入框时，几个按钮落到下一行，收下仍在最右。 */
+@container (max-width: 520px) {
+    .markdown-ai-bar__row[data-ready] {
+        flex-wrap: wrap;
+        row-gap: 2px;
+    }
+
+    .markdown-ai-bar__row[data-ready] .markdown-ai-bar__input {
+        flex-basis: 60%;
+    }
+
+    .markdown-ai-bar__row[data-ready] .markdown-ai-bar__tail {
+        flex-basis: 100%;
+        justify-content: flex-end;
+    }
+}
+</style>

@@ -1,7 +1,7 @@
 /** 选区菜单与改写框摆在哪（docs/specs/workbench/markdown-editing.md 输出 7、docs/specs/workbench/inline-ai.md 输出 3）。 */
 import {describe, expect, it} from "bun:test";
 
-import {cardRoom, cardSide, cardSpan, cardTop, clearOf, EDGE, placeMenu, scrollForCard} from "./place";
+import {cardRoom, cardSide, cardSpan, cardTop, clearOf, EDGE, outOfSight, placeMenu, scrollForCard, scrollForCaret} from "./place";
 import type {Anchor, Area} from "./place";
 
 const area: Area = {width: 1100, height: 780};
@@ -74,5 +74,29 @@ describe("改写框", () => {
             expect(at.bottom).toBeGreaterThan(0);
             expect(cardRoom(at, area, "below")).toBeGreaterThanOrEqual(200);
         }
+    });
+});
+
+describe("滚开、写到框下面", () => {
+    it("那一段还露着时框停在稿面里；一点都看不见才算滚出去了", () => {
+        for (const top of [-10, 300, 740]) {
+            expect(outOfSight(line(top), area)).toBe(false);
+            for (const side of ["above", "below"] as const) {
+                const at = cardTop(line(top), area, side, 44);
+                expect(at).toBeGreaterThanOrEqual(0);
+                expect(at + 44).toBeLessThanOrEqual(area.height);
+            }
+        }
+        expect(outOfSight(line(-40), area)).toBe(true);
+        expect(outOfSight(line(area.height + 5), area)).toBe(true);
+    });
+
+    it("正在写的一行被框或底边挡住多少就滚多少，滚完正好露出来；看得见时不滚", () => {
+        expect(scrollForCaret(300, area, "below", 44)).toBe(0);
+        const by = scrollForCaret(770, area, "below", 44);
+        expect(by).toBeGreaterThan(0);
+        const bottom = 770 - by;
+        expect(cardTop({left: 0, top: bottom - 24, bottom}, area, "below", 44)).toBeGreaterThanOrEqual(bottom);
+        expect(scrollForCaret(770, area, "above", 44)).toBeLessThan(by);
     });
 });

@@ -6,8 +6,11 @@ import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plu
 import type AnnotationCard from "nbook/plugins/markdown/web/components/annotations/AnnotationCard.vue";
 import type AnnotationsMenu from "nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue";
 import type {AnnotationRow} from "nbook/plugins/markdown/web/parts/annotations/useAnnotations";
+import type MarkdownAiAway from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiAway.vue";
+import type MarkdownAiBar from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBar.vue";
 import type MarkdownAiContinue from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue";
 import type MarkdownAiFailure from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiFailure.vue";
+import type MarkdownAiLost from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue";
 import type MarkdownAiPrompt from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue";
 import type MarkdownAiReview from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue";
 import type MarkdownAiSafety from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiSafety.vue";
@@ -25,19 +28,10 @@ const withText = (fixture: Component): Component => defineComponent({
 /** 这几张排在正文上面或稿纸底下，窄了靠容器查询换排法：框替版心，宽 606 是写作景稿纸的一行 34 字加两边各宽出的一点。 */
 const PAPER = "mx-auto w-full max-w-[606px] [container-type:inline-size]";
 
-const PROMPT = {task: "rewrite", beat: null, failure: null, tooLong: false} as const;
+const PROMPT = {task: "rewrite", beat: null, failure: null, tooLong: false, quiet: false} as const;
 const INSTRUCTION = "加强掏钱的笨拙感，补星瑾指尖一僵";
-/** 两处改动：一处换了几个字，一处是加的；写新稿时整段没有对照。 */
-const CHANGES = [[
-    {hunk: null, parts: [{text: "他掏出那叠", emphasis: false}]},
-    {hunk: 0, accepted: true, removed: [{text: "钱", emphasis: false}], added: [{text: "皱巴巴的钞票", emphasis: false}]},
-    {hunk: null, parts: [{text: "，放在柜台上。", emphasis: false}]},
-    {hunk: 1, accepted: true, removed: [], added: [{text: "指尖僵了一下。", emphasis: false}]},
-    {hunk: null, parts: [{text: "够不够？", emphasis: true}, {text: "他没敢问出口。", emphasis: false}]},
-]] as const;
-const KEPT = [CHANGES[0].map((run) => (run.hunk === 0 ? {...run, accepted: false} : run))];
-const FRESH = [[{hunk: null, parts: [{text: "雨檐很窄，两个人并排站着，谁也没有先开口。", emphasis: false}]}], [{hunk: null, parts: [{text: "“走吗？”星瑾问。", emphasis: false}]}]];
-const REVIEW = {request: INSTRUCTION, lines: CHANGES, prose: false, kind: "rewrite", streaming: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, cut: false, failure: null} as const;
+const FRESH = [[{text: "雨檐很窄，两个人并排站着，谁也没有先开口。", emphasis: false}], [{text: "够不够？", emphasis: true}, {text: "他没敢问出口。", emphasis: false}]] as const;
+const BAR = {request: INSTRUCTION, kind: "rewrite", streaming: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, plain: false, cut: false, failure: null, quiet: true} as const;
 const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, caution: "星瑾还不知道哥哥就是魔法少女"} as const;
 const SAFETY = {change: {title: "加强掏钱买单的僵硬感", at: "2026-12-23T14:22:00", others: 0}, reverted: false, busy: false, problem: null} as const;
 
@@ -120,16 +114,43 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof MarkdownAiReview>({
         component: "MarkdownAiReview",
         scenes: [
-            {id: "ready", label: "写完：留着几处", input: {props: REVIEW}},
-            {id: "versions", label: "第二版，共三版；有一处不要", input: {props: {...REVIEW, version: 2, versions: 3, accepted: 1, lines: KEPT}}},
-            {id: "streaming", label: "边写边看", input: {props: {...REVIEW, streaming: true}}},
-            {id: "insert", label: "写新稿：多少字", input: {props: {...REVIEW, kind: "insert", lines: FRESH, prose: true, total: 0, accepted: 0, length: 214}}},
-            {id: "same", label: "和原文一样：没有可采纳的", input: {props: {...REVIEW, lines: [[{hunk: null, parts: [{text: "他掏出那叠钱，放在柜台上。", emphasis: false}]}]], accepted: 0, total: 0}}},
-            {id: "cut", label: "没写完停在半截", input: {props: {...REVIEW, cut: true}}},
-            {id: "failed", label: "换一版时没写成：上一版还在", input: {props: {...REVIEW, failure: "rate-limit"}}},
-            {id: "english", label: "英文界面", input: {props: {...REVIEW, versions: 2}}},
+            {id: "ready", label: "写完的新稿", input: {props: {lines: FRESH, prose: true, streaming: false, version: 1}}},
+            {id: "streaming", label: "边写边看", input: {props: {lines: FRESH, prose: true, streaming: true, version: 1}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiReview>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue")).default, {events: ["stop", "accept", "reject", "again", "refine", "step", "decide", "settings"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiReview>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue")).default, {frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiBar>({
+        component: "MarkdownAiBar",
+        scenes: [
+            {id: "ready", label: "写完：收下、退回、接着改", input: {props: BAR, model: {refinement: ""}}},
+            {id: "streaming", label: "正在写", input: {props: {...BAR, streaming: true}, model: {refinement: ""}}},
+            {id: "refining", label: "写了一句，主按钮变成接着改", input: {props: BAR, model: {refinement: "再短一点，别点破她在难过"}}},
+            {id: "versions", label: "第二版，共三版；有一处不要", input: {props: {...BAR, version: 2, versions: 3, accepted: 1}, model: {refinement: ""}}},
+            {id: "insert", label: "写新稿：多少字", input: {props: {...BAR, kind: "insert", accepted: 0, total: 0, length: 214}, model: {refinement: ""}}},
+            {id: "same", label: "和原文一样：没有可收的", input: {props: {...BAR, accepted: 0, total: 0}, model: {refinement: ""}}},
+            {id: "cut", label: "没写完停在半截", input: {props: {...BAR, cut: true}, model: {refinement: ""}}},
+            {id: "failed", label: "接着改时没写成：上一版还在", input: {props: {...BAR, failure: "rate-limit"}, model: {refinement: "再短一点"}}},
+            {id: "english", label: "英文界面", input: {props: {...BAR, version: 2, versions: 2}, model: {refinement: ""}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiBar>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBar.vue")).default, {events: ["stop", "rush", "accept", "reject", "again", "refine", "step", "plain", "settings"], frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiAway>({
+        component: "MarkdownAiAway",
+        scenes: [
+            {id: "review", label: "改稿还没定", input: {props: {phase: "review"}}},
+            {id: "streaming", label: "正在写", input: {props: {phase: "streaming"}}},
+            {id: "english", label: "英文界面", input: {props: {phase: "prompt"}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiAway>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiAway.vue")).default, {events: ["back"]})),
+    }),
+    defineLabFixture<typeof MarkdownAiLost>({
+        component: "MarkdownAiLost",
+        scenes: [
+            {id: "draft", label: "改稿放不回去", input: {props: {lost: {text: "他慌忙掏出一叠钱。", kind: "draft"}}}},
+            {id: "request", label: "只有要求", input: {props: {lost: {text: "更笨拙一点", kind: "request"}}}},
+            {id: "english", label: "英文界面", input: {props: {lost: {text: "He fumbled for the cash.", kind: "draft"}}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiLost>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue")).default, {events: ["close"]})),
     }),
     defineLabFixture<typeof MarkdownAiContinue>({
         component: "MarkdownAiContinue",
@@ -163,7 +184,7 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof MarkdownAiUndo>({
         component: "MarkdownAiUndo",
         scenes: [
-            {id: "rewrite", label: "刚采纳改稿", input: {props: {kind: "rewrite", shortcut: "⌘Z"}}},
+            {id: "rewrite", label: "刚收下改稿", input: {props: {kind: "rewrite", shortcut: "⌘Z"}}},
             {id: "insert", label: "新稿写进了正文", input: {props: {kind: "insert", shortcut: "Ctrl+Z"}}},
             {id: "english", label: "英文界面", input: {props: {kind: "rewrite", shortcut: "Ctrl+Z"}}},
         ],
