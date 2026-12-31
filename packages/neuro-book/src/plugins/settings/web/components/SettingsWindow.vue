@@ -491,13 +491,23 @@ function light(element: HTMLElement): void {
     flash = element.animate([on, {...on, offset: 0.55}, {backgroundColor: "transparent", boxShadow: "0 0 0 6px transparent, 0 0 0 8px transparent", borderRadius: "6px"}], {duration: FLASH_MS, easing: "ease-out"});
 }
 
-/** 页面是晚到的（插件刚激活、组件刚加载）：先滚到它的分区，那一行画出来时再滚过去；用户自己动了滚轮、按了页面就不再等。 */
+/**
+ * 页面是晚到的（插件刚激活、组件刚加载）：先滚到它的分区，那一行画出来时再滚过去；没指定行时一直跟着：前面的分区
+ * 晚到、撑高都会把它推走，算不出哪一次是最后一次。用户自己动了滚轮、按了页面或键盘就不再动。
+ */
 function seek(target: SettingsSpotlight): void {
     stopSeeking();
     const part = content.value?.querySelector<HTMLElement>(`[data-settings-section="${CSS.escape(target.section)}"]`) ?? null;
     if (part === null) return;
     const {key} = target;
-    const row = (): HTMLElement | null => (key === null ? null : part.querySelector<HTMLElement>(`[data-settings-row="${CSS.escape(key)}"], [data-settings-item~="${CSS.escape(key)}"]`));
+    if (key === null) {
+        if (alone.value) return;
+        bring(part, false);
+        seeking = new MutationObserver(() => bring(part, false));
+        seeking.observe(content.value!, {childList: true, subtree: true});
+        return;
+    }
+    const row = (): HTMLElement | null => part.querySelector<HTMLElement>(`[data-settings-row="${CSS.escape(key)}"], [data-settings-item~="${CSS.escape(key)}"]`);
     const found = row();
     if (found !== null) {
         bring(found, true);
@@ -505,7 +515,6 @@ function seek(target: SettingsSpotlight): void {
         return;
     }
     if (!alone.value) bring(part, false);
-    if (key === null) return;
     seeking = new MutationObserver(() => {
         const late = row();
         if (late === null) return;
@@ -552,6 +561,7 @@ watch(() => model.focusRequest.value, () => void nextTick(focusCurrent));
  * 那里要的是浏览器的页内查找。
  */
 function onRootKeydown(event: KeyboardEvent): void {
+    stopSeeking();
     if (composing(event) || !isModKey(event, "KeyF")) return;
     if (event.target instanceof Element && event.target.closest("[data-settings-file]") !== null) return;
     event.preventDefault();

@@ -161,9 +161,9 @@
         },
         "dialogue": {
             "switchTitle": "对话着色",
-            "switchHint": "成对引号内的台词轻换墨色，引号随叙述",
+            "switchHint": "成对引号里的台词和叙述分开",
             "title": "对话",
-            "sample": "你好"
+            "sample": "“你好”"
         },
         "menu": {
             "title": "正文标记",
@@ -178,7 +178,7 @@
             "tabOnly": "只影响这个标签页，关掉标签就恢复",
             "reset": "恢复",
             "saveFailed": "没能写进设置",
-            "settings": "正文标记设置…"
+            "settings": "配色与标记设置…"
         },
         "card": {
             "loading": "正在读取“{{title}}”",
@@ -188,11 +188,79 @@
         },
         "notes": "行下的提醒"
     },
+    "palette": {
+        "title": "正文配色",
+        "side": {
+            "label": "看哪一种纸面",
+            "light": "亮色",
+            "dark": "暗色"
+        },
+        "method": {
+            "title": "画法",
+            "speechWash": "对话铺底",
+            "nameWash": "名词铺底"
+        },
+        "schemes": {
+            "title": "配色",
+            "cinnabar": "朱批",
+            "amber": "琥珀"
+        },
+        "changed": "{{name}}（改过）",
+        "strength": "浓淡",
+        "byKind": "按类分色",
+        "colors": "颜色与浓淡",
+        "row": {
+            "speech": "对话",
+            "name": "设定名词",
+            "person": "人物",
+            "place": "地点",
+            "organization": "组织",
+            "thing": "物品与概念"
+        },
+        "strengthOf": "{{name}}的浓淡",
+        "colorOf": "改{{name}}的颜色",
+        "faint": "这种纸面上可能看不清",
+        "restore": "还原",
+        "restoreOne": "还原{{name}}",
+        "restoreTo": "还原为{{name}}",
+        "save": {
+            "open": "存为一套…",
+            "title": "存为一套配色",
+            "name": "给这套配色起个名字",
+            "confirm": "保存",
+            "empty": "还没写名字",
+            "long": "最多 {{count}} 个字",
+            "taken": "已经有这个名字了",
+            "full": "最多存 {{count}} 套"
+        },
+        "remove": "删除“{{name}}”",
+        "removeHint": "正在用这一套时，会换回朱批。",
+        "removeConfirm": "删除",
+        "sample": {
+            "quick": "[person:星瑾]“别走”",
+            "method": "[person:星瑕]说：“以后想买什么就买。”",
+            "scheme": "“给[person:星瑾]买草莓蛋糕。”",
+            "here": "“零花钱。”[person:星瑕]说，“以后想买什么就买，不用替[person:星瑾]省着。”",
+            "rest": "[person:星瑾]把[thing:那张卡]推了回来：“[caution:你走的那几年，一个电话都没有。|以为哥哥不想回家]”[place:蛋糕店]快打烊了，[organization:星海会]的人还站在对街。",
+            "speech": "“以后想买什么就买。”",
+            "name": "[name:星瑕]绕去[name:蛋糕店]",
+            "person": "[person:星瑕]“给[person:星瑾]”",
+            "place": "[place:蛋糕店]“在[place:旧码头]”",
+            "organization": "[organization:星海会]“[organization:巡夜队]”",
+            "thing": "[thing:那张卡]“这把[thing:铜钥匙]”"
+        }
+    },
     "settingsSections": {
         "marks": {
             "title": "正文标记",
-            "description": "设定名词的底色、对话的颜色与行下的小字",
-            "keywords": "高亮、着色、人名、对话颜色"
+            "description": "标哪几类、小卡片放在哪里",
+            "keywords": "高亮、着色、人名、对话"
+        }
+    },
+    "settingsPages": {
+        "palette": {
+            "title": "正文配色",
+            "keywords": "对话颜色、名字颜色、朱批、琥珀、底色、浓淡、高亮"
         }
     },
     "settings": {
@@ -202,17 +270,6 @@
             },
             "enabled": {
                 "title": "显示正文标记"
-            },
-            "wash": {
-                "title": "名字底色深浅",
-                "choices": {
-                    "light": {
-                        "title": "轻"
-                    },
-                    "standard": {
-                        "title": "标准"
-                    }
-                }
             },
             "cardPlace": {
                 "title": "小卡片出现的位置",
@@ -231,19 +288,53 @@
             "dialogue": {
                 "title": "给引号里的对话着色"
             },
-            "ink": {
-                "title": "对话颜色深浅",
+            "straightQuotes": {
+                "title": "直引号也算对话"
+            },
+            "method": {
+                "title": "画法",
                 "choices": {
-                    "light": {
-                        "title": "轻"
+                    "speechWash": {
+                        "title": "对话铺底，名词换字色"
                     },
-                    "standard": {
-                        "title": "标准"
+                    "nameWash": {
+                        "title": "名词铺底，对话换字色"
                     }
                 }
             },
-            "straightQuotes": {
-                "title": "直引号也算对话"
+            "scheme": {
+                "title": "配色"
+            },
+            "colors": {
+                "title": "改过的颜色"
+            },
+            "schemes": {
+                "title": "自己存的配色"
+            },
+            "ink": {
+                "title": "对话的浓淡"
+            },
+            "wash": {
+                "title": "设定名词的浓淡"
+            },
+            "byKind": {
+                "title": "按类分色",
+                "description": "人物、地点、组织、物品与概念各用一种颜色"
+            },
+            "rest": {
+                "title": "其余段落",
+                "choices": {
+                    "same": {
+                        "title": "一样浓"
+                    },
+                    "soft": {
+                        "title": "退轻一点"
+                    },
+                    "faint": {
+                        "title": "明显退后"
+                    }
+                },
+                "description": "光标不在的段落底色有多浓"
             }
         }
     }

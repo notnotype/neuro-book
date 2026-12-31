@@ -340,13 +340,14 @@ export class AnnotationSession {
     #accept(run: Run, blocks: ReadonlyArray<{readonly key: string; readonly text: string}>, hits: ReadonlyArray<AnnotationHit>): ReadonlyArray<ReadonlyArray<PaintedHit>> {
         const byKey = new Map(blocks.map(({key}, index) => [key, index]));
         const accepted: PaintedHit[][] = blocks.map(() => []);
-        const noted = run.kind.declaration.channel === "note";
+        const {channel} = run.kind.declaration;
+        const noted = channel === "note";
         let dropped = 0;
         for (const hit of hits) {
             const index = byKey.get(hit.block);
             const text = index === undefined ? "" : blocks[index]!.text;
             const list = index === undefined ? undefined : accepted[index];
-            const sound = Number.isInteger(hit.from) && Number.isInteger(hit.to) && hit.from >= 0 && hit.from < hit.to && hit.to <= text.length && !splitsPair(text, hit.from) && !splitsPair(text, hit.to) && ANNOTATION_TONES.includes(hit.tone) && (!noted || (typeof hit.note?.text === "string" && hit.note.text.trim() !== ""));
+            const sound = (channel !== "speech" || hit.to - hit.from >= 2) && Number.isInteger(hit.from) && Number.isInteger(hit.to) && hit.from >= 0 && hit.from < hit.to && hit.to <= text.length && !splitsPair(text, hit.from) && !splitsPair(text, hit.to) && ANNOTATION_TONES.includes(hit.tone) && (!noted || (typeof hit.note?.text === "string" && hit.note.text.trim() !== ""));
             if (list === undefined || !sound || list.length >= MAX_HITS_PER_BLOCK) dropped += 1;
             else list.push({from: hit.from, to: hit.to, tone: hit.tone, ...(typeof hit.detail === "string" ? {detail: hit.detail} : {}), ...(noted ? {note: {text: hit.note!.text.trim(), ...(typeof hit.note!.short === "string" && hit.note!.short.trim() !== "" ? {short: hit.note!.short.trim()} : {}), topics: hit.topics ?? []}} : {})});
         }

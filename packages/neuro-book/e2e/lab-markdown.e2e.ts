@@ -289,3 +289,28 @@ test("桌面壳里（根上默认不可选）展示器的正文仍可选（docs/
     });
     expect(copied).toBe(wanted);
 });
+
+test("标记样例里行下的小字跟着划线的字：窄到要折行时，小字仍在那几个字正下面、左边对齐（docs/specs/workbench/prose-marks.md 输出 33）", async ({page}) => {
+    // 只用得着这一个场景：`embed=1` 不加载 Lab 的目录与别的场景。单独跑这一条时开发服务是冷的，机器忙时头一次打开也要等。
+    test.slow();
+    await page.goto(`${dev.pageUrl}lab?embed=1&c=MarkedSample&s=note&vp=1200x900`);
+    await expect.poll(() => labState(page), {timeout: 90_000}).toMatchObject({ready: true, scene: "note"});
+    const sample = page.locator(".marked-sample");
+    await expect(sample).toBeVisible();
+    // 从一行放得下，逐个字收窄到只剩八个字宽：划线的字落在行尾、行首、半中间都量到。
+    const misplaced = await sample.evaluate((element) => {
+        const box = element.parentElement!;
+        const size = Number.parseFloat(getComputedStyle(element).fontSize);
+        const wrong: string[] = [];
+        for (let chars = 24; chars >= 8; chars -= 0.5) {
+            box.style.width = `${String(chars * size)}px`;
+            for (const note of element.querySelectorAll<HTMLElement>(".marked-sample__note")) {
+                const line = [...note.parentElement!.querySelector(".nb-mark-note")!.getClientRects()].at(-1)!;
+                const at = note.getBoundingClientRect();
+                if (Math.abs(at.left - line.left) > 1 || at.top < line.top + line.height / 2 || at.top > line.bottom + size / 2) wrong.push(`${String(chars)} 个字宽：${note.textContent ?? ""} 差 ${String(Math.round(at.left - line.left))}, ${String(Math.round(at.top - line.bottom))}`);
+            }
+        }
+        return wrong;
+    });
+    expect(misplaced).toEqual([]);
+});
