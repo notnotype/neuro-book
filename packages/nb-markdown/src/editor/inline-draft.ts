@@ -448,10 +448,17 @@ export function streamInlineDraft(editor: Editor, text: string): void {
     const segments = segmentsOf(editor.state.doc, draft.from, draft.to);
     const body = draftParagraphs(text).join("\n");
     const {at, shown, fresh} = followDraft(draft.original, body);
-    // 正在写的几个字不参与比较，直接放在写到的地方：它们每来一个就比一遍的话，前面已经定下的改动会跟着变来变去。
-    const settled = hunksOf(editor.state.doc, draft, segments, body.slice(0, shown - fresh.length) + draft.original.slice(at));
-    const hunks = fresh === "" ? settled : [...settled, freshHunk(editor.state.doc, draft, segments, settled.length, at, fresh)];
+    const hunks = partialHunks(editor.state.doc, draft, segments, at, body.slice(0, shown - fresh.length), fresh);
     send(editor, {type: "update", draft: {phase: "streaming", text, hunks, rejected: new Set(), caret: {at, fresh: fresh !== ""}}});
+}
+
+/**
+ * 只写到一半的稿与原文的对照：`written` 是已经走到原文第 `at` 个字的那部分，`fresh` 是后面正在写的，再往后原文照旧。`fresh` 不参与比较，直接
+ * 放在写到的地方：它每来一个字就比一遍的话，前面已经定下的改动会跟着变来变去。
+ */
+function partialHunks(doc: PMNode, draft: DraftState, segments: readonly Segment[], at: number, written: string, fresh: string): readonly DraftHunk[] {
+    const settled = hunksOf(doc, draft, segments, written + draft.original.slice(at));
+    return fresh === "" ? settled : [...settled, freshHunk(doc, draft, segments, settled.length, at, fresh)];
 }
 
 /** 正在写的几个字当成一处只加的改动；写到下一段了，后面几段画在这一段之后。 */
@@ -482,9 +489,15 @@ export function reviewInlineDraft(editor: Editor, text: string, options: {readon
         send(editor, {type: "update", draft: {...BLANK, phase: "review", text}});
         return draftParagraphs(text).length > 0;
     }
-    const body = draftParagraphs(text).join("\n");
-    const whole = options.cut === true ? body + draft.original.slice(followDraft(draft.original, body).at) : text;
-    const hunks = hunksOf(editor.state.doc, draft, segmentsOf(editor.state.doc, draft.from, draft.to), whole);
+    const {doc} = editor.state;
+    const segments = segmentsOf(doc, draft.from, draft.to);
+    let hunks: readonly DraftHunk[];
+    if (options.cut === true) {
+        const body = draftParagraphs(text).join("\n");
+        const {at, shown, fresh} = followDraft(draft.original, body);
+        const read = shown - fresh.length;
+        hunks = partialHunks(doc, draft, segments, at, body.slice(0, read), body.slice(read));
+    } else hunks = hunksOf(doc, draft, segments, text);
     send(editor, {type: "update", draft: {phase: "review", text, hunks, rejected: new Set(), caret: null}});
     return hunks.length > 0;
 }

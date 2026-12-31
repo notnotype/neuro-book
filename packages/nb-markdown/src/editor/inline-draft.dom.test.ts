@@ -190,6 +190,10 @@ describe("改写选中的一段", () => {
         expect(page(editor)[1]).toBe("他+才停了半拍+-只停了两秒-，便上前。“包起来。”他语气平板。");
         applyInlineDraft(editor);
         expect(paragraphs(editor)[1]).toBe("他才停了半拍，便上前。“包起来。”他语气平板。");
+        select(editor, "他才停了半拍，便上前。“包起来。”他语气平板。");
+        openInlineDraft(editor);
+        reviewInlineDraft(editor, "他才停了半拍，便上前。“包起来。”他低头看语气", {cut: true});
+        expect(page(editor)[1]).toBe("他才停了半拍，便上前。“包起来。”他+低头看语气+语气平板。");
     });
 
     it("稿与原文一字不差时没有可收的", () => {
