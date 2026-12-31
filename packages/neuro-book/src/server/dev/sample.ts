@@ -106,7 +106,12 @@ async function generate(path: string, parent: string, paths: ProjectPathOptions,
     const checked = await ensureParentDirectory(parent, paths, signal);
     if (!checked.ok) return {ok: false, reason: `样例目录不能放在这里（${checked.reason}）：${checked.detail}`};
     signal.throwIfAborted();
-    await writeCanonSample(path, {plot: true, story: true, tags: true, modules: true, ...(projectId === undefined ? {} : {projectId})});
+    await writeCanonSample(path, {
+        plot: true, story: true, tags: true, modules: true, book: true,
+        // 有一项另设过的，书籍信息窗口的“单独设置”不是空的。
+        settings: {"nbook.editor/imageLocation": "sibling"},
+        ...(projectId === undefined ? {} : {projectId}),
+    });
     return {ok: true};
 }
 
