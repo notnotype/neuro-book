@@ -98,7 +98,7 @@ test("写完再审修：运行图画出循环，候选稿对照上一稿，留�
     await expect.poll(() => venue.disk()).toBe(`${HEAD}星瑕还没有想好。\n\n${V0.replace(`这一刻，${BLOCKER}。`, FIXED)}\n`);
 });
 
-test("没写进磁盘：稿还在，刷新后再收下写进同一稿；这一章改名以后收下被拒绝，旧路径上不新建", async ({page}) => {
+test("没写进磁盘：稿还在，刷新后再收下写进同一稿；这一章改名以后收下写进新的文件，旧路径上不新建", async ({page}) => {
     await openOutline(page, venue);
     const write = async (start: () => Promise<void>): Promise<void> => {
         await venue.reply(V0);
@@ -139,8 +139,8 @@ test("没写进磁盘：稿还在，刷新后再收下写进同一稿；这一�
         await goChapter(page, "3");
         await expect(prose(page)).toContainText("你留着交电费");
         await accept.click();
-        await expect(box(page).getByRole("alert")).toContainText("已经改名或删掉");
-        expect(await readFile(renamed, "utf8")).toBe(before);
+        await expect.poll(() => readFile(renamed, "utf8")).toBe(`${before}\n${V0}\n`);
+        await expect(box(page)).toHaveCount(0);
         expect(await access(join(venue.book, CHAPTER)).then(() => "在", () => "不在")).toBe("不在");
     } finally {
         await rename(renamed, join(venue.book, CHAPTER));

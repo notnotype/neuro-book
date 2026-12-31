@@ -110,7 +110,7 @@ export function show(world: {readonly reads: CanonReads; readonly client: PlotAu
         attachTo: document.body,
     });
     cleanups.push(() => wrapper.unmount());
-    const items = (): string[] => wrapper.findAll("[data-cheat-beat] [data-cheat-toggle], [data-cheat-beat] textarea").map((item) => (item.element instanceof HTMLTextAreaElement ? `改：${item.element.value}` : item.text()));
+    const items = (): string[] => wrapper.findAll("[data-cheat-beat] [data-cheat-toggle], [data-cheat-beat] [data-cheat-edit-text]").map((item) => (item.element instanceof HTMLTextAreaElement ? `改：${item.element.value}` : item.text()));
     const row = (sentence: string) => wrapper.findAll("[data-cheat-beat]").find((item) => item.find("[data-cheat-toggle]").exists() && item.get("[data-cheat-toggle]").text().includes(sentence))!;
     const go = async (tab: "write" | "outline" | "people" | "seeds"): Promise<void> => {
         await wrapper.get(`[data-tab-value="${tab}"]`).trigger("click");

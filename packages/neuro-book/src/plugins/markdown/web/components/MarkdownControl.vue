@@ -47,7 +47,6 @@ import {freshTabState, useAnnotations} from "../parts/annotations/useAnnotations
 import type {AnnotationTabState} from "../parts/annotations/useAnnotations";
 import "../parts/annotations/annotations.css";
 import {markdownAssetsKey} from "../parts/asset-urls";
-import {markdownPaperEdgeKey} from "../parts/paper-edge";
 import {focusEditorFromBlankArea, selectBeside, useMarkdownPlaceholder} from "../parts/placeholder";
 import {markdownReportKey} from "../parts/report";
 import {markdownStickersKey} from "../parts/stickers";
@@ -144,8 +143,6 @@ const describeProperty = inject(markdownPropertiesDescribeKey, undefined);
 /** 插图能力（输出 54 到 58）：没有提供时（Lab、不带编辑器区的场景）粘贴照原来的粘贴、插图卡片只能插网址。 */
 const media = inject(markdownMediaKey, null);
 const report = inject(markdownReportKey, null);
-/** 别的插件放在稿面上缘的浮层；没有注入时（Lab）没有。 */
-const paperEdge = inject(markdownPaperEdgeKey, null);
 
 /**
  * 打开链接（输出 53）：作品里的文件、用户资产与挂载方案里的文件在编辑器区打开；外部网址在新标签页打开（用临时的 `<a>`：`window.open` 打开
@@ -464,6 +461,7 @@ const reload = (binding: TextEditorBinding, view: MarkdownViewState): void => {
     quietly(current, (tr) => {
         map = codec(current).reload(tr, binding.text.value);
         if (landing !== null) landChapterDraft(tr, current.state.doc);
+        // 收下以后又打了字的，光标留在他打字的地方。
         if (landing === "mine") tr.setSelection(Selection.atEnd(tr.doc));
         else if (stored !== null) tr.setStoredMarks(stored);
     }, landing !== null);
@@ -1365,11 +1363,8 @@ onBeforeUnmount(() => {
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
             </Transition>
         </Teleport>
-        <!-- 不占高度：别的插件的浮层与查找框排在工具栏下面、盖在正文上；查找框在最上面。 -->
+        <!-- 不占高度：查找框排在工具栏下面、盖在正文上。 -->
         <div class="relative h-0 w-full shrink-0">
-            <template v-if="paperEdge !== null && props.visible && props.binding !== null">
-                <component :is="item" v-for="(item, index) in paperEdge" :key="index" :address="props.binding.address.value" />
-            </template>
             <MarkdownFindBar ref="findBar" :editor="currentEditor" :scroller="scroller" :readonly="props.readonly" @leave="onFindLeave" />
         </div>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
@@ -1430,7 +1425,7 @@ onBeforeUnmount(() => {
     --markdown-char: calc(var(--markdown-font-size) * 1.01);
 }
 
-/* 段首空两格时段落靠缩进分开，段距收窄，整章读起来成篇。禅模式另有自己的段距，写在后面盖过这里。 */
+/* 段首空两格时段落靠缩进分开，段距收窄，整章读起来成篇；禅模式沿用同一套行距与段距。 */
 .markdown-control-root[data-first-line-indent] {
     --markdown-block-gap: 0.5em;
 }
@@ -1544,10 +1539,6 @@ onBeforeUnmount(() => {
     --markdown-find-width: 296px;
     --zen-desk-color: var(--zen-desk, var(--bg-main));
     --zen-paper-color: var(--zen-paper, var(--panel-surface));
-    /* 定稿的稿面：行距在设置的数上放 0.2（缺省正好 2 倍），段距约 12 像素，列表条间距约 10 像素。字距与写作景相同，进出才不重新折行。 */
-    --markdown-block-gap: 0.72em;
-    --markdown-list-gap: 0.6em;
-    --markdown-paper-leading: 0.2;
     background: var(--zen-desk-color);
 }
 
@@ -1836,7 +1827,7 @@ onBeforeUnmount(() => {
     outline: none;
     color: var(--text-main);
     font-size: var(--markdown-font-size);
-    line-height: calc(var(--markdown-line-height) + var(--markdown-paper-leading, 0));
+    line-height: var(--markdown-line-height);
     letter-spacing: var(--markdown-paper-tracking, 0.01em);
     white-space: pre-wrap;
     overflow-wrap: anywhere;

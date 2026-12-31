@@ -16,6 +16,8 @@
 - 每人最下面是“本章有 N 条”（`itemsOf`，0 条不出现），点了报 `show-items`，由宿主回到节拍把那几条亮出来。
 - 在场的一个都没有时，上面三块都不画，列全书主要人物，点了报 `open-entry`；主要人物也没有时只有一张写着一句话的纸。
 
+三张卡都能单独摆（[`ChapterCard`](ChapterCard.md)），拿出去的在原处留一行。
+
 换成另一批人（只看一个人、看全书、换回在场的）时，图与表各在原处淡过去，人物卡收起或展开、别的补上；那些人还没读到时留着手头这一份，不把没读的画成“不知道”。
 
 ## 数据
@@ -30,6 +32,8 @@ type Props = {
     wholeBook: boolean;
     secret?: string | null;
     itemsOf?: (person: string) => number;
+    /** 单独摆着的那一扇里只画这一张；没东西可画时写一句话。 */
+    only?: "relations" | "knowing" | "present" | null;
 };
 type Emits = {"update:actor": [id: string | null]; "update:wholeBook": [on: boolean]; "open-entry": [id: string]; "show-items": [person: string]};
 ```

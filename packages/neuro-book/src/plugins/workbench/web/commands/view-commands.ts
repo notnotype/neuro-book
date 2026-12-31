@@ -197,6 +197,14 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
     if (!revealed.ok || scenes == null || scene === null) return revealed;
     const width = store.state.extent?.width ?? 0;
     const doc = store.actions.document();
+    // 待命视图（`defaultPlaced: false`）经 `revealView` 才落进右栏：主舞台切到它的容器，留在场景里（workbench-shell.md 输出 48）。
+    if (scene.declaration.agentMode === "stage") {
+        const placed = findTab(doc, viewKey(viewId));
+        if (placed !== null && !isFloating(doc, placed.panel) && regionOf(doc, placed.panel) === "auxiliarybar") {
+            const container = regionSections(doc, "auxiliarybar").find((section) => section.viewId === viewId)?.container ?? null;
+            scenes.actions.showStageContainer(scene.id, container === AGENT_CONVERSATION_CONTAINER ? null : container);
+        }
+    }
     const ephemeral = scenes.state.ephemeral;
     if (shownInScene(doc, {scene, ephemeral}, width, viewId)) return revealed;
     // 场景的侧栏收着（用户藏起，或窄窗口里缺省收起）：显示侧栏就看得见的话只显示它，留在场景里。
@@ -269,7 +277,7 @@ async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick, scenes?:
         title: TEXT.pickOpen,
         placeholder: TEXT.pickOpen,
         empty: TEXT.noOpenable,
-        items: [...catalog.keys()].map((viewId) => ({id: viewId, label: catalog.get(viewId)!.title})),
+        items: [...catalog].filter(([, view]) => view.sceneOnly !== true).map(([viewId, view]) => ({id: viewId, label: view.title})),
     });
     if (picked.kind === "unavailable") return {ok: false, code: "unavailable", reason: picked.reason};
     if (picked.kind !== "item") return DONE;

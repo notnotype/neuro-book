@@ -139,6 +139,8 @@ export interface ChapterDraftFailure {
     readonly text: TextRef;
     /** 要去设置里才解决得了的：选模型，或填密钥、看额度。 */
     readonly settings: "roles" | "providers" | null;
+    /** 这一稿放不进正文了，给作者一个复制它的按钮。 */
+    readonly copy: boolean;
 }
 
 /**

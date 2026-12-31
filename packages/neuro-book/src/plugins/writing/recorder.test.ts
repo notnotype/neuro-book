@@ -333,6 +333,32 @@ describe("没对成", () => {
         expect(book.written()).toEqual([]);
     });
 
+    test("写完正文正好断电，重开后同一次收下又报了一遍：正在对的不打断，对过的不再对；作者撤回了的也不再记", async () => {
+        const a = book.beat("1", "星瑾摔碎盒子", 1);
+        const receipt = book.land("1", SMASH);
+        app.model.queue(hanging);
+        await app.recorder.acceptedDraft(receipt);
+        await app.until(() => app.model.requests.length === 1);
+        await app.recorder.acceptedDraft(receipt);
+        expect((await app.runs("1")).map((run) => run.state)).toEqual(["running"]);
+
+        // 换一章走完整条路：对完、撤回、重开，每一步后面都再报一遍。
+        const b = book.beat("2", "星瑾离家", 1);
+        const other = book.land("2", LEAVE);
+        app.model.queue(reply([1, LEAVE]));
+        await app.recorder.acceptedDraft(other);
+        await app.until(() => book.written().includes(b));
+        const [done] = await app.runs("2");
+        await app.recorder.acceptedDraft(other);
+        expect(await app.recorder.undo(done!.run)).toEqual({ok: true});
+        app = await restart();
+        app.recorder.open(PROJECT);
+        await app.recorder.acceptedDraft(other);
+        await app.quiet();
+        expect([(await app.runs("2")).map((run) => run.run), book.written(), app.model.requests.length]).toEqual([[done!.run], [], 0]);
+        expect(book.written()).not.toContain(a);
+    });
+
     test("收下以后没来得及开始就断了：重新打开作品时补上，只补一次", async () => {
         const a = book.beat("1", "星瑾摔碎盒子", 1);
         book.land("1", SMASH);

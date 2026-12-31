@@ -34,4 +34,4 @@
 
 `state:local`：预设清单开着没有、滚之前停在哪、那一段滚出去了没有。`state:inject`：翻译端口。
 
-宿主给 `chapter`（这一章的参考，`chapter.ts`）与 `enabled`；一次改稿收尾时发 `done`；`true` 是写进了正文或存起来了，`false` 是不要了，宿主据此收掉为起稿空出来的一段。
+宿主给 `chapter`（这一章的参考，`chapter.ts`）、`enabled` 与 `inset`（底下整章的稿那一条占的高，停在底部的框与撤回条让到它上面）；一次改稿收尾时发 `done`；`true` 是写进了正文或存起来了，`false` 是不要了，宿主据此收掉为起稿空出来的一段。

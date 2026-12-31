@@ -87,7 +87,7 @@ const methods = {
     brief: {input: Type.Object({chapter: Type.String(), outline: Type.Optional(Type.String({maxLength: 200_000})), targetWords: Type.Integer({minimum: 1}), limits: Type.Optional(Type.Record(Type.String(), Type.Integer({minimum: 1})))}), output: Out, effect: "read", errors},
     /** 敏捷写作管线专用的无自陈投影简报（writing.pipeline 输出 2）：剥离三栏自陈与重复指示/目标字数段，导出已遮挡的 `PipelineInvariant[]`。 */
     /** `rest`：接着正文往后写，写过的拍不再给。 */
-    pipelineBrief: {input: Type.Object({chapter: Type.String(), outline: Type.Optional(Type.String({maxLength: 200_000})), rest: Type.Optional(Type.Boolean()), targetWords: Type.Integer({minimum: 1}), limits: Type.Optional(Type.Record(Type.String(), Type.Integer({minimum: 1})))}), output: Out, effect: "read", errors},
+    pipelineBrief: {input: Type.Object({chapter: Type.String(), /** 章名；不给就不写。 */ title: Type.Optional(Type.String({maxLength: 200})), outline: Type.Optional(Type.String({maxLength: 200_000})), rest: Type.Optional(Type.Boolean()), targetWords: Type.Integer({minimum: 1}), limits: Type.Optional(Type.Record(Type.String(), Type.Integer({minimum: 1})))}), output: Out, effect: "read", errors},
     /** 给看的人开一张视图；`line` 不写时按活页夹上限那一章讲的线（canon.worldlines 输出 12）。 */
     openViewpoint: {input: Type.Object({viewer: Type.Union([Type.String(), Type.Null()]), until: ReadPositionSchema, purpose: Type.String(), line: Type.Optional(Type.String())}), output: Out, effect: "read", errors},
     closeViewpoint: {input: Type.Object({handle: Type.String()}), output: Type.Null(), effect: "read", errors},

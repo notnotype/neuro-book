@@ -20,6 +20,7 @@ import MarkdownAiBar from "./MarkdownAiBar.vue";
 import MarkdownAiFailure from "./MarkdownAiFailure.vue";
 import MarkdownAiUndo from "./MarkdownAiUndo.vue";
 import {stepToCaret} from "./follow-caret";
+import {holdTyping} from "./hold-typing";
 import {UNDO_BAR_MS} from "./session";
 
 const props = defineProps<{
@@ -30,12 +31,14 @@ const props = defineProps<{
     /** 正在编辑的章；控件藏着、只读、作者选了纯手搓时为 null。 */
     address: string | null;
     binding: string | null;
-    /** 行内改稿开着、它的撤回条还在：底部同时只有一样，这里的框先让开，画着的稿照旧。 */
+    /** 行内改稿开着、它的撤回条还在：这里的框收成最底下的一条，仍说着写到哪了、停得下来；画着的稿照旧。 */
     aside: boolean;
 }>();
 const emit = defineEmits<{
     /** 底部被这里占着。 */
     (event: "active", active: boolean): void;
+    /** 收成一条时占多高；没有那一条为 0。 */
+    (event: "inset", height: number): void;
 }>();
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
@@ -104,6 +107,14 @@ const missing = computed(() => state.value?.text === "");
 const float = useTemplateRef<InstanceType<typeof MarkdownFloat>>("float");
 const shown = computed(() => state.value !== null && !props.aside);
 watch([shown, applied], ([on, done]) => emit("active", on || done), {immediate: true});
+/** 行内改稿没定时最底下的那一条，与它离底边的空。 */
+const STRIP_HEIGHT = 44;
+const strip = computed(() => {
+    if (state.value === null || !props.aside) return null;
+    if (state.value.phase !== "ready") return state.value.phase;
+    return missing.value ? "missing" : "ready";
+});
+watch(strip, (now) => emit("inset", now === null ? 0 : STRIP_HEIGHT), {immediate: true});
 const face = computed(() => [streaming.value, missing.value, state.value?.version, state.value?.versions, state.value?.failure?.text.key, state.value?.cut].join());
 /** 稿滚出去了：框还停在这里，给一个回去看的。 */
 const away = ref(false);
@@ -167,8 +178,14 @@ const unseen = (): boolean => target.value !== null && !missing.value && float.v
 async function accept(replace = false): Promise<void> {
     if (unseen()) return;
     paper.accepting(true);
-    if (await draft.value?.accept({replace}) === true) props.editor?.view.focus();
-    else paper.accepting(false);
+    // 接在后面的稿与作者同时打的字并得到一起；换掉整章的并不了，到新的正文读进来为止先不收键入。
+    const release = state.value?.replaces === true && props.editor !== null ? holdTyping(props.editor) : null;
+    if (await draft.value?.accept({replace}) === true) {
+        props.editor?.view.focus();
+        return;
+    }
+    release?.();
+    paper.accepting(false);
 }
 async function reject(): Promise<void> {
     if (unseen()) return;
@@ -240,12 +257,21 @@ defineExpose({
                         <Button v-else-if="away" size="xs" variant="accent" class="markdown-ai-chapter__link" data-chapter-draft-goto @click="float?.reveal()">{{ text("ai.chapter.goTo") }}</Button>
                     </template>
                     <template #failure>
-                        <MarkdownAiFailure v-if="state.failure !== null" :failure="null" :message="port.t(state.failure.text)" :fixable="state.failure.settings !== null" @settings="openSettings" />
+                        <MarkdownAiFailure v-if="state.failure !== null" :failure="null" :message="port.t(state.failure.text)" :fixable="state.failure.settings !== null" :copy="state.failure.copy ? state.text : null" @settings="openSettings" />
                     </template>
                 </MarkdownAiBar>
             </div>
         </template>
     </MarkdownFloat>
+    <Transition name="markdown-ai-chapter-undo">
+        <div v-if="strip !== null" class="markdown-ai-chapter__strip" data-chapter-draft-strip :data-phase="state?.phase">
+            <div class="markdown-ai-chapter__pill nb-surface-glass-elevated" role="status">
+                <span class="markdown-ai-chapter__spark" :data-busy="strip === 'writing' || strip === 'reviewing' ? '' : undefined" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
+                <span>{{ text(`ai.chapter.strip.${strip}`) }}</span>
+                <Button v-if="strip === 'writing' || strip === 'reviewing'" size="xs" variant="secondary" :disabled="state?.busy" data-chapter-draft-strip-stop @mousedown.prevent @click="draft?.stop()">{{ text("ai.stop") }}</Button>
+            </div>
+        </div>
+    </Transition>
     <Transition name="markdown-ai-chapter-undo">
         <div v-if="applied && !shown && !props.aside" class="markdown-ai-chapter__undo">
             <MarkdownAiUndo kind="chapter" :places="1" :dropped="0" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @close="forgetApplied" @hold="holdUndo" />
@@ -288,6 +314,56 @@ defineExpose({
     justify-content: center;
     padding-inline: 12px;
     pointer-events: none;
+}
+
+.markdown-ai-chapter__strip {
+    position: absolute;
+    right: 0;
+    bottom: 10px;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: center;
+    padding-inline: 12px;
+    pointer-events: none;
+}
+
+.markdown-ai-chapter__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 14px 0 12px;
+    border-radius: var(--radius-pill);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    pointer-events: auto;
+}
+
+.markdown-ai-chapter__pill:has(button) {
+    padding-inline-end: 6px;
+}
+
+.markdown-ai-chapter__spark {
+    display: inline-flex;
+    color: var(--accent-text);
+}
+
+.markdown-ai-chapter__spark[data-busy] {
+    animation: markdown-ai-chapter-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes markdown-ai-chapter-breathe {
+    50% {
+        opacity: 0.4;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .markdown-ai-chapter__spark[data-busy] {
+        animation: none;
+    }
 }
 
 .markdown-ai-chapter__undo > * {

@@ -3,8 +3,10 @@
  * `chapter-drafts.ts`，两边收下走的是这里同一个 `accept`。
  *
  * 正文只由服务端写：收下之前先让编辑器把没保存的字存好，再请服务端把这一稿写进去。接在后面的稿不动前面的字，不用先问；换掉整章的稿，
- * 正文在写稿期间改过（或窗口重载过、已经不知道开写时是什么样）就先问一次，不悄悄盖掉作者的字。文件不在了、又说不清开写时本来就没有，
- * 按改名或删掉处理，不在旧路径上凭空建一份。
+ * 正文在写稿期间改过（或窗口重载过、已经不知道开写时是什么样）就先问一次，不悄悄盖掉作者的字。章改了名、挪了卷，按章号找到它此刻的文件；
+ * 哪里都没有、又说不清开写时本来就没有，按删掉处理，不在旧路径上凭空建一份。
+ *
+ * 服务端写文件到编辑器重新读入之间，作者可能还在打字：写之前先告诉编辑器要接上哪一截，它把两边都留下。
  *
  * 收没收下只认服务端的记录，刷新、另开窗口看到的是同一个答案；运行上的“已选定”只说明锁定了哪一稿。
  */
@@ -21,10 +23,13 @@ import type {ChapterDraftFailure} from "nbook/plugins/inline-ai/shared/contracts
 import type {FlowRunSummary, JsonValue, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
 import type {ContractOverrides, DraftPlacement, KeepSpan, ReviewVerdict, SettledDraft, StartWritingInput, writingPipelineContract} from "../shared/contracts";
-import {splitChapter} from "../shared/landing";
+import {appendedDraft, splitChapter} from "../shared/landing";
 import {chapterTarget, usable} from "./chapters";
 import type {ChapterTarget} from "./chapters";
-import {failureOf, reasonText} from "./failures";
+import {failureOf, reasonText, say} from "./failures";
+
+/** 收下以后编辑器最晚这么久读到新正文；打着字的，停下来才交给它。 */
+const REREAD_MS = 15_000;
 
 /** 开写时的正文：没有文件是 `absent`。 */
 type BaselineHash = string;
@@ -77,7 +82,9 @@ export interface WritingSession {
     readonly decisions: ComputedRef<readonly SettledDraft[] | null>;
     start(target: ChapterTarget, request: StartRequest): Promise<Started>;
     /** 收下一稿：先存好作者没保存的字，再请服务端写进正文。换掉整章又没确认过时交回 `confirm`，什么也没写。 */
-    accept(input: {readonly run: string; readonly snapshotId: string; readonly chapter: ChapterTarget; readonly placement: DraftPlacement; readonly replace: boolean}): Promise<Accepted>;
+    accept(input: {readonly run: string; readonly snapshotId: string; readonly text: string; readonly chapter: ChapterTarget; readonly placement: DraftPlacement; readonly joined: boolean; readonly replace: boolean}): Promise<Accepted>;
+    /** 这一章此刻的文件：改过名、挪过卷的按章号找；找不到的照旧交回。 */
+    whereIs(chapter: ChapterTarget): Promise<ChapterTarget>;
     /** 这一章等着决定的稿都不要了。 */
     reject(run: string, chapterId: string): Promise<ChapterDraftFailure | null>;
     draft(handle: WorkflowRunHandle): DraftSession;
@@ -89,6 +96,8 @@ export interface WritingSessionOptions {
     readonly runsUi: WorkflowRunsUi;
     readonly documents: DocumentCoordinator | null;
     readonly files: Pick<FilesService, "read">;
+    /** 按章号找这一章此刻的资源地址；没有为 null。 */
+    readonly locate: (chapterId: string) => Promise<string | null>;
     readonly newId: () => string;
     /** 章名，同标签上写的；不认得时为 null。 */
     readonly nameOf: (address: string) => string | null;
@@ -182,11 +191,20 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
     }
     /** 文件不在了，而开写时它在，或已经说不清（窗口重载过）。 */
     const moved = (run: string, hash: BaselineHash): boolean => hash === "absent" && baselines.get(run) !== "absent";
-    const refuse = (reason: Parameters<typeof reasonText>[0]): {readonly ok: false; readonly failure: ChapterDraftFailure} => ({ok: false, failure: {text: reasonText(reason), settings: null}});
+    const refuse = (reason: Parameters<typeof reasonText>[0]): {readonly ok: false; readonly failure: ChapterDraftFailure} => ({ok: false, failure: say(reason)});
 
     const named = (address: string): {readonly chapterName?: string} => {
         const name = options.nameOf(address);
         return name === null ? {} : {chapterName: name};
+    };
+
+    const whereIs: WritingSession["whereIs"] = async (chapter) => {
+        // 活页夹以外的章按路径认，挪走了就是另一份。
+        if (chapter.chapterId === chapter.path) return chapter;
+        const found = await options.files.read(chapter.address);
+        if (found.ok || found.code !== "not-found") return chapter;
+        const here = chapterTarget(await options.locate(chapter.chapterId));
+        return here?.chapterId === chapter.chapterId ? here : chapter;
     };
 
     const start: WritingSession["start"] = async (target, request) => {
@@ -201,21 +219,25 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
         return {ok: true, run: started.value.run};
     };
 
-    const accept: WritingSession["accept"] = async ({run, snapshotId, chapter, placement, replace}) => {
+    const accept: WritingSession["accept"] = async ({run, snapshotId, text, chapter: written, placement, joined, replace}) => {
+        const chapter = await whereIs(written);
         if (!await settle(chapter.address)) return refuse("blocked");
         const baseline = await baselineOf(chapter.address);
         if (baseline === null) return refuse("other");
         if (moved(run, baseline.hash)) return refuse("moved");
         if (placement === "replace" && !replace && !baseline.empty && baselines.get(run) !== baseline.hash) return {ok: false, failure: "confirm"};
+        const landed = placement === "append" ? documents?.appending?.(chapter.address, appendedDraft(text, joined ? "sentence" : "paragraph")) : undefined;
         const committed = await remote.commitDraft({
             project, runId: run, chapterId: chapter.chapterId, chapterPath: chapter.path, snapshotId,
             // 接在后面的不钉住前面的字：这一会儿别处又写了几句，照样接得上。
             ...(placement === "replace" || baseline.hash === "absent" ? {expectedBaselineHash: baseline.hash} : {}),
         });
         if (!committed.ok) {
+            landed?.();
             report(`writing: commit failed: ${committed.code}`);
             return {ok: false, failure: failureOf(committed.code)};
         }
+        if (landed !== undefined) setTimeout(landed, REREAD_MS);
         const {cut, savedBytesHash} = committed.value;
         baselines.set(run, savedBytesHash);
         if (settled.value?.some((item) => item.run === run && item.snapshotId === snapshotId) !== true) decided({run, chapterId: chapter.chapterId, snapshotId, at: Date.parse(committed.value.committedAt), cut});
@@ -242,6 +264,21 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
         const shown = computed(() => snapshots.value.find((item) => item.snapshotId === (picked.value ?? handle.summary.value?.selectedSnapshotId))
             ?? snapshots.value.findLast(usable) ?? snapshots.value.at(-1) ?? null);
         const first = computed(() => snapshots.value.find((item) => item.parentSnapshotId === null) ?? null);
+
+        const read = (snapshotId: string): Promise<DraftText | null> => {
+            let found = texts.get(snapshotId);
+            if (found === undefined) {
+                // 候选按内容存、不会变，读到了就留着；没读到的下次再读。
+                found = readDraftText(handle, snapshotId).then((draft) => {
+                    if (typeof draft !== "string") return draft;
+                    report(`writing: reading ${snapshotId} failed: ${draft}`);
+                    texts.delete(snapshotId);
+                    return null;
+                });
+                texts.set(snapshotId, found);
+            }
+            return found;
+        };
 
         const during = async (kind: "adopt" | "refine", work: () => Promise<TextRef | null>): Promise<void> => {
             if (busy.value !== null) return;
@@ -271,27 +308,16 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
                 picked.value = snapshotId;
                 failure.value = null;
             },
-            read: (snapshotId) => {
-                let found = texts.get(snapshotId);
-                if (found === undefined) {
-                    // 候选按内容存、不会变，读到了就留着；没读到的下次再读。
-                    found = readDraftText(handle, snapshotId).then((draft) => {
-                        if (typeof draft !== "string") return draft;
-                        report(`writing: reading ${snapshotId} failed: ${draft}`);
-                        texts.delete(snapshotId);
-                        return null;
-                    });
-                    texts.set(snapshotId, found);
-                }
-                return found;
-            },
+            read,
             adopt: (given = {}) => {
                 confirming.value = false;
                 return during("adopt", async () => {
                     const snapshot = shown.value;
                     const input = await readRunInput(handle);
                     if (snapshot === null || input === null) return reasonText("other");
-                    const done = await accept({run: handle.run, snapshotId: snapshot.snapshotId, chapter: input.chapter, placement: input.placement, replace: given.replace === true});
+                    const found = await read(snapshot.snapshotId);
+                    if (found === null) return reasonText("other");
+                    const done = await accept({run: handle.run, snapshotId: snapshot.snapshotId, text: found.text, chapter: input.chapter, placement: input.placement, joined: input.joined, replace: given.replace === true});
                     if (done.ok) options.adopted(snapshot.label);
                     else if (done.failure === "confirm") confirming.value = true;
                     else return done.failure.text;
@@ -302,8 +328,9 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
                 const snapshot = shown.value;
                 const input = await readRunInput(handle);
                 if (snapshot === null || input === null) return reasonText("other");
-                const {chapter, raw} = input;
-                // 新的运行也只能写回这个路径：章已经不在那里，就别再花一次钱。
+                const {raw} = input;
+                const chapter = await whereIs(input.chapter);
+                // 这一章已经没有文件了，就别再花一次钱。
                 const current = await baselineOf(chapter.address);
                 if (current !== null && moved(handle.run, current.hash)) return reasonText("moved");
                 const reviewer = raw["explicitReviewerRole"];
@@ -339,6 +366,7 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
         decisions,
         start,
         accept,
+        whereIs,
         reject,
         draft: (handle) => {
             let draft = drafts.get(handle.run);

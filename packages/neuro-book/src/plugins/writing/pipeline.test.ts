@@ -14,7 +14,7 @@ import {Database} from "bun:sqlite";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import {createHash} from "node:crypto";
 import {existsSync} from "node:fs";
-import {mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {mkdir, readFile, readdir, rename, rm, symlink, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
@@ -103,6 +103,9 @@ interface BookDisk {
     writes: number;
     /** 字节已经落盘、调用方还没收到结果时抛错：正好断电。 */
     dieAfterWrite: boolean;
+    /** 还没碰文件就断电。 */
+    dieBeforeWrite: boolean;
+    afterWrite: () => void;
 }
 
 function bookDisk(bookDir: string): BookDisk {
@@ -113,18 +116,29 @@ function bookDisk(bookDir: string): BookDisk {
             ? {ok: false as const, code: "not-found" as const, detail: address}
             : {ok: true as const, value: {bytes: new Uint8Array(bytes), baseline: {hash: createHash("sha256").update(bytes).digest("hex")}}};
     };
+    const list = async (address: string) => {
+        const entries = await readdir(pathOf(address), {withFileTypes: true}).catch(() => null);
+        return entries === null
+            ? {ok: false as const, code: "not-found" as const, detail: address}
+            : {ok: true as const, value: {entries: entries.map((entry) => ({name: entry.name, kind: entry.isDirectory() ? "directory" : "file"}))}};
+    };
     const disk: BookDisk = {
         writes: 0,
         dieAfterWrite: false,
+        dieBeforeWrite: false,
+        afterWrite: () => undefined,
         files: {
             read,
+            list,
             group: async (_options: unknown, use: (scoped: unknown, group: {readonly id: string}) => Promise<unknown>) => await use({
                 write: async (address: string, text: string, {expect: wanted}: {readonly expect: "absent" | {readonly hash: string}}) => {
                     const now = await read(address);
                     if ((now.ok ? now.value.baseline.hash : "absent") !== (wanted === "absent" ? "absent" : wanted.hash)) return {ok: false, code: "conflict", detail: address};
+                    if (disk.dieBeforeWrite) throw new Error("the process is gone");
                     await mkdir(dirname(pathOf(address)), {recursive: true});
                     await writeFile(pathOf(address), text);
                     disk.writes += 1;
+                    disk.afterWrite();
                     if (disk.dieAfterWrite) throw new Error("the process is gone");
                     return await read(address);
                 },
@@ -1753,12 +1767,12 @@ describe("Spec writing.pipeline Phase 1.5：活态拓扑图（L0/L1 双尺并行
 });
 
 describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文写", () => {
-    const PATH = "manuscripts.binder/1-雪夜.md";
+    const PATH = "manuscripts.binder/00001-雪夜.md";
     const FILE = {chapterId: "1", chapterPath: PATH};
     const RAW_BEAT = "旅人其实是勇者，他在门洞里认出了卫兵";
     /** 简报给写手的是过了保密的细纲，另带没过保密的节拍原话。 */
     const plotBrief: PlotPipelineBriefPort = {
-        fetchPipelineBrief: async ({outline, rest}) => ({text: `## 细纲（${rest === true ? "只给剩下的" : "全给"}）\n${outline ?? "旅人在门洞里认出了卫兵（注释：别写穿身份）"}`, invariants: [], beats: [{id: "beat-1", text: RAW_BEAT}]}),
+        fetchPipelineBrief: async ({outline, title, rest}) => ({text: `章名：${title ?? "（没给）"}\n### 这一场的秘密\n守住：旅人的来历\n## 细纲（${rest === true ? "只给剩下的" : "全给"}）\n${outline ?? "旅人在门洞里认出了卫兵（注释：别写穿身份）"}`, invariants: [{id: "s", kind: "secrecy_gate", statement: "守住：旅人的来历"}], beats: [{id: "beat-1", text: RAW_BEAT}]}),
     };
 
     /** 写出这些字以后一直等到被停下。 */
@@ -1813,6 +1827,9 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         // 现算的细纲带着注释给写手；没有大纲可传，也不带节拍作用。
         expect(w.prompt()).toContain("别写穿身份");
         expect(w.prompt()).not.toContain("BEAT_ROLE");
+        expect(w.prompt()).toContain("章名：雪夜");
+        // 秘密只讲一遍，不在“不可违背”里再列一次。
+        expect(w.prompt().split("旅人的来历")).toHaveLength(2);
         expect(await w.accept(first)).toMatchObject({ok: true, value: {cut: true, placement: "append"}});
         expect(await w.text()).toBe("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见\n");
 
@@ -1912,7 +1929,7 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect(await w.text()).toBe(before.replace("摇起了木橹。", "慢慢摇起了木橹。"));
     });
 
-    it("章节改了名或删了：不在旧路径上凭空建一份；换掉整章的稿不说清看过哪份正文就不写", async () => {
+    it("章节删了：不在旧路径上凭空建一份；换掉整章的稿不说清看过哪份正文就不写", async () => {
         const w = await scene("旧的一段。\n");
         w.model.queue(streamed(["新的一段。"]), streamed(["整章重写。"]));
         const run = await w.write();
@@ -1958,5 +1975,129 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect(await w.workflow.settled(started.value.run, new AbortController().signal)).toMatchObject({value: {state: "failed", error: "outline-missing"}});
         expect(w.model.requests).toEqual([]);
         expect(await (await createLightweightScene()).pipeline.start({project: "book", requestId: "no-plot", ...FILE})).toMatchObject({ok: false, code: "outline-missing"});
+    });
+
+    const DRAFT = "雪落了一整夜，城门还没有开。\n\n旅人停在门洞里，抬头看垛口上那盏灯。\n\n卫兵按住了刀，没有说话。";
+
+    it("断电以后作者在后面打了字、又改了稿里几处：重启时补上收下的记录，再点收下不写第二遍", async () => {
+        const w = await scene("旧的一段。\n");
+        w.model.queue(streamed([DRAFT]));
+        const run = await w.write();
+        w.disk.dieAfterWrite = true;
+        await expect(w.accept(run)).rejects.toThrow("the process is gone");
+        w.disk.dieAfterWrite = false;
+        const typed = `旧的一段。\n\n雪下了一整夜，城门还没有开。\n\n旅人停在门洞里，抬头看那盏灯。\n\n作者在后面打的一句。\n`;
+        await w.edit(typed);
+        const restarted = w.restart();
+        expect(await restarted.acceptedDrafts("book")).toMatchObject({ok: true, value: [{runId: run.run}]});
+        expect(await w.accept(run, restarted)).toMatchObject({ok: false, code: "partly-there"});
+        expect({writes: w.disk.writes, text: await w.text(), settled: restarted.settledDrafts("P").length}).toEqual({writes: 1, text: typed, settled: 1});
+    });
+
+    it("记下要写、还没写就断了电：重启后不算收下，再点照样写进去，只有一份", async () => {
+        const w = await scene("旧的一段。\n");
+        w.model.queue(streamed([DRAFT]));
+        const run = await w.write();
+        w.disk.dieBeforeWrite = true;
+        await expect(w.accept(run)).rejects.toThrow("the process is gone");
+        w.disk.dieBeforeWrite = false;
+        await w.edit("旧的一段。\n\n断电以后打的一句。\n");
+        const restarted = w.restart();
+        expect(await restarted.acceptedDrafts("book")).toEqual({ok: true, value: []});
+        expect((await w.accept(run, restarted)).ok).toBe(true);
+        expect(await w.text()).toBe(`旧的一段。\n\n断电以后打的一句。\n\n${DRAFT}\n`);
+    });
+
+    it("记录库被别的进程锁着：文件不动，说没有写成；放开以后作者又打了字，再收下只写一份", async () => {
+        const w = await scene("旧的一段。\n");
+        w.model.queue(streamed(["先收下的一稿，把库建出来。"]), streamed([DRAFT]));
+        expect((await w.accept(await w.write())).ok).toBe(true);
+        const before = await w.text();
+        const run = await w.write();
+        const locker = new Database(join(w.stateRoot, "writing", "commits.sqlite"));
+        locker.run("BEGIN IMMEDIATE");
+        try {
+            expect(await w.accept(run)).toMatchObject({ok: false, code: "write-failed"});
+        } finally {
+            locker.run("ROLLBACK");
+            locker.close();
+        }
+        expect(await w.text()).toBe(before);
+        await w.edit(`${before}\n作者又打了一句。\n`);
+        expect((await w.accept(run)).ok).toBe(true);
+        expect((await w.accept(run)).ok).toBe(true);
+        expect(await w.text()).toBe(`${before}\n作者又打了一句。\n\n${DRAFT}\n`);
+    }, 20_000);
+
+    it("写完文件、记收下时库被锁住：照样算收下，再点不写第二遍；库放开后重启也认得", async () => {
+        const w = await scene("");
+        w.model.queue(streamed([DRAFT]));
+        const run = await w.write();
+        const accepted: string[] = [];
+        w.pipeline.onAccepted(({commitId}) => void accepted.push(commitId));
+        const lockers: Database[] = [];
+        w.disk.afterWrite = () => {
+            const locker = new Database(join(w.stateRoot, "writing", "commits.sqlite"));
+            locker.run("BEGIN IMMEDIATE");
+            lockers.push(locker);
+        };
+        const first = await w.accept(run);
+        expect(first.ok).toBe(true);
+        for (const locker of lockers) {
+            locker.run("ROLLBACK");
+            locker.close();
+        }
+        await w.edit(`${await w.text()}\n后面打的一句。\n`);
+        expect(await w.accept(run)).toEqual(first);
+        const restarted = w.restart();
+        restarted.onAccepted(({commitId}) => void accepted.push(commitId));
+        expect(await restarted.acceptedDrafts("book")).toMatchObject({ok: true, value: [{runId: run.run}]});
+        // 重开以后又报一遍的是同一次收下：后面按它记的（把节拍记成已写）认得出，不做第二遍。
+        expect(new Set(accepted)).toEqual(new Set([first.ok ? first.value.commitId : ""]));
+        expect({writes: w.disk.writes, text: await w.text()}).toEqual({writes: 1, text: `${DRAFT}\n\n后面打的一句。\n`});
+    }, 20_000);
+
+    it("正文里本来就有稿里的一句：撤回以后再收下，照样写进去", async () => {
+        const old = "旅人停在门洞里，抬头看垛口上那盏灯。\n";
+        const w = await scene(old);
+        w.model.queue(streamed([DRAFT]));
+        const run = await w.write();
+        expect((await w.accept(run)).ok).toBe(true);
+        await w.edit(old);
+        expect((await w.accept(run)).ok).toBe(true);
+        expect({writes: w.disk.writes, text: await w.text()}).toEqual({writes: 2, text: `${old}\n${DRAFT}\n`});
+    });
+
+    it("另写一版没写出来：前面那份半截稿还收得下，磁盘上就是它", async () => {
+        const w = await scene("");
+        w.model.queue((request, signal, onDelta, meta) => {
+            onDelta({part: "text", text: "雪落了一夜，旅人停在门洞里"});
+            return failed("network", {retryable: true})(request, signal, () => undefined, meta);
+        }, failed("quota"));
+        const cut = await w.write();
+        const next = await w.write({supersede: cut.run});
+        expect(next).toMatchObject({state: "failed", snapshots: []});
+        expect(await w.workflow.get(cut.run)).toMatchObject({value: {summary: {state: "abandoned"}}});
+        expect(await w.accept(cut)).toMatchObject({ok: true, value: {cut: true}});
+        expect(await w.text()).toBe("雪落了一夜，旅人停在门洞里\n");
+    });
+
+    it("章认章号：写完以后改名、挪卷，收下写进新的文件，旧路径上不留东西；同章号之外的文件不碰", async () => {
+        const w = await scene("旧的一段。\n");
+        const binder = join(w.bookDir, "manuscripts.binder");
+        const moved = join(binder, "1-北行", "00001-城门未开.md");
+        await writeFile(join(binder, "00011-雪夜.md"), "别的章。\n");
+        w.model.queue(streamed([DRAFT]), streamed(["接着的一段。"]));
+        const run = await w.write();
+        await mkdir(dirname(moved), {recursive: true});
+        await rename(join(w.bookDir, PATH), moved);
+        expect(await w.accept(run)).toMatchObject({ok: true, value: {chapterPath: "manuscripts.binder/1-北行/00001-城门未开.md"}});
+        expect(await readFile(moved, "utf8")).toBe(`旧的一段。\n\n${DRAFT}\n`);
+        // 窗口还拿着旧地址接着写：写手看得到改名后的正文，收下也还是接在它后面。
+        const next = await w.write();
+        expect(w.prompt()).toContain("卫兵按住了刀，没有说话。");
+        expect((await w.accept(next)).ok).toBe(true);
+        expect(await readFile(moved, "utf8")).toBe(`旧的一段。\n\n${DRAFT}\n\n接着的一段。\n`);
+        expect({old: existsSync(join(w.bookDir, PATH)), other: await readFile(join(binder, "00011-雪夜.md"), "utf8")}).toEqual({old: false, other: "别的章。\n"});
     });
 });

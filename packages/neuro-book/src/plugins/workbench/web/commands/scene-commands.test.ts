@@ -25,7 +25,7 @@ import {partCommands, SET_PART_HIDDEN_COMMAND} from "./part-commands";
 import {OPEN_VIEW_COMMAND, viewCommands} from "./view-commands";
 import {
     AGENT_SCENE_ID,
-    ARRANGE_SCENE_VIEW_COMMAND,
+    ARRANGE_SCENE_VIEW_COMMAND, STACK_SCENE_VIEWS_COMMAND,
     TOGGLE_SCENE_VIEW_COMMAND,
     TOGGLE_SCENE_VIEW_FLOAT_COMMAND,
     TOGGLE_ZEN_COMMAND,
@@ -76,11 +76,13 @@ const TEST_VIEWS: ViewCatalog = new Map([
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list", location: "sidebar", order: 5, layout: "fill"}],
     ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
     [AGENT_CONVERSATION_VIEW_ID, {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
+    ["nbook.agent.session-groups", {title: "普通会话", icon: "i-lucide-list-tree", location: "auxiliarybar", container: "nbook.agent.sessions-hub", order: 1, layout: "fill", defaultPlaced: false}],
 ]);
 
 const TEST_CONTAINERS: ContainerCatalog = new Map([
     [PROJECT_VIEW_CONTAINER, {title: "项目", icon: "i-lucide-folder-kanban", location: "sidebar", order: 0}],
     ["nbook.story", {title: "故事", icon: "i-lucide-book-open", location: "sidebar", order: 10}],
+    ["nbook.agent.sessions-hub", {title: "会话", icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1}],
 ]);
 
 async function openSceneWindow(world: StorageWorld, id: string, client = "c1") {
@@ -239,7 +241,7 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(sceneAuxView(second.scenes.state.activeScene!, second.scenes.state.ephemeral)).toBeNull();
     });
 
-    it("分出来的一面：摆法、位置与分高按场景记，叠回去也留着；停进右岛收起搭子；禅模式另记一份；没开着主视图时摆不了", async () => {
+    it("分出来的一面：摆法、位置与分高按场景记，叠回去也留着；怎么摆都不收搭子；禅模式另记一份；没开着主视图时摆不了", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
         worlds.push(world);
@@ -257,12 +259,11 @@ describe("场景与双维命令与 Storage 持久化", () => {
         const rect = {x: 40, y: 60, width: 420, height: 300};
         scenes.actions.setPartRect(WRITING_SCENE_ID, draft, rect);
         expect(piece(scenes)).toMatchObject({form: "float", placement: {position: {x: 40, y: 60}, size: {width: 420, height: 300}}});
-        // 都浮着时能和搭子同时开；停进右岛只开一样。
         expect(await arrange(cheat, "float")).toBe(true);
         await commands[TOGGLE_COMPANION_COMMAND].run({});
         expect(scenes.state.companion.mode).toBe("float");
         expect(await arrange(draft, "island")).toBe(true);
-        expect(scenes.state.companion.mode).toBe("collapsed");
+        expect(scenes.state.companion.mode).toBe("float");
         scenes.actions.setPartRatio(WRITING_SCENE_ID, draft, 0.3);
 
         expect(scenes.actions.enterZen()).toBe(true);
@@ -281,6 +282,39 @@ describe("场景与双维命令与 Storage 持久化", () => {
         second.scenes.actions.setAuxView(WRITING_SCENE_ID, cheat);
         await waitUntil("读到摆法", () => piece(second.scenes)?.placement.ratio === 0.3);
         expect(piece(second.scenes)).toMatchObject({form: "stacked", placement: {position: {x: 40, y: 60}, size: {width: 420, height: 300}}});
+    });
+
+    it("单独摆着的卡：关了主视图还在，再打开也不动它们；全部收回一次叠回去；没缩放过的不记大小；不能停进右岛", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {scenes, commands} = await openSceneWindow(world, "w1");
+        const [cheat, draft, beats] = ["nbook.plot.chapter-cheat", "nbook.plot.chapter-draft", "nbook.plot.chapter-beats"];
+        const floating = (store: SceneStore) => scenePieces(store.state.activeScene!, store.state.ephemeral, 1440).filter(({from, form}) => from !== null && form === "float").map(({viewId}) => viewId).sort();
+        const toggle = () => commands[TOGGLE_SCENE_VIEW_COMMAND].run({viewId: cheat});
+        const stackAll = async () => (await commands[STACK_SCENE_VIEWS_COMMAND].run({})).ok;
+
+        await toggle();
+        expect(await stackAll()).toBe(false);
+        expect((await commands[ARRANGE_SCENE_VIEW_COMMAND].run({viewId: beats, form: "island"})).ok).toBe(false);
+        scenes.actions.movePart(WRITING_SCENE_ID, beats, {position: {x: 100, y: 90}});
+        scenes.actions.setPartRect(WRITING_SCENE_ID, draft, {x: 500, y: 90, width: 420, height: 300});
+        expect(scenes.state.ephemeral.arrangement[WRITING_SCENE_ID]!.parts![beats]).toEqual({form: "float", position: {x: 100, y: 90}});
+
+        await toggle();
+        expect(sceneAuxView(scenes.state.activeScene!, scenes.state.ephemeral)).toBeNull();
+        expect(floating(scenes)).toEqual([beats, draft]);
+        const second = await openSceneWindow(world, "w2");
+        await waitUntil("读到摆法", () => floating(second.scenes).length === 2);
+
+        await toggle();
+        expect(floating(scenes)).toEqual([beats, draft]);
+        // 主视图收着时也收得回来。
+        await toggle();
+        expect(await stackAll()).toBe(true);
+        expect(floating(scenes)).toEqual([]);
+        // 位置还记着，下次从菜单浮出来回到那里。
+        expect(scenes.state.ephemeral.arrangement[WRITING_SCENE_ID]!.parts![draft]).toMatchObject({form: "stacked", position: {x: 500, y: 90}});
     });
 
     it("收起视图：场景按需打开的右岛收回，浮着时也一样，布局文档不动（views.md 输出 14）", async () => {
@@ -319,13 +353,13 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
         expect(scenes.state.mode).toBe("scene");
         expect(scenes.state.companion.mode).toBe("float");
-        // 场景备着的视图：设定参考换进左岛，本章剧情展开成右岛并让搭子收起；IDE 的布局不动。
+        // 场景备着的视图：设定参考换进左岛，本章剧情展开成右岛，搭子还开着；IDE 的布局不动。
         const before = layout.actions.document();
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.canon.entries"})).toEqual({ok: true, value: null});
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.plot.chapter-cheat"})).toEqual({ok: true, value: null});
         expect(scenes.state.mode).toBe("scene");
         expect(scenes.state.ephemeral).toMatchObject({sidebarView: {[WRITING_SCENE_ID]: "nbook.canon.entries"}, auxView: {[WRITING_SCENE_ID]: "nbook.plot.chapter-cheat"}});
-        expect(scenes.state.companion.mode).toBe("collapsed");
+        expect(scenes.state.companion.mode).toBe("float");
         expect(layout.actions.document()).toBe(before);
         // “剧情”与设定参考同一个容器，但场景里不画它：换到 IDE 模式。
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.plot.nav"})).toEqual({ok: true, value: null});
@@ -367,7 +401,7 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(JSON.stringify(layout.actions.document())).toBe(floated);
     });
 
-    it("Agent 景里打开右栏的视图：舞台换看它，留在场景里、IDE 的布局不变；打开消息视图就换回来", async () => {
+    it("Agent 景里打开右栏的视图：舞台换看它，留在场景里、IDE 的布局不变；待命视图首次落位也留在场景里；打开消息视图就换回来", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
         worlds.push(world);
@@ -381,9 +415,17 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(layout.actions.document()).toBe(before);
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
         expect(scenes.state.ephemeral.stageContainer).toEqual({});
+
+        // 待命视图（`defaultPlaced: false`）首次经命令落进右栏：主舞台切到它的容器，不退回 IDE 模式。
+        expect(findTab(layout.actions.document(), viewKey("nbook.agent.session-groups"))).toBeNull();
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.agent.session-groups"})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("scene");
+        expect(scenes.state.activeSceneId).toBe(AGENT_SCENE_ID);
+        expect(scenes.state.ephemeral.stageContainer).toEqual({[AGENT_SCENE_ID]: "nbook.agent.sessions-hub"});
+        expect(findTab(layout.actions.document(), viewKey("nbook.agent.session-groups"))).not.toBeNull();
     });
 
-    it("场景视图的开关：再按一次收回；当前场景没有备着它时说明原因；展开搭子会收起右岛", async () => {
+    it("场景视图的开关：再按一次收回；当前场景没有备着它时说明原因", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
         worlds.push(world);
@@ -395,15 +437,9 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)).toEqual({ok: true, value: null});
         expect(scenes.state.ephemeral.auxView).toEqual({});
 
-        await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat);
-        await commands[TOGGLE_COMPANION_COMMAND].run({});
-        expect(scenes.state.companion.mode).toBe("float");
-        expect(scenes.state.ephemeral.auxView).toEqual({});
-
         // 右岛与浮窗之间换形态：没开着时换不了；收起再打开时还是上次的形态。
         expect(await commands[TOGGLE_SCENE_VIEW_FLOAT_COMMAND].run({})).toMatchObject({ok: false, code: "unavailable"});
         await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat);
-        expect(scenes.state.companion.mode).toBe("collapsed");
         expect(await commands[TOGGLE_SCENE_VIEW_FLOAT_COMMAND].run({})).toEqual({ok: true, value: null});
         expect(sceneAuxFloat(scenes.state.activeScene!, scenes.state.ephemeral, 1440)).toBe(cheat.viewId);
         await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat);
@@ -421,7 +457,7 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)).toMatchObject({ok: false, code: "unavailable"});
     });
 
-    it("右岛和展开的搭子互斥：打开右岛收起搭子，展开搭子收起右岛", async () => {
+    it("右岛和展开的搭子一起开着，开合一样不动另一样；批注页边要用右缘时两样都让开", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
         worlds.push(world);
@@ -438,7 +474,7 @@ describe("场景与双维命令与 Storage 持久化", () => {
             ["aux", () => commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)],
             ["companion", () => commands[TOGGLE_COMPANION_COMMAND].run({})],
         ] as const;
-        const together = [["aux", ["aux"]], ["companion", ["companion"]], ["aux", ["aux"]], ["aux", []]] as const;
+        const together = [["aux", ["aux"]], ["companion", ["aux", "companion"]], ["aux", ["companion"]], ["aux", ["aux", "companion"]], ["companion", ["aux"]], ["aux", []]] as const;
         for (const [name, expected] of together) {
             expect(await steps.find((step) => step[0] === name)![1]()).toEqual({ok: true, value: null});
             expect(open()).toEqual([...expected]);
@@ -453,6 +489,11 @@ describe("场景与双维命令与 Storage 持久化", () => {
             expect(scenes.state.rightEdgeTaken).toBe(false);
         }
 
+        for (const [, toggle] of steps) await toggle();
+        expect(open()).toEqual(["aux", "companion"]);
+        scenes.actions.yieldRightEdge();
+        expect(open()).toEqual([]);
+
         // 只有写作景的稿纸要让：别的场景、IDE 模式里展开着搭子，批注页边照画。
         await commands[TOGGLE_COMPANION_COMMAND].run({});
         expect(scenes.state.rightEdgeTaken).toBe(true);
@@ -463,7 +504,7 @@ describe("场景与双维命令与 Storage 持久化", () => {
         await commands[SELECT_SCENE_COMMAND].run({sceneId: WRITING_SCENE_ID});
     });
 
-    it("浮着的右侧视图和展开的搭子能同时开；停回右岛时搭子收起；窗口窄到一扇就盖住整页时仍只开一样", async () => {
+    it("右侧视图在右岛与浮窗之间换，展开的搭子都不收；窗口窄到一扇就盖住整页时只开一样", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
         worlds.push(world);
@@ -482,7 +523,8 @@ describe("场景与双维命令与 Storage 持久化", () => {
         await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat);
         expect(open()).toEqual(["aux", "companion"]);
         await commands[TOGGLE_SCENE_VIEW_FLOAT_COMMAND].run({});
-        expect(open()).toEqual(["aux"]);
+        expect(open()).toEqual(["aux", "companion"]);
+        await commands[TOGGLE_COMPANION_COMMAND].run({});
 
         await commands[TOGGLE_SCENE_VIEW_FLOAT_COMMAND].run({});
         scenes.actions.setCompanionNarrow(true);

@@ -110,7 +110,7 @@ describe("正在对", () => {
         w.matches.expect(CHAPTER);
         w.run("m", "failed", "model-network");
         w.clock.advance(60_000);
-        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.network"), settings: null}});
+        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.network"), settings: null, copy: false}});
     });
 
     test("对完了、节拍还没读回来时不闪出“对上正文”；读回来以后就没事了", async () => {
@@ -128,7 +128,7 @@ describe("正在对", () => {
         const w = await known();
         w.store.refuse = "no-model";
         await w.matches.start(TARGET);
-        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.unbound"), settings: "roles"}});
+        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.unbound"), settings: "roles", copy: false}});
         w.store.refuse = null;
         await w.matches.start(TARGET);
         expect(w.see(open("a"))).toEqual({phase: "running", failure: null});

@@ -1,5 +1,5 @@
 /**
- * 细纲页的“写正文”（docs/specs/plot/author-ui.md 输出 39）：真实的世界服务与面板，写作插件那一侧用一份手动拨的状态代替（它的行为在
+ * 细纲页的“写正文”（docs/specs/plot/author-ui.md 输出 40）：真实的世界服务与面板，写作插件那一侧用一份手动拨的状态代替（它的行为在
  * `writing/web/session.test.ts`，两边接在一起由 `e2e/chapter-write.e2e.ts` 走）。
  */
 
@@ -94,7 +94,7 @@ describe("细纲页写正文", () => {
         await waitUntil("在审", () => line() === "reviewing");
         venue.state.value = {...STATE, phase: "ready", text: "雨停了。"};
         await waitUntil("写好了", () => line() === "ready" && !button().exists());
-        venue.state.value = {...STATE, phase: "ready", failure: {text: {kind: "text", ns: "nbook.plot", key: "cheat.write.failed"}, settings: null}};
+        venue.state.value = {...STATE, phase: "ready", failure: {text: {kind: "text", ns: "nbook.plot", key: "cheat.write.failed"}, settings: null, copy: false}};
         await waitUntil("没写成", () => line() === "failed");
 
         venue.state.value = null;

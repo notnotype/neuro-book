@@ -124,12 +124,15 @@ export const wholeInTree = (rect: LayoutFloatRect, extent: GridExtent | null): L
 /** 放不下时先收哪个区域（输出 10）。 */
 const COLLAPSE_REGIONS: ReadonlyArray<PanelName> = ["auxiliarybar", "panel", "sidebar"];
 
+/** 场景里右岛开着时的次序（输出 10）：它是作者刚点开的，先让出左岛。 */
+export const ISLAND_COLLAPSE_REGIONS: ReadonlyArray<PanelName> = ["panel", "sidebar", "auxiliarybar"];
+
 /**
  * 放不下时收走的先后（输出 10）：按右栏、底部面板、侧栏，各区域里的面板按树序。不显示的在里面也无妨，收走的只从显示着的里面挑：
  * 锚只在区域空着时显示（ADR 0050），那时这块空面板按它的区域排。不在这张表里的工具面板排在后面。
  */
-export function collapseOrder(doc: LayoutDoc): ReadonlyArray<string> {
-    return COLLAPSE_REGIONS.flatMap((region) => {
+export function collapseOrder(doc: LayoutDoc, regions: ReadonlyArray<PanelName> = COLLAPSE_REGIONS): ReadonlyArray<string> {
+    return regions.flatMap((region) => {
         const hit = regionNodeOf(doc, region);
         return hit === null ? [] : treeLeaves(hit.node).map((leaf) => leaf.id);
     });

@@ -1,6 +1,6 @@
 /**
  * 从细纲写出正文的整条路（docs/specs/writing/pipeline.md 输出 13 到 21、docs/specs/workbench/inline-ai.md 的“整章的稿”、docs/specs/plot/
- * author-ui.md 输出 39）：真实 Chrome、生产构建、真实的服务端与磁盘，模型是本机的假端点。每一步都核对磁盘上的全文：收下以前一字不变，收下
+ * author-ui.md 输出 40）：真实 Chrome、生产构建、真实的服务端与磁盘，模型是本机的假端点。每一步都核对磁盘上的全文：收下以前一字不变，收下
  * 以后正好多出那一稿，不丢、不重、不错位。
  */
 
@@ -294,14 +294,90 @@ test("没额度、写出来不成样子、写到一半断了：原因和下一�
     await expect(accept(page)).toBeEnabled();
     expect(await venue.disk()).toBe("");
 
-    await venue.reply(DRAFT);
+    // 再试一次又没写成：前面写好的半截还在，刷新也在，收得下。
+    await venue.reply({status: 402});
     await box(page).locator("[data-inline-ai-again]").click();
+    await expect(failure(page)).toContainText("额度用完了");
+    await expect.poll(() => paper(page)).toEqual([LINES[0]]);
+    await page.reload();
+    await expect(failure(page)).toContainText("额度用完了");
+    await expect.poll(() => paper(page)).toEqual([LINES[0]]);
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`${LINES[0]!}\n`);
+    await taken(page);
+
+    await writeFile(join(venue.book, CHAPTER), "");
+    await showOutline(page);
+    await venue.reply(DRAFT);
+    await writeButton(page).click();
     await expect.poll(() => paper(page)).toEqual(LINES);
     await ready(page);
     await expect(failure(page)).toHaveCount(0);
     await accept(page).click();
     await expect.poll(() => venue.disk()).toBe(`${DRAFT}\n`);
     await taken(page);
+});
+
+test("点了收下马上接着打字：字和稿都在，稿只有一份，不弹磁盘冲突", async ({page}) => {
+    const own = "作者自己写的开头。\n";
+    await writeFile(join(venue.book, CHAPTER), own);
+    await openOutline(page, venue);
+    // 打得快、打得慢：稿写进来的那一刻落在头几个字里、中间，或整句之后。
+    for (const delay of [8, 35, 100]) {
+        await writeFile(join(venue.book, CHAPTER), own);
+        await expect.poll(() => paper(page)).toEqual(["作者自己写的开头。"]);
+        await venue.reply(DRAFT);
+        await writeButton(page).click();
+        await ready(page);
+        await expect.poll(() => paper(page)).toEqual(["作者自己写的开头。", ...LINES]);
+        await prose(page).locator("p").first().click();
+        await page.keyboard.press("End");
+        // 点击不挪走光标，下一刻就打字。
+        await accept(page).evaluate((element: HTMLElement) => element.click());
+        await page.keyboard.type("接着打的一二三四五六七。", {delay});
+        const all = (await paper(page)).join("");
+        expect(all).toContain("一二三四五六七。");
+        await taken(page);
+        await page.keyboard.press("Control+s");
+        // 打在稿写进来之前的在它前面，之后的在它后面；一个字不少、稿只有一份。
+        await expect.poll(async () => (await venue.disk()).split(DRAFT).length).toBe(2);
+        await expect.poll(async () => [...(await venue.disk()).replace(DRAFT, "").replace("作者自己写的开头。", "").replace(/\s/gu, "")].sort().join("")).toBe([..."接着打的一二三四五六七。"].sort().join(""));
+        await expect(page.locator('[data-editor-group-active] [role="alert"]').filter({hasText: /\S/u})).toHaveCount(0);
+    }
+});
+
+test("行内改稿还没定时写整章：看得到正在写、停得下来；定完那一处，整章的框回来，照样收得下", async ({page}) => {
+    await writeFile(join(venue.book, CHAPTER), "作者自己写的开头。\n");
+    await openOutline(page, venue);
+    await prose(page).locator("p").first().click();
+    await page.keyboard.press("Control+j");
+    const inline = page.locator(".markdown-inline-ai__card:visible");
+    await expect(inline).toBeVisible();
+    await venue.reply({chunks: PARTS, pause: {after: 2, name: "条"}});
+    await writeButton(page).click();
+    const strip = page.locator("[data-chapter-draft-strip]:visible");
+    await expect(strip).toContainText("正在写整章");
+    await expect(box(page)).toHaveCount(0);
+    // 两样叠不到一起。
+    await expect.poll(async () => (await strip.locator("> *").boundingBox())!.y - await inline.evaluate((element) => element.getBoundingClientRect().bottom)).toBeGreaterThan(0);
+    await expect.poll(() => paper(page)).toContain(LINES[0]);
+    await strip.locator("[data-chapter-draft-strip-stop]").click();
+    await expect(strip).toContainText("先定好这一处");
+    await inline.locator("textarea").press("Escape");
+    await ready(page);
+    await expect(strip).toHaveCount(0);
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`作者自己写的开头。\n\n${LINES[0]!}\n`);
+});
+
+test("窗口 900 宽：“本章剧情”照样开在右边，从那里写得了正文", async ({page}) => {
+    await page.setViewportSize({width: 900, height: 900});
+    await openOutline(page, venue);
+    await venue.reply(DRAFT);
+    await writeButton(page).click();
+    await ready(page);
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`${DRAFT}\n`);
 });
 
 test("去写别的章：写好了有一条能点回来的通知；从稿纸点到运行图，在那里收下，稿纸同时收下，只写进一次", async ({page}) => {

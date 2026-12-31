@@ -114,7 +114,7 @@ function writeFrame({chapter: exit, join: joinExit}: Exits, {frame, gate}: Opene
         for (const note of notes) {
             const entries = [...new Set(gates.flatMap((item) => exit.blockersOf(item, {text: note.text})))];
             if (entries.length > 0) withheld.push({note: note.id, reason: "name", entries});
-            else items.push({label: `${where}的作者注释`, text: `作者注释：${note.text}`, protect: true, ...(written ? {written} : {})});
+            else items.push({label: `${where}的作者注释`, text: `${fixed.NOTE_PREFIX}${note.text}`, protect: true, ...(written ? {written} : {})});
         }
     };
     // 整章的注释只写一次，哪一份都要能给。

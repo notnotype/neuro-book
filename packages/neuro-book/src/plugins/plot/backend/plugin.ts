@@ -167,7 +167,7 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 return typeof result === "string" ? fail(result) : fitted({version: main.version, ...result});
             }),
             pipelineBrief: (input) => withView((main) => {
-                const result = composePipelineBrief({view: main, chapter: input.chapter, ...(input.rest === undefined ? {} : {rest: input.rest}), ...(input.outline === undefined ? {} : {outline: input.outline}), targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
+                const result = composePipelineBrief({view: main, chapter: input.chapter, ...(input.title === undefined ? {} : {title: input.title}), ...(input.rest === undefined ? {} : {rest: input.rest}), ...(input.outline === undefined ? {} : {outline: input.outline}), targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
                 return typeof result === "string" ? fail(result) : fitted({version: main.version, ...result});
             }),
             openViewpoint: async (input) => {

@@ -175,7 +175,7 @@ export function compileWriterPrompt(input: {
 
         const user = [
             controlHeader,
-            renderInvariantsSection(contract.invariants),
+            renderInvariantsSection(ownInvariants(contract.invariants, input.pipelineBriefText)),
             input.pipelineBriefText || `## 细纲\n${input.outline}`,
             renderVolatileTail(contract.slots, styleSpec, input.aiNotes),
             renderWritten(input),
@@ -204,7 +204,7 @@ export function compileWriterPrompt(input: {
         controlHeader,
         input.charterSummary !== "" ? `## 作品基调摘要\n${input.charterSummary}` : "",
         input.pipelineBriefText || `## 细纲\n${input.outline}`,
-        renderInvariantsSection(contract.invariants),
+        renderInvariantsSection(ownInvariants(contract.invariants, input.pipelineBriefText)),
     ].filter(Boolean).join("\n\n");
 
     const zone2 = [renderVolatileTail(contract.slots, styleSpec, input.aiNotes), renderWritten(input)].filter(Boolean).join("\n\n");
@@ -223,6 +223,10 @@ export function compileWriterPrompt(input: {
     const system = [...baseSystemParts, excerptsBlock].filter(Boolean).join("\n\n");
     return {system, user};
 }
+
+/** 秘密在简报里讲过一遍、说清了是要守住的：写手的承重墙里不再列，免得读成必须写出来。审稿尺照旧逐条核。 */
+const ownInvariants = (invariants: readonly PipelineInvariant[], brief: string): readonly PipelineInvariant[] =>
+    invariants.filter((inv) => inv.kind !== "secrecy_gate" || !inv.statement.split("；").every((line) => brief.includes(line)));
 
 function renderInvariantsSection(invariants: readonly PipelineInvariant[]): string {
     if (invariants.length === 0) return "";
@@ -351,7 +355,7 @@ export function compilePlotRulerPrompt(input: {
     readonly paragraphs: readonly ParagraphSpan[];
 }): CompiledPrompt {
     const system =
-        "你是剧情承重墙审稿尺。只检查草稿是否违反给定的承重墙不变量（人物知情越界、马甲称谓穿帮、漏写关键伏笔、违反章末落点）或出现严重逻辑硬伤。"
+        "你是剧情承重墙审稿尺。只检查草稿是否违反给定的承重墙不变量（人物知情越界、马甲称谓穿帮、漏写关键伏笔、违反章末落点）或出现严重逻辑硬伤。secrecy_gate 是要守住的秘密，没写出来不算漏写。"
         + "严禁打总分，严禁挑剔修辞偏好；所有正事实问题必须原样摘录对应 `[paraId]` 中的原文短句（不少于 4 个汉字），没有实锤问题返回空数组。";
 
     const user = [

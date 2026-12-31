@@ -198,7 +198,7 @@ export function sampleWriting(options: SampleOptions): {readonly session: Writin
     const session = createWritingSession({
         project: PROJECT, remote, runsUi, documents: null,
         files: {read: async () => (options.changed === true ? {ok: true, value: {text: "后来手写的一段。", baseline: {hash: "changed"}}} : {ok: true, value: {text: "", baseline: {hash: "empty"}}})} as unknown as WritingSessionOptions["files"],
-        newId: () => crypto.randomUUID(), nameOf: () => null, adopted: (label) => record("adopted", {label}), report: (message) => record("report", {message}), signal: new AbortController().signal,
+        locate: async () => null, newId: () => crypto.randomUUID(), nameOf: () => null, adopted: (label) => record("adopted", {label}), report: (message) => record("report", {message}), signal: new AbortController().signal,
     });
     return {session, handle};
 }

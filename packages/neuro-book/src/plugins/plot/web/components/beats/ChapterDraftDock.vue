@@ -14,6 +14,8 @@ defineOptions({name: "ChapterDraftDock"});
 const props = defineProps<{
     drafts: Pick<ChapterDrafts, "slot" | "flush" | "open">;
     chapterId: string;
+    /** 这一章已经有节拍：没写的只是粗纲，不是整章空白。 */
+    hasBeats?: boolean;
     /** 没存上的原因怎么说。 */
     reason: (failure: CanonFailure) => string;
 }>();
@@ -31,7 +33,7 @@ const state = computed<{readonly text: string; readonly tone: "ok" | "warn" | "b
     if (now.saving === "failed") return {text: text("cheat.draftFailed", {reason: now.failure === null ? "" : props.reason(now.failure)}), tone: "warn"};
     if (now.saving === "conflict") return {text: text("cheat.draftUnsaved"), tone: "warn"};
     if (busyShown.value) return {text: text("cheat.draftSaving"), tone: "busy"};
-    return resting.value === "empty" ? {text: text("cheat.draftEmpty"), tone: undefined} : {text: text("cheat.draftSaved"), tone: "ok"};
+    return resting.value === "empty" ? {text: text(props.hasBeats ? "cheat.roughEmpty" : "cheat.draftEmpty"), tone: undefined} : {text: text("cheat.draftSaved"), tone: "ok"};
 });
 </script>
 

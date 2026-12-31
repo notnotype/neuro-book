@@ -112,6 +112,7 @@ function setup(options: {externalUnread?: (sessionId: string) => boolean; contac
     const companion = ref<InstanceType<typeof WritingCompanion> | null>(null);
     const position = ref<{x: number; y: number} | null>(null);
     const size = ref<{width: number; height: number} | null>(null);
+    const place = ref<{anchor: {right: number; bottom: number} | null; dockable: boolean}>({anchor: null, dockable: true});
     const Host = defineComponent({
         setup() {
             return () => h(WritingCompanion, {
@@ -133,6 +134,7 @@ function setup(options: {externalUnread?: (sessionId: string) => boolean; contac
                 mode: mode.value,
                 position: position.value,
                 size: size.value,
+                ...place.value,
                 "onUpdate:position": (next: {x: number; y: number}) => {
                     position.value = next;
                 },
@@ -155,7 +157,7 @@ function setup(options: {externalUnread?: (sessionId: string) => boolean; contac
     });
     const wrapper = mount(Host, {global: textOf(options.locale ?? "zh-CN"), attachTo: document.body});
     mounted.push(wrapper);
-    return {wrapper, companion, contactList, state, providers, activity, hasModel, host, mode, position, size, modes, opens, seen, reveals, reloads: () => reloads, modelSettings: () => modelSettings, answer: (next: typeof answer) => {
+    return {wrapper, companion, contactList, state, providers, activity, hasModel, host, mode, position, size, place, modes, opens, seen, reveals, reloads: () => reloads, modelSettings: () => modelSettings, answer: (next: typeof answer) => {
         answer = next;
     }};
 }
@@ -404,6 +406,20 @@ describe("写作搭子", () => {
         capsule()!.click();
         await flushPromises();
         expect(mode.value).toBe("dock");
+    });
+
+    it("宿主给了停的地方：没拖动过时停在那里、不当成作者摆的；停靠不了时那一枚按不动、写着原因，画成停靠时照样能换回来", async () => {
+        const world = setup();
+        await flushPromises();
+        world.place.value = {anchor: {right: 402, bottom: 220}, dockable: false};
+        await flushPromises();
+        expect([shell()!.style.right, shell()!.style.bottom]).toEqual(["402px", "220px"]);
+        expect(world.position.value).toBeNull();
+        expect(dockButton().disabled).toBe(true);
+        expect(dockButton().title).not.toBe("");
+        world.mode.value = "dock";
+        await flushPromises();
+        expect(dockButton().disabled).toBe(false);
     });
 
     it("页面一加载就是展开的浮窗：不抢焦点；一开始就收起的：不画外壳的默认胶囊，只有自己的", async () => {

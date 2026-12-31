@@ -21,6 +21,7 @@ import type {DraftCommittedReceipt} from "../shared/contracts";
 import {draftMarkdown, splitChapter} from "../shared/landing";
 import {RECORD_FAILURES, RECORD_FLOW_ID, RECORD_KEY, sentenceKeys} from "../shared/match";
 import type {ChapterMatch, MatchResult} from "../shared/match";
+import {chapterFile} from "./chapter-file";
 import {MatchStore} from "./match-store";
 import type {StoredMatch} from "./match-store";
 import type {RecordWorld} from "./record-world";
@@ -63,7 +64,7 @@ type UndoOutcome = {readonly ok: true} | {readonly ok: false; readonly code: "un
 export interface RecorderOptions {
     readonly workflow: WorkflowHost;
     readonly models: ModelPort | null;
-    readonly files: Pick<WorkspaceFiles, "read"> | null;
+    readonly files: Pick<WorkspaceFiles, "read" | "list"> | null;
     readonly world: RecordWorld;
     readonly clock: RuntimeClock;
     readonly storePath: string | null;
@@ -139,10 +140,15 @@ export class ChapterRecorder {
         return {matched: new Set(found.matched.map((item) => item.change)).size, missing: found.missing, stuck: [...found.stuck], cut: found.cut, revision: found.revision, undone: found.undone};
     }
 
-    /** 收下了一稿：这一章还在对的那次对的是旧的正文，不要了，重开一次。 */
+    /**
+     * 收下了一稿：这一章还在对的那次对的是旧的正文，不要了，重开一次。写完文件就断电的，重新打开时会照原来的收下编号再来一遍：先试着开始，
+     * 同一次收下已经对过、正在对的交回原来那次，不另开、也不打断它。
+     */
     async acceptedDraft(receipt: DraftCommittedReceipt): Promise<void> {
         if (!inBinder(receipt.chapterId)) return;
         const started = await this.#oneByOne(this.#starting, `${receipt.project}\n${receipt.chapterId}`, async () => {
+            const first = await this.#startFor(receipt);
+            if (first.ok || first.code !== "already-active") return first;
             await this.#clear(receipt.project, receipt.chapterId, () => true);
             return this.#startFor(receipt);
         });
@@ -286,11 +292,11 @@ export class ChapterRecorder {
     }
 
     async #read(project: string, {chapter, path}: RecordInput): Promise<Prepared> {
-        const ask = async (): Promise<RecordPrompt | null> => valueOf(await this.#onText(project, path, (text) => this.options.world.prompt(project, {chapter, text})));
+        const ask = async (): Promise<RecordPrompt | null> => valueOf(await this.#onText(project, chapter, path, (text) => this.options.world.prompt(project, {chapter, text})));
         // 问一遍是等世界读到刚写进去的正文。再让早先对上的跟上它：改过几个字的换成新的原句，整章换掉的退回没写到、跟着一起问。
         await ask();
         await this.#follow(project, chapter);
-        const {body} = await this.#chapterText(project, path);
+        const {body} = await this.#chapterText(project, chapter, path);
         return {prompt: await ask(), seen: sentenceKeys(body)};
     }
 
@@ -308,7 +314,7 @@ export class ChapterRecorder {
             const before = draft === null ? [] : await this.#withdrawnBefore(project, chapter, draft);
             let match: StoredMatch | null = null;
             const revision = await this.#land(project, context.signal, async (yields) => {
-                const composed = await this.#onText(project, path, (text) => world.compose(project, {chapter, text, requestId, refs, reply: reply ?? "", before, yields}));
+                const composed = await this.#onText(project, chapter, path, (text) => world.compose(project, {chapter, text, requestId, refs, reply: reply ?? "", before, yields}));
                 if (!composed.ok) return composed;
                 const {readable, request, matched, stuck, missing, written} = composed.value;
                 if (reply !== null && !readable) throw new FlowError(RECORD_FAILURES.unreadable, "no line of the reply could be read");
@@ -389,17 +395,20 @@ export class ChapterRecorder {
         throw new FlowError(RECORD_FAILURES.refused, "the world kept changing");
     }
 
-    async #chapterText(project: string, path: string): Promise<{readonly body: string; readonly digest: string | null}> {
-        const found = await this.options.files?.read(`projects://${project}/${path}`);
+    /** 章认章号：开始以后改了名、挪了卷，读它此刻的文件。 */
+    async #chapterText(project: string, chapter: string, known: string): Promise<{readonly body: string; readonly digest: string | null}> {
+        const {files} = this.options;
+        const path = files === null ? null : await chapterFile(files, project, chapter, [known]);
+        const found = path === null ? null : await files!.read(`projects://${project}/${path}`);
         if (found?.ok !== true) return {body: "", digest: null};
         const text = new TextDecoder("utf-8", {ignoreBOM: true}).decode(found.value.bytes);
         return {body: splitChapter(text).body, digest: createHash("sha256").update(text).digest("hex")};
     }
 
     /** 对着磁盘上此刻的正文算：世界还没读到时等一等。 */
-    async #onText<T>(project: string, path: string, ask: (digest: string | null) => Promise<CanonResult<T>>): Promise<CanonResult<T>> {
+    async #onText<T>(project: string, chapter: string, path: string, ask: (digest: string | null) => Promise<CanonResult<T>>): Promise<CanonResult<T>> {
         for (let attempt = 0; attempt < STALE_TRIES; attempt += 1) {
-            const answer = await ask((await this.#chapterText(project, path)).digest);
+            const answer = await ask((await this.#chapterText(project, chapter, path)).digest);
             // 刚新建的章，世界连它的文件都还没看见。
             if (answer.ok || (answer.failure.code !== "stale-text" && answer.failure.code !== "chapter-not-found")) return answer;
             await this.#wait();

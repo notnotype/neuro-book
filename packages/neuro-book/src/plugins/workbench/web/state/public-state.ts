@@ -34,6 +34,8 @@ export const workbenchState = definePublicState("nbook.workbench", {
     sceneAuxView: {type: "string", unready: ""},
     /** 右侧每一块此刻怎么摆，格式见 `sceneFormOf`。 */
     sceneForms: {type: "string", unready: ""},
+    /** 正拿着的那一面停在主视图上面时，是哪个视图；没有时是空串。 */
+    sceneReturning: {type: "string", unready: ""},
     /** 当前场景能进禅模式；正在禅模式里；禅模式里正文的标记收着。 */
     zenOffered: {type: "boolean", unready: false, reason: workbenchText("state.zenOffered.reason")},
     zen: {type: "boolean", unready: false, reason: workbenchText("state.zen.reason")},
@@ -82,6 +84,7 @@ export function workbenchStateBindings(
         sceneSidebarView: computed(() => (scene.value === null ? "" : (sceneSidebarView(scene.value, scenes!.state.ephemeral) ?? ""))),
         sceneAuxView: computed(() => (scene.value === null ? "" : (sceneAuxView(scene.value, scenes!.state.ephemeral) ?? ""))),
         sceneForms: computed(() => (scene.value === null ? [] : scenePieces(scene.value, scenes!.state.ephemeral, layout.value?.state.extent?.width ?? 0)).map(({viewId, form}) => `${viewId}=${form}`).join(" ")),
+        sceneReturning: computed(() => (scene.value !== null && scenes!.state.ephemeral.lifted?.returning === true ? scenes!.state.ephemeral.lifted.viewId : "")),
         zenOffered: computed(() => scene.value?.declaration.zen !== undefined),
         zen: computed(() => scenes?.state.zen != null),
         zenMarksHidden: computed(() => scenes?.state.zen?.marksHidden === true),

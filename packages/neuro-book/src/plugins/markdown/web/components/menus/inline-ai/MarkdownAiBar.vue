@@ -134,7 +134,7 @@ function onKeydown(event: KeyboardEvent): void {
         <template v-else>
             <div class="markdown-ai-bar__row" data-ready>
                 <span class="markdown-ai-bar__lead" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
-                <Textarea v-model="refinement" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="22px" class="markdown-ai-bar__input" :placeholder="text('ai.refine')" :aria-label="text('ai.refineLabel')" :maxlength="INLINE_INSTRUCTION_MAX" data-inline-ai-refine />
+                <Textarea v-model="refinement" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="22px" class="markdown-ai-bar__input" :placeholder="text(chapter && props.missing ? 'ai.chapter.placeholderMissing' : 'ai.refine')" :aria-label="text('ai.refineLabel')" :maxlength="INLINE_INSTRUCTION_MAX" data-inline-ai-refine />
                 <div class="markdown-ai-bar__tail">
                     <slot name="tools" />
                     <div v-if="props.versions > 1" class="markdown-ai-bar__pager" role="group" :aria-label="text('ai.version', {at: props.version, total: props.versions})">

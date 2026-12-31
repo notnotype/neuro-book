@@ -52,6 +52,8 @@ export interface ProjectedScene {
     readonly hideAuxiliaryRail: boolean;
     /** 允许无编辑区时由右栏自身为侧轨提供展开预算（Agent 纯舞台模式）。 */
     readonly allowStageRailFallback: boolean;
+    /** 作者按需打开、停在右岛里的分节；没有时是空的。窗口窄了先让出左岛，它们不收走（docs/specs/ui/workbench-layout.md 输出 10）。 */
+    readonly islandPanels: ReadonlyArray<string>;
     /** 右栏是主舞台：它的侧轨（联系人）在最左、舞台居中、对照文档在右，和 IDE 里的次序反过来（只换呈现，不改文档）。 */
     readonly auxiliaryLeading: boolean;
     /** 场景里 Agent 舞台与编辑区并排对照时，给右栏一个宽敞的呈现宽度（不改 IDE 意图）。 */
@@ -249,6 +251,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         unboundedAuxiliaryBar: isStage,
         hideAuxiliaryRail: agentMode === "floating",
         allowStageRailFallback: soloStage,
+        islandPanels: agentMode !== "floating" || auxSection === undefined ? [] : regionSections(next, "auxiliarybar").filter((section) => section.container === auxSection.container && !removed.has(section.panel)).map((section) => section.panel),
         auxiliaryLeading: isStage,
         ...(stageAuxiliaryWidth === undefined ? {} : {stageAuxiliaryWidth}),
         ...(decl.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: decl.collapsedRailWidth}),

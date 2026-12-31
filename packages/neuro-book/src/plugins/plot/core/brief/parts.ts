@@ -172,7 +172,7 @@ export function peopleItems(gate: Gate, chapter: string, participants: readonly 
     });
     for (const label of labels) items.push({label, text: label});
     if (bodies.length + labels.length > 1) items.push({label: "其他人", text: fixed.OTHERS_NO_ATTITUDE});
-    return {header: fixed.PEOPLE_HEADER, items};
+    return {header: pov === null ? fixed.PEOPLE_HEADER_NO_POV : fixed.PEOPLE_HEADER, items};
 }
 
 /** 场景条件（输出 6）：照抄本章计划上 `nbook.plot.scene` 的各行，按计划的先后；都没有写“细纲与计划没写场景条件”并给提示。 */
