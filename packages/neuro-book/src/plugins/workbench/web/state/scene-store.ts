@@ -90,7 +90,7 @@ export interface LiftedPart {
     readonly viewId: string;
     /** 从主视图里拿起来的，窗从哪里起；拖的是已经浮着的窗时为 null。 */
     readonly rect: LayoutFloatRect | null;
-    /** 拿起来的只是它露出来的一截：拿在手里时窗跟着内容长，不照 `rect` 的高。 */
+    /** 拿起来的只是它露出来的一截：`rect` 的高是最多能到多高，窗跟着内容长。 */
     readonly peek?: boolean;
     /** 此刻停在主视图上面，松手就叠回去。 */
     readonly returning: boolean;
@@ -159,9 +159,9 @@ const DEFAULT_AUX_PLACEMENT: SceneArrangement["aux"] = {form: "island", position
 
 const placementOf = ({x, y, width, height}: LayoutFloatRect): Pick<SceneArrangement["aux"], "position" | "size"> => ({position: {x, y}, size: {width, height}});
 
-type PlacementLike = Pick<ScenePartPlacement, "form" | "position" | "size">;
+type PlacementLike = Pick<ScenePartPlacement, "form" | "position" | "size" | "card">;
 const samePlacement = (a: PlacementLike, b: PlacementLike): boolean => a.form === b.form && a.position?.x === b.position?.x && a.position?.y === b.position?.y
-    && a.size?.width === b.size?.width && a.size?.height === b.size?.height;
+    && a.size?.width === b.size?.width && a.size?.height === b.size?.height && a.card?.width === b.card?.width && a.card?.height === b.card?.height;
 
 /** 右侧按需打开的视图在这个场景里怎么摆。禅模式只有浮着这一种（放一座岛要挪稿纸），位置与大小是它自己的。 */
 export function sceneAuxPlacement(scene: SceneEntry, ephemeral: SceneEphemeralState): SceneArrangement["aux"] {
@@ -200,7 +200,7 @@ export function scenePieces(scene: SceneEntry, ephemeral: SceneEphemeralState, w
     return [
         ...(main === null ? [] : [{viewId: main, from: null, form: sceneAuxFloat(scene, ephemeral, width) === null ? "island" : "float", dockable: true, placement: sceneAuxPlacement(scene, ephemeral)} satisfies ScenePiece]),
         ...(narrow ? [] : (scene.declaration.detachableViews ?? [])).flatMap(({view, from, dockable = true}): ScenePiece[] => {
-            const placement = lifted?.viewId === view && lifted.rect !== null ? {form: "float" as const, ...placementOf(lifted.rect), ...(lifted.peek === true ? {size: undefined} : {})} : (parts[view] ?? DEFAULT_PART);
+            const placement = lifted?.viewId === view && lifted.rect !== null ? {form: "float" as const, ...placementOf(lifted.rect), ...(lifted.peek === true ? {size: undefined, card: {width: lifted.rect.width, height: lifted.rect.height}} : {})} : (parts[view] ?? DEFAULT_PART);
             const form = placement.form === "island" && (ephemeral.zen !== null || !dockable) ? "stacked" : placement.form;
             return from === main || (main === null && form === "float") ? [{viewId: view, from, form, dockable, placement}] : [];
         }),
@@ -322,11 +322,13 @@ function defineSceneStore(bound: boolean) {
             void arrangementField.commit((current) => ({scenes: {...current.scenes, [sceneId]: latest}}));
         }
         /** 改分出来的一面怎么摆；禅模式里改它自己的那一份。场景没有声明这一面、或没变时不写。 */
-        function commitPart(sceneId: string, viewId: string, patch: Partial<ScenePartPlacement>): void {
+        function commitPart(sceneId: string, viewId: string, patch: Partial<ScenePartPlacement>, unsized = false): void {
             if (scenes.value.find((entry) => entry.id === sceneId)?.declaration.detachableViews?.some(({view}) => view === viewId) !== true) return;
             const parts = partsOf(sceneId, ephemeral.value);
             const previous = parts[viewId] ?? DEFAULT_PART;
-            const part = {...previous, ...patch};
+            const {size, ...rest} = {...previous, ...patch};
+            // 没有大小时不留这一键：写成 undefined 整条记录都存不进去。
+            const part: ScenePartPlacement = unsized || size === undefined ? rest : {...rest, size};
             if (samePlacement(part, previous) && part.ratio === previous.ratio) return;
             commitParts(sceneId, {...parts, [viewId]: part});
         }
@@ -476,9 +478,9 @@ function defineSceneStore(bound: boolean) {
                 setPartRect(sceneId: string, viewId: string, rect: LayoutFloatRect): void {
                     commitPart(sceneId, viewId, {form: "float", ...placementOf(rect)});
                 },
-                /** 分出来的一面浮在这个地方。没缩放过的不记大小：它跟着内容长。 */
-                movePart(sceneId: string, viewId: string, placement: Pick<ScenePartPlacement, "position" | "size">): void {
-                    commitPart(sceneId, viewId, {form: "float", ...placement});
+                /** 分出来的一面浮在这个地方。没缩放过的不记大小：它跟着内容长。用手拿出来的带上那张卡多大（`card`），早先缩放过的就不算了：手里多大，放下就多大。 */
+                movePart(sceneId: string, viewId: string, placement: Pick<ScenePartPlacement, "position" | "size" | "card">): void {
+                    commitPart(sceneId, viewId, {form: "float", ...placement}, placement.card !== undefined);
                 },
                 /** 浮着的几面全部叠回去；停在右岛的不动。交回叠了几面。 */
                 stackParts(sceneId: string): number {

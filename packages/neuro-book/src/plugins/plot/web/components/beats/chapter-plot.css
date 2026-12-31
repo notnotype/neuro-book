@@ -357,7 +357,8 @@
     width: 13px;
     height: 20px;
     flex: none;
-    margin-inline: 2px -2px;
+    /* 上下各让 1 像素：比一行字高，不让它把头撑高，拿出去以后头里没有它，下面的内容会跳。 */
+    margin: -1px -2px -1px 2px;
     color: var(--text-muted);
     opacity: 0.34;
     pointer-events: none;

@@ -226,7 +226,7 @@ const plotCardDeclaration = (card: PlotCard): Written<ViewDeclaration, "title"> 
     minimumSize: {width: 260, height: 96},
 });
 /** 窗头那一条有多高：带章名的两张纸高一点（`ChapterSheetHead`），别的同卡头。 */
-const PLOT_CARD_BANDS = {beats: 44, outline: 44, relations: 40, knowing: 40, present: 40, wants: 40, seeds: 40, due: 40} as const satisfies Readonly<Record<PlotCard, number>>;
+const PLOT_CARD_BANDS = {beats: 44, outline: 44, relations: 36, knowing: 36, present: 36, wants: 36, seeds: 36, due: 36} as const satisfies Readonly<Record<PlotCard, number>>;
 const CHAPTER_CHEAT_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {
     icon: "i-lucide-scroll-text",
     restore: true,

@@ -96,6 +96,19 @@ describe("从主视图里分出来的几面（输出 46 的“拆出来的卡”
         expect(layoutSceneFloats([card], input({area: {width: 2400, height: 1400}})).rects.a).toEqual({x: 1300, y: 700, width: 400, height: 500});
     });
 
+    it("用手拿出来的照那张卡的大小：跟着内容长、至少能长到卡那么高；画布放不下才矮，变大又回去", () => {
+        const held = (card: {width: number; height: number}, fit: number | null, height = 856) =>
+            layoutSceneFloats([{...part("a", {position: {x: 100, y: 300}, card}), fit}], input({area: {width: 1060, height}})).rects.a!;
+        expect(held({width: 340, height: 520}, 520)).toEqual({x: 100, y: 300, width: 340, height: 520});
+        // 内容还没量到时先照卡的高，不先画成别的高再跳。
+        expect(held({width: 340, height: 520}, null).height).toBe(520);
+        // 小卡不撑到最小高；里面展开了照样能长。
+        expect([held({width: 340, height: 70}, 70).height, held({width: 340, height: 70}, 300).height]).toEqual([70, 300]);
+        const [short, tall] = [held({width: 340, height: 520}, 520, 400), held({width: 340, height: 520}, 520)];
+        expect(short.y + short.height).toBeLessThan(400);
+        expect([short.height < 400, tall.height]).toEqual([true, 520]);
+    });
+
     it("右岛开着时也能拖到岛上面", () => {
         const room = input({area: {width: 1060, height: 856}});
         expect(layoutSceneFloats([part("a", at(1080, 100))], room, {width: 1440, height: 856}).rects.a).toMatchObject({x: 1072, y: 100});

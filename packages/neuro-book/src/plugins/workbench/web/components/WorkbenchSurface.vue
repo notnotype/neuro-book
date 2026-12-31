@@ -882,8 +882,8 @@ defineExpose({
 
 .workbench-surface[data-part-held] :deep(:is(.nb-grid-frame[data-leaf^="scene-float:"], .nb-grid-content[data-content-leaf^="scene-float:"], .nb-grid-float-chrome[data-float-chrome^="scene-float:"])[data-float-gesture="move"]) {
     scale: var(--part-lift-scale);
-    /* 起手要慢一点才看得出是抬起来的；落下用快进慢出。 */
-    transition: scale var(--motion-move) var(--ease-loop), box-shadow var(--motion-move) var(--ease-loop);
+    /* 起手要慢一点才看得出是抬起来的；落下用快进慢出。拿的是只露出一截的那张时，内容量到以后窗顺着长到它那么高。 */
+    transition: scale var(--motion-move) var(--ease-loop), box-shadow var(--motion-move) var(--ease-loop), height var(--motion-move) var(--ease-layout);
 }
 
 /* 从面板里拿起来的窗这时才画出来，没有“之前”可过渡：从卡片原来的大小起。 */

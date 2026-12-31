@@ -80,6 +80,8 @@ const ScenePartSchema = Type.Object({
     ...SceneFloatFields,
     /** 上下摆时占右岛多高（0 到 1）；没拖过分隔线时没有。 */
     ratio: Type.Optional(Type.Number({minimum: 0, maximum: 1})),
+    /** 用手从主视图里拿出来时那张卡多大：没缩放过时窗和它一样宽，跟着内容长、至少能长到它那么高。 */
+    card: Type.Optional(Type.Object({width: Type.Number(), height: Type.Number()}, {additionalProperties: false})),
 }, {additionalProperties: false});
 export type ScenePartPlacement = Static<typeof ScenePartSchema>;
 

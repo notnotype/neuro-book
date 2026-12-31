@@ -19,7 +19,7 @@ const FLOAT_END = 16;
 const FLOAT_TOP = 56;
 const FLOAT_MAX_HEIGHT = 680;
 /** 分出来的一面没拉过大小时跟着内容长，最高到这里：盖在稿纸上，少盖几行。 */
-const PART_MAX_HEIGHT = 420;
+export const PART_MAX_HEIGHT = 420;
 const PART_MIN_HEIGHT = 96;
 /** 几面一起浮出来时，后一扇往左、往下错开多少。 */
 const PART_STEP = {x: 28, y: 48};
@@ -46,7 +46,7 @@ export const isSceneFloatPanel = (panel: string): boolean => panel.startsWith(SC
 /** 场景的浮窗里是哪个视图；不是场景的浮窗时为 null。 */
 export const sceneFloatViewOf = (panel: string): string | null => (isSceneFloatPanel(panel) ? panel.slice(SCENE_FLOAT_PREFIX.length) : null);
 
-type FloatPlacement = Pick<ScenePartPlacement, "position" | "size">;
+type FloatPlacement = Pick<ScenePartPlacement, "position" | "size" | "card">;
 
 export interface SceneFloatRoom {
     /** 画布（布局树的区域），不算右岛占的。 */
@@ -123,8 +123,12 @@ export interface ScenePartSpotInput {
     readonly clear: SceneClearBand | null;
 }
 
-/** 没拉过大小的一面多高：跟着内容，不高过上限，也不长到 `room` 外面。 */
-const partHeight = (fit: number | null, room: number): number => Math.max(Math.min(PART_MIN_HEIGHT, room), Math.min(fit ?? PART_MAX_HEIGHT, PART_MAX_HEIGHT, room));
+/** 没拉过大小的一面多高：跟着内容，不高过上限，也不长到 `room` 外面。`card` 是用手拿出来的那张卡多高，窗照它来。 */
+const partHeight = (fit: number | null, room: number, card?: number): number =>
+    Math.max(Math.min(PART_MIN_HEIGHT, card ?? PART_MIN_HEIGHT, room), Math.min(fit ?? card ?? PART_MAX_HEIGHT, Math.max(PART_MAX_HEIGHT, card ?? 0), room));
+
+/** 拿起来的卡能有多大：窗整扇要放得进画布，上下留一点；放不下才矮一些。 */
+export const heldCardSize = (card: GridExtent, canvas: GridExtent): GridExtent => ({width: Math.min(card.width, canvas.width), height: Math.min(card.height, Math.max(0, canvas.height - NARROW_MARGIN * 2))});
 
 /** 窄窗口里两列摆不开时，新的一扇最多搭住别人的头这么宽一截。 */
 const PART_HEAD_LAP = 0.25;
@@ -218,8 +222,11 @@ export function layoutSceneFloats(windows: ReadonlyArray<SceneFloatWindow>, room
     const parts = windows.filter(({from}) => from !== null);
     for (const {viewId, placement, fit = null} of [...parts].sort((left, right) => Number(left.placement.position === null) - Number(right.placement.position === null))) {
         const {position, size} = placement.position === null ? spotForPart({area: room.area, fit, taken: Object.values(rects), avoid, clear: null}) : placement;
-        const [width, height] = [Math.min(size?.width ?? FLOAT_WIDTH, canvas.width), size === undefined ? partHeight(fit, canvas.height) : Math.min(size.height, canvas.height)];
-        rects[viewId] = {x: Math.max(0, Math.min(position!.x, canvas.width - width)), y: Math.max(0, Math.min(position!.y, canvas.height - height)), width, height};
+        const {card} = placement;
+        // 照卡片大小开的窗常常顶到画布底，留一条边。
+        const edge = card !== undefined && size === undefined ? NARROW_MARGIN : 0;
+        const [width, height] = [Math.min(size?.width ?? card?.width ?? FLOAT_WIDTH, canvas.width), size === undefined ? partHeight(fit, heldCardSize({width: 0, height: canvas.height}, canvas).height, card?.height) : Math.min(size.height, canvas.height)];
+        rects[viewId] = {x: Math.max(0, Math.min(position!.x, canvas.width - width)), y: Math.max(0, Math.min(position!.y, canvas.height - height - edge)), width, height};
     }
     return {rects, ...shared};
 }

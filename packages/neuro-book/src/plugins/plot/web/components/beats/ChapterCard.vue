@@ -112,10 +112,9 @@ onBeforeUnmount(() => observer?.disconnect());
     user-select: none;
 }
 
+/* 比面板里多一个章名：窄的时候它先让，头不折成两行，拿起来的那一刻下面的内容才不跳。 */
 .ccd-float__head {
-    min-height: 40px;
-    padding-block: 0;
-    font-size: 13px;
+    white-space: nowrap;
 }
 
 .ccd-float__chapter {

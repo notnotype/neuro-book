@@ -67,12 +67,18 @@ test("节拍拖出来单独摆：稿纸不变窄，关面板、换章、刷新�
     await expect(head).toBeVisible();
     const from = await boxOf(head);
     const at = {x: from.x + from.width * 0.62, y: from.y + from.height / 2};
+    const sizeOf = (target: Locator) => target.evaluate((element) => [(element as HTMLElement).offsetWidth, (element as HTMLElement).offsetHeight]);
+    const [inPanel, rows] = [await sizeOf(page.locator('[data-scene-card="nbook.plot.chapter-beats"]')), await panel(page).locator("[data-cheat-beat]").count()];
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     await page.mouse.move(at.x - 16, at.y + 8, {steps: 3});
+    // 拿在手里的就是那张卡：一样大、一条不少；放下以后也还是这么大。
+    await expect(card(page, "beats").locator("[data-cheat-beat]")).toHaveCount(rows);
+    expect(await sizeOf(card(page, "beats"))).toEqual(inPanel);
     await page.mouse.move(560, 300, {steps: 12});
     await page.mouse.up();
     await expect(card(page, "beats")).toBeVisible();
+    expect(await sizeOf(card(page, "beats"))).toEqual(inPanel);
     expect((await boxOf(paper)).width).toBe(width);
 
     // 面板关掉，浮着的卡照常；换章时跟着换。

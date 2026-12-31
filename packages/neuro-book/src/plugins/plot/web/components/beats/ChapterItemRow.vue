@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 节拍纸卡里的一条（同名 .md）：圆点、一句话、一行小片，点开是前因后果与能做的事。 */
-import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onMounted, ref, useTemplateRef, watch} from "vue";
 
 import {DropdownMenu} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
@@ -150,6 +150,10 @@ function onEditKey(event: KeyboardEvent): void {
     }
 }
 
+/** 画出来以后才读到的小片淡入。跟着条目一起画的不淡：卡从面板里拿起来时整张重画一遍，再淡一次就像闪了一下。 */
+let drawn = false;
+onMounted(() => (drawn = true));
+
 const hueOf = (id: string): Record<string, string> => {
     const person = props.people.get(id);
     return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? UNKNOWN_TINT)})`};
@@ -204,7 +208,7 @@ function onRow(event: MouseEvent): void {
         <Transition name="nb-ui-expand">
             <div v-if="props.item.cast.length + props.patches.length + props.item.marks.length > 0 || before !== null || after !== null" class="nb-ui-expand"><div><div class="cir-strip" data-cheat-strip>
                 <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person cp-hit nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
-                <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
+                <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-late="drawn ? '' : undefined" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
                     <template v-if="patch.chip !== null">{{ patch.chip }}</template>
                     <template v-else-if="patch.bars !== null">
                         <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span>{{ patch.before }} {{ patch.trend === "down" ? "↘" : "↗" }} {{ patch.after }}</span>
@@ -493,9 +497,10 @@ function onRow(event: MouseEvent): void {
     font-variant-numeric: tabular-nums;
     transition: opacity var(--motion-base) var(--ease-layout);
     white-space: nowrap;
+}
 
-    /* 这一枚比条目晚读到时淡入。 */
-    @starting-style {
+@starting-style {
+    .cir-delta[data-late] {
         opacity: 0;
     }
 }
