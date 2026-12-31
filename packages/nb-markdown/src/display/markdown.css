@@ -198,6 +198,12 @@
     text-underline-offset: 0.3em;
 }
 
+/* 标为已处理的留在文件里，正文上不画。 */
+.nb-markdown comment[done="true"],
+.nb-markdown .nb-comment-block[data-comment-done] {
+    text-decoration-line: none;
+}
+
 /*
  * 盖住文件引用小块的批注：批注是链接外面的一层，波浪线按它画，默认偏移会落在小块下边框外、与边框叠成两条线。收到基线下面，
  * 落进小块里。

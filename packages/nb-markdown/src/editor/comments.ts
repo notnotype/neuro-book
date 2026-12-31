@@ -33,6 +33,8 @@ export interface CommentInfo {
     /** 按文档先后排的序号，从 0 起；只在这一个文档状态里有效。 */
     readonly index: number;
     readonly body: string;
+    /** 写下的时刻（ISO）；以前写的批注没有。 */
+    readonly at: string | null;
     /** 被批注的开头文字（至多 `QUOTE_LENGTH` 个字），与意见一起是指纹。 */
     readonly quote: string;
     readonly block: boolean;
@@ -56,6 +58,7 @@ export interface CommentRef {
 
 const QUOTE_LENGTH = 40;
 
+const atOf = (attrs: Readonly<Record<string, unknown>>): string | null => (typeof attrs.at === "string" && attrs.at !== "" ? attrs.at : null);
 const isComment = (mark: Mark): boolean => mark.type.name === "comment";
 const groupOf = (mark: Mark): string => (typeof mark.attrs.key === "string" && mark.attrs.key !== "" ? mark.attrs.key : `~${String(mark.attrs.id ?? "")}|${String(mark.attrs.body ?? "")}`);
 
@@ -83,23 +86,26 @@ interface Raw {
     readonly block: boolean;
     readonly group: string | null;
     readonly body: string;
+    readonly at: string | null;
     readonly segments: Range[];
     readonly start: number;
     end: number;
     readonly quote: string;
 }
 
-/** 文档里的全部批注，按先后排好并编号。每个事务现算：五万字、两百条批注约 0.1 毫秒，不值得缓存（缓存反而让序号对着旧文档）。 */
+/** 文档里还没处理的批注，按先后排好并编号。标为已处理的留在文件里，但不画、不算、也点不到；要找回来用撤销或源码。每个事务现算：五万字、两百条批注约 0.1 毫秒，不值得缓存（缓存反而让序号对着旧文档）。 */
 export function listComments(doc: PMNode): CommentInfo[] {
     const grouped = new Map<string, Raw>();
     const raws: Raw[] = [];
     doc.descendants((node, pos) => {
         if (node.type.name === "commentBlock") {
+            if (node.attrs.done === true) return true;
             const bounds = textBounds(node, pos);
             raws.push({
                 block: true,
                 group: null,
                 body: String(node.attrs.body ?? ""),
+                at: atOf(node.attrs),
                 segments: [{from: pos, to: pos + node.nodeSize}],
                 start: bounds.from,
                 end: bounds.to,
@@ -109,11 +115,11 @@ export function listComments(doc: PMNode): CommentInfo[] {
         }
         if (!node.isText) return true;
         for (const mark of node.marks) {
-            if (!isComment(mark)) continue;
+            if (!isComment(mark) || mark.attrs.done === true) continue;
             const group = groupOf(mark);
             const found = grouped.get(group);
             if (found === undefined) {
-                const raw: Raw = {block: false, group, body: String(mark.attrs.body ?? ""), segments: [{from: pos, to: pos + node.nodeSize}], start: pos, end: pos + node.nodeSize, quote: ""};
+                const raw: Raw = {block: false, group, body: String(mark.attrs.body ?? ""), at: atOf(mark.attrs), segments: [{from: pos, to: pos + node.nodeSize}], start: pos, end: pos + node.nodeSize, quote: ""};
                 grouped.set(group, raw);
                 raws.push(raw);
                 continue;
@@ -131,6 +137,7 @@ export function listComments(doc: PMNode): CommentInfo[] {
     return raws.map((raw, index): CommentInfo => ({
         index,
         body: raw.body,
+        at: raw.at,
         quote: raw.block ? raw.quote : doc.textBetween((raw.segments[0] as Range).from, (raw.segments[0] as Range).to, " ", " ").slice(0, QUOTE_LENGTH),
         block: raw.block,
         start: raw.start,
@@ -256,21 +263,28 @@ function inTextNodes(doc: PMNode, info: CommentInfo, visit: (range: Range, targe
 
 /** 改意见：这条批注的各截同一步（输出 35）。找不到返回 false；意见没变不动文档，返回 true。 */
 export function setCommentBody(editor: Editor, ref: CommentRef, body: string): boolean {
+    const info = findComment(editor.state.doc, ref);
+    return info?.body === body || patchComment(editor, ref, {body});
+}
+
+/** 标为已处理：批注和意见留在文件里，正文上不再画。找不到返回 false。 */
+export const resolveComment = (editor: Editor, ref: CommentRef): boolean => patchComment(editor, ref, {done: true});
+
+function patchComment(editor: Editor, ref: CommentRef, patch: {readonly body?: string; readonly done?: boolean}): boolean {
     const {state} = editor;
     const info = findComment(state.doc, ref);
     if (info === null) return false;
-    if (info.body === body) return true;
     const tr = state.tr;
     if (info.block) {
         const at = (info.segments[0] as Range).from;
         const node = state.doc.nodeAt(at);
         if (node === null) return false;
-        tr.setNodeMarkup(at, undefined, {...node.attrs, body});
+        tr.setNodeMarkup(at, undefined, {...node.attrs, ...patch});
     } else {
         inTextNodes(state.doc, info, (range, target, later) => {
             // 先去掉目标与排在它后面的，再按原先后加回：新加的标记排在同类的最后，直接去掉再加会让目标换到后面。
             for (const mark of [target, ...later]) tr.removeMark(range.from, range.to, mark);
-            tr.addMark(range.from, range.to, target.type.create({...target.attrs, body}));
+            tr.addMark(range.from, range.to, target.type.create({...target.attrs, ...patch}));
             for (const mark of later) tr.addMark(range.from, range.to, mark);
         });
     }
@@ -306,13 +320,13 @@ export function removeComment(editor: Editor, ref: CommentRef): boolean {
 }
 
 /** 把这一块包进批注块要的范围与包装；位置上没有块、批注块放不进它的父级时为 null。 */
-function wrapBlock(doc: PMNode, pos: number, body: string): {readonly range: NodeRange; readonly wrapping: NonNullable<ReturnType<typeof findWrapping>>} | null {
+function wrapBlock(doc: PMNode, pos: number, body: string, at: string | null = null): {readonly range: NodeRange; readonly wrapping: NonNullable<ReturnType<typeof findWrapping>>} | null {
     // 位置可能是卡片显示之后文档变短之前记下的：`nodeAt` 对文档外的位置抛错。
     const node = pos > doc.content.size ? null : doc.nodeAt(pos);
     const type = doc.type.schema.nodes.commentBlock;
     if (node === null || !node.isBlock || type === undefined) return null;
     const range = doc.resolve(pos).blockRange(doc.resolve(pos + node.nodeSize));
-    const wrapping = range === null ? null : findWrapping(range, type, {body, id: null});
+    const wrapping = range === null ? null : findWrapping(range, type, {body, id: null, at});
     return range === null || wrapping === null ? null : {range, wrapping};
 }
 
@@ -323,8 +337,8 @@ function wrapBlock(doc: PMNode, pos: number, body: string): {readonly range: Nod
 export const canCommentBlockAt = (doc: PMNode, pos: number): boolean => wrapBlock(doc, pos, "") !== null;
 
 /** 把这一块整个包进一条块批注（输出 28）。包不进去或意见为空返回 false，文档不变。 */
-export function addBlockComment(editor: Editor, pos: number, body: string): boolean {
-    const found = body === "" ? null : wrapBlock(editor.state.doc, pos, body);
+export function addBlockComment(editor: Editor, pos: number, body: string, at: string | null = null): boolean {
+    const found = body === "" ? null : wrapBlock(editor.state.doc, pos, body, at);
     if (found === null) return false;
     editor.view.dispatch(editor.state.tr.wrap(found.range, found.wrapping));
     return true;

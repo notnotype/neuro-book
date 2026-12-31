@@ -43,6 +43,10 @@ export interface CommentToken extends Tokens.Generic {
     readonly id: string | null;
     /** 没有 `body` 属性（分截的后几截）为 null。 */
     readonly body: string | null;
+    /** 写下的时刻（ISO），没有写为 null。 */
+    readonly at: string | null;
+    /** 标为已处理。 */
+    readonly done: boolean;
     readonly tokens: Token[];
 }
 
@@ -70,6 +74,8 @@ const commentMarked: MarkedExtension = {
                     raw: src.slice(0, close.end),
                     id: emptyToNull(open.attributes.get("id")),
                     body: open.attributes.get("body") ?? null,
+                    at: emptyToNull(open.attributes.get("at")),
+                    done: open.attributes.get("done") === "true",
                     tokens: this.lexer.inlineTokens(src.slice(open.length, close.start)),
                 };
             },
