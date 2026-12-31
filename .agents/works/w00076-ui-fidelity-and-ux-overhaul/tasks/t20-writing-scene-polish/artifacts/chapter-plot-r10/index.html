@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情 · 一张纸</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-10" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:就照这份做真机（推荐）|tweak:大体可以，有几处要改，附言里写|no:方向不对，附言里写" data-nbdev-recommend="ok">
+<h2>只有一张能直接写的纸了，“本章剧情”就照这份做吗？</h2><p data-nbdev-desc>点深色条里的“空章”，直接在右边那张纸上打字：回车是下一行，在最上面插一行、把一行拆成两行、拖行首的圆点换次序都可以。然后点右下角“整理”，看人物和变化怎么长在每一行下面。再点“章”后面的 1 到 5，看内容少的时候空不空；点“助手”看写作助手开着时挤不挤；点“存前”看存之前列出的变化。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">新稿</button><button type="button" class="tab" role="tab" aria-selected="false">流程图</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="v1/index.html" data-height="900" data-title="新稿"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="flow/index.html" data-height="900" data-title="流程图"></div></div></div></section>
+<details data-nbdev-archive><summary>附：真机分四批，每批你都能用上</summary><table><tr><td>第一批，不用 AI</td><td>读真实的剧情数据，直接在纸上改字、加行、换次序、挪到别的章；人物、伏笔两页。</td></tr><tr><td>第二批，不用 AI</td><td>草稿自动存，不能说破、读者惦记什么、作用、目标字数能存能读。没接模型也完整能用。</td></tr><tr><td>第三批</td><td>整理：认出人物、变化、伏笔，存之前列出会改哪些设定。</td></tr><tr><td>第四批</td><td>和正文对照。</td></tr><tr><td>还没解决</td><td>一行字很长折成两排时，按上下键会直接跳到隔壁行，做真机时要处理。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>
