@@ -71,7 +71,7 @@ owners:
 ### 本章参考与起稿
 
 11. **来源**：参考跟着正在编辑的文件换，剧情数据变了就更新；不是一章或没有剧情数据时各项为空，改稿照常能用。人物知情取本章在场的人还不知道、忘了、起疑或信错的事，标了保密的在前。
-12. **文末入口**：写作景的稿纸最后一段下面。只有 `deep` 且有没写的拍时有一条带子，写着下一拍，能换一拍，按“按拍续写”直接写，这一拍讲到在场人物还不知道的事时多一行“留意”；其余情况这里什么都不放，续写用 Ctrl+J（输出 3）与起稿菜单（输出 13）。改稿中、起稿菜单开着、撤回条还在时不画。整章写作管线（[`writing.pipeline`](../writing/pipeline.md)）启用后，空章起稿、文末起稿与起稿菜单的按拍成章按尺度路由至该管线，不再另摆第二套起稿按钮（planned）。
+12. **文末入口**：写作景的稿纸最后一段下面。只有 `deep` 且有没写的拍时有一条带子，写着下一拍，能换一拍，按“按拍续写”直接写，这一拍讲到在场人物还不知道的事时多一行“留意”；其余情况这里什么都不放，续写用 Ctrl+J（输出 3）与起稿菜单（输出 13）。改稿中、起稿菜单开着、撤回条还在时不画。整章从细纲写不从这里开始，入口在“细纲”页（[`plot.author-ui`](../plot/author-ui.md) 输出 39）；有整章的稿等着定时这里也不画。
 13. **起稿菜单**：协助程度不是 `manual` 时，写作景的斜杠菜单（`/` 或行首的 `、`，[`markdown-editing.md`](markdown-editing.md) 输出 10）最前面是本章还没写的拍，按先后排，后面是“续写下一段”；能按拍名筛。选一拍，触发的字被删掉，直接在原处写。没有收下时，为起稿空出来的一段一起收掉。
 14. **拍标**：`deep` 时写过的拍标在稿纸左边它所在的那一段旁边，写“拍 3 · 拍名”，同一段的几拍合成一条。原句在正文里找不到的不标；左边放不下时整列不画。它不能点，不改正文。
 
@@ -79,6 +79,15 @@ owners:
 
 15. **纸顶撤回标记**：写作景里，写作助手改过这一章、那一轮还没撤回时，稿纸右上角的留白里出现“助手改过”，纯手搓时也一样。点开写明这一轮的名字、时刻、一起改了几个别的文件，与“你后来自己改的段落不受影响”，有“撤回这一轮”。撤回按 [`workspace/history.md`](../workspace/history.md) 输出 14：先存下没保存的字，再把这一轮改过的文件整轮撤回。撤回后标记写“已撤回”，同一个按钮是“重做”；换一章或助手又改了这一章时换成新的一轮。
 16. **批注转入改写**：协助程度不是 `manual`、文档可写时，写了意见的批注，卡片上有“按批注改写”：选中这条批注的字，打开改写框并填好意见，由作者决定改不改要求、发不发。批注留着，收下以后也由作者自己删。
+
+### 整章的稿
+
+照细纲写出的一章（[`writing.pipeline`](../writing/pipeline.md)）用同一种画法、同一个框。写的是写作服务端，这里只画它、把作者点的交回去；没装写作插件时没有。
+
+21. **画在正文后面。** 新稿接在正文最后，颜色、快慢、减弱动效、“只看新稿”同接着写的稿（输出 5、6）；上一稿停在半截、正文还停在那里时接在同一段里；空章、末尾空着的一段由它占住。它不进文档、不拦打字：作者照常改前面的正文，稿一直跟在最后。换掉整章的稿不画进正文，框里写明“收下会换掉现在的正文”，点“看稿”去运行图看。
+22. **底部的框。** 从开始写起就停在底部：写时一行写着这次的要求与“停下”，写完是输入框、翻版、只看新稿、换一版、退回与“收下”，都同输出 7；另有“看每一步”打开这一次的运行图。Esc 在写时是停下、写出的字留着；写完以后只回到正文，整章的稿退回要点按钮。没写成时原因写在框里，按钮是“再试一次”与“不写了”。
+23. **收下。** 文件由写作服务端写；稿照旧画着，正文读回来时在原处变成正文，不闪、不跳、不多一份。对作者来说是单独一个撤销步骤，光标到文末，底部换成撤回条（输出 9）。没写进去时稿还在，原因写在框里。
+24. **离开与让位。** 换章、刷新、切禅模式或 IDE 再回来，在原处接上，已经写出的字不重打一遍，不抢焦点、不动作者看的地方。在这张稿纸上开写的，稿面跟着写到的地方往下走，作者自己滚过就不再跟；稿滚出去了，框里给“看新写的”。行内改稿开着、它的撤回条还在时，这个框先让开，画着的稿不变。
 
 ## 状态与转换
 
@@ -91,7 +100,7 @@ owners:
 ## 副作用与数据
 
 - 每次生成把请求里的原文、前后文、本章参考与要求发给作者配置的模型服务，费用由那个服务计。没有按下生成（或“按拍续写”、选一拍）时不发。
-- 只有收下改文档，之后照编辑器的保存规则落盘。草稿、要求与各版稿只在内存里。
+- 只有收下改文档，之后照编辑器的保存规则落盘。草稿、要求与各版稿只在内存里。整章的稿除外：各版在写作服务端，收下由它写文件。
 - 纸顶撤回与重做经写入接口改文件，见 [`workspace/history.md`](../workspace/history.md)。
 
 ## 失败与恢复
@@ -143,18 +152,21 @@ owners:
 26. Given 几处里最后一处停在半截、有一处没写出来，When 单独再写它、全部收下并保存，Then 文件不重不漏。
 27. Given 正看着的那一处滚出了视野，When 按回车或点收下，Then 只滚回来，一处都没少、文件没变。
 28. Given 没有选区，When 按 Ctrl+J 生成，Then 稿出在正文里、不被框压住，文件没变；When 退回，Then 正文与之前一样。
+29. Given 整章的稿画在稿纸上，When 作者在前面打字再收下，Then 打的字与新稿都在、新稿只有一份；When 按一次 Ctrl+Z，Then 只退掉新稿。
+30. Given 整章的稿写完没定，When 按 Esc，Then 焦点回到正文、稿还在；When 点退回，Then 稿收掉、正文不变。
 
-Smoke：`e2e/inline-ai.e2e.ts`。
+Smoke：`e2e/inline-ai.e2e.ts`；整章的稿（21 到 24）在 `e2e/chapter-write.e2e.ts`。
 
 ## 实现合同
 
 - 公开入口：`inline-ai/shared/contracts.ts`（`inlineAiContract`、`inlineAiKey`、`InlineChapterSource`）；`@notnotype/nb-markdown/editor` 的行内草稿操作。
 - 依赖方向：`nbook.markdown` 依赖 `nbook.inline-ai`；`nbook.plot` 与 `nbook.history` 向它登记本章参考与撤回，它与 `nbook.markdown` 都不依赖这两个插件的服务，少了哪一个只少对应的几样。
-- 不变量：草稿只以装饰画在正文里，不进文档，写进文档的只有收下那一个事务；服务商的错误原文不出服务端。
+- 整章的稿：写作插件经 `registerChapterDrafts` 登记，稿纸与细纲页经 `chapterDraft` 拿同一份；画法是 `@notnotype/nb-markdown/editor` 的 `chapter-draft`。
+- 不变量：草稿只以装饰画在正文里，不进文档，写进文档的只有收下那一个事务（整章的稿是带着它重新读入正文的那一个事务）；服务商的错误原文不出服务端。
 
 ## 证据
 
 - 批准依据：开发者 2026-12-23 拍板 [w00070](../../../.agents/works/w00070-onboarding-and-writing-loop/README.md) t02 的行内 AI 终稿作第一版试行，经协调者派发。改写框浮在正文上、与选区菜单同一块（输出 3 到 9、11、12）：开发者在 [w00076](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/README.md) t20 的选区菜单第三轮评审里选定甲稿。新稿改画在正文原处、收下退回的摆法与换章不丢（输出 4 到 10）：开发者 2026-12-31 定“直接做进真机”，经协调者派发，不丢稿、不写坏正文的几处（输出 4、6 到 8、10，验收 17 到 22）来自同一天的独立审查；对照改成绿笔、几处一起改、接着写也画进正文（输出 5、6、17 到 20）是开发者试过第一批后要的，能力清单见 [t20](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/inline-agent-inventory.md)。
 - 实现入口：[`inline-ai/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/backend/plugin.ts)、[`inline-ai/web/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/web/plugin.ts)、[`MarkdownInlineAi.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.vue)、[`MarkdownFloat.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/float/MarkdownFloat.vue)、[`safety.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/safety.ts)、[`inline-draft.ts`](../../../packages/nb-markdown/src/editor/inline-draft.ts)、[`inline-chapter.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.ts)
-- 合同测试：[`inline-ai.test.ts`](../../../packages/neuro-book/src/plugins/inline-ai/inline-ai.test.ts)（输出 1、2）、[`MarkdownInlineAi.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.dom.test.ts)（输出 3 到 10、12、13、15、16）、[`place.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/float/place.test.ts)（输出 4 的位置）、[`caution.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/caution.test.ts)（输出 12 的“留意”）、[`draft-hunks.test.ts`](../../../packages/nb-markdown/src/editor/draft-hunks.test.ts)（输出 6）、[`draft-voice.test.ts`](../../../packages/nb-markdown/src/editor/draft-voice.test.ts)（输出 8 的星号）、[`draft-follow.test.ts`](../../../packages/nb-markdown/src/editor/draft-follow.test.ts) 与 [`inline-draft.dom.test.ts`](../../../packages/nb-markdown/src/editor/inline-draft.dom.test.ts)（输出 5、6、8、10）、[`inline-chapter.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.test.ts)（输出 11）、[`beat-marks.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/beat-marks.dom.test.ts)（输出 14）
+- 合同测试：[`inline-ai.test.ts`](../../../packages/neuro-book/src/plugins/inline-ai/inline-ai.test.ts)（输出 1、2）、[`MarkdownInlineAi.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.dom.test.ts)（输出 3 到 10、12、13、15、16）、[`place.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/float/place.test.ts)（输出 4 的位置）、[`caution.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/caution.test.ts)（输出 12 的“留意”）、[`draft-hunks.test.ts`](../../../packages/nb-markdown/src/editor/draft-hunks.test.ts)（输出 6）、[`draft-voice.test.ts`](../../../packages/nb-markdown/src/editor/draft-voice.test.ts)（输出 8 的星号）、[`draft-follow.test.ts`](../../../packages/nb-markdown/src/editor/draft-follow.test.ts) 与 [`inline-draft.dom.test.ts`](../../../packages/nb-markdown/src/editor/inline-draft.dom.test.ts)（输出 5、6、8、10）、[`inline-chapter.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.test.ts)（输出 11）、[`beat-marks.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/beat-marks.dom.test.ts)（输出 14）；整章的稿（输出 21 到 24）：[`chapter-draft.dom.test.ts`](../../../packages/nb-markdown/src/editor/chapter-draft.dom.test.ts)、[`MarkdownControl.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownControl.dom.test.ts)
 - Smoke：[`inline-ai.e2e.ts`](../../../packages/neuro-book/e2e/inline-ai.e2e.ts)

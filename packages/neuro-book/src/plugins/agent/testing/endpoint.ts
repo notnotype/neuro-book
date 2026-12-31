@@ -11,9 +11,10 @@
 
 /**
  * 一条回复：一段文字、分几块流出的文字、一次或几次工具调用（`chunked`：参数分块流出），或一个错误状态码（可带回应头，例如 `retry-after`）。分块的文字可以带 `usage`：
- * 换掉缺省的用量块（OpenAI 的 `usage` 原样，例如带 `prompt_tokens_details` 的缓存命中与写入）；`cut` 是写到输出上限停下的，不是说完了。
+ * 换掉缺省的用量块（OpenAI 的 `usage` 原样，例如带 `prompt_tokens_details` 的缓存命中与写入）；`cut` 是写到输出上限停下的，不是说完了；
+ * `pause` 发完前几块就停住，等 `resume(name)` 再发后面的；`broken`（与 `pause` 同用）放行以后不再发，连接直接断掉。
  */
-export type Scripted = string | {readonly status: number; readonly headers?: Readonly<Record<string, string>>} | {readonly chunks: readonly string[]; readonly cut?: boolean; readonly usage?: Readonly<Record<string, unknown>>} |{readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
+export type Scripted = string | {readonly status: number; readonly headers?: Readonly<Record<string, string>>} | {readonly chunks: readonly string[]; readonly cut?: boolean; readonly pause?: {readonly after: number; readonly name: string}; readonly broken?: boolean; readonly usage?: Readonly<Record<string, unknown>>} |{readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
 
 export interface SeenRequest {
     readonly model: string;
@@ -36,6 +37,8 @@ export interface FakeEndpoint {
     hold(): {readonly arrived: Promise<void>; release(): void};
     /** 从现在起第一条用户消息含 `text` 的第 `nth` 个请求（缺省 1）到达后挂住；它不占 `hold()` 的挂起。 */
     holdFor(text: string, nth?: number): {readonly arrived: Promise<void>; release(): void};
+    /** 放行停在 `pause` 上的那条回复；先放行后走到那里也算。 */
+    resume(name: string): void;
     /** 丢掉没用完的脚本与挂起（每个测试之后调，免得上一个测试剩下的回复串到下一个）。 */
     reset(): void;
     stop(): void;
@@ -61,10 +64,18 @@ export function fakeEndpoint(): FakeEndpoint {
     const requests: SeenRequest[] = [];
     const holds: {arrived: () => void; released: Promise<void>}[] = [];
     const routeHolds: {readonly text: string; skip: number; readonly arrived: () => void; readonly released: Promise<void>}[] = [];
+    const pauses = new Map<string, PromiseWithResolvers<void>>();
+    const pauseOf = (name: string): PromiseWithResolvers<void> => {
+        const found = pauses.get(name) ?? Promise.withResolvers<void>();
+        pauses.set(name, found);
+        return found;
+    };
     let calls = 0;
     const server = Bun.serve({
         port: 0,
         hostname: "127.0.0.1",
+        // Bun 缺省 10 秒没有来往就断开连接：停在 `pause` 上的回复会被当成断线。
+        idleTimeout: 0,
         async fetch(request) {
             // 模型列表（模型服务的“重新拉取”、自动更新）：同真实的 OpenAI 兼容服务一样列出模型，不算一次对话请求。
             if (request.method === "GET" && new URL(request.url).pathname.endsWith("/models")) return Response.json({object: "list", data: [{id: "m", object: "model"}]});
@@ -111,6 +122,25 @@ export function fakeEndpoint(): FakeEndpoint {
                 ];
             const usage = typeof reply === "object" && "chunks" in reply && reply.usage !== undefined ? reply.usage : {prompt_tokens: 12, completion_tokens: 3, total_tokens: 15};
             parts.push(chunk({choices: [], usage}));
+            const pause = typeof reply === "object" && "chunks" in reply ? reply.pause : undefined;
+            const broken = typeof reply === "object" && "chunks" in reply && reply.broken === true;
+            if (pause !== undefined) {
+                const gate = pauseOf(pause.name).promise;
+                const rest = [...parts, "data: [DONE]\n\n"];
+                const encoder = new TextEncoder();
+                return new Response(new ReadableStream<Uint8Array>({
+                    async start(controller) {
+                        const before = pause.after;
+                        for (const part of rest.slice(0, before)) controller.enqueue(encoder.encode(part));
+                        await gate;
+                        // 对面已经停下、断开了：后面的没有人收。
+                        if (request.signal.aborted) return;
+                        if (broken) return controller.error(new Error("fake endpoint: connection dropped"));
+                        for (const part of rest.slice(before)) controller.enqueue(encoder.encode(part));
+                        controller.close();
+                    },
+                }), {headers: {"content-type": "text/event-stream"}});
+            }
             return new Response(`${parts.join("")}data: [DONE]\n\n`, {headers: {"content-type": "text/event-stream"}});
         },
     });
@@ -135,7 +165,10 @@ export function fakeEndpoint(): FakeEndpoint {
             routeHolds.push({text, skip: nth - 1, arrived: gate.arrived, released: gate.released});
             return gate.handle;
         },
+        resume: (name) => pauseOf(name).resolve(),
         reset: () => {
+            for (const pause of pauses.values()) pause.resolve();
+            pauses.clear();
             queue.length = 0;
             routes.length = 0;
             holds.length = 0;

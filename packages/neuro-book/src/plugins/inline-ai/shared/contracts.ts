@@ -142,7 +142,7 @@ export interface ChapterDraftFailure {
 }
 
 /**
- * 一章此刻等着作者决定的稿（docs/specs/writing/pipeline.md 输出 13 到 19）：正在写、写完了或停在半截。它跟着作品走，不跟着窗口：刷新、换章、
+ * 一章此刻等着作者决定的稿（docs/specs/writing/pipeline.md 输出 13 到 21）：正在写、写完了或停在半截。它跟着作品走，不跟着窗口：刷新、换章、
  * 另开一个窗口看到的是同一份。
  */
 export interface ChapterDraftState {
