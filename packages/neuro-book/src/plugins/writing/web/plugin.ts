@@ -12,6 +12,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 
+import {chapterWordCountsKey} from "nbook/plugins/canon/shared/contracts";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {documentCoordinatorKey, editorFileTitlesKey} from "nbook/plugins/editor/shared/contracts";
 import {filesKey} from "nbook/plugins/files/shared/contracts";
@@ -51,15 +52,15 @@ export const writingBrowserPlugin: PluginDefinition = {
         location: "browser",
         // 启动即激活：恢复的标签一打开，那一章没决定的稿子就要画出来。
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: notificationsKey}, {key: windowProjectKey}, {key: workflowRunsUiKey}, {key: commandServiceKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: notificationsKey}, {key: windowProjectKey}, {key: workflowRunsUiKey}, {key: commandServiceKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: chapterWordCountsKey, required: false}],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const notifications = context.services.require(notificationsKey);
             const files = context.services.require(filesKey);
             const {project} = context.services.require(windowProjectKey);
             const runsUi = context.services.require(workflowRunsUiKey);
-            const [commands, documents, titles, inlineAi, windowText] = await Promise.all([
-                context.services.resolve(commandServiceKey), context.services.resolve(documentCoordinatorKey), context.services.resolve(editorFileTitlesKey), context.services.resolve(inlineAiKey), context.services.resolve(windowTextKey),
+            const [commands, documents, titles, inlineAi, windowText, chapters] = await Promise.all([
+                context.services.resolve(commandServiceKey), context.services.resolve(documentCoordinatorKey), context.services.resolve(editorFileTitlesKey), context.services.resolve(inlineAiKey), context.services.resolve(windowTextKey), context.services.resolve(chapterWordCountsKey),
             ]);
             if (project === null || context.signal.aborted) return {};
             const report = (message: string): void => void diagnostics.record({level: "warn", event: "writing.window", message, source: {plugin: descriptor.id}});
@@ -70,6 +71,7 @@ export const writingBrowserPlugin: PluginDefinition = {
                 runsUi,
                 documents: documents.status === "resolved" ? documents.instance : null,
                 files,
+                locate: async (chapterId) => (chapters.status === "resolved" ? await chapters.instance.addressOf(chapterId) : null),
                 newId: () => crypto.randomUUID(),
                 nameOf: (address) => {
                     const title = titles.status === "resolved" ? titles.instance.of(address)?.title : undefined;
@@ -96,7 +98,8 @@ export const writingBrowserPlugin: PluginDefinition = {
                 const input = await readRunInput(handle);
                 handle.release();
                 if (input === null || context.signal.aborted || !notices.has(run.run)) return;
-                const {address} = input.chapter;
+                const {address} = await session.whereIs(input.chapter);
+                if (context.signal.aborted || !notices.has(run.run)) return;
                 notices.set(run.run, notifications.notify({
                     tone: failure === null ? "success" : "warning",
                     title: nameOf(address),

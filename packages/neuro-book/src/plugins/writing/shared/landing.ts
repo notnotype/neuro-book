@@ -29,11 +29,12 @@ export function draftMarkdown(text: string): string {
 }
 
 /**
- * 稿子写进去以后的正文（不含文件开头的属性），末尾留一个换行。接在后面时前面的一个字不动；`sentence` 接在同一段里：上一稿停在半截，
+ * 稿子写进去以后的正文（不含文件开头的属性），末尾的换行照原来的，空章留一个。接在后面时前面的一个字不动；`sentence` 接在同一段里：上一稿停在半截，
  * 这一稿自己先空了行的除外。
  */
 export function landDraft(body: string, draft: string, {placement, join}: {readonly placement: DraftPlacement; readonly join: DraftJoin}): string {
-    const text = `${draftMarkdown(draft)}\n`;
+    // 原来末尾没有换行的，写进去以后也没有：撤回时才逐字回到原样。
+    const text = `${draftMarkdown(draft)}${body.trim() === "" || body.endsWith("\n") ? "\n" : ""}`;
     if (placement === "replace" || body.trim() === "") return text;
     const kept = body.trimEnd();
     if (join === "sentence" && !/^\s*\n/u.test(draft)) return kept + fitLineEndings(text, body);
@@ -42,6 +43,27 @@ export function landDraft(body: string, draft: string, {placement, join}: {reado
 }
 
 const fitLineEndings = (text: string, like: string): string => (like.includes("\r\n") ? text.replaceAll("\n", "\r\n") : text);
+
+/** 接在末尾的这一稿，从整份文件里拿下来、接到另一份后面：服务端写文件的同时作者又打了字，编辑器照它把两边并好。 */
+export function appendedDraft(draft: string, join: DraftJoin): {readonly lift: (text: string) => string | null; readonly land: (text: string) => string} {
+    let stopped = "";
+    return {
+        lift: (text) => {
+            const {head, body} = splitChapter(text);
+            const written = body.trimEnd();
+            const mine = fitLineEndings(draftMarkdown(draft), body);
+            if (mine === "" || !written.endsWith(mine)) return null;
+            const bare = written.slice(0, -mine.length).trimEnd();
+            stopped = draftTail(bare);
+            return `${head}${bare}${body.slice(written.length)}`;
+        },
+        land: (text) => {
+            const {head, body} = splitChapter(text);
+            // 作者在断掉的那一句后面接着打了字：另起一段。
+            return head + landDraft(body, draft, {placement: "append", join: join === "sentence" && stopsAt(body, stopped) ? "sentence" : "paragraph"});
+        },
+    };
+}
 
 const plain = (text: string): string => text.replace(/\r\n?/gu, "\n");
 const countOf = (text: string, part: string): number => text.split(part).length - 1;

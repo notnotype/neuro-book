@@ -148,7 +148,15 @@
             "applied": "The chapter is in place",
             "confirmTitle": "Replace this chapter’s text?",
             "confirmText": "The current text is replaced by this draft. The old text stays in version history.",
-            "confirm": "Replace with this draft"
+            "confirm": "Replace with this draft",
+            "placeholderMissing": "Add a request here if you like",
+            "copy": "Copy this draft",
+            "strip": {
+                "writing": "Writing the chapter",
+                "reviewing": "Chapter drafted, now reviewing",
+                "ready": "Chapter ready, finish this change first",
+                "missing": "The chapter wasn’t written, finish this change first"
+            }
         },
         "moreWays": "More ways to rewrite",
         "byPlan": "Following the chapter plan",

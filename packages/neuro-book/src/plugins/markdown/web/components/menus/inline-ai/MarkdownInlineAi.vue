@@ -40,6 +40,8 @@ const props = defineProps<{
     address: string | null;
     /** 选区菜单该不该在。改写框开着时它让位，关上后接着看这一条。 */
     menuOpen: boolean;
+    /** 稿面最底下让出这么高：整章的稿在那里占着一条。 */
+    inset: number;
 }>();
 const emit = defineEmits<{
     (event: "active", active: boolean): void;
@@ -371,7 +373,7 @@ defineExpose({
 </script>
 
 <template>
-    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :docked="docked" :reviewing="phase === 'review'" :face="face" :opened="opened" @reveal="onReveal" @away="(now) => { away = now; }">
+    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :docked="docked" :reviewing="phase === 'review'" :face="face" :opened="opened" :inset="props.inset" @reveal="onReveal" @away="(now) => { away = now; }">
         <template #menu="{room}"><slot name="menu" :room="room" /></template>
         <template #card>
             <div class="markdown-inline-ai__card" @keydown.capture="onHiddenKeydown" @keydown="onCardKeydown">
@@ -445,13 +447,13 @@ defineExpose({
         @circle="circle"
     />
     <Transition name="markdown-inline-ai-float">
-        <div v-if="applied !== null || dropped !== null" class="markdown-inline-ai__undo">
+        <div v-if="applied !== null || dropped !== null" class="markdown-inline-ai__undo" :style="{bottom: `${String(16 + props.inset)}px`}">
             <MarkdownAiUndo :kind="applied?.kind ?? 'rewrite'" :places="applied?.places ?? 0" :dropped="dropped?.places ?? 0" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @restore="restore" @close="session.dismissUndo()" @hold="session.holdUndo" />
         </div>
-        <div v-else-if="lost !== null && phase === 'idle'" class="markdown-inline-ai__undo">
+        <div v-else-if="lost !== null && phase === 'idle'" class="markdown-inline-ai__undo" :style="{bottom: `${String(16 + props.inset)}px`}">
             <MarkdownAiLost :lost="lost" @close="session.dismissLost()" />
         </div>
-        <div v-else-if="away && !docked && phase !== 'idle'" class="markdown-inline-ai__undo">
+        <div v-else-if="away && !docked && phase !== 'idle'" class="markdown-inline-ai__undo" :style="{bottom: `${String(16 + props.inset)}px`}">
             <MarkdownAiAway :phase="phase" @back="toCard" />
         </div>
     </Transition>
@@ -467,7 +469,6 @@ defineExpose({
 .markdown-inline-ai__undo {
     position: absolute;
     right: 0;
-    bottom: 16px;
     left: 0;
     z-index: 2;
     display: flex;

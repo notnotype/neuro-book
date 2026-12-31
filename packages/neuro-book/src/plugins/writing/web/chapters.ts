@@ -39,23 +39,25 @@ export const usable = (snapshot: FlowRunSummary["snapshots"][number]): boolean =
 export const bestOf = (run: FlowRunSummary): FlowRunSummary["snapshots"][number] | null => run.snapshots.findLast(usable) ?? null;
 
 export const isWriting = (run: FlowRunSummary): boolean => run.state === "running" || run.state === "waiting";
-/** 停着没做完：占着这一章，另写一版之前要放弃它。 */
+/** 停着没做完：占着这一章，另写一版时让它让位；写出来的稿还在。 */
 export const isStuck = (run: FlowRunSummary): boolean => run.state === "paused" || run.state === "failed" || run.state === "interrupted" || run.state === "incompatible";
 
 const keyOf = (chapterId: string): string => `writing:chapter:${chapterId}`;
 /** 写的是哪一章；不是写作的运行为 null。 */
 export const chapterOfRun = (run: FlowRunSummary): string | null => (tierOf(run.flow) !== null && run.concurrencyKey.startsWith(keyOf("")) ? run.concurrencyKey.slice(keyOf("").length) : null);
 
+const writtenAt = (run: FlowRunSummary): number => (run.state === "abandoned" ? Date.parse(bestOf(run)?.createdAt ?? "") : run.updatedAt);
+
 /**
- * 这一章还等着作者决定的运行，早的在前，一次一版：在写的，与上一次收下、退回之后写的。没写成的只留最新的一次（要说为什么），
- * 前面几次没写成的没有可看的。
+ * 这一章还等着作者决定的运行，早的在前，一次一版：在写的，与上一次收下、退回之后写的。给下一版让了位的运行，写出来的稿照样等着，按写成的
+ * 时候算。没写成的只留最新的一次（要说为什么），作者自己停下、一个字没留的不算。
  */
 export function waitingRuns(runs: readonly FlowRunSummary[], decisions: readonly SettledDraft[], chapterId: string, now: number): readonly FlowRunSummary[] {
     const mine = decisions.filter((item) => item.chapterId === chapterId);
     const last = Math.max(-Infinity, ...mine.map((item) => item.at));
     const waiting = runs
-        .filter((run) => chapterOfRun(run) === chapterId && run.state !== "abandoned" && !mine.some((item) => item.run === run.run))
-        .filter((run) => isWriting(run) || (run.updatedAt > last && now - run.updatedAt < DRAFT_WAIT_MS))
+        .filter((run) => chapterOfRun(run) === chapterId && (bestOf(run) !== null || (run.state !== "abandoned" && run.state !== "paused")) && !mine.some((item) => item.run === run.run))
+        .filter((run) => isWriting(run) || (writtenAt(run) > last && now - writtenAt(run) < DRAFT_WAIT_MS))
         .sort((a, b) => a.createdAt - b.createdAt);
     return waiting.filter((run, index) => index === waiting.length - 1 || isWriting(run) || bestOf(run) !== null);
 }

@@ -46,6 +46,8 @@ export function createChapterPaper(options: ChapterPaperOptions) {
     /** 已经变成正文的那一次：它的状态可能比正文晚一步收掉，不能再画一遍。 */
     let landedId: string | null = null;
     let mine = false;
+    /** 收下以后作者又打了字。 */
+    let typedOn = false;
     /** 作者点了一下：这一稿不再一个个打。 */
     let rushed = false;
     let leaving: ReturnType<typeof setTimeout> | null = null;
@@ -131,7 +133,9 @@ export function createChapterPaper(options: ChapterPaperOptions) {
     }
     // 正文变了（作者在打字、撤回、别处改了文件）：稿还在末尾，末尾的位置变了，浮层不能照旧的位置去量。
     const onTransaction = ({editor, transaction}: {readonly editor: Editor; readonly transaction: Transaction}): void => {
-        if (transaction.docChanged && target.value !== null) target.value = chapterDraftAt(editor.state);
+        if (!transaction.docChanged) return;
+        if (transaction.getMeta("addToHistory") !== false) typedOn = true;
+        if (target.value !== null) target.value = chapterDraftAt(editor.state);
     };
     watch(options.editor, (editor, _before, onCleanup) => {
         editor?.on("transaction", onTransaction);
@@ -154,11 +158,12 @@ export function createChapterPaper(options: ChapterPaperOptions) {
         /** 在这里点了收下：接着等正文带着它回来。 */
         accepting: (on: boolean): void => {
             mine = on;
+            typedOn = false;
         },
         /** 退回了：当即收掉，不等正文。 */
         erase,
-        /** 正文要换成 `source` 了，它是不是把画着的这一稿写了进去；是的话是不是在这里收下的。 */
-        landing: (state: EditorState, source: string): "mine" | "other" | null => (last !== null && chapterDraftLands(state, source, last.text) ? (mine ? "mine" : "other") : null),
+        /** 正文要换成 `source` 了，它是不是把画着的这一稿写了进去；是的话是不是在这里收下的；收下以后又打了字的是 `typing`，光标不挪。 */
+        landing: (state: EditorState, source: string): "mine" | "typing" | "other" | null => (last !== null && chapterDraftLands(state, source, last.text) ? (mine ? (typedOn ? "typing" : "mine") : "other") : null),
         /** 已经在同一个事务里变成了正文。 */
         landed: (): void => {
             const [was, here] = [id, mine];

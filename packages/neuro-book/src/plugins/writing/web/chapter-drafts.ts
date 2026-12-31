@@ -153,8 +153,15 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
         const chapterId = computed(() => target.value?.chapterId ?? null);
         const desk = computed(() => (chapterId.value === null ? null : deskOf(chapterId.value)));
         const waiting = computed(() => (chapterId.value === null || session.decisions.value === null ? [] : waitingRuns(runsUi.runs.value, session.decisions.value, chapterId.value, now())));
-        const current = computed(() => waiting.value.find((run) => run.run === desk.value?.picked.value) ?? waiting.value.at(-1) ?? null);
+        /** 最新的一次一个字也没写成。前面还有稿的，接着看前面那一稿，只说这一次为什么没成；再试一次也是照这一次的来。 */
+        const missed = computed(() => {
+            const last = waiting.value.at(-1) ?? null;
+            return last !== null && waiting.value.length > 1 && !isWriting(last) && bestOf(last) === null ? last : null;
+        });
+        const versions = computed(() => waiting.value.filter((run) => run !== missed.value));
+        const current = computed(() => versions.value.find((run) => run.run === desk.value?.picked.value) ?? versions.value.at(-1) ?? null);
         const handle = follow(current);
+        follow(missed);
         const prose = proseOf(target);
 
         // 运行一出现在清单里，“刚点下去”就到头了；它写完很久、从清单里清掉以后不能又冒出来。
@@ -198,21 +205,22 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
             if (best !== null && draft === undefined) return hold();
             const raw = draft?.text ?? typed;
             const replaces = input.placement === "replace";
-            const at = waiting.value.indexOf(run);
+            const at = versions.value.indexOf(run);
             return say({
                 id: run.run,
                 phase: live ? (best === null ? "writing" : "reviewing") : "ready",
                 text: draftMarkdown(raw),
                 cut: draft?.cut === true,
-                unchecked: !live && best?.status === "needs_review" && draft?.cut !== true,
+                // 审修中途停下、断开的也没审完；直写的本来就不审。
+                unchecked: !live && best !== null && draft?.cut !== true && (best.status === "needs_review" || (tierOf(run.flow) !== "fast" && run.state !== "completed")),
                 replaces,
                 joined: !replaces && input.joined && !/^\s*\n/u.test(raw),
                 request: input.instruction,
                 version: at + 1,
-                versions: waiting.value.length,
+                versions: versions.value.length,
                 busy: now.busy.value || handle.value?.stopping.value === true,
                 confirming: now.confirming.value,
-                failure: refused?.run === run.run ? refused.failure : runFailure(run, best !== null),
+                failure: refused?.run === run.run ? refused.failure : missed.value !== null ? runFailure(missed.value, false) : runFailure(run, best !== null),
             });
         });
 
@@ -268,20 +276,16 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
             stop: async () => {
                 const run = current.value;
                 if (run === null || !isWriting(run)) return;
-                const tracked = handle.value;
-                await tracked?.stop();
-                const stopped = tracked?.summary.value ?? null;
-                // 一个字都没留下：当没开始过，不留一个空框问作者要不要。
-                if (stopped !== null && !isWriting(stopped) && bestOf(stopped) === null) await reject();
+                await handle.value?.stop();
             },
             step: (by) => {
-                const at = waiting.value.indexOf(current.value!) + by;
-                if (desk.value === null || waiting.value[at] === undefined) return;
-                desk.value.picked.value = waiting.value[at].run;
+                const at = versions.value.indexOf(current.value!) + by;
+                if (desk.value === null || versions.value[at] === undefined) return;
+                desk.value.picked.value = versions.value[at].run;
                 desk.value.confirming.value = false;
             },
             again: (instruction) => during(async (at, chapter) => {
-                const run = current.value;
+                const run = instruction === "" ? missed.value ?? current.value : current.value;
                 const input = chapterInput(run);
                 const retry = at.refused.value?.retry ?? null;
                 if (retry !== null && (run === null || instruction === "")) return launch(at, chapter, instruction === "" ? retry : {...retry, instruction});
@@ -306,8 +310,9 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
                     const best = run === null ? null : bestOf(run);
                     at.confirming.value = false;
                     at.refused.value = null;
-                    if (run === null || input === null || best === null) return;
-                    const accepted = await session.accept({run: run.run, snapshotId: best.snapshotId, chapter: input.chapter, placement: input.placement, replace: given.replace === true});
+                    const draft = best === null ? undefined : texts.value.get(best.snapshotId);
+                    if (run === null || input === null || best === null || draft === undefined) return;
+                    const accepted = await session.accept({run: run.run, snapshotId: best.snapshotId, text: draft.text, chapter: input.chapter, placement: input.placement, joined: input.joined, replace: given.replace === true});
                     if (accepted.ok) done = true;
                     else if (accepted.failure === "confirm") at.confirming.value = true;
                     else at.refused.value = {run: run.run, failure: accepted.failure, retry: null};

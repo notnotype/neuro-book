@@ -11,7 +11,7 @@ import type {ChapterDraft} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary, WorkflowLiveText, WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 
 import type {SettledDraft, StartWritingInput} from "../shared/contracts";
-import {draftProbes, landDraft} from "../shared/landing";
+import {appendedDraft, draftProbes, landDraft} from "../shared/landing";
 import {writingText} from "../shared/text";
 import {createChapterDrafts, followFinished} from "./chapter-drafts";
 import {chapterTarget, DRAFT_WAIT_MS, WRITING_FLOWS} from "./chapters";
@@ -34,7 +34,7 @@ interface FakeRun {
 function world(options: {readonly body?: string | null; readonly saveFails?: boolean} = {}) {
     let clock = T0;
     const tick = (): number => (clock += 1000);
-    const disk = {text: options.body === null ? null : HEAD + (options.body ?? ""), version: 1};
+    const disk: {text: string | null; version: number; path: string} = {text: options.body === null ? null : HEAD + (options.body ?? ""), version: 1, path: PATH};
     const watchers = new Set<(message: unknown) => void>();
     const runs = new Map<string, FakeRun>();
     const list = shallowRef<readonly FlowRunSummary[]>([]);
@@ -87,7 +87,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
         if (text !== "") runs.get(run)!.texts.set(label, {text, cut});
         patch(run, {
             state, error, endedAt: clock,
-            snapshots: text === "" ? [] : [{snapshotId: label, parentSnapshotId: null, round: 0, label: "v0", contentHash: label, byteSize: 1, gatePassed: true, status: cut ? "needs_review" : "ready", createdAt: ""}],
+            snapshots: text === "" ? [] : [{snapshotId: label, parentSnapshotId: null, round: 0, label: "v0", contentHash: label, byteSize: 1, gatePassed: true, status: cut ? "needs_review" : "ready", createdAt: new Date(clock).toISOString()}],
         });
     };
     /** 重连、刷新后画面上没有的那份：句柄与窗口都另建。 */
@@ -110,7 +110,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
         };
         const runsUi = {runs: list, track: handleOf, open: async (id: string) => void log.push(`open ${id}`), contribute: () => () => undefined} as unknown as WritingSessionOptions["runsUi"];
         const files = {
-            read: async () => (disk.text === null ? {ok: false, code: "not-found"} : {ok: true, value: {text: disk.text, baseline: {hash: `disk-${String(disk.version)}`}}}),
+            read: async (address: string) => (disk.text === null || address !== `project://${disk.path}` ? {ok: false, code: "not-found"} : {ok: true, value: {text: disk.text, baseline: {hash: `disk-${String(disk.version)}`}}}),
             watch: (_unit: unknown, watcher: (message: unknown) => void) => {
                 watchers.add(watcher);
                 return () => void watchers.delete(watcher);
@@ -129,8 +129,8 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
                     log.push(`refine ${input.snapshotId} ${input.outline ?? "（现算）"}`);
                     return {ok: true, value: {run: addRun({}, WRITING_FLOWS.refine)}};
                 },
-                commitDraft: async (input: {readonly runId: string; readonly snapshotId: string; readonly expectedBaselineHash?: string}) => {
-                    log.push(`commit ${input.snapshotId} over ${input.expectedBaselineHash ?? "（不看）"}`);
+                commitDraft: async (input: {readonly runId: string; readonly snapshotId: string; readonly chapterPath: string; readonly expectedBaselineHash?: string}) => {
+                    log.push(`commit ${input.snapshotId} over ${input.expectedBaselineHash ?? "（不看）"}${input.chapterPath === PATH ? "" : ` 写到 ${input.chapterPath}`}`);
                     if (refuse.commit !== null) return {ok: false, code: refuse.commit, detail: ""};
                     const run = runs.get(input.runId)!;
                     const draft = run.texts.get(input.snapshotId)!;
@@ -153,6 +153,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
                 }}},
             } as unknown as WritingSessionOptions["remote"],
             documents: {save: async () => [{ok: options.saveFails !== true}]} as unknown as WritingSessionOptions["documents"],
+            locate: async (chapterId) => (disk.text !== null && chapterId === "12" ? `project://${disk.path}` : null),
             newId: () => "id", nameOf: () => "旧信浮现", adopted: (label) => void log.push(`adopted ${label}`), report: () => undefined, signal: new AbortController().signal,
         });
         const drafts = createChapterDrafts({session, runsUi, files, now: () => clock, report: () => undefined});
@@ -161,7 +162,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
         followFinished({runs: list, onPaper: drafts.onPaper, finished: (run: FlowRunSummary, failure: TextRef | null) => void notices.push(`${run.run} ${failure?.key ?? "写好了"}`), moot: (run) => void notices.push(`${run} 收走`)});
         return {session, open, handleOf, close: () => scope.stop()};
     };
-    return {window, addRun, type, finish, edit, patch, log, starts, notices, refuse, runs, body: () => disk.text?.slice(HEAD.length) ?? null, remove: () => void (disk.text = null), later: (ms: number) => void (clock += ms)};
+    return {window, addRun, type, finish, edit, patch, log, starts, notices, refuse, runs, body: () => disk.text?.slice(HEAD.length) ?? null, remove: () => void (disk.text = null), rename: (path: string) => void (disk.path = path), later: (ms: number) => void (clock += ms)};
 }
 const flush = async (): Promise<void> => {
     for (let turn = 0; turn < 12; turn += 1) await Promise.resolve();
@@ -245,7 +246,7 @@ describe("从细纲写出正文", () => {
         const empty = await blank.write();
         await blank.draft.stop();
         await flush();
-        expect(blank.log).toEqual([`stop ${empty}`, `dismiss ${empty}`]);
+        expect(blank.log).toEqual([`stop ${empty}`]);
         expect(blank.state()).toBeNull();
     });
 
@@ -304,7 +305,7 @@ describe("从细纲写出正文", () => {
         expect(x.body()).toBe("");
     });
 
-    it("停着的那次占着这一章：另写一版时先放弃它", async () => {
+    it("停着的那次占着这一章：另写一版时让它让位，写出来的那一稿还翻得回去", async () => {
         const w = await writing();
         const run = await w.write();
         w.finish(run, "门开了，他", "failed", "model-network");
@@ -313,7 +314,51 @@ describe("从细纲写出正文", () => {
         await w.draft.again("");
         await flush();
         expect(w.starts.at(-1)).toMatchObject({supersede: run});
-        expect(w.state()).toMatchObject({phase: "writing", versions: 1});
+        expect(w.state()).toMatchObject({phase: "writing", version: 2, versions: 2});
+        w.draft.step(-1);
+        await flush();
+        expect(w.state()).toMatchObject({cut: true, text: "门开了，他", version: 1});
+    });
+
+    it("半截稿再试一次又没写成：半截稿还在、收得下，写明这一次为什么没成，再试照这一次的要求；刷新后也一样", async () => {
+        const w = await writing();
+        const cut = await w.write();
+        w.finish(cut, "门开了，他", "failed", "model-network");
+        await flush();
+        await w.draft.again("冷一点");
+        await flush();
+        const failed = [...w.runs.keys()].at(-1)!;
+        w.finish(failed, "", "failed", "model-quota");
+        await flush();
+        const kept = {id: cut, phase: "ready", text: "门开了，他", cut: true, version: 1, versions: 1, failure: {text: writingText("errors.quota"), settings: "providers"}};
+        expect(w.state()).toMatchObject(kept);
+        const again = w.window().open();
+        await flush();
+        expect(again.state.value).toMatchObject(kept);
+
+        await w.draft.again("");
+        await flush();
+        expect(w.starts.at(-1)).toMatchObject({instruction: "冷一点", revises: {run: cut, snapshotId: `${cut}:cut:1`}, supersede: failed});
+        await w.draft.stop();
+        await flush();
+        expect(w.state()).toMatchObject({id: cut, text: "门开了，他", failure: null});
+        expect(await w.draft.accept()).toBe(true);
+        await flush();
+        expect(w.body()).toBe("门开了，他\n");
+        expect(w.state()).toBeNull();
+    });
+
+    it("审修中途停下的写明没审完；直写停在半截的只说停在半截", async () => {
+        const w = await writing();
+        const quality = w.addRun({}, WRITING_FLOWS.quality);
+        w.finish(quality, "初稿写完了。");
+        w.patch(quality, {state: "paused"});
+        await flush();
+        expect(w.state()).toMatchObject({text: "初稿写完了。", cut: false, unchecked: true});
+        const fast = await writing();
+        fast.finish(await fast.write(), "门开了，他", "paused");
+        await flush();
+        expect(fast.state()).toMatchObject({cut: true, unchecked: false});
     });
 });
 
@@ -331,6 +376,10 @@ describe("没写成、没收下", () => {
         expect(await said("model-quota")).toEqual(["ready", "", "errors.quota", "providers"]);
         expect(await said("model-network")).toEqual(["ready", "", "errors.network", null]);
         expect(await said("hard-gate-failed")).toEqual(["ready", "", "errors.gate", null]);
+        const w = await writing();
+        w.finish(await w.write(), "", "interrupted");
+        await flush();
+        expect(w.state()?.failure?.text).toEqual(writingText("errors.lost"));
         expect(await said("某个没见过的")).toEqual(["ready", "", "errors.other", null]);
     });
 
@@ -468,7 +517,7 @@ describe("运行图里的候选稿", () => {
         expect(w.log).toEqual([`refine ${run}:v0 （现算）`, "open r3", `refine ${given}:v0 渡河`, "open r4"]);
     });
 
-    it("开写以后这一章改名或删掉了：收下与再精修都拒绝并写明原因，不在旧路径上新建", async () => {
+    it("开写以后这一章删掉了：收下与再精修都拒绝并写明原因，不在旧路径上新建", async () => {
         const w = await writing({body: "旧稿。\n"});
         const run = await w.write();
         w.finish(run, "门开了。");
@@ -480,8 +529,25 @@ describe("运行图里的候选稿", () => {
         await card.refine();
         expect(card.failure.value).toEqual(writingText("errors.moved"));
         await w.draft.accept();
-        expect(w.state()?.failure?.text).toEqual(writingText("errors.moved"));
+        expect(w.state()?.failure).toMatchObject({text: writingText("errors.moved"), copy: true});
         expect(w.log).toEqual([]);
+    });
+
+    it("开写以后这一章改了名、挪了卷：两处收下都写进它此刻的文件，精修也照新的地址开", async () => {
+        const w = await writing({body: "旧稿。\n"});
+        const moved = "manuscripts.binder/01-北行/012-城门未开.md";
+        const first = await w.write();
+        w.finish(first, "门开了。");
+        await flush();
+        w.rename(moved);
+        await w.view.session.draft(w.view.handleOf(first)).adopt();
+        const second = w.addRun();
+        w.finish(second, "灯灭了。");
+        const here = w.view.open(`project://${moved}`);
+        await flush();
+        expect(await here.accept()).toBe(true);
+        expect(w.log).toEqual([`commit ${first}:v0 over （不看） 写到 ${moved}`, "adopted v0", `commit ${second}:v0 over （不看） 写到 ${moved}`]);
+        expect(w.body()).toBe("旧稿。\n\n门开了。\n\n灯灭了。\n");
     });
 });
 
@@ -521,6 +587,23 @@ describe("写完了告诉作者", () => {
         w.patch(settled, {selectedSnapshotId: "v0"});
         expect(w.notices).toEqual([]);
     });
+});
+
+it("服务端把稿接到末尾、作者同时又打了字：拿得下来、接得回去，字在前、稿在后；接在半句上的也一样", () => {
+    const land = (before: string, draft: string, join: "paragraph" | "sentence") => HEAD + landDraft(before, draft, {placement: "append", join});
+    const draft = "门开了。\n　　里面没有灯。";
+    for (const before of ["", "他站在门外。\n", "他站在门外。", "他站在门外。\r\n\r\n雪很厚。\r\n"]) {
+        const appended = appendedDraft(draft, "paragraph");
+        const bare = appended.lift(land(before, draft, "paragraph"));
+        expect(bare?.trimEnd()).toBe((HEAD + before).trimEnd());
+        expect(appended.land(HEAD + before)).toBe(land(before, draft, "paragraph"));
+        expect(appended.land(`${HEAD}${before.trimEnd()}又打的\n`)).toBe(land(`${before.trimEnd()}又打的\n`, draft, "paragraph"));
+    }
+    const half = appendedDraft("拿那盏灯。", "sentence");
+    expect(half.lift(land("他伸手去\n", "拿那盏灯。", "sentence"))?.trimEnd()).toBe(`${HEAD}他伸手去`);
+    expect(half.land(`${HEAD}他伸手去\n`)).toBe(`${HEAD}他伸手去拿那盏灯。\n`);
+    expect(half.land(`${HEAD}他伸手去够\n`)).toBe(`${HEAD}他伸手去够\n\n拿那盏灯。\n`);
+    expect(half.lift(`${HEAD}别处改过的正文。\n`)).toBeNull();
 });
 
 it("活页夹里的章按章号认，别处的按路径；不是作品里的 Markdown 不能写", () => {

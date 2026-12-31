@@ -90,6 +90,8 @@ const aiUndoable = ref(false);
 /** 整章的稿占着稿纸底部。 */
 const chapterLayer = useTemplateRef<InstanceType<typeof MarkdownAiChapter>>("chapterLayer");
 const chapterActive = ref(false);
+/** 整章的稿的框让开以后，在稿面最底下留的那一条有多高。 */
+const chapterInset = ref(0);
 const slashOpen = ref(false);
 const aiEnabled = computed(() => inlineAi !== null && props.binding !== null && !props.readonly && inlineAi.assist.value !== "manual");
 /** 不能用时不必读这一章的剧情。 */
@@ -518,6 +520,7 @@ defineExpose({
         :chapter="chapter"
         :address="props.address"
         :menu-open="menuOpen"
+        :inset="chapterInset"
         @active="(active) => { aiActive = active; }"
         @undoable="(undoable) => { aiUndoable = undoable; }"
         @done="(wrote) => { if (wrote) blankBlock = null; else removeBlank(); }"
@@ -549,6 +552,7 @@ defineExpose({
         :binding="props.binding"
         :aside="aiActive || aiUndoable"
         @active="(active) => { chapterActive = active; }"
+        @inset="(height) => { chapterInset = height; }"
     />
     <Teleport v-if="props.head != null && safetyChange !== null" :to="props.head">
         <div class="markdown-ai-head">

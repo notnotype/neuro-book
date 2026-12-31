@@ -356,7 +356,7 @@ export class WritingPipelineCore implements WritingPipelineService {
     }
 
     /**
-     * 开始之前腾出这一章：停着的运行，作者要另写一版或已经退回的，不再接着做。别的留给 `already-active`。只是这次运行到头了，写出来的那份半截稿
+     * 开始之前腾出这一章：停着的运行，作者要另写一版、已经退回，或一个字都没留下的，不再接着做。别的留给 `already-active`。只是这次运行到头了，写出来的那份半截稿
      * 还等作者定，照样能收下。
      */
     async #clearStuck(projectId: string, chapterId: string, supersede: string | undefined): Promise<void> {
@@ -364,7 +364,8 @@ export class WritingPipelineCore implements WritingPipelineService {
         const stuck = listed.ok ? listed.value.find((run) => run.concurrencyKey === chapterKey(chapterId) && STUCK.has(run.state)) : undefined;
         if (stuck === undefined) return;
         const dismissed = this.#commitStore.settled(projectId).some((item) => item.run === stuck.run && item.snapshotId === null);
-        if (stuck.run === supersede || dismissed) await this.options.workflow.abandon(stuck.run);
+        const empty = !stuck.snapshots.some((ref) => ref.gatePassed && ref.status !== "rolled_back");
+        if (stuck.run === supersede || dismissed || empty) await this.options.workflow.abandon(stuck.run);
     }
 
     async start(input: StartWritingInput): Promise<WritingOutcome<FlowRunSummary>> {

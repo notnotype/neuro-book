@@ -534,6 +534,31 @@ describe("Spec workbench.editor 输出 16：变化事件的核对", () => {
         expect(document.text.value).toBe("甲我我\n\n乙\n\n丙外\n");
     });
 
+    it("别处登记过要在末尾接一截：打在同一处的字在前、那一截在后，不算冲突，保存后磁盘上两边都在；视图里还没交出的字也一样；撤掉登记后照旧算冲突", async () => {
+        const at = await world({"a.md": "甲\n"});
+        const document = await opened(at, "project://a.md");
+        const TAIL = "\n稿。\n";
+        const release = at.store.coordinator.appending!("project://a.md", {
+            lift: (text) => (text.endsWith(TAIL) ? text.slice(0, -TAIL.length) : null),
+            land: (text) => text + TAIL,
+        });
+        at.store.commit(document, "v", document.revision.value, "甲\n\n新打的\n");
+        const base = document.revision.value;
+        await writeFile(join(at.scene.project, "a.md"), `甲\n${TAIL}`);
+        await until(at, "并进正文", () => document.text.value === `甲\n\n新打的\n${TAIL}`);
+        expect([document.diskChanged.value, document.conflict.value]).toEqual([false, null]);
+        // 视图还停在并之前的那一版，接着交来两个字。
+        expect(at.store.commit(document, "v", base, "甲\n\n新打的两个\n", "甲\n\n新打的\n").status).toBe("merged");
+        expect(await at.store.save(document)).toEqual({ok: true});
+        expect(await disk(at, "a.md")).toBe(`甲\n\n新打的两个\n${TAIL}`);
+
+        release();
+        const again = document.revision.value;
+        at.store.commit(document, "v", again, `${document.text.value}\n我\n`);
+        await writeFile(join(at.scene.project, "a.md"), `甲\n\n新打的两个\n${TAIL}\n外\n`);
+        await until(at, "磁盘已变化", () => document.diskChanged.value);
+    });
+
     it("外部修改到达时有视图正在组字：正文照样跟上，不把半截拼音收进来；上屏后交出时并好", async () => {
         const at = await world({"a.md": "甲\n\n乙\n"});
         const document = await opened(at, "project://a.md");

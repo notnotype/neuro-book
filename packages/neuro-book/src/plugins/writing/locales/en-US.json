@@ -24,7 +24,9 @@
         "adoptRoundNow": "Keep draft {{round}}, stop reviewing",
         "adopted": "Kept",
         "refine": "Refine once more",
-        "restoreFirst": "Back to first draft"
+        "restoreFirst": "Back to first draft",
+        "copy": "Copy this draft",
+        "copied": "Copied"
     },
     "adopt": {
         "changedTitle": "Replace this chapter’s text?",
@@ -43,11 +45,13 @@
         "context": "This chapter doesn’t fit in the model’s context",
         "style": "The book’s style settings can’t be combined",
         "limit": "This run used up its model calls",
-        "interrupted": "The connection dropped partway",
+        "interrupted": "The connection dropped partway; what was written is here",
+        "lost": "The connection dropped partway and nothing was kept; it has to be written again",
         "outline": "This chapter’s outline can’t be read yet",
         "active": "This chapter is already being written",
         "changed": "The text just changed, please keep it again",
-        "moved": "This chapter’s file was renamed or deleted, please check it first",
+        "moved": "This chapter’s file was deleted, so the draft has nowhere to go",
+        "partly": "This draft was kept before and part of it is still in the text, so it wasn’t written again",
         "blocked": "The chapter still has unsaved changes to resolve",
         "other": "It didn’t work, please try again"
     },

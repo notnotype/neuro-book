@@ -7,7 +7,7 @@ import type {FlowRunSummary} from "nbook/plugins/workflow/shared/contracts";
 
 import {writingText} from "../shared/text";
 
-type Known = "unbound" | "auth" | "quota" | "rate-limit" | "network" | "length" | "gate" | "context" | "style" | "limit" | "interrupted" | "outline" | "active" | "changed" | "moved" | "blocked" | "other";
+type Known = "unbound" | "auth" | "quota" | "rate-limit" | "network" | "length" | "gate" | "context" | "style" | "limit" | "interrupted" | "lost" | "outline" | "active" | "changed" | "moved" | "partly" | "blocked" | "other";
 
 /** 服务端与运行上的错误码归到几句话里；运行上的模型错误码是 `model-` 加模型服务交回的类别。 */
 const REASONS: Readonly<Record<string, Known>> = {
@@ -27,17 +27,18 @@ const REASONS: Readonly<Record<string, Known>> = {
     "already-active": "active",
     "baseline-changed": "changed",
     "chapter-missing": "moved",
+    "partly-there": "partly",
 };
 const SETTINGS: Partial<Record<Known, NonNullable<ChapterDraftFailure["settings"]>>> = {unbound: "roles", auth: "providers", quota: "providers"};
 
-const say = (reason: Known): ChapterDraftFailure => ({text: writingText(`errors.${reason}`), settings: SETTINGS[reason] ?? null});
+export const say = (reason: Known): ChapterDraftFailure => ({text: writingText(`errors.${reason}`), settings: SETTINGS[reason] ?? null, copy: reason === "moved" || reason === "partly"});
 export const failureOf = (code: string): ChapterDraftFailure => say(REASONS[code] ?? "other");
 export const reasonText = (reason: Known): TextRef => say(reason).text;
 
 /** 停下的运行为什么没做完；做完了，或作者自己停的，为 null。`written`：有没有留下能收的稿。 */
 export function runFailure(run: FlowRunSummary, written: boolean): ChapterDraftFailure | null {
     if (run.state === "failed") return failureOf(run.error ?? "");
-    if (run.state === "interrupted") return say("interrupted");
+    if (run.state === "interrupted") return say(written ? "interrupted" : "lost");
     if (run.state === "completed") return written ? null : say("gate");
     return run.state === "paused" ? (written ? null : say("other")) : run.state === "incompatible" ? say("other") : null;
 }

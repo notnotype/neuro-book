@@ -81,6 +81,13 @@ export type LeaseResult =
     | {readonly ok: true; readonly lease: DocumentLease}
     | {readonly ok: false; readonly reason: "blocked"; readonly documents: ReadonlyArray<AffectedDocument>};
 
+/** 别人写进文件末尾的一截，怎么认出来、怎么接到另一份正文后面。 */
+export interface AppendedText {
+    /** 去掉末尾这一截；不是以它结尾的为 null。 */
+    lift(text: string): string | null;
+    land(text: string): string;
+}
+
 export interface DocumentCoordinator {
     /** 地址本身或其后代里需要结算的文档。 */
     affected(addresses: ReadonlyArray<string>): ReadonlyArray<AffectedDocument>;
@@ -88,6 +95,11 @@ export interface DocumentCoordinator {
     begin(addresses: ReadonlyArray<string>): Promise<LeaseResult>;
     /** 保存这些地址下的 dirty 文档，逐项结果；有未裁决输入、写不出的视图或磁盘冲突的项不保存、为失败。 */
     save(addresses: ReadonlyArray<string>): Promise<ReadonlyArray<{readonly address: string; readonly ok: boolean; readonly code?: string; /** 给用户的原因；保存的码是编辑器自己的，调用方不按码取文字。 */ readonly reason?: DisplayText; /** 诊断原文，只进“详情”。 */ readonly detail?: string}>>;
+    /**
+     * 马上要由别处（服务端）往这份文件末尾接一截：从此刻到撤掉登记，编辑器里同时打的字与它在同一处时，字在前、那一截在后，两边都留，不算
+     * 冲突（输出 16）。文件没开着时不起作用；不给就是没有这一项，照平常的规则合并。
+     */
+    appending?(address: string, appended: AppendedText): () => void;
     /** 本窗口的保存形成了从 `token` 起的目录项身份链时返回链尾的令牌，否则原样返回。 */
     translate(address: string, token: string): string;
     /** 用户确认删除并删除成功后：关闭这些地址及其后代的文档与标签、丢弃正文。 */

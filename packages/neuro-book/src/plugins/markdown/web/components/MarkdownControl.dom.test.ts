@@ -38,7 +38,6 @@ import type {WindowText} from "nbook/shared/window-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 import {createAssetUrls, markdownAssetsKey} from "../parts/asset-urls";
 import {markdownInlineAiKey} from "../parts/inline-ai";
-import {markdownPaperEdgeKey} from "../parts/paper-edge";
 import {markdownStickersKey} from "../parts/stickers";
 import {SyntaxCatalog, syntaxCatalogKey} from "../syntax-catalog";
 import {memoryPropertiesOpen, markdownPropertiesOpenKey} from "../properties-open";
@@ -78,7 +77,7 @@ interface Opened {
 }
 
 /** 打开 `a.md`（正文 `text`），挂一个 Markdown 控件到活动组。 */
-async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly writeLineChars?: (chars: LineChars | "default") => Promise<boolean>; readonly stickers?: StickerResolver; readonly zen?: Ref<EditorZen | null>; readonly paperEdge?: Ref<readonly Component[]>; readonly inlineAi?: InlineAiService} = {}): Promise<Opened> {
+async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly writeLineChars?: (chars: LineChars | "default") => Promise<boolean>; readonly stickers?: StickerResolver; readonly zen?: Ref<EditorZen | null>; readonly inlineAi?: InlineAiService} = {}): Promise<Opened> {
     const memory = area?.memory ?? createMemoryFiles({project: [["a.md", text]], user: []});
     const editorArea = area?.area ?? createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, report: (error) => {
         throw error;
@@ -105,7 +104,7 @@ async function opened(text: string, area?: {readonly area: EditorArea; readonly 
     const wrapper = mount(MarkdownControl, {props: {binding, host, readonly: false, visible: true, label: "a.md", onReady: (ready: EditorControlHandle | null) => {
         handle = ready;
         editorArea.registerTabHandle(tabId, MARKDOWN_EDITOR, ready);
-    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.immersive === undefined ? {} : {[editorImmersiveKey as symbol]: options.immersive}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.writeLineChars === undefined ? {} : {[markdownLineCharsWriterKey as symbol]: options.writeLineChars}), ...(options.paperEdge === undefined ? {} : {[markdownPaperEdgeKey as symbol]: options.paperEdge}), ...(options.zen === undefined ? {} : {[editorZenKey as symbol]: options.zen}), ...(options.inlineAi === undefined ? {} : {[markdownInlineAiKey as symbol]: options.inlineAi}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
+    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.immersive === undefined ? {} : {[editorImmersiveKey as symbol]: options.immersive}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.writeLineChars === undefined ? {} : {[markdownLineCharsWriterKey as symbol]: options.writeLineChars}), ...(options.zen === undefined ? {} : {[editorZenKey as symbol]: options.zen}), ...(options.inlineAi === undefined ? {} : {[markdownInlineAiKey as symbol]: options.inlineAi}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
     cleanups.push(() => wrapper.unmount());
     const editor = (host.state as {editor: Editor}).editor;
     return {area: editorArea, memory, binding, editor, handle: handle as unknown as EditorControlHandle, groupId, text: windowText, wrapper, propertiesOpen};
@@ -124,26 +123,6 @@ function endOfBlock(editor: Editor, index: number): number {
     });
     return end;
 }
-
-describe("稿面上缘（editor 输出 84）", () => {
-    const edge = (name: string): Component => defineComponent({props: {address: {type: String, default: null}}, setup: (props) => () => h("p", {"data-edge": name}, props.address ?? "")});
-    const drawn = (): string[] => [...document.querySelectorAll("[data-edge]")].map((item) => `${item.getAttribute("data-edge")!} ${item.textContent}`);
-
-    it("登记的浮层拿到正在编辑的文件，按登记的先后画，撤下就没了；看不见的标签不挂它", async () => {
-        const paperEdge = shallowRef<readonly Component[]>([edge("甲")]);
-        const {wrapper} = await opened("正文\n", undefined, undefined, {paperEdge});
-        expect(drawn()).toEqual(["甲 project://a.md"]);
-        paperEdge.value = [...paperEdge.value, edge("乙")];
-        await nextTick();
-        expect(drawn()).toEqual(["甲 project://a.md", "乙 project://a.md"]);
-        await wrapper.setProps({visible: false});
-        expect(drawn()).toEqual([]);
-        await wrapper.setProps({visible: true});
-        paperEdge.value = [];
-        await nextTick();
-        expect(drawn()).toEqual([]);
-    });
-});
 
 describe("沉浸写作（workbench-shell 输出 46）", () => {
     it("沉浸时正文画成稿纸，退出沉浸后换回平常的版式", async () => {
@@ -2087,7 +2066,7 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
     it("没写成时说明原因，能去设置里解决的给入口，主按钮是再试一次；换掉整章的稿不画进正文", async () => {
         const venue = desk(WRITTEN);
         const {editor} = await lay("甲\n", venue);
-        venue.state.value = {...WRITTEN, text: "", failure: {text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.goTo"}, settings: "providers"}};
+        venue.state.value = {...WRITTEN, text: "", failure: {text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.goTo"}, settings: "providers", copy: false}};
         await waitUntil("原因", () => box()?.querySelector('[role="alert"]')?.textContent?.includes("看新写的") === true);
         expect(box()!.querySelector('[role="alert"] button')).not.toBeNull();
         expect(paper(editor)).toEqual(["甲"]);
@@ -2097,6 +2076,62 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         venue.state.value = {...WRITTEN, id: "run-2", replaces: true};
         await waitUntil("只写在框里", () => box()?.querySelector("[data-chapter-draft-read]") != null);
         expect(paper(editor)).toEqual(["甲"]);
+    });
+
+    it("点收下以后又打了字：字留在原处、光标不跳到稿的末尾，稿在它后面，撤回只退掉稿", async () => {
+        const venue = desk(WRITTEN);
+        const {editor, memory, area, handle, groupId} = await lay("甲\n", venue);
+        venue.accepting.run = async () => {
+            editor.commands.insertContentAt(2, "乙");
+            await handle.flushPendingChange!();
+            await area.save(groupId);
+            venue.state.value = null;
+            memory.externalWrite("project://a.md", `甲乙\n\n${DRAFT}\n`);
+            return true;
+        };
+        editor.commands.setTextSelection(2);
+        await press("[data-inline-ai-accept]");
+        await waitUntil("进了正文", () => editor.state.doc.textContent === "甲乙雨停了。她把卡推回去。");
+        expect(editor.state.selection.from).toBeLessThanOrEqual(3);
+        editor.commands.undo();
+        expect(paper(editor)).toEqual(["甲乙"]);
+    });
+
+    it("换掉整章的稿收下以后、新正文读进来之前不收键入，读进来以后照常能打；没收成立刻放开", async () => {
+        const venue = desk({...WRITTEN, replaces: true});
+        const {editor, memory} = await lay("甲\n", venue);
+        const swallowed = (): boolean => !editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", {key: "x", bubbles: true, cancelable: true}));
+        const during: boolean[] = [];
+        venue.accepting.run = async () => {
+            during.push(swallowed());
+            return false;
+        };
+        await press("[data-inline-ai-accept]");
+        await flushPromises();
+        expect([during, swallowed()]).toEqual([[true], false]);
+        venue.accepting.run = async () => true;
+        await press("[data-inline-ai-accept]");
+        await flushPromises();
+        expect(swallowed()).toBe(true);
+        memory.externalWrite("project://a.md", "整章新的。\n");
+        await waitUntil("换好了", () => editor.state.doc.textContent === "整章新的。");
+        expect(swallowed()).toBe(false);
+    });
+
+    it("稿放不进正文时给一个复制它的按钮；没写出字时输入框不说“接着改”", async () => {
+        const venue = desk(WRITTEN);
+        await lay("甲\n", venue);
+        const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+        const failure = {text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.goTo"}, settings: null, copy: true} as const;
+        venue.state.value = {...WRITTEN, failure};
+        await waitUntil("复制", () => box()?.querySelector("[data-inline-ai-failure-copy]") != null);
+        await press("[data-inline-ai-failure-copy]");
+        expect(write).toHaveBeenCalledWith(DRAFT);
+        await waitUntil("已复制", () => box()?.querySelector("[data-inline-ai-failure-copy]")?.textContent?.includes("已复制") === true);
+        const placeholder = (): string | null | undefined => box()?.querySelector("textarea")?.getAttribute("placeholder");
+        expect(placeholder()).toBe("再说一句，接着改");
+        venue.state.value = {...WRITTEN, text: "", failure: {...failure, copy: false}};
+        await waitUntil("占位", () => placeholder() === "想补一句要求就写在这里");
     });
 
     it("文件在别处删掉或改名：画着的稿从旧稿纸上收掉，不留在那里", async () => {
