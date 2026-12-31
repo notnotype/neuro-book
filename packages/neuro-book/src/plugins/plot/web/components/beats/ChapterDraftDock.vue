@@ -3,14 +3,14 @@
  * 粗纲的底栏（同名 .md）：左边一句此刻怎样，右边是接着做的那一步——拆出节拍、停下、重试。存不上、读不出先说，再说拆到哪了。
  * 别处改过由 `ChapterDraftClash` 摆在上面选；拆完那一句由 `ChapterSplitNote` 画。
  */
-import {computed} from "vue";
+import {computed, nextTick, useTemplateRef, watch} from "vue";
 
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 
 import {useCalmSaving} from "../../beats/calm-saving";
 import type {ChapterDrafts} from "../../beats/chapter-draft-store";
+import {isNoModel} from "../../beats/chapter-split";
 import type {ChapterSplitUi} from "../../beats/use-chapter-split";
-import {splitFailureText} from "../../beats/split-words";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
 
@@ -28,8 +28,10 @@ const props = withDefaults(defineProps<{
     outline?: boolean;
     /** 左边那句由外面说（刚撤回了什么），这里只留接着做的那一步。 */
     replied?: boolean;
-}>(), {blocked: null, outline: false, replied: false});
-const emit = defineEmits<{outline: []; /** 去设置里接模型。 */ models: []}>();
+    /** 拆到第几条已经画在上面的纸卡里（`ChapterSplitProgress`），这里不再数。 */
+    counted?: boolean;
+}>(), {blocked: null, outline: false, replied: false, counted: false});
+const emit = defineEmits<{outline: []}>();
 
 const text = usePlotText();
 const slot = computed(() => props.drafts.slot(props.chapterId));
@@ -44,15 +46,13 @@ interface Said {
     readonly id: string;
     readonly text: string;
     readonly tone: "ok" | "warn" | "busy" | undefined;
-    /** 刚拆出来的那一条。 */
-    readonly detail?: string;
 }
 interface Step {
     readonly id: string;
     readonly label: string;
     readonly run: () => void;
     readonly primary?: boolean;
-    readonly icon?: string;
+    readonly stop?: boolean;
 }
 
 /** 粗纲自己的毛病：先说它，拆的事往后放。 */
@@ -67,17 +67,19 @@ const trouble = computed<Said | null>(() => {
 const said = computed<Said>(() => {
     if (trouble.value !== null) return trouble.value;
     const now = props.split.state.value;
-    if (now.kind === "running") return {id: "running", text: now.count === null || now.count === 0 ? text("cheat.split.running") : text("cheat.split.counted", {count: now.count}), tone: "busy", detail: now.latest};
+    if (now.kind === "running") return {id: "running", text: props.counted || now.lines.length === 0 ? text("cheat.split.running") : text("cheat.split.counted", {count: now.lines.length}), tone: "busy"};
     if (now.kind === "writing") return {id: "writing", text: text("cheat.split.writing"), tone: "busy"};
     if (now.kind === "half") return {id: "half", text: text("cheat.split.half", {count: now.count}), tone: "warn"};
     if (now.kind === "unwritten") return {id: "unwritten", text: text("cheat.split.unwritten", {reason: now.reason}), tone: "warn"};
-    if (now.kind === "failed") return {id: `failed:${now.code}`, text: splitFailureText(now.code, text), tone: "warn"};
+    // 出了什么事、怎么办写在纸卡里那块说明上（`ChapterSplitStrip`）。
+    if (now.kind === "failed") return isNoModel(now.code) ? {id: "no-model", text: text("cheat.split.noModelDock"), tone: undefined} : {id: "failed", text: text("cheat.split.failedDock"), tone: "warn"};
     if (now.kind === "stopped") return {id: "stopped", text: text("cheat.split.stopped"), tone: undefined};
     if (busyShown.value) return {id: "saving", text: text("cheat.draftSaving"), tone: "busy"};
     if (resting.value === "empty" && props.split.plan.value.gone.length === 0) return {id: "empty", text: text("cheat.draftEmpty"), tone: undefined};
-    const {pending, passed, gone, before} = props.split.plan.value;
+    const {pending, passed, gone, before, emptied} = props.split.plan.value;
     if (!props.split.available) return {id: "saved", text: text("cheat.draftSaved"), tone: "ok"};
     if (before && (pending > 0 || gone.length > 0)) return {id: "changed", text: text("cheat.split.changed"), tone: "warn"};
+    if (pending === 0 && emptied) return {id: "emptied", text: text("cheat.split.emptied"), tone: undefined};
     if (pending === 0 && passed > 0) return {id: "passed", text: text("cheat.split.passed", {count: passed}), tone: "ok"};
     return pending === 0 && before ? {id: "synced", text: text("cheat.split.synced"), tone: "ok"} : {id: "saved", text: text("cheat.draftSaved"), tone: "ok"};
 });
@@ -87,27 +89,35 @@ const next = computed<Step | null>(() => {
     if (!props.split.available || trouble.value !== null) return null;
     const {split} = props;
     const now = split.state.value;
-    if (now.kind === "running") return {id: "stop", label: text("cheat.split.stop"), icon: "i-lucide-square", run: () => split.stop()};
+    if (now.kind === "running") return {id: "stop", label: text("cheat.split.stop"), stop: true, run: () => split.stop()};
     if (now.kind === "writing") return null;
     if (now.kind === "half") return {id: "half", label: text("cheat.split.useHalf", {count: now.count}), primary: true, run: () => split.useHalf()};
     if (now.kind === "unwritten") return {id: "write", label: text("cheat.split.writeAgain"), primary: true, run: () => split.retryWrite()};
-    if (now.kind === "failed" && now.code === "unconfigured") return {id: "models", label: text("cheat.split.toModels"), primary: true, run: () => emit("models")};
+    // 收起说明以后还留着入口。接没接上只有再试一次才知道：没接上时说明又出来。
+    if (now.kind === "failed" && isNoModel(now.code)) return {id: "connect", label: text(now.folded ? "cheat.split.noModelOpen" : "cheat.split.retry"), primary: now.folded, run: () => split.start()};
     const {pending, gone, before} = split.plan.value;
-    if (pending > 0 || gone.length > 0) return {id: "split", label: text(now.kind === "failed" ? "cheat.split.retry" : before ? "cheat.split.update" : "cheat.split.start"), primary: true, run: () => split.start()};
+    if (now.kind === "failed") return {id: "split", label: text("cheat.split.retry"), primary: true, run: () => split.start(pending === 0)};
+    if (pending > 0 || gone.length > 0) return {id: "split", label: text(before ? "cheat.split.update" : "cheat.split.start"), primary: true, run: () => split.start()};
     if (empty.value) return null;
     if (!before) return {id: "again", label: text("cheat.split.again"), run: () => split.start(true)};
     return props.outline ? {id: "outline", label: text("cheat.goOutline"), run: () => emit("outline")} : null;
 });
-const inert = computed(() => props.blocked !== null && next.value !== null && ["split", "again", "half", "write"].includes(next.value.id));
+/** 按了以后换成下一枚（“拆出节拍”变“停下”），焦点跟着换过去，键盘不用从头再走。 */
+const go = useTemplateRef<HTMLButtonElement>("go");
+watch(() => next.value?.id, () => {
+    if (go.value !== null && document.activeElement === go.value) void nextTick(() => go.value?.focus({preventScroll: true}));
+});
+const inert = computed(() => props.blocked !== null && next.value !== null && ["split", "again", "half", "write", "connect"].includes(next.value.id));
 </script>
 
 <template>
-    <span v-if="!props.replied" class="cp-dock__state" :data-tone="said.tone" :title="said.detail === undefined ? said.text : undefined" data-cheat-draft-state><i aria-hidden="true" /><Transition name="cp-fade"><span :key="said.id" class="cdd-said">{{ said.text }}<span v-if="said.detail" class="cdd-detail" data-cheat-split-latest>{{ said.detail }}</span></span></Transition></span>
+    <span v-if="!props.replied" class="cp-dock__state" :data-tone="said.tone" :title="said.text" data-cheat-draft-state><i aria-hidden="true" /><Transition name="cp-fade"><span :key="said.id" class="cdd-said">{{ said.text }}</span></Transition></span>
     <button v-if="slot?.saving === 'failed'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-retry @click="props.drafts.flush(props.chapterId)">{{ text("cheat.draftRetry") }}</button>
     <button v-else-if="slot?.phase === 'unreadable'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-reread @click="props.drafts.open(props.chapterId)">{{ text("page.retry") }}</button>
     <button v-else-if="trouble === null && (props.split.state.value.kind === 'half' || said.id === 'passed' && next?.id !== 'again')" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" data-cheat-split-again @click="props.split.start(true)">{{ text("cheat.split.again") }}</button>
+    <button v-else-if="trouble === null && said.id === 'no-model' && next?.primary !== true" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-split-fold @click="props.split.fold()">{{ text("cheat.split.noModelFold") }}</button>
     <Transition name="cp-fade">
-        <button v-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cdd-go': next.primary}" :disabled="inert" :title="inert ? props.blocked ?? undefined : undefined" :data-cheat-split="next.id" @click="(event) => event.detail <= 1 && next?.run()"><span v-if="next.icon" :class="next.icon" class="cdd-icon" aria-hidden="true" />{{ next.label }}</button>
+        <button v-if="next !== null" ref="go" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cdd-go': next.primary, 'cdd-stop': next.stop}" :disabled="inert" :title="inert ? props.blocked ?? undefined : undefined" :data-cheat-split="next.id" @click="(event) => event.detail <= 1 && next?.run()"><i v-if="next.stop" class="cdd-square" aria-hidden="true" />{{ next.label }}</button>
     </Transition>
 </template>
 
@@ -128,11 +138,6 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
     white-space: normal;
 }
 
-.cdd-detail {
-    margin-inline-start: 8px;
-    color: color-mix(in srgb, var(--text-muted) 78%, transparent);
-}
-
 .cdd-go {
     background: var(--accent-main);
     box-shadow: none;
@@ -150,9 +155,15 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
     cursor: default;
 }
 
-.cdd-icon {
-    width: 10px;
-    height: 10px;
-    margin-inline-end: 6px;
+.cdd-stop {
+    color: var(--text-main);
+}
+
+.cdd-square {
+    width: 8px;
+    height: 8px;
+    margin-inline-end: 7px;
+    border-radius: 2px;
+    background: currentcolor;
 }
 </style>

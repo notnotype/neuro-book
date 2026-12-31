@@ -35,7 +35,7 @@ import {dueDecisions, seedsWaiting} from "../../beats/chapter-seeds";
 import {draftPlaceItems, pickDraftPlace} from "../../beats/draft-place";
 import type {DraftPlace} from "../../beats/draft-place";
 import type {FirstChapter} from "../../beats/first-chapter-record";
-import {patchLook} from "../../beats/item-patch";
+import {changesNothing, patchLook} from "../../beats/item-patch";
 import {formatBeatFailure} from "../../beats/canon-bridge";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {buildBeatIndex, buildWorldView, solveBeatTimes} from "../../beats/story-beat-model";
@@ -61,8 +61,11 @@ import ChapterPeoplePane from "./ChapterPeoplePane.vue";
 import ChapterSeedsPane from "./ChapterSeedsPane.vue";
 import ChapterSheetBack from "./ChapterSheetBack.vue";
 import ChapterSheetHead from "./ChapterSheetHead.vue";
+import ChapterSplitLines from "./ChapterSplitLines.vue";
 import ChapterSplitNote from "./ChapterSplitNote.vue";
 import ChapterSplitPanel from "./ChapterSplitPanel.vue";
+import ChapterSplitProgress from "./ChapterSplitProgress.vue";
+import ChapterSplitStrip from "./ChapterSplitStrip.vue";
 import StoryBeatNetEdit from "./StoryBeatNetEdit.vue";
 import "./chapter-plot.css";
 
@@ -180,7 +183,7 @@ const items = computed(() => {
     return chapterItems(chapterId.value, {state: lineState.value, index: lineIdx.value, changes: now.changes, tellings: now.tellings, entries: now.entryById, patches: changes.value.value ?? []})
         .map((item) => (saving?.beat === item.beatId ? {...item, text: saving.text} : item));
 });
-const looks = computed(() => new Map((changes.value.value ?? []).map((item) => [item.change, item.patches.map((patch) => patchLook(patch, entryName, text))])));
+const looks = computed(() => new Map((changes.value.value ?? []).map((item) => [item.change, item.patches.filter((patch) => !changesNothing(patch)).map((patch) => patchLook(patch, entryName, text))])));
 const written = computed(() => items.value.filter((item) => item.state === "written").length);
 const due = computed(() => {
     if (chapterId.value === null || seeds.value.value === null) return [];
@@ -209,6 +212,8 @@ const visited = ref<ReadonlySet<Pane>>(new Set<Pane>(["write"]));
 const swap = ref({dx: 0, dy: 0, scrolled: 0});
 /** 换页挪的距离与 nb-ui 的“换分区内容”同一个量；换到前面来的是整张纸，多挪一点。 */
 const [SHIFT, TURN] = [6, 12];
+/** 末尾离看得见的地方这么近（像素），算正看着末尾。 */
+const NEAR = 48;
 const swapStyle = (by: {readonly dx: number; readonly dy: number; readonly scrolled: number}): Record<string, number> => ({"--cp-dx": by.dx, "--cp-dy": by.dy, "--cp-scrolled": by.scrolled});
 const PATIENCE_MS = 160;
 /** 再等这么久还没读到，就不留着上一章的了。 */
@@ -342,12 +347,25 @@ function turn(to: "items" | "draft", quote: string | null = null): void {
     }
     if (leaf.value === "draft") void drafts.flush(id);
     session.quote.value = null;
-    // 后面那张从上面落到前面来，前面这张往下退。
-    if (leaf.value !== to) sheetSwap.value = {dx: 0, dy: -TURN, scrolled: scroller.value?.scrollTop ?? 0};
     drafts.turn(id, to);
     void nextTick(() => {
         toTop();
         if (quote !== null) session.quote.value = {chapter: id, text: quote};
+    });
+}
+// 后面那张从上面落到前面来，前面这张往下退。开拆、停下时是 `ChapterSplits` 翻的，不经过 `turn`：都在这里接。
+watch([chapterId, leaf], ([id], [was]) => {
+    if (id !== was) return;
+    sheetSwap.value = {dx: 0, dy: -TURN, scrolled: scroller.value?.scrollTop ?? 0};
+    keepFocus(leaves.value);
+});
+/** 焦点在要换走的那一块里：给整个面板，接着按的键还到得了这里。换完以后别处已经接过焦点的不抢。 */
+function keepFocus(from: HTMLElement | null): void {
+    const focused = document.activeElement;
+    if (focused === null || from?.contains(focused) !== true) return;
+    void nextTick(() => {
+        const now = document.activeElement;
+        if (now === document.body || (now === focused && focused.closest(".cp-swap-leave-active, .cp-fade-leave-active") !== null)) root.value?.focus({preventScroll: true});
     });
 }
 const boxOf = (selector: string): HTMLTextAreaElement | null => root.value?.querySelector<HTMLTextAreaElement>(selector) ?? null;
@@ -362,6 +380,11 @@ function noteFirst(): void {
     showPane("write");
     turn("items");
     void nextTick(() => boxOf("[data-cheat-add-text]")?.focus({preventScroll: true}));
+}
+/** 没接模型，先自己记：说明收起，光标进“记一条”。 */
+function noteSelf(): void {
+    split.fold();
+    noteFirst();
 }
 // 刚新建的一章打开以后，光标直接进粗纲：新建完接着就写，不用再点一次。
 watch(() => session.fresh.value !== null && session.fresh.value === chapterId.value && leaf.value === "draft" && slot.value?.phase === "ready" && chapter.value !== null, (ready) => {
@@ -542,6 +565,7 @@ const back = computed((): {readonly turn: "stack" | "draft" | "items"; readonly 
     if (detached.value) return {turn: "stack", ...draft, preview: text("cheat.draftAway"), hint: text("cheat.takeBackDraft")};
     if (leaf.value === "items") return {turn: "draft", ...draft, preview: slot.value?.draft.text.replace(/\s+/gu, " ").trim() || text("cheat.draftNone"), hint: text("cheat.turnToDraft")};
     const total = items.value.length;
+    if (working.value) return {turn: "items", icon: "i-lucide-list", label: text("cheat.items"), preview: text("cheat.split.shoulderWorking"), hint: text("cheat.turnToItems")};
     return total === 0 ? null : {turn: "items", icon: "i-lucide-list", label: text("cheat.items"), preview: written.value === 0 ? text("cheat.count", {count: total}) : text("cheat.writtenShort", {total, written: written.value}), hint: text("cheat.turnToItems")};
 });
 /** 露出来的那一截换字：换到前面时从下面升上来，换章时跟着纸卡的方向。 */
@@ -560,16 +584,29 @@ const outlineCount = computed(() => {
     const count = (outlineView.value.data?.groups ?? []).reduce((sum, group) => sum + group.beats.length, 0);
     return count === 0 ? null : outlineScenes.value === 0 ? text("cheat.count", {count}) : text("cheat.outline.scenes", {scenes: outlineScenes.value, count});
 });
-/** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
-/** 拆到一半、没拆成的，看着节拍时底栏也说。 */
-const splitting = computed(() => !["idle", "done", "stopped"].includes(splitState.value.kind));
+/** 拆到一半、没拆成的，看着节拍时底栏也说。收起了“还没接模型”的不算：那时底栏说节拍的事。 */
+const splitting = computed(() => !["idle", "done", "stopped"].includes(splitState.value.kind) && !(splitState.value.kind === "failed" && splitState.value.folded === true));
+/** 冒出来的几条；已经有这一条的（只改了说法、照旧的）不再画一遍。 */
+const incoming = computed(() => {
+    if (!("lines" in splitState.value)) return [];
+    const have = new Set(items.value.map((item) => item.text));
+    return splitState.value.lines.filter((line) => line !== "" && !have.has(line));
+});
+/** 已经拆出几条：含照旧的，和模型写到第几条一致。 */
+const splitLines = computed(() => ("lines" in splitState.value ? splitState.value.lines.length : 0));
+const working = computed(() => splitState.value.kind === "running" || splitState.value.kind === "writing");
+/** 纸卡标题下面那块说明：没拆成、没接模型。粗纲单独摆着时在它那边。 */
+const strip = computed(() => (!detached.value && splitState.value.kind === "failed" && splitState.value.folded !== true ? splitState.value.code : null));
+/** 看着节拍时粗纲又有了新内容：底栏给“更新节拍”，不用先翻回去。 */
+const outdated = computed(() => !detached.value && split.available && pane.value === "write" && leaf.value === "items" && split.plan.value.before && (split.plan.value.pending > 0 || split.plan.value.gone.length > 0));
 const drafting = computed(() => !detached.value && leaf.value === "draft" && pane.value === "write");
+/** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
 const dock = computed(() => {
     if (!detached.value && splitting.value) return "draft";
     if (reply.value !== null) return drafting.value ? "draft" : `reply:${reply.value.text}`;
     // 粗纲单独摆着时由它那边说。
     if (!detached.value && splitDone.value !== null) return `split:${splitDone.value.revision ?? ""}`;
-    return drafting.value || (!detached.value && slot.value?.saving === "failed") ? "draft" : "count";
+    return drafting.value || outdated.value || (!detached.value && slot.value?.saving === "failed") ? "draft" : "count";
 });
 /** 回话画在左边。粗纲开着时按钮照旧在：“已撤销”那句会一直留着，不能把“拆出节拍”挡掉。 */
 const replied = computed(() => reply.value !== null && !(dock.value === "draft" && splitting.value));
@@ -586,13 +623,29 @@ watch(() => splitDone.value?.revision ?? null, (revision) => {
     }, wait);
 }, {flush: "post"});
 onBeforeUnmount(() => clearTimeout(seeking));
+watch(dock, () => keepFocus(dockLine.value));
+const dockLine = useTemplateRef<HTMLElement>("dockLine");
+// 冒出来的几条接在末尾：本来就看着末尾、或刚开拆时跟着往下滚；作者滚到别处看的不动他。
+const tail = (): HTMLElement | null => root.value?.querySelector<HTMLElement>(".ccv-leaf:not(.cp-swap-leave-active) [data-cheat-split-tail]") ?? null;
+watch([() => incoming.value.length, () => working.value && leaf.value === "items"], ([, on], [, was]) => {
+    if (!on || scroller.value === null) return;
+    const bottom = scroller.value.getBoundingClientRect().bottom;
+    const near = !was || ((tail()?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY) <= bottom + NEAR);
+    if (!near) return;
+    const wait = motionMs(scroller.value, "--motion-move");
+    clearTimeout(seeking);
+    // 新的一条从零高长出来：等它长完再滚，先滚会差一截。
+    seeking = setTimeout(() => tail()?.scrollIntoView({block: "nearest", behavior: wait > 0 ? "smooth" : "auto"}), wait);
+});
 // 又开拆了：上一句回话说的已经是更早的事。
 watch(() => splitState.value.kind === "running", (running) => running && writes.hush());
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && items.value.length > 0));
 const next = computed(() => {
     if (pane.value !== "write") return null;
-    if (dock.value === "draft" && splitting.value) return null;
+    if (dock.value === "draft" && (splitting.value || leaf.value === "items")) return null;
+    // 拆的时候又改了粗纲：说完拆了几条，接着就能更新。
+    if (outdated.value && dock.value.startsWith("split:")) return {id: "update", label: text("cheat.split.update"), run: () => split.start()};
     if (leaf.value === "items") return items.value.length === 0 ? null : {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")};
     // 写了字以后主按钮是“拆出节拍”（`ChapterDraftDock`）；空着的、拆不了的先手记。
     return items.value.length === 0 && (!split.available || (slot.value?.draft.text.trim() ?? "") === "") ? {id: "note", label: text("cheat.noteFirst"), run: noteFirst} : null;
@@ -600,7 +653,7 @@ const next = computed(() => {
 
 // ── 第一次写一章时的指引 ──
 
-const guided = computed(() => props.firstChapter?.pending.value === true && loaded.value && items.value.length === 0);
+const guided = computed(() => props.firstChapter?.pending.value === true && loaded.value && items.value.length === 0 && !splitting.value);
 const guideAt = computed((): GuideAt => {
     if (shown.value !== "write") return shown.value;
     return leaf.value === "items" ? "beats" : (slot.value?.draft.text.trim() ?? "") === "" ? "rough" : "drafted";
@@ -609,7 +662,7 @@ async function addNew(): Promise<void> {
     if (await writes.addNew()) props.firstChapter?.done();
 }
 /** 移出以后变回去的每一处：这一拍改后的值写在前面。 */
-const asideLines = computed(() => (aside.value?.patches ?? []).map((patch) => ({entry: patch.entry, look: patchLook(patch, entryName, text)})));
+const asideLines = computed(() => (aside.value?.patches ?? []).filter((patch) => !changesNothing(patch)).map((patch) => ({entry: patch.entry, look: patchLook(patch, entryName, text)})));
 
 // ── 菜单 ──
 
@@ -811,6 +864,12 @@ const headAt = computed(() => {
                                     </Transition>
                                     <section class="ccv-sheet cp-card" :data-stacked="back === null ? undefined : ''" :style="swapStyle(sheetSwap)" :data-cheat-leaf="leaf">
                                         <ChapterSheetHead v-bind="headProps" :count="sheetCount" :data-scene-detach="leaf === 'draft' && props.draftPlace !== null ? CHAPTER_DRAFT_VIEW : undefined" @pick="pickChapter" />
+                                        <Transition name="nb-ui-expand">
+                                            <div v-if="strip !== null" class="nb-ui-expand"><div><ChapterSplitStrip :code="strip" :on-draft="leaf === 'draft'" @back="writeDraft()" @note="noteSelf()" @models="props.onOpenModels()" /></div></div>
+                                        </Transition>
+                                        <Transition name="nb-ui-expand">
+                                            <div v-if="working && leaf === 'items'" class="nb-ui-expand"><div><ChapterSplitProgress :since="splitState.kind === 'running' ? splitState.since : null" :count="splitLines" :update="split.plan.value.before" /></div></div>
+                                        </Transition>
                                         <div ref="leaves" class="ccv-leaves">
                                             <Transition name="cp-swap">
                                                 <div :key="leafKey" class="ccv-leaf">
@@ -847,6 +906,7 @@ const headAt = computed(() => {
                                                             :add-busy="addBusy"
                                                             :add-failure="addFailure"
                                                             :spotlight="spotlight"
+                                                            :addless="working && adding === ''"
                                                             @toggle="toggle"
                                                             @action="onAction"
                                                             @typing="writes.typeEdit"
@@ -857,7 +917,9 @@ const headAt = computed(() => {
                                                             @open-mark="openMark"
                                                             @update:adding="writes.typeNew"
                                                             @add="addNew"
-                                                        />
+                                                        >
+                                                            <template #tail><div data-cheat-split-tail><ChapterSplitLines v-if="working || incoming.length > 0" :lines="incoming" :more="splitState.kind === 'running'" /></div></template>
+                                                        </ChapterItemList>
                                                         <ChapterDraftLeaf
                                                             v-else
                                                             :model-value="slot?.draft.text ?? ''"
@@ -942,17 +1004,17 @@ const headAt = computed(() => {
             </Transition>
 
             <Transition name="nb-ui-expand">
-                <div v-if="pane === 'write' && !detached && (splitGone.length > 0 || splitOpen)" class="ccv-clash nb-ui-expand"><ChapterSplitPanel :done="splitDone" :gone="splitGone" :text-of="(beat) => beatTexts.get(beat) ?? null" :name-of="entryName" :failure="split.failure.value" :working="split.working.value" :blocked="readonlyReason" @drop="split.drop" @settle="split.settle" /></div>
+                <div v-if="pane === 'write' && !detached && (splitGone.length > 0 || splitOpen)" class="ccv-clash nb-ui-expand"><ChapterSplitPanel :done="splitOpen ? splitDone : null" :gone="splitGone" :text-of="(beat) => beatTexts.get(beat) ?? null" :name-of="entryName" :failure="split.failure.value" :working="split.working.value" :blocked="readonlyReason" @drop="split.drop" @settle="split.settle" /></div>
             </Transition>
 
             <Transition name="nb-ui-expand">
                 <div v-if="docked" class="ccv-dock nb-ui-expand"><div>
                     <footer class="cp-dock">
                         <Transition name="cp-fade">
-                            <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
+                            <div :key="dock" ref="dockLine" class="cp-dock__line" role="status" data-cheat-dock>
                                 <template v-if="reply !== null && replied"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
                                 <ChapterSplitNote v-else-if="splitDone !== null && dock.startsWith('split:')" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="stepHistory('undo')" />
-                                <ChapterDraftDock v-if="dock === 'draft'" :replied="replied" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" outline @outline="showPane('outline')" @models="props.onOpenModels()" />
+                                <ChapterDraftDock v-if="dock === 'draft'" :replied="replied" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" outline :counted="leaf === 'items' && pane === 'write'" @outline="showPane('outline')" />
                                 <span v-else-if="dock === 'count'" class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>
                             </div>
                         </Transition>

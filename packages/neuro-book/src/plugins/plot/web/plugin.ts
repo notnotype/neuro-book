@@ -11,7 +11,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {Text, TextRef} from "@notnotype/nb-ui/text";
 
-import {computed, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
+import {computed, defineAsyncComponent, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
 
 import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
@@ -38,6 +38,7 @@ import type {ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn} from "nbook
 import type {ViewContext, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {workflowRunsUiKey} from "nbook/plugins/workflow/shared/contracts";
+import type {WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 import {windowCloseKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
@@ -667,6 +668,10 @@ export const plotBrowserPlugin: PluginDefinition = {
             if (boundProject.status === "resolved" && boundProject.instance.project !== null && !context.signal.aborted) {
                 const keep = localDraftKeep(boundProject.instance.project.id);
                 const drafts = chapterDraftsOf(client, keep);
+                const openPlotOf = (chapter: string): void => {
+                    execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
+                    if (!cheatShown.value) execute(TOGGLE_CHAPTER_CHEAT_COMMAND, {});
+                };
                 const runs = await context.services.resolve(workflowRunsUiKey);
                 if (runs.status === "resolved" && !context.signal.aborted) {
                     const say = (ref: Text | TextRef): string => (windowText.status === "resolved" ? windowText.instance.port.t(ref) : "");
@@ -686,17 +691,37 @@ export const plotBrowserPlugin: PluginDefinition = {
                     provideChapterSplits(client, splits);
                     context.scope.register({kind: "plot-chapter-splits", label: `${descriptor.id} chapter splits`, value: splits, release: (value) => value.dispose()});
                     // 运行列表里写它在拆哪一章；看运行的人多半是从后台任务点过来的。
-                    const withdraw = runs.instance.contribute([SPLIT_FLOW], {describeRun: (run) => {
-                        const chapter = chapterOfSplit(run);
-                        const found = chapter === null ? undefined : beatsStore.beatState()?.chapters.find((item) => item.id === chapter);
-                        return found === undefined ? null : {scope: found.title.trim() === "" || found.title === found.label ? found.label : `${found.label} ${found.title}`};
-                    }});
+                    const chapterName = (chapter: string): string | null => {
+                        const found = beatsStore.beatState()?.chapters.find((item) => item.id === chapter);
+                        return found === undefined ? null : found.title.trim() === "" || found.title === found.label ? found.label : `${found.label} ${found.title}`;
+                    };
+                    const project = boundProject.instance.project.id;
+                    const Artifact = defineAsyncComponent(async () => (await import("./components/beats/SplitRunArtifact.vue")).default);
+                    const Open = defineAsyncComponent(async () => (await import("./components/beats/SplitRunOpen.vue")).default);
+                    const handleProp = {handle: {type: Object as PropType<WorkflowRunHandle>, required: true}} as const;
+                    const withdraw = runs.instance.contribute([SPLIT_FLOW], {
+                        describeRun: (run) => {
+                            const chapter = chapterOfSplit(run);
+                            const name = chapter === null ? null : chapterName(chapter);
+                            return name === null ? null : {scope: name};
+                        },
+                        stageLabels: {read: plotText("cheat.split.stageRead"), split: plotText("cheat.split.stageSplit"), check: plotText("cheat.split.stageCheck")},
+                        artifact: defineComponent({name: "PlotSplitArtifact", props: handleProp, setup: (own) => () => h(Artifact, {
+                            handle: own.handle,
+                            chapterName,
+                            read: async (run: string) => {
+                                const read = await client.split!("lines", {project, run});
+                                return read.ok ? read.value : null;
+                            },
+                        })}),
+                        // 拆好了等着写、没拆成要改粗纲，都是去那一章。
+                        actions: defineComponent({name: "PlotSplitActions", props: handleProp, setup: (own) => () => h(Open, {handle: own.handle, onOpen: openPlotOf})}),
+                    });
                     context.signal.addEventListener("abort", withdraw, {once: true});
                 }
                 const stopDraftGuard = guardDrafts(drafts, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, (chapter) => {
                     drafts.turn(chapter, "draft");
-                    execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
-                    if (!cheatShown.value) execute(TOGGLE_CHAPTER_CHEAT_COMMAND, {});
+                    openPlotOf(chapter);
                 });
                 // 不等作者打开那一章：上次没存完的，连上就补存。
                 const stopRecover = watch(() => reads.connection.value, (now) => {

@@ -30,6 +30,7 @@ import ChapterDraftDock from "./ChapterDraftDock.vue";
 import ChapterDraftLeaf from "./ChapterDraftLeaf.vue";
 import ChapterSplitNote from "./ChapterSplitNote.vue";
 import ChapterSplitPanel from "./ChapterSplitPanel.vue";
+import ChapterSplitStrip from "./ChapterSplitStrip.vue";
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterDraftView"});
@@ -63,6 +64,7 @@ const readonlyReason = computed(() => {
 const split = useChapterSplit(props.client, chapterId, computed(() => (snapshot.value === null || chapterId.value === null ? null : chapterLineOf(snapshot.value, chapterId.value, props.reads.line.value))));
 const beatTexts = computed(() => new Map((snapshot.value?.changes ?? []).map((change) => [change.id, change.text] as const)));
 const {done: splitDone, open: splitOpen, gone: splitGone} = split;
+const strip = computed(() => (split.state.value.kind === "failed" && split.state.value.folded !== true ? split.state.value.code : null));
 /** Ctrl+回车：存下，接着就拆。 */
 function saveAndSplit(id: string): void {
     void drafts.flush(id);
@@ -118,6 +120,9 @@ const headAt = computed(() => {
             <div class="cdv-main">
                 <div ref="scroller" class="cdv-scroll cp-scroll" data-cheat-draft-scroll>
                     <section class="cdv-sheet cp-card">
+                        <Transition name="nb-ui-expand">
+                            <div v-if="strip !== null" class="cdv-strip nb-ui-expand"><div><ChapterSplitStrip :code="strip" on-draft noteless @models="props.onOpenModels()" /></div></div>
+                        </Transition>
                         <Transition name="cp-swap"><div :key="chapterId" class="cdv-leaf"><ChapterDraftLeaf
                             v-for="id in [chapterId]"
                             :key="id"
@@ -141,13 +146,13 @@ const headAt = computed(() => {
                 <div v-if="slot !== null && slot.theirs !== null" class="cdv-clash nb-ui-expand"><ChapterDraftClash :mine="slot.draft" :theirs="slot.theirs" @keep="(choice) => drafts.resolve(chapterId!, choice)" /></div>
             </Transition>
             <Transition name="nb-ui-expand">
-                <div v-if="splitGone.length > 0 || splitOpen" class="cdv-clash nb-ui-expand"><ChapterSplitPanel :done="splitDone" :gone="splitGone" :text-of="(beat) => beatTexts.get(beat) ?? null" :name-of="(id) => snapshot?.entryById.get(id)?.name ?? null" :failure="split.failure.value" :working="split.working.value" :blocked="readonlyReason" @drop="split.drop" @settle="split.settle" /></div>
+                <div v-if="splitGone.length > 0 || splitOpen" class="cdv-clash nb-ui-expand"><ChapterSplitPanel :done="splitOpen ? splitDone : null" :gone="splitGone" :text-of="(beat) => beatTexts.get(beat) ?? null" :name-of="(id) => snapshot?.entryById.get(id)?.name ?? null" :failure="split.failure.value" :working="split.working.value" :blocked="readonlyReason" @drop="split.drop" @settle="split.settle" /></div>
             </Transition>
             <footer class="cp-dock">
                 <Transition name="cp-fade">
                     <div :key="splitDone === null ? 'draft' : 'split'" class="cp-dock__line" role="status">
                         <ChapterSplitNote v-if="splitDone !== null" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="props.beatsStore.undo('chapter-cheat')" />
-                        <ChapterDraftDock v-else :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" @models="props.onOpenModels()" />
+                        <ChapterDraftDock v-else :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" />
                     </div>
                 </Transition>
             </footer>
@@ -206,8 +211,14 @@ const headAt = computed(() => {
     position: relative;
 }
 
-.cdv-clash {
+.cdv-clash,
+.cdv-strip {
     flex: none;
+}
+
+/* 纸卡的圆角在这里由说明条自己接着。 */
+.cdv-strip > div {
+    border-radius: 12px 12px 0 0;
 }
 
 .cdv-leaf,

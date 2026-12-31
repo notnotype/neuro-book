@@ -1,4 +1,4 @@
-/** 没拆成时说哪一句（docs/specs/plot/split.md 的“失败与恢复”）：说出了什么事，能做什么由旁边的按钮给。 */
+/** 没拆成时怎么说（docs/specs/plot/split.md 的“失败与恢复”）：出了什么事，接着能做什么。没接模型的另有一块说明，见 `isNoModel`。 */
 
 import {SPLIT_FAILURES} from "../../shared/split";
 import type {PlotText} from "../text";
@@ -22,4 +22,25 @@ const WORDS = {
     [SPLIT_FAILURES.world]: "cheat.split.failed.world",
 } as const;
 
-export const splitFailureText = (code: string, text: PlotText): string => text(code in WORDS ? WORDS[code as keyof typeof WORDS] : "cheat.split.failed.other");
+/** 光说出了什么事还不知道怎么办的，另有一句；其余的说粗纲没有动、能再试。 */
+const HINTS = {
+    "cheat.split.failed.auth": "cheat.split.hint.auth",
+    "cheat.split.failed.quota": "cheat.split.hint.quota",
+    "cheat.split.failed.rateLimit": "cheat.split.hint.rateLimit",
+    "cheat.split.failed.tooLong": "cheat.split.hint.tooLong",
+    "cheat.split.failed.unreadable": "cheat.split.hint.unreadable",
+    "cheat.split.failed.empty": "cheat.split.hint.empty",
+} as const;
+/** 要去设置里换模型、换密钥的。 */
+const IN_SETTINGS = new Set<string>(["cheat.split.failed.auth", "cheat.split.failed.quota", "cheat.split.failed.tooLong"]);
+
+export interface SplitFailureWords {
+    readonly title: string;
+    readonly detail: string;
+    /** 旁边给一枚“去设置”。 */
+    readonly settings: boolean;
+}
+export function splitFailureWords(code: string, text: PlotText): SplitFailureWords {
+    const key = code in WORDS ? WORDS[code as keyof typeof WORDS] : "cheat.split.failed.other";
+    return {title: text(key), detail: text(key in HINTS ? HINTS[key as keyof typeof HINTS] : "cheat.split.hint.other"), settings: IN_SETTINGS.has(key)};
+}

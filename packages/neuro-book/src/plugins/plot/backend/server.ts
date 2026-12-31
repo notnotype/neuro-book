@@ -102,7 +102,7 @@ export function plotModelImplementation(port: ModelPort | null, consumer: Pick<C
 
 /** 工作流插件没装：拆不了，别的照旧。 */
 const unavailable = () => ({ok: false as const, code: "refused" as const, detail: {code: "unavailable"}});
-const withoutFlows: RemoteImplementation<typeof plotSplitContract> = {methods: {start: unavailable, stop: unavailable, result: unavailable, finish: unavailable}, events: {}};
+const withoutFlows: RemoteImplementation<typeof plotSplitContract> = {methods: {start: unavailable, stop: unavailable, result: unavailable, lines: unavailable, finish: unavailable}, events: {}};
 
 const CAUSAL_CHECKS_ID = `${descriptor.id}.causal-checks`;
 

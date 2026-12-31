@@ -142,6 +142,7 @@ describe("拆一次", () => {
             return answerLines(written).beats.length === 1;
         });
         expect(await result(run)).toBeNull();
+        expect(await split.lines({project: "P", run})).toEqual({ok: true, value: null});
 
         release(ROWS.length);
         await reaches(run, "waiting");
@@ -150,6 +151,8 @@ describe("拆一次", () => {
         expect((await split.finish({project: "P", run})).ok).toBe(true);
         await reaches(run, "completed");
         expect(await rows()).toEqual([]);
+        // 运行页写拆出了哪几条：收掉以后也读得到。
+        expect(await split.lines({project: "P", run})).toEqual({ok: true, value: ["星瑕堵住陈屿", "陈屿不肯说"]});
         // 另一个窗口晚了一步：没有东西可写，收掉也不报错。
         expect(await result(run)).toBeNull();
         expect((await split.finish({project: "P", run})).ok).toBe(true);

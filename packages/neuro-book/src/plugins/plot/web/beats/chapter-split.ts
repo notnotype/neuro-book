@@ -6,6 +6,9 @@
  *
  * 谁来写：开拆的那个窗口；它不在了（刷新、关掉），别的窗口等到作者打开这一章、又过了 `TAKE_OVER_MS` 还没人写才写。两个窗口真撞上时，
  * 写入照最新的世界重算，后到的那个发现原话都有节拍了，什么都不写。写成了才去收掉那次运行，所以写到一半关掉不会丢。
+ *
+ * 纸翻到哪一面：开拆翻到节拍，看着一条条冒出来；停下翻回原来那一面。中间作者自己翻过的，照他翻的。冒出来的只是模型写着的字
+ * （`SplitState` 的 `lines`），没写进世界以前不算节拍。
  */
 
 import {effectScope, shallowReactive, shallowRef, watch} from "vue";
@@ -17,15 +20,17 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {FlowRunSummary, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
 import type {ChapterPatch} from "../../core/author/chapter-changes";
+import {chapterTellingsView} from "../../core/beats/read";
 import {alignDraft, draftBeats} from "../../core/split/align";
 import {answerLines} from "../../core/split/answer";
 import {readDraft} from "../../core/split/clauses";
-import {composeDropPatch, composeKeepBeats, composeRemoveBeats, composeSplit, goneBeats, patchKey} from "../../core/split/compose";
-import type {SplitReport} from "../../core/split/compose";
+import {composeDropPatch, composeKeepBeats, composeRemoveBeats, composeSplit, goneBeats, withoutKey} from "../../core/split/compose";
+import type {DropPatchResult, SplitReport} from "../../core/split/compose";
 import {chapterOfSplit} from "../../shared/split";
 import type {SplitResult} from "../../shared/split";
 import type {PlotAuthorClient} from "../author";
 import type {ChapterDrafts} from "./chapter-draft-store";
+import {changesNothing} from "./item-patch";
 import type {PlotBeatsSharedStore} from "./shared-store";
 
 /** 刚点下去这么久以内不收“停下”：双击的第二下落在换上来的按钮上。 */
@@ -44,20 +49,29 @@ export interface SplitDone {
     readonly changed: readonly string[];
     /** 作者自己动过、没跟着改的有几条。 */
     readonly untouched: number;
+    /** 拆的时候作者又改了、所以没写的有几条。 */
+    readonly stale: number;
     /** 有几条会改设定；`settings` 读到以前先按写进去的数。 */
     readonly touching: number;
     readonly settings: readonly {readonly beat: string; readonly patch: ChapterPatch}[] | null;
 }
 
+/** 模型写出来、还没写进节拍的几条。 */
+export interface SplitLines {
+    /** 开头缺了一截（刷新以后才接上）时前面还有几条不知道。 */
+    readonly lines: readonly string[];
+    readonly headless: boolean;
+}
 export type SplitState =
     | {readonly kind: "idle"}
-    | {readonly kind: "running"; /** 开头缺了一截时数不准，为 null。 */ readonly count: number | null; readonly latest: string}
-    | {readonly kind: "writing"}
+    | ({readonly kind: "running"; /** 从什么时候开始拆的。 */ readonly since: number} & SplitLines)
+    | ({readonly kind: "writing"} & SplitLines)
     /** 只回了一半，等作者定用不用。 */
-    | {readonly kind: "half"; readonly count: number}
+    | ({readonly kind: "half"; readonly count: number} & SplitLines)
     /** 拆好了没写进去；`reason` 是界面语言的一句。 */
-    | {readonly kind: "unwritten"; readonly reason: string}
-    | {readonly kind: "failed"; readonly code: string}
+    | ({readonly kind: "unwritten"; readonly reason: string} & SplitLines)
+    /** `folded` 是作者把“还没接模型”那块说明收起了。 */
+    | {readonly kind: "failed"; readonly code: string; readonly folded?: boolean}
     | {readonly kind: "stopped"}
     | {readonly kind: "done"; readonly done: SplitDone};
 
@@ -69,14 +83,16 @@ export interface SplitPlan {
     readonly passed: number;
     /** 粗纲里没有了原话的节拍。 */
     readonly gone: readonly {readonly id: string; readonly text: string}[];
-    /** 这一章拆过。 */
+    /** 这一章拆过，还剩着拆出来的节拍。 */
     readonly before: boolean;
+    /** 拆过，拆出来的又全删掉、移出了：不点“再拆一遍”不会再有。 */
+    readonly emptied: boolean;
 }
 
 export interface ChapterSplits {
     readonly state: (chapter: string) => SplitState;
     readonly plan: (chapter: string, line: string) => SplitPlan;
-    /** 粗纲里去掉的话的节拍，等作者说留不留；没在问时是空的。 */
+    /** 粗纲里不再提的节拍，等作者说留不留；没在问时是空的。只在拆完以后问：正在拆的，多半只是改了说法。 */
     readonly gone: (chapter: string, line: string) => SplitPlan["gone"];
     /** 开始拆。只剩粗纲里去掉的几句时不问模型，直接问作者；`again` 是连上次没拆出东西的几段一起再拆。 */
     start(chapter: string, line: string, again?: boolean): Promise<void>;
@@ -85,7 +101,7 @@ export interface ChapterSplits {
     useHalf(chapter: string): void;
     /** 没写进去的再写一次，不再问模型。 */
     retryWrite(chapter: string): void;
-    /** 说完了，或作者接着写了：收起那一句。 */
+    /** 说完了，或作者接着写了：收起那一句。还没接模型的那块说明只是收起，不当没发生过。 */
     dismiss(chapter: string): void;
     /** 去掉一处设定变化，与那次拆分合成一步撤回。返回没去成的原因。 */
     drop(chapter: string, beat: string, patch: ChapterPatch): Promise<string | null>;
@@ -118,6 +134,10 @@ export function provideChapterSplits(client: PlotAuthorClient, made: ChapterSpli
 }
 
 const IDLE: SplitState = {kind: "idle"};
+const NO_LINES: SplitLines = {lines: [], headless: false};
+/** 没有能用的模型：要先去接上，重试没有用。 */
+const NO_MODEL = new Set(["unconfigured", "role-unbound", "no-model", "unknown-model"]);
+export const isNoModel = (code: string): boolean => NO_MODEL.has(code);
 const isEnded = (run: FlowRunSummary): boolean => run.state !== "running" && run.state !== "waiting";
 
 export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplits {
@@ -126,14 +146,16 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
     const states = shallowReactive(new Map<string, SplitState>());
     /** 要问作者“粗纲里去掉的几句，节拍留不留”的章。 */
     const asking = shallowReactive(new Set<string>());
-    /** 开拆时的粗纲：拆完还是它，才把纸翻到节拍。 */
-    const sentText = new Map<string, string>();
+    /** 开拆时纸翻在哪一面：停下时翻回去。 */
+    const cameFrom = new Map<string, "items" | "draft">();
     /** 每章正跟着的那次运行。 */
     const following = shallowRef<ReadonlyMap<string, {readonly run: string; readonly handle: WorkflowRunHandle}>>(new Map());
     /** 这个窗口开始的运行。 */
     const mine = new Set<string>();
     /** 停下、写完、作者不要了的运行：清单晚一步到也不再理。 */
     const closed = new Set<string>();
+    /** `closed` 里没拆成、还能接着做的。 */
+    const failed = new Set<string>();
     const startedAt = new Map<string, number>();
     /** 点了开始、运行号还没回来时又点了停下。 */
     const starting = new Map<string, {stopped: boolean}>();
@@ -149,6 +171,11 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
     let disposed = false;
 
     const set = (chapter: string, state: SplitState): void => void states.set(chapter, state);
+    /** 此刻看得到的几条：换到下一步时接着留在眼前。 */
+    const linesOf = (chapter: string): SplitLines => {
+        const now = states.get(chapter);
+        return now !== undefined && "lines" in now ? {lines: now.lines, headless: now.headless} : NO_LINES;
+    };
     const later = (ms: number, work: () => void): void => {
         const cancel = clock.schedule(() => {
             timers.delete(cancel);
@@ -181,22 +208,41 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         if (disposed) return;
         for (const run of flows.runs.value) {
             const chapter = chapterOfSplit(run);
-            if (chapter === null || closed.has(run.run)) continue;
+            if (chapter === null) continue;
+            // 没拆成的，作者在运行页上点了接着做：又当它在拆。
+            if (failed.has(run.run) && !isEnded(run)) {
+                failed.delete(run.run);
+                closed.delete(run.run);
+            }
+            if (closed.has(run.run)) continue;
             const known = following.value.get(chapter)?.run === run.run || mine.has(run.run);
             if (run.state === "running") {
                 follow(chapter, run.run);
-                if (states.get(chapter)?.kind !== "running") set(chapter, {kind: "running", count: 0, latest: ""});
+                if (states.get(chapter)?.kind !== "running") set(chapter, {kind: "running", since: run.createdAt, ...NO_LINES});
             } else if (run.state === "waiting") {
                 if (!known) follow(chapter, run.run);
                 void take(chapter, run.run);
             } else if (known && isEnded(run)) {
                 // 以前留下的失败不翻出来：只说这个窗口看着它拆的那些。
                 closed.add(run.run);
+                if (run.state === "failed" || run.state === "interrupted") failed.add(run.run);
                 follow(chapter, null);
                 if (writing.has(run.run)) continue;
+                // 在任务清单里停的：与这里的“停下”做一样的收尾，不留一条能接着跑的。
+                if (run.state === "paused") {
+                    void call(() => client.split!("stop", {project, run: run.run}));
+                    goBack(chapter);
+                }
                 set(chapter, run.state === "failed" ? {kind: "failed", code: run.error ?? ""} : run.state === "completed" || run.state === "abandoned" ? IDLE : run.state === "paused" ? {kind: "stopped"} : {kind: "failed", code: "interrupted"});
             }
         }
+    }
+
+    /** 停下了：作者没自己翻过的话，回到开拆时那一面。 */
+    function goBack(chapter: string): void {
+        const from = cameFrom.get(chapter);
+        cameFrom.delete(chapter);
+        if (from !== undefined && drafts.slot(chapter)?.leaf === "items") drafts.turn(chapter, from);
     }
 
     const showing = (chapter: string): boolean => [...shown].some((ref) => ref.value === chapter);
@@ -216,12 +262,13 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         writing.delete(run);
         if (disposed || closed.has(run)) return;
         if (!found.ok) {
-            set(chapter, {kind: "unwritten", reason: options.text("offline")});
+            set(chapter, {kind: "unwritten", reason: options.text("offline"), ...linesOf(chapter)});
             return;
         }
         if (found.value === null) return;
         results.set(run, found.value);
-        if (found.value.half) set(chapter, {kind: "half", count: found.value.beats.length});
+        const lines = {lines: found.value.beats.map((beat) => beat.text), headless: false};
+        if (found.value.half) set(chapter, {kind: "half", count: found.value.beats.length, ...lines});
         else await write(chapter, run);
     }
 
@@ -229,17 +276,18 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         const result = results.get(run);
         if (result === undefined || writing.has(run)) return;
         const reason = options.blocked();
+        const lines: SplitLines = {lines: result.beats.map((beat) => beat.text), headless: false};
         if (reason !== null) {
-            set(chapter, {kind: "unwritten", reason});
+            set(chapter, {kind: "unwritten", reason, ...lines});
             return;
         }
         writing.add(run);
-        set(chapter, {kind: "writing"});
+        set(chapter, {kind: "writing", ...lines});
         try {
             // 照此刻的粗纲写：拆的时候作者又改过的几句对不上，自然不写。
             if (drafts.slot(chapter)?.phase !== "ready") await drafts.open(chapter);
             if (drafts.slot(chapter)?.phase !== "ready") {
-                set(chapter, {kind: "unwritten", reason: options.text("offline")});
+                set(chapter, {kind: "unwritten", reason: options.text("offline"), ...lines});
                 return;
             }
             const text = (): string => drafts.slot(chapter)?.draft.text ?? "";
@@ -253,7 +301,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
                     origin: "chapter-cheat",
                     line: result.line,
                     compose: (ctx) => {
-                        const composed = composeSplit(ctx, {chapter, text: text(), beats: result.beats, without});
+                        const composed = composeSplit(ctx, {...result, text: text(), without});
                         if (composed.ok) said = composed.report ?? null;
                         return composed;
                     },
@@ -264,7 +312,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
                     break;
                 }
                 if (outcome.code === "version-conflict" && attempt < WRITE_ATTEMPTS) continue;
-                set(chapter, {kind: "unwritten", reason: outcome.reason});
+                set(chapter, {kind: "unwritten", reason: outcome.reason, ...lines});
                 return;
             }
             closed.add(run);
@@ -274,18 +322,17 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
             const written = said as SplitReport | null;
             if (written === null) return;
             remember(chapter, [...result.passed, ...written.passed]);
-            // 只在拆的那一刻问：之后作者边改边删的，等他再点更新。
+            // 新的几条都认过是谁了，剩下的才是粗纲真的不再提的。之后作者边改边删的，等他再点更新。
             if (planOf(chapter, result.line).gone.length > 0) asking.add(chapter);
             else asking.delete(chapter);
-            if (sentText.get(run) === text() && drafts.slot(chapter)?.leaf !== "items") drafts.turn(chapter, "items");
-            sentText.delete(run);
+            cameFrom.delete(chapter);
             const real = (id: string): string => ids[id] ?? id;
             // 说会改设定时照写进去的数：两条都改同一个人的钱，也是两条。
             const touching = [...written.added, ...written.changed].filter(({nth}) => result.beats[nth]!.patches.length > 0);
-            const done: SplitDone = {revision, line: result.line, added: written.added.map(({id}) => real(id)), changed: written.changed.map(({id}) => real(id)), untouched: written.untouched.length, touching: touching.length, settings: null};
+            const done: SplitDone = {revision, line: result.line, added: written.added.map(({id}) => real(id)), changed: written.changed.map(({id}) => real(id)), untouched: written.untouched.length, stale: written.stale, touching: touching.length, settings: null};
             if (revision !== null) {
                 dropped.set(revision, without);
-                nths.set(revision, new Map([...written.added, ...written.changed].map(({id, nth}) => [real(id), {nth, patches: result.beats[nth]!.patches}])));
+                nths.set(revision, new Map([...written.added, ...written.changed].map(({id, nth}) => [real(id), nth])));
             }
             set(chapter, {kind: "done", done});
             if (touching.length > 0) void readSettings(chapter, done);
@@ -294,7 +341,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         }
     }
     /** 一次拆分写成的每一条是结果里的第几条：单独去掉一处时要告诉重做别再写它。 */
-    const nths = new Map<string, ReadonlyMap<string, {readonly nth: number; readonly patches: SplitResult["beats"][number]["patches"]}>>();
+    const nths = new Map<string, ReadonlyMap<string, number>>();
 
     /** 写进去了才收掉那次运行；收不掉就过一会儿再来，它留着不碍事。 */
     function finish(run: string): void {
@@ -318,7 +365,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         const now = states.get(chapter);
         if (!read.ok || now?.kind !== "done" || now.done.revision !== done.revision) return;
         const beats = new Set([...done.added, ...done.changed]);
-        const settings = read.value.items.filter((item) => beats.has(item.change)).flatMap((item) => item.patches.map((patch) => ({beat: item.change, patch})));
+        const settings = read.value.items.filter((item) => beats.has(item.change)).flatMap((item) => item.patches.filter((patch) => !changesNothing(patch)).map((patch) => ({beat: item.change, patch})));
         set(chapter, {kind: "done", done: {...now.done, settings, touching: new Set(settings.map((item) => item.beat)).size}});
     }
 
@@ -330,10 +377,11 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
             return {chapter, text: live?.text ?? "", headless: live?.headless ?? false};
         }), (all) => {
             for (const {chapter, text, headless} of all) {
-                if (states.get(chapter)?.kind !== "running") continue;
-                const {beats} = answerLines(text);
-                const latest = beats.at(-1)?.text;
-                set(chapter, {kind: "running", count: headless ? null : beats.length, latest: typeof latest === "string" ? latest : ""});
+                const now = states.get(chapter);
+                if (now?.kind !== "running") continue;
+                const lines = answerLines(text).beats.map((line) => String(line.text).replace(/\s+/gu, " ").trim());
+                // 每来一截字就读一遍全文；没多出一条时不换状态，画面不跟着抖。
+                if (lines.length !== now.lines.length || headless !== now.headless) set(chapter, {...now, lines, headless});
             }
         });
         watch(() => options.blocked(), (reason, before) => {
@@ -358,18 +406,18 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         const now = states.get(chapter)?.kind ?? "idle";
         if (now === "running" || now === "writing" || starting.has(chapter)) return;
         const {pending, gone} = planOf(chapter, line);
-        if (gone.length > 0) asking.add(chapter);
         if (pending === 0 && !again && now !== "half") {
+            // 只删了几句：不用问模型，当场问节拍留不留。
+            if (gone.length > 0) asking.add(chapter);
             if (now !== "idle") set(chapter, IDLE);
             return;
         }
+        asking.delete(chapter);
         const asked = {stopped: false};
         starting.set(chapter, asked);
         startedAt.set(chapter, clock.now());
         const old = following.value.get(chapter)?.run;
-        set(chapter, {kind: "running", count: 0, latest: ""});
-        // 纸没指定哪一面时，有了节拍就自己翻过去：开拆时定在粗纲，翻不翻由写完那一刻看粗纲有没有改过。
-        if (drafts.slot(chapter)?.leaf === null) drafts.turn(chapter, "draft");
+        set(chapter, {kind: "running", since: clock.now(), ...NO_LINES});
         try {
             // 只回了一半的那份不要了，重新拆。
             if (old !== undefined) {
@@ -384,7 +432,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
                 set(chapter, IDLE);
                 return;
             }
-            const started = await call(() => client.split!("start", {project, requestId: crypto.randomUUID(), window: options.window, chapter, line, text: draft.text, passed: [...(draft.passed ?? [])]}));
+            const started = await call(() => client.split!("start", {project, requestId: crypto.randomUUID(), window: options.window, chapter, line, text: draft.text, passed: [...(draft.passed ?? [])], again}));
             if (disposed) return;
             if (!started.ok) {
                 if (!asked.stopped) set(chapter, {kind: "failed", code: started.code});
@@ -392,9 +440,16 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
             }
             const {run} = started.value;
             mine.add(run);
-            sentText.set(run, draft.text);
             if (asked.stopped) await end(chapter, run);
-            else follow(chapter, run);
+            else {
+                follow(chapter, run);
+                // 真开始了才翻：没接模型时停在粗纲，那块说明就在眼前。没指定过哪一面的，有节拍时看着的是节拍。
+                const view = viewOf(line);
+                const leaf = drafts.slot(chapter)?.leaf ?? (view !== null && chapterTellingsView(view, chapter).length > 0 ? "items" : "draft");
+                // 没拆成以后在节拍这一面点的重试：停下时还是回最初那一面。
+                if (leaf === "draft" || !cameFrom.has(chapter)) cameFrom.set(chapter, leaf);
+                if (drafts.slot(chapter)?.leaf !== "items") drafts.turn(chapter, "items");
+            }
         } finally {
             starting.delete(chapter);
             // 运行可能在运行号回来以前就已经失败、拆好：清单那时还认不出是这个窗口的。
@@ -407,6 +462,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         results.delete(run);
         follow(chapter, null);
         set(chapter, {kind: "stopped"});
+        goBack(chapter);
         const stopped = await call(() => client.split!("stop", {project, run}));
         if (stopped.ok || disposed) return;
         // 没停下来就照实接着显示它还在拆。
@@ -422,10 +478,11 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
     function planOf(chapter: string, line: string): SplitPlan {
         const view = viewOf(line);
         const draft = drafts.slot(chapter)?.draft;
-        if (view === null || draft === undefined) return {pending: 0, passed: 0, gone: [], before: false};
+        if (view === null || draft === undefined) return {pending: 0, passed: 0, gone: [], before: false, emptied: false};
         const beats = draftBeats(view, chapter);
         const aligned = alignDraft(readDraft(draft.text), beats, draft.passed ?? []);
-        return {pending: aligned.pending.length, passed: aligned.passed.length, gone: goneBeats(view, chapter, draft.text).map(({change}) => ({id: change.id, text: change.text})), before: beats.length > 0};
+        const before = beats.some((beat) => beat.state !== "dropped");
+        return {pending: aligned.pending.length, passed: aligned.passed.length, gone: goneBeats(view, chapter, draft.text).map(({change}) => ({id: change.id, text: change.text})), before, emptied: !before && beats.length > 0};
     }
 
     return {
@@ -449,18 +506,23 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         },
         retryWrite,
         dismiss: (chapter) => {
-            const kind = states.get(chapter)?.kind;
-            if (kind === "failed" || kind === "stopped" || kind === "done") set(chapter, IDLE);
+            const now = states.get(chapter);
+            if (now?.kind === "failed" && isNoModel(now.code)) set(chapter, {...now, folded: true});
+            else if (now?.kind === "failed" || now?.kind === "stopped" || now?.kind === "done") set(chapter, IDLE);
         },
         drop: async (chapter, beat, patch) => {
             const state = states.get(chapter);
             if (state?.kind !== "done" || state.done.revision === null) return null;
             const {done} = state;
-            const outcome = await store.runWorldWrite({label: options.text("drop"), origin: "chapter-cheat", line: done.line, foldInto: done.revision!, compose: (ctx) => composeDropPatch(ctx, {beat, patch: {op: patch.op, at: {entry: patch.entry, path: patch.path}}})});
+            let gone: readonly string[] = [];
+            const outcome = await store.runWorldWrite({label: options.text("drop"), origin: "chapter-cheat", line: done.line, foldInto: done.revision!, compose: (ctx) => {
+                const composed: DropPatchResult = composeDropPatch(ctx, {chapter, beat, patch: {op: patch.op, at: {entry: patch.entry, path: patch.path}}});
+                gone = composed.dropped ?? [];
+                return composed;
+            }});
             if (!outcome.ok) return outcome.reason;
-            const origin = nths.get(done.revision!)?.get(beat);
-            const at = origin?.patches.findIndex((item) => item.op === patch.op && item.at.entry === patch.entry && item.at.path === patch.path) ?? -1;
-            if (origin !== undefined && at >= 0) dropped.get(done.revision!)?.add(patchKey(origin.nth, at));
+            const nth = nths.get(done.revision!)?.get(beat);
+            if (nth !== undefined) for (const setting of gone) dropped.get(done.revision!)?.add(withoutKey(nth, setting));
             const settings = (done.settings ?? []).filter((item) => !(item.beat === beat && item.patch === patch));
             const next = {...done, settings, touching: new Set(settings.map((item) => item.beat)).size};
             set(chapter, {kind: "done", done: next});

@@ -17,6 +17,7 @@ import {SPLIT_ASK, SPLIT_FAILURES, SPLIT_FLOW, splitKey, SplitResultSchema} from
 import type {plotSplitContract, SplitInput, SplitPrompt, SplitResult} from "../shared/split";
 
 const ROLE = "main";
+const CHECK = "check";
 /** 一次请求加宿主的两次重发。 */
 const MAX_CALLS = 3;
 
@@ -70,7 +71,7 @@ export function splitFlow(work: SplitWork): FlowDefinition {
                     return {text: reply.text, cut: reply.stopReason === "length"};
                 },
             },
-            check: {
+            [CHECK]: {
                 kind: "read",
                 label: "对上人物和设定",
                 run: (input, context) => context.withBook(async (project) => {
@@ -89,7 +90,7 @@ export function splitFlow(work: SplitWork): FlowDefinition {
             flow.phase("split");
             const reply = await flow.step<{readonly text: string; readonly cut: boolean}>("split", prompt);
             flow.phase("check");
-            const result = await flow.step<JsonValue>("check", json({...(input as object), refs: (prompt as unknown as SplitPrompt).refs, reply: reply.text, cut: reply.cut}));
+            const result = await flow.step<JsonValue>(CHECK, json({...(input as object), refs: (prompt as unknown as SplitPrompt).refs, reply: reply.text, cut: reply.cut}));
             await flow.ask(SPLIT_ASK, result);
             return null;
         },
@@ -137,6 +138,14 @@ export function remoteSplit(flows: WorkflowHost, models: ModelPort | null): Remo
                 const {summary, shown} = found.value;
                 if (summary.state !== "waiting" || summary.ask?.name !== SPLIT_ASK) return {ok: true, value: null};
                 return Value.Check(SplitResultSchema, shown) ? {ok: true, value: shown} : refused("incompatible");
+            },
+            lines: async ({project, run}) => {
+                const found = await find(project, run);
+                if (!found.ok) return refused(found.code);
+                const records = await flows.records(run);
+                if (!records.ok) return refused(records.code);
+                const checked = records.value.flatMap((record) => (record.kind === "step" && record.name === CHECK ? [record.value] : [])).at(-1);
+                return {ok: true, value: checked !== undefined && Value.Check(SplitResultSchema, checked) ? checked.beats.map((beat) => beat.text) : null};
             },
             finish: async ({project, run}) => {
                 const found = await find(project, run);

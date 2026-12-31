@@ -23,8 +23,12 @@ export interface SplitStandIn {
     /** 取结果时连不上。 */
     offline: boolean;
     writes(text: string): void;
-    ready(beats: readonly SplitBeat[], extra?: Partial<Pick<SplitResult, "half" | "passed">>): void;
+    ready(beats: readonly SplitBeat[], extra?: Partial<Pick<SplitResult, "half" | "passed" | "seen" | "rows">>): void;
     fails(code: string): void;
+    /** 在任务清单里停下。 */
+    pauses(): void;
+    /** 在运行页上接着做。 */
+    resumes(): void;
     state(run?: string): FlowRunState | null;
 }
 
@@ -80,10 +84,12 @@ export function splitStandIn(): SplitStandIn {
         }) as unknown as SplitStandIn["split"],
         writes: (text) => void (liveOf(last()).value = new Map([["split", {text, headless: false}]])),
         ready: (beats, extra = {}) => {
-            const {chapter, line} = inputs.get(last())!;
-            results.set(last(), {chapter, line, beats: [...beats], half: false, passed: [], ...extra});
+            const {chapter, line, again} = inputs.get(last())!;
+            results.set(last(), {chapter, line, again, beats: [...beats], half: false, passed: [], seen: [], rows: [], ...extra});
             put(last(), {state: "waiting", ask: {id: "a", name: SPLIT_ASK}});
         },
+        pauses: () => put(last(), {state: "paused"}),
+        resumes: () => put(last(), {state: "running", error: null}),
         fails: (code) => put(last(), {state: "failed", error: code}),
         state: (run) => runs.value.find((item) => item.run === (run ?? runs.value[0]?.run))?.state ?? null,
     };

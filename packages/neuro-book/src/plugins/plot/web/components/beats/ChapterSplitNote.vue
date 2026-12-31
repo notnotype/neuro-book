@@ -13,22 +13,23 @@ const emit = defineEmits<{"update:open": [open: boolean]; undo: []; hold: [on: b
 
 const text = usePlotText();
 const said = computed(() => {
-    const {added, changed, untouched, touching} = props.done;
+    const {added, changed, untouched, touching, stale} = props.done;
     const parts = [
         ...(added.length === 0 ? [] : [text("cheat.split.added", {count: added.length})]),
         ...(changed.length === 0 ? [] : [text("cheat.split.edited", {count: changed.length})]),
         ...(touching === 0 ? [] : [text("cheat.split.touching", {count: touching})]),
         ...(untouched === 0 ? [] : [text("cheat.split.untouched", {count: untouched})]),
+        ...(stale === 0 ? [] : [text("cheat.split.stale", {count: stale})]),
     ];
-    return parts.length === 0 ? text("cheat.split.nothing") : parts.join(text("cheat.split.join"));
+    return parts.length === 0 ? [text("cheat.split.nothing")] : parts;
 });
 const some = computed(() => props.done.added.length + props.done.changed.length > 0);
 </script>
 
 <template>
     <span class="csn" @pointerenter="emit('hold', true)" @pointerleave="emit('hold', false)" @focusin="emit('hold', true)" @focusout="emit('hold', false)">
-        <button v-if="some" type="button" class="csn-said nb-ui-focus-ring" :aria-expanded="props.open" :title="said" data-cheat-split-done @click="emit('update:open', !props.open)"><span>{{ said }}</span><i class="i-lucide-chevron-up" :data-open="props.open ? '' : undefined" aria-hidden="true" /></button>
-        <span v-else class="csn-said" data-cheat-split-done><span>{{ said }}</span></span>
+        <button v-if="some" type="button" class="csn-said nb-ui-focus-ring" :aria-expanded="props.open" data-cheat-split-done @click="emit('update:open', !props.open)"><span><template v-for="(part, at) in said" :key="at"><template v-if="at > 0">{{ text("cheat.split.join") }}</template><b>{{ part }}</b></template></span><i class="i-lucide-chevron-up" :data-open="props.open ? '' : undefined" aria-hidden="true" /></button>
+        <span v-else class="csn-said" data-cheat-split-done><span><template v-for="(part, at) in said" :key="at"><template v-if="at > 0">{{ text("cheat.split.join") }}</template><b>{{ part }}</b></template></span></span>
         <button v-if="props.done.revision !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-split-undo @click="emit('undo')">{{ text("cheat.takeBack") }}</button>
     </span>
 </template>
@@ -44,18 +45,20 @@ const some = computed(() => props.done.added.length + props.done.changed.length 
 .csn-said {
     display: inline-flex;
     min-width: 0;
-    height: 24px;
+    min-height: 24px;
     align-items: center;
     gap: 3px;
-    padding: 0 4px;
+    padding: 2px 4px;
     border-radius: 6px;
     color: var(--accent-text);
+    line-height: 1.45;
+    text-align: start;
     transition: background-color var(--motion-fast);
 }
 
-.csn-said > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
+/* 窄的时候折成两行，不截掉“改设定”；一小句里不断开。 */
+.csn-said b {
+    font-weight: inherit;
     white-space: nowrap;
 }
 

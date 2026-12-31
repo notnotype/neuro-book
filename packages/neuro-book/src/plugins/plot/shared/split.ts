@@ -4,7 +4,7 @@
  * 拆是 `nbook.workflow` 里的一条流程：运行、停止、进度与后台任务那一行都归它管，这里不另存一份状态。流程走到最后停在提问 `apply` 上，
  * 等一个窗口把节拍写进世界：由窗口写，才进得了作者的撤销栈。
  *
- * - `nbook.plot/split`（窗口调服务端）：开始、停下、取结果、写完收掉。
+ * - `nbook.plot/split`（窗口调服务端）：开始、停下、取结果、写完收掉，与拆出了哪几条。
  * - `nbook.plot/split-work`（流程的步骤调项目）：读世界组提示词，照世界核对模型回的话。
  */
 
@@ -86,6 +86,8 @@ const methods = {
     stop: {input: Type.Object(Run), output: Type.Null(), effect: "write", errors: {refused: Code}},
     /** 等着写的那一份；别的窗口已经写完、或作者停下了时为 null。 */
     result: {input: Type.Object(Run), output: Type.Union([SplitResultSchema, Type.Null()]), effect: "read", errors: {refused: Code}},
+    /** 这一次拆出了哪几条，给运行页看：写完收掉以后也读得到。还没拆完、没拆成的为 null。 */
+    lines: {input: Type.Object(Run), output: Type.Union([Type.Array(Type.String()), Type.Null()]), effect: "read", errors: {refused: Code}},
     /** 写进去了：这次运行就此完成。已经被别的窗口收掉时也算成。 */
     finish: {input: Type.Object(Run), output: Type.Null(), effect: "write", errors: {refused: Code}},
 } as const;

@@ -17,7 +17,7 @@ import type {SplitDone, SplitPlan, SplitState} from "./chapter-split";
 /** 拆完的那一句没人理就收起。 */
 export const SPLIT_SAID_MS = 8_000;
 const IDLE: SplitState = {kind: "idle"};
-const NOTHING: SplitPlan = {pending: 0, passed: 0, gone: [], before: false};
+const NOTHING: SplitPlan = {pending: 0, passed: 0, gone: [], before: false, emptied: false};
 
 export interface ChapterSplitUi {
     /** 这个窗口拆得了；拆不了时粗纲照旧只管写。 */
@@ -36,6 +36,8 @@ export interface ChapterSplitUi {
     stop(): void;
     useHalf(): void;
     retryWrite(): void;
+    /** 收起“还没接模型”那块说明。 */
+    fold(): void;
     drop(beat: string, patch: ChapterPatch): Promise<void>;
     settle(choice: "keep" | "remove"): Promise<void>;
     /** 指着、聚焦着那一句时先不收。 */
@@ -90,6 +92,7 @@ export function useChapterSplit(client: PlotAuthorClient, chapterId: Readonly<Re
         stop: () => void at((chapter) => splits!.stop(chapter)),
         useHalf: () => at((chapter) => splits!.useHalf(chapter)),
         retryWrite: () => at((chapter) => splits!.retryWrite(chapter)),
+        fold: () => at((chapter) => splits!.dismiss(chapter)),
         drop: (beat, patch) => during(() => at((chapter) => splits!.drop(chapter, beat, patch))),
         settle: (choice) => during(() => at((chapter, on) => splits!.settle(chapter, on, choice))),
         hold: (on) => (held.value = on),
