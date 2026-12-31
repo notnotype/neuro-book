@@ -620,6 +620,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     provideServicePerConsumer(chapterWordCountsKey, (consumer) => ({
                         counts: () => chapterWords.value?.counts.value ?? NO_WORD_COUNTS,
                         want: (chapters) => wordsOf()?.want(chapters, consumer.plugin ?? "unknown"),
+                        addressOf: chapterAddress,
                     })),
                 ],
                 receivers: {[CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},

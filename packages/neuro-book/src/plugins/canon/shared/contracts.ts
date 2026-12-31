@@ -778,6 +778,8 @@ export interface ChapterWordCounts {
     counts(): ReadonlyMap<string, ChapterWordCount>;
     /** 调用方要字数的章，按先读的次序，替换它上一次给的；不看了给空数组。没有文件服务时什么也不读。 */
     want(chapters: readonly string[]): void;
+    /** 这一章的正文文件在哪（资源地址），与“打开这一章”认同一个文件；没有文件时为 null。 */
+    addressOf(chapter: string): Promise<string | null>;
 }
 
 export const chapterWordCountsKey: ServiceKey<ChapterWordCounts> = defineServiceKey<ChapterWordCounts>("nbook.canon/chapter-word-counts");

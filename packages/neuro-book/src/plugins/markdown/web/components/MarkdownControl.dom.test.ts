@@ -2007,6 +2007,19 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         expect(paper(editor)).toEqual(["甲"]);
     });
 
+    it("画着稿时正文变短（撤回、别处改了文件），稿跟在新的末尾，不报错", async () => {
+        const venue = desk(WRITTEN);
+        const {editor, memory} = await lay("作者写了很长很长的一段开头。\n", venue);
+        memory.externalWrite("project://a.md", "短。\n");
+        await waitUntil("换成短的", () => editor.state.doc.textContent === "短。");
+        expect(paper(editor)).toEqual(["短。", "雨停了。", "她把卡推回去。"]);
+        await flushPromises();
+        editor.commands.insertContentAt(1, "很");
+        await flushPromises();
+        expect(paper(editor)[0]).toBe("很短。");
+        expect(box()).not.toBeNull();
+    });
+
     it("退回当即收掉，正文不动；写时 Escape 是停下，写完以后 Escape 不丢稿", async () => {
         const venue = desk({...WRITTEN, phase: "writing"});
         const {editor} = await lay("甲\n", venue);

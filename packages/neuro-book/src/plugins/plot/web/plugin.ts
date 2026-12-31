@@ -445,6 +445,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const writing: ChapterWriting | null = inlineAi.status !== "resolved" ? null : {
                 enabled: computed(() => inlineAi.instance.assist.value !== "manual"),
                 open: (address) => inlineAi.instance.chapterDraft(address),
+                addressOf: async (chapter) => (await chapterWords?.addressOf(chapter)) ?? null,
                 show: async (chapter) => {
                     const done = await commands?.execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
                     return done?.ok === true && (done.value as {readonly opened: boolean}).opened;

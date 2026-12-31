@@ -8,7 +8,7 @@
 import {chapterDraftAt, chapterDraftLands, paintChapterDraft} from "@notnotype/nb-markdown/editor";
 import {motionMs} from "@notnotype/nb-ui/composables";
 import type {Editor} from "@tiptap/core";
-import type {EditorState} from "@tiptap/pm/state";
+import type {EditorState, Transaction} from "@tiptap/pm/state";
 import {onScopeDispose, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
@@ -128,6 +128,14 @@ export function createChapterPaper(options: ChapterPaperOptions) {
         if (frame === null) painted = performance.now();
         draw(editor, state);
     }
+    // 正文变了（作者在打字、撤回、别处改了文件）：稿还在末尾，末尾的位置变了，浮层不能照旧的位置去量。
+    const onTransaction = ({editor, transaction}: {readonly editor: Editor; readonly transaction: Transaction}): void => {
+        if (transaction.docChanged && target.value !== null) target.value = chapterDraftAt(editor.state);
+    };
+    watch(options.editor, (editor, _before, onCleanup) => {
+        editor?.on("transaction", onTransaction);
+        onCleanup(() => void editor?.off("transaction", onTransaction));
+    }, {immediate: true, flush: "sync"});
     const stop = watch([options.state, options.plain, options.paper, options.editor], sync, {flush: "post", immediate: true});
     onScopeDispose(() => {
         stop();

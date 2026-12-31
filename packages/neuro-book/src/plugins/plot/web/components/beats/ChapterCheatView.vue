@@ -557,7 +557,7 @@ const outlined = computed(() => {
 });
 const {write, label: writeLabel, status: writeStatus} = useChapterWrite({
     text, writing: props.writing, chapterId, beats: outlined,
-    address: computed(() => props.activeDocument.value || null),
+    activeDocument: computed(() => props.activeDocument.value),
     target: computed(() => slot.value?.draft.target ?? null),
 });
 const writeWays = computed<DropdownMenuItemData[]>(() => [{id: "review", label: text("cheat.write.review"), description: text("cheat.write.reviewNote"), iconClass: "i-lucide-spell-check"}]);

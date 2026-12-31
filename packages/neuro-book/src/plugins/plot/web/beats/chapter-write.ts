@@ -3,7 +3,7 @@
  * 稿纸底部的框里，这里只从它开始。
  */
 
-import {computed, shallowRef, watch} from "vue";
+import {computed, onScopeDispose, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import type {ChapterDraft} from "nbook/plugins/inline-ai/shared/contracts";
@@ -16,6 +16,8 @@ export interface ChapterWriting {
     readonly enabled: Readonly<Ref<boolean>>;
     /** 在组件的 `setup` 里调用；没装写作插件时一直为 null。 */
     open(address: Readonly<Ref<string | null>>): Readonly<Ref<ChapterDraft | null>>;
+    /** 这一章的正文文件在哪；没有时为 null。 */
+    addressOf(chapterId: string): Promise<string | null>;
     /** 在稿纸上打开这一章；这一章还没有正文文件时交回 false。 */
     show(chapterId: string): Promise<boolean>;
 }
@@ -24,18 +26,33 @@ export interface ChapterWriteInput {
     readonly text: ReturnType<typeof usePlotText>;
     readonly writing: ChapterWriting | null;
     readonly chapterId: Readonly<Ref<string | null>>;
-    /** `draft` 说的是哪个文件：它不是这一章时先打开这一章。 */
-    readonly address: Readonly<Ref<string | null>>;
+    /** 编辑器里此刻开着的文件：不是这一章时，写之前先打开它。 */
+    readonly activeDocument: Readonly<Ref<string>>;
     /** 细纲里算数的节拍，`written` 是正文里已经找得到它。还没读到为 null。 */
     readonly beats: Readonly<Ref<readonly {readonly id: string; readonly written: boolean}[] | null>>;
     /** 作者定过的本章字数。 */
     readonly target: Readonly<Ref<number | null>>;
 }
 
-export function useChapterWrite({text, writing, chapterId, address, beats, target}: ChapterWriteInput) {
+export function useChapterWrite({text, writing, chapterId, activeDocument, beats, target}: ChapterWriteInput) {
+    const open = computed(() => parseBinderChapterId(activeDocument.value) === chapterId.value);
+    /** 看着的这一章的文件：稿的状态跟着章，不跟着编辑器停在哪（停在运行图、别的章时照样认得出有稿在等）。 */
+    const address = shallowRef<string | null>(null);
+    let asked = 0;
+    onScopeDispose(() => void (asked += 1));
+    watch([chapterId, activeDocument], async ([chapter, document]) => {
+        const mine = ++asked;
+        if (chapter === null || writing === null) address.value = null;
+        else if (open.value) address.value = document;
+        else if (parseBinderChapterId(address.value) !== chapter) {
+            address.value = null;
+            const found = await writing.addressOf(chapter);
+            if (mine === asked) address.value = found;
+        }
+    }, {immediate: true});
     const opened = writing?.open(computed(() => (writing.enabled.value ? address.value : null)));
     const draft = computed(() => (writing?.enabled.value === true ? opened?.value ?? null : null));
-    /** 稿纸上开着的就是这一章。 */
+    /** 说的是看着的这一章：换章以后、找到它的文件以前为 null。 */
     const here = computed(() => (address.value !== null && parseBinderChapterId(address.value) === chapterId.value ? draft.value : null));
     /** 还没写到的几条；收下过、还在正文里的，与正文里认得出的，都算写到了。 */
     const left = computed(() => {
@@ -46,15 +63,19 @@ export function useChapterWrite({text, writing, chapterId, address, beats, targe
     const waiting = shallowRef<{readonly chapter: string; readonly review: boolean} | null>(null);
     /** 打不开正文的那一章：说一句，换章就不说了。 */
     const unopened = shallowRef<string | null>(null);
-    watch([here, () => here.value?.prose.value, chapterId], () => {
+    watch([open, here, () => here.value?.prose.value, chapterId], () => {
         const wanted = waiting.value;
         if (wanted === null) return;
         if (wanted.chapter !== chapterId.value) waiting.value = null;
-        else if (here.value !== null && here.value.prose.value !== null) {
-            waiting.value = null;
-            void here.value.start({targetWords: target.value, review: wanted.review});
-        }
+        else begin();
     });
+    /** 稿纸上开着这一章、它的正文也读到了，就开始。 */
+    function begin(): void {
+        const wanted = waiting.value;
+        if (wanted === null || !open.value || here.value === null || here.value.prose.value === null) return;
+        waiting.value = null;
+        void here.value.start({targetWords: target.value, review: wanted.review});
+    }
 
     function write(review = false): void {
         const chapter = chapterId.value;
@@ -62,15 +83,12 @@ export function useChapterWrite({text, writing, chapterId, address, beats, targe
         const wanted = {chapter, review};
         waiting.value = wanted;
         unopened.value = null;
-        if (here.value === null) void writing?.show(chapter).then((shown) => {
+        if (open.value) begin();
+        else void writing?.show(chapter).then((shown) => {
             if (shown || waiting.value !== wanted) return;
             waiting.value = null;
             unopened.value = chapter;
         });
-        else if (here.value.prose.value !== null) {
-            waiting.value = null;
-            void here.value.start({targetWords: target.value, review});
-        }
     }
 
     return {

@@ -258,6 +258,8 @@ export function createChapterDrafts({session, runsUi, files, now, report}: Chapt
             state: computed(() => shown.value.state),
             prose,
             start: ({targetWords, review}) => during(async (at, chapter) => {
+                // 已经有一次在写、在等作者定：先定它，不多开一次。
+                if (current.value !== null) return;
                 const whole = targetWords ?? DEFAULT_WORDS;
                 const written = prose.value?.words ?? 0;
                 const left = written === 0 ? whole : Math.max(LEAST_WORDS, whole - written);

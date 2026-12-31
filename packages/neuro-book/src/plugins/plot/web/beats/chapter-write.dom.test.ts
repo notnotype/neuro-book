@@ -25,7 +25,7 @@ function desk() {
     const started: unknown[] = [];
     const opened: string[] = [];
     /** 打开这一章的结果，由用例给。 */
-    const opening = {show: async (_chapter: string): Promise<boolean> => true};
+    const opening = {file: true, show: async (_chapter: string): Promise<boolean> => true};
     const writing: ChapterWriting = {
         enabled,
         open: (address) => shallowRef<ChapterDraft>({
@@ -34,6 +34,7 @@ function desk() {
             start: async (request) => void started.push([parseBinderChapterId(address.value), request]),
             stop: async () => undefined, step: () => undefined, again: async () => undefined, accept: async () => true, cancelConfirm: () => undefined, reject: async () => undefined, details: () => undefined,
         }),
+        addressOf: async (chapter) => (opening.file ? chapterFile(chapter) : null),
         show: async (chapter) => {
             opened.push(chapter);
             return opening.show(chapter);
@@ -97,6 +98,7 @@ describe("细纲页写正文", () => {
         const {activeDocument, button, line} = await outline(venue);
         activeDocument.value = "project://notes/随笔.md";
         venue.opening.show = async () => false;
+        await waitUntil("还能写", () => button().exists());
         await button().trigger("click");
         await waitUntil("说没有文件", () => line() === "no-file");
         activeDocument.value = chapterFile("2");
@@ -105,6 +107,11 @@ describe("细纲页写正文", () => {
         expect(venue.started).toEqual([]);
 
         activeDocument.value = "project://notes/随笔.md";
+        // 停在别处也认得出这一章有稿在等：不给按钮，免得多开一次。
+        venue.state.value = {...STATE, phase: "ready", text: "雨停了。"};
+        await waitUntil("等收下", () => line() === "ready" && !button().exists());
+        venue.state.value = null;
+        await waitUntil("又能写了", () => button().exists());
         venue.prose.value = null;
         venue.opening.show = async () => {
             activeDocument.value = chapterFile("2");

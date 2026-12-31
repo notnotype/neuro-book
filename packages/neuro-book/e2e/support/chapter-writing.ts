@@ -1,0 +1,100 @@
+/**
+ * 从细纲写正文的场地（`chapter-write.e2e.ts`、`writing-draft.e2e.ts` 共用）：样例作品《星瑕》的真实服务端，模型是本机的假端点。第 3 章是空的，
+ * 有三条还没写的节拍。
+ */
+
+import {execFile, spawn} from "node:child_process";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+import {promisify} from "node:util";
+
+import {expect} from "@playwright/test";
+import type {Locator, Page} from "@playwright/test";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+
+import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
+import type {SeenRequest} from "nbook/plugins/agent/testing/endpoint";
+
+import {PACKAGE_ROOT, startProductServer, track} from "../fixtures";
+import type {ProductServer} from "../fixtures";
+
+export const CHAPTER = "manuscripts.binder/00003-.md";
+/** 第 3 章的一条节拍：发给写手的话里一定有它，假端点按它认是不是写手来要。 */
+export const BEAT = "星瑾在自己房间发现那只魔偶";
+
+export interface WritingVenue {
+    readonly server: ProductServer;
+    readonly book: string;
+    control(path: string, body?: unknown): Promise<unknown>;
+    /** 写手的下一次回复。 */
+    reply(...replies: unknown[]): Promise<unknown>;
+    /** 第 3 章在磁盘上的全文。 */
+    disk(): Promise<string>;
+    /** 写手收到的几次请求，每次是全部消息连起来的字。 */
+    asked(): Promise<string[]>;
+    close(): Promise<void>;
+}
+
+export async function writingVenue(name: string): Promise<WritingVenue> {
+    const tmp = await createTestTmpRoot("neuro-book-e2e", name);
+    const book = join(tmp, "Book");
+    const stateRoot = join(tmp, "state");
+    const {stdout} = await promisify(execFile)("bun", [join("scripts", "canon-sample.ts"), "--plot", book], {cwd: PACKAGE_ROOT});
+    const {projectId} = JSON.parse(stdout) as {projectId: string};
+    const child = spawn("bun", [join("e2e", "support", "agent-endpoint.ts")], {cwd: PACKAGE_ROOT, stdio: ["pipe", "pipe", "pipe"]});
+    const endpoint = track(child);
+    const [, baseUrl, controlUrl] = await endpoint.waitFor(/READY (\S+) (\S+)/u);
+    await mkdir(join(stateRoot, "user"), {recursive: true});
+    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: book}]}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!), "nbook.onboarding/aiAssist": "light"}));
+    const server = await startProductServer(stateRoot);
+    const control = async (path: string, body: unknown = {}): Promise<unknown> => (await fetch(`${controlUrl!}${path}`, {method: "POST", body: JSON.stringify(body)})).json();
+    return {
+        server, book, control,
+        reply: (...replies) => control("/scriptFor", {text: BEAT, replies}),
+        disk: () => readFile(join(book, CHAPTER), "utf8"),
+        asked: async () => (await control("/requests") as readonly SeenRequest[]).map((request) => request.messages.map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content))).join("\n")).filter((text) => text.includes(BEAT)),
+        close: async () => {
+            expect(await server.stop()).toBe(0);
+            child.stdin.end();
+            await endpoint.exit;
+            await rm(tmp, {recursive: true, force: true});
+        },
+    };
+}
+
+/** 稿纸底部的框。 */
+export const box = (page: Page): Locator => page.locator("[data-chapter-draft]:visible");
+export const prose = (page: Page): Locator => page.locator("[data-editor-prose]:visible").first();
+/** 稿纸上看得到的每一段，画着的新稿也算。 */
+export const paper = (page: Page): Promise<string[]> => prose(page).evaluate((element) => [...element.querySelectorAll<HTMLElement>("p")].map((item) => item.innerText.replaceAll("\u200b", "").trim()).filter((text) => text !== ""));
+export const cheat = (page: Page): Locator => page.locator("[data-plot-chapter-cheat]:visible");
+export const writeButton = (page: Page): Locator => cheat(page).locator('[data-cheat-next="prose"]');
+/** 底栏左边写着写到了哪一步。 */
+export const progress = (page: Page): Locator => cheat(page).locator("[data-cheat-write]");
+
+export async function goChapter(page: Page, chapter: string): Promise<void> {
+    await page.locator(`[data-chapters-view] [data-chapter="${chapter}"]`).click();
+    await expect(page.locator("[data-workbench-shell]").locator(`[data-editor-group-active] [data-editor-prose]:visible`)).toBeVisible();
+}
+
+/** 写作景里开着第 3 章的正文，右边是它的细纲。 */
+export async function openOutline(page: Page, venue: WritingVenue): Promise<void> {
+    await page.goto(new URL("/?project=book", venue.server.url).href);
+    // 冷启动：机器忙时第一次打开要二十几秒。
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online", {timeout: 60_000});
+    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
+    await goChapter(page, "3");
+    await showOutline(page);
+}
+
+/** 右边开着“细纲”页。停在哪一页不记着：刷新以后要再点一次。 */
+export async function showOutline(page: Page): Promise<void> {
+    const toggle = page.locator('[data-titlebar-scene-action="cheat"]');
+    await expect(toggle).toBeVisible();
+    if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
+    await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", "3");
+    // 页签在面板头那一行，不在视图里面。
+    await page.locator('[data-tab-value="outline"]:visible').click();
+    await expect(cheat(page).locator('[data-cheat-pane="outline"]')).toBeVisible();
+}

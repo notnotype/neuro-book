@@ -1,0 +1,256 @@
+/**
+ * 从细纲写出正文的整条路（docs/specs/writing/pipeline.md 输出 13 到 21、docs/specs/workbench/inline-ai.md 的“整章的稿”、docs/specs/plot/
+ * author-ui.md 输出 39）：真实 Chrome、生产构建、真实的服务端与磁盘，模型是本机的假端点。每一步都核对磁盘上的全文：收下以前一字不变，收下
+ * 以后正好多出那一稿，不丢、不重、不错位。
+ */
+
+import {writeFile} from "node:fs/promises";
+import {join} from "node:path";
+
+import {expect, test} from "@playwright/test";
+import type {Page} from "@playwright/test";
+
+import {enterIdeMode} from "./fixtures";
+import {BEAT, box, CHAPTER, cheat, goChapter, openOutline, paper, progress, prose, showOutline, writeButton, writingVenue} from "./support/chapter-writing";
+import type {WritingVenue} from "./support/chapter-writing";
+
+test.use({viewport: {width: 1440, height: 900}});
+
+const PARTS = ["星瑾推开自己房间的门，", "灯没开。", "\n\n窗台上坐着一只魔偶，", "脸朝着她。", "\n\n“谁放在这儿的？”她问。"] as const;
+const DRAFT = PARTS.join("");
+const LINES = ["星瑾推开自己房间的门，灯没开。", "窗台上坐着一只魔偶，脸朝着她。", "“谁放在这儿的？”她问。"];
+
+let venue: WritingVenue;
+test.beforeAll(async () => {
+    venue = await writingVenue("chapter-write");
+});
+test.afterAll(async () => {
+    await venue.close();
+});
+
+let errors: string[] = [];
+test.beforeEach(async ({page}) => {
+    errors = [];
+    page.on("pageerror", (error) => errors.push(`${error.name}: ${error.message}`));
+    page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+    });
+    await writeFile(join(venue.book, CHAPTER), "");
+});
+test.afterEach(async () => {
+    await venue.control("/reset");
+    expect(errors).toEqual([]);
+});
+
+const accept = (page: Page) => box(page).locator("[data-inline-ai-accept]");
+const ready = (page: Page) => expect(box(page)).toHaveAttribute("data-phase", "ready");
+const failure = (page: Page) => box(page).getByRole("alert");
+/** 收下以后框没了、换成撤回条。 */
+const taken = (page: Page) => expect(box(page)).toHaveCount(0);
+
+/** 冷启动、几次刷新与切换都在一条里，机器忙时一分钟不够。 */
+test.setTimeout(150_000);
+
+test("空章：写的字直接出现在稿纸上，换章、刷新、切禅模式与 IDE 回来都接得上；收下以前磁盘不变，收下以后正好是这一稿，一步撤回", async ({page}) => {
+    await openOutline(page, venue);
+    await expect(writeButton(page)).toHaveText("写正文");
+    await venue.reply({chunks: PARTS, pause: {after: 3, name: "半路"}});
+    await writeButton(page).click();
+
+    const half = [LINES[0]!, "窗台上坐着一只魔偶，"];
+    const sees = (lines: readonly string[]): Promise<void> => expect.poll(() => paper(page)).toEqual(lines);
+    await sees(half);
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "writing");
+    await expect(writeButton(page)).toHaveCount(0);
+    expect(await venue.disk()).toBe("");
+
+    await goChapter(page, "1");
+    await expect(prose(page)).toContainText("锅里的蛋煎得有点焦");
+    await expect(box(page)).toHaveCount(0);
+    expect((await paper(page)).join("")).not.toContain("窗台上坐着");
+    await goChapter(page, "3");
+    await sees(half);
+
+    await page.reload();
+    await sees(half);
+    await showOutline(page);
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "writing");
+    await page.keyboard.press("F9");
+    await expect(page.locator("[data-zen-bar]")).toBeVisible();
+    await sees(half);
+    await expect(box(page)).toBeVisible();
+    await page.keyboard.press("F9");
+    await expect(page.locator("[data-zen-bar]")).toBeHidden();
+    await enterIdeMode(page);
+    await sees(half);
+    await page.locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await sees(half);
+    expect(await venue.disk()).toBe("");
+
+    await venue.control("/resume", {name: "半路"});
+    await ready(page);
+    await sees(LINES);
+    expect(await venue.disk()).toBe("");
+    await accept(page).click();
+    await taken(page);
+    await expect.poll(venue.disk).toBe(`${DRAFT}\n`);
+    await sees(LINES);
+    await expect(writeButton(page)).toHaveCount(0);
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "done");
+
+    // 一步退回空章，按钮回到“写正文”；再重做，仍是一份。
+    await prose(page).press("Control+z");
+    await sees([]);
+    await page.keyboard.press("Control+s");
+    await expect.poll(async () => (await venue.disk()).trim()).toBe("");
+    await expect(writeButton(page)).toHaveText("写正文");
+    await prose(page).press("Control+Shift+z");
+    await page.keyboard.press("Control+s");
+    await expect.poll(venue.disk).toBe(`${DRAFT}\n`);
+    await sees(LINES);
+});
+
+test("停在半截也能收下，“继续写正文”从断的那句接着写，拼起来一字不差", async ({page}) => {
+    await openOutline(page, venue);
+    await venue.reply({chunks: PARTS, pause: {after: 3, name: "停"}});
+    await writeButton(page).click();
+    await expect.poll(() => paper(page)).toEqual([LINES[0], "窗台上坐着一只魔偶，"]);
+    await box(page).locator("[data-inline-ai-stop]").click();
+    await ready(page);
+    await expect(box(page).locator("[data-inline-ai-cut]")).toBeVisible();
+    expect(await venue.disk()).toBe("");
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`${PARTS.slice(0, 3).join("")}\n`);
+
+    await expect(writeButton(page)).toHaveText("继续写正文");
+    const before = (await venue.asked()).length;
+    await venue.reply({chunks: PARTS.slice(3)});
+    await writeButton(page).click();
+    await ready(page);
+    await expect.poll(() => paper(page)).toEqual(LINES);
+    const asked = (await venue.asked())[before]!;
+    expect(asked).toContain("窗台上坐着一只魔偶，");
+    expect(asked).toContain(BEAT);
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`${DRAFT}\n`);
+    await taken(page);
+});
+
+test("作者自己写过一部分、写的时候又打了字、收下之前文件在别处也改了：都还在，新稿接在最后", async ({page}) => {
+    const own = "作者自己写的开头。\n";
+    await writeFile(join(venue.book, CHAPTER), own);
+    await openOutline(page, venue);
+    await expect(writeButton(page)).toHaveText("继续写正文");
+    const before = (await venue.asked()).length;
+    await venue.reply({chunks: PARTS, pause: {after: 2, name: "打字"}});
+    await writeButton(page).click();
+    await expect.poll(() => paper(page)).toEqual(["作者自己写的开头。", LINES[0]]);
+    expect((await venue.asked())[before]).toContain("作者自己写的开头。");
+    await prose(page).locator("p").first().click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("又添了一句。");
+    await expect.poll(() => paper(page)).toEqual(["作者自己写的开头。又添了一句。", LINES[0]]);
+    await venue.control("/resume", {name: "打字"});
+    await ready(page);
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`作者自己写的开头。又添了一句。\n\n${DRAFT}\n`);
+    await expect.poll(() => paper(page)).toEqual(["作者自己写的开头。又添了一句。", ...LINES]);
+    // 撤回只退掉新稿，作者打的那句还在。
+    await prose(page).press("Control+z");
+    await page.keyboard.press("Control+s");
+    await expect.poll(venue.disk).toBe("作者自己写的开头。又添了一句。\n");
+
+    await venue.reply(DRAFT);
+    await writeButton(page).click();
+    await ready(page);
+    await writeFile(join(venue.book, CHAPTER), "在别处改过的开头。\n");
+    await expect.poll(() => paper(page)).toEqual(["在别处改过的开头。", ...LINES]);
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`在别处改过的开头。\n\n${DRAFT}\n`);
+});
+
+test("退回：正文一字不变，刷新也不再出现；换一版以后能翻回上一版，收下的是正看着的那一版", async ({page}) => {
+    await openOutline(page, venue);
+    await venue.reply(DRAFT);
+    await writeButton(page).click();
+    await ready(page);
+    await box(page).locator("[data-inline-ai-reject]").click();
+    await taken(page);
+    await expect.poll(() => paper(page)).toEqual([]);
+    expect(await venue.disk()).toBe("");
+    await page.reload();
+    await showOutline(page);
+    await expect(writeButton(page)).toHaveText("写正文");
+    await expect(box(page)).toHaveCount(0);
+
+    await venue.reply(DRAFT, "另一版只有这一句。");
+    await writeButton(page).click();
+    await ready(page);
+    await box(page).locator("[data-inline-ai-again]").click();
+    await expect.poll(() => paper(page)).toEqual(["另一版只有这一句。"]);
+    await expect(box(page).locator("[data-inline-ai-version]")).toHaveText("2/2");
+    await box(page).getByRole("button", {name: "上一版"}).click();
+    await expect.poll(() => paper(page)).toEqual(LINES);
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`${DRAFT}\n`);
+    await taken(page);
+});
+
+test("没额度、写出来不成样子、写到一半断了：原因和下一步都在稿纸底部，再试一次能写成，磁盘上没有多余的字", async ({page}) => {
+    await openOutline(page, venue);
+    // 端点交回的错误码浏览器不经手，服务端的调用失败不进控制台。
+    await venue.reply({status: 402});
+    await writeButton(page).click();
+    await expect(failure(page)).toContainText("额度用完了");
+    await expect(failure(page).getByRole("button")).toBeVisible();
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "failed");
+    expect(await venue.disk()).toBe("");
+
+    await venue.reply({chunks: [PARTS[0], PARTS[1], "没说完"], pause: {after: 2, name: "断"}, broken: true});
+    await box(page).locator("[data-inline-ai-write]").click();
+    await expect.poll(() => paper(page)).toEqual([LINES[0]]);
+    await venue.control("/resume", {name: "断"});
+    await ready(page);
+    await expect(failure(page)).toContainText("连不上模型服务");
+    await expect.poll(() => paper(page)).toEqual([LINES[0]]);
+    await expect(accept(page)).toBeEnabled();
+    expect(await venue.disk()).toBe("");
+
+    await venue.reply(DRAFT);
+    await box(page).locator("[data-inline-ai-again]").click();
+    await expect.poll(() => paper(page)).toEqual(LINES);
+    await ready(page);
+    await expect(failure(page)).toHaveCount(0);
+    await accept(page).click();
+    await expect.poll(venue.disk).toBe(`${DRAFT}\n`);
+    await taken(page);
+});
+
+test("去写别的章：写好了有一条能点回来的通知；从稿纸点到运行图，在那里收下，稿纸同时收下，只写进一次", async ({page}) => {
+    await openOutline(page, venue);
+    await venue.reply({chunks: PARTS, pause: {after: 2, name: "别处"}});
+    await writeButton(page).click();
+    await expect.poll(() => paper(page)).toEqual([LINES[0]]);
+    await goChapter(page, "1");
+    await expect(box(page)).toHaveCount(0);
+    await venue.control("/resume", {name: "别处"});
+    const notice = page.locator("[data-notification-stack] [role='status']").filter({hasText: "正文写好了"});
+    await notice.getByRole("button", {name: "去看"}).click();
+    await expect.poll(() => paper(page)).toEqual(LINES);
+    expect(await venue.disk()).toBe("");
+
+    await box(page).locator("[data-chapter-draft-details]").click();
+    const run = page.locator("[data-workflow-run]:visible");
+    await expect(run.locator("[data-writing-draft]")).toContainText("脸朝着她");
+    // 停在运行图上，细纲页照样知道这一章有稿在等，不再给“写正文”。
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "ready");
+    await expect(writeButton(page)).toHaveCount(0);
+    await run.locator("[data-writing-adopt]").click();
+    await expect.poll(venue.disk).toBe(`${DRAFT}\n`);
+    await expect(run.locator("[data-writing-adopt]")).toHaveText("已收下");
+    await goChapter(page, "3");
+    await taken(page);
+    await expect.poll(() => paper(page)).toEqual(LINES);
+    await expect(cheat(page).locator("[data-cheat-write]")).toHaveAttribute("data-cheat-write", "done");
+    expect(await venue.disk()).toBe(`${DRAFT}\n`);
+});

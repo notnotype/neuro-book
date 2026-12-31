@@ -30,6 +30,10 @@ const control = Bun.serve({
             endpoint.scriptFor(text, ...replies);
             return Response.json({ok: true});
         }
+        if (path === "/resume") {
+            endpoint.resume((await request.json() as {name: string}).name);
+            return Response.json({ok: true});
+        }
         if (path === "/holdFor") {
             const {text, nth} = await request.json() as {text: string; nth?: number};
             routeHolds.set(text, endpoint.holdFor(text, nth));
