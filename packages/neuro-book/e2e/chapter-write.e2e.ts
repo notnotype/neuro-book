@@ -18,6 +18,12 @@ test.use({viewport: {width: 1440, height: 900}});
 
 const PARTS = ["星瑾推开自己房间的门，", "灯没开。", "\n\n窗台上坐着一只魔偶，", "脸朝着她。", "\n\n“谁放在这儿的？”她问。"] as const;
 const DRAFT = PARTS.join("");
+/** 凑一份长稿的第几段：每段的字都打散，复读的稿会被硬门拦下。 */
+const WORDS = "旧伞纸箱魔偶牛奶钥匙课本灯火窗帘走廊雨声指尖门缝影子脚步薄荷纽扣外套地板水管台阶夜风杯沿书脊衣角墙灰";
+const filler = (index: number): string => {
+    let seed = index + 1;
+    return `${Array.from({length: 44}, () => WORDS[(seed = (seed * 48271) % 2147483647) % WORDS.length]).join("")}。`;
+};
 const LINES = ["星瑾推开自己房间的门，灯没开。", "窗台上坐着一只魔偶，脸朝着她。", "“谁放在这儿的？”她问。"];
 
 let venue: WritingVenue;
@@ -174,7 +180,7 @@ test("写长了：正在写的那一行一直露在框上面；滚开以后收�
     const own = Array.from({length: 24}, (_, index) => `第${String(index + 1)}段，作者自己写的，占一行。`).join("\n\n");
     await writeFile(join(venue.book, CHAPTER), `${own}\n`);
     await openOutline(page, venue);
-    const long = Array.from({length: 24}, (_, index) => `新写的第${String(index + 1)}段。${"她又往前走了一步，灯影跟着晃。".repeat(4)}`);
+    const long = Array.from({length: 24}, (_, index) => filler(index));
     await venue.reply({chunks: long.map((text, index) => (index === 0 ? text : `\n\n${text}`)), pause: {after: 12, name: "一半"}});
     await writeButton(page).click();
     const caret = prose(page).locator(".nb-inline-draft-caret");
