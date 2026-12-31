@@ -5,6 +5,22 @@
 
 import {fakeEndpoint} from "nbook/plugins/agent/testing/endpoint";
 
+/** 一块材料里的各行；发给模型的材料里尖括号与 `&` 转过义。 */
+function linesOf(asked: string, tag: string): readonly string[] {
+    const block = asked.split(`<${tag}>\n`)[1]?.split(`\n</${tag}>`)[0] ?? "";
+    return block.split("\n").map((line) => line.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"));
+}
+function matchReply(asked: string, sentences: Readonly<Record<string, string>>): string {
+    const prose = linesOf(asked, "prose").map((line) => /^\[(\d+)\] (.*)$/u.exec(line)).filter((line) => line !== null);
+    const lines = linesOf(asked, "beats").map((line) => {
+        const [, beat, about] = /^(B\d+) (.*)$/u.exec(line)!;
+        const quote = Object.entries(sentences).find(([text]) => about!.startsWith(text))?.[1];
+        const at = quote === undefined ? undefined : prose.find((paragraph) => paragraph[2]!.includes(quote))?.[1];
+        return JSON.stringify(at === undefined ? {beat, written: false} : {beat, at: Number(at), quote});
+    });
+    return [...lines, JSON.stringify({done: true})].join("\n");
+}
+
 const endpoint = fakeEndpoint();
 let hold: ReturnType<typeof endpoint.hold> | null = null;
 /** 按会话的挂起（子代理的请求）：键是第一条用户消息里的标记。 */
@@ -28,6 +44,12 @@ const control = Bun.serve({
         if (path === "/scriptFor") {
             const {text, replies} = await request.json() as {text: string; replies: never[]};
             endpoint.scriptFor(text, ...replies);
+            return Response.json({ok: true});
+        }
+        if (path === "/matches") {
+            // 把节拍对到正文上的那次调用：真去读发来的正文与代号，哪条节拍的那一句在正文里就回哪一段，不在就说没写到。
+            const {sentences} = await request.json() as {sentences: Record<string, string>};
+            endpoint.answerFor("<beats>", (asked) => matchReply(asked, sentences));
             return Response.json({ok: true});
         }
         if (path === "/resume") {

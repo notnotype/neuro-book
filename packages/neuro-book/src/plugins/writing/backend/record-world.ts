@@ -5,13 +5,13 @@ import type {WriteRequest} from "@notnotype/nb-canon/schema";
 
 import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CanonResult, CanonOutputs, Published, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
-import {plotRecordContract} from "nbook/plugins/plot/shared/record";
-import type {Matched, RecordComposed, RecordPrompt, RecordRefs, Yield} from "nbook/plugins/plot/shared/record";
+import {plotRecordContract} from "nbook/plugins/plot/shared/contracts";
+import type {Earlier, RecordComposed, RecordPrompt, RecordRefs, Yield} from "nbook/plugins/plot/shared/contracts";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 export interface RecordWorld {
     prompt(project: string, input: {readonly chapter: string; readonly text: string | null}): Promise<CanonResult<RecordPrompt | null>>;
-    compose(project: string, input: {readonly chapter: string; readonly text: string | null; readonly requestId: string; readonly refs: RecordRefs; readonly reply: string; readonly before: readonly Matched[]; readonly yields: readonly Yield[]}): Promise<CanonResult<RecordComposed>>;
+    compose(project: string, input: {readonly chapter: string; readonly text: string | null; readonly requestId: string; readonly refs: RecordRefs; readonly reply: string; readonly before: readonly Earlier[]; readonly yields: readonly Yield[]}): Promise<CanonResult<RecordComposed>>;
     follow(project: string, input: {readonly chapter: string | null; readonly requestId: string; readonly yields: readonly Yield[]}): Promise<CanonResult<WriteRequest | null>>;
     publish(project: string, request: WriteRequest): Promise<CanonResult<{readonly revision: string}>>;
     /** 这次写入写成了没有；写成了交回修订。 */

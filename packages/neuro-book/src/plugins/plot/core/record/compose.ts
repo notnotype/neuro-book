@@ -6,7 +6,7 @@
 import type {CanonReadView, WriteRequest} from "@notnotype/nb-canon/schema";
 
 import {FOLLOW_TASK, RECORD_TASK} from "../../shared/record";
-import type {Matched, RecordComposed, RecordRefs, Yield} from "../../shared/record";
+import type {Earlier, Matched, RecordComposed, RecordRefs, Yield} from "../../shared/record";
 import {readAnswer} from "./answer";
 import {matchedOf, RecordDrafts} from "./drafts";
 import {chapterBeats} from "./material";
@@ -31,15 +31,15 @@ function requestOf(view: CanonReadView, drafts: RecordDrafts, task: string, inpu
     };
 }
 
-/** 作者退掉过的同一句：扩句的边界可能随正文变，一个含着另一个也算。 */
-const withdrawn = (before: readonly Matched[], change: string, spot: Spot): boolean => before.some((item) => item.change === change && (item.quote.includes(spot.quote) || spot.quote.includes(item.quote)));
+/** 扩句的边界可能随正文变，半截稿又断在句子中间：一个含着另一个就算同一句。 */
+const sameSentence = (one: string, other: string): boolean => one.includes(other) || other.includes(one);
 
 export function composeRecord(view: CanonReadView, input: {
     readonly chapter: string;
     readonly requestId: string;
     readonly refs: RecordRefs;
     readonly reply: string;
-    readonly before: readonly Matched[];
+    readonly before: readonly Earlier[];
     readonly yields: readonly Yield[];
 }): RecordComposed {
     const {chapter, refs} = input;
@@ -63,9 +63,10 @@ export function composeRecord(view: CanonReadView, input: {
         const beat = beats.get(change);
         // 不在这一章了、话改过了、别处已经标上了：回话说的不是现在这条。
         if (beat === undefined || beat.change.text !== text) continue;
-        // 正文里撤掉又回来的那一句不算作者退掉过。
-        const back = new Set(beat.open.flatMap((telling) => matchedOf(telling)?.off?.quote ?? []));
-        const usable = (spots.get(change) ?? []).filter((spot) => back.has(spot.quote) || !withdrawn(input.before, change, spot));
+        // 对上过、现在又没写到：是跟着正文没了而退回的，只有撤回过的那几句算作者退掉；不是的，那就是他在别处改回去的，全算。
+        const vanished = beat.open.some((telling) => matchedOf(telling)?.off !== undefined);
+        const withdrawn = input.before.filter((item) => item.change === change && (item.undone || !vanished));
+        const usable = (spots.get(change) ?? []).filter((spot) => !withdrawn.some((item) => sameSentence(item.quote, spot.quote)));
         for (const [index, telling] of beat.open.entries()) {
             const spot = usable[index];
             if (spot === undefined) break;

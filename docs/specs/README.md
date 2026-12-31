@@ -202,6 +202,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 项目与项目实例 | [`runtime/projects.md`](runtime/projects.md) | 项目身份与登记表、项目子进程与进程间链路、宽限期与崩溃、客户端绑定、`projectsKey` 与租约、`{project}` 访问规则 |
 | 主应用账号登录 | [`runtime/account-login.md`](runtime/account-login.md) | 可选、可跳过的官方站登录：公开客户端的授权码加 PKCE、回环回调、id_token 与用户信息验证、持久化会话与过期、退出撤销、跳过、账号状态远程合同与额度预留位 |
 | 星河开书 | [`writing/book-opening.md`](writing/book-opening.md) | `nbook.book-opening`：书架上的全屏开书，题材星海、题名、世界、人物四幕与手填，手定不被盖掉，没有模型也走得通，最后一步经书架的新建流程落盘 |
+| 把节拍对上正文 | [`writing/record.md`](writing/record.md) | `nbook.writing.record`：收下一稿后认出写到了哪几条节拍、写在哪一句，一次写入、一步能退；正文再改节拍跟着走；作者手写的章点“对上正文” |
 | 应用首次引导 | [`onboarding/first-run.md`](onboarding/first-run.md) | 五步首次引导（外观与语言、可选登录、写作偏好、连接 AI、准备好了）：自动出现条件与记录、固定大小的框、桌面项与遥测告知的插槽、写作偏好对工作台的缺省、书架头像 |
 | 书架页 | [`workbench/bookshelf.md`](workbench/bookshelf.md) | 没有项目时的首页：案头（统计、最近写到、看板娘）、卡片与列表、封面、新建与打开已有作品、修改信息与移出书架、新鲜度与刷新 |
 | 工作台通知 | [`workbench/notifications.md`](workbench/notifications.md) | 提示的三个去处、本窗口的通知服务与右下角视口、常驻与时长、进度与动作、通知中心与铃铛 |

@@ -12,7 +12,7 @@ import type {Page} from "@playwright/test";
 import {buildParagraphSpans} from "nbook/plugins/writing/shared/hard-gate";
 
 import {newAgentSession, openConversationAt, sendMessage} from "./agent-chat";
-import {box, CHAPTER, cheat, goChapter, openOutline, prose, showOutline, writeButton, writingVenue} from "./support/chapter-writing";
+import {box, CHAPTER, goChapter, openOutline, pickWay, prose, showOutline, writeButton, writingVenue} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.describe.configure({mode: "serial"});
@@ -45,6 +45,7 @@ test.beforeEach(async ({page}) => {
         if (message.type() === "error") errors.push(message.text());
     });
     await writeFile(join(venue.book, CHAPTER), `${HEAD}星瑕还没有想好。\n`);
+    await venue.matches({});
 });
 test.afterEach(async () => {
     await venue.control("/reset");
@@ -71,8 +72,7 @@ test("写完再审修：运行图画出循环，候选稿对照上一稿，留�
     await venue.control("/scriptFor", {text: "<SELECTION>", replies: [answer({replacement: FIXED})]});
     await venue.control("/scriptFor", {text: "不可违背承重墙", replies: [passed, passed]});
     await venue.control("/scriptFor", {text: "待审草稿段落", replies: [answer({spanIssues: [issue], keepSpans: [keep]}), answer({spanIssues: [], keepSpans: [keep]})]});
-    await cheat(page).locator("[data-cheat-write-ways]").click();
-    await page.getByRole("menuitem", {name: "写完再审修"}).click();
+    await pickWay(page, "写完再审修");
     await expect(box(page)).toHaveAttribute("data-phase", "ready", {timeout: 30_000});
     await expect(prose(page)).toContainText(FIXED);
     await expect(prose(page)).not.toContainText(BLOCKER);
@@ -95,20 +95,20 @@ test("写完再审修：运行图画出循环，候选稿对照上一稿，留�
 
     expect(await venue.disk()).toBe(`${HEAD}星瑕还没有想好。\n`);
     await run(page).locator("[data-writing-adopt]").click();
-    await expect.poll(venue.disk).toBe(`${HEAD}星瑕还没有想好。\n\n${V0.replace(`这一刻，${BLOCKER}。`, FIXED)}\n`);
+    await expect.poll(() => venue.disk()).toBe(`${HEAD}星瑕还没有想好。\n\n${V0.replace(`这一刻，${BLOCKER}。`, FIXED)}\n`);
 });
 
 test("没写进磁盘：稿还在，刷新后再收下写进同一稿；这一章改名以后收下被拒绝，旧路径上不新建", async ({page}) => {
     await openOutline(page, venue);
-    const write = async (): Promise<void> => {
+    const write = async (start: () => Promise<void>): Promise<void> => {
         await venue.reply(V0);
-        await writeButton(page).click();
+        await start();
         await expect(box(page)).toHaveAttribute("data-phase", "ready");
     };
     const accept = box(page).locator("[data-inline-ai-accept]");
     const folder = join(venue.book, "manuscripts.binder");
     const before = await venue.disk();
-    await write();
+    await write(() => pickWay(page, "继续写正文"));
     // 目录只读：服务端的写入真的失败。
     await chmod(folder, 0o555);
     try {
@@ -124,12 +124,12 @@ test("没写进磁盘：稿还在，刷新后再收下写进同一稿；这一�
     await showOutline(page);
     await expect(box(page)).toHaveAttribute("data-phase", "ready");
     await accept.click();
-    await expect.poll(venue.disk).toBe(`${before}\n${V0}\n`);
+    await expect.poll(() => venue.disk()).toBe(`${before}\n${V0}\n`);
     await expect(box(page)).toHaveCount(0);
 
     await writeFile(join(venue.book, CHAPTER), before);
-    await expect(writeButton(page)).toBeVisible();
-    await write();
+    // 剩下的这句上次收下时对过了，不用再对，主按钮直接接着写。
+    await write(() => writeButton(page).click());
     const renamed = join(folder, "00003-改过的名字.md");
     await rename(join(venue.book, CHAPTER), renamed);
     try {

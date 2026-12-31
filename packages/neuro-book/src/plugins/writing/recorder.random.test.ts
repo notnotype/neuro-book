@@ -30,18 +30,20 @@ function generator(seed: number): () => number {
     };
 }
 
-/** 一句话：写的是哪条节拍（没有就是闲笔），改过几次字。`copy` 分开同一条节拍先后写的几遍。 */
+/** 一句话：写的是哪条节拍（没有就是闲笔），改过几次字。`copy` 分开同一条节拍先后写的几遍；`half` 是又写了一遍那一份、断在一半。 */
 interface Line {
     readonly beat: number | null;
     readonly copy: number;
     readonly edits: number;
+    readonly half?: number;
 }
 /** 写到节拍的句子里都带着它的这一串字：模型靠它认。 */
 const NAMES = ["甲乙丙丁戊己庚辛", "子丑寅卯辰巳午未", "乾坤震巽坎离艮兑", "金木水火土日月星"] as const;
 const EDITS = ["忽然", "慢慢", "轻轻"] as const;
 const WORDS = "风云雷电霜雪雾露江河湖海溪涧泉瀑松柏桃李杏梅兰菊门窗桥井灯船楼巷院塔檐廊帘席琴棋书画茶酒刀剑弓箭旗鼓钟铃灰尘沙石泥草叶花果枝根藤苔鹤雁燕雀鸦鹰狐狼虎豹鹿马牛羊";
 /** 先后写的几遍各说各的：相差不多的两句本来就会被当成改过几个字的同一句。 */
-function say({beat, copy, edits}: Line): string {
+function say({beat, copy, edits, half}: Line): string {
+    if (half !== undefined) return EDITS.slice(0, edits).join("") + say({beat, copy: half, edits: 0}).slice(0, 16);
     const next = generator(copy * 7919);
     const own = Array.from({length: 16}, () => WORDS[Math.floor(next() * WORDS.length)]!).join("");
     return `${EDITS.slice(0, edits).join("")}${beat === null ? "" : NAMES[beat]!}${own}。`;
@@ -50,7 +52,7 @@ const bodyOf = (lines: readonly Line[]): string => lines.map((line) => `${say(li
 
 /** 一条节拍该是什么样：对上的是哪一句；写到过、那一句没了时照样记着它；`refused` 是作者退掉的那几句。 */
 interface Fate {
-    line: Pick<Line, "beat" | "copy"> | null;
+    line: Pick<Line, "beat" | "copy" | "half"> | null;
     readonly refused: Set<number>;
 }
 interface Match {
@@ -72,6 +74,7 @@ class Game {
     readonly windows: (() => void)[] = [];
     app!: App;
     #copies = 0;
+    readonly #wrote = new Map<string, Line[]>(CHAPTERS.map((chapter) => [chapter, []]));
 
     constructor(private readonly root: string, private readonly next: () => number) {
         for (const chapter of CHAPTERS) {
@@ -120,7 +123,7 @@ class Game {
     /** 正文停下以后：对上过的那一句在就是已写，不在就是没写到。 */
     expected(chapter: string): readonly boolean[] {
         const lines = this.#onDisk(chapter);
-        return this.fates.get(chapter)!.map((fate) => fate.line !== null && lines.some((line) => line.beat === fate.line!.beat && line.copy === fate.line!.copy));
+        return this.fates.get(chapter)!.map((fate) => fate.line !== null && lines.some((line) => line.beat === fate.line!.beat && (line.copy === fate.line!.copy || line.copy === fate.line!.half)));
     }
     actual(chapter: string): readonly boolean[] {
         const written = new Set(this.book.written());
@@ -150,7 +153,7 @@ class Game {
             if (now[beat] === true) continue;
             const first = this.#onDisk(chapter).find((line) => line.beat === beat && (manual || !fate.refused.has(line.copy)));
             if (first === undefined) continue;
-            fate.line = {beat, copy: first.copy};
+            fate.line = first;
             if (manual) fate.refused.clear();
         }
         this.matches.push({run, chapter, before, undone: false});
@@ -198,8 +201,15 @@ class Game {
         const now = this.expected(chapter);
         const left = now.flatMap((done, beat) => (done ? [] : [beat])).filter(() => !cut || this.chance(0.6));
         const added = left.map((beat): Line => ({beat, copy: ++this.#copies, edits: 0}));
+        // 写手把正文里删掉了的一句又写了一遍，停在一半。
+        const again = left.flatMap((beat) => this.#wrote.get(chapter)!.filter((line) => line.beat === beat && !this.fates.get(chapter)![beat]!.refused.has(line.copy) && !this.typed.get(chapter)!.some((item) => item.copy === line.copy || item.half === line.copy)));
+        if (cut && again.length > 0 && this.chance(0.6)) {
+            const {beat, copy} = this.pick(again);
+            added.splice(0, added.length, ...added.filter((line) => line.beat !== beat), {beat, copy: ++this.#copies, edits: 0, half: copy});
+        }
+        this.#wrote.get(chapter)!.push(...added.filter((line) => line.beat !== null && line.half === undefined));
         if (added.length === 0) added.push({beat: null, copy: ++this.#copies, edits: 0});
-        this.log.push(`${chapter} 收下${cut ? "半截" : ""}：${added.map((line) => String(line.beat)).join("、")}`);
+        this.log.push(`${chapter} 收下${cut ? "半截" : ""}：${added.map((line) => `${String(line.beat)}${line.half === undefined ? "" : "（又写了一半）"}`).join("、")}`);
         this.typed.set(chapter, [...this.typed.get(chapter)!, ...added]);
         const {run, state} = await this.app.accept(chapter, added.map((line) => say(line)).join("\n"), cut);
         expect(state).toBe("completed");

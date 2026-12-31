@@ -4,7 +4,7 @@ import {beforeEach, describe, expect, test} from "bun:test";
 
 import type {StoryChange, WriteRequest} from "@notnotype/nb-canon/schema";
 
-import type {Matched, Yield} from "../../shared/record";
+import type {Earlier, Yield} from "../../shared/record";
 import {addRow, chapter, end, PlotWorld, setSub} from "../../testing/world";
 import {writtenBeatIdSet} from "../beats/read";
 import {composeFollow, composeRecord} from "./compose";
@@ -51,7 +51,7 @@ function settle(compose: (yields: readonly Yield[]) => WriteRequest | null): str
         yields.push({change: problem.ref.id, patch: patch === undefined ? null : Number(patch)});
     }
 }
-function record(rows: readonly object[] | string, options: {readonly before?: readonly Matched[]} = {}) {
+function record(rows: readonly object[] | string, options: {readonly before?: readonly Earlier[]} = {}) {
     const prompt = recordPrompt(w.view(), CHAPTER)!;
     const reply = typeof rows === "string" ? rows : rows.map((row) => JSON.stringify(row)).join("\n");
     let last!: ReturnType<typeof composeRecord>;
@@ -231,6 +231,14 @@ describe("跟着正文走", () => {
         expect([written(), boxState()]).toEqual([[smash], "碎了"]);
     });
 
+    test("没了以后又写了差不多的一句：不当作它回来了，留着未写", () => {
+        prose("夜里很静。");
+        follow();
+        prose("夜里很静。", "她把那只盒子摔在地上，碎了一地。");
+        follow();
+        expect([written(), boxState()]).toEqual([[], "原样"]);
+    });
+
     test("改几个字：换成新的原句，一直是已写", () => {
         prose("夜里很静。", "她把那只盒子狠狠摔在地上，碎了一地。");
         follow();
@@ -290,10 +298,21 @@ describe("跟着正文走", () => {
         expect([written(), boxState()]).toEqual([[], "原样"]);
     });
 
+    test("正文清掉以后又收下半截稿，正好断在同一句中间：照记；那句是作者撤回过的，不记", () => {
+        prose("夜里很静。");
+        follow();
+        const half = LINE.slice(0, 11);
+        prose("夜里很静。", half);
+        record([{beat: "B1", at: 2, quote: half}], {before: [{change: smash, quote: LINE, undone: true}]});
+        expect(written()).toEqual([]);
+        record([{beat: "B1", at: 2, quote: half}], {before: [{change: smash, quote: LINE, undone: false}]});
+        expect(written()).toEqual([smash]);
+    });
+
     test("作者撤回以后再收下别的稿：退掉的那句不自动记回来，新写的那句能记", () => {
         revert(revision);
         prose("夜里很静。", LINE, "第二天，她又摔了一次盒子。");
-        const before = [{change: smash, quote: LINE}];
+        const before = [{change: smash, quote: LINE, undone: true}];
         expect(record([{beat: "B1", at: 2, quote: LINE}], {before}).request).toBeNull();
         record([{beat: "B1", at: 3, quote: "第二天，她又摔了一次盒子。"}], {before});
         expect(written()).toEqual([smash]);

@@ -12,8 +12,8 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {CanonFailure, CanonResult} from "nbook/plugins/canon/shared/contracts";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
-import {FOLLOW_TASK, RECORD_TASK} from "nbook/plugins/plot/shared/record";
-import type {Matched, RecordPrompt, RecordRefs, Yield} from "nbook/plugins/plot/shared/record";
+import {FOLLOW_TASK, RECORD_TASK} from "nbook/plugins/plot/shared/contracts";
+import type {Earlier, RecordPrompt, RecordRefs, Yield} from "nbook/plugins/plot/shared/contracts";
 import {FlowError} from "nbook/plugins/workflow/shared/contracts";
 import type {FlowDefinition, FlowOutcome, FlowRunSummary, JsonValue, StepContext, WorkflowHost} from "nbook/plugins/workflow/shared/contracts";
 
@@ -322,11 +322,12 @@ export class ChapterRecorder {
     }
 
     /** 以前对上过、作者又退掉的，同一句不自动再记；这一稿里又写了一遍的不算。 */
-    async #withdrawnBefore(project: string, chapter: string, draft: {readonly run: string; readonly snapshotId: string}): Promise<readonly Matched[]> {
-        const matched = this.#store.of(project, chapter).flatMap((item) => item.matched);
-        if (matched.length === 0) return [];
+    async #withdrawnBefore(project: string, chapter: string, draft: {readonly run: string; readonly snapshotId: string}): Promise<readonly Earlier[]> {
+        // 同一句对上过几回的，看最近一回撤没撤。
+        const matched = new Map(this.#store.of(project, chapter).flatMap(({matched, undone}) => matched.map((item) => [`${item.change}\n${item.quote}`, {...item, undone}] as const)));
+        if (matched.size === 0) return [];
         const text = draftMarkdown(await this.options.draftText(project, draft.run, draft.snapshotId));
-        return matched.filter((item) => !text.includes(item.quote));
+        return [...matched.values()].filter((item) => !text.includes(item.quote));
     }
 
     #keep(match: StoredMatch): void {

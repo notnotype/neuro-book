@@ -150,7 +150,9 @@ test("对完、没对成各说一次；早就结束的、作者停下的、被�
     const w = world();
     const said: string[] = [];
     w.run("old", "completed");
-    const stop = followMatches({runs: w.runs, done: (run) => void said.push(`${run.run} 对完`), failed: (run, {text}) => void said.push(`${run.run} ${text.key}`)});
+    w.run("以前的", "completed");
+    const since = w.now() + 1;
+    const stop = followMatches({runs: w.runs, since, done: (run) => void said.push(`${run.run} 对完`), failed: (run, {text}) => void said.push(`${run.run} ${text.key}`)});
     for (const id of ["a", "b", "c", "d"]) w.run(id, "running");
     w.run("a", "completed");
     w.run("b", "failed", "record-unreadable");
@@ -158,5 +160,9 @@ test("对完、没对成各说一次；早就结束的、作者停下的、被�
     w.run("d", "abandoned");
     w.run("a", "completed");
     expect(said).toEqual(["a 对完", "b errors.unreadable"]);
+    // 快得没看见它在对，一出现就完了。
+    w.run("e", "completed");
+    w.run("f", "failed", "record-unreadable");
+    expect(said.slice(2)).toEqual(["e 对完", "f errors.unreadable"]);
     stop();
 });

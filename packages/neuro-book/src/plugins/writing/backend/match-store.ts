@@ -3,7 +3,7 @@
  * 再补上修订：正好断电时，重跑认得出那次写入写的是什么。
  */
 
-import type {Matched} from "nbook/plugins/plot/shared/record";
+import type {Matched} from "nbook/plugins/plot/shared/contracts";
 
 import type {ChapterMatch, MatchResult} from "../shared/match";
 import {LazyDatabase} from "./database";

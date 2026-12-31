@@ -3,7 +3,7 @@
  * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或浮窗，IDE 模式里停靠或浮动。跟着正在编辑的章走，四页：粗纲
  * （粗纲与节拍两张纸叠着）、细纲、人物、伏笔。合同见 docs/specs/plot/author-ui.md 输出 33 到 38。
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
@@ -565,7 +565,11 @@ const WRITE_ICON = {write: "i-lucide-feather", review: "i-lucide-spell-check", m
 const WRITE_NOTE = {write: "cheat.write.moreNote", review: "cheat.write.reviewNote", match: "cheat.write.matchNote"} as const satisfies Readonly<Record<WriteAction, string>>;
 const writeWays = computed<DropdownMenuItemData[]>(() => writeActions.value.slice(1).map((action) => ({id: action, label: writeLabel(action), description: text(WRITE_NOTE[action]), iconClass: WRITE_ICON[action]})));
 /** 底栏此刻说的是哪件事；换一件才淡一下，条数变了直接改。 */
-const dock = computed(() => (reply.value !== null ? `reply:${reply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : pane.value === "outline" && writeStatus.value !== null ? `write:${writeStatus.value.id}` : "count"));
+/** 别的页上改完那句话是在哪一页说的：换到细纲页，写没写、对没对的话更要紧，不让它盖着；回去还在。 */
+const repliedOn = shallowRef<Pane>(pane.value);
+watch(() => reply.value?.text, () => (repliedOn.value = pane.value), {flush: "sync"});
+const dockReply = computed(() => (pane.value === "outline" && repliedOn.value !== "outline" && writeStatus.value !== null ? null : reply.value));
+const dock = computed(() => (dockReply.value !== null ? `reply:${dockReply.value.text}` : !detached.value && ((leaf.value === "draft" && pane.value === "write") || slot.value?.saving === "failed") ? "draft" : pane.value === "outline" && writeStatus.value !== null ? `write:${writeStatus.value.id}` : "count"));
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏。 */
 const docked = computed(() => pane.value === "write" || (pane.value === "outline" && items.value.length > 0));
 const next = computed(() => {
@@ -926,7 +930,7 @@ const headAt = computed(() => {
                     <footer class="cp-dock">
                         <Transition name="cp-fade">
                             <div :key="dock" class="cp-dock__line" role="status" data-cheat-dock>
-                                <template v-if="reply !== null"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
+                                <template v-if="dockReply !== null"><span class="cp-dock__reply" :data-tone="dockReply.tone" :title="dockReply.text" data-cheat-undo-notice>{{ dockReply.text }}</span><button v-if="dockReply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: dockReply.undo})" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.takeBack") }}</button></template>
                                 <ChapterDraftDock v-else-if="dock === 'draft'" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :reason="(failure) => formatBeatFailure(failure, snapshot)" />
                                 <span v-else-if="pane === 'outline' && writeStatus !== null" class="cp-dock__state" :data-tone="writeStatus.tone" :data-cheat-write="writeStatus.id"><i aria-hidden="true" /><span>{{ writeStatus.text }}</span></span>
                                 <span v-else class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" data-cheat-count><i aria-hidden="true" /><span>{{ items.length === 0 ? text("cheat.noBeats") : written === 0 ? text("cheat.dockCount", {total: items.length}) : text("cheat.dockWritten", {total: items.length, written}) }}</span></span>

@@ -24,6 +24,10 @@ const Code = Type.Object({code: Type.String()});
 export const MatchedSchema = Type.Object({change: Id, quote: Type.String({minLength: 1})});
 export type Matched = Static<typeof MatchedSchema>;
 
+/** 以前对上过的一条；`undone` 是最近一次对上它的那回被作者撤回了。 */
+export const EarlierSchema = Type.Object({...MatchedSchema.properties, undone: Type.Boolean()});
+export type Earlier = Static<typeof EarlierSchema>;
+
 /** 发出去那一刻的编号各指哪条节拍，与当时的话：等回话时作者改过的不算数。 */
 export const RecordRefsSchema = Type.Array(Type.Object({change: Id, text: Type.String()}));
 export type RecordRefs = Static<typeof RecordRefsSchema>;
@@ -58,8 +62,8 @@ export const plotRecordContract = defineRemoteService({
                 requestId: Id,
                 refs: RecordRefsSchema,
                 reply: Type.String(),
-                /** 以前对上过的：现在又成了普通细纲，是作者退掉的，同一句不再自动记。 */
-                before: Type.Array(MatchedSchema),
+                /** 以前对上过的：作者退掉的那几句不再自动记。 */
+                before: Type.Array(EarlierSchema),
                 yields: Type.Array(YieldSchema),
             }),
             output: Type.Object({

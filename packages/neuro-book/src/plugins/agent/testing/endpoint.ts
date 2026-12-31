@@ -33,6 +33,8 @@ export interface FakeEndpoint {
     script(...replies: Scripted[]): void;
     /** 第一条用户消息含 `text` 的请求从这条队列取（先于全局队列）；用完之后落到全局队列。 */
     scriptFor(text: string, ...replies: Scripted[]): void;
+    /** 第一条用户消息含 `text`、又没有排好的回复时，照那条消息现答一句；问几次答几次。同一个 `text` 后给的顶替先给的。 */
+    answerFor(text: string, answer: (asked: string) => Scripted): void;
     /** 下一次请求到达后挂住，交回放行函数与“已到达”的 Promise。 */
     hold(): {readonly arrived: Promise<void>; release(): void};
     /** 从现在起第一条用户消息含 `text` 的第 `nth` 个请求（缺省 1）到达后挂住；它不占 `hold()` 的挂起。 */
@@ -58,9 +60,13 @@ function holdGate(): {readonly arrived: () => void; readonly released: Promise<v
     return {arrived, released, handle: {arrived: arrivedPromise, release}};
 }
 
+/** 一条消息的字：内容是一整串，或分成几块。 */
+const wordsOf = (content: unknown): string => (typeof content === "string" ? content : Array.isArray(content) ? (content as readonly {readonly text?: string}[]).map((part) => part.text ?? "").join("\n") : "");
+
 export function fakeEndpoint(): FakeEndpoint {
     const queue: Scripted[] = [];
     const routes: {readonly text: string; readonly replies: Scripted[]}[] = [];
+    const answers = new Map<string, (asked: string) => Scripted>();
     const requests: SeenRequest[] = [];
     const holds: {arrived: () => void; released: Promise<void>}[] = [];
     const routeHolds: {readonly text: string; skip: number; readonly arrived: () => void; readonly released: Promise<void>}[] = [];
@@ -101,7 +107,8 @@ export function fakeEndpoint(): FakeEndpoint {
                 await hold.released;
             }
             const route = routes.find((item) => item.replies.length > 0 && firstText.includes(item.text));
-            const reply = route?.replies.shift() ?? queue.shift() ?? "好";
+            const standing = [...answers].find(([text]) => firstText.includes(text))?.[1];
+            const reply = route?.replies.shift() ?? standing?.(wordsOf(firstUser?.content)) ?? queue.shift() ?? "好";
             calls += 1;
             if (typeof reply === "object" && "status" in reply) return Response.json({error: {message: "Service overloaded"}}, {status: reply.status, ...(reply.headers === undefined ? {} : {headers: reply.headers})});
             const texts = typeof reply === "string" ? [reply] : "chunks" in reply ? reply.chunks : null;
@@ -155,6 +162,7 @@ export function fakeEndpoint(): FakeEndpoint {
             if (existing === undefined) routes.push({text, replies: [...replies]});
             else existing.replies.push(...replies);
         },
+        answerFor: (text, answer) => void answers.set(text, answer),
         hold: () => {
             const gate = holdGate();
             holds.push(gate);
@@ -171,6 +179,7 @@ export function fakeEndpoint(): FakeEndpoint {
             pauses.clear();
             queue.length = 0;
             routes.length = 0;
+            answers.clear();
             holds.length = 0;
             routeHolds.length = 0;
         },

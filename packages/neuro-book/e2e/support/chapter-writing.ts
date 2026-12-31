@@ -1,5 +1,5 @@
 /**
- * 从细纲写正文的场地（`chapter-write.e2e.ts`、`writing-draft.e2e.ts` 共用）：样例作品《星瑕》的真实服务端，模型是本机的假端点。第 3 章是空的，
+ * 从细纲写正文的场地（`chapter-write.e2e.ts`、`writing-draft.e2e.ts`、`chapter-record.e2e.ts` 共用）：样例作品《星瑕》的真实服务端，模型是本机的假端点。第 3 章是空的，
  * 有三条还没写的节拍。
  */
 
@@ -19,8 +19,12 @@ import {PACKAGE_ROOT, startProductServer, track} from "../fixtures";
 import type {ProductServer} from "../fixtures";
 
 export const CHAPTER = "manuscripts.binder/00003-.md";
-/** 第 3 章的一条节拍：发给写手的话里一定有它，假端点按它认是不是写手来要。 */
+/** 第 3 章的三条节拍。 */
 export const BEAT = "星瑾在自己房间发现那只魔偶";
+export const PARENTS = "揭开父母的下落";
+export const CARD = "星瑾把卡推回来";
+/** 只有发给写手的话里有它，假端点按它认是不是写手来要。 */
+const WRITER = "## 细纲";
 
 export interface WritingVenue {
     readonly server: ProductServer;
@@ -28,8 +32,10 @@ export interface WritingVenue {
     control(path: string, body?: unknown): Promise<unknown>;
     /** 写手的下一次回复。 */
     reply(...replies: unknown[]): Promise<unknown>;
-    /** 第 3 章在磁盘上的全文。 */
-    disk(): Promise<string>;
+    /** 把节拍对上正文时模型认得出哪些：节拍写的字，对正文里的哪一句。那一句不在正文里就答没写到。 */
+    matches(sentences: Readonly<Record<string, string>>): Promise<unknown>;
+    /** 一章在磁盘上的全文，缺省第 3 章。 */
+    disk(file?: string): Promise<string>;
     /** 写手收到的几次请求，每次是全部消息连起来的字。 */
     asked(): Promise<string[]>;
     close(): Promise<void>;
@@ -51,9 +57,10 @@ export async function writingVenue(name: string): Promise<WritingVenue> {
     const control = async (path: string, body: unknown = {}): Promise<unknown> => (await fetch(`${controlUrl!}${path}`, {method: "POST", body: JSON.stringify(body)})).json();
     return {
         server, book, control,
-        reply: (...replies) => control("/scriptFor", {text: BEAT, replies}),
-        disk: () => readFile(join(book, CHAPTER), "utf8"),
-        asked: async () => (await control("/requests") as readonly SeenRequest[]).map((request) => request.messages.map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content))).join("\n")).filter((text) => text.includes(BEAT)),
+        reply: (...replies) => control("/scriptFor", {text: WRITER, replies}),
+        matches: (sentences) => control("/matches", {sentences}),
+        disk: (file = CHAPTER) => readFile(join(book, file), "utf8"),
+        asked: async () => (await control("/requests") as readonly SeenRequest[]).map((request) => request.messages.map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content))).join("\n")).filter((text) => text.includes(WRITER)),
         close: async () => {
             expect(await server.stop()).toBe(0);
             child.stdin.end();
@@ -70,6 +77,14 @@ export const prose = (page: Page): Locator => page.locator("[data-editor-prose]:
 export const paper = (page: Page): Promise<string[]> => prose(page).evaluate((element) => [...element.querySelectorAll<HTMLElement>("p")].map((item) => item.innerText.replaceAll("\u200b", "").trim()).filter((text) => text !== ""));
 export const cheat = (page: Page): Locator => page.locator("[data-plot-chapter-cheat]:visible");
 export const writeButton = (page: Page): Locator => cheat(page).locator('[data-cheat-next="prose"]');
+/** 正文里可能写过几条、还没对过时，底栏的主按钮是它，“继续写正文”在旁边的菜单里。 */
+export const matchButton = (page: Page): Locator => cheat(page).locator('[data-cheat-next="match"]');
+export async function pickWay(page: Page, name: string): Promise<void> {
+    await cheat(page).locator("[data-cheat-write-ways]").click();
+    await page.getByRole("menuitem", {name}).click();
+}
+/** 细纲页上画成已写的几条节拍。 */
+export const writtenBeats = (page: Page): Locator => cheat(page).locator("[data-cheat-outline-beat]").filter({has: page.locator("[data-written]")});
 /** 底栏左边写着写到了哪一步；换一句话时旧的那句淡出，不算。 */
 export const progress = (page: Page): Locator => cheat(page).locator("[data-cheat-dock]:not(.cp-fade-leave-active) [data-cheat-write]");
 
@@ -86,14 +101,17 @@ export async function openOutline(page: Page, venue: WritingVenue): Promise<void
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
     await goChapter(page, "3");
     await showOutline(page);
+    // 上一条用例记下的，跟着清空的正文退回去了。
+    await expect(cheat(page).locator("[data-cheat-outline-beat]")).toHaveCount(3);
+    await expect(writtenBeats(page)).toHaveCount(0);
 }
 
 /** 右边开着“细纲”页。停在哪一页不记着：刷新以后要再点一次。 */
-export async function showOutline(page: Page): Promise<void> {
+export async function showOutline(page: Page, chapter = "3"): Promise<void> {
     const toggle = page.locator('[data-titlebar-scene-action="cheat"]');
     await expect(toggle).toBeVisible();
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
-    await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", "3");
+    await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", chapter);
     // 页签在面板头那一行，不在视图里面。
     await page.locator('[data-tab-value="outline"]:visible').click();
     await expect(cheat(page).locator('[data-cheat-pane="outline"]')).toBeVisible();

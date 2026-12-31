@@ -159,6 +159,7 @@ export const writingBrowserPlugin: PluginDefinition = {
             };
             context.onStop(followMatches({
                 runs: runsUi.runs,
+                since: Date.now(),
                 done: (run) => void matched(run),
                 failed: (run, {text}) => void notifications.notify({
                     tone: "warning", title: writingText("match.failed", {chapter: run.note ?? ""}), message: text, background: true,

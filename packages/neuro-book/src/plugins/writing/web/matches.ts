@@ -120,22 +120,25 @@ export function createChapterMatches({project, remote, runs, clock, newId, nameO
 }
 
 /**
- * 对完、没对成时告诉作者。只说在这个窗口里看着它在对的那几次；作者自己停下、收下新的一稿顶掉的不说。`done` 给的是运行，结果由调用方去读。
+ * 对完、没对成时告诉作者。只说开着这个窗口时对的那几次，以前的不说；作者自己停下、收下新的一稿顶掉的不说。`done` 给的是运行，结果由调用方去读。
  */
 export function followMatches(options: {
     readonly runs: Readonly<Ref<readonly FlowRunSummary[]>>;
+    /** 窗口从什么时刻起跟；清单要过一会儿才读到，里面有以前的。 */
+    readonly since: number;
     readonly done: (run: FlowRunSummary) => void;
     readonly failed: (run: FlowRunSummary, failure: ChapterDraftFailure) => void;
 }): () => void {
-    let going = new Set<string>();
+    /** 上次看到的几次，与那时是不是还在对。一次可能快得没让人看见它在对，清单上一出现就完了。 */
+    let known = new Map<string, boolean>();
     return watch(() => options.runs.value, (runs: readonly FlowRunSummary[]) => {
         for (const run of runs) {
-            if (matchedChapterOf(run) === null || !going.has(run.run) || isWriting(run)) continue;
+            if (matchedChapterOf(run) === null || isWriting(run) || !(known.get(run.run) ?? run.createdAt >= options.since)) continue;
             if (run.state === "completed") options.done(run);
             const failure = matchFailure(run);
             if (failure !== null) options.failed(run, failure);
         }
-        going = new Set(runs.filter((run) => matchedChapterOf(run) !== null && isWriting(run)).map((run) => run.run));
+        known = new Map(runs.map((run) => [run.run, isWriting(run)]));
     }, {immediate: true});
 }
 
