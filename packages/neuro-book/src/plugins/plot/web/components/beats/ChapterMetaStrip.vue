@@ -77,8 +77,8 @@ function onEscape(event: KeyboardEvent): void {
             <div class="cms-row">
                 <span v-for="item in props.avoid" :key="item" class="cms-rule" data-cheat-avoid><span class="i-lucide-eye-off" aria-hidden="true" /><span class="sr-only">{{ text("cheat.avoid") }}</span>{{ item }}<button v-if="props.open" type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null || busy" :aria-label="text('cheat.avoidRemove', {text: item})" @click="putAvoid(props.avoid.filter((other) => other !== item))"><span class="i-lucide-x" aria-hidden="true" /></button></span>
                 <span v-if="props.roles.length > 0 && !props.open" class="cms-roles"><span class="cms-key">{{ text("cheat.roles") }}</span><span v-for="role in props.roles" :key="role" class="cms-chip" data-cheat-role>{{ text(CHAPTER_ROLE_KEYS[role]) }}</span></span>
-                <button type="button" class="cms-edit cp-hit nb-ui-focus-ring" :aria-expanded="props.open" data-cheat-meta-edit @click="emit('update:open', !props.open)">{{ text(props.open ? "cheat.done" : "cheat.edit") }}</button>
                 <span v-if="props.target !== null && !props.open" class="cms-target" data-cheat-target>{{ text("cheat.words", {count: props.target}) }}</span>
+                <button type="button" class="cms-edit cp-hit nb-ui-focus-ring" :aria-expanded="props.open" data-cheat-meta-edit @click="emit('update:open', !props.open)">{{ text(props.open ? "cheat.done" : "cheat.edit") }}</button>
             </div>
             <Transition name="nb-ui-expand"><div v-if="props.open" class="nb-ui-expand"><div><div class="cms-fields">
                 <div class="cms-row" role="group" :aria-label="text('cheat.roles')">
