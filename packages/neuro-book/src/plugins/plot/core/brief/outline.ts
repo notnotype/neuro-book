@@ -2,18 +2,19 @@
  * 简报的细纲段（docs/specs/plot/brief.md 输出 1、12、16，plot/outline.md 输出 12、13）：调用方没给细纲时，把算出来的细纲写给写手，
  * 作者的注释跟着写。
  *
- * 细纲列的拍比“本章计划”多：写进正文的也列。所以这里用自己的关卡，这一章的每一拍里戴过的马甲都算上（`widen`），不能用只看计划的
- * 那一道。每种文字都过它，只有一处例外：计划里的拍，原话在“本章计划”里照写，这里再遮没有意义。但它写了某人的本名时，旁边不能再
- * 由细纲写出他的马甲名（`Beside`），两句放在一起就是身份。
+ * 作者与程序的每一个字都经 `Exit` 出去，`write` 里不另外判断能不能写。守的是整段：先用一个只记不拦的出口把 `write` 走一遍，知道会写到
+ * 什么，据此给每个人定下只准用哪一边的名字（`faces.ts`），再用真的出口写一遍。往细纲段加一种文字时，经出口就守得住。
  */
 
 import type {CanonReadView, StoryChange} from "@notnotype/nb-canon/schema";
 
-import {chapterOutline} from "../outline";
-import type {ChapterOutline, OutlineBeat, OutlineGroup, OutlineJoin, OutlineMember, OutlineNote} from "../outline";
+import {beatPlace} from "../beats/read";
 import type {BeatPlace} from "../beats/types";
 import {bodyOf} from "../knowledge";
+import type {ChapterOutline, OutlineBeat, OutlineGroup, OutlineJoin, OutlineMember, OutlineNote} from "../outline";
 import type {Participant} from "./context";
+import {settleFaces} from "./faces";
+import type {Faces, Words} from "./faces";
 import * as fixed from "./fixed";
 import type {Gate} from "./gate";
 import type {BriefItem} from "./types";
@@ -23,7 +24,7 @@ export interface WithheldNote {
     readonly note: string;
     /** `name`：写到了这一章不能给写手的条目。`unsettled`：它挂的拍还是设想或待定，细纲段不写那一拍。 */
     readonly reason: "name" | "unsettled";
-    /** `name` 时写到的是哪些条目；是马甲时，说明它挂的拍写了这个人的本名。 */
+    /** `name` 时写到的是哪些条目。可以是一个马甲：同一份简报里别处写了他的本名，两个名字不能都给。 */
     readonly entries: readonly string[];
 }
 
@@ -39,57 +40,78 @@ export interface BriefOutline {
     readonly withheldBeats: readonly WithheldBeat[];
 }
 
-/** 一份框架：简报的关卡、它的“本章计划”列了哪几拍，与加上更多参与者以后的关卡（给了哪些真相仍按简报那份）。 */
+/** 一份框架：简报的关卡与它的“本章计划”列了哪几拍、哪些人。 */
 export interface OutlineFrame {
     readonly gate: Gate;
+    readonly outline: ChapterOutline;
     readonly plans: ReadonlySet<string>;
+    readonly participants: readonly Participant[];
+    /** 加上更多参与者以后的关卡：细纲比计划多列写进正文的拍，那里戴的马甲也算。给了哪些真相仍按简报那份。 */
     widen(more: readonly Participant[]): Gate;
 }
 
-/** 写手在同一处看得到谁的本名（身份不给写手的本体）。 */
-type Beside = ReadonlySet<string>;
+/** 细纲段的唯一出口。 */
+interface Exit {
+    /** 原样给写手的文字：不拦，但它写了谁的哪个名字，别的文字要让着它。 */
+    verbatim(text: string): string;
+    /** 别的文字能不能写：交回它写到的不能写的条目，空的就是能写。 */
+    blockersOf(gate: Gate, words: Words): readonly string[];
+}
 
 const settled = (beat: Pick<OutlineBeat, "idea" | "held">): boolean => !beat.idea && !beat.held;
 const TIME = {main: "", flashback: "（补叙）", foreshadow: "（预叙）"} as const;
 
-const participants = (members: readonly OutlineMember[], role: Participant["role"]): Participant[] =>
-    members.map(({who, label, as}) => ({role, ...(who === null ? {} : {who}), ...(label === null ? {} : {label}), ...(as === null ? {} : {as})}));
+/** 没有注释、也没有写进正文的拍：细纲段不会扣下任何要告诉作者的东西，不用算。 */
+export const nothingToWithhold = (outline: ChapterOutline): boolean =>
+    outline.notes.length === 0 && outline.groups.every((group) => group.notes.length === 0 && group.beats.every((beat) => beat.notes.length === 0 && !(settled(beat) && beat.state === "written")));
 
-const besideOf = (gate: Gate, texts: readonly string[]): Beside => new Set(texts.flatMap((text) => gate.withheldIn(text)).map((id) => bodyOf(gate.frame.view, id)).filter((id) => gate.identityWithheld(id)));
+type Head = Pick<OutlineGroup, "places" | "present">;
 
-/** 作者写的一段字能不能给；不能时是写到的那些条目。 */
-const blockersOf = (gate: Gate, beside: Beside, text: string): readonly string[] => [...new Set([...gate.withheldIn(text), ...gate.masksIn(text, beside)])];
-
-/** 地点与在场的人：由程序拼进来的名字，不能给的不写，也不提示。 */
-function whereWho(gate: Gate, beside: Beside, head: Pick<OutlineGroup, "places" | "present">): string[] {
-    const allowed = (text: string): readonly string[] => (blockersOf(gate, beside, text).length === 0 ? [text] : []);
-    const placeName = (place: BeatPlace): readonly string[] => ("label" in place ? allowed(place.label) : gate.kind(place.entry) === "plain" ? allowed(gate.name(place.entry)) : []);
+/** 地点与在场的人：由程序拼进来的名字，不能写的那一项不写，也不提示。 */
+function whereWho(exit: Exit, gate: Gate, head: Head): string[] {
+    const allowed = (words: Words): readonly string[] => (exit.blockersOf(gate, words).length === 0 ? [words.text] : []);
+    const placeName = (place: BeatPlace): readonly string[] => ("label" in place ? allowed({text: place.label}) : gate.kind(place.entry) === "plain" ? allowed({text: gate.name(place.entry)}) : []);
     const memberName = (member: OutlineMember): readonly string[] => {
-        if (member.who === null) return member.label === null ? [] : allowed(member.label);
-        // 他在这里是以本人出场的：写本名不行，写成马甲又和正文、原话对得上，都会说出他是谁。
-        if (member.as === null && gate.kind(member.who) === "rename") return [];
-        return beside.has(bodyOf(gate.frame.view, member.who)) ? [] : allowed(gate.name(member.as ?? member.who));
+        if (member.who === null) return member.label === null ? [] : allowed({text: member.label});
+        const entry = member.as ?? member.who;
+        // 关卡要写成占位的（已删除的）不列；他在这里以本人出场、关卡却要写成马甲的也不列：写成马甲就说错了是哪一面。
+        if (gate.kind(entry) === "placeholder" || (member.as === null && gate.kind(entry) === "rename")) return [];
+        return allowed({text: gate.name(entry), who: {body: bodyOf(gate.frame.view, member.who), entry}});
     };
     const places = head.places.flatMap(placeName);
     const people = [...new Set(head.present.flatMap(memberName))];
     return [...(places.length === 0 ? [] : [`地点：${places.join("、")}`]), ...(people.length === 0 ? [] : [`在场：${people.join("、")}`])];
 }
 
-/** 一份框架的细纲：`gates` 是全部框架的关卡，整章的注释哪一份都要能给。 */
-function framed({outline, gate, frame}: Opened, gates: readonly Gate[], first: boolean, previousTail: string | null): BriefOutline {
+/** 一组里只剩定了的拍时的样子：设想、待定的拍不写，只在它们上面的人、地点与补叙也就不带。 */
+function settledHead(view: CanonReadView, group: OutlineGroup, beats: readonly OutlineBeat[]): Head & Pick<OutlineGroup, "time"> {
+    if (beats.length === group.beats.length) return group;
+    const places = beats.flatMap((beat) => beatPlace(view, view.object({kind: "change", id: beat.beat}) as StoryChange).place ?? []);
+    return {places: [...new Map(places.map((place) => [JSON.stringify(place), place])).values()], present: beats.flatMap((beat) => beat.present), time: (beats.find((beat) => !beat.aside && beat.time !== null) ?? beats.find((beat) => beat.time !== null))?.time ?? null};
+}
+
+interface Opened {
+    readonly frame: OutlineFrame;
+    readonly gate: Gate;
+}
+
+/** 一份框架的细纲。 */
+function writeFrame(exit: Exit, {frame, gate}: Opened, all: readonly Opened[], index: number): BriefOutline {
+    const {outline} = frame;
     const items: BriefItem[] = [];
     const withheld: WithheldNote[] = [];
     const withheldBeats: WithheldBeat[] = [];
-    const addNotes = (notes: readonly OutlineNote[], where: string, beside: Beside, by: readonly Gate[] = [gate]): void => {
+    const addNotes = (notes: readonly OutlineNote[], where: string, gates: readonly Gate[] = [gate]): void => {
         for (const note of notes) {
-            const entries = [...new Set(by.flatMap((item) => blockersOf(item, beside, note.text)))];
+            const entries = [...new Set(gates.flatMap((item) => exit.blockersOf(item, {text: note.text})))];
             if (entries.length > 0) withheld.push({note: note.id, reason: "name", entries});
             else items.push({label: `${where}的作者注释`, text: `作者注释：${note.text}`, protect: true});
         }
     };
-    if (first) addNotes(outline.notes, "整章", new Set(), gates);
-    if (gates.length > 1 && gate.frame.label !== null) items.push({label: gate.frame.label, text: `〔${gate.frame.label}〕`, protect: true});
-    const join = outline.join === null ? null : joinText(frame, outline, outline.join, previousTail);
+    // 整章的注释只写一次，哪一份都要能给。
+    if (index === 0) addNotes(outline.notes, "整章", all.map((item) => item.gate));
+    if (all.length > 1 && gate.frame.label !== null) items.push({label: gate.frame.label, text: `〔${gate.frame.label}〕`, protect: true});
+    const join = outline.join === null ? null : joinText(exit, gate, outline.join);
     if (join !== null) items.push({label: "怎么接上一章", text: join});
     let count = 0;
     for (const group of outline.groups) {
@@ -101,57 +123,86 @@ function framed({outline, gate, frame}: Opened, gates: readonly Gate[], first: b
         }
         count += 1;
         const where = `第 ${String(count)} 场`;
-        const planned = (beat: OutlineBeat): boolean => frame.plans.has(beat.beat);
-        const beside = besideOf(gate, beats.filter(planned).map((beat) => beat.text));
-        const title = group.title !== null && blockersOf(gate, beside, group.title).length === 0 ? `：${group.title}` : "";
-        items.push({label: where, text: `${where}${title}${group.time === null ? "" : TIME[group.time]}`, protect: true});
-        // 设想、待定的拍不写，只在那些拍上出现的人与地点也就不列。
-        const context = whereWho(gate, beside, beats.length === group.beats.length ? group : {places: group.places, present: beats.flatMap((beat) => beat.present)});
+        const head = settledHead(gate.frame.view, group, beats);
+        const title = group.title !== null && exit.blockersOf(gate, {text: group.title}).length === 0 ? `：${group.title}` : "";
+        items.push({label: where, text: `${where}${title}${head.time === null ? "" : TIME[head.time]}`, protect: true});
+        const context = whereWho(exit, gate, head);
         if (context.length > 0) items.push({label: `${where}的地点与在场的人`, text: context.join("；")});
-        addNotes(group.notes, where, beside);
+        addNotes(group.notes, where);
         for (const beat of beats) {
-            const entries = planned(beat) ? [] : gate.withheldIn(beat.text);
+            // 计划里的拍，原话在“本章计划”里照写，这里再遮没有意义。
+            const planned = frame.plans.has(beat.beat);
+            const entries = planned ? [] : exit.blockersOf(gate, {text: beat.text});
             if (entries.length > 0) withheldBeats.push({beat: beat.beat, entries});
-            items.push({label: `${where}的一拍`, text: `- ${entries.length > 0 ? fixed.WITHHELD_BEAT : beat.text}${beat.time === null || beat.time === group.time ? "" : TIME[beat.time]}`, protect: true});
-            addNotes(beat.notes, `${where}的一拍`, planned(beat) ? besideOf(gate, [beat.text]) : new Set());
+            const text = planned ? exit.verbatim(beat.text) : entries.length > 0 ? fixed.WITHHELD_BEAT : beat.text;
+            items.push({label: `${where}的一拍`, text: `- ${text}${beat.time === null || beat.time === head.time ? "" : TIME[beat.time]}`, protect: true});
+            addNotes(beat.notes, `${where}的一拍`);
         }
     }
     return {items, withheld, withheldBeats};
 }
 
-const castOf = (view: CanonReadView, beat: string): readonly Participant[] => (view.object({kind: "change", id: beat}) as StoryChange | undefined)?.cast ?? [];
-
-/**
- * 上一章停在哪。那里戴的马甲这一章不一定戴，所以关卡要再加上那几个人；上一章末尾的正文原样给写手，那里写了谁的本名，这一句就不写
- * 他的马甲名。
- */
-function joinText(frame: OutlineFrame, outline: ChapterOutline, {last}: OutlineJoin, previousTail: string | null): string | null {
-    if (last === null) return null;
-    const gate = frame.widen([...castIn(outline), ...participants(last.present, "present"), ...castOf(frame.gate.frame.view, last.beat)]);
-    const beside = besideOf(gate, previousTail === null ? [] : [previousTail]);
-    if (blockersOf(gate, beside, last.text).length > 0) return null;
-    return [`接上一章：停在“${last.text}”`, ...whereWho(gate, beside, last)].join("；");
+/** 上一章停在哪；那一句不能写时整句都不写。 */
+function joinText(exit: Exit, gate: Gate, {last}: OutlineJoin): string | null {
+    if (last === null || exit.blockersOf(gate, {text: last.text}).length > 0) return null;
+    return [`接上一章：停在“${last.text}”`, ...whereWho(exit, gate, last)].join("；");
 }
 
-/** 细纲段写的全部拍里的人。 */
-const castIn = (outline: ChapterOutline): Participant[] => outline.groups.flatMap((group) => group.beats.filter(settled).flatMap((beat) => [...participants(beat.present, "present"), ...participants(beat.mentioned, "mentioned")]));
+function write(exit: Exit, opened: readonly Opened[], previousTail: string | null): readonly BriefOutline[] {
+    // 上一章末尾不在细纲段里，但写手在同一份简报里看得到它。
+    if (previousTail !== null) exit.verbatim(previousTail);
+    return opened.map((item, index) => writeFrame(exit, item, opened, index));
+}
 
-interface Opened {
-    readonly frame: OutlineFrame;
-    readonly outline: ChapterOutline;
-    readonly gate: Gate;
+const castIn = (outline: ChapterOutline): Participant[] => outline.groups.flatMap((group) => group.beats.filter(settled).flatMap((beat) => (["present", "mentioned"] as const).flatMap((role) =>
+    beat[role].map(({who, label, as}) => ({role, ...(who === null ? {} : {who}), ...(label === null ? {} : {label}), ...(as === null ? {} : {as})})))));
+
+/**
+ * 简报别的段写到他时用哪个条目的名字：这一章戴着不能说的马甲就是那个马甲（几个时取计划里最先戴的，和“在场的人”一致），否则这一章涉及
+ * 他或他公开的马甲时是本名。只涉及那个马甲的条目时是马甲。
+ */
+function elsewhereOf(opened: readonly Opened[], hidden: ReadonlySet<string>): ReadonlyMap<string, string> {
+    const {view} = opened[0]!.gate.frame;
+    const found = new Map<string, string>();
+    const add = (entry: string): void => {
+        const body = bodyOf(view, entry);
+        if (!found.has(body)) found.set(body, entry);
+    };
+    const cast = [...opened.map(({frame}) => frame.participants), ...opened.map(({frame}) => castIn(frame.outline))].flat();
+    for (const {as} of cast) if (as !== undefined && hidden.has(as)) add(as);
+    const involved = [...cast.flatMap(({who}) => who ?? []), ...opened.flatMap(({frame, gate}) => gate.frame.view.chapterEntries(frame.outline.chapter, "planned"))];
+    for (const entry of involved) if (!hidden.has(entry)) add(entry);
+    for (const entry of involved) add(entry);
+    return found;
+}
+
+/** 每个人只准用哪一边的名字：整份简报的几段一起定，写手是一起读的。 */
+function facesFor(opened: readonly Opened[], previousTail: string | null): Faces {
+    // 哪些马甲不能说看简报那道关：只有它写出来的真相才算给了写手。
+    const hidden = new Set(opened.flatMap(({frame}) => [...frame.gate.hiddenMasks]));
+    if (hidden.size === 0) return {blockersOf: () => []};
+    const {view} = opened[0]!.gate.frame;
+    const elsewhere = elsewhereOf(opened, hidden);
+    const verbatim: string[] = [];
+    const asked: Words[] = [];
+    write({
+        verbatim: (text) => (verbatim.push(text), text),
+        blockersOf: (gate, words) => {
+            const entries = gate.withheldIn(words.text);
+            if (entries.length === 0) asked.push(words);
+            return entries;
+        },
+    }, opened, previousTail);
+    return settleFaces(view, {hidden, elsewhere, fixed: verbatim, asked});
 }
 
 /** 一章分段讲几条线时，每条线各写自己的细纲，标明是哪一段。`previousTail` 是简报里原样给的上一章末尾。 */
-export function briefOutline(frames: readonly OutlineFrame[], chapter: string, previousTail: string | null): BriefOutline {
-    const opened = frames.map((frame): Opened => {
-        const outline = chapterOutline(frame.gate.frame.view, chapter);
-        return {frame, outline, gate: frame.widen(castIn(outline))};
-    });
-    const gates = opened.map((item) => item.gate);
-    const all = opened.map((item, index) => framed(item, gates, index === 0, previousTail));
+export function briefOutline(frames: readonly OutlineFrame[], previousTail: string | null): BriefOutline {
+    const opened = frames.map((frame): Opened => ({frame, gate: frame.widen(castIn(frame.outline))}));
+    const faces = facesFor(opened, previousTail);
+    const all = write({verbatim: (text) => text, blockersOf: (gate, words) => [...new Set([...gate.withheldIn(words.text), ...faces.blockersOf(words)])]}, opened, previousTail);
     // 一拍都没有时只剩段名，不算有细纲。
-    const any = all.some((item, index) => item.items.some((entry) => entry.label !== gates[index]!.frame.label));
+    const any = all.some((item, index) => item.items.some((entry) => entry.label !== opened[index]!.gate.frame.label));
     return {
         items: any ? all.flatMap((item) => item.items) : [],
         withheld: all.flatMap((item) => item.withheld),

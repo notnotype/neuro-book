@@ -231,21 +231,21 @@ describe("现算的细纲段", () => {
     });
 
     describe("怎么接上一章", () => {
-        test("上一章他以本人出场、这一章戴马甲：不列他，也不写成马甲", () => {
+        test("上一章末尾写着本名、这一章他戴马甲：衔接不列他，这一章也不写马甲名", () => {
             const w = new Book(["1", "2"]);
             const {hero, as} = w.masked();
             w.texts.set("1", "星瑕独自坐在花园里。\n");
             w.tell("1", "在花园独坐", {cast: [...cast(hero), present(w.person("园丁"))]});
             w.tell("2", "登台", {cast: as});
-            expect(outlineOf(w.brief("2"))).toBe("接上一章：停在“在花园独坐”；在场：园丁\n第 1 场\n在场：灰袍客\n- 登台");
+            expect(outlineOf(w.brief("2"))).toBe("接上一章：停在“在花园独坐”；在场：园丁\n第 1 场\n- 登台");
         });
 
-        test("上一章他戴着马甲、这一章不戴：那一句写到本名就不给", () => {
+        test("上一章他戴着马甲、这一章不戴：衔接里只留本名一边", () => {
             const w = new Book(["1", "2"]);
             const {hero, as} = w.masked();
             w.tell("1", "星瑕脱下灰袍", {cast: as});
             w.tell("2", "回家", {cast: cast(hero)});
-            expect(outlineOf(w.brief("2"))).toBe("第 1 场\n在场：星瑕\n- 回家");
+            expect(outlineOf(w.brief("2"))).toBe("接上一章：停在“星瑕脱下灰袍”\n第 1 场\n在场：星瑕\n- 回家");
         });
 
         test("上一章末尾的正文写着本名：衔接里不写他的马甲名", () => {
@@ -261,7 +261,7 @@ describe("现算的细纲段", () => {
             named.texts.set("1", "星瑕走进广场。\n");
             named.tell("1", "灰袍客走进广场", {cast: other.as});
             named.tell("2", "登台", {cast: other.as});
-            expect(outlineOf(named.brief("2"))).toBe("第 1 场\n在场：灰袍客\n- 登台");
+            expect(outlineOf(named.brief("2"))).toBe("第 1 场\n- 登台");
         });
 
         test("上一章最后是设想或待定的拍：接在最后一条定了的拍上，那几拍的人与地点不带", () => {
@@ -302,5 +302,132 @@ describe("现算的细纲段", () => {
         expect(chapterOutline(w.view(), "1").notes.map((item) => item.text)).toEqual(["别忘了已删王子"]);
         w.person("已删王子");
         expect(outlineOf(w.brief("1"))).toContain("作者注释：别忘了已删王子");
+    });
+
+    describe("整段里一个人只用一边的名字", () => {
+        const heldNotes = (result: BriefResult) => result.hints.filter((hint) => hint.code === "nbook.plot.brief.noteWithheld").map((hint) => hint.objects![0]!.id);
+        const scene = (w: Book, title: string) => [{kind: MARK_IDS.inScene, version: 1, scene: w.publish([{ref: {kind: "record", id: "tmp:s"}, after: {id: "tmp:s", kind: RECORD_IDS.beatScene, version: 1, data: {title}}}])["tmp:s"]!}];
+
+        test("计划的原话用了本名：同场别的拍、别的拍上的注释、整章的注释、隔开的后半场都让着它", () => {
+            const w = new Book(["1"]);
+            const {as} = w.masked();
+            const room = scene(w, "灰袍客的密室");
+            const walked = w.written("1", "灰袍客推开木门", {cast: as, marks: room});
+            w.tell("1", "星瑕交接密信", {cast: as, marks: room});
+            w.tell("1", "走过长街", {cast: cast(w.person("路人甲"))});
+            const fold = w.tell("1", "把密信折好", {cast: as, marks: room});
+            const notes = [w.note("1", {kind: "chapter"}, "整章保持灰袍客的压迫感"), w.note("1", {kind: "beat", beat: fold}, "灰袍客关灯离开")];
+            const kept = w.note("1", {kind: "beat", beat: fold}, "纸要有声音");
+            const result = w.brief("1");
+            expect(outlineOf(result)).toBe(["第 1 场", WITHHELD, "- 星瑕交接密信", "第 2 场", "在场：路人甲", "- 走过长街", "第 3 场", "- 把密信折好", "作者注释：纸要有声音"].join("\n"));
+            expect(heldNotes(result)).toEqual(notes);
+            expect(result.hints).toContainEqual(beatHint("1", walked) as never);
+            expect(kept).not.toBe("");
+        });
+
+        test("这一章他没戴那个马甲：简报别处写他的本名，细纲段就不写马甲名；上一章末尾又写了马甲名时，两边都不写", () => {
+            const w = new Book(["1", "2"]);
+            const {hero, as} = w.masked();
+            w.texts.set("1", "灰袍客转身离开广场。\n");
+            w.tell("1", "离开广场", {cast: as});
+            const off = w.written("2", "星瑕脱下灰袍客的兜帽", {cast: cast(hero)});
+            const back = w.tell("2", "回到书房坐下", {cast: cast(hero)});
+            w.note("2", {kind: "beat", beat: back}, "刚扮完灰袍客回来");
+            expect(outlineOf(w.brief("2"))).toBe(["接上一章：停在“离开广场”", "第 1 场", WITHHELD, "- 回到书房坐下"].join("\n"));
+            expect(w.brief("2").hints).toContainEqual(beatHint("2", off) as never);
+            // 上一章末尾没写名字时用本名：衔接里不写马甲。
+            w.texts.set("1", "他转身离开广场。\n");
+            expect(outlineOf(w.brief("2"))).toBe(["接上一章：停在“离开广场”", "第 1 场", "在场：星瑕", WITHHELD, "- 回到书房坐下"].join("\n"));
+        });
+
+        test("这一章跟他无关：按作者写的那一边来，照给", () => {
+            const w = new Book(["1", "2"]);
+            const {as} = w.masked();
+            w.tell("1", "离开广场", {cast: as});
+            const beat = w.tell("2", "换岗", {cast: cast(w.person("卫兵"))});
+            w.note("2", {kind: "beat", beat}, "都在传灰袍客");
+            expect(outlineOf(w.brief("2"))).toBe("接上一章：停在“离开广场”；在场：灰袍客\n第 1 场\n在场：卫兵\n- 换岗\n作者注释：都在传灰袍客");
+        });
+
+        test("公开的马甲、别名、改掉的旧名都算本名一边", () => {
+            const w = new Book(["1", "2", "3"]);
+            const hero = w.person("阿瑕");
+            const mask = w.person("灰袍客", {sameAs: hero});
+            const open = w.person("白衣客", {sameAs: hero});
+            w.point("王女的下落", null, {保密: "topSecret", 揭穿: {ref: mask}});
+            w.point("素衫的来历", hero, {保密: "common", 揭穿: {ref: open}});
+            w.tell("1", "改名", {patches: [{op: "set", at: {entry: hero, path: "entry.name"}, value: "星瑕"}]});
+            w.tell("2", "再改名", {patches: [{op: "set", at: {entry: hero, path: "entry.name"}, value: "长公主"}]});
+            const as: CastMember[] = [{who: hero, as: mask, role: "present"}];
+            const beat = w.tell("3", "登台", {cast: as});
+            const held = ["阿瑕", "星瑕", "长公主", "白衣客"].map((name) => w.note("3", {kind: "beat", beat}, `${name}惯用的手势`));
+            w.note("3", {kind: "beat", beat}, "灰袍客惯用的手势");
+            const result = w.brief("3");
+            expect(outlineOf(result)).toBe("接上一章：停在“再改名”\n第 1 场\n在场：灰袍客\n- 登台\n作者注释：灰袍客惯用的手势");
+            expect(heldNotes(result)).toEqual(held);
+        });
+
+        test("两个都不能说的马甲：也不写在一起", () => {
+            const w = new Book(["1"]);
+            const {hero, as} = w.masked();
+            const other = w.person("黑面人", {sameAs: hero});
+            w.point("黑面人的底细", null, {保密: "topSecret", 揭穿: {ref: other}});
+            const beat = w.tell("1", "登台", {cast: as});
+            const held = w.note("1", {kind: "beat", beat}, "黑面人的步子");
+            const result = w.brief("1");
+            expect(outlineOf(result)).toBe("第 1 场\n在场：灰袍客\n- 登台");
+            expect(heldNotes(result)).toEqual([held]);
+        });
+
+        test("原样给的文字自己两边都写了：照给，别的文字两边都不写", () => {
+            const w = new Book(["1"]);
+            const {as} = w.masked();
+            const beat = w.tell("1", "星瑕扮成灰袍客登台", {cast: as});
+            const held = w.note("1", {kind: "beat", beat}, "灰袍客不说话");
+            w.note("1", {kind: "beat", beat}, "灯要暗");
+            const result = w.brief("1");
+            expect(outlineOf(result)).toBe("第 1 场\n- 星瑕扮成灰袍客登台\n作者注释：灯要暗");
+            expect(heldNotes(result)).toEqual([held]);
+        });
+
+        test("上一章只被提到的马甲也算：末尾写了马甲名，衔接那句写着本名就整句不写", () => {
+            const w = new Book(["1", "2"]);
+            const {hero, mask} = w.masked();
+            const guard = w.person("卫兵");
+            w.texts.set("1", "城门口都在议论灰袍客。\n");
+            w.tell("1", "听闻来人", {cast: [present(guard), {who: hero, as: mask, role: "mentioned"}]});
+            w.tell("1", "卫兵记录星瑕来过", {cast: cast(guard)});
+            w.tell("2", "换岗", {cast: cast(guard)});
+            expect(outlineOf(w.brief("2"))).toBe("第 1 场\n在场：卫兵\n- 换岗");
+        });
+    });
+
+    test("设想的拍上的地点不带进来", () => {
+        const w = new Book(["1"]);
+        const guard = w.person("卫兵");
+        w.tell("1", "开场", {cast: cast(guard)});
+        w.tell("1", "也许去密室", {certainty: "idea", cast: cast(guard), marks: [{kind: MARK_IDS.where, version: 1, label: "地窖"}]});
+        expect(outlineOf(w.brief("1"))).toBe("第 1 场\n在场：卫兵\n- 开场");
+    });
+
+    test("已删的人、已删的马甲不列在在场的人里", () => {
+        const w = new Book(["1", "2"]);
+        const {mask, as} = w.masked();
+        const [gone, guard] = [w.person("旧朝遗老"), w.person("卫兵")];
+        w.tell("1", "在廊下低语", {cast: cast(gone)});
+        w.tell("2", "巡逻", {cast: [...as, ...cast(gone, guard)]});
+        for (const id of [gone, mask]) w.publish([{ref: {kind: "entry", id}, after: {...w.world.data.entries.get(id)!, deleted: true}}]);
+        expect(outlineOf(w.brief("2"))).toBe("接上一章：停在“在廊下低语”\n第 1 场\n在场：卫兵\n- 巡逻");
+    });
+
+    test("已删的条目和活着的人的别名同名：写的是活着的那个，照给", () => {
+        const w = new Book(["1"]);
+        const alive = w.person("青鸾");
+        w.publish([{ref: {kind: "entry", id: alive}, after: {...w.world.data.entries.get(alive)!, init: {...w.world.data.entries.get(alive)!.init, aliases: ["小青"]}}}]);
+        const gone = w.person("小青");
+        w.publish([{ref: {kind: "entry", id: gone}, after: {...w.world.data.entries.get(gone)!, deleted: true}}]);
+        const beat = w.tell("1", "对话", {cast: cast(alive)});
+        w.note("1", {kind: "beat", beat}, "写一下小青的笑声");
+        expect(outlineOf(w.brief("1"))).toContain("作者注释：写一下小青的笑声");
     });
 });

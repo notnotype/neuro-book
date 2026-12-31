@@ -54,8 +54,8 @@ export interface Gate {
      * 名字与写手看得到的条目相同的不算（马甲的名字常常也是本体的别名）。已删除的条目也算：简报别处一律不写它的名字。
      */
     withheldIn(text: string): readonly string[];
-    /** 这段文字里写到了这几个人（本体）的哪些马甲：本名就在旁边时，再写马甲名等于写出他是谁。 */
-    masksIn(text: string, bodies: ReadonlySet<string>): readonly string[];
+    /** 不能让写手知道是谁戴的马甲，不管这一场戴没戴：揭穿它的知识点里有保密以上的，而真相没给。 */
+    readonly hiddenMasks: ReadonlySet<string>;
     /** 目标藏着保密以上的知识点（或已删除、读不到的）时的情况；不藏的为 null。 */
     hiding(goal: string): HidingGoal | null;
     /** 这一场用的马甲（只看参与者的 `as`；身份是不是秘密都算）。 */
@@ -316,19 +316,18 @@ export function makeGate(input: GateInput): Gate {
     const withheldIn = (text: string): readonly string[] => {
         if (hiddenNames === null) {
             const all = view.entries().map((entry) => entry.id);
-            const open = new Set(all.filter((id) => kind(id) === "plain").map((id) => realName(id)));
+            const plain = all.filter((id) => kind(id) === "plain");
+            const open = new Set(plain.map((id) => realName(id)));
+            // 删掉的条目已经不是秘密，只是没了：活着的条目拿它当别名，写的就是活着的那个。
+            const alive = new Set([...open, ...plain.flatMap((id) => aliases(id))]);
             hiddenNames = all.flatMap((id) => {
                 if (kind(id) === "plain" || (secretClass(id) !== "withheld" && !gone(id))) return [];
-                const names = [...new Set(namesOf(id))].filter((item) => !open.has(item));
+                const names = [...new Set(namesOf(id))].filter((item) => !(gone(id) ? alive : open).has(item));
                 return names.length === 0 ? [] : [[id, names] as const];
             });
         }
         return hiddenNames.flatMap(([id, names]) => (names.some((item) => text.includes(item)) ? [id] : []));
     };
-    const masksIn = (text: string, bodies: ReadonlySet<string>): readonly string[] => (bodies.size === 0 ? [] : view.entries().map((entry) => entry.id).filter((id) => {
-        const body = bodyOf(view, id);
-        return body !== id && bodies.has(body) && namesOf(id).some((item) => text.includes(item));
-    }));
     // 本体这一场身份不给写手时，他名下别的马甲（哪怕揭穿它只是普通档）的简介也会写出本名，同样不给。
     const describable = (id: string) => kind(id) === "plain" && !withheldPerson(id);
     const summary = (id: string) => (describable(id) ? (read(id, frame.position)?.summary ?? "") : "");
@@ -462,5 +461,5 @@ export function makeGate(input: GateInput): Gate {
         return found?.type === ENTRY_TYPES.goal && typeof found.parent === "string" && identityWithheld(found.parent);
     };
 
-    return {frame, shown, points, secrecy, isEntry, kind, name, describable, summary, aliases, identityWithheld, ownedByWithheld, relationVisible, secretClass, withheldIn, masksIn, hiding, maskOf: (body) => worn.get(body), recognizes, value, blocks, subject, truth, hiddenGoal, narrativeName, rowName};
+    return {frame, shown, points, secrecy, isEntry, kind, name, describable, summary, aliases, identityWithheld, ownedByWithheld, relationVisible, secretClass, withheldIn, hiddenMasks: new Set([...withheldMasks].filter(secretMask)), hiding, maskOf: (body) => worn.get(body), recognizes, value, blocks, subject, truth, hiddenGoal, narrativeName, rowName};
 }
