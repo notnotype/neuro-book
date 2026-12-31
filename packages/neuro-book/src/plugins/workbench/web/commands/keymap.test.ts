@@ -50,7 +50,7 @@ function harness(platform: KeyPlatform) {
         reported.push(error.message);
         for (const wake of waiters.splice(0)) wake();
     }, (id, failure) => failures.push(`${id}:${failure.code}`));
-    const bind = (id: string, options: {keybinding?: string; when?: WhenPredicate; result?: CommandResult<unknown>} = {}): Release => {
+    const bind = (id: string, options: {keybinding?: string; alternateKeybinding?: string; when?: WhenPredicate; result?: CommandResult<unknown>} = {}): Release => {
         const registered = registry.register({
             id,
             source: "nbook.test",
@@ -60,6 +60,7 @@ function harness(platform: KeyPlatform) {
                 args: Type.Object({}, {additionalProperties: false}),
                 effect: "read",
                 keybinding: options.keybinding,
+                alternateKeybinding: options.alternateKeybinding,
                 when: options.when,
             },
             run: () => {
@@ -192,6 +193,17 @@ describe("createKeymapDispatcher", () => {
         app.dispatcher.handle(press({key: "P", ctrlKey: true, shiftKey: true}));
         expect(app.runs).toEqual(["nbook.editor.focus", "nbook.quick-open.open-commands"]);
         expect(app.reported).toHaveLength(1);
+    });
+
+    it("第二组键位同样有效；撞上别的命令的第一组时让给它，不管谁先登记", () => {
+        const app = harness("other");
+        app.bind("nbook.view.toggle-zen", {keybinding: "F9", alternateKeybinding: "Alt+Shift+Z"});
+        app.dispatcher.handle(press({key: "F9"}));
+        app.dispatcher.handle(press({key: "Z", altKey: true, shiftKey: true}));
+        expect(app.runs).toEqual(["nbook.view.toggle-zen", "nbook.view.toggle-zen"]);
+        app.bind("nbook.edit.sort", {keybinding: "Alt+Shift+Z"});
+        app.dispatcher.handle(press({key: "Z", altKey: true, shiftKey: true}));
+        expect(app.runs.at(-1)).toBe("nbook.edit.sort");
     });
 
     it("不合法的键位只报告一次、不启用，命令照样能直接执行", async () => {
