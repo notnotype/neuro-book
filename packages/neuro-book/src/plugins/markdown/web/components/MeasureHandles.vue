@@ -1,100 +1,80 @@
 <script setup lang="ts">
 /** 正文两边的拖宽把手（同名 .md）：放在稿纸里、文字那一列的顶上，左右两条随版心走。 */
-import {onBeforeUnmount, ref, watch} from "vue";
+import {computed, onBeforeUnmount, ref, watch} from "vue";
 
 import {usePluginText} from "nbook/shared/use-plugin-text";
-import {LINE_CHARS_MAX, LINE_CHARS_MIN, toLineChars} from "nbook/shared/line-chars";
-import type {LineChars} from "nbook/shared/line-chars";
+import {LINE_CHARS_MAX, LINE_CHARS_MIN} from "nbook/shared/line-chars";
 
 import type zhCN from "../../locales/zh-CN.json";
 
 const props = defineProps<{
-    /** 拖动中旁边写的值（稿纸此刻用的字数）。 */
-    chars: LineChars;
     scroller: HTMLElement | null;
-    /** 量一个字多宽用的正文元素。 */
-    prose: () => HTMLElement | null;
+    /** 正文一个字（含字距）多宽；量不出时为 0。 */
+    char: number;
+    /** 编辑区此刻放得下几个字；量不出时为 null。不到 20 时不画把手，宽度去弹层里调。 */
+    fits: number | null;
 }>();
 const emit = defineEmits<{
     /** 开始拖：稿纸记下正在看的那一行。 */
     start: [];
     /** 拖到新的字数（已按一帧一次合并、不重复发）；稿纸改版心并把那一行钉回去，做完回调 `done`。 */
-    preview: [chars: LineChars, done: (cost: number) => void];
-    /** 松手：`chars` 为 null 是没挪动或取消。 */
-    end: [chars: LineChars | null];
-    /** 双击：回到标准。 */
+    preview: [chars: number, done: (cost: number) => void];
+    /** 开始过的拖动结束：`chars` 为 null 是字数没变或取消。 */
+    end: [chars: number | null];
+    /** 按下又原地松开。 */
+    tap: [side: "left" | "right", y: number];
+    /** 双击：回到缺省。 */
     reset: [];
 }>();
 
 const t = usePluginText<typeof zhCN>("nbook.markdown");
 
-/** 指针挪过这么多像素才算拖，单击和双击不改字数。 */
-const SLOP = 3;
+/** 指针横向挪过这么多像素才算拖。 */
+const SLOP = 6;
 /** 一次改版心超过这么久（毫秒），下一帧空过，留给浏览器画。 */
 const SLOW_FRAME_MS = 14;
-/** 标签连同它离把手的距离要占这么宽；文字边到编辑区边缘不够时标签改放内侧。 */
+/** 标签放在把手外侧时，文字边到编辑区边缘要有这么宽（到头了的那句更长）；不够就竖着放在把手上方。 */
 const LABEL_ROOM = 104;
+const LABEL_ROOM_AT_END = 168;
 
 const anchor = ref<HTMLElement | null>(null);
 const view = ref(0);
 const hot = ref<"left" | "right" | null>(null);
 const dragging = ref<"left" | "right" | null>(null);
-const inward = ref(false);
+/** 拖动中的字数，以及指针是否已经拖过放得下的地方。 */
+const live = ref({count: 0, atEnd: false});
+const above = ref(false);
+const usable = computed(() => props.fits === null || props.fits >= LINE_CHARS_MIN);
+const label = computed(() => t(live.value.atEnd ? "measure.atEnd" : "measure.perLine", {count: live.value.count}));
 
 interface Drag {
     readonly pointer: number;
     readonly side: "left" | "right";
     readonly startX: number;
-    /** 按下时指针离文字边多远：拖动按文字边算，手抓在哪里不影响字数。 */
-    readonly grab: number;
     x: number;
     moved: boolean;
-    last: LineChars | null;
+    /** 按下时看到的一行几个字（设得比放得下的多时，以看到的为准）。 */
+    readonly base: number;
+    /** `base` 收进范围后的值：拖回到它就是没改。 */
+    readonly from: number;
+    last: number;
 }
 let drag: Drag | null = null;
 let frame = 0;
 let skip = false;
 
-/** 一个字（含字距）多宽。 */
-function charWidth(): number {
-    const element = props.prose();
-    if (element === null) return 0;
-    const style = getComputedStyle(element);
-    const size = Number.parseFloat(style.fontSize);
-    const tracking = Number.parseFloat(style.letterSpacing);
-    return size + (Number.isNaN(tracking) ? 0 : tracking);
-}
+/** 拖得到的最大字数：放得下多少是多少，不超过上限；拖不出“铺满”。 */
+const limit = (): number => Math.max(LINE_CHARS_MIN, Math.min(LINE_CHARS_MAX, props.fits ?? LINE_CHARS_MAX));
+const clamp = (count: number): number => Math.min(limit(), Math.max(LINE_CHARS_MIN, count));
+/** 两边对称：指针横向挪多少，版心变两倍。 */
+const wanted = (state: Drag): number => state.base + Math.round((2 * (state.side === "right" ? state.x - state.startX : state.startX - state.x)) / props.char);
 
-/** 编辑区此刻放得下几个字：超过它就是铺满。 */
-function fitting(char: number): number {
-    const box = props.scroller;
-    const paper = anchor.value?.parentElement;
-    if (box === null || paper === null || paper === undefined) return LINE_CHARS_MAX;
-    const boxStyle = getComputedStyle(box);
-    const paperStyle = getComputedStyle(paper);
-    const room = box.clientWidth - (Number.parseFloat(boxStyle.paddingInlineStart) || 0) - (Number.parseFloat(boxStyle.paddingInlineEnd) || 0)
-        - (Number.parseFloat(paperStyle.paddingInlineStart) || 0) - (Number.parseFloat(paperStyle.paddingInlineEnd) || 0);
-    return Math.floor(room / char);
-}
-
-/** 指针位置对应的字数：两边对称，以当前中线量到指针。 */
-function charsAt(state: Drag): LineChars | null {
-    const rect = anchor.value?.getBoundingClientRect();
-    const char = charWidth();
-    if (rect === undefined || char <= 0) return null;
-    const center = rect.left + rect.width / 2;
-    const half = (state.side === "right" ? state.x - center : center - state.x) - state.grab;
-    const count = Math.round((2 * half) / char);
-    const limit = Math.min(LINE_CHARS_MAX, Math.max(LINE_CHARS_MIN, fitting(char)));
-    return count > limit ? "full" : toLineChars(count);
-}
-
-/** 版心变了之后看标签放哪一侧（快到铺满时文字外侧放不下）。 */
+/** 版心变了之后看标签放哪里。 */
 function placeLabel(side: "left" | "right"): void {
     const text = anchor.value?.getBoundingClientRect();
     const box = props.scroller?.getBoundingClientRect();
     if (text === undefined || box === undefined) return;
-    inward.value = (side === "right" ? box.right - text.right : text.left - box.left) < LABEL_ROOM;
+    above.value = (side === "right" ? box.right - text.right : text.left - box.left) < (live.value.atEnd ? LABEL_ROOM_AT_END : LABEL_ROOM);
 }
 
 function apply(): void {
@@ -105,10 +85,13 @@ function apply(): void {
         frame = requestAnimationFrame(apply);
         return;
     }
-    const next = charsAt(drag);
-    if (next === null || next === drag.last) return;
-    drag.last = next;
+    const count = wanted(drag);
+    const next = clamp(count);
+    live.value = {count: next, atEnd: count > limit()};
     const {side} = drag;
+    placeLabel(side);
+    if (next === drag.last) return;
+    drag.last = next;
     emit("preview", next, (cost) => {
         skip = cost > SLOW_FRAME_MS;
         placeLabel(side);
@@ -121,10 +104,13 @@ function onDown(event: PointerEvent, side: "left" | "right"): void {
     event.preventDefault();
     event.stopPropagation();
     const rect = anchor.value?.getBoundingClientRect();
-    if (rect === undefined) return;
-    const edge = side === "right" ? rect.right : rect.left;
-    const grab = side === "right" ? event.clientX - edge : edge - event.clientX;
-    drag = {pointer: event.pointerId, side, startX: event.clientX, grab, x: event.clientX, moved: false, last: null};
+    if (rect === undefined || props.char <= 0) return;
+    const base = Math.floor(rect.width / props.char + 0.05);
+    const from = clamp(base);
+    drag = {pointer: event.pointerId, side, startX: event.clientX, x: event.clientX, moved: false, base, from, last: from};
+    live.value = {count: from, atEnd: false};
+    // 焦点可能在别处（资源管理器、标签）：挂在窗口的捕获阶段，这一下 Esc 只取消拖动，不再传给别人。
+    window.addEventListener("keydown", onDragKey, true);
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
 }
 
@@ -151,13 +137,29 @@ function finish(commit: boolean): void {
     const state = drag;
     if (state === null) return;
     drag = null;
+    window.removeEventListener("keydown", onDragKey, true);
     cancelAnimationFrame(frame);
     frame = 0;
     skip = false;
     dragging.value = null;
     if (!state.moved) return;
     // 最后一下指针移动可能还没轮到它那一帧：按松手时的位置算。
-    emit("end", commit ? charsAt(state) ?? state.last : null);
+    const count = clamp(wanted(state));
+    emit("end", commit && count !== state.from ? count : null);
+}
+
+function onUp(event: PointerEvent): void {
+    const state = drag;
+    if (state === null) return;
+    finish(true);
+    if (!state.moved && Math.abs(event.clientX - state.startX) < SLOP) emit("tap", state.side, event.clientY);
+}
+
+function onDragKey(event: KeyboardEvent): void {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    finish(false);
 }
 
 const onEnter = (event: PointerEvent, side: "left" | "right"): void => {
@@ -170,28 +172,19 @@ const onLeave = (): void => {
 const quiet = (): void => {
     hot.value = null;
 };
-const onKey = (event: KeyboardEvent): void => {
-    if (event.key === "Escape" && drag !== null) {
-        event.preventDefault();
-        event.stopPropagation();
-        finish(false);
-        return;
-    }
-    quiet();
-};
 
 // 稿纸先于滚动容器的模板引用挂好：跟着这个属性接监听，不在挂载时读一次。
 watch(() => props.scroller, (box, _before, onCleanup) => {
     if (box === null) return;
     view.value = box.clientHeight;
-    box.addEventListener("keydown", onKey, true);
+    box.addEventListener("keydown", quiet, true);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
         view.value = box.clientHeight;
     }) : null;
     observer?.observe(box);
     onCleanup(() => {
         observer?.disconnect();
-        box.removeEventListener("keydown", onKey, true);
+        box.removeEventListener("keydown", quiet, true);
     });
 }, {immediate: true});
 onBeforeUnmount(() => finish(false));
@@ -200,6 +193,7 @@ onBeforeUnmount(() => finish(false));
 <template>
     <div ref="anchor" class="measure-handles" :style="{'--measure-view': `${String(view)}px`}" :data-measure-dragging="dragging ?? undefined">
         <div
+            v-show="usable || dragging !== null"
             v-for="side in (['left', 'right'] as const)"
             :key="side"
             class="measure-handles__side"
@@ -211,16 +205,15 @@ onBeforeUnmount(() => finish(false));
             @pointerleave="onLeave"
             @pointerdown="onDown($event, side)"
             @pointermove="onMove($event, side)"
-            @pointerup="finish(true)"
+            @pointerup="onUp"
             @pointercancel="finish(false)"
             @lostpointercapture="finish(true)"
             @dblclick.prevent.stop="emit('reset')"
             @mousedown.prevent.stop
         >
             <span class="measure-handles__line"></span>
-            <span class="measure-handles__grip">
-                <span v-if="dragging === side" class="measure-handles__label" :data-inward="inward ? '' : undefined" data-measure-label>{{ props.chars === "full" ? t("measure.full") : t("measure.perLine", {count: props.chars}) }}</span>
-            </span>
+            <span class="measure-handles__grip"></span>
+            <span v-if="dragging === side" class="measure-handles__label" :data-above="above ? '' : undefined" data-measure-label>{{ label }}</span>
         </div>
     </div>
 </template>
@@ -234,11 +227,11 @@ onBeforeUnmount(() => finish(false));
     height: 0;
 }
 
-/* 在文字外 3 到 13 像素：左边的块按钮右缘离文字 14 像素，两个不叠。 */
+/* 命中带在文字外 9 到 14 像素：贴着正文的地方照常单击、选字，左边的块按钮右缘离文字 14 像素，两个不叠。 */
 .measure-handles__side {
     position: absolute;
     top: 0;
-    width: 10px;
+    width: 5px;
     height: calc(var(--measure-view) - var(--markdown-padding-top));
     cursor: col-resize;
     touch-action: none;
@@ -246,11 +239,11 @@ onBeforeUnmount(() => finish(false));
 }
 
 .measure-handles__side--left {
-    left: -13px;
+    left: -14px;
 }
 
 .measure-handles__side--right {
-    right: -13px;
+    right: -14px;
 }
 
 .measure-handles__line,
@@ -294,7 +287,6 @@ onBeforeUnmount(() => finish(false));
 .measure-handles__label {
     position: absolute;
     top: 50%;
-    transform: translateY(-50%);
     padding: 2px 8px;
     border: var(--border-w) solid var(--border-color);
     border-radius: 6px;
@@ -304,23 +296,28 @@ onBeforeUnmount(() => finish(false));
     font-family: var(--font-ui);
     font-size: 12px;
     white-space: nowrap;
+    pointer-events: none;
 }
 
+/* 缺省在正文外侧，和把手同高。 */
 .measure-handles__side--left .measure-handles__label {
-    right: 12px;
+    right: 14px;
+    transform: translateY(-50%);
 }
 
 .measure-handles__side--right .measure-handles__label {
-    left: 12px;
+    left: 14px;
+    transform: translateY(-50%);
 }
 
-.measure-handles__side--left .measure-handles__label[data-inward] {
+/* 外侧放不下：竖着写在把手上方，只占正文外那条窄边，不盖字。 */
+.measure-handles__side .measure-handles__label[data-above] {
+    top: auto;
     right: auto;
-    left: 12px;
-}
-
-.measure-handles__side--right .measure-handles__label[data-inward] {
-    right: 12px;
-    left: auto;
+    bottom: calc(50% + 22px);
+    left: 50%;
+    padding: 8px 2px;
+    transform: translateX(-50%);
+    writing-mode: vertical-rl;
 }
 </style>

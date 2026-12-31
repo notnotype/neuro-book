@@ -60,6 +60,8 @@ type NumberInputProps = {
     title?: string;
     /** 值到 `max` 时框里显示的字；默认 undefined。 */
     maxText?: string;
+    /** 值为空时步进从这个数起；默认 undefined（加从 `min`、减从 `max` 起）。 */
+    stepFrom?: string;
 };
 
 type NumberInputEmits = {

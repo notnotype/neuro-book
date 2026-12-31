@@ -130,6 +130,8 @@
     "measure": {
         "label": "每行字数",
         "perLine": "每行 {{count}} 字",
+        "atEnd": "每行 {{count}} 字，到头了",
+        "fits": "这里放得下 {{count}} 字",
         "full": "铺满"
     },
     "annotations": {

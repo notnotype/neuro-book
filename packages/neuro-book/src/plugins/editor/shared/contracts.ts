@@ -271,7 +271,8 @@ export interface MarkdownEditorOptions {
     /** 字号的倍数（设置里存的是整数百分比）。 */
     readonly lineHeight: number;
     /** 每行几个字。 */
-    readonly lineWidth: LineChars;
+    /** null 是没设过。 */
+    readonly lineWidth: LineChars | null;
     /** 画不画 frontmatter 的属性面板。 */
     readonly showProperties: boolean;
     /** 正文段落首行缩进两字（只改显示）。 */
@@ -281,7 +282,7 @@ export interface MarkdownEditorOptions {
 export const markdownEditorOptionsKey: InjectionKey<Readonly<Ref<MarkdownEditorOptions>>> = Symbol("nbook.editor/markdown-options");
 
 /** 改“正文行宽”这项设置（项目层写过就写项目层）；交回写成没有。没有注入时（Lab）稿纸只改自己手上的值。 */
-export const markdownLineCharsWriterKey: InjectionKey<(chars: LineChars) => Promise<boolean>> = Symbol("nbook.editor/markdown-line-chars");
+export const markdownLineCharsWriterKey: InjectionKey<(chars: LineChars | "default") => Promise<boolean>> = Symbol("nbook.editor/markdown-line-chars");
 
 /** 键盘事件里键位匹配要读的字段（`KeyboardEvent` 的子集，测试里不用造整个事件）。 */
 export interface KeyEventLike {

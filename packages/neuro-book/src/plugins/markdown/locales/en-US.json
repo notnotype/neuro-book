@@ -130,6 +130,8 @@
     "measure": {
         "label": "Characters per line",
         "perLine": "{{count}} per line",
+        "atEnd": "{{count}} per line, as wide as it goes",
+        "fits": "Room for {{count}} here",
         "full": "Full"
     },
     "annotations": {

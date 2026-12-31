@@ -6,7 +6,7 @@
 import {Type} from "typebox";
 
 import type {WrittenSettingsPageDeclaration, WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
-import {LINE_CHARS_STANDARD, LineCharsSettingSchema} from "nbook/shared/line-chars";
+import {LineCharsSettingSchema} from "nbook/shared/line-chars";
 import {defineSetting, defineSettings} from "nbook/shared/settings";
 
 import {IMAGE_FOLDER_DEFAULT} from "./image-location";
@@ -110,7 +110,8 @@ export const markdownLineWidthSetting = defineSetting({
     plugin: "nbook.editor",
     name: "markdown.lineWidth",
     schema: LineCharsSettingSchema,
-    default: LINE_CHARS_STANDARD,
+    default: "default",
+    description: editorText("settings.markdown.lineWidth.description"),
     section: EDITOR_SECTION,
     order: 50,
 });

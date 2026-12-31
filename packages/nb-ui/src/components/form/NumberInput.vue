@@ -24,6 +24,8 @@ const props = withDefaults(defineProps<{
     min?: string;
     max?: string;
     step?: string;
+    /** 值为空（或不是数字）时按加、减从这个数起；缺省从 `min`（加）或 `max`（减）起。 */
+    stepFrom?: string;
     size?: NumberInputSize;
     title?: string;
     /** 值到 `max` 时框里显示的字（例如“铺满”），不改 `modelValue`。 */
@@ -42,6 +44,7 @@ const props = withDefaults(defineProps<{
     max: undefined,
     size: "md",
     step: "1",
+    stepFrom: undefined,
     title: undefined,
     maxText: undefined,
 });
@@ -98,7 +101,8 @@ function updateValue(value: string): void {
 function stepValueBy(direction: StepDirection): void {
     if (props.disabled || props.readonly) return;
     const current = Number.parseFloat(props.modelValue);
-    const fallback = direction === "up" ? minNumber() ?? 0 : maxNumber() ?? 0;
+    const from = Number.parseFloat(props.stepFrom ?? "");
+    const fallback = Number.isFinite(from) ? from : direction === "up" ? minNumber() ?? 0 : maxNumber() ?? 0;
     const base = Number.isFinite(current) ? current : fallback;
     const delta = direction === "up" ? stepAmount.value : -stepAmount.value;
     emit("update:modelValue", formatSteppedNumber(clampNumber(base + delta)));

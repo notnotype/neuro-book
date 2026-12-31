@@ -55,4 +55,4 @@ defineEmits<{
 
 `env:portal`：弹层由 nb-ui 的 `Popover` 画到页面顶层。`state:inject`：只取翻译端口。
 
-列表下面、“设置…”上面是“每行字数”一行（`ui/LineCharsInput`）：`chars` 属性给当前值，改动经 `chars` 事件交出（[`workbench/editor.md`](../../../../../../../../docs/specs/workbench/editor.md) 输出 52）。
+列表下面、“设置…”上面是“每行字数”一行（`ui/LineCharsInput`）：`chars` 属性给当前值，改动经 `chars` 事件交出；`fits` 是编辑区此刻放得下几个字，`chars` 比它大时在下面写一句（[`workbench/editor.md`](../../../../../../../../docs/specs/workbench/editor.md) 输出 52）。

@@ -25,12 +25,13 @@ import {settingsPage} from "nbook/ui/settings/settings-page";
 import {EDITOR_SECTION, EDITOR_SECTION_DECLARATION, TYPOGRAPHY_SECTION, TYPOGRAPHY_SECTION_DECLARATION, CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN,MARKDOWN_FONT_SIZE_DEFAULT, MARKDOWN_FONT_SIZE_MAX, MARKDOWN_FONT_SIZE_MIN, autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, markdownSettings, markdownLineWidthSetting, showPropertiesSetting, enablePreviewSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../shared/settings";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {editorPanelsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_MODE_STATE, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {editorPanelsKey, notificationsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_MODE_STATE, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {EditorAreaContext, EditorAreaHostProps, EditorAreaImplementation, PanelFrameControl, RightEdge} from "nbook/plugins/workbench/web/contracts";
 import {clockKey, windowCloseKey, windowDesktopKey, windowNavigationKey, windowRescueKey} from "nbook/shared/host";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {createSteppedSetting} from "nbook/shared/wheel-steps";
 import {windowProjectKey} from "nbook/shared/projects";
+import {settingsFailureRef} from "nbook/shared/settings-failure-text";
 import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
@@ -106,7 +107,7 @@ export const editorBrowserPlugin: PluginDefinition = {
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: storageKey}, {key: windowProjectKey}, {key: settingsKey}, {key: clockKey}, {key: windowNavigationKey}, {key: publicStateKey}, {key: markdownKey}, {key: editorPanelsKey}, {key: windowRescueKey, required: false}, {key: windowCloseKey, required: false}, {key: quickPickKey, required: false}, {key: windowTextKey, required: false}, {key: windowDesktopKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: storageKey}, {key: windowProjectKey}, {key: settingsKey}, {key: clockKey}, {key: windowNavigationKey}, {key: publicStateKey}, {key: markdownKey}, {key: editorPanelsKey}, {key: notificationsKey}, {key: windowRescueKey, required: false}, {key: windowCloseKey, required: false}, {key: quickPickKey, required: false}, {key: windowTextKey, required: false}, {key: windowDesktopKey, required: false}],
         provides: [documentCoordinatorKey, editorFileTitlesKey, editorComponentsKey, editorTypingKey],
         receives: [EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TOOLBAR_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT],
         contributions: [
@@ -126,6 +127,7 @@ export const editorBrowserPlugin: PluginDefinition = {
             const commands = context.services.require(commandServiceKey);
             const storage = context.services.require(storageKey);
             const settings = context.services.require(settingsKey);
+            const notifications = context.services.require(notificationsKey);
             const project = context.services.require(windowProjectKey).project;
             const text = await windowTextPort(context.services, () => displayLocale(settings));
             // 桌面里 Ctrl+滚轮改字号（输出见 editor.md）：目标值先于写回生效，编辑器选项在 computed 里读它，改一档立即重算。
@@ -173,9 +175,9 @@ export const editorBrowserPlugin: PluginDefinition = {
                 showProperties: settings.get(showPropertiesSetting),
                 firstLineIndent: settings.get(markdownSettings["markdown.firstLineIndent"]),
             }));
-            const writeLineChars = async (chars: LineChars): Promise<boolean> => {
+            const writeLineChars = async (chars: LineChars | "default"): Promise<boolean> => {
                 const written = await settings.update(markdownLineWidthSetting, chars);
-                if (!written.ok) diagnostics.record({level: "warn", event: "editor.line-width.write-failed", message: "Writing the line width failed; it is back to the previous value", data: {detail: written.detail}, source: {plugin: descriptor.id}});
+                if (!written.ok) notifications.notify({tone: "error", title: editorText("notice.lineWidthFailed"), message: settingsFailureRef(written.code)});
                 return written.ok;
             };
             const report = (error: unknown): void => {

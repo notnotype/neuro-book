@@ -53,7 +53,7 @@ const NOTES = [
     annotation("knowing", "谁还不知道", {channel: "note", level: "warning", sample: {text: "哥哥", tone: "rust"}}, {count: 2}),
     annotation("foreshadow", "伏笔", {channel: "note", sample: {text: "那张卡", tone: "blue"}}, {count: 4}),
 ];
-const ANNOTATIONS = {shown: true, enabled: true, enableFailed: false, chars: 34} as const;
+const ANNOTATIONS = {shown: true, enabled: true, enableFailed: false, chars: 34, fits: null} as const;
 
 const openEntry = {title: "打开条目", command: "open-entry"} as const;
 const STAR = {title: "星瑕", tone: "rose", kind: "高中生", lead: "替妹妹扛下一切、夜里变成魔法少女的哥哥", open: openEntry} as const;

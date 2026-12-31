@@ -75,7 +75,7 @@ interface Opened {
 }
 
 /** 打开 `a.md`（正文 `text`），挂一个 Markdown 控件到活动组。 */
-async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly writeLineChars?: (chars: LineChars) => Promise<boolean>; readonly stickers?: StickerResolver; readonly zen?: Ref<EditorZen | null>; readonly sheet?: Ref<EditorMarginSheet | null>; readonly paperEdge?: Ref<readonly Component[]>} = {}): Promise<Opened> {
+async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly writeLineChars?: (chars: LineChars | "default") => Promise<boolean>; readonly stickers?: StickerResolver; readonly zen?: Ref<EditorZen | null>; readonly sheet?: Ref<EditorMarginSheet | null>; readonly paperEdge?: Ref<readonly Component[]>} = {}): Promise<Opened> {
     const memory = area?.memory ?? createMemoryFiles({project: [["a.md", text]], user: []});
     const editorArea = area?.area ?? createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, report: (error) => {
         throw error;
@@ -278,29 +278,38 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
         expect(root(wrapper).getPropertyValue("--markdown-user-font")).toBe("Noto Serif SC, serif");
     });
 
-    it("拖把手松手才写设置，双击写回 34；铺满时根上是 full（输出 52）", async () => {
+    it("拖把手松手才写设置，双击回到缺省（写作景 34 字、别处 36）；选铺满时根上是 full（输出 52）", async () => {
         const written: unknown[] = [];
-        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: 34, showProperties: true, firstLineIndent: true});
-        const {wrapper} = await opened("甲\n", undefined, undefined, {paper, writeLineChars: async (chars) => {
+        const immersive = ref(false);
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: null, showProperties: true, firstLineIndent: true});
+        const {wrapper} = await opened("甲\n", undefined, undefined, {paper, immersive, writeLineChars: async (chars) => {
             written.push(chars);
-            paper.value = {...paper.value, lineWidth: chars};
+            paper.value = {...paper.value, lineWidth: chars === "default" ? null : chars};
             return true;
         }});
         const root = wrapper.element as HTMLElement;
+        const chars = () => root.style.getPropertyValue("--markdown-line-chars");
+        expect(chars()).toBe("36");
+        immersive.value = true;
+        await nextTick();
+        expect(chars()).toBe("34");
         const handles = wrapper.findComponent(MeasureHandles);
         handles.vm.$emit("start");
-        handles.vm.$emit("preview", "full", () => undefined);
+        handles.vm.$emit("preview", 40, () => undefined);
         await nextTick();
         const sheet = root.querySelector<HTMLElement>(".markdown-control")!;
-        expect(sheet.style.maxWidth).toBe("100%");
+        expect(sheet.style.maxWidth).not.toBe("");
         expect(written).toEqual([]);
-        handles.vm.$emit("end", "full");
-        await vi.waitFor(() => expect(written).toEqual(["full"]));
+        handles.vm.$emit("end", 40);
+        await vi.waitFor(() => expect(written).toEqual([40]));
         await vi.waitFor(() => expect(sheet.style.maxWidth).toBe(""));
-        expect(root.getAttribute("data-line-width")).toBe("full");
+        expect(chars()).toBe("40");
         handles.vm.$emit("reset");
-        await vi.waitFor(() => expect(root.style.getPropertyValue("--markdown-line-chars")).toBe("34"));
-        expect(written).toEqual(["full", 34]);
+        await vi.waitFor(() => expect(chars()).toBe("34"));
+        expect(written).toEqual([40, "default"]);
+        paper.value = {...paper.value, lineWidth: "full"};
+        await nextTick();
+        expect(root.getAttribute("data-line-width")).toBe("full");
     });
 
     it("段首空两格：正文段落带记号、根上缺省开着；设置关掉立即摘掉根上的开关，打开补回，原文始终不改（输出 32、52）", async () => {

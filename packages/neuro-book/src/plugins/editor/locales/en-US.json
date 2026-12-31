@@ -100,6 +100,7 @@
                 "title": "Editor",
                 "description": "Tabs and toolbar, auto save, the code editor and images",
                 "lineCharsFull": "Full",
+                "lineCharsUnset": "Default",
                 "groups": {
                     "tabs": "Tabs and Toolbar",
                     "code": "Code Editor",
@@ -306,7 +307,8 @@
                 "title": "Indent First Line"
             },
             "lineWidth": {
-                "title": "Line width (characters per line)"
+                "title": "Line width (characters per line)",
+                "description": "When not set: 34 per line in the writing view, 36 in the IDE layout"
             },
             "showProperties": {
                 "title": "Show document properties"
@@ -655,7 +657,8 @@
         "lastEditMissing": "The passage you last edited is no longer where it was: {{address}}",
         "unresolved": "This view has unresolved input: first choose Use Current Text or Keep This View's Text in the message at the bottom of the editor",
         "unrepresentable": "A block in this view cannot be written back as Markdown: first use Show Block in the message at the bottom of the editor and change it, or choose Use Current Text",
-        "continueOutsideProject": "Cannot open {{address}}: only files in the project can be opened to continue writing"
+        "continueOutsideProject": "Cannot open {{address}}: only files in the project can be opened to continue writing",
+        "lineWidthFailed": "Could not change the line width"
     },
     "refusal": {
         "currentUnresolved": "The current view has unresolved input",

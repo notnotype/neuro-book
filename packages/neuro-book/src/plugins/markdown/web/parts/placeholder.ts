@@ -5,7 +5,7 @@
  */
 
 import type {Editor} from "@tiptap/core";
-import {Selection} from "@tiptap/pm/state";
+import {Selection, TextSelection} from "@tiptap/pm/state";
 import {computed, inject, watch} from "vue";
 import type {ComputedRef, Ref, ShallowRef} from "vue";
 
@@ -55,7 +55,10 @@ export function useMarkdownPlaceholder(options: {
     return resolved;
 }
 
-/** 点击稿纸留白或滚动容器空白处时把光标放进正文首尾并聚焦，不干扰内部交互元件与原生滚动条。 */
+/**
+ * 点稿纸留白或滚动容器空白处时聚焦编辑器，不干扰内部交互元件与原生滚动条。点在正文旁边的页边：光标放到指针这一行离它最近的
+ * 那一头，按住拖就从那里选字；点在正文上方、下方：放到整篇开头、末尾。
+ */
 export function focusEditorFromBlankArea(event: MouseEvent, targets: {readonly editor: Editor | null; readonly readonly: boolean; readonly scroller: HTMLElement | null; readonly paper: HTMLElement | null; readonly proseHost: HTMLElement | null}): void {
     const {editor, readonly, scroller, paper, proseHost} = targets;
     if (event.button !== 0 || readonly || editor === null || editor.isDestroyed) return;
@@ -66,10 +69,27 @@ export function focusEditorFromBlankArea(event: MouseEvent, targets: {readonly e
     }
     event.preventDefault();
     const doc = editor.state.doc;
-    const proseTop = proseHost?.getBoundingClientRect().top;
-    const target = proseTop !== undefined && event.clientY < proseTop ? Selection.atStart(doc) : Selection.atEnd(doc);
-    if (editor.state.selection.from !== target.from || editor.state.selection.to !== target.to) {
-        editor.view.dispatch(editor.state.tr.setSelection(target));
-    }
+    const box = proseHost?.getBoundingClientRect();
+    /** 指针横向收进文字列后落在哪个位置。 */
+    const at = (x: number, y: number): number | null => (box === undefined ? null : editor.view.posAtCoords({left: Math.min(box.right - 1, Math.max(box.left + 1, x)), top: y})?.pos ?? null);
+    const beside = box !== undefined && box.height > 0 && event.clientY >= box.top && event.clientY <= box.bottom;
+    const anchor = beside ? at(event.clientX, event.clientY) : null;
+    const select = (selection: Selection): void => {
+        if (!editor.state.selection.eq(selection)) editor.view.dispatch(editor.state.tr.setSelection(selection));
+    };
+    select(anchor !== null ? Selection.near(doc.resolve(anchor)) : box !== undefined && event.clientY < box.top ? Selection.atStart(doc) : Selection.atEnd(doc));
     editor.view.focus();
+    if (anchor === null) return;
+    // 上面已经 `preventDefault`，浏览器不会替我们拖选。
+    const extend = (move: MouseEvent): void => {
+        if (move.buttons === 0 || editor.isDestroyed) return stop();
+        const head = at(move.clientX, move.clientY);
+        if (head !== null) select(TextSelection.between(editor.state.doc.resolve(anchor), editor.state.doc.resolve(head)));
+    };
+    const stop = (): void => {
+        window.removeEventListener("mousemove", extend);
+        window.removeEventListener("mouseup", stop);
+    };
+    window.addEventListener("mousemove", extend);
+    window.addEventListener("mouseup", stop);
 }
