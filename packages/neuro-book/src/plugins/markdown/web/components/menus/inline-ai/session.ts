@@ -654,7 +654,7 @@ export function createInlineAiSession(options: {
             advance();
         } else phase.value = item.spots.some((spot) => spot.drafts.length > 0) ? "review" : "prompt";
         views.value = inlineDrafts(editor.state);
-        if (phase.value !== "idle") mark(editor);
+        mark(editor);
         return "resumed";
     }
 
@@ -671,7 +671,7 @@ export function createInlineAiSession(options: {
         places += kept;
         const done = {kind: task.value === "rewrite" ? "rewrite" as const : "insert" as const, places, steps};
         remove(ids);
-        if (phase.value === "idle") finish(done);
+        if (spots.value.length === 0) finish(done);
         return true;
     }
 

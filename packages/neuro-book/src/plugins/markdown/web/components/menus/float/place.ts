@@ -114,9 +114,14 @@ export const dockRoom = (area: Area): number => Math.max(CARD_MIN, Math.floor(ar
 /** 停在底部的框上面还露着多少稿面。 */
 export const dockClear = (area: Area, height: number): Area => ({width: area.width, height: Math.max(0, dockTop(area, height) - CARD_GAP)});
 
-/** 把那一处整个露出来要往下滚多少（负数是往上），已经露全时为 0：放到上部三分之一；比露出来的还高时从头看起。 */
+/**
+ * 把那一处整个露出来要往下滚多少（负数是往上），已经露全时为 0。只差末尾几行时滚到刚好露全，不大动；整个在外面时放到上部三分之一；比露出来的
+ * 还高时从头看起。
+ */
 export function scrollToShow(anchor: Anchor, area: Area): number {
     if (anchor.top >= EDGE && anchor.bottom <= area.height) return 0;
+    const fits = anchor.bottom - anchor.top <= area.height - EDGE;
+    if (fits && anchor.top >= EDGE && anchor.top < area.height) return Math.round(anchor.bottom - area.height);
     const third = Math.round(area.height / 3);
     return Math.round(anchor.top - Math.max(EDGE, Math.min(third, area.height - (anchor.bottom - anchor.top))));
 }

@@ -31,7 +31,7 @@ const several = computed(() => props.phase === "review" && props.spots.length > 
 </script>
 
 <template>
-    <div class="markdown-ai-places nb-inline-draft-pen" role="group" :aria-label="text('ai.places.label')" data-inline-ai-places>
+    <div class="markdown-ai-places nb-inline-draft-pen" role="group" :aria-label="text('ai.places.label')" :data-phase="props.phase" data-inline-ai-places>
         <TransitionGroup name="markdown-ai-place" tag="div" class="markdown-ai-places__list">
             <span v-for="spot in props.spots" :key="spot.id" class="markdown-ai-place" :data-current="spot.id === props.current ? '' : undefined" :data-state="spot.state" :data-inline-ai-place="spot.number">
                 <button type="button" class="markdown-ai-place__pick nb-ui-focus-ring" :aria-current="spot.id === props.current" :aria-label="text('ai.places.go', {number: spot.number, quote: spot.quote})" @click="emit('pick', spot.id)">
@@ -123,6 +123,8 @@ const several = computed(() => props.phase === "review" && props.spots.length > 
     color: var(--text-main);
 }
 
+/* 写要求时几处不分主次，都涂实。 */
+.markdown-ai-places[data-phase="prompt"] .markdown-ai-place__number,
 .markdown-ai-place[data-current] .markdown-ai-place__number {
     background: var(--pen);
     color: var(--bg-panel);

@@ -10,7 +10,7 @@ import type {ShallowRef} from "vue";
 import type {Editor} from "@tiptap/core";
 import {Value} from "typebox/value";
 
-import {inlineDraft} from "@notnotype/nb-markdown/editor";
+import {inlineDrafts} from "@notnotype/nb-markdown/editor";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
@@ -66,7 +66,7 @@ export interface HoverCardOptions {
 const sameTarget = (a: CardTarget | null, b: CardTarget | null): boolean => a !== null && b !== null && a.kind === b.kind && a.note === b.note && a.from === b.from && a.to === b.to && a.detail === b.detail;
 
 /** 选着字、开着改写框时不出：那里浮着选中菜单或改写框，两块会叠在一起。 */
-const occupied = (editor: Editor): boolean => !editor.state.selection.empty || inlineDraft(editor.state) !== null;
+const occupied = (editor: Editor): boolean => !editor.state.selection.empty || inlineDrafts(editor.state).length > 0;
 
 export class HoverCard {
     readonly shown: ShallowRef<ShownCard | null> = shallowRef(null);

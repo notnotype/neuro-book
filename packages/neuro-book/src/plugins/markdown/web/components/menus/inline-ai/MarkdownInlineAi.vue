@@ -196,14 +196,18 @@ function toCard(): void {
  */
 let chasing = true;
 let chase: number | null = null;
-watch(phase, (now) => {
+watch(phase, async (now, before) => {
     if (now === "streaming") chasing = true;
+    // 接着写的稿写完了：框多出一行小字，别把刚写的末尾压住。
+    if (now !== "review" || before !== "streaming" || kind.value !== "insert" || !chasing) return;
+    await nextTick();
+    float.value?.follow(true);
 }, {flush: "sync"});
 watch(() => (phase.value === "streaming" ? view.value : null), (now) => {
     if (now !== null && now.text !== "" && chasing) chase ??= requestAnimationFrame(follow);
 }, {flush: "post"});
-// 几处一起写：写到下一处就跟过去看；作者自己滚开了就不跟。写完一起定的时候从头一处看起，之后每换一处都露出来。
-watch(() => (listed.value && phase.value !== "prompt" ? currentId.value : null), async (id) => {
+// 又圈了一处：框长高、落到底部，别压着刚圈的字。几处一起写：写到下一处就跟过去看，作者自己滚开了就不跟。写完从头一处看起，之后每换一处都露出来。
+watch(() => (listed.value ? currentId.value : null), async (id) => {
     if (id === null || (phase.value === "streaming" && !chasing)) return;
     origin = null;
     await nextTick();

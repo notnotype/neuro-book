@@ -655,7 +655,7 @@
 /*
  * 底只裹着字身，不铺满字框：行下的小字就在两行之间，铺满会盖住它。`text-box` 把行内盒裁到字身，`padding-block` 再让出一圈；都不影响行高。
  */
-.nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-removed, .nb-inline-draft-accepted) {
+.nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-line, .nb-inline-draft-removed, .nb-inline-draft-accepted) {
     padding-block: 0.19em 0.23em;
     border-radius: 0.24em;
     -webkit-box-decoration-break: clone;
@@ -669,6 +669,18 @@
     background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 15%, transparent);
     color: var(--nb-inline-draft-pen);
     -webkit-text-stroke: 0.018em currentColor;
+}
+
+/* 从中间拆成两段的一处：底由每一行字自己垫，后一段的缩进不染上。 */
+.nb-markdown .nb-inline-draft-line {
+    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 15%, transparent);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.nb-markdown .nb-inline-draft-added:has(.nb-inline-draft-break),
+.nb-markdown .nb-inline-draft-added:has(.nb-inline-draft-break)[title]:hover,
+.nb-markdown :is(.nb-inline-draft-added[data-accepted="false"], .nb-inline-draft-added[data-plain]) .nb-inline-draft-line {
+    background-color: transparent;
 }
 
 /* 人名、对白自己的颜色也一起退：删掉的字里不该还有亮着的。 */
@@ -696,6 +708,10 @@
 }
 
 .nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-removed)[title]:hover {
+    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 26%, transparent);
+}
+
+.nb-markdown .nb-inline-draft-added[data-accepted="true"][title]:hover .nb-inline-draft-line {
     background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 26%, transparent);
 }
 
@@ -749,7 +765,8 @@
 }
 
 /*
- * 几处一起改时，每一处开头的号：挂在头一个字的左上角，不占位，正文不因为圈了几处而挪动。纸色的一圈把它和压着的字隔开。
+ * 几处一起改时，每一处开头的号：挂在头一个字上方的行距里，不占位，正文不因为圈了几处而挪动，也不压着字。写要求时几处不分主次，都涂实；之后只有
+ * 正看着的那一处涂实。
  */
 .nb-markdown .nb-inline-draft-number {
     position: relative;
@@ -758,15 +775,15 @@
 .nb-markdown .nb-inline-draft-number::before {
     position: absolute;
     z-index: 1;
-    bottom: 0.72em;
-    left: -0.42em;
+    bottom: 1.2em;
+    left: -5px;
     display: grid;
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--nb-inline-draft-pen) 20%, var(--bg-main));
+    background: var(--nb-inline-draft-pen);
     box-shadow: 0 0 0 1.5px var(--bg-main);
-    color: var(--nb-inline-draft-pen);
+    color: var(--bg-main);
     content: attr(data-number);
     font: 600 10px/1 var(--font-ui);
     font-variant-numeric: tabular-nums;
@@ -776,9 +793,9 @@
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-.nb-markdown .nb-inline-draft-number[data-current]::before {
-    background: var(--nb-inline-draft-pen);
-    color: var(--bg-main);
+.nb-markdown .nb-inline-draft-number[data-current="false"]::before {
+    background: color-mix(in srgb, var(--nb-inline-draft-pen) 20%, var(--bg-main));
+    color: var(--nb-inline-draft-pen);
 }
 
 .nb-markdown .nb-inline-draft-break {

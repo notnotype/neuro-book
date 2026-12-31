@@ -555,7 +555,7 @@ describe("几处一起改", () => {
             select(editor, text);
             return drafts.openInlineDraft(editor)!;
         });
-        const numbers = (): string[] => [...editor.view.dom.querySelectorAll<HTMLElement>(".nb-inline-draft-number")].map((item) => `${item.dataset.number!}${item.dataset.current === undefined ? "" : "*"}`);
+        const numbers = (): string[] => [...editor.view.dom.querySelectorAll<HTMLElement>(".nb-inline-draft-number")].map((item) => `${item.dataset.number!}${item.dataset.current === "true" ? "*" : ""}`);
         expect(numbers()).toEqual([]);
         drafts.markInlineDrafts(editor, new Map([[ids[0]!, 1], [ids[1]!, 2]]), ids[1]!);
         expect(numbers()).toEqual(["1", "2*"]);

@@ -267,9 +267,10 @@ function nudge(): void {
         nudged.value = false;
     }, NUDGE_MS);
 }
-/** 换到另一处以后调：重新量那一处在哪，再露出来。 */
-function follow(): void {
+/** 换到另一处以后调：重新量那一处在哪，再露出来。`settle` 是刚在它末尾写完：比露出来的还高时留在末尾，不跳回开头。 */
+function follow(settle = false): void {
     place();
+    if (settle && placed !== null && placed.anchor.bottom - placed.anchor.top > dockClear(placed.area, placed.height).height - EDGE) return;
     bringIn();
 }
 defineExpose({reveal, follow, hiddenBelow, nudge});

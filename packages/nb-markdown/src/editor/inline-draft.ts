@@ -212,14 +212,24 @@ function breakElements(): Node[] {
     });
 }
 function inkOf(parts: readonly InkPart[], writing: boolean): Node[] {
+    /** 从中间拆成两段时，底由每一行字自己垫：垫在整个元素上，后一段的缩进也会染上。 */
+    const broken = parts.some((part) => part.text.includes("\n"));
+    const lineOf = (line: string): Node => {
+        const text = document.createTextNode(line);
+        if (!broken || line === "") return text;
+        const element = document.createElement("span");
+        element.className = "nb-inline-draft-line";
+        element.append(text);
+        return element;
+    };
     return parts.flatMap((part, index) => {
         const nodes: Node[] = [];
         const fresh = writing && index === parts.length - 1 ? [...part.text].slice(-FRESH_INK).filter((char) => char !== "\n") : [];
         const settled = part.text.slice(0, part.text.length - fresh.join("").length);
-        settled.split("\n").forEach((line, at) => nodes.push(...(at === 0 ? [] : breakElements()), document.createTextNode(line)));
+        settled.split("\n").forEach((line, at) => nodes.push(...(at === 0 ? [] : breakElements()), lineOf(line)));
         fresh.forEach((char, at) => {
             const ink = document.createElement("span");
-            ink.className = "nb-inline-draft-fresh";
+            ink.className = broken ? "nb-inline-draft-fresh nb-inline-draft-line" : "nb-inline-draft-fresh";
             ink.dataset.age = String(fresh.length - at);
             ink.textContent = char;
             nodes.push(ink);
@@ -274,12 +284,12 @@ function paragraphsElement(lines: readonly DraftParagraph[], indent: boolean, in
     return block;
 }
 /** 几处一起改时，每一处开头的号。字由样式写出来，不进正文的文字。 */
-function numberAt(at: number, number: number, current: boolean): Decoration {
+function numberAt(at: number, number: number, current: boolean | null): Decoration {
     return Decoration.widget(at, () => {
         const element = document.createElement("span");
         element.className = "nb-inline-draft-number";
         element.dataset.number = String(number);
-        if (current) element.dataset.current = "";
+        if (current !== null) element.dataset.current = String(current);
         element.setAttribute("aria-hidden", "true");
         return element;
     }, {side: -3, ignoreSelection: true, key: `number:${String(number)}:${String(current)}`});
@@ -400,7 +410,7 @@ function decorationsOf(doc: PMNode, draft: DraftState, marks: Marks): Decoration
     const segments = segmentsOf(doc, draft.from, draft.to);
     const number = marks.numbers.get(draft.id);
     return [
-        ...(number === undefined ? [] : [numberAt(draft.from, number, marks.current === draft.id)]),
+        ...(number === undefined ? [] : [numberAt(draft.from, number, marks.current === null ? null : marks.current === draft.id)]),
         ...(draft.phase === "prompt" ? heldOver(segments, 0) : rewriteDecorations(doc, draft, segments)),
     ];
 }
@@ -536,7 +546,7 @@ export function openInlineDraft(editor: Editor, options: {readonly kind?: Inline
     return common.id;
 }
 
-/** 给几处标号，`current` 是正看着的那一处；一处都不标时给空的。 */
+/** 给几处标号，`current` 是正看着的那一处，不分主次时为 null；一处都不标时给空的。 */
 export function markInlineDrafts(editor: Editor, numbers: ReadonlyMap<number, number>, current: number | null): void {
     const {marks} = inlineDraftKey.getState(editor.state) ?? EMPTY;
     const same = marks.numbers.size === numbers.size && [...numbers].every(([id, number]) => marks.numbers.get(id) === number);
