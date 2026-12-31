@@ -3,7 +3,7 @@
  * 预览从会话的状态派生，被拖的那一行跟手。调用方自己画行，按约定写标记：
  *
  * - 列表根是定位元素（`position` 不是 `static`），行、分区头、占位的 `offsetParent` 都是它：判定按相对根的布局量；
- * - 行 `data-sortable-key`、把手 `data-sortable-handle`、分区头 `data-sortable-head`、空分区的占位 `data-sortable-placeholder`，
+ * - 行 `data-sortable-key`、把手 `data-sortable-handle`、行里也能抓着拖的控件 `data-sortable-grab`、分区头 `data-sortable-head`、空分区的占位 `data-sortable-placeholder`，
  *   都带 `data-sortable-section`；
  * - 行按 `preview` 的次序画（一个平铺的 `TransitionGroup` 让分区之间换序时元素不重建），被拖的那一行压掉换位过渡的 `transform`。
  *
@@ -37,6 +37,8 @@ export interface UseSortableOptions {
     /** 缺省 `vertical`。 */
     readonly axis?: SortableAxis;
     readonly disabled?: () => boolean;
+    /** 列表比外面的滚动容器长时，拖到边上跟着滚的容器（从里到外）；缺省不滚。每一帧都会问。 */
+    readonly autoScroll?: (root: HTMLElement) => ReadonlyArray<HTMLElement>;
     /** 一项的名字：把手的可访问名与播报用。 */
     readonly label: (key: string) => string;
     /** 分区的名字：播报用。 */
@@ -57,6 +59,12 @@ export interface SortableHandle {
 
 /** 按在这些控件上不起拖：它们自己有点击的事。把手除外。 */
 const INTERACTIVE = "button, input, select, textarea, a[href], [contenteditable='true'], [contenteditable=''], [data-sortable-ignore]";
+
+/**
+ * 指针从这里起拖，不论它是不是控件；触摸也只从这里起。`data-sortable-grab` 给“整句就是一个按钮”的行：按下拖走是排序，点一下仍是那个按钮的事，
+ * 键盘的空格也归它，不拿起这一行。
+ */
+const GRAB = "[data-sortable-handle], [data-sortable-grab]";
 
 const isThenable = (value: unknown): value is PromiseLike<unknown> => typeof (value as PromiseLike<unknown> | null)?.then === "function";
 
@@ -229,12 +237,14 @@ export function useSortable(options: UseSortableOptions): SortableHandle {
 
     /** 每在一个根上建会话时调一次（`useDragSession`），会话建好后不再读。 */
     function sessionOptions(root: HTMLElement): Omit<DragSessionOptions<string, SortableSlot, "list">, "root"> {
+        const {autoScroll} = options;
         return {
+            ...(autoScroll === undefined ? {} : {autoScroll: {containers: () => autoScroll(root)}}),
             sourceAt: (target) => {
                 if (blocked()) return null;
                 const row = target.closest<HTMLElement>("[data-sortable-key]");
                 if (row === null || !root.contains(row)) return null;
-                const onHandle = target.closest("[data-sortable-handle]") !== null;
+                const onHandle = target.closest(GRAB) !== null;
                 if (pointerType === "touch" && !onHandle) return null;
                 const control = target.closest(INTERACTIVE);
                 if (!onHandle && control !== null && row.contains(control)) return null;

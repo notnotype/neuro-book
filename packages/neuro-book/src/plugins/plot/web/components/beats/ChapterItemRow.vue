@@ -33,11 +33,12 @@ const props = withDefaults(defineProps<{
     blocked?: string | null;
     /** 本章最后一章没有“下一章”。 */
     hasNext?: boolean;
-    dragging?: boolean;
+    /** 正被拿着拖（含放下后落回去的那一下）。 */
+    held?: boolean;
     /** 从人物卡过来只看他的条目：是他的亮着，不是的变淡。 */
     spot?: "lit" | "dim" | null;
     menu: readonly DropdownMenuItemData[];
-}>(), {quote: null, blocked: null, hasNext: true, dragging: false, spot: null});
+}>(), {quote: null, blocked: null, hasNext: true, held: false, spot: null});
 
 const emit = defineEmits<{
     toggle: [];
@@ -127,11 +128,11 @@ function onRow(event: MouseEvent): void {
         :data-cheat-status="props.item.state"
         :data-expanded="props.expanded ? '' : undefined"
         :data-hub="props.item.hub ? '' : undefined"
-        :data-dragging="props.dragging ? '' : undefined"
+        :data-held="props.held ? '' : undefined"
         :data-cheat-spot="props.spot ?? undefined"
     >
         <div class="cir-head" @click="onRow">
-            <span class="cir-rail" :title="props.blocked ?? text('cheat.dragHint')" data-cheat-grip>
+            <span class="cir-rail" :title="props.blocked ?? text('cheat.dragHint')" data-cheat-grip data-sortable-grab>
                 <span class="cir-node" role="img" :data-written="props.item.state === 'written' ? '' : undefined" :data-lost="props.item.state === 'lost' ? '' : undefined" :data-secret="secret ? '' : undefined" :aria-label="text(STATE[props.item.state])" :title="text(STATE[props.item.state])" data-cheat-node />
             </span>
             <div class="cir-body">
@@ -148,7 +149,7 @@ function onRow(event: MouseEvent): void {
                     @blur="save"
                 />
                 <!-- 整行都能点开；这枚按钮给键盘与读屏用，名字就是这一句。 -->
-                <button v-else type="button" class="cir-text nb-ui-focus-ring" :aria-expanded="props.expanded" data-cheat-toggle @click="emit('toggle')"><template v-for="(piece, at) in pieces" :key="at"><span v-if="piece.name !== null" class="cir-name" :data-kind="piece.name.kind" :data-lit="lit === piece.name.entry ? '' : undefined">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></button>
+                <button v-else type="button" class="cir-text nb-ui-focus-ring" :aria-expanded="props.expanded" data-cheat-toggle data-sortable-grab @click="emit('toggle')"><template v-for="(piece, at) in pieces" :key="at"><span v-if="piece.name !== null" class="cir-name" :data-kind="piece.name.kind" :data-lit="lit === piece.name.entry ? '' : undefined">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></button>
             </div>
             <DropdownMenu :items="[...props.menu]" align="end" @select="(id: string) => emit('menu', id)">
                 <button type="button" class="cir-more nb-ui-focus-ring" :aria-label="text('cheat.lineMenu')" :title="text('cheat.lineMenu')" data-cheat-line-menu><span class="i-lucide-ellipsis" aria-hidden="true" /></button>
@@ -177,7 +178,7 @@ function onRow(event: MouseEvent): void {
         <Transition name="nb-ui-expand">
             <div v-if="props.expanded && props.editing === null" class="nb-ui-expand">
                 <div>
-                    <div class="cir-detail" data-cheat-detail>
+                    <div class="cir-detail" data-cheat-detail data-sortable-ignore>
                         <button v-if="props.quote !== null" type="button" class="cir-quote nb-ui-focus-ring" data-cheat-quote @click="emit('menu', 'quote')"><b>{{ text("cheat.quote") }}</b><span class="cir-quote__text">“{{ props.quote }}”</span><span class="cir-quote__go">{{ text("cheat.toDraft") }}</span></button>
                         <dl v-if="facts.length > 0" class="cir-facts">
                             <template v-for="fact in facts" :key="fact.key"><dt>{{ fact.label }}</dt><dd><span v-if="fact.at !== null" class="cir-facts__at">{{ fact.at }}</span>{{ fact.text }}</dd></template>
@@ -199,7 +200,7 @@ function onRow(event: MouseEvent): void {
 .cir {
     position: relative;
     padding: 7px 9px 7px 6px;
-    transition: background-color var(--motion-fast);
+    transition: background-color var(--motion-fast), box-shadow var(--motion-base) var(--ease-layout);
 }
 
 .cir + .cir::before {
@@ -235,8 +236,19 @@ function onRow(event: MouseEvent): void {
     transition: opacity var(--motion-base);
 }
 
-.cir[data-dragging] {
-    opacity: 0.42;
+/* 拿在手里的就是这一条：底不透，抬起一层影子，盖在让位的几条和左侧连线上。位置由 `useSortable` 写 `translate`，换位的 `transform` 不许动它。 */
+.cir[data-held] {
+    z-index: 4;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    /* 和 nb-layout 的 SortableList 拿起的一行同一层影子。 */
+    box-shadow: var(--nb-layout-sortable-held-shadow, 0 0 0 1px var(--divider), 0 4px 12px color-mix(in srgb, var(--shadow-color) 14%, transparent));
+    transform: none !important;
+}
+
+.cir[data-held]::before,
+.cir[data-held] + .cir::before {
+    opacity: 0;
 }
 
 .cir-head {

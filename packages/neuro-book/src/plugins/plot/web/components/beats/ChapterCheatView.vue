@@ -863,7 +863,7 @@ const headAt = computed(() => {
     height: 48px;
     flex: none;
     align-items: center;
-    padding: 0 7px 0 6px;
+    padding: 0 8px 0 12px;
 }
 
 .ccv-tabs {
@@ -887,7 +887,8 @@ const headAt = computed(() => {
     border-radius: var(--radius-control);
     color: var(--text-secondary);
     font-size: 13px;
-    line-height: 1;
+    /* 加粗占位那层会裁掉溢出，行高给够，字的底边才不被削掉。 */
+    line-height: 20px;
     white-space: nowrap;
     transition: color var(--motion-fast);
 }
