@@ -8,7 +8,7 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
 import {inlineDraft, MarkdownInlineDraft, openInlineDraft, streamInlineDraft} from "./inline-draft";
-import {MarkdownProseIndent, PROSE_INDENT_CLASS} from "./prose-indent";
+import {MarkdownProseIndent, PROSE_INDENT_CLASS, PROSE_LIST_CLASS} from "./prose-indent";
 
 const language = defaultMarkdownLanguage();
 const editors: Editor[] = [];
@@ -56,6 +56,24 @@ describe("哪些段落缩进", () => {
     it("空段落缩进（光标停在缩进后的位置）", () => {
         const {editor} = open("");
         expect(indented(editor)).toEqual([""]);
+    });
+});
+
+describe("哪些列表跟着缩进", () => {
+    const marked = (editor: Editor): string[] => [...editor.view.dom.querySelectorAll(`.${PROSE_LIST_CLASS}`)].map((list) => `${list.tagName.toLowerCase()}:${list.querySelector("li p")?.textContent ?? ""}`);
+
+    it("正文里的有序、无序、任务列表挂记号，套在里面的与引用、提示块里的不挂", () => {
+        const source = ["1. 一\n   - 内", "- 圆", "- [ ] 办", "> - 引", "> [!note]\n> - 提", "<align value=\"center\">\n- 中\n</align>", "<comment body=\"看\">\n- 批\n</comment>"].join("\n\n末\n\n") + "\n";
+        const {editor, save} = open(source);
+        expect(marked(editor)).toEqual(["ol:一", "ul:圆", "ul:办", "ul:批"]);
+        expect(save()).toBe(source);
+    });
+
+    it("有序列表带上最大序号的位数（两位数的序号要留得下），套在里面的各算各的", () => {
+        const items = Array.from({length: 3}, (_, index) => `${String(index + 9)}. 项`).join("\n");
+        const {editor} = open(`${items}\n    1. 内\n`);
+        const digits = [...editor.view.dom.querySelectorAll<HTMLElement>("ol")].map((list) => list.style.getPropertyValue("--nb-list-digits"));
+        expect(digits).toEqual(["2", "1"]);
     });
 });
 

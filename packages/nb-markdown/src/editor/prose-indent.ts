@@ -1,6 +1,6 @@
 /**
- * 正文段落的首行缩进记号（docs/specs/workbench/editor.md 输出 32）：给该缩进的段落挂 `PROSE_INDENT_CLASS`，缩多少、开不开由宿主的
- * 样式决定。只是装饰，不进文档，所以写回的文件、字数、复制与查找都不受它影响。
+ * 正文段落与列表的缩进记号（docs/specs/workbench/editor.md 输出 32）：给该首行缩进的段落挂 `PROSE_INDENT_CLASS`，给该整块缩进的
+ * 正文列表挂 `PROSE_LIST_CLASS`（套在它里面的列表跟着它走，不另挂），缩多少、开不开由宿主的样式决定。只是装饰，不进文档，所以写回的文件、字数、复制与查找都不受它影响。
  *
  * 记号按“允许的”给：直接在正文里，或只套着批注块、双语块、左对齐与两端对齐的段落。列表、引用、提示块、表格之类的新容器缺省不缩进。
  * 用装饰而不用选择器，是因为 CSS 看不到文字节点：判不了“段首自己打了空格”与“只有图片的段落”。
@@ -12,6 +12,9 @@ import {Plugin, PluginKey} from "@tiptap/pm/state";
 import {Decoration, DecorationSet} from "@tiptap/pm/view";
 
 export const PROSE_INDENT_CLASS = "nb-prose-indent";
+export const PROSE_LIST_CLASS = "nb-prose-list";
+
+const LISTS: ReadonlySet<string> = new Set(["bulletList", "orderedList", "taskList"]);
 
 /** 段首这些空白在纸面上占得出宽度（正文是 `pre-wrap`），再缩进就成了四格。半角空格不算：打一个空格不该让段落往左跳。 */
 const OWN_INDENT = /^[\t\u00A0\u2002\u2003\u3000]/u;
@@ -47,9 +50,28 @@ function indentable(paragraph: PMNode): boolean {
     return !(first?.isText === true && OWN_INDENT.test(first.text ?? "")) && !imageOnly(paragraph);
 }
 
+/** 有序列表最大序号的位数：样式按它给序号留列宽，两位数起整个列表的文字一起往右。 */
+function digitsOf(list: PMNode, pos: number): Decoration {
+    const last = Number(list.attrs.start ?? 1) + list.childCount - 1;
+    return Decoration.node(pos, pos + list.nodeSize, {style: `--nb-list-digits: ${String(String(last).length)}`});
+}
+
+function decorateList(list: PMNode, pos: number, out: Decoration[]): void {
+    out.push(Decoration.node(pos, pos + list.nodeSize, {class: PROSE_LIST_CLASS}));
+    if (list.type.name === "orderedList") out.push(digitsOf(list, pos));
+    list.descendants((node, offset) => {
+        if (node.type.name === "orderedList") out.push(digitsOf(node, pos + 1 + offset));
+        return !node.isTextblock;
+    });
+}
+
 function decorate(doc: PMNode): DecorationSet {
     const out: Decoration[] = [];
     doc.descendants((node, pos) => {
+        if (LISTS.has(node.type.name)) {
+            decorateList(node, pos, out);
+            return false;
+        }
         if (node.type.name !== "paragraph") return keepsProse(node);
         if (indentable(node)) out.push(Decoration.node(pos, pos + node.nodeSize, {class: PROSE_INDENT_CLASS}));
         return false;

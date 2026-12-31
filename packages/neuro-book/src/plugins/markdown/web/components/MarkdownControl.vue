@@ -1694,6 +1694,62 @@ onBeforeUnmount(() => {
     text-indent: 0;
 }
 
+/*
+ * 正文列表跟着缩进：序号与圆点的左边对齐段首两字处，这一条的文字（含折行、套在里面的列表）从同一列起。浏览器自带的记号右边对齐文字、
+ * 左边随宽窄走，钉不住，所以关掉自己画。列宽至少 1.5em（套一层进一格），两位数起按位数放宽。内边距加在列表上，列表盒子仍贴版心，
+ * 块按钮与页边的位置不变。套在里面的列表起点就是上一层的文字列，不再另缩。
+ */
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(.nb-prose-list) {
+    padding-left: 2em;
+}
+
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(.nb-prose-list :is(ul, ol)) {
+    padding-left: 0;
+}
+
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(:is(ul, ol):is(.nb-prose-list, .nb-prose-list *)) {
+    list-style: none;
+}
+
+/* 位数只由有序列表自己带：套在里面的圆点列表不能继承外层的列宽。 */
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(ul) {
+    --nb-list-digits: 1;
+}
+
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(:is(ul:not([data-type="taskList"]), ol):is(.nb-prose-list, .nb-prose-list *) > li) {
+    position: relative;
+    padding-left: max(1.5em, calc(var(--nb-list-digits, 1) * 0.6em + 0.55em));
+}
+
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(ol:is(.nb-prose-list, .nb-prose-list *) > li::before) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    content: counter(list-item) ".";
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+}
+
+/* 圆点用边框画：强制配色下背景色会被抹掉，边框还在。 */
+.markdown-control-root[data-first-line-indent] .markdown-control :deep(ul:not([data-type="taskList"]):is(.nb-prose-list, .nb-prose-list *) > li::before) {
+    position: absolute;
+    top: calc(0.5lh - 0.175em);
+    left: 0;
+    border: 0.175em solid currentColor;
+    border-radius: 50%;
+    content: "";
+}
+
+/*
+ * 列表项之间留半个段距（不看缩进开关）：比段落之间紧，几条短句仍读成一组；又要留得开，行下的小字写在这一条最后一行的下面，
+ * 零间距时下一条会贴上它。下限 0.6em 是给段距较小的禅模式的：那里半个段距只剩不到 1px 的空。间距不跟小字开没开走，
+ * 否则拨动小字时正文会跳（docs/specs/workbench/prose-marks.md 的“行下的小字”）。
+ */
+.markdown-control :deep(.nb-prose-list li + li),
+.markdown-control :deep(.nb-prose-list li > :is(ul, ol)) {
+    margin-top: max(calc(var(--markdown-block-gap) / 2), 0.6em);
+}
+
 .markdown-control :deep(p.is-editor-empty:first-child::before) {
     content: attr(data-placeholder);
     float: left;
