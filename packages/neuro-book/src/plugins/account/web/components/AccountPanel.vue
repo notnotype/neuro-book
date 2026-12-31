@@ -88,8 +88,8 @@ const problem = computed((): string | null => {
             </div>
         </template>
 
-        <!-- 错误常驻一格：出现与消失不推动上面的按钮。 -->
-        <p class="account-panel__problem" role="status" data-account-problem>{{ problem ?? '' }}</p>
+        <!-- 错误常驻 DOM 以保留 role="status" 播报；浮层里无错误时收零高度，上下留白与左右一致。 -->
+        <p class="account-panel__problem" :class="{'is-empty': problem === null}" role="status" data-account-problem>{{ problem ?? '' }}</p>
     </section>
 </template>
 
@@ -114,6 +114,7 @@ const problem = computed((): string | null => {
     margin: 0;
     font-size: var(--text-md);
     font-weight: 600;
+    line-height: 1.35;
 }
 
 .account-panel--step .account-panel__title {
@@ -205,5 +206,12 @@ const problem = computed((): string | null => {
     font-size: var(--text-sm);
     line-height: 1.5;
     color: var(--status-danger);
+}
+
+.account-panel--popover .account-panel__problem.is-empty {
+    min-height: 0;
+    height: 0;
+    margin-top: calc(-1 * var(--space-2));
+    overflow: hidden;
 }
 </style>

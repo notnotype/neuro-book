@@ -2078,7 +2078,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :scene-actions="sceneActions"
                     :appearance="appearance"
                     :settings="settingsEntry"
-                    :account="chrome.account?.() ?? null"
+                    :account="effectiveDoc.hiddenBars.includes('activitybar') ? (chrome.account?.() ?? null) : null"
                     :bot-waiting="otherBotWaiting"
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"

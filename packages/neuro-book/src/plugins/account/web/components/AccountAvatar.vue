@@ -135,6 +135,6 @@ const popoverOffset = computed(() => (props.placement === "rail" ? 10 : props.pl
 <style>
 .account-avatar__popover {
     width: min(18rem, 92vw);
-    padding: var(--space-4);
+    padding: var(--space-6);
 }
 </style>

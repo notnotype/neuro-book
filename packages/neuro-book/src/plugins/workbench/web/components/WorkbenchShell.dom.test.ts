@@ -8,7 +8,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {projectLayoutDoc, setPanelCollapsed, setPanelHidden} from "@notnotype/nb-workbench-layout";
+import {projectLayoutDoc, setBarHidden, setPanelCollapsed, setPanelHidden} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
 import {afterEach, describe, expect, it} from "vitest";
 import {computed, defineComponent, h, markRaw, nextTick, ref, shallowRef} from "vue";
@@ -344,20 +344,39 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(settingsOpen.value).toBe(true);
     });
 
-    it("账号头像位：场景模式只在标题栏最右、IDE 模式只在活动栏底部，同一屏不重复；账户未启用时不画头像", async () => {
+    it("账号头像位：场景模式只在标题栏最右、IDE 模式活动栏显示时只在活动栏底部，隐藏活动栏时移到标题栏最右，同一屏不重复；账户未启用时不画头像", async () => {
         const MockAvatar = markRaw(defineComponent({
             name: "ShellMockAvatar",
             props: {placement: {type: String, default: "header"}},
             setup: (props) => () => h("button", {type: "button", "data-account-avatar": "", "data-placement": props.placement}, "夏"),
         }));
-        const {wrapper, mode, account} = createFixture("scene", WRITING_SCENE_ID, MockAvatar);
+        const {wrapper, mode, account, baseDoc} = createFixture("scene", WRITING_SCENE_ID, MockAvatar);
         await nextTick();
         await nextTick();
         expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(1);
         expect(wrapper.get("[data-workbench-titlebar] [data-account-avatar]").attributes("data-placement")).toBe("titlebar");
         expect(wrapper.find("[data-activity-account] [data-account-avatar]").exists()).toBe(false);
 
+        // IDE 模式活动栏显示：只在活动栏底部，标题栏不重复。
         mode.value = "ide";
+        await nextTick();
+        await nextTick();
+        expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(1);
+        expect(wrapper.find("[data-workbench-titlebar] [data-account-avatar]").exists()).toBe(false);
+        expect(wrapper.get("[data-activity-account] [data-account-avatar]").attributes("data-placement")).toBe("rail");
+
+        // IDE 模式隐藏活动栏：头像移到标题栏最右端，同一屏仍只有 1 个头像。
+        const hidden = setBarHidden(baseDoc.value, "activitybar", true);
+        if (hidden.ok) baseDoc.value = hidden.doc;
+        await nextTick();
+        await nextTick();
+        expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(1);
+        expect(wrapper.get("[data-workbench-titlebar] [data-account-avatar]").attributes("data-placement")).toBe("titlebar");
+        expect(wrapper.find("[data-activity-account] [data-account-avatar]").exists()).toBe(false);
+
+        // 重新显示活动栏：头像回到活动栏底部，标题栏不再重复。
+        const restored = setBarHidden(baseDoc.value, "activitybar", false);
+        if (restored.ok) baseDoc.value = restored.doc;
         await nextTick();
         await nextTick();
         expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(1);

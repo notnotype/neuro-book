@@ -56,7 +56,7 @@ const props = defineProps<{
     appearance?: "light" | "dark";
     /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，不画齿轮，应用菜单里也没有“软件设置”。 */
     settings?: {readonly open: boolean; readonly shortcut?: string | null} | null;
-    /** 账号头像组件（`workbench.account`）；仅在场景模式标题栏最右渲染，IDE 模式由活动栏底部渲染，同一屏不重复。 */
+    /** 账号头像组件（`workbench.account`）；场景模式与 IDE 模式隐藏活动栏时由宿主传入并画在标题栏最右，活动栏可见时宿主传 null，同一屏不重复。 */
     account?: Component | null;
     /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名。 */
     botWaiting?: boolean;
@@ -161,7 +161,7 @@ function measuredWidths(): TitlebarWidths | null {
         shortcut,
         layout: part("layout"),
         tools: props.appearance !== undefined ? part("tools") : 0,
-        settings: props.settings != null ? part("settings") : 0,
+        settings: props.settings != null || props.account != null ? part("settings") : 0,
         items: trailingItems.value.length > 0 ? ITEMS_MORE : 0,
         modeSwitch: hasModeSwitch.value ? part("mode-switch") : 0,
         gap,
@@ -590,11 +590,14 @@ onBeforeUnmount(() => {
                         />
                     </template>
 
-                    <template v-if="showAppearance || settings != null">
+                    <template v-if="showAppearance || settings != null || account != null">
                         <span v-if="!compactModeSwitch && (hasModeSwitch || showLayout || trailingItems.length > 0 || props.botWaiting)" class="workbench-titlebar__divider" aria-hidden="true"></span>
                         <span class="workbench-titlebar__tools">
                             <IconButton v-if="showAppearance" size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="workbench-titlebar__tool" data-titlebar-appearance @click="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')" />
                             <IconButton v-if="settings != null" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.appSettings')" :title="settingsTitle" :aria-pressed="settings.open" class="workbench-titlebar__tool nbook-toggle" data-titlebar-settings v-bind="nbTarget('workbench.titlebar', 'settings')" @click="emit('toggle-settings')" />
+                            <span v-if="account != null" class="workbench-titlebar__account" data-titlebar-account>
+                                <component :is="account" placement="titlebar" />
+                            </span>
                         </span>
                     </template>
                 </div>
@@ -625,9 +628,10 @@ onBeforeUnmount(() => {
             <kbd class="workbench-titlebar__kbd" data-measure="shortcut">{{ searchShortcut }}</kbd>
             <span class="workbench-titlebar__measure-group" data-measure="layout"><IconButton v-for="part in PARTS" :key="part" size="sm" :icon-class="PART_ICONS[part]" aria-label="" /></span>
             <span v-if="appearance !== undefined" class="workbench-titlebar__measure-group" data-measure="tools"><IconButton size="sm" icon-class="i-lucide-moon" aria-label="" class="workbench-titlebar__tool" /></span>
-            <span v-if="settings != null" class="workbench-titlebar__measure-group" data-measure="settings">
+            <span v-if="settings != null || account != null" class="workbench-titlebar__measure-group" data-measure="settings">
                 <span class="workbench-titlebar__measure-divider"></span>
-                <IconButton size="sm" icon-class="i-lucide-settings" aria-label="" class="workbench-titlebar__tool" />
+                <IconButton v-if="settings != null" size="sm" icon-class="i-lucide-settings" aria-label="" class="workbench-titlebar__tool" />
+                <span v-if="account != null" class="workbench-titlebar__measure-avatar"></span>
             </span>
             <span v-if="hasModeSwitch" class="workbench-titlebar__measure-group" data-measure="mode-switch">
                 <span class="workbench-titlebar__measure-divider"></span>
@@ -839,12 +843,27 @@ onBeforeUnmount(() => {
     font-size: var(--text-xs);
 }
 
-/* 明暗与设置：同场景顶栏的那一组（IDE 模式下头像在活动栏底部，这里不重复）。 */
+/* 明暗、设置与（IDE 活动栏隐藏时回退上来的）账号头像：同场景顶栏的那一组。 */
 .workbench-titlebar__tools {
     display: inline-flex;
     flex: none;
     align-items: center;
     gap: 2px;
+    --account-avatar-cutout: var(--shell-ground, var(--bg-panel));
+}
+
+.workbench-titlebar__account {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    margin-inline-start: 4px;
+}
+
+.workbench-titlebar__measure-avatar {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-inline-start: 4px;
 }
 
 .workbench-titlebar__tool {

@@ -86,14 +86,18 @@ describe("AccountPanel", () => {
         expect(unavailable.find("button").exists()).toBe(false);
     });
 
-    it("原因位常驻：没有问题时是空的；发起失败优先于上次授权留下的原因；已登录时不显示旧原因", () => {
-        expect(panel(view()).get("[data-account-problem]").text()).toBe("");
+    it("原因位常驻 DOM：没有问题时为空且在浮层变体下标记 is-empty 收起高度；发起失败优先于上次授权留下的原因；已登录时不显示旧原因", () => {
+        const empty = panel(view()).get("[data-account-problem]");
+        expect(empty.text()).toBe("");
+        expect(empty.classes()).toContain("is-empty");
         const start = panel(view({startError: "discovery-failed", status: status({lastError: "network"})}));
         expect(start.get("[data-account-problem]").text()).not.toBe("");
+        expect(start.get("[data-account-problem]").classes()).not.toContain("is-empty");
         const denied = panel(view({status: status({lastError: "access-denied"})}));
         expect(denied.get("[data-account-problem]").text()).toContain("取消");
         const signedIn = panel(view({status: status({phase: "signed-in", account: ME, lastError: "network"})}));
         expect(signedIn.get("[data-account-problem]").text()).toBe("");
+        expect(signedIn.get("[data-account-problem]").classes()).toContain("is-empty");
     });
 });
 

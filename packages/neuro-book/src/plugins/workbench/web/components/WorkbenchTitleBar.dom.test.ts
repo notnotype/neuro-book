@@ -326,8 +326,8 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("IDE 模式的标题栏右端次序为「布局｜场景/IDE｜日夜、齿轮」，不重复画头像；没有设置插件时没有齿轮", async () => {
-            const wrapper = mountScene({mode: "ide"});
+        it("IDE 模式的标题栏右端次序为「布局｜场景/IDE｜日夜、齿轮（及隐藏活动栏时传入的头像）」；未传头像时不画；没有设置插件时没有齿轮", async () => {
+            const wrapper = mountScene({mode: "ide", account: null});
             expect(wrapper.find("[data-account-avatar]").exists()).toBe(false);
             const end = wrapper.get(".workbench-titlebar__end").element;
             const ordered = [...end.querySelectorAll("[data-titlebar-layout='sidebar'], [data-titlebar-mode-switch], [data-titlebar-appearance], [data-titlebar-settings]")].map((el) =>
@@ -343,6 +343,13 @@ describe("WorkbenchTitleBar", () => {
             expect(wrapper.emitted("toggle-settings")).toHaveLength(1);
             await wrapper.get("[data-titlebar-appearance]").trigger("click");
             expect(wrapper.emitted("set-appearance")).toEqual([["dark"]]);
+
+            // IDE 活动栏隐藏时由宿主传入 account：头像画在齿轮右边最右端。
+            await wrapper.setProps({account: MockAvatar});
+            expect(gear.element.nextElementSibling?.querySelector("[data-account-avatar]")).not.toBeNull();
+            expect(wrapper.get("[data-account-avatar]").attributes("data-placement")).toBe("titlebar");
+            expectGrouped(wrapper.element);
+
             for (const mode of ["ide", "scene"] as const) {
                 await wrapper.setProps({mode, settings: null});
                 expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
