@@ -332,6 +332,11 @@
         0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
         0 2px 5px -1px color-mix(in srgb, var(--shadow-color) 7%, transparent),
         0 14px 30px -8px color-mix(in srgb, var(--shadow-color) 24%, transparent);
+    /* 面板里的纸卡（本章剧情第十三轮定稿）。 */
+    --elevation-paper:
+        0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+        0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 26%, transparent);
     --elevation-drawer:
         0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
         0 12px 28px -6px color-mix(in srgb, var(--shadow-color) 16%, transparent),
@@ -487,6 +492,10 @@
     --zen-bar-line: 13%;
     /* 见亮色那一份：定稿的小卡与抽屉。 */
     --elevation-note: 0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent), 0 14px 30px -8px rgb(0 0 0 / 0.6);
+    --elevation-paper:
+        0 0 0 1px rgb(255 255 255 / 0.06),
+        0 1px 2px rgb(0 0 0 / 0.4),
+        0 12px 22px -12px rgb(0 0 0 / 0.75);
     --elevation-drawer:
         0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
         0 18px 36px -8px rgb(0 0 0 / 0.52),

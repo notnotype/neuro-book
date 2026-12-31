@@ -76,6 +76,11 @@
      * 而是下面这条兜底。这是本轮刻意换的，不是漏的。
      */
     --elevation-flat: none;
+    /* 放在面板里的一张张纸卡：一圈细边、贴着的一层、往下落的一层短影。摞着的几张只隔十来像素，影子收在纸的宽度以内，不把缝染灰。 */
+    --elevation-paper:
+        0 0 0 1px color-mix(in srgb, var(--text-main, #000) 7%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 8%, transparent),
+        0 10px 20px -12px color-mix(in srgb, var(--shadow-color, #000) 26%, transparent);
     --elevation-popover: 0 0 0 1px color-mix(in srgb, var(--text-main, #000) 8%, transparent), 0 6px 16px -2px color-mix(in srgb, var(--shadow-color, #000) 16%, transparent), 0 20px 48px -4px color-mix(in srgb, var(--shadow-color, #000) 28%, transparent), 0 36px 80px -8px color-mix(in srgb, var(--shadow-color, #000) 20%, transparent);
     /* 菜单与下拉（.nb-ui-menu-surface）的投影；缺省与一般浮层相同，主题可以单独收小。 */
     --elevation-menu: var(--elevation-popover);

@@ -1,5 +1,5 @@
 /**
- * “本章剧情”里要用脚本量尺寸的两段动效；其余的写在 `chapter-plot.css` 与 nb-ui 的公用类里。时长与缓动读令牌，减弱动效时位移那一档是 0，
+ * “本章剧情”里要用脚本量尺寸的几段动效；其余的写在 `chapter-plot.css` 与 nb-ui 的公用类里。时长与缓动读令牌，减弱动效时位移那一档是 0，
  * 高度直接到位。
  */
 import {nextTick, watch} from "vue";
@@ -29,6 +29,28 @@ export function useHeightFollow(source: WatchSource<unknown>, inner: () => HTMLE
             if (Math.abs(gap) < 1 || timing.duration <= 0) return;
             const clip = element.parentElement?.animate([{overflow: "clip"}, {overflow: "clip"}], timing);
             running = [element.animate([{marginBottom: `${String(gap)}px`}, {marginBottom: "0px"}], timing), ...(clip === undefined ? [] : [clip])];
+        });
+    }, {flush: "pre"});
+}
+
+/**
+ * 一行里换了几个字（`cp-swap`）、长短不一样时，后面跟着的东西滑过去，不先跳到新的位置压住还没淡完的旧字。`box` 是装这几个字的格子，走着的
+ * 时候按格子的宽裁：旧字被收掉的那一头和后面的东西一起走。在组件的 `setup` 里调用。
+ */
+export function useWidthFollow(source: WatchSource<unknown>, box: () => HTMLElement | null): void {
+    let running: Animation | null = null;
+    watch(source, () => {
+        // `pre` 时还是旧字的宽；正走着时就是此刻的宽。
+        const from = box()?.getBoundingClientRect().width ?? 0;
+        void nextTick(() => {
+            running?.cancel();
+            running = null;
+            const element = box();
+            if (element === null || from === 0 || typeof element.animate !== "function") return;
+            const to = element.getBoundingClientRect().width;
+            const timing = {duration: motionMs(element, "--motion-move"), easing: layoutEase(element)};
+            if (to === 0 || Math.abs(from - to) < 1 || timing.duration <= 0) return;
+            running = element.animate([{width: `${String(from)}px`, overflowX: "clip"}, {width: `${String(to)}px`, overflowX: "clip"}], timing);
         });
     }, {flush: "pre"});
 }

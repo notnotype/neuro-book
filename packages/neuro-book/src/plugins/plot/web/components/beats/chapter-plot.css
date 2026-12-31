@@ -5,7 +5,6 @@
 .cp-scope {
     --cp-wash: color-mix(in srgb, var(--text-main) 6%, transparent);
     --cp-wash-2: color-mix(in srgb, var(--text-main) 10%, transparent);
-    --cp-edge: color-mix(in srgb, var(--text-main) 8%, transparent);
     --cp-line: color-mix(in srgb, var(--text-main) 6%, transparent);
     --cp-hover: color-mix(in srgb, var(--bg-hover) 56%, transparent);
     --cp-press: color-mix(in srgb, var(--bg-hover) 92%, transparent);
@@ -22,8 +21,6 @@
 }
 
 :root[data-nb-appearance="dark"] .cp-scope {
-    /* 暗色下卡片投影那个令牌本身就是一圈描边，再描就成了两道。 */
-    --cp-edge: transparent;
     --cp-tint-0: #76b0d1;
     --cp-tint-1: #df9b8d;
     --cp-tint-2: #7ec2b4;
@@ -79,17 +76,16 @@
     margin-inline-start: auto;
 }
 
-/* 三页的纸卡只有这一种边和投影；同一层的卡不分轻重，谁更要紧由先后和里面的字说。 */
+/* 三页的纸卡只有这一种边和投影，都在 nb-ui 的纸卡档里；同一层的卡不分轻重，谁更要紧由先后和里面的字说。 */
 .cp-card {
-    border: var(--border-w, 1px) solid var(--cp-edge);
     border-radius: 12px;
     background: var(--bg-panel);
-    box-shadow: var(--shell-card-shadow, none);
+    box-shadow: var(--elevation-paper);
 }
 
 /* 间隔跟着每一张自己：一张收走时它的间隔一起收，不等元素拿掉才跳一下。 */
 .cp-stack > .cp-card {
-    margin-bottom: 10px;
+    margin-bottom: 12px;
 }
 
 .cp-row {

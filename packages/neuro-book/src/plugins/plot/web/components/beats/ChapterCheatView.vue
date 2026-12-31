@@ -39,7 +39,7 @@ import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {buildBeatIndex, buildWorldView, solveBeatTimes} from "../../beats/story-beat-model";
 import type {BeatState} from "../../beats/story-beat-model";
 import {EMPTY_BEAT_STATE, useChapterFocus, usePlotRoster} from "../../beats/use-chapter-focus";
-import {useHeightFollow} from "../../beats/pane-motion";
+import {useHeightFollow, useWidthFollow} from "../../beats/pane-motion";
 import {useChapterWrites} from "../../beats/use-chapter-writes";
 import {lineNameOf, listOf} from "../../labels";
 import {usePlotText} from "../../text";
@@ -289,9 +289,11 @@ const leaf = computed<"items" | "draft">(() => (!drafts.available || detached.va
 /** 纸卡里换一份内容（翻面、换章）时往哪边挪。 */
 const sheetSwap = ref({dx: 0, dy: 0, scrolled: 0});
 const leaves = useTemplateRef<HTMLElement>("leaves");
+const pickName = useTemplateRef<HTMLElement>("pickName");
 /** 纸卡上写的是哪一章的哪一面；变了就是换了一份。 */
 const leafKey = computed(() => `${chapterId.value ?? ""}:${leaf.value}`);
 useHeightFollow(leafKey, () => leaves.value);
+useWidthFollow(() => chapter.value?.id, () => pickName.value);
 const quoted = computed(() => (session.quote.value !== null && session.quote.value.chapter === chapterId.value ? session.quote.value : null));
 const quotes = computed(() => new Map((slot.value?.draft.sources ?? []).map((source) => [source.beat, source.quote])));
 function turn(to: "items" | "draft", quote: string | null = null): void {
@@ -653,7 +655,7 @@ const headAt = computed(() => {
                                         <header class="ccv-sheet__head" data-cheat-head :data-scene-detach="leaf === 'draft' && props.draftPlace !== null ? CHAPTER_DRAFT_VIEW : undefined">
                                             <DropdownMenu :items="pickerItems" root-class="ccv-pick" @select="pickChapter">
                                                 <button type="button" class="ccv-pick__button nb-ui-focus-ring" :title="titleOf(chapter.id)" data-cheat-pick>
-                                                    <h2 class="ccv-pick__name" data-cheat-label><Transition name="cp-swap"><span :key="chapter.id" class="ccv-pick__words"><span v-if="named" class="ccv-pick__no">{{ String(chapter.order).padStart(2, "0") }}</span><span class="ccv-pick__title">{{ named ? chapter.title : chapter.label }}</span></span></Transition></h2>
+                                                    <h2 ref="pickName" class="ccv-pick__name" data-cheat-label><Transition name="cp-swap"><span :key="chapter.id" class="ccv-pick__words"><span v-if="named" class="ccv-pick__no">{{ String(chapter.order).padStart(2, "0") }}</span><span class="ccv-pick__title">{{ named ? chapter.title : chapter.label }}</span></span></Transition></h2>
                                                     <span v-if="lineChip !== null" class="ccv-pick__line" data-cheat-line>{{ lineChip }}</span>
                                                     <span class="i-lucide-chevron-down" aria-hidden="true" />
                                                 </button>
@@ -1021,10 +1023,10 @@ const headAt = computed(() => {
     top: 10px;
     bottom: 10px;
     width: 12px;
-    border: var(--border-w, 1px) solid var(--cp-edge);
+    outline: 1px solid transparent;
     background: var(--bg-panel);
-    box-shadow: var(--shell-card-shadow, none);
-    transition: transform var(--motion-move) var(--ease-layout), border-color var(--motion-base);
+    box-shadow: var(--elevation-paper);
+    transition: transform var(--motion-move) var(--ease-layout), outline-color var(--motion-base);
 }
 
 .ccv-peek--right {
@@ -1034,7 +1036,7 @@ const headAt = computed(() => {
 }
 
 .ccv-peek:hover {
-    border-color: color-mix(in srgb, var(--accent-main) 38%, transparent);
+    outline-color: color-mix(in srgb, var(--accent-main) 38%, transparent);
 }
 
 .ccv-peek--right:hover {

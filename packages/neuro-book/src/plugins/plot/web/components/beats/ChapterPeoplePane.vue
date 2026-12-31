@@ -145,7 +145,7 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 
             <section v-if="matrix.rows.length > 0" class="cpp-matrix cp-card">
                 <h3 class="cp-head"><span>{{ text("cheat.whoKnows") }}</span><span class="cp-head__count">{{ matrix.rows.length + matrix.more }}</span><span class="cpp-when" data-cheat-knowing-when>{{ text("cheat.asOfStart") }}</span></h3>
-                <div ref="matrixInner" class="cpp-swap">
+                <div><div ref="matrixInner" class="cpp-swap">
                     <Transition name="cp-swap"><table :key="columnsKey" :aria-label="text('cheat.whoKnows')" data-cheat-matrix>
                         <thead><tr><th scope="col">{{ text("cheat.secret") }}</th><th scope="col">{{ text("cheat.reader") }}</th><th v-for="id in columns" :key="id" scope="col" class="cpp-matrix__who" :style="hueOf(id)" :title="personOf(id).name" :aria-label="personOf(id).name">{{ personOf(id).seal }}</th></tr></thead>
                         <tbody>
@@ -162,8 +162,9 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
                         </tbody>
                     </table></Transition>
                     <p v-if="matrix.more > 0" class="cpp-matrix__rest" data-cheat-matrix-more>{{ text("cheat.moreSecrets", {count: matrix.more}) }}</p>
-                    <p class="cpp-legend"><span v-for="degree in LEGEND" :key="degree"><i class="cpp-dot" :data-degree="degree" aria-hidden="true" />{{ text(DEGREE[degree]) }}</span></p>
-                </div>
+                </div></div>
+                <!-- 图例在换的那一格外面：表变高变矮时它跟着卡的底边走，不被裁住。 -->
+                <p class="cpp-legend"><span v-for="degree in LEGEND" :key="degree"><i class="cpp-dot" :data-degree="degree" aria-hidden="true" />{{ text(DEGREE[degree]) }}</span></p>
             </section>
 
             <div ref="actors" class="cpp-actors" role="group" :aria-label="text('hub.actor.label')">
