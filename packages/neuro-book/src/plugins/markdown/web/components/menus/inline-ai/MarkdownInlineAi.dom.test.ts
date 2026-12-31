@@ -724,7 +724,8 @@ describe("几处一起改", () => {
         editor.view.dispatch(editor.state.tr.insertText("付账").setMeta("addToHistory", false));
         await flushPromises();
         expect(quotes()).toEqual(["雨停了，", "灯灭了。"]);
-        expect(find("[data-inline-ai-lost]").textContent).toContain("复制改稿");
+        expect(find("[data-inline-ai-lost]").textContent).toContain("第 2 处在别处改过");
+        expect(document.querySelector("[data-inline-ai-lost-copy]")).not.toBeNull();
         await click("[data-inline-ai-accept-all]");
         expect(file()).toBe("雨停了，屋檐还在滴水。**谁**也没动。\n\n他付账，手在抖。\n\n门关上了，灯灭了。\n\n*没人说话。*\n");
     });

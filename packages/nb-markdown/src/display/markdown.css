@@ -775,7 +775,8 @@
 .nb-markdown .nb-inline-draft-number::before {
     position: absolute;
     z-index: 1;
-    bottom: 1.2em;
+    /* 字框比字身高出几像素；行距正好放得下这一枚。 */
+    bottom: calc(100% - 4px);
     left: -5px;
     display: grid;
     width: 14px;

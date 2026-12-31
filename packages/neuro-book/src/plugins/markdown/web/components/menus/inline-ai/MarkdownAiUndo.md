@@ -4,6 +4,6 @@
 
 # MarkdownAiUndo
 
-刚收下改稿后浮在稿纸底缘的一条（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 输出 9）：能一步撤回，按键写在按钮上。留多久、什么时候作废由宿主管（`session.ts`）；指针停在上面时发 `hold: true`，移开发 `hold: false`，宿主据此停下与重新计时。按下按钮不夺正文的焦点。
+刚收下改稿后浮在稿纸底缘的一条（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 输出 9）：能一步撤回，按键写在按钮上。一轮收下了几处（`places`）时写明几处，撤回时一起退。留多久、什么时候作废由宿主管（`session.ts`）；指针停在上面时发 `hold: true`，移开发 `hold: false`，宿主据此停下与重新计时。按下按钮不夺正文的焦点。
 
 `state:inject`：翻译端口。

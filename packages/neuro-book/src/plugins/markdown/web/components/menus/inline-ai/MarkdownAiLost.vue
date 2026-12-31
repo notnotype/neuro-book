@@ -33,7 +33,7 @@ async function copy(): Promise<void> {
 <template>
     <div class="markdown-ai-lost" :class="props.inside ? undefined : 'nb-surface-glass-elevated'" :data-inside="props.inside ? '' : undefined" role="status" data-inline-ai-lost>
         <span class="markdown-ai-lost__dot" aria-hidden="true" />
-        <span class="markdown-ai-lost__text">{{ text(outcome === "failed" ? "ai.lost.failed" : `ai.lost.${props.lost.kind}`) }}</span>
+        <span class="markdown-ai-lost__text">{{ outcome === "failed" ? text("ai.lost.failed") : props.lost.numbers.length > 0 ? text(`ai.lost.${props.lost.kind === "draft" ? "draftAt" : "placeAt"}`, {numbers: props.lost.numbers.join(text("ai.orderSeparator"))}) : text(props.lost.kind === "request" ? "ai.lost.request" : "ai.lost.draft") }}</span>
         <Button v-if="props.lost.text !== ''" size="xs" variant="secondary" :icon-class="outcome === 'copied' ? 'i-lucide-check' : 'i-lucide-copy'" data-inline-ai-lost-copy @mousedown.prevent @click="copy">{{ text(outcome === "copied" ? "ai.lost.copied" : props.lost.kind === "draft" ? "ai.lost.copyDraft" : "ai.lost.copyRequest") }}</Button>
         <IconButton size="xs" icon-class="i-lucide-x" :title="text('ai.dismiss')" :aria-label="text('ai.dismiss')" @mousedown.prevent @click="emit('close')" />
     </div>

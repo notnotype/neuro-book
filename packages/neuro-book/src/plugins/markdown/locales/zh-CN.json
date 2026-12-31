@@ -94,7 +94,8 @@
             "copyRequest": "复制要求",
             "copied": "已复制",
             "failed": "没能复制，再试一次",
-            "place": "有一处在别处改过，这一处不改了"
+            "draftAt": "第 {{numbers}} 处在别处改过，改稿放不回去了",
+            "placeAt": "第 {{numbers}} 处在别处改过，这一处不改了"
         },
         "settings": "去设置",
         "continueRegion": "继续写",

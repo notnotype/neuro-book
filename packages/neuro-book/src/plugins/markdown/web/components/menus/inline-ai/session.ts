@@ -97,6 +97,8 @@ export interface LostDraft {
     /** 作者看到的那一版的全文，几处时各占一段；一个字都还没写出来时是写好的要求。`place` 时为空：那一处还没有稿，要求也还在框里。 */
     readonly text: string;
     readonly kind: "draft" | "request" | "place";
+    /** 是哪几处（标的号）；这一轮只有一处、或整轮都没了时为空。 */
+    readonly numbers: readonly number[];
 }
 
 /** 改写框里的一处：标号、原文开头，与此刻到了哪一步。`missing` 是这一轮写完了、唯独它没有稿。 */
@@ -280,9 +282,10 @@ export function createInlineAiSession(options: {
         const request = [asking, run?.refine ?? "", asked].find((item) => item.trim() !== "") ?? "";
         // 前一处的还没拿走：接在它后面，不顶掉。
         const before = lost.value?.kind === "draft" ? [lost.value.text] : [];
-        if (said.length > 0) lost.value = {text: [...before, ...said].join("\n\n"), kind: "draft"};
-        else if (!all) lost.value ??= {text: "", kind: "place"};
-        else if (before.length === 0) lost.value = request === "" ? null : {text: request, kind: "request"};
+        const numbers = all ? [] : [...(lost.value?.numbers ?? []), ...gone.map((item) => item.number)];
+        if (said.length > 0) lost.value = {text: [...before, ...said].join("\n\n"), kind: "draft", numbers};
+        else if (!all) lost.value = {text: before.join(""), kind: before.length > 0 ? "draft" : "place", numbers};
+        else if (before.length === 0) lost.value = request === "" ? null : {text: request, kind: "request", numbers};
     }
     const follow = (editor: Editor | null): void => {
         if (editor === watched) return;

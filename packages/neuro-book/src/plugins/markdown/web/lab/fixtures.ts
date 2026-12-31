@@ -152,10 +152,10 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof MarkdownAiLost>({
         component: "MarkdownAiLost",
         scenes: [
-            {id: "draft", label: "改稿放不回去", input: {props: {lost: {text: "他慌忙掏出一叠钱。", kind: "draft"}}}},
-            {id: "place", label: "在框里：别的几处还没定，去掉的一处没有稿", input: {props: {inside: true, lost: {text: "", kind: "place"}}}},
-            {id: "request", label: "只有要求", input: {props: {lost: {text: "更笨拙一点", kind: "request"}}}},
-            {id: "english", label: "英文界面", input: {props: {lost: {text: "He fumbled for the cash.", kind: "draft"}}}},
+            {id: "draft", label: "改稿放不回去", input: {props: {lost: {text: "他慌忙掏出一叠钱。", kind: "draft", numbers: []}}}},
+            {id: "place", label: "在框里：别的几处还没定，去掉的一处没有稿", input: {props: {inside: true, lost: {text: "", kind: "place", numbers: [2]}}}},
+            {id: "request", label: "只有要求", input: {props: {lost: {text: "更笨拙一点", kind: "request", numbers: []}}}},
+            {id: "english", label: "英文界面", input: {props: {lost: {text: "He fumbled for the cash.", kind: "draft", numbers: []}}}},
         ],
         load: async () => withText(createSubjectFixture<typeof MarkdownAiLost>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue")).default, {events: ["close"]})),
     }),
