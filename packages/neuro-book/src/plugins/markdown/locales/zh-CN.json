@@ -51,7 +51,7 @@
             }
         },
         "handoff": "转交写作搭子",
-        "placeholder": "想怎么改这一段，回车生成",
+        "placeholder": "想怎么改，回车生成；再选一段能一起改",
         "placeholderInsert": "接下来写什么，回车开始",
         "placeholderBeat": "这一拍有什么要求，回车开始",
         "generate": "生成",
@@ -142,6 +142,9 @@
         "missing": "这一处没写出来",
         "writeMissing": "写这一处",
         "appliedMany": "已收下 {{count}} 处",
+        "appliedSome": "收下 {{count}} 处，退回 {{dropped}} 处",
+        "dropped": "已全部退回",
+        "restore": "找回改稿",
         "places": {
             "label": "圈了哪几处",
             "add": "圈上一起改",

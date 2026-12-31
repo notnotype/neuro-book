@@ -60,7 +60,7 @@ const session = createInlineAiSession({
     labels: () => ({keepOriginal: text("ai.hunkReject"), takeChange: text("ai.hunkAccept")}),
     onBlocked: () => float.value?.nudge(),
 });
-const {phase, task, beat, instruction, refinement, asking, failure, tooLong, full, docked, spots, views, view, currentId, applied, lost, current, opened, resumed, version, versions} = session;
+const {phase, task, beat, instruction, refinement, asking, failure, tooLong, full, docked, spots, views, view, currentId, applied, dropped, lost, current, opened, resumed, version, versions} = session;
 /** 改写框里的预设清单开着没有。 */
 const presetsOpen = ref(false);
 
@@ -80,7 +80,7 @@ watch(active, (now) => {
     emit("active", now);
     if (!now) emit("done", keeping);
 }, {flush: "sync"});
-watch(() => applied.value !== null, (now) => emit("undoable", now), {flush: "sync"});
+watch(() => applied.value !== null || dropped.value !== null, (now) => emit("undoable", now), {flush: "sync"});
 const PAGING_KEYS = new Set(["PageUp", "PageDown", "Home", "End"]);
 watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanup) => {
     if (scroller === null) return;
@@ -192,8 +192,10 @@ function toCard(): void {
 }
 
 /**
- * 稿子写到框下面、底缘下面去了：稿面跟着往下走，一帧走剩下的一小截，看着是滑过去的。作者自己滚过就不跟（`keep`），这一版写完也不再动。
+ * 稿子快写到框、底缘那里了：稿面跟着往下走，一帧走剩下的一小截，看着是滑过去的。提前一行多就开始走，折行、另起一段时新的一行一出来就在
+ * 框上面；来得太快、已经被挡住的那一截当即补上。作者自己滚过就不跟（`keep`），这一版写完也不再动。
  */
+const AHEAD_LINES = 1.6;
 let chasing = true;
 let chase: number | null = null;
 watch(phase, async (now, before) => {
@@ -205,7 +207,8 @@ watch(phase, async (now, before) => {
 }, {flush: "sync"});
 watch(() => (phase.value === "streaming" ? view.value : null), (now) => {
     // 接着写的一开始就露出光标：等字的那一会儿也看得见会写在哪儿。
-    if (now !== null && (now.text !== "" || now.kind === "insert") && chasing) chase ??= requestAnimationFrame(follow);
+    // 与刚画上去的字在同一帧里先走一步：等到下一帧，新的一行会先在框后面露一下。
+    if (now !== null && (now.text !== "" || now.kind === "insert") && chasing && chase === null) follow();
 }, {flush: "post"});
 // 又圈了一处：框长高、落到底部，别压着刚圈的字。几处一起写：写到下一处就跟过去看，作者自己滚开了就不跟。写完从头一处看起，之后每换一处都露出来。
 watch(() => (listed.value ? currentId.value : null), async (id) => {
@@ -219,10 +222,16 @@ function follow(): void {
     const {scroller, editor} = props;
     const caret = editor?.view.dom.querySelector(".nb-inline-draft-caret");
     if (scroller === null || caret == null || !chasing) return;
-    const rest = float.value?.hiddenBelow(caret.getBoundingClientRect().bottom) ?? 0;
+    const {bottom} = caret.getBoundingClientRect();
+    const line = Number.parseFloat(getComputedStyle(caret).lineHeight);
+    const hidden = float.value?.hiddenBelow(bottom) ?? 0;
+    const rest = float.value?.hiddenBelow(bottom + (Number.isFinite(line) ? line * AHEAD_LINES : 0)) ?? 0;
+    const before = scroller.scrollTop;
     if (rest < 1) return;
-    origin ??= scroller.scrollTop;
-    scroller.scrollTop += Math.max(1, rest * 0.18);
+    origin ??= before;
+    scroller.scrollTop = before + Math.max(1, hidden, rest * 0.18);
+    // 到底了，没得再走。
+    if (scroller.scrollTop === before) return;
     chase = requestAnimationFrame(follow);
 }
 onBeforeUnmount(() => {
@@ -250,12 +259,28 @@ function discard(): void {
     session.close();
     if (back !== null && props.scroller !== null) props.scroller.scrollTop = back;
 }
-/** 整轮都不要了。圈了几处时没有哪一处是“刚才选着的”，不变回选区菜单。 */
+/** 圈了几处时没有哪一处是“刚才选着的”：选区收成光标，选区菜单不跟着冒出来。 */
+function collapse(): void {
+    const {editor} = props;
+    if (editor !== null && !editor.state.selection.empty) editor.commands.setTextSelection(editor.state.selection.to);
+}
+/** 整轮都不要了。只有一处时变回选区菜单。 */
 function cancel(): void {
     const back = task.value === "rewrite" && !docked.value;
+    if (listed.value) collapse();
     focusBody();
     if (back) emit("resume");
     discard();
+}
+/** 剩下的几处全退回：点一下就都没了，撤回条留着时还能找回来。 */
+function rejectAll(): void {
+    collapse();
+    focusBody();
+    session.dropAll();
+}
+function restore(): void {
+    session.restore();
+    void nextTick(toCard);
 }
 /** 把刚选的字也圈上，接着写要求。 */
 function circle(): void {
@@ -327,14 +352,15 @@ function onCardKeydown(event: KeyboardEvent): void {
 
 defineExpose({
     /**
-     * 开一轮。已经有一轮时不另开，回到它的框里：作者接着打的字不能落进正文。只有还在写要求、又选了别的字时，那几个字也圈进来；写新稿的要求
+     * 开一轮。已经有一轮时不另开，回到它的框里：作者接着打的字不能落进正文。只有还在写要求、又选了别的字时，那几个字也圈进来，盖着已经圈的就换掉它；写新稿的要求
      * 还没发时换成改这几个字，写了一半的话带着走。开不了返回 false。
      */
     open: (request: OpenInline): boolean => {
         if (!props.enabled) return false;
         if (phase.value === "idle") return session.open(request);
         const selection = props.editor?.state.selection;
-        const elsewhere = selection !== undefined && !selection.empty && !views.value.some((item) => item.kind === "rewrite" && item.from <= selection.from && selection.to <= item.to);
+        // 正好是圈着的那几个字时只是回到框里；圈着的字里再选一小段是要圈小一点。
+        const elsewhere = selection !== undefined && !selection.empty && !views.value.some((item) => item.kind === "rewrite" && item.from === selection.from && selection.to === item.to);
         if (phase.value === "prompt" && request.task === "rewrite" && elsewhere) {
             if (kind.value === "rewrite") session.circle();
             else if (!session.open({...request, instruction: request.instruction ?? instruction.value})) return false;
@@ -372,7 +398,7 @@ defineExpose({
                     @drop="drop"
                     @next="session.move(1)"
                     @accept="accept(true)"
-                    @reject="cancel"
+                    @reject="rejectAll"
                 />
                 <MarkdownAiPrompt
                     v-if="phase === 'prompt'"
@@ -426,12 +452,13 @@ defineExpose({
         :editor="props.editor"
         :scroller="props.scroller"
         :circled="views"
+        :card="() => float?.element() ?? null"
         :shortcut="props.menus.keyLabel(INLINE_AI_KEY)"
         @circle="circle"
     />
     <Transition name="markdown-inline-ai-float">
-        <div v-if="applied !== null" class="markdown-inline-ai__undo">
-            <MarkdownAiUndo :kind="applied.kind" :places="applied.places" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @close="session.dismissUndo()" @hold="session.holdUndo" />
+        <div v-if="applied !== null || dropped !== null" class="markdown-inline-ai__undo">
+            <MarkdownAiUndo :kind="applied?.kind ?? 'rewrite'" :places="applied?.places ?? 0" :dropped="dropped?.places ?? 0" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @restore="restore" @close="session.dismissUndo()" @hold="session.holdUndo" />
         </div>
         <div v-else-if="lost !== null && phase === 'idle'" class="markdown-inline-ai__undo">
             <MarkdownAiLost :lost="lost" @close="session.dismissLost()" />

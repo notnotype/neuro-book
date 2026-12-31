@@ -32,6 +32,13 @@ const several = computed(() => props.phase === "review" && props.spots.length > 
 
 <template>
     <div class="markdown-ai-places nb-inline-draft-pen" role="group" :aria-label="text('ai.places.label')" :data-phase="props.phase" data-inline-ai-places>
+        <!-- 浮在右上角，几枚号绕着它排：头一行让开它，第二行起铺满。所以要写在清单前面。 -->
+        <div v-if="several" class="markdown-ai-places__all">
+            <span class="markdown-ai-places__left" role="status" data-inline-ai-left>{{ text("ai.places.left", {count: props.spots.length}) }}</span>
+            <IconButton size="xs" icon-class="i-lucide-arrow-down" :title="`${text('ai.places.next')} (Alt+↓)`" :aria-label="text('ai.places.next')" data-inline-ai-next @click="emit('next')" />
+            <Button size="xs" variant="ghost" data-inline-ai-reject-all @click="emit('reject')">{{ text("ai.places.rejectAll") }}</Button>
+            <Button size="xs" variant="ghost" :disabled="!props.acceptable" data-inline-ai-accept-all @click="emit('accept')">{{ text("ai.places.acceptAll") }}</Button>
+        </div>
         <TransitionGroup name="markdown-ai-place" tag="div" class="markdown-ai-places__list">
             <span v-for="spot in props.spots" :key="spot.id" class="markdown-ai-place" :data-current="spot.id === props.current ? '' : undefined" :data-state="spot.state" :data-inline-ai-place="spot.number">
                 <button type="button" class="markdown-ai-place__pick nb-ui-focus-ring" :aria-current="spot.id === props.current" :aria-label="text('ai.places.go', {number: spot.number, quote: spot.quote})" @click="emit('pick', spot.id)">
@@ -41,39 +48,31 @@ const several = computed(() => props.phase === "review" && props.spots.length > 
                 <button v-if="props.phase === 'prompt'" type="button" class="markdown-ai-place__drop nb-ui-focus-ring" :title="text('ai.places.drop')" :aria-label="text('ai.places.drop')" @click="emit('drop', spot.id)"><span class="i-lucide-x" aria-hidden="true" /></button>
             </span>
         </TransitionGroup>
-        <div v-if="several" class="markdown-ai-places__all">
-            <span class="markdown-ai-places__left" role="status" data-inline-ai-left>{{ text("ai.places.left", {count: props.spots.length}) }}</span>
-            <IconButton size="xs" icon-class="i-lucide-arrow-down" :title="`${text('ai.places.next')} (Alt+↓)`" :aria-label="text('ai.places.next')" data-inline-ai-next @click="emit('next')" />
-            <Button size="xs" variant="ghost" data-inline-ai-reject-all @click="emit('reject')">{{ text("ai.places.rejectAll") }}</Button>
-            <Button size="xs" variant="ghost" :disabled="!props.acceptable" data-inline-ai-accept-all @click="emit('accept')">{{ text("ai.places.acceptAll") }}</Button>
-        </div>
     </div>
 </template>
 
 <style scoped>
 .markdown-ai-places {
-    display: flex;
+    display: flow-root;
     flex-shrink: 0;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 9px 8px 0 11px;
+    /* 每一枚自己带着下边、右边的 5px。 */
+    padding: 9px 3px 0 11px;
+    margin-bottom: -5px;
 }
 
 .markdown-ai-places__list {
     position: relative;
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    gap: 5px;
-    min-width: 0;
+    font-size: 0;
 }
 
 .markdown-ai-place {
     display: inline-flex;
     align-items: center;
     height: 24px;
+    margin: 0 5px 5px 0;
     border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--text-main) 5.5%, transparent);
+    vertical-align: top;
     color: var(--text-secondary);
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
@@ -167,11 +166,15 @@ const several = computed(() => props.phase === "review" && props.spots.length > 
 }
 
 .markdown-ai-places__all {
-    display: inline-flex;
-    flex-shrink: 0;
+    /* 清单的盒子占满整行、又定了位，会盖住浮着的这几枚按钮。 */
+    position: relative;
+    z-index: 1;
+    display: flex;
+    float: right;
     align-items: center;
     gap: 2px;
     height: 24px;
+    margin: 0 5px 5px;
 }
 
 .markdown-ai-places__left {
@@ -200,17 +203,16 @@ const several = computed(() => props.phase === "review" && props.spots.length > 
 }
 
 @container (max-width: 520px) {
+    /* 放不进同一行：几枚号自己占满，这一排收在下面靠右。 */
     .markdown-ai-places {
-        flex-wrap: wrap;
-        row-gap: 4px;
-    }
-
-    .markdown-ai-places__list {
-        flex-basis: 100%;
+        display: flex;
+        flex-direction: column;
     }
 
     .markdown-ai-places__all {
-        margin-inline-start: auto;
+        order: 1;
+        align-self: flex-end;
+        margin-block: 0 5px;
     }
 }
 

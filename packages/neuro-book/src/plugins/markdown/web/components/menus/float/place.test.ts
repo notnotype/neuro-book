@@ -1,7 +1,7 @@
 /** 选区菜单与改写框摆在哪（docs/specs/workbench/markdown-editing.md 输出 7、docs/specs/workbench/inline-ai.md 输出 3）。 */
 import {describe, expect, it} from "bun:test";
 
-import {cardRoom, cardSide, cardSpan, cardTop, clearOf, dockClear, dockRoom, dockSpan, dockTop, EDGE, inSight, outOfSight, placeMenu, rowsToShow, scrollForCard, scrollForCaret, scrollToShow} from "./place";
+import {cardRoom, cardSide, cardSpan, cardTop, clearOf, dockClear, dockRoom, dockSpan, dockTop, EDGE, inSight, outOfSight, placeMenu, placePill, rowsToShow, scrollForCard, scrollForCaret, scrollToShow} from "./place";
 import type {Anchor, Area} from "./place";
 
 const area: Area = {width: 1100, height: 780};
@@ -115,6 +115,14 @@ describe("停在底部", () => {
         expect(dockTop(area, dockRoom(area))).toBeGreaterThan(200);
     });
 
+    it("窄稿面里两边都让出收起来的写作搭子那么宽", () => {
+        for (const width of [340, 476, 616]) {
+            const span = dockSpan({left: 48, width: width - 96}, {width, height: 780});
+            expect(span.left).toBeGreaterThanOrEqual(68);
+            expect(span.left + span.width).toBeLessThanOrEqual(width - 68);
+        }
+    });
+
     it("正在写的一行滚到框的上面", () => {
         const by = scrollForCaret(770, area, "docked", height);
         expect(770 - by).toBeLessThanOrEqual(dockTop(area, height));
@@ -134,6 +142,29 @@ describe("停在底部", () => {
             expect(at.bottom).toBeLessThanOrEqual(free.height);
         }
         expect(after({top: 1500, bottom: 1500 + free.height * 2}).top).toBe(EDGE);
+    });
+});
+
+describe("圈上一起改的小按钮", () => {
+    const size = {width: 130, height: 34};
+    const clear = (at: {top: number}, card: {top: number; bottom: number}, row: Anchor): void => {
+        expect(at.top + size.height <= card.top || at.top >= card.bottom).toBe(true);
+        expect(at.top + size.height <= row.top || at.top >= row.bottom).toBe(true);
+        expect(at.top).toBeGreaterThanOrEqual(0);
+        expect(at.top + size.height).toBeLessThanOrEqual(area.height);
+    };
+
+    it("选在框的上面一行、下面一行、贴着稿面顶边，都不压框、不压选中的字", () => {
+        const card = {top: 300, bottom: 344};
+        for (const top of [270, 350, 380]) clear(placePill(line(top), area, size, card), card, line(top));
+        const high = {top: 40, bottom: 84};
+        clear(placePill(line(6), area, size, high), high, line(6));
+    });
+
+    it("离框远时与选区菜单同一个位置", () => {
+        const {left, top} = placeMenu(line(500), area, size);
+        expect(placePill(line(500), area, size, {top: 100, bottom: 144})).toEqual({left, top});
+        expect(placePill(line(500), area, size, null)).toEqual({left, top});
     });
 });
 

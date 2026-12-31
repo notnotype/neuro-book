@@ -49,6 +49,20 @@ export function clearOf(rows: Pick<Anchor, "top" | "bottom">, notes: ReadonlyArr
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
 const inset = (left: number, width: number, area: Area): number => Math.round(clamp(left, EDGE, area.width - width - EDGE));
 
+/** 停着的一块，小按钮不压在它上面。 */
+export interface Obstacle {
+    readonly top: number;
+    readonly bottom: number;
+}
+/** 圈上一起改的小按钮：摆法同菜单，但不压着改写框。选区紧挨着框、那一边放不下时换另一边；两边都不行时越过框，放在框的外面。 */
+export function placePill(anchor: Anchor, area: Area, size: {readonly width: number; readonly height: number}, card: Obstacle | null): {readonly left: number; readonly top: number} {
+    const {left, top} = placeMenu(anchor, area, size);
+    const free = (at: number): boolean => at >= EDGE_BLOCK && at + size.height <= area.height - EDGE_BLOCK && (card === null || at + size.height <= card.top || at >= card.bottom);
+    if (card === null) return {left, top};
+    const spots = [anchor.top - size.height - MENU_GAP, anchor.bottom + MENU_GAP, card.top - size.height - EDGE_BLOCK, card.bottom + EDGE_BLOCK];
+    return {left, top: Math.round(spots.find(free) ?? top)};
+}
+
 /** 菜单：放得下就在选区上面，否则在下面；选区把上下都占满时贴着露出来的顶边。 */
 export function placeMenu(anchor: Anchor, area: Area, size: {readonly width: number; readonly height: number}): {readonly left: number; readonly top: number; readonly side: Side} {
     const left = inset(anchor.left - 8, size.width, area);
@@ -112,10 +126,12 @@ export function scrollForCaret(bottom: number, area: Area, side: Side | "docked"
 
 /** 停在底部时离稿面底缘多远：与撤回条、下一拍带子同一条线。 */
 const DOCK_GAP = 16;
+/** 停在底部时两边至少各让出这么宽：右下角是收起来的写作搭子（头像 48、离边 12），窄窗口里会压住“收下”。左边一样让，框还在版心正中。 */
+const DOCK_ASIDE = 68;
 
-/** 停在底部时放在版心正中；宽度同浮在旁边时。 */
+/** 停在底部时放在版心正中；宽度同浮在旁边时，稿面窄时再收一点。 */
 export function dockSpan(column: {readonly left: number; readonly width: number}, area: Area): {readonly left: number; readonly width: number} {
-    const {width} = cardSpan({left: column.left, top: 0, bottom: 0}, column, area);
+    const width = Math.min(cardSpan({left: column.left, top: 0, bottom: 0}, column, area).width, area.width - DOCK_ASIDE * 2);
     return {left: inset(column.left + (column.width - width) / 2, width, area), width};
 }
 export const dockTop = (area: Area, height: number): number => Math.round(area.height - DOCK_GAP - height);

@@ -7,15 +7,17 @@ import {onBeforeUnmount, onMounted, ref, useTemplateRef} from "vue";
 import {usePluginText} from "nbook/shared/use-plugin-text";
 
 import type zhCN from "../../../../locales/zh-CN.json";
-import {placeMenu} from "../float/place";
+import {placePill} from "../float/place";
 import {textRect} from "../selection-anchor";
 
 const props = defineProps<{
     editor: Editor;
     /** 稿面的滚动容器；这一枚与它平级，收在它露出来的那一块里。 */
     scroller: HTMLElement;
-    /** 已经圈着的几处：选区落在其中一处里面时不出。 */
+    /** 已经圈着的几处：正好选着其中一处时不出。 */
     circled: ReadonlyArray<{readonly from: number; readonly to: number}>;
+    /** 改写框：不压在它上面。 */
+    card: () => HTMLElement | null;
     /** 按键的写法，按平台写好。 */
     shortcut: string;
 }>();
@@ -31,13 +33,14 @@ let dragging = false;
 function update(): void {
     const {editor, scroller} = props;
     const {from, to, empty} = editor.state.selection;
-    shown.value = !dragging && !empty && editor.view.hasFocus() && editor.state.doc.textBetween(from, to).trim() !== "" && !props.circled.some((place) => from >= place.from && to <= place.to);
+    shown.value = !dragging && !empty && editor.view.hasFocus() && editor.state.doc.textBetween(from, to).trim() !== "" && !props.circled.some((place) => from === place.from && to === place.to);
     const [layer, element] = [clip.value, pill.value];
     if (!shown.value || layer === null || element === null) return;
     const area = {width: scroller.clientWidth, height: scroller.clientHeight};
     Object.assign(layer.style, {left: `${String(scroller.offsetLeft)}px`, top: `${String(scroller.offsetTop)}px`, width: `${String(area.width)}px`, height: `${String(area.height)}px`});
     const [rect, origin] = [textRect(editor, from, to), scroller.getBoundingClientRect()];
-    const spot = placeMenu({left: rect.left - origin.left, top: rect.top - origin.top, bottom: rect.bottom - origin.top}, area, {width: element.offsetWidth, height: element.offsetHeight});
+    const card = props.card()?.getBoundingClientRect();
+    const spot = placePill({left: rect.left - origin.left, top: rect.top - origin.top, bottom: rect.bottom - origin.top}, area, {width: element.offsetWidth, height: element.offsetHeight}, card === undefined ? null : {top: card.top - origin.top, bottom: card.bottom - origin.top});
     element.style.transform = `translate(${String(spot.left)}px, ${String(spot.top)}px)`;
 }
 let frame: number | null = null;

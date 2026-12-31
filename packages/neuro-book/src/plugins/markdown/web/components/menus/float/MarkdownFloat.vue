@@ -300,10 +300,18 @@ function nudge(): void {
 /** 换到另一处以后调：重新量那一处在哪，再露出来。`settle` 是刚在它末尾写完：比露出来的还高时留在末尾，不跳回开头。 */
 function follow(settle = false): void {
     place();
-    if (settle && placed !== null && placed.anchor.bottom - placed.anchor.top > dockClear(placed.area, placed.height).height - EDGE) return;
+    if (settle && placed !== null && props.scroller !== null) {
+        const {height} = dockClear(placed.area, placed.height);
+        if (placed.anchor.bottom - placed.anchor.top > height - EDGE) {
+            if (placed.anchor.bottom > height) scrollBy(props.scroller, placed.anchor.bottom - height);
+            return;
+        }
+    }
     bringIn();
 }
-defineExpose({reveal, follow, hiddenBelow, nudge});
+/** 浮层此刻的那一块，没画时为 null；别的浮层据此避开它。 */
+const element = (): HTMLElement | null => frame.value;
+defineExpose({reveal, follow, hiddenBelow, nudge, element});
 
 watch(() => [props.mode, `${props.face}:${String(props.docked)}`, props.opened] as const, ([mode, , opened], before) => {
     if (mode === null) {

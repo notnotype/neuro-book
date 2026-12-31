@@ -761,6 +761,49 @@ describe("几处一起改", () => {
         expect(file()).toBe(THREE);
     });
 
+    it("全部退回以后能找回：几处、看着哪一处都照旧；前面收下过的还能一起撤回", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await reviewed(editor, generations);
+        await click("[data-inline-ai-accept]");
+        await click('[data-inline-ai-place="3"] button');
+        await click("[data-inline-ai-reject-all]");
+        expect(added(editor)).toEqual([]);
+        expect(document.querySelector("[data-inline-ai-undo-action]")).not.toBeNull();
+        await click("[data-inline-ai-restore]");
+        expect(find("[data-inline-ai-place][data-current]").dataset.inlineAiPlace).toBe("3");
+        expect(added(editor)).toContain("慌忙");
+        await click("[data-inline-ai-accept-all]");
+        expect(file()).toBe(WRITTEN);
+        await click("[data-inline-ai-undo-action]");
+        expect(file()).toBe(THREE);
+    });
+
+    it("全部退回以后又打了字：照样找得回来，那几个字不会被一起撤掉", async () => {
+        const {editor, generations, file} = harness(THREE);
+        await reviewed(editor, generations);
+        await click("[data-inline-ai-reject-all]");
+        editor.view.dispatch(editor.state.tr.insertText("昨夜", 1));
+        await flushPromises();
+        await click("[data-inline-ai-restore]");
+        await click("[data-inline-ai-accept-all]");
+        await click("[data-inline-ai-undo-action]");
+        expect(file()).toBe(`昨夜${THREE}`);
+    });
+
+    it("圈着的字里再选一小段按 Ctrl+J：换成新圈的那几个字，只有一处时框还浮在旁边；正好选着圈的那几个字时只回到框里", async () => {
+        const {editor, generations} = harness(THREE);
+        await circled(editor, "他掏钱，手在抖。");
+        await write(input(), "更笨");
+        await circled(editor, "手在抖");
+        await circled(editor, "手在抖");
+        expect(document.querySelector("[data-inline-ai-places]")).toBeNull();
+        expect(input().value).toBe("更笨");
+        await circled(editor, "雨停了，", "灯灭了。", "灯灭了");
+        expect(texts(".markdown-ai-place__quote")).toEqual(["雨停了，", "手在抖", "灯灭了"]);
+        await click("[data-inline-ai-submit]");
+        expect(generations[0]!.request.places.map((place) => place.selection)).toEqual(["雨停了，", "手在抖", "灯灭了"]);
+    });
+
     it("中途作者自己改了别的字：收过的几处不再归撤回条管，免得连作者的字一起退掉", async () => {
         const {editor, generations, file} = harness(THREE);
         await reviewed(editor, generations);

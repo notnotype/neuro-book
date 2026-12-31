@@ -636,7 +636,7 @@
 
 /*
  * 画在正文原处的 AI 改稿（`editor/inline-draft.ts`），像拿一支绿笔在稿纸上改过：新写的字是笔的颜色、垫一块淡底，删掉的字用同一支笔划一道，没动的
- * 字照旧。平时大小、只换一两个字时也要一眼看得见，所以字色、底、划线三样都用。
+ * 字照旧。平时大小、只换一两个字时也要一眼看得见，所以字色、底、划线三样都用。接着写的稿整段都是新字，不用靠底色分出来，只留笔色：几百字都垫着底读着累。
  *
  * 笔色从主题里表示“成了”的绿来，提亮一点、艳一点，隔着一行字也跳得出来，淡底上仍有 4.6:1。跟着主题与明暗走。不用蓝（留给选中与链接），也不用红褐、
  * 琥珀、紫：设定名、对白与行下小字的几套配色占着。不加粗：和作者自己加粗的字分不开；描边只有一丝，补上字色变浅后显得细下去的笔画。
@@ -669,6 +669,11 @@
     background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 15%, transparent);
     color: var(--nb-inline-draft-pen);
     -webkit-text-stroke: 0.018em currentColor;
+}
+
+/* 接着写的稿没有取舍（不带 `data-draft-hunk`）。 */
+.nb-markdown .nb-inline-draft-added:not([data-draft-hunk]) {
+    background-color: transparent;
 }
 
 /* 从中间拆成两段的一处：底由每一行字自己垫，后一段的缩进不染上。 */
@@ -794,6 +799,11 @@
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
+/* 头一个字上面有注音：让到注音左边，与它齐高。注音每边最多探出 0.45em（见上面 `ruby::before`）。 */
+.nb-markdown .nb-inline-draft-number[data-ruby]::before {
+    left: calc(-14px - 0.45em - var(--nb-inline-draft-lead, 0) * 1em);
+}
+
 .nb-markdown .nb-inline-draft-number[data-current="false"]::before {
     background: color-mix(in srgb, var(--nb-inline-draft-pen) 20%, var(--bg-main));
     color: var(--nb-inline-draft-pen);
@@ -824,9 +834,10 @@
     display: contents;
 }
 
-/* 段距同正文的块与块之间（`.nb-markdown > * + *`），它们不是正文的直接子元素，另写一条。 */
-.nb-markdown > .nb-inline-draft-paragraphs:not(:first-child) > p,
-.nb-markdown .nb-inline-draft-paragraphs > p + p {
+/* 段距同正文的块与块之间（`.nb-markdown > * + *`），它们不是正文的直接子元素，另写一条。批注块与提示块里
+ * 有同样的段距；引用、列表项里没有，也就不给，收下时不跳。 */
+:is(.nb-markdown, .nb-markdown .nb-comment-block, .nb-markdown .nb-callout__content) > .nb-inline-draft-paragraphs:not(:first-child) > p,
+:is(.nb-markdown, .nb-markdown .nb-comment-block, .nb-markdown .nb-callout__content) > .nb-inline-draft-paragraphs > p + p {
     margin-top: var(--markdown-block-gap, 0.75em);
 }
 
@@ -856,9 +867,13 @@
     animation: nb-inline-draft-accepted calc(var(--motion-enter) * 2) var(--ease-layout);
 }
 
+.nb-markdown .nb-inline-draft-accepted[data-bare] {
+    --nb-inline-draft-wash: 0%;
+}
+
 @keyframes nb-inline-draft-accepted {
     from {
-        background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 15%, transparent);
+        background-color: color-mix(in srgb, var(--nb-inline-draft-pen) var(--nb-inline-draft-wash, 15%), transparent);
         color: var(--nb-inline-draft-pen);
     }
 }
