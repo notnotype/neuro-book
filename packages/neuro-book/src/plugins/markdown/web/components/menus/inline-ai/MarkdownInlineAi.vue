@@ -262,10 +262,10 @@ function circle(): void {
     session.circle();
     void nextTick(toCard);
 }
-/** 框停在底部、说的那一处却滚出去了：不收也不退看不见的字，这一下只滚回去。 */
+/** 要收、要退的字此刻一行都没露着：不收也不退，这一下只滚回去。 */
 function unseen(): boolean {
-    if (!docked.value || !away.value || phase.value !== "review") return false;
-    toCard();
+    if (phase.value !== "review" || float.value?.reveal() !== true) return false;
+    bar.value?.focus();
     return true;
 }
 /** 退回正看着的这一处；还有别的几处没定就换到下一处。 */
@@ -301,7 +301,7 @@ function toCompanion(): void {
 function openSettings(reason: InlineFailure): void {
     props.menus.execute(OPEN_SETTINGS_COMMAND, {section: reason === "unconfigured" ? ROLES_SECTION : PROVIDERS_SECTION});
 }
-/** 框随那一段滚出视野、藏着时，焦点还在里面：看不见的时候不收下、不丢掉，这一下只滚回去。停在底部的框不藏，由 `unseen` 管。 */
+/** 框随那一段滚出视野、藏着时，焦点还在里面：看不见的时候不收下、不丢掉，这一下只滚回去。框还露着时由 `unseen` 管。 */
 function onHiddenKeydown(event: KeyboardEvent): void {
     if (docked.value || !away.value || event.isComposing || !(event.key === "Enter" || event.key === "Escape" || (event.key === " " && event.target instanceof HTMLButtonElement))) return;
     event.preventDefault();
@@ -357,7 +357,7 @@ defineExpose({
 </script>
 
 <template>
-    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :docked="docked" :face="face" :opened="opened" @reveal="onReveal" @away="(now) => { away = now; }">
+    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :docked="docked" :reviewing="phase === 'review'" :face="face" :opened="opened" @reveal="onReveal" @away="(now) => { away = now; }">
         <template #menu="{room}"><slot name="menu" :room="room" /></template>
         <template #card>
             <div class="markdown-inline-ai__card" @keydown.capture="onHiddenKeydown" @keydown="onCardKeydown">

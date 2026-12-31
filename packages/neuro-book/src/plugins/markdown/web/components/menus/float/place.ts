@@ -94,6 +94,16 @@ export function cardTop(anchor: Anchor, area: Area, side: Side, height: number):
 /** 那一段一点都看不见了：改写框收起来，换成稿纸底缘的一条提醒。露出不到半行也算看不见。稿面还没排出高度时说不上。 */
 export const outOfSight = (anchor: Pick<Anchor, "top" | "bottom">, area: Area): boolean => area.height > 0 && (anchor.bottom < EDGE || anchor.top > area.height - EDGE);
 
+type Rows = Pick<Anchor, "top" | "bottom">;
+/** 这几行里有没有一行露在 `gaps` 的某一截里；露出不到半行不算。 */
+export const inSight = (rows: readonly Rows[], gaps: readonly Rows[]): boolean => rows.some((row) => gaps.some((gap) => Math.min(row.bottom, gap.bottom) - Math.max(row.top, gap.top) >= Math.min(EDGE, row.bottom - row.top)));
+
+/** 滚回来时给看哪一截：那一处放得下就是整个一处；放不下时只看改动，免得滚到了那一处、改动还在外面。 */
+export function rowsToShow(place: Rows, changes: readonly Rows[], room: number): Rows {
+    if (changes.length === 0 || place.bottom - place.top <= room - EDGE) return place;
+    return {top: Math.min(...changes.map((row) => row.top)), bottom: Math.max(...changes.map((row) => row.bottom))};
+}
+
 /** 正在写的那一行要露在改写框（放在下面、停在底部时）与底缘之上：还要往下滚多少，不用滚时为 0。 */
 export function scrollForCaret(bottom: number, area: Area, side: Side | "docked", height: number): number {
     const limit = side === "docked" ? dockClear(area, height).height : area.height - EDGE_BLOCK - (side === "below" ? height + CARD_GAP : CARD_GAP);
@@ -118,7 +128,7 @@ export const dockClear = (area: Area, height: number): Area => ({width: area.wid
  * 把那一处整个露出来要往下滚多少（负数是往上），已经露全时为 0。只差末尾几行时滚到刚好露全，不大动；整个在外面时放到上部三分之一；比露出来的
  * 还高时从头看起。
  */
-export function scrollToShow(anchor: Anchor, area: Area): number {
+export function scrollToShow(anchor: Rows, area: Area): number {
     if (anchor.top >= EDGE && anchor.bottom <= area.height) return 0;
     const fits = anchor.bottom - anchor.top <= area.height - EDGE;
     if (fits && anchor.top >= EDGE && anchor.top < area.height) return Math.round(anchor.bottom - area.height);

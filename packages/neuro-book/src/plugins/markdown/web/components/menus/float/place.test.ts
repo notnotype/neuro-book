@@ -1,7 +1,7 @@
 /** 选区菜单与改写框摆在哪（docs/specs/workbench/markdown-editing.md 输出 7、docs/specs/workbench/inline-ai.md 输出 3）。 */
 import {describe, expect, it} from "bun:test";
 
-import {cardRoom, cardSide, cardSpan, cardTop, clearOf, dockClear, dockRoom, dockSpan, dockTop, EDGE, outOfSight, placeMenu, scrollForCard, scrollForCaret, scrollToShow} from "./place";
+import {cardRoom, cardSide, cardSpan, cardTop, clearOf, dockClear, dockRoom, dockSpan, dockTop, EDGE, inSight, outOfSight, placeMenu, rowsToShow, scrollForCard, scrollForCaret, scrollToShow} from "./place";
 import type {Anchor, Area} from "./place";
 
 const area: Area = {width: 1100, height: 780};
@@ -134,5 +134,23 @@ describe("停在底部", () => {
             expect(at.bottom).toBeLessThanOrEqual(free.height);
         }
         expect(after({top: 1500, bottom: 1500 + free.height * 2}).top).toBe(EDGE);
+    });
+});
+
+describe("收、退之前看不看得见", () => {
+    const row = (top: number) => ({top, bottom: top + 20});
+
+    it("有一行露着就算；露出不到半行、整行在框后面都不算，框上下两截各算各的", () => {
+        const gaps = [{top: 0, bottom: 300}, {top: 400, bottom: 500}];
+        for (const [top, seen] of [[0, true], [-8, true], [-9, false], [288, true], [289, false], [340, false], [388, false], [392, true], [488, true], [489, false]] as const) expect(inSight([row(top)], gaps), String(top)).toBe(seen);
+        expect(inSight([row(-300), row(340), row(200)], gaps)).toBe(true);
+        expect(inSight([], gaps)).toBe(false);
+    });
+
+    it("滚回来给看整个一处；一处太长放不下时给看改动", () => {
+        const changes = [row(900), row(940)];
+        expect(rowsToShow({top: 880, bottom: 1000}, changes, 400)).toEqual({top: 880, bottom: 1000});
+        expect(rowsToShow({top: 0, bottom: 1000}, changes, 400)).toEqual({top: 900, bottom: 960});
+        expect(rowsToShow({top: 0, bottom: 1000}, [], 400)).toEqual({top: 0, bottom: 1000});
     });
 });
