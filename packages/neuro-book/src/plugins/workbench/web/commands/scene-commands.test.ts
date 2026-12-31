@@ -350,7 +350,7 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)).toMatchObject({ok: false, code: "unavailable"});
     });
 
-    it("右缘的三样互斥：薄纸、右岛与展开的搭子，开一样就收起另外两样；没有这张纸时说明原因", async () => {
+    it("薄纸与右岛各开各的，和展开的搭子互斥：开任一样收起搭子，展开搭子收起两样；没有这张纸时说明原因", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
         worlds.push(world);
@@ -370,20 +370,21 @@ describe("场景与双维命令与 Storage 持久化", () => {
             ["aux", () => commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)],
             ["companion", () => commands[TOGGLE_COMPANION_COMMAND].run({})],
         ] as const;
-        // 六种先后都走到：每一样都从另外两样各接手过一次。
-        for (const at of [0, 1, 2, 0, 2, 1, 0]) {
-            const [name, toggle] = steps[at]!;
+        // 薄纸与右岛两种先后都能一起开着；搭子展开时两样都收，再开任一样时搭子收起。
+        const together = [["sheet", ["sheet"]], ["aux", ["sheet", "aux"]], ["companion", ["companion"]], ["aux", ["aux"]], ["sheet", ["sheet", "aux"]], ["aux", ["sheet"]], ["sheet", []]] as const;
+        for (const [name, expected] of together) {
+            expect(await steps.find((step) => step[0] === name)![1]()).toEqual({ok: true, value: null});
+            expect(open()).toEqual([...expected]);
+        }
+        // 编辑器自己的批注页边是另一样：右缘有任何一样占着时先不画，要用时请占着的让开。
+        for (const [name, toggle] of steps) {
             expect(await toggle()).toEqual({ok: true, value: null});
             expect(open()).toEqual([name]);
-            // 编辑器自己的批注页边是第四样：占着时先不画，要用时请占着的让开。
             expect(scenes.state.rightEdgeTaken).toBe(true);
             scenes.actions.yieldRightEdge();
             expect(open()).toEqual([]);
             expect(scenes.state.rightEdgeTaken).toBe(false);
-            expect(await toggle()).toEqual({ok: true, value: null});
         }
-        expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run(sheet)).toEqual({ok: true, value: null});
-        expect(open()).toEqual([]);
 
         // 只有写作景的稿纸要让：别的场景、IDE 模式里展开着搭子，批注页边照画。
         await commands[TOGGLE_COMPANION_COMMAND].run({});

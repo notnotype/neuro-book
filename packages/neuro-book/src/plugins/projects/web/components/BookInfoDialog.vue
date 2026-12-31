@@ -93,7 +93,15 @@ onBeforeUnmount(() => {
 
 <!-- 面板画在组件树之外，scoped 选不到。两个类名叠着写，压过外框自己的圆角与投影。 -->
 <style>
+/*
+ * 这扇窗的底是侧栏色，比纸面深半档，主题给的次要字色与投影落在上面偏淡、偏黄：从正文色调回来。左栏在窗口底与页面底之间，直接用页面底
+ * 会发灰。都从主题变量算，换主题、换亮暗跟着走。
+ */
 .nb-dialog.book-info-dialog {
+    --book-info-rail: color-mix(in srgb, var(--bg-main) 50%, var(--bg-sidebar));
+    --text-secondary: color-mix(in srgb, var(--text-main) 78.5%, var(--bg-sidebar));
+    --text-muted: color-mix(in srgb, var(--text-main) 69.6%, var(--bg-sidebar));
+    --bg-subtle: color-mix(in srgb, var(--text-main) 2%, var(--bg-sidebar));
     overflow: hidden;
     border: 0;
     border-radius: 16px;
@@ -104,6 +112,13 @@ onBeforeUnmount(() => {
         inset 0 1px 0 rgb(255 255 255 / 0.65),
         0 4px 16px -4px color-mix(in srgb, var(--shadow-color) 14%, transparent),
         0 28px 68px -12px color-mix(in srgb, var(--shadow-color) 32%, transparent);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* 投影画在窗口外面的那一层（`.book-pull--shadow`）与窗口自己的要是同一个颜色，翻开时才接得上。暗色的投影本来就是黑的。 */
+:root:not([data-nb-appearance="dark"]) :is(.nb-dialog.book-info-dialog, .book-pull--shadow) {
+    --shadow-color: color-mix(in srgb, var(--text-main) 90%, var(--bg-sidebar));
 }
 
 :root[data-nb-appearance="dark"] .nb-dialog.book-info-dialog {
@@ -114,11 +129,12 @@ onBeforeUnmount(() => {
         0 32px 80px -12px rgb(0 0 0 / 0.72);
 }
 
-.book-info-dialog__body {
+.nb-dialog .book-info-dialog__body {
     display: flex;
     min-height: 0;
     flex: 1 1 auto;
     overflow: hidden;
+    line-height: inherit;
 }
 
 /* 抽书的几层（`book-pull.ts`）：投影在窗口下面、封面在窗口上面。播着时窗口自己不投影，它的裁切会把投影一起裁掉。 */

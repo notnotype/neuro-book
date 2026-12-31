@@ -14,6 +14,7 @@ const buttonColumns = ["常态", "进行中", "停用"] as const;
 const buttonRows: ReadonlyArray<{variant: ButtonVariant; label: string; text: string}> = [
     {variant: "primary", label: "主按钮", text: "保存改动"},
     {variant: "secondary", label: "次按钮", text: "先不改"},
+    {variant: "paper", label: "纸面次按钮", text: "上传封面…"},
     {variant: "subtle", label: "轻按钮", text: "整理"},
     {variant: "ghost", label: "文字按钮", text: "还原"},
     {variant: "accent", label: "强调文字", text: "关联伏笔"},

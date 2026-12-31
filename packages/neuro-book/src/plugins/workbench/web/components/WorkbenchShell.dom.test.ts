@@ -1,9 +1,9 @@
 /**
  * WorkbenchShell 顶栏方案 A 行为测试（w00076/t16）：
- * - 场景模式有左岛（写作景）：左岛头右端常显收起钮，左岛底部保留设置入口，顶栏左上与右段不摆侧栏开关和设置齿轮；
+ * - 场景模式有左岛（写作景）：左岛头右端常显收起钮，齿轮在标题栏里，顶栏左上不摆侧栏开关；
  * - 点击左岛头收起钮后左栏收起，主区左上角自然露出展开钮；点击展开钮后左栏恢复、展开钮消失；
  * - 无左岛场景（因果景）：彻底不渲染左岛收起钮、左岛底设置入口或主区展开钮；
- * - IDE 模式：保留活动栏底部的设置齿轮，不出现场景左岛收起钮与场景左栏底设置条。
+ * - IDE 模式：齿轮同样在标题栏里，不出现场景左岛收起钮。
  * 以及禅模式的外壳：只剩稿纸与顶上那条、目录抽屉里是同一份章节视图、Escape 一次收一层、退出原样回来。
  */
 
@@ -255,7 +255,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         commandShortcut: () => null,
         book: () => null,
         runBook: () => false,
-        activityEntries: () => [{id: "nbook.settings", title: "设置", icon: "i-lucide-settings", order: 1000, command: {id: TOGGLE_SETTINGS_COMMAND, args: {}}, pressed: settingsOpen.value, disabledReason: null}],
+        activityEntries: () => [],
         sceneActions: () => [],
         isOn: (key) => (key === SETTINGS_WINDOW_OPEN_KEY ? settingsOpen.value : false),
         runSceneAction: () => undefined,
@@ -282,28 +282,28 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     return {wrapper, commands, zen, mode, activeSceneId, sidebarHidden, settingsOpen, executed, baseDoc, auxView, activated};
 }
 
-describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展开钮 + 左栏底设置入口）", () => {
-    it("写作景（有左岛）：左岛头右端常显收起钮，左栏底有设置入口，收起后主区左上露出展开钮并可对称展开", async () => {
+describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展开钮 + 标题栏的齿轮）", () => {
+    it("写作景（有左岛）：左岛头右端常显收起钮，左栏底没有设置那一行，收起后主区左上露出展开钮并可对称展开", async () => {
         const {wrapper, settingsOpen} = createFixture("scene", WRITING_SCENE_ID);
         await nextTick();
         await nextTick();
 
-        // 顶栏不再有侧栏开关与设置齿轮
+        // 顶栏没有侧栏开关
         expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
-        expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
 
         // 左岛头右端常显收起钮，无主区展开钮
         const collapseBtn = wrapper.get('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]');
         expect(collapseBtn.attributes("aria-label")).toBe("收起侧栏");
         expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
 
-        // 左栏底保留设置齿轮入口，点击触发切换设置并反映 aria-pressed
-        const sidebarSettings = wrapper.get("[data-scene-sidebar-settings]");
-        expect(sidebarSettings.attributes("aria-pressed")).toBe("false");
-        await sidebarSettings.trigger("click");
+        // 设置的齿轮在标题栏里，左栏底没有设置那一行。
+        expect(wrapper.find("[data-scene-sidebar-foot]").exists()).toBe(false);
+        const gear = wrapper.get("[data-titlebar-settings]");
+        expect(gear.attributes("aria-pressed")).toBe("false");
+        await gear.trigger("click");
         await nextTick();
         expect(settingsOpen.value).toBe(true);
-        expect(wrapper.get("[data-scene-sidebar-settings]").attributes("aria-pressed")).toBe("true");
+        expect(wrapper.get("[data-titlebar-settings]").attributes("aria-pressed")).toBe("true");
 
         // 点击左岛头收起钮 -> 左栏收起，主区左上角自然露出展开钮
         await collapseBtn.trigger("click");
@@ -320,7 +320,7 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(true);
     });
 
-    it("无左岛场景（因果景）：彻底不显示左岛收起钮、左栏底设置入口或主区展开钮", async () => {
+    it("无左岛场景（因果景）：彻底不显示左岛收起钮、主区展开钮，标题栏的齿轮仍在", async () => {
         const {wrapper} = createFixture("scene", "nbook.scene.causal");
         await nextTick();
         await nextTick();
@@ -328,19 +328,19 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
         expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(false);
         expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
-        expect(wrapper.find("[data-scene-sidebar-settings]").exists()).toBe(false);
+        expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(true);
     });
 
-    it("IDE 模式：保留活动栏底部的设置齿轮，不出现场景左岛收起钮、主区展开钮或场景左栏底设置条", async () => {
-        const {wrapper} = createFixture("ide", WRITING_SCENE_ID);
+    it("IDE 模式：齿轮也在标题栏里，不出现场景左岛收起钮、主区展开钮", async () => {
+        const {wrapper, settingsOpen} = createFixture("ide", WRITING_SCENE_ID);
         await nextTick();
         await nextTick();
 
         expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(false);
         expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
-        expect(wrapper.find("[data-scene-sidebar-settings]").exists()).toBe(false);
-        // IDE 模式活动栏底部的设置入口完好保留
-        expect(wrapper.find('[data-activity-item="nbook.settings"]').exists()).toBe(true);
+        // 齿轮与场景模式在同一个地方，点了执行同一条命令。
+        await wrapper.get("[data-titlebar-settings]").trigger("click");
+        expect(settingsOpen.value).toBe(true);
     });
 });
 

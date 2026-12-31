@@ -6,13 +6,15 @@ import type GeneBar from "nbook/plugins/book-opening/web/components/GeneBar.vue"
 import type GenreAtlas from "nbook/plugins/book-opening/web/components/GenreAtlas.vue";
 import type LyraDesk from "nbook/plugins/book-opening/web/components/LyraDesk.vue";
 import type ManualDesk from "nbook/plugins/book-opening/web/components/ManualDesk.vue";
+import type PactPage from "nbook/plugins/book-opening/web/components/PactPage.vue";
+import type PactPreview from "nbook/plugins/book-opening/web/components/PactPreview.vue";
 import type PactSheet from "nbook/plugins/book-opening/web/components/PactSheet.vue";
 import type WorldSheet from "nbook/plugins/book-opening/web/components/WorldSheet.vue";
 import {EMPTY_SCENE} from "nbook/plugins/book-opening/web/cosmos/scene";
 import {addPerson, writeField} from "nbook/plugins/book-opening/web/draft";
 import type {Opening} from "nbook/plugins/book-opening/web/opening";
 import {defineLabFixture} from "nbook/plugins/lab/web/scene-kit";
-import type {LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type {LabFixture, LabHostDriven} from "nbook/plugins/lab/web/scene-kit";
 import {BUILTIN_TEMPLATE_INFOS, EXTENSION_TEMPLATE_INFO} from "nbook/plugins/projects/web/lab/studio-fixture-data";
 
 import {createOpeningFixture, walkTo} from "./opening-host";
@@ -172,5 +174,33 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面"},
         ],
         load: async () => createOpeningFixture((await import("nbook/plugins/book-opening/web/components/ManualDesk.vue")).default, {filled: {prepare: walkTo(2)}, refused: {prepare: (opening) => void opening.land(null, async () => ({ok: false, field: null, message: ""}))}}, {events: ["land"], frame: SHEET}),
+    }),
+    defineLabFixture<LabHostDriven<typeof PactPage>>({
+        component: "PactPage",
+        noInput: "两个 prop 都是带方法的对象，由夹具建好",
+        scenes: [
+            {id: "written", label: "立好的契约，带一条规矩"},
+            {id: "bare", label: "只有一句话"},
+            {id: "long", label: "每一项都很长，六条规矩"},
+            {id: "missing", label: "没立过"},
+            {id: "failed", label: "读不到"},
+            {id: "refused", label: "改什么都存不上"},
+            {id: "english", label: "英文界面"},
+        ],
+        load: async () => (await import("./pact-fixture")).pactFixture("page"),
+    }),
+    defineLabFixture<LabHostDriven<typeof PactPreview>>({
+        component: "PactPreview",
+        noInput: "两个 prop 都是带方法的对象，由夹具建好",
+        scenes: [
+            {id: "written", label: "立好的契约"},
+            {id: "bare", label: "只有一句话"},
+            {id: "long", label: "每一项都很长"},
+            {id: "missing", label: "没立过"},
+            {id: "loading", label: "正在读"},
+            {id: "failed", label: "读不到"},
+            {id: "missing-english", label: "英文界面，没立过"},
+        ],
+        load: async () => (await import("./pact-fixture")).pactFixture("preview"),
     }),
 ];

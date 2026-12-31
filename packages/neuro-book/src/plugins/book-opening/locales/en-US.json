@@ -204,5 +204,66 @@
             "want": "Wants most: {{text}}",
             "secret": "Won't say: {{text}}"
         }
+    },
+    "bookPact": {
+        "title": "Opening Pact",
+        "openAndEdit": "View and edit ›",
+        "made": "Set",
+        "unmade": "Not set",
+        "undecided": "Undecided",
+        "unfilled": "Not filled in",
+        "noPremise": "No one-line premise yet",
+        "brief": {
+            "tone": "Genre & tone",
+            "hero": "Hero wants",
+            "foe": "In the way"
+        },
+        "none": {
+            "title": "No opening pact yet",
+            "hint": "Note what the hero wants, who is in the way and what failure costs. You can change it any time.",
+            "start": "Set the pact"
+        },
+        "blank": {
+            "title": "“{{title}}” has no opening pact yet",
+            "hint": "Write a one-line premise, the tone, the hero and what they want, who is in the way, and what failure costs. You can come back and change any of it.",
+            "start": "Set the pact"
+        },
+        "core": "The pact",
+        "coreNote": "Click any line to change it",
+        "by": "Agreed with Lyra when the book was opened, and kept as the opening notes of “{{title}}”",
+        "fields": {
+            "premise": "In one line",
+            "tone": "Genre & tone",
+            "hero": "Hero & want",
+            "foe": "In the way",
+            "stakes": "At stake"
+        },
+        "edit": "Edit {{label}}",
+        "fill": "Click to fill in",
+        "genre": "Genre",
+        "genreHint": "Genre, e.g. urban",
+        "keywords": "Tone keywords",
+        "keywordsHint": "Tone keywords, separated by commas",
+        "rules": "World rules & prices",
+        "noRules": "No world rules yet",
+        "addRule": "+ Add a rule",
+        "newRule": "New rule",
+        "editRule": "Edit rule",
+        "ruleName": "Rule name",
+        "ruleNameHint": "Rule name, e.g. The perception filter",
+        "ruleText": "What the rule says",
+        "ruleCost": "Price",
+        "ruleCostHint": "Price (optional)",
+        "cancel": "Cancel",
+        "save": "Save",
+        "remove": "Delete",
+        "failed": "Could not read this book's opening pact.",
+        "retry": "Try again",
+        "notSaved": "Not saved. Try again.",
+        "conflict": "This was just changed elsewhere. Save again to replace it with yours.",
+        "revision": {
+            "start": "Set the opening pact",
+            "edit": "Change the opening pact"
+        }
     }
 }

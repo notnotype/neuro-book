@@ -273,7 +273,7 @@ export const labFixtures: LabFixture[] = [
         scenes: [
             {id: "link", label: "整行可点", input: {props: {title: "故事时间", value: "公历，未设起始日", link: true}}},
             {id: "icon", label: "带图标，说明很长时值仍写全", input: {props: {title: "编辑器", description: "单击先看看，双击才留下标签、标签太多时换行、标签下面写出文件路径、排版工具栏、工具栏放在哪里", value: "跟随软件设置", icon: "i-lucide-square-pen", link: true}}},
-            {id: "marked", label: "这本书另设的一项", input: {props: {title: "正文字号", description: "软件设置：16", value: "20", accent: true, marked: true}}},
+            {id: "marked", label: "这本书另设的一项", input: {props: {title: "正文字号", description: "软件默认：16", value: "20", accent: true, marked: true}}},
             {id: "danger", label: "说明写出错的原因", input: {props: {title: "故事起始日", description: "日期无效：请按“年-月-日”填写", tone: "danger"}}},
             {id: "control", label: "右边放控件", input: {props: {title: "保存位置", description: "/home/writer/Documents/NeuroBook/changyexing"}, slots: {default: true}}},
         ],

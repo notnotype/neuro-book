@@ -74,6 +74,8 @@ describe("作品色", () => {
             expect(autoBookColor(id)).toBe(BOOK_PALETTE[bookPaletteIndex(id)]);
             expect(bookColorStyle({id, color: null})).toEqual({"--book-bg": autoBookColor(id)});
         }
+        // 八色都轮得到，没有哪一色取不出来。
+        expect(new Set(Array.from({length: 400}, (_, index) => autoBookColor(`book-${String(index)}`))).size).toBe(BOOK_PALETTE.length);
         expect(bookColorStyle({id: "a", color: "#d9c9a3"})).toEqual({"--book-bg": "#d9c9a3"});
         expect(BOOK_PALETTE.every((color) => !lightColor(color))).toBe(true);
         expect(lightColor("#d9c9a3")).toBe(true);

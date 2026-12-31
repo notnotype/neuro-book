@@ -181,14 +181,14 @@ test("新建作品：缺省放进文档目录下的 NeuroBook（建出来）、�
     await window.locator("input[data-project-title], [data-project-title] input").fill("长夜行");
     await expect(window.locator("[data-project-folder]")).toHaveText("/长夜行");
     await window.locator("[data-project-description]").fill("雪线以北的驿站。");
-    await window.locator("[data-project-color] [data-color-swatch='#b8423a']").click();
+    await window.locator("[data-project-color] [data-color-swatch='#b4376c']").click();
     await window.locator("[data-project-cover-input]").setInputFiles({name: "cover.png", mimeType: "image/png", buffer: PNG});
     await page.locator("[data-project-confirm]").click();
     // 建好、写完封面之后直接打开新作品（输出 11）：整页进入它的工作台。
     await expect(page.locator("[data-workbench-project]")).toHaveCount(1);
     expect(new URL(page.url()).searchParams.get("project")).not.toBeNull();
     const identity = JSON.parse(await readFile(join(library, "长夜行", ".nbook", "project.json"), "utf8")) as {title?: string; color?: string; cover?: string};
-    expect(identity).toMatchObject({title: "长夜行", color: "#b8423a", cover: "cover.png"});
+    expect(identity).toMatchObject({title: "长夜行", color: "#b4376c", cover: "cover.png"});
     await access(join(library, "长夜行", "cover.png"));
     await openShelf(page);
     await expect(card(page, "长夜行")).toHaveCount(1);

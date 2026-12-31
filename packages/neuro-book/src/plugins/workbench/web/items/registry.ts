@@ -32,6 +32,8 @@ export interface ShownItem {
     readonly order: number;
     readonly priority: number;
     readonly command: {readonly id: string; readonly args: Readonly<Record<string, unknown>>} | null;
+    /** 声明了 `dismisses`：点它是取消这个状态。 */
+    readonly dismisses?: boolean;
     readonly text: string;
     readonly tooltip: string | null;
     readonly state: ItemState;
@@ -131,6 +133,7 @@ export class ItemRegistry {
             order: declaration.order,
             priority: declaration.priority,
             command: declaration.command === undefined ? null : {id: declaration.command.id, args: declaration.command.args ?? {}},
+            ...(declaration.dismisses === true ? {dismisses: true} : {}),
         };
         try {
             const implementation = handle.implementation();

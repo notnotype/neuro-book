@@ -418,7 +418,6 @@ const sceneSidebarPanels = computed<ReadonlyArray<string>>(() => {
 const SCENE_SIDEBAR_COLLAPSE_ACTION = "nbook.workbench.scene-sidebar-collapse";
 const SCENE_SIDEBAR_EXPAND_ACTION = "nbook.workbench.scene-sidebar-expand";
 const isSceneSidebarTop = (panelId: string): boolean => sceneSidebarPanels.value[0] === panelId && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId;
-const isSceneSidebarSettingsShown = (panelId: string): boolean => settingsEntry.value !== null && sceneSidebarPanels.value.at(-1) === panelId && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId;
 const sceneSidebarCollapsed = computed(() => sceneHasSidebar.value && !props.layout.actions.partVisible("sidebar") && state.value.maximized === null);
 /** 呈现树中最左上角的那块编辑组：场景左栏收起时只在这块主区左上角露出展开钮，不随分屏重复。 */
 const firstMainEditorPanel = computed<string | null>(() => {
@@ -1590,7 +1589,7 @@ function openBook(): void {
 const BACK_TO_SHELF_COMMAND = "nbook.project.back-to-shelf";
 const shelfTitle = computed(() => props.chrome?.commandTitle(BACK_TO_SHELF_COMMAND, resolver) ?? null);
 
-/** 场景模式没有活动栏，设置的入口画在标题栏里；执行的命令与读的公开键同 IDE 模式活动栏的齿轮、书架右上角的齿轮。 */
+/** 设置的入口在标题栏里（两种模式一样）；执行的命令与读的公开键同书架右上角的齿轮。 */
 const settingsEntry = computed(() => {
     if ((props.chrome?.commandTitle(TOGGLE_SETTINGS_COMMAND, resolver) ?? null) === null) return null;
     return {open: props.chrome?.isOn(SETTINGS_WINDOW_OPEN_KEY) === true, shortcut: props.chrome?.commandShortcut(OPEN_SETTINGS_COMMAND) ?? null};
@@ -2195,26 +2194,12 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                         <span>{{ message("shell.missing.view", {viewId: viewIdOf(contentKey)!}) }}</span>
                         <button type="button" class="workbench-shell__missing-close nb-ui-focus-ring" @click="layout.actions.closeTab(contentKey)">{{ message("shell.missing.close") }}</button>
                     </div>
-                    <!-- 场景里画成轻浮窗的视图送进窗里：换形态只搬元素，不重建实例；外层壳始终保留同一结构，切模式或加左栏底设置入口时不卸载视图实例。 -->
+                    <!-- 场景里画成轻浮窗的视图送进窗里：换形态只搬元素，不重建实例；外层壳始终保留同一结构，切模式时不卸载视图实例。 -->
                     <Teleport v-else-if="viewFrameOf(contentKey) !== null" :to="outletOf(viewIdOf(contentKey))" :disabled="outletOf(viewIdOf(contentKey)) === null">
                         <div class="workbench-shell__view-host">
                             <div class="workbench-shell__view-body">
                                 <WorkbenchViewFrame v-bind="viewFrameOf(contentKey)!.props" v-on="viewFrameOf(contentKey)!.on" />
                             </div>
-                            <footer v-if="isSceneSidebarSettingsShown(panelId)" class="workbench-shell__scene-sidebar-foot" data-scene-sidebar-foot>
-                                <button
-                                    type="button"
-                                    class="workbench-shell__scene-settings nb-ui-focus-ring nbook-toggle"
-                                    :aria-label="message('titlebar.settings')"
-                                    :title="message('titlebar.settings')"
-                                    :aria-pressed="settingsEntry!.open"
-                                    data-scene-sidebar-settings
-                                    @click="run(TOGGLE_SETTINGS_COMMAND)"
-                                >
-                                    <span class="i-lucide-settings size-3.5 shrink-0" aria-hidden="true"></span>
-                                    <span class="workbench-shell__scene-settings-label">{{ message("titlebar.settings") }}</span>
-                                </button>
-                            </footer>
                         </div>
                     </Teleport>
                 </template>
@@ -2562,51 +2547,9 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
     min-height: 0;
 }
 
-/* 场景模式左栏底部的安静设置入口（方案 A：设置齿轮移出顶栏右段后保留作品菜单、快捷键与左栏底入口）。 */
-.workbench-shell__scene-sidebar-foot {
-    display: flex;
-    flex: none;
-    align-items: center;
-    margin-inline: var(--space-3);
-    padding-block: var(--space-1);
-    border-top: var(--border-w) solid var(--divider);
-}
-
-.workbench-shell__scene-settings {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding-inline: 8px;
-    border: 0;
-    border-radius: var(--radius-button-md);
-    background: transparent;
-    color: var(--text-secondary);
-    font-family: var(--font-ui);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout);
-}
-
-.workbench-shell__scene-settings:hover {
-    background: var(--workbench-wash-hover);
-    color: var(--text-main);
-}
-
-.workbench-shell__scene-settings-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
 @media (prefers-reduced-motion: reduce) {
     .workbench-shell__surface,
-    .workbench-shell__sidebar-expand,
-    .workbench-shell__scene-settings {
+    .workbench-shell__sidebar-expand {
         transition: none;
     }
 }

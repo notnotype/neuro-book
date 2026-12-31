@@ -37,9 +37,10 @@
     /* ---- 排版：中文优先 -------------------------------------------------- */
     /*
      * 拉丁在前、CJK 在后。PingFang SC 覆盖 macOS/iOS，Microsoft YaHei 覆盖 Windows 7+，
-     * Noto Sans CJK SC 覆盖 Linux 与装了 Noto 的环境——三条合起来才算兜住三大平台。
+     * Noto Sans CJK SC 覆盖 Linux——三条合起来才算兜住三大平台。雅黑排在 Noto 前面：装过 Noto 的 Windows
+     * 也用系统那一款，小字号上笔画重一些，和没装的一样。
      */
-    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans CN", "Microsoft YaHei", system-ui, sans-serif;
+    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans CN", system-ui, sans-serif;
     /*
      * 稿面用宋。界面用黑体、正文用宋体是中文出版的默认分工，也是「器械 / 稿面」两种材质的字面证据。
      * 思源、Noto 宋体自带的拉丁字和汉字是一套，数字夹在标题里不跳，所以排在最前（定稿）；Songti、SimSun 的拉丁字太弱，它们前面

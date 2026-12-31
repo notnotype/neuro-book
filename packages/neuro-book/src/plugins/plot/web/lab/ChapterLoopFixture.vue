@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 写前简报与章节体检接在样本上：两行能真的点，宽取硫酸纸里的那一档。 */
+/** 写前简报与章节体检接在样本上：两行能真的点，宽取写作提醒里的那一档。 */
 import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 
 import ChapterLoop from "../components/beats/ChapterLoop.vue";

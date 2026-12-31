@@ -696,7 +696,7 @@ function setAppearance(next: "light" | "dark"): void {
                     :more-label="message('common.more')"
                     :joined="joined"
                     :entries="activityEntries"
-                    :items="[{id: 'settings', title: message('titlebar.settings'), icon: 'i-lucide-settings', interactive: true, pressed: false, disabledReason: null}]"
+                    :items="[{id: 'settings', title: message('titlebar.appSettings'), icon: 'i-lucide-settings', interactive: true, pressed: false, disabledReason: null}]"
                     @select="(id) => selectEntry('sidebar', id)"
                 />
             </template>

@@ -109,6 +109,11 @@ describe("窗口在看的线", () => {
         expect(used.reads().lineOptions.value).toEqual([{id: "main", name: null, depth: 0}, {id: line, name: "回溯以后", depth: 1}]);
         expect(port.t(item.implementation.text())).toBe("故事线：按章节自动");
         expect(used.state("nbook.canon/line")).toBe("");
+        // 没有固定看哪条线，或固定在主线：标题栏不写线名。
+        expect(used.state("nbook.canon/linePinned")).toBe(false);
+        used.reads().setLine("main");
+        expect(used.state("nbook.canon/linePinned")).toBe(false);
+        used.reads().setLine("");
 
         const page = standIn.page<EntryPageState>(ENTRY_PAGE);
         const component: Component = await page.load();
@@ -123,6 +128,7 @@ describe("窗口在看的线", () => {
 
         used.reads().setLine(line);
         expect(used.state("nbook.canon/line")).toBe(line);
+        expect(used.state("nbook.canon/linePinned")).toBe(true);
         expect(port.t(item.implementation.text())).toBe("故事线：回溯以后");
         await waitUntil("子线上的值", () => wrapper.find("button[data-value]:not([role=radio])").text().includes("500"));
         expect(wrapper.text()).toContain("星瑾（回溯）");
@@ -134,6 +140,7 @@ describe("窗口在看的线", () => {
         if (!stored.ok) throw new Error(JSON.stringify(stored.failure));
         await publish(other.canon, [{ref: {kind: "change", id: ids["tmp:fork"]!}, after: {...(stored.value.object as StoryChangeDraft), status: "undone"}}]);
         await waitUntil("回到按章节自动", () => used.state("nbook.canon/line") === "");
+        expect(used.state("nbook.canon/linePinned")).toBe(false);
         expect(used.reads().lineOptions.value).toEqual([{id: "main", name: null, depth: 0}]);
         expect(port.t(item.implementation.text())).toBe("故事线：主线");
         await waitUntil("回到主线上的值", () => wrapper.find("button[data-value]:not([role=radio])").text().includes("900"));

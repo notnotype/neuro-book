@@ -74,7 +74,7 @@ const STATS_PAGE: WrittenSettingsPageDeclaration = {
     keywords: [statsText("keywords.words"), statsText("keywords.usage"), statsText("keywords.clear")],
 };
 
-/** 活动栏底部的统计图标（输出 18）：排在设置齿轮（1000）之上；标题由约定键补（`activityItems.dashboard.title`）。 */
+/** 活动栏底部的统计图标（输出 18）：排在头像占位（900）之上；标题由约定键补（`activityItems.dashboard.title`）。 */
 export const DASHBOARD_ACTIVITY_ITEM = "nbook.stats.dashboard";
 const ACTIVITY_DECLARATION: Written<ActivityBarItemDeclaration, "title"> = {icon: "i-lucide-chart-column", order: 900, command: {id: SHOW_COMMAND}};
 

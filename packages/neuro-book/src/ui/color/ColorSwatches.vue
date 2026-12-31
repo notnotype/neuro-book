@@ -24,6 +24,8 @@ const props = withDefaults(defineProps<{
     size?: ColorSwatchesSize;
     disabled?: boolean;
     label?: string;
+    /** 选中圈的颜色：`text` 是正文色，`own` 是这一格自己的颜色，给颜色本来就够深的色板用。缝的颜色取 `--nb-swatch-gap-color`，缺省是纸面。 */
+    ring?: "text" | "own";
 }>(), {
     autoLabel: "",
     autoColor: "",
@@ -31,6 +33,7 @@ const props = withDefaults(defineProps<{
     columns: 0,
     size: "md",
     disabled: false,
+    ring: "text",
 });
 
 const text = useUiText();
@@ -96,7 +99,7 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
 </script>
 
 <template>
-    <div ref="rootRef" class="nb-swatches" :class="`nb-swatches--${props.size}`" data-color-swatches>
+    <div ref="rootRef" class="nb-swatches" :class="[`nb-swatches--${props.size}`, `nb-swatches--ring-${props.ring}`]" data-color-swatches>
         <ColorSwatchPickerRoot
             :model-value="selected"
             orientation="horizontal"
@@ -118,6 +121,7 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
                     :value="swatch.color"
                     :aria-label="swatch.label || swatch.color.toLowerCase()"
                     class="nb-swatches__item"
+                    :style="{'--nb-swatch-color': swatch.color}"
                     :data-color-swatch="swatch.color.toLowerCase()"
                     @select="choose(swatch.color)"
                 >
@@ -175,8 +179,8 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
 }
 
 .nb-swatches--sm {
-    --nb-swatch: 18px;
-    --nb-swatch-gap: 6px;
+    --nb-swatch: 19px;
+    --nb-swatch-gap: 7px;
 }
 
 .nb-swatches--touch {
@@ -226,8 +230,31 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
     color: var(--text-muted);
 }
 
+.nb-swatches__item {
+    --nb-swatch-ring: 0 0 0 2px var(--nb-swatch-gap-color, var(--bg-panel)), 0 0 0 3.5px var(--text-main);
+}
+
+.nb-swatches--ring-own .nb-swatches__item {
+    --nb-swatch-ring: 0 0 0 2px var(--nb-swatch-gap-color, var(--bg-panel)), 0 0 0 3.8px var(--nb-swatch-color, var(--text-main));
+    transition:
+        box-shadow var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-layout);
+}
+
+.nb-swatches--ring-own .nb-swatches__item:hover:not([data-disabled]) {
+    transform: scale(1.08);
+}
+
+.nb-swatches--ring-own .nb-swatches__fill {
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16);
+}
+
+.nb-swatches--ring-own .nb-swatches__item[data-state="checked"] .nb-swatches__fill {
+    box-shadow: none;
+}
+
 .nb-swatches__item[data-state="checked"] {
-    box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--text-main);
+    box-shadow: var(--nb-swatch-ring);
 }
 
 .nb-swatches__item:focus-visible {
@@ -235,7 +262,7 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
 }
 
 .nb-swatches__item[data-state="checked"]:focus-visible {
-    box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--text-main), var(--focus-ring);
+    box-shadow: var(--nb-swatch-ring), var(--focus-ring);
 }
 
 .nb-swatches__item[data-disabled] {

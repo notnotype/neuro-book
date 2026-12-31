@@ -140,7 +140,7 @@ export const projectsBrowserPlugin: PluginDefinition = {
             const commands = context.services.require(commandServiceKey);
             const text = await windowTextPort(context.services, () => displayLocale(settings));
             const state = context.services.require(publicStateKey);
-            // 书架右上角的齿轮按下与否：读设置插件的公开键，与工作台活动栏的齿轮同一个来源。
+            // 书架右上角的齿轮按下与否：读设置插件的公开键，与工作台标题栏的齿轮同一个来源。
             const settingsOpen = computed(() => {
                 const read = state.read(SETTINGS_WINDOW_OPEN_KEY);
                 return read.status === "ready" && read.value === true;

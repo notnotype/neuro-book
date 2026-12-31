@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 标题栏（同名 .md）：IDE 模式画品牌标志、书名、应用菜单、命令搜索、布局按钮与条目区，场景模式画 `WorkbenchSceneBar`；菜单会话两种模式共用。只发事件。 */
+import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {Button, DropdownMenu, IconButton, Menubar, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, MenubarItemData, MenubarMenuData, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {useElementSize} from "@vueuse/core";
@@ -50,9 +51,9 @@ const props = defineProps<{
     activeSceneId?: string;
     /** 当前场景在右侧的动作（`titlebarActions`），外壳算好按下态、计数与可用性。 */
     sceneActions?: ReadonlyArray<ShownSceneAction>;
-    /** 此刻生效的明暗：场景模式的明暗按钮画相反的那一个。 */
+    /** 此刻生效的明暗：明暗按钮画相反的那一个；不给时 IDE 模式不画它。 */
     appearance?: "light" | "dark";
-    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，应用菜单不画“软件设置”。 */
+    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，不画齿轮，应用菜单里也没有“软件设置”。 */
     settings?: {readonly open: boolean; readonly shortcut?: string | null} | null;
     /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名。 */
     botWaiting?: boolean;
@@ -156,6 +157,7 @@ function measuredWidths(): TitlebarWidths | null {
         menuIcon: part("menu-icon"),
         shortcut,
         layout: part("layout"),
+        tools: hasTools.value ? part("tools") : 0,
         items: trailingItems.value.length > 0 ? ITEMS_MORE : 0,
         modeSwitch: hasModeSwitch.value ? part("mode-switch") : 0,
         gap,
@@ -173,6 +175,10 @@ const showLockup = computed(() => level.value < 1);
 const showMenubar = computed(() => level.value < 2);
 const showShortcut = computed(() => level.value < 3);
 const showLayout = computed(() => level.value < 4);
+/** 明暗与设置两枚；放不下时与布局按钮一起收，“软件设置”进 ☰。 */
+const hasTools = computed(() => props.appearance !== undefined || props.settings != null);
+const appearanceTitle = computed(() => text(props.appearance === "dark" ? "titlebar.appearance.toLight" : "titlebar.appearance.toDark"));
+const settingsTitle = computed(() => (props.settings?.shortcut == null ? text("titlebar.appSettings") : `${text("titlebar.appSettings")} (${props.settings.shortcut})`));
 const showProjectName = computed(() => level.value < 5);
 
 /** 菜单打开前焦点在原生输入框里：撤销、重做不代替它（外壳四输出 29）。 */
@@ -221,8 +227,8 @@ const compactItems = computed<DropdownMenuItemData[]>(() => menus.value.map((gro
     children: sectioned(group.sections, dropdownItemOf, (index) => ({label: "", id: `${group.id}-sep-${String(index)}`, separator: true})),
 })));
 
-/** 场景模式的 ☰：四组菜单加软件设置（IDE 模式的设置在活动栏底下）。 */
-const sceneMenuItems = computed<DropdownMenuItemData[]>(() => [
+/** 四组菜单加软件设置：场景模式的 ☰，以及 IDE 模式放不下齿轮时的 ☰。 */
+const fullMenuItems = computed<DropdownMenuItemData[]>(() => [
     ...compactItems.value,
     ...(props.settings == null ? [] : [
         {label: "", id: "settings-sep", separator: true},
@@ -449,7 +455,8 @@ onBeforeUnmount(() => {
             :leading="leadingItems"
             :appearance="appearance ?? 'light'"
             :bot-waiting="botWaiting === true"
-            :menu-items="sceneMenuItems"
+            :menu-items="fullMenuItems"
+            :settings="settings ?? null"
             @select-menu="select"
             @open-book="emit('open-book')"
             @open-project="emit('open-project')"
@@ -459,6 +466,7 @@ onBeforeUnmount(() => {
             @run-action="(id) => emit('run-scene-action', id)"
             @run-item="(id) => emit('run-item', id)"
             @toggle-appearance="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')"
+            @toggle-settings="emit('toggle-settings')"
             @focus-waiting-bot="emit('focus-waiting-bot')"
         />
         <template v-else>
@@ -496,7 +504,7 @@ onBeforeUnmount(() => {
                     </Button>
                     <span class="workbench-titlebar__divider" aria-hidden="true"></span>
                     <Menubar v-if="showMenubar" v-model="menubarOpen" :menus="menubar" size="sm" variant="flat" class="workbench-titlebar__menubar" data-titlebar-menu-entry @select="(item) => select(item.id)" />
-                    <DropdownMenu v-else :items="compactItems" align="start" @select="select" @update:open="(open: boolean) => { dropdownOpen = open; }">
+                    <DropdownMenu v-else :items="showLayout ? compactItems : fullMenuItems" align="start" @select="select" @update:open="(open: boolean) => { dropdownOpen = open; }">
                         <IconButton size="sm" icon-class="i-lucide-menu" :aria-label="text('titlebar.menuButton')" :title="text('titlebar.menuButton')" class="workbench-titlebar__button" data-titlebar-menu-entry />
                     </DropdownMenu>
                 </div>
@@ -547,6 +555,11 @@ onBeforeUnmount(() => {
                     </template>
 
                     <WorkbenchItemStrip v-if="trailingItems.length > 0" class="workbench-titlebar__items" :entries="trailingItems" :item-height="28" align="end" @run="(id) => emit('run-item', id)" />
+
+                    <template v-if="showLayout && hasTools">
+                        <IconButton v-if="appearance !== undefined" size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="workbench-titlebar__tool" data-titlebar-appearance @click="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')" />
+                        <IconButton v-if="settings != null" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.appSettings')" :title="settingsTitle" :aria-pressed="settings.open" class="workbench-titlebar__tool nbook-toggle" data-titlebar-settings v-bind="nbTarget('workbench.titlebar', 'settings')" @click="emit('toggle-settings')" />
+                    </template>
 
                     <!-- 场景 | IDE 双维切换 -->
                     <template v-if="hasModeSwitch">
@@ -603,6 +616,7 @@ onBeforeUnmount(() => {
             <IconButton size="sm" icon-class="i-lucide-menu" aria-label="" class="workbench-titlebar__button" data-measure="menu-icon" />
             <kbd class="workbench-titlebar__kbd" data-measure="shortcut">{{ searchShortcut }}</kbd>
             <span class="workbench-titlebar__measure-group" data-measure="layout"><IconButton v-for="part in PARTS" :key="part" size="sm" :icon-class="PART_ICONS[part]" aria-label="" /></span>
+            <span v-if="hasTools" class="workbench-titlebar__measure-group" data-measure="tools"><IconButton v-if="appearance !== undefined" size="sm" icon-class="i-lucide-moon" aria-label="" class="workbench-titlebar__tool" /><IconButton v-if="settings != null" size="sm" icon-class="i-lucide-settings" aria-label="" class="workbench-titlebar__tool" /></span>
             <span v-if="hasModeSwitch" class="workbench-titlebar__measure-group" data-measure="mode-switch">
                 <span class="workbench-titlebar__measure-divider"></span>
                 <ViewSwitch class="workbench-titlebar__mode-control" size="sm" item-class="h-[28px] px-[9px] rounded-[var(--radius-button-md)] text-[length:var(--text-xs)]" :model-value="mode ?? 'ide'" :options="modeOptions" />
@@ -811,6 +825,15 @@ onBeforeUnmount(() => {
     color: var(--shell-chrome-text-muted, var(--text-muted));
     font-family: var(--font-ui);
     font-size: var(--text-xs);
+}
+
+/* 明暗与设置：同场景顶栏的那两枚。 */
+.workbench-titlebar__tool {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-button-md);
+    color: inherit;
 }
 
 /*

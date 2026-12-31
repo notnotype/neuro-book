@@ -1,5 +1,5 @@
 /**
- * 原生 `nb-layout`「本章剧情」视图、页边的硫酸纸与章节地址解析
+ * 原生 `nb-layout`「本章剧情」视图、页边的写作提醒与章节地址解析
  * 在进程内真实世界服务上的 DOM 合同测试。
  */
 
@@ -362,7 +362,7 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
     });
 });
 
-describe("页边的硫酸纸（ChapterVellum）", () => {
+describe("页边的写作提醒（ChapterVellum）", () => {
     it("跟着正在编辑的章写保密、伏笔与拍；只看一个人时留他的；换章跟着换，编辑的不是章时说明", async () => {
         const {reads, client, other} = await setupWorld();
         const seeded = await publish(other.canon, [

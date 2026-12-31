@@ -24,11 +24,14 @@
 
 /*
  * 宿主页（启动中、失败页）。宿主页在任何插件激活之前就会显示，没有主题变量可用，所以只用系统颜色；
- * reset 去掉了元素的默认样式，按钮要自己画出来。字体在有主题时跟主题：弹层挂在 `body` 下，不在工作台的根里，靠这里拿到界面字体。
+ * reset 去掉了元素的默认样式，按钮要自己画出来。
+ *
+ * 字体例外：根上就用主题的 `--font-ui`。对话框、菜单、提示、通知、命令面板都经 Portal 挂到 body 下，不在工作台的容器里，
+ * 只能从根上继承；根上写死一套系统字体时，它们在 Windows 上和工作台里的字不是同一款。主题还没装上时用后备那一串。
  */
 :root {
     color-scheme: light dark;
-    font-family: var(--font-ui, system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif);
+    font-family: var(--font-ui, system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "Noto Sans SC", sans-serif);
     line-height: 1.5;
 }
 

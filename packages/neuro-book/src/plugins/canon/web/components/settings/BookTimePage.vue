@@ -230,9 +230,9 @@ function onChoiceKey(event: KeyboardEvent): void {
         <p v-if="blocked" class="book-time__blocked" role="alert">{{ text('bookTime.blocked') }}</p>
         <template v-if="host.sub.value === null">
             <BookGroup :title="text('bookTime.calendarGroup')">
-                <BookRow link :title="text('bookTime.calendar')" :description="text('bookTime.calendarNote')" :value="calendarLabel" data-book-time-calendar @open="host.openSub('calendar', text('bookTime.calendar'))" />
+                <BookRow link :title="text('bookTime.calendar')" :description="text('bookTime.calendarNote')" :value="calendarLabel" data-book-time-calendar @open="host.openSub('calendar', text('bookTime.calendarPage'))" />
                 <BookRow :title="text('bookTime.dayOne')" :description="dayHint" :tone="dayTone" :for="`${uid}-day`">
-                    <Input :id="`${uid}-day`" size="sm" class="book-time__day" :model-value="day" :placeholder="text('storyTime.dayPlaceholder')" :disabled="blocked" :invalid="dayState === 'wrong'" data-book-time-day @update:model-value="onDayInput" @blur="commitDay" @keydown.enter="(event: KeyboardEvent) => { if (!event.isComposing) void commitDay(); }" />
+                    <Input :id="`${uid}-day`" class="book-time__day" :model-value="day" :placeholder="text('storyTime.dayPlaceholder')" :disabled="blocked" :invalid="dayState === 'wrong'" data-book-time-day @update:model-value="onDayInput" @blur="commitDay" @keydown.enter="(event: KeyboardEvent) => { if (!event.isComposing) void commitDay(); }" />
                 </BookRow>
             </BookGroup>
             <BookGroup :title="text('bookTime.wordsGroup')">
@@ -356,6 +356,7 @@ function onChoiceKey(event: KeyboardEvent): void {
 .book-time__choice-title {
     font-size: 13.5px;
     font-weight: 450;
+    line-height: 1.4;
 }
 
 .book-time__choice-note {
