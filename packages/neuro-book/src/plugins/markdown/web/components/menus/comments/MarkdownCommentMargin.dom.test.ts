@@ -22,7 +22,7 @@ afterEach(() => {
     for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-const labels = {empty: "空", counter: () => "n", previous: "上", next: "下", edit: "编辑", remove: "删除", save: "保存", cancel: "取消", body: "意见"};
+const labels = {empty: "空", counter: () => "n", previous: "上", next: "下", edit: "编辑", remove: "删除", save: "保存", cancel: "取消", body: "意见", title: "批注", resolve: "标为已处理", close: "关闭", removeShort: "删除", saveLong: "保存批注", quote: (text: string) => text, placeholder: "写意见"};
 
 /** 行高 20、卡片内边距上下各 6、卡片面描边各 1：一行意见的卡片 34，八行 174。 */
 const LINE = 20;

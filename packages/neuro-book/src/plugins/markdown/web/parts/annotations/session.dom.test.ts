@@ -52,7 +52,7 @@ function wordProvider(words: string[]) {
     }};
 }
 
-const dialogue = (straight = true): ActiveAnnotation => kindOf("test.dialogue", "ink", createDialogueProvider({straightQuotes: () => straight, enable: async () => true, onDidChange: () => () => undefined}));
+const dialogue = (straight = true): ActiveAnnotation => kindOf("test.dialogue", "ink", createDialogueProvider({straightQuotes: () => straight, enable: async () => true, disable: async () => true, onDidChange: () => () => undefined}));
 
 function open(markdown: string, kinds: ReadonlyArray<ActiveAnnotation>, binding = "甲") {
     const host = document.createElement("div");

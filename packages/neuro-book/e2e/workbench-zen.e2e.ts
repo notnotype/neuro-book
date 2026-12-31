@@ -82,10 +82,18 @@ async function scrollTo(page: Page, index: number): Promise<void> {
     await frames(page);
 }
 
+/** 点进一段，直到光标真落在里面：刚打开时编辑器可能还没接上，第一下点了没选上。 */
+async function clickInto(page: Page, index: number): Promise<void> {
+    await expect(async () => {
+        await paragraph(page, index).click();
+        expect(await paragraph(page, index).evaluate((element) => element.contains(document.getSelection()?.anchorNode ?? null))).toBe(true);
+    }).toPass();
+}
+
 test("进出禅模式时块按钮跟着稿纸走，一直在字的左边，不压在字上", async ({page}) => {
     await open(page, "4");
     await scrollTo(page, 20);
-    await paragraph(page, 20).click();
+    await clickInto(page, 20);
     const gutter = page.locator("[data-markdown-gutter]:visible");
     /** 按钮的右缘离正文左缘多远，与离这一段第一行多高。 */
     const offset = async (): Promise<{gap: number; line: boolean}> => {
@@ -357,7 +365,7 @@ test("当前行居中：打字时那一行回到视平线；滚轮往前翻、�
 test("回到刚才写的地方：认最后打字的位置，不认刚点过的；不盖住稿纸上的字", async ({page}) => {
     await open(page, "8");
     await scrollTo(page, 10);
-    await paragraph(page, 10).click();
+    await clickInto(page, 10);
     await enter(page);
     await page.keyboard.press("End");
     await page.keyboard.type("写到这里");

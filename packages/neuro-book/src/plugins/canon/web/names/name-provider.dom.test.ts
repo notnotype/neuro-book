@@ -53,7 +53,7 @@ function provide(rules: Partial<NameRules> = {}, caution: EntryCautionSource["ca
     const clock = new ManualClock();
     const counted = countedClient(mine.canon);
     const held: NameRules = {aliases: true, kinds: NAME_KINDS, skipCommon: true, always: [], never: [], ...rules};
-    const provider = createNameProvider({client: counted.client, clock, rules: () => held, hiddenKinds: () => ["伏笔"], cautions: {caution}, enable: async () => true, onRulesChange: () => () => undefined, signal: stop.signal});
+    const provider = createNameProvider({client: counted.client, clock, rules: () => held, hiddenKinds: () => ["伏笔"], cautions: {caution}, enable: async () => true, disable: async () => true, onRulesChange: () => () => undefined, signal: stop.signal});
     let invalidated = 0;
     provider.onDidInvalidate!(() => (invalidated += 1));
     const reads = (): number => counted.calls.filter(({method}) => method === "entries").length;
