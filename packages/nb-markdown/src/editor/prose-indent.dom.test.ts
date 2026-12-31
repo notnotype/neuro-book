@@ -7,7 +7,7 @@ import {EditorState} from "@tiptap/pm/state";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
-import {inlineDraft, MarkdownInlineDraft, openInlineDraft, streamInlineDraft} from "./inline-draft";
+import {MarkdownInlineDraft, openInlineDraft, streamInlineDraft} from "./inline-draft";
 import {MarkdownProseIndent, PROSE_INDENT_CLASS, PROSE_LIST_CLASS} from "./prose-indent";
 
 const language = defaultMarkdownLanguage();
@@ -152,20 +152,21 @@ describe("段首自己有空白", () => {
 });
 
 describe("行内改写的新稿", () => {
-    const prose = (source: string, kind: "insert" | "rewrite" = "insert"): boolean => {
+    /** 画在正文里的几段新稿各缩不缩进。 */
+    const prose = (source: string, text = "乙\n\n　　丙", kind: "insert" | "rewrite" = "insert"): boolean[] => {
         const {editor} = open(source);
         if (kind === "insert") editor.commands.focus("end");
         else editor.commands.selectAll();
-        openInlineDraft(editor, {kind});
-        streamInlineDraft(editor, "乙\n\n　　丙");
-        return inlineDraft(editor.state)!.prose;
+        streamInlineDraft(editor, openInlineDraft(editor, {kind})!, text);
+        return [...editor.view.dom.querySelectorAll(".nb-inline-draft-paragraphs > p")].map((paragraph) => paragraph.classList.contains(PROSE_INDENT_CLASS));
     };
 
-    it("接在正文后面写的新稿和收下以后一样算正文，改写的一截不算", () => {
-        expect([prose("甲\n"), prose("甲\n", "rewrite")]).toEqual([true, false]);
+    it("接在正文后面写的、改写时新加的几段，都和收下以后一样缩进", () => {
+        expect(prose("甲\n")).toEqual([true, true]);
+        expect(prose("甲\n", "甲\n乙", "rewrite")).toEqual([true]);
     });
 
     it("在引用里写的新稿不缩进", () => {
-        expect(prose("> 甲\n")).toBe(false);
+        expect(prose("> 甲\n")).toEqual([false, false]);
     });
 });

@@ -9,6 +9,8 @@ import {TextSelection} from "@tiptap/pm/state";
 
 export function catchUpSelection(editor: Editor): void {
     const {view, state} = editor;
+    // 焦点不在正文里时（如在改写框的输入框中），浏览器里留着的 DOM 选区可能是旧的，不能拿来覆盖编辑器的选区。
+    if (!view.hasFocus()) return;
     // 选中整块、整格时浏览器里的选区不等于编辑器的选区，照编辑器的。
     if (!(state.selection instanceof TextSelection)) return;
     const range = view.dom.ownerDocument.getSelection();
