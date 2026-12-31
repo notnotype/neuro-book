@@ -9,6 +9,7 @@ import type {ChapterChange, ChapterPatch} from "../../core/author/chapter-change
 import {isKeyTelling} from "../../core/beats/chapter-items";
 import type {Role} from "../../core/foreshadowing";
 import {ENTRY_TYPES, MARK_IDS} from "../../shared/declarations";
+import {isAttitude} from "./item-patch";
 import type {BeatIndex, BeatState} from "./story-beat-model";
 
 /** 条目用到的条目名字：拍商店快照里的每一条。 */
@@ -153,8 +154,6 @@ function marksOf(change: StoryChange | undefined, tellings: ReadonlySet<string>,
     for (const mark of change?.marks ?? []) if (mark.kind === MARK_IDS.presentLearns) secret(mark.point);
     return [...found.values()];
 }
-
-const isAttitude = (patch: ChapterPatch): boolean => patch.namespace === "rel" && patch.path.endsWith("态度");
 
 /** 左侧脊线：本章里互为因果的两条，按条目的下标，早的在前。 */
 export function itemEdges(items: readonly ChapterItem[]): readonly {readonly from: number; readonly to: number}[] {

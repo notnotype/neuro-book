@@ -11,7 +11,7 @@ import {plotCatalogs} from "../text";
 import {patchLook} from "./item-patch";
 
 const text = boundText<typeof zhCN>(testTextPort("zh-CN", {"nbook.plot": plotCatalogs}), "nbook.plot");
-const patch = (over: Partial<ChapterPatch>): ChapterPatch => ({entry: "xia", path: "panel.金钱", namespace: "panel", field: "金钱", label: "金钱", op: "set", element: null, before: null, after: null, degree: null, belief: null, ...over});
+const patch = (over: Partial<ChapterPatch>): ChapterPatch => ({entry: "xia", path: "panel.金钱", namespace: "panel", field: "金钱", label: "金钱", op: "set", element: null, elementName: null, before: null, after: null, degree: null, belief: null, ...over});
 const look = (over: Partial<ChapterPatch>) => patchLook(patch(over), (id) => (id === "xia" ? "星瑕" : null), text);
 const pair = (before: number, after: number): string => {
     const {before: from, after: to} = look({before, after});
@@ -39,5 +39,15 @@ describe("态度的小片", () => {
         const sentence = "没碰那张卡，说“你走的那几年，一个电话都没有”";
         expect(attitude(sentence)).toMatchObject({chip: "态度变了", after: sentence});
         expect(attitude("好了，睡吧").chip).toBe("态度变了");
+        // 作品自己在人物上声明的态度字段一样。
+        expect(look({namespace: "character", path: "character.态度", field: "态度", label: "现在的态度", op: "note", after: sentence})).toMatchObject({chip: "态度变了", after: sentence});
+    });
+});
+
+describe("列表里加的一行", () => {
+    const added = (elementName: string | null) => look({path: "panel.物品", field: "物品", label: "物品", op: "listAdd", element: "book", elementName}).chip;
+    test("写那一行自己的名字；没有名字时写是哪一项，不露编号", () => {
+        expect(added("旧怀表")).toBe("+ 旧怀表");
+        expect(added(null)).toBe("+ 物品");
     });
 });

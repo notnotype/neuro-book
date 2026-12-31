@@ -25,6 +25,8 @@ export interface ChapterPatch {
     readonly op: Patch["op"];
     /** 列表里动的是哪一行：知情的知识点、关系的对方、物品。 */
     readonly element: string | null;
+    /** 那一行自己写着的名字；行指向条目（知识点、对方）时没有，界面按条目取。 */
+    readonly elementName: string | null;
     /** 能写成一个字或数的值；列表、对象与读不出来的为 null。 */
     readonly before: ChangeValue;
     readonly after: ChangeValue;
@@ -73,17 +75,21 @@ function patchOf(view: CanonReadView, change: string, patch: Patch): ChapterPatc
     const child = sub === null ? undefined : (declared as {readonly item?: readonly {readonly id: string; readonly label: string}[]} | undefined)?.item?.find((item) => item.id === sub);
     const added = (patch.value ?? null) as {readonly id?: unknown} | null;
     const row = element ?? (patch.op === "listRemove" ? text(patch.value) : text(added?.id));
-    const at = (kind: "before" | "after"): unknown => {
+    // 列表加一行、减一行时地址是整个列表，要看的是那一行。
+    const target = (patch.op === "listAdd" || patch.op === "listRemove") && row !== null ? `${path}[${row}]` : path;
+    const at = (kind: "before" | "after", address = target): unknown => {
         const position: ReadPosition = {kind, change};
         if (isPositionFailure(view.positionKey(position))) return undefined;
         const read = view.entry(entry, position, "planned");
         if (read === null || isPositionFailure(read)) return undefined;
-        // 列表加一行时地址是整个列表，要看的是那一行。
-        const found = valueAt(read, (patch.op === "listAdd" || patch.op === "listRemove") && row !== null ? `${path}[${row}]` : path);
+        const found = valueAt(read, address);
         return found === undefined ? undefined : (found as {readonly value?: unknown}).value;
     };
     const after = at("after");
     const line = (typeof after === "object" && after !== null ? after : added) as {readonly 程度?: unknown; readonly 他以为的?: unknown} | null;
+    const labelOf = (value: unknown): string | null => text((value as {readonly label?: unknown} | null | undefined)?.label);
+    const rowAt = `${namespace}.${field}[${row ?? ""}]`;
+    const elementName = row === null || view.object({kind: "entry", id: row}) !== undefined ? null : (labelOf(added) ?? labelOf(at("after", rowAt)) ?? labelOf(at("before", rowAt)));
     const degree = sub === "程度" ? text(patch.value) : text(line?.程度);
     return {
         entry,
@@ -93,6 +99,7 @@ function patchOf(view: CanonReadView, change: string, patch: Patch): ChapterPatc
         label: child?.label ?? declared?.label ?? field,
         op: patch.op,
         element: row,
+        elementName,
         before: scalar(at("before")),
         // 语义档记的是一笔话，读回来是没归纳的一串：写这一笔。
         after: patch.op === "note" ? text(patch.value) : (scalar(after) ?? (patch.op === "set" ? scalar(patch.value) : null)),

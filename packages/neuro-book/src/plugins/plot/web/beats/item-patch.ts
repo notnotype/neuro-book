@@ -50,6 +50,9 @@ const clip = (value: string): string => ([...value].length <= CHIP_TEXT_MAX ? va
 const GOAL = {active: "goals.status.active", blocked: "goals.status.blocked", achieved: "goals.status.achieved", abandoned: "goals.status.abandoned"} as const;
 const DEGREE = {knows: "cheat.learned.knows", misbelieves: "cheat.learned.misbelieves", suspects: "cheat.learned.suspects", forgot: "cheat.learned.forgot", unaware: "cheat.learned.unaware"} as const;
 
+/** 写的是态度：对某个人的（关系里的一行），或作品自己在人物上声明的“现在的态度”这类字段。 */
+export const isAttitude = (patch: ChapterPatch): boolean => patch.path.endsWith("态度");
+
 export function patchLook(patch: ChapterPatch, nameOf: (id: string) => string | null, text: PlotText): PatchLook {
     const written = (value: ChangeValue): string | null => {
         if (value === null || value === "") return null;
@@ -58,7 +61,8 @@ export function patchLook(patch: ChapterPatch, nameOf: (id: string) => string | 
         if (patch.namespace === "goal" && value in GOAL) return text(GOAL[value as keyof typeof GOAL]);
         return nameOf(value) ?? value;
     };
-    const element = patch.element === null ? null : (nameOf(patch.element) ?? patch.element);
+    // 认不出名字时当作没有这一行，只写哪一项：不露内部编号。
+    const element = patch.element === null ? null : (nameOf(patch.element) ?? patch.elementName);
     const base = {who: nameOf(patch.entry) ?? patch.entry, field: patch.label, before: written(patch.before), after: written(patch.after), trend: null, bars: null, chip: null, warn: false} satisfies PatchLook;
 
     if (typeof patch.before === "number" && typeof patch.after === "number") {
@@ -82,7 +86,7 @@ export function patchLook(patch: ChapterPatch, nameOf: (id: string) => string | 
         return {...base, before: null, after: text(patch.op === "listAdd" ? "cheat.listAdd" : "cheat.listRemove", {item}), chip: text(patch.op === "listAdd" ? "cheat.listAdd" : "cheat.listRemove", {item: clip(item)})};
     }
     const field = element === null ? patch.label : text("cheat.elementField", {item: element, field: patch.label});
-    if (patch.namespace === "rel" && patch.path.endsWith("态度")) {
+    if (isAttitude(patch)) {
         const said = base.after;
         // 整句截断了读不出意思：只说变了，全文在悬停与展开里。
         return {...base, field, before: patch.op === "note" ? null : base.before, chip: said !== null && isShort(said) ? text("cheat.attitudeChip", {value: said}) : text("cheat.attitudeChanged"), warn: patch.op === "note"};

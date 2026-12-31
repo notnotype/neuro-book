@@ -70,7 +70,7 @@ export const ABOUT: Readonly<Record<string, {readonly goals: readonly AuthorGoal
 export const knowingOf = (person: string): readonly AuthorKnowing[] => SECRETS.map(({id, people}) => ({point: id, degree: people[person]?.[0] ?? "none", belief: people[person]?.[1] ?? null, how: null, from: null, origin: null}));
 
 /** 每一拍改了设定里的什么。 */
-const patch = (over: Partial<ChapterPatch>): ChapterPatch => ({entry: "xia", path: "panel.魔力", namespace: "panel", field: "魔力", label: "魔力", op: "set", element: null, before: null, after: null, degree: null, belief: null, ...over});
+const patch = (over: Partial<ChapterPatch>): ChapterPatch => ({entry: "xia", path: "panel.魔力", namespace: "panel", field: "魔力", label: "魔力", op: "set", element: null, elementName: null, before: null, after: null, degree: null, belief: null, ...over});
 export const CHANGES: readonly ChapterChange[] = [
     {change: "x-filter", patches: [patch({before: 40, after: 12})]},
     {change: "x-bottle", patches: [patch({entry: "jin", path: "know.知情", namespace: "know", field: "知情", label: "知情", op: "listAdd", element: "k-key", degree: "suspects"})]},

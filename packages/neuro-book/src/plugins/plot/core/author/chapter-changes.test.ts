@@ -8,12 +8,14 @@ import {addRow, chapter, PlotWorld, setSub} from "../../testing/world";
 import {chapterChanges} from "./chapter-changes";
 
 const MONEY: ComponentDeclaration = {id: "test.money", label: "钱", namespace: "money", version: 1, fields: [{id: "存款", label: "存款", kind: "number"}]};
+const BAG: ComponentDeclaration = {id: "test.bag", label: "随身", namespace: "bag", version: 1, fields: [{id: "物品", label: "物品", kind: "list", item: []}]};
 const outline = (id: string) => ({source: "outline" as const, chapter: id, anchor: "细纲"});
 
 function world() {
-    const w = new PlotWorld(["ch1", "ch2"], [MONEY]);
+    const w = new PlotWorld(["ch1", "ch2"], [MONEY, BAG]);
     const xia = w.entry({type: "人物", parent: null, folder: "", order: 1, init: {name: "星瑕", aliases: [], summary: "", text: [], data: {
         money: {type: "test.money", version: 1, enabled: true, fields: {存款: 19_800}},
+        bag: {type: "test.bag", version: 1, enabled: true, fields: {物品: []}},
         know: {type: "nbook.plot.knowing", version: 1, enabled: true, fields: {知情: [], 听过的说法: null}},
     }}});
     return {w, xia};
@@ -43,5 +45,17 @@ describe("一章的拍改了什么", () => {
         w.change(chapter("ch2"), {kind: "plan", patches: [setSub(xia, point, "程度", "knows")], told: [outline("ch2")]});
         expect(chapterChanges(w.view(), "ch1")[0]!.patches[0]).toMatchObject({namespace: "know", field: "知情", element: point, degree: "misbelieves", belief: "他只是出门了"});
         expect(chapterChanges(w.view(), "ch2")[0]!.patches[0]).toMatchObject({element: point, degree: "knows", before: "misbelieves", after: "knows"});
+    });
+
+    test("物品加一件、去掉一件都带着那一件自己的名字；行指向条目时不带，界面按条目取", () => {
+        const {w, xia} = world();
+        const watch = {entry: xia, path: "bag.物品"};
+        w.change(chapter("ch1"), {kind: "plan", patches: [{op: "listAdd", at: watch, value: {id: "watch", label: "旧怀表"}}], told: [outline("ch1")]});
+        w.change(chapter("ch2"), {kind: "plan", patches: [{op: "listRemove", at: watch, value: "watch"}], told: [outline("ch2")]});
+        expect(chapterChanges(w.view(), "ch1")[0]!.patches[0]).toMatchObject({element: "watch", elementName: "旧怀表"});
+        expect(chapterChanges(w.view(), "ch2")[0]!.patches[0]).toMatchObject({element: "watch", elementName: "旧怀表"});
+        const point = w.point("哥哥就是星瑕", xia);
+        w.change(chapter("ch1", 1), {kind: "plan", patches: [addRow(xia, point, {程度: "knows"})], told: [outline("ch1")]});
+        expect(chapterChanges(w.view(), "ch1")[1]!.patches[0]).toMatchObject({element: point, elementName: null});
     });
 });
