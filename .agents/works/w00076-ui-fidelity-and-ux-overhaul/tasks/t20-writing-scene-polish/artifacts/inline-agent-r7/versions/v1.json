@@ -1,0 +1,48 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r7",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "底部行内写作 Agent · 甲席精修定稿（R7 vs R6 甲对照）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "891f2c8d2f50faf9fc9c1d181d260db853a3a63cfe90a60635fc1179f0fee5b4",
+    "files": [
+        "a/index.html",
+        "index.html",
+        "r6-baseline.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-ia7-confirm",
+            "type": "single",
+            "label": "「甲 · 呼吸式 Agent 轻舱」R7 精修版定稿确认（可 0ms 秒切对照 R6 甲原稿）",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "R7 精修版定稿，可以出还原稿进真机"
+                },
+                {
+                    "value": "tweak",
+                    "label": "整体不错，还要微调几处（附言里写）"
+                },
+                {
+                    "value": "back",
+                    "label": "还是 R6 甲原稿更好（附言里写哪处改坏了）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T15:54:38.290Z"
+}

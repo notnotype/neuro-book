@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>底部行内写作 Agent · 甲席精修定稿（R7 vs R6 甲对照）</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:20px}
+section{display:flex;flex-direction:column;gap:10px}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h2{margin:0;font-size:17px;font-weight:600}
+p[data-nbdev-desc]{margin:0;font-size:13px;color:var(--text-secondary)}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(840px,calc(100vh - 180px));border-radius:12px;overflow:hidden;background:var(--bg-panel);box-shadow:0 1px 4px rgb(0 0 0/.08)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-ia7-confirm" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:R7 精修版定稿，可以出还原稿进真机|tweak:整体不错，还要微调几处（附言里写）|back:还是 R6 甲原稿更好（附言里写哪处改坏了）">
+  <div class="head">
+    <h2>「甲 · 呼吸式 Agent 轻舱」R7 精修版定稿确认（可 0ms 秒切对照 R6 甲原稿）</h2>
+    <p data-nbdev-desc>锁住 R6 甲骨架，重点打磨：对照态顶栏减负、彻底修掉稿纸改稿末行遮挡、4 活态松烟墨底条（含生成中收起态）与暗色微高光倒角、展开/抽屉/收下/入列全链路丝滑微动效、Ctrl+J/Esc/键盘导航与右栏真实承接。请直接点各种交互、试收起展开和键盘手感。</p>
+  </div>
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab" role="tab" aria-selected="true">R7 精修版（推荐定稿）</button>
+    <button type="button" class="tab" role="tab" aria-selected="false">R6 甲原稿（锁定基准对照）</button>
+  </div>
+  <div class="stage">
+    <div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="R7 精修版（呼吸式 Agent 轻舱）"></div></div>
+    <div class="pane" data-on="false"><div data-nbdev-embed="r6-baseline.html" data-height="900" data-title="R6 甲原稿（对照基准）"></div></div>
+  </div>
+</section>
+</main><script>
+const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));
+</script></body></html>
