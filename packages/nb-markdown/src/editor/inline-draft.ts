@@ -25,6 +25,8 @@ import {AddMarkStep, AttrStep, RemoveMarkStep, ReplaceAroundStep} from "@tiptap/
 import type {Step} from "@tiptap/pm/transform";
 import {Decoration, DecorationSet} from "@tiptap/pm/view";
 
+import {preserveUnresolvedCommentsInTransaction, resolvedCommentsInTransaction} from "./comments";
+import type {ResolvedCommentsInTx} from "./comments";
 import {cutDraft, followDraft} from "./draft-follow";
 import {draftHunks} from "./draft-hunks";
 import type {DraftEdit, DraftHunk, DraftParagraph} from "./draft-hunks";
@@ -717,8 +719,14 @@ export function closeInlineDraft(editor: Editor, ids: readonly number[]): void {
     if (draftsOf(editor.state).some((draft) => ids.includes(draft.id))) send(editor, {type: "close", ids});
 }
 
-/** 把一处留着的改动写进事务，写了哪几截经 `wrote` 报出去；一处都没留时不写，返回 false。位置照 `doc`（这一处还没写之前的文档）。 */
-function writePlace(tr: Transaction, doc: PMNode, draft: DraftState, wrote: (from: number, size: number) => void): boolean {
+/** 把一处留着的改动写进事务，写了哪几截经 `wrote` 报出去，`touched` 收集在原文档 `doc` 里真正动到的范围；一处都没留时不写，返回 false。位置照 `doc`（这一处还没写之前的文档）。 */
+function writePlace(
+    tr: Transaction,
+    doc: PMNode,
+    draft: DraftState,
+    wrote: (from: number, size: number) => void,
+    touched: Array<{readonly from: number; readonly to: number}>,
+): boolean {
     const {schema} = doc.type;
     const paragraph = schema.nodes.paragraph!;
     const blocks = (paragraphs: readonly DraftParagraph[]): Fragment => Fragment.from(paragraphs.map(({text, styles = []}) => paragraph.create(null, inlineNodes(schema, {text, styles}))));
@@ -730,6 +738,7 @@ function writePlace(tr: Transaction, doc: PMNode, draft: DraftState, wrote: (fro
         const start = target.node.content.size === 0 ? target.pos : target.end;
         tr.replaceWith(start, target.end, content);
         wrote(start, content.size);
+        touched.push({from: start, to: target.end});
         return true;
     }
     const segments = segmentsOf(doc, draft.from, draft.to);
@@ -740,6 +749,7 @@ function writePlace(tr: Transaction, doc: PMNode, draft: DraftState, wrote: (fro
     for (const hunk of hunks) {
         for (const edit of hunk.edits) {
             const {from, to, old} = placeOf(segments, edit);
+            touched.push({from, to});
             const styles = edit.styles ?? plainText(edit.insert).styles;
             steps.push({
                 at: from,
@@ -753,11 +763,13 @@ function writePlace(tr: Transaction, doc: PMNode, draft: DraftState, wrote: (fro
         }
         if (hunk.removed !== null) {
             const segment = segments[hunk.removed]!;
+            touched.push({from: segment.from, to: segment.to});
             steps.push({at: segment.from, run: () => removeSegment(tr, segment)});
         }
         if (hunk.added !== null) {
             const after = segments[hunk.added.after];
             const at = after === undefined ? segments[0]!.block : after.block + doc.nodeAt(after.block)!.nodeSize;
+            touched.push({from: at, to: at});
             const content = blocks(hunk.added.paragraphs);
             steps.push({
                 at,
@@ -773,7 +785,10 @@ function writePlace(tr: Transaction, doc: PMNode, draft: DraftState, wrote: (fro
     return true;
 }
 
-/** 收下改稿后交给可选回调的上下文：写进文档的那几处草稿 id、写之前的文档与位置映射。 */
+/** 收下改稿被底层底线拦截的原因。 */
+export type InlineDraftRejectReason = "comment-unplaceable" | "unrepresentable";
+
+/** 收下改稿后交给可选回调的上下文：写进文档的那几处草稿 id、写之前的文档、每处实际动到的原文档范围与位置映射。 */
 export interface InlineDraftApplied {
     /** 实际写了字的草稿 id（按文档先后）。 */
     readonly ids: readonly number[];
@@ -781,6 +796,8 @@ export interface InlineDraftApplied {
     readonly before: PMNode;
     /** 从 `before` 到写完改稿后的文档的位置映射。 */
     readonly mapping: Transaction["mapping"];
+    /** 每一处草稿在 `before` 文档里被实际收下的改动所触碰到的范围（退掉的 hunk 不在内）。 */
+    readonly touched: ReadonlyMap<number, ReadonlyArray<{readonly from: number; readonly to: number}>>;
 }
 
 export interface ApplyInlineDraftOptions {
@@ -789,6 +806,13 @@ export interface ApplyInlineDraftOptions {
      * 只允许改批注标记或批注块属性，不允许改字或结构；抛错或出现越界步骤时整段丢弃，正文照常收下。
      */
     readonly after?: (tr: Transaction, applied: InlineDraftApplied) => void;
+    /**
+     * 派发前的底线校验（例如试写一遍 Markdown）：返回 false 时整次收下取消，正文不变、草稿原样留着。
+     * 收到的是已经跑完所有插件追加事务（含批注继承与未处理批注守护）后的最终文档。
+     */
+    readonly validate?: (doc: PMNode) => boolean;
+    /** 收下因未处理批注无处可挂或底线校验未通过而被拦截时回调，供界面向作者说明原因。 */
+    readonly onRejected?: (reason: InlineDraftRejectReason) => void;
 }
 
 /** 回调只许动批注标记或批注块属性，不许改字、改结构或动别的标记。 */
@@ -820,21 +844,35 @@ export function applyInlineDraft(editor: Editor, ids: readonly number[], options
     const tr = closeHistory(state.tr);
     /** 换上、加上的几截，位置是第 `after` 步之后的；全部写完再映到最后。 */
     const written: Array<{readonly from: number; readonly to: number; readonly after: number}> = [];
+    const touched = new Map<number, ReadonlyArray<{readonly from: number; readonly to: number}>>();
     // 后面的先写：几处互不重叠，前面几处的位置一直有效。
-    const wrote = [...drafts].reverse().filter((draft) => writePlace(tr, state.doc, draft, (from, size) => void written.push({from, to: from + size, after: tr.steps.length})));
+    const wrote = [...drafts].reverse().filter((draft) => {
+        const ranges: Array<{readonly from: number; readonly to: number}> = [];
+        const ok = writePlace(tr, state.doc, draft, (from, size) => void written.push({from, to: from + size, after: tr.steps.length}), ranges);
+        if (ok) touched.set(draft.id, ranges);
+        return ok;
+    });
     const first = wrote.at(-1);
     if (first === undefined) return false;
+    let resolved: ResolvedCommentsInTx = {groups: new Set(), blocks: new Set()};
     if (options?.after !== undefined) {
         try {
             // 在独立的空状态事务里试跑回调：抛错或动了批注之外的内容时一步也不合进 `tr`，正文照常收下。
             const extra = EditorState.create({doc: tr.doc, schema: state.schema}).tr;
-            options.after(extra, {ids: [...wrote].reverse().map((draft) => draft.id), before: state.doc, mapping: tr.mapping});
+            options.after(extra, {ids: [...wrote].reverse().map((draft) => draft.id), before: state.doc, mapping: tr.mapping, touched});
             if (extra.steps.every((step, index) => isCommentOnlyStep(extra.docs[index]!, step))) {
+                resolved = resolvedCommentsInTransaction(extra);
                 for (const step of extra.steps) tr.step(step);
             }
         } catch {
             // 回调出错时正文照样收下、批注留着不标。
         }
+    }
+    // 守护本次未标已处理的所有其他未处理批注：不许缩水、不许消失；整段删空时挂到最近文字，实在无处可挂则拒绝本次收下。
+    const preserved = preserveUnresolvedCommentsInTransaction(tr, state.doc, tr.mapping, resolved);
+    if (!preserved.ok) {
+        options?.onRejected?.(preserved.reason);
+        return false;
     }
     const accepted = written.map(({from, to, after}) => {
         const mapping = tr.mapping.slice(after);
@@ -843,7 +881,22 @@ export function applyInlineDraft(editor: Editor, ids: readonly number[], options
     // 光标放到最前面那一处的末尾；接着写的稿是新写的几段的末尾。
     const end = first.kind === "insert" ? accepted[0]!.to : tr.mapping.map(first.to);
     tr.setSelection(TextSelection.near(tr.doc.resolve(end), -1));
-    editor.view.dispatch(tr.setMeta(inlineDraftKey, {type: "close", ids, accepted} satisfies Meta).setMeta("preventAutolink", true));
+    tr.setMeta(inlineDraftKey, {type: "close", ids, accepted} satisfies Meta).setMeta("preventAutolink", true);
+    if (options?.validate !== undefined) {
+        // 用真实状态试演这一笔事务（包含 inheritComments 等所有 appendTransaction），确认最终文档写得回 Markdown 再落盘。
+        const preview = state.applyTransaction(tr);
+        let valid = false;
+        try {
+            valid = options.validate(preview.state.doc);
+        } catch {
+            valid = false;
+        }
+        if (!valid) {
+            options.onRejected?.("unrepresentable");
+            return false;
+        }
+    }
+    editor.view.dispatch(tr);
     // 再封一次：接着打的字另起一步。没有改动的事务只影响历史的分组。
     editor.view.dispatch(closeHistory(editor.state.tr));
     return true;
