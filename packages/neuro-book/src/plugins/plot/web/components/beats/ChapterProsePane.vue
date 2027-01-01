@@ -371,6 +371,7 @@ watch([() => live.value?.version ?? viewed.value?.version, () => props.shown], (
     color: var(--text-muted);
     font-size: 12px;
     overflow-wrap: anywhere;
+    text-wrap: pretty;
 }
 
 .cpp-empty__acts {

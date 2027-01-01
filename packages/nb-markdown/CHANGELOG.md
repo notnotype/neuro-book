@@ -9,6 +9,7 @@
 - 编辑器扩展组给正文段落挂类名 `nb-prose-indent`（列表、引用、提示块、表格、居中与右对齐、只有图片、段首自带全角空格的段落不挂）；首行缩进由宿主的样式决定，不写样式就看不出变化。正文里的顶层列表另挂类名 `nb-prose-list`，有序列表带 CSS 变量 `--nb-list-digits`（最大序号的位数）、每一条带属性 `data-nb-list-number`（自己的序号），供宿主做整块缩进、自己画序号。
 - 编辑器入口多了 `setFrontmatterHidden`：宿主不画属性面板时调用，打 `---` 照常是分割线，编辑动作 `properties` 不可用。
 - 编辑器入口多一套文内查找与替换：`setFind`、`moveFind`、`findState`、`replaceFound`、`replaceAllFound`、`selectFound`、`placeCaretAtFound` 与 `clearFind`。命中画在正文上（类名 `FIND_CLASS`、`FIND_CURRENT_CLASS`），扩展已在 `createMarkdownEditorExtensions` 里；查找框由宿主画。
+- 编辑器入口多了整章的稿：`paintChapterDraft` 把一份还没写进正文的稿按平常的墨色画在编辑器里（不进文档），接在最后、画在某一段的位置上把那一段让开，或让开整章；`chapterDraftCovers` 答此刻有没有藏着一段（照正文位置另画东西的宿主要跟着重摆）。正文带着它重新读入时，`chapterDraftLands` 认出来、`landChapterDraft` 在同一个事务里把画着的换成正文，撤销是单独一步。
 
 ### 改动
 

@@ -4,7 +4,7 @@ import {closeHistory} from "@tiptap/pm/history";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
-import {chapterDraftLands, chapterDraftShown, landChapterDraft, MarkdownChapterDraft, paintChapterDraft} from "./chapter-draft";
+import {chapterDraftCovers, chapterDraftLands, chapterDraftShown, landChapterDraft, MarkdownChapterDraft, paintChapterDraft} from "./chapter-draft";
 import type {ChapterDraftCovers} from "./chapter-draft";
 import {MarkdownInlineDraft} from "./inline-draft";
 
@@ -112,8 +112,10 @@ describe("换一版：画在在用那一段的位置上", () => {
         paint(editor, "第二版。", {covers: part(editor, IN_USE)});
         expect(page(editor)).toEqual(["作者的头。", "+第二版。+", "作者的尾。"]);
         expect(paragraphs(editor)).toEqual(["作者的头。", "第一版，一。", "第一版，二。", "作者的尾。"]);
+        expect(chapterDraftCovers(editor.state)).toBe(true);
         paintChapterDraft(editor, null);
         expect(page(editor)).toEqual(["作者的头。", "第一版，一。", "第一版，二。", "作者的尾。"]);
+        expect(chapterDraftCovers(editor.state)).toBe(false);
     });
 
     it("作者在前后打字：稿还在原处，藏着的那一段跟着挪", () => {
@@ -168,6 +170,7 @@ describe("换一版：画在在用那一段的位置上", () => {
         expect(page(editor)).toEqual(["+整章新的。+"]);
         paint(editor, "整章新的。", {covers: part(editor, "没写过的一段。")});
         expect(page(editor)).toEqual(["作者的头。", "第一版，一。", "第一版，二。", "作者的尾。", "+整章新的。+"]);
+        expect(chapterDraftCovers(editor.state)).toBe(false);
     });
 
     it("换好了：正文在原处变成新的一版，只有一份，能一次撤销", () => {

@@ -19,7 +19,7 @@ export type {FindMatch, FindState} from "./find";
 export {PARAGRAPH_HERE_CLASS, PARAGRAPH_NEAR_CLASS, setParagraphFocus} from "./paragraph-focus";
 export {holdBlock, holdCaret, holdSelection, releaseSelection} from "./held-selection";
 export {draftPlain} from "./draft-voice";
-export {chapterDraftLands, chapterDraftShown, landChapterDraft, MarkdownChapterDraft, paintChapterDraft} from "./chapter-draft";
+export {chapterDraftCovers, chapterDraftLands, chapterDraftShown, landChapterDraft, MarkdownChapterDraft, paintChapterDraft} from "./chapter-draft";
 export type {ChapterDraftCovers, ChapterDraftPaint} from "./chapter-draft";
 export {applyInlineDraft, closeInlineDraft, decideInlineDraft, DRAFT_ATOM, findInlineDraftPlace, inlineDraftPlace, inlineDrafts, inlineDraftSource, markInlineDrafts, openInlineDraft, plainInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
 export type {InlineDraftKind, InlineDraftLabels, InlineDraftPlace, InlineDraftSource, InlineDraftView} from "./inline-draft";

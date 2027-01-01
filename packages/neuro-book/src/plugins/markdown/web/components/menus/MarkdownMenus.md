@@ -44,7 +44,7 @@ Markdown 控件的菜单层（[`workbench/markdown-editing.md`](../../../../../.
 - Ctrl+J（⌘J）与 Ctrl+K 在同一处听：有选区是改写，没有是接着写；已经开着时把焦点放回输入框；开不了（代码块里）时不拦。
 - 写作景（`immersive`）里，文末的下一拍带子（`MarkdownAiContinue`，只在深度共创且本章还有没写的拍时画）与左边的拍标（`MarkdownAiBeats`）传送进控件给的 `foot`，跟着正文滚。改稿中、有整章的稿等着定、起稿菜单开着、撤回条还在时带子不画，稿纸底下同时只有一样。
 - 从文末的带子或块按钮的 `+` 起稿时，替作者空出来的那一段在稿子没写进正文时收掉，不进撤销历史。
-- 照细纲写出的整章新稿由 `MarkdownAiChapter` 画；`draftLanding`、`draftLanded` 供控件重新读入正文时用。行内改稿与它的撤回条在时，整章的稿的框收成最底下一条，它的高（`inset`）转给行内改稿的框往上让。
+- 整章的稿由 `inline-ai/chapter-paper.ts` 按平常的墨色画进稿纸，没有自己的界面，动作都在“本章剧情”的“稿子”页；`draftLanding`、`draftLanded` 供控件重新读入正文时用。
 - 批注卡片的“按批注改写”选中那条批注的字、把意见填进要求（`rewriteFromComment`），不发送；不能用 AI 改稿时不给卡片这个按钮的文字。
 - 纸顶的撤回标记（`MarkdownAiSafety`）传送进控件给的 `head`：写作景、可写、历史插件登记过撤回时才读，不看协助程度。
 - 按选区决定做什么的快捷键（`Ctrl+J`、`Ctrl+K`）先调 `catchUpSelection`（`dom-selection.ts`）再读选区：机器忙时编辑器的选区会比浏览器的晚一步。

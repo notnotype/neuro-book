@@ -12,7 +12,7 @@ import type {Ref} from "vue";
 
 import "@notnotype/nb-markdown/markdown.css";
 
-import {clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, inlineDrafts, landChapterDraft, listComments, markdownEditingActions, MarkdownProperties, markShownComment, paintChapterDraft, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setParagraphFocus, setFrontmatterEol, setFrontmatterHidden} from "@notnotype/nb-markdown/editor";
+import {chapterDraftCovers, clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, inlineDrafts, landChapterDraft, listComments, markdownEditingActions, MarkdownProperties, markShownComment, paintChapterDraft, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setParagraphFocus, setFrontmatterEol, setFrontmatterHidden} from "@notnotype/nb-markdown/editor";
 import type {MarkdownViewHost} from "@notnotype/nb-markdown/editor";
 import {markdownViewContext, useMarkdownText} from "@notnotype/nb-markdown/host";
 import {STICKER_PREVIEW_MIN_SIZE} from "@notnotype/nb-markdown";
@@ -1235,7 +1235,7 @@ const onSelection = (): void => {
 };
 const onTransaction = ({transaction}: {transaction: Transaction}): void => {
     if (transaction.docChanged || transaction.selectionSet || transaction.storedMarksSet) editingVersion.value += 1;
-    annotations?.transaction(transaction);
+    if (editor !== null) annotations?.transaction(transaction, chapterDraftCovers(editor.state));
     if (transaction.getMeta(FRONTMATTER_REQUEST) === true) requestNewProperty();
 };
 const onCompositionEnd = (): void => annotations?.compositionEnd();

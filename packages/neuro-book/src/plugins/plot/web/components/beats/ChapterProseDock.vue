@@ -59,7 +59,7 @@ function send(): void {
                 <button type="button" class="cp-dock__go nb-ui-focus-ring" data-prose-dock-back @click="emit('back')">{{ text("cheat.prose.back") }}</button>
             </template>
             <template v-else>
-                <button type="button" class="cp-dock__quiet cpd-again nb-ui-focus-ring" :disabled="busy || props.blocked !== null" :title="props.blocked ?? undefined" data-prose-again @click="props.prose.again('')">{{ text("cheat.prose.again") }}</button>
+                <button type="button" class="cp-dock__quiet cpd-again nb-ui-focus-ring" :disabled="busy || props.blocked !== null" :title="props.blocked ?? text('cheat.prose.again')" :aria-label="text('cheat.prose.again')" data-prose-again @click="props.prose.again('')"><span class="cpd-again__icon i-lucide-rotate-cw" aria-hidden="true" /><span class="cpd-again__word">{{ text("cheat.prose.again") }}</span></button>
                 <DropdownMenu :items="menu" align="start" side="top" @select="onMenu">
                     <button type="button" class="cp-dock__ways nb-ui-focus-ring" :title="text('cheat.prose.more')" :aria-label="text('cheat.prose.more')" data-prose-more><span class="i-lucide-ellipsis" aria-hidden="true" /></button>
                 </DropdownMenu>
@@ -133,6 +133,31 @@ function send(): void {
 
 .cpd-again {
     margin-inline-start: -2px;
+}
+
+.cpd-again > .cpd-again__icon {
+    display: none;
+}
+
+/* 主按钮要写明怎么落，字可能很长：窄时把地方让给它。 */
+@container chapter-plot (max-width: 320px) {
+    .cpd-again {
+        width: 30px;
+        padding: 0;
+        justify-content: center;
+    }
+
+    .cpd-again > .cpd-again__icon {
+        display: block;
+    }
+
+    .cpd-again__word {
+        display: none;
+    }
+
+    .cpd-use {
+        padding: 0 11px;
+    }
 }
 
 .cpd-again + .cp-dock__ways {

@@ -189,6 +189,9 @@ export function paintChapterDraft(editor: Editor, next: ChapterDraftPaint | null
 /** 稿纸上此刻画着稿。 */
 export const chapterDraftShown = (state: EditorState): boolean => paintOf(state) !== null;
 
+/** 画着的稿让正文里的一段藏了起来：那一段后面的字跟着稿的长短挪，稿放着字时正文没变也在挪。 */
+export const chapterDraftCovers = (state: EditorState): boolean => paintOf(state)?.hidden != null;
+
 /** `source`（正文的新原文）是不是把画着的这一稿写进去了：`whole` 是这一稿的全文，画出来的可能还没放完。没画着稿时都不是。 */
 export function chapterDraftLands(state: EditorState, source: string, whole: string): boolean {
     const paint = paintOf(state);

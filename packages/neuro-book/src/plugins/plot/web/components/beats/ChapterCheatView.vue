@@ -284,7 +284,7 @@ const tabHover = useTemplateRef<HTMLElement>("tabHover");
 const compactTabs = ref(false);
 let fullTabsWidth = 0;
 let headObserver: ResizeObserver | null = null;
-/** 预留少量缓冲，避免点亮提醒圆点时把右端按钮挤出。 */
+/** 平铺时离右端按钮至少空这么多。 */
 const TAB_BUFFER_PX = 14;
 const TAB_HYSTERESIS_PX = 10;
 const FALLBACK_END_PX = 96;
@@ -897,7 +897,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                         </Transition>
                         <Transition name="cp-fade">
                             <span v-if="next !== null && 'icon' in next" :key="next.id" class="cp-dock__write">
-                                <ChapterPrewrite v-if="next.id === 'prose'" v-model="prewrite" v-model:open="prewriteOpen" v-model:polish="session.polish.value" :dock="dockBar" :blocked="readonlyReason" @start="startWrite('write')" />
+                                <ChapterPrewrite v-if="writeActions.includes('write')" v-model="prewrite" v-model:open="prewriteOpen" v-model:polish="session.polish.value" :dock="dockBar" :blocked="readonlyReason" @start="startWrite('write')" />
                                 <DropdownMenu v-if="writeWays.length > 0" :items="writeWays" align="end" @select="(way: string) => startWrite(way as WriteAction)">
                                     <button type="button" class="cp-dock__ways nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
                                 </DropdownMenu>
@@ -966,7 +966,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     transition: color var(--motion-fast);
 }
 
-/* 六页时收紧一点：右岛平常那么宽也平铺得下，还留得出提醒点与两位数的页名；五页照旧。 */
+/* 六页时收紧一点：右岛平常那么宽也平铺得下，还留得出两位数的版数；五页照旧。 */
 .ccv-tabs:has(> .ccv-tab:nth-of-type(6)) > .ccv-tab {
     padding: 0 6.5px;
 }
@@ -1029,6 +1029,13 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     flex: none;
     border-radius: 50%;
     background: var(--status-warning);
+}
+
+/* 压在字的右上角，不占宽：点亮、熄掉时页签不挪，六页也平铺得下。收成下拉时还跟在字后面。 */
+.ccv-tab:not(.ccv-tab--picker) > .ccv-tab__dot {
+    position: absolute;
+    top: 6px;
+    right: 1px;
 }
 
 /* 节拍在别处刚更新过，不是要处理的告警。 */

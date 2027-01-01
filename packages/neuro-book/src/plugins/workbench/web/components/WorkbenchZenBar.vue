@@ -411,7 +411,13 @@ const tones = computed(() => [
     opacity: 0.65;
     pointer-events: none;
     transform: translateX(-50%);
-    transition: opacity var(--motion-base) var(--ease-layout);
+    transition: background-color var(--motion-base), opacity var(--motion-base) var(--ease-layout);
+}
+
+/* 顶条藏着时那个点看不见：暗标自己换成提醒的颜色。 */
+.zen-bar-tick[data-notice] {
+    background: var(--accent-main);
+    opacity: 0.9;
 }
 
 .zen-bar-tick[data-hidden] {
