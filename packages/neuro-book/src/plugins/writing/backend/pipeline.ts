@@ -87,6 +87,7 @@ import {
     replaceSpan,
     splitChapter,
     stopsAt,
+    unfinishedIn,
 } from "../shared/landing";
 import type {LocateResult} from "../shared/landing";
 import {
@@ -411,9 +412,9 @@ export class WritingPipelineCore implements WritingPipelineService {
         return placement === "append" ? {placement, join: this.#joinAt(projectId, chapterId, body)} : {placement, join: "paragraph"};
     }
 
+    /** 看正文末尾，不看最近收下的是哪一条：接在半句后面的那一稿撤回以后，最近一条是它自己，正文却又停回那半句上。 */
     #joinAt(projectId: string, chapterId: string, body: string): DraftJoin {
-        const last = this.#commitStore.commits(projectId, chapterId).at(-1);
-        return last !== undefined && last.receipt.cut && stopsAt(body, last.tail) ? "sentence" : "paragraph";
+        return this.#commitStore.commits(projectId, chapterId).some(({receipt, tail}) => receipt.cut && stopsAt(body, tail)) ? "sentence" : "paragraph";
     }
 
     /**
@@ -1106,6 +1107,13 @@ export class WritingPipelineCore implements WritingPipelineService {
                 meta?.preset,
             ),
         );
+    }
+
+    /** 收下的一稿在正文里读起来是什么：接在半句后面的，头一句从那半句算起，撤回以后再用一次才认得出它又写了一遍。没收下过、读不到的为空串。 */
+    async acceptedText(project: string, runId: string, snapshotId: string): Promise<string> {
+        const resolved = await this.#resolveProjectId(project);
+        const commit = resolved.ok ? this.#commitStore.commits(resolved.value).findLast(({receipt}) => receipt.runId === runId && receipt.snapshotId === snapshotId) : undefined;
+        return resolved.ok && commit !== undefined ? unfinishedIn(commit.joinedPrefix ?? "") + await this.#landedText(resolved.value, commit) : "";
     }
 
     async inspectSnapshot(

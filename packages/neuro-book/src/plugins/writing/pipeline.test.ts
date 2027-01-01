@@ -1851,8 +1851,18 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect(await w.accept(second)).toMatchObject({ok: true, value: {cut: false}});
         expect(await w.text()).toBe("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见垛口上那盏灯。\n\n卫兵按住了刀。\n");
 
+        // 接起来的那一句也算这一稿写的，前面说完了的不算。
+        expect(await w.pipeline.acceptedText("book", second.run, second.snapshots.at(-1)!.snapshotId)).toBe("旅人停在门洞里，抬头看见垛口上那盏灯。\n\n卫兵按住了刀。");
+        expect(await w.pipeline.acceptedText("book", first.run, first.snapshots.at(-1)!.snapshotId)).toBe("雪落了一夜。\n\n旅人停在门洞里，抬头看见");
+
+        // 撤回以后正文又停回那半句上：再用一次，照样接在同一段里。
+        await w.edit("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见\n");
+        expect(await w.accept(second)).toMatchObject({ok: true});
+        expect(await w.text()).toBe("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见垛口上那盏灯。\n\n卫兵按住了刀。\n");
+
         expect(accepted.map(({runId, chapterId, cut, beats}) => ({runId, chapterId, cut, beats}))).toEqual([
             {runId: first.run, chapterId: "1", cut: true, beats: [{id: "beat-1", text: RAW_BEAT}]},
+            {runId: second.run, chapterId: "1", cut: false, beats: [{id: "beat-1", text: RAW_BEAT}]},
             {runId: second.run, chapterId: "1", cut: false, beats: [{id: "beat-1", text: RAW_BEAT}]},
         ]);
         expect(await w.restart().acceptedDrafts("book")).toEqual({ok: true, value: accepted});

@@ -111,6 +111,9 @@ export function openingSentence(draft: string): string {
     return chars.length <= OPENING_MAX_CHARS ? sentence : `${chars.slice(0, OPENING_MAX_CHARS).join("")}…`;
 }
 
+/** 一行末尾还没说完的那半句；说完了的为空。 */
+export const unfinishedIn = (line: string): string => line.split(new RegExp(SENTENCE_STOP, "gu")).at(-1)!;
+
 // ── 换掉写进去的一稿 ──
 //
 // 规矩（docs/specs/writing/pipeline.md 输出 16）：要删的那一段必须由原样没动过的字确定，相似不算数；说不准就说不准，由作者定。

@@ -73,6 +73,8 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
     };
     const lists: (string | null)[] = [];
     const unsaved: {text: string | null} = {text: null};
+    /** 读清单要等它；平常当即读到。 */
+    const reading: {until: Promise<void>} = {until: Promise.resolve()};
     const refuse: {start: string | null; commit: string | null; settled: boolean; undo: RevertOutcome | null} = {start: null, commit: null, settled: false, undo: null};
     /** 每次写进正文以前的正文，第几次就是账本里的第几组。 */
     const before: string[] = [];
@@ -192,6 +194,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
                 },
                 listVersions: async (input: {readonly unsaved?: string}) => {
                     lists.push(input.unsaved ?? null);
+                    await reading.until;
                     return {ok: true, value: versions.value ?? listedNow(input.unsaved ?? disk.text ?? HEAD)};
                 },
                 dismissDraft: async (input: {readonly runId: string}) => {
@@ -220,7 +223,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
         followFinished({runs: list, onPaper: drafts.onPaper, finished: (run: FlowRunSummary, failure: TextRef | null) => void notices.push(`${run.run} ${failure?.key ?? "写好了"}`), moot: (run) => void notices.push(`${run} 收走`)});
         return {session, open, handleOf, close: () => scope.stop()};
     };
-    return {window, addRun, type, finish, edit, patch, log, starts, notices, refuse, runs, versions, lists, unsaved, body: () => disk.text?.slice(HEAD.length) ?? null, remove: () => void (disk.text = null), rename: (path: string) => void (disk.path = path), later: (ms: number) => void (clock += ms)};
+    return {window, addRun, type, finish, edit, patch, log, starts, notices, refuse, runs, versions, lists, unsaved, reading, body: () => disk.text?.slice(HEAD.length) ?? null, remove: () => void (disk.text = null), rename: (path: string) => void (disk.path = path), later: (ms: number) => void (clock += ms)};
 }
 const flush = async (): Promise<void> => {
     for (let turn = 0; turn < 12; turn += 1) await Promise.resolve();
@@ -792,8 +795,14 @@ describe("一章的几版", () => {
         expect(w.draft.viewing.value).toBe(second);
         expect(w.body()).toBe("他站在门外。\n\n第一版。\n");
 
+        const read = Promise.withResolvers<void>();
+        w.reading.until = read.promise;
         expect(await w.draft.use(second)).toEqual({status: "used", run: second});
+        // 清单还没读回来，说的也已经是新的：离开“稿子”页时翻回在用的那一版，不能翻到刚换下去的。
+        expect(w.draft.versions.value!.map((item) => item.active)).toEqual([false, true]);
+        read.resolve();
         await flush();
+        expect(w.draft.versions.value!.map((item) => item.active)).toEqual([false, true]);
         expect(w.body()).toBe("他站在门外。\n\n第二版。\n");
         expect([w.draft.viewing.value, w.state(), w.draft.undecided.value]).toEqual([second, null, false]);
         expect(w.draft.applied.value).toMatchObject({run: second, version: 2, undoing: false, failure: null});

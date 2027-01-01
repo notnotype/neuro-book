@@ -193,10 +193,7 @@ export const writingBackendPlugin: PluginDefinition = {
                     world: remoteRecordWorld(context.remote, clock),
                     clock,
                     storePath: stateRoot.status === "resolved" ? join(stateRoot.instance.path, "writing", "matches.sqlite") : null,
-                    draftText: async (project, run, snapshotId) => {
-                        const found = await core.inspectSnapshot(project, run, snapshotId);
-                        return found.ok ? found.value.snapshot.text : "";
-                    },
+                    draftText: (project, run, snapshotId) => core.acceptedText(project, run, snapshotId),
                     accepted: async (project) => {
                         const found = await core.acceptedDrafts(project);
                         return found.ok ? found.value : [];

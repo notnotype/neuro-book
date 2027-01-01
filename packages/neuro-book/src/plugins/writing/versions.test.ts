@@ -421,10 +421,7 @@ describe("能力 4：换版以后节拍经既有 writing.record 自动重对", (
         const recorder = new ChapterRecorder({
             workflow, models: host.model.service.port(), files, world: book.remote(), clock: book.clock,
             storePath: join(stateRoot, "writing", "matches.sqlite"),
-            draftText: async (project, run, snapshotId) => {
-                const found = await pipeline.inspectSnapshot(project, run, snapshotId);
-                return found.ok ? found.value.snapshot.text : "";
-            },
+            draftText: (project, run, snapshotId) => pipeline.acceptedText(project, run, snapshotId),
             accepted: async (project) => {
                 const found = await pipeline.acceptedDrafts(project);
                 return found.ok ? found.value : [];

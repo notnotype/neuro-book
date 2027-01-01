@@ -262,8 +262,8 @@ export function createChapterDrafts({session, runsUi, files, matches, history, n
             onScopeDispose(() => void docks.delete(dock));
         }
 
-        /** 这一章上一次收下的稿停在哪几个字上；不是半截的为 null。 */
-        const tail = computed(() => (session.decisions.value ?? []).filter((item) => item.chapterId === chapterId.value && item.snapshotId !== null).reduce<SettledDraft | null>((last, item) => (last === null || item.at >= last.at ? item : last), null)?.tail ?? null);
+        /** 这一章最近收下的半截稿停在哪几个字上；没有半截的为 null。正文还停不停在那里，画的时候再看。 */
+        const tail = computed(() => (session.decisions.value ?? []).filter((item) => item.chapterId === chapterId.value && item.snapshotId !== null && (item.tail ?? "") !== "").reduce<SettledDraft | null>((last, item) => (last === null || item.at >= last.at ? item : last), null)?.tail ?? null);
 
         const nextVersion = computed(() => Math.max(0, ...(desk.value?.written.value ?? []).map((item) => item.version)) + 1);
         const segmentOf = (item: ChapterVersionSummary | null | undefined): ChapterDraftCover | null => (item?.active === true && item.inProse !== null ? {kind: "part", ...item.inProse} : null);
@@ -491,7 +491,18 @@ export function createChapterDrafts({session, runsUi, files, matches, history, n
                     ...(asked === "" ? {} : {instruction: asked}),
                 }, active);
             }),
-            versions: computed(() => desk.value?.written.value?.map(versionOf) ?? null),
+            versions: computed(() => {
+                const written = desk.value?.written.value ?? null;
+                const applied = desk.value?.applied.value ?? null;
+                if (written === null || applied === null || applied.listed !== written) return written?.map(versionOf) ?? null;
+                // 刚用成、清单还没读回来：在用的已经是它，它换掉的那一版不在用了。不然翻回“正在用的”会翻到刚换下去的那一版。
+                const used = written.find((item) => item.runId === applied.run);
+                return written.map((item) => {
+                    const version = versionOf(item);
+                    if (item.runId === applied.run) return {...version, used: true, active: true, edited: false, lands: null};
+                    return item.active && (used?.lands === "whole" || item.version === used?.swapsVersion) ? {...version, active: false, edited: false} : version;
+                });
+            }),
             touched: () => {
                 if (target.value !== null && desk.value?.written.value?.some((item) => item.active) === true) void refresh(target.value);
             },
