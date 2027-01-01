@@ -6,7 +6,7 @@
 import {requestEffort} from "@notnotype/nb-harness/kernel/contracts";
 import type {ImportedEntry, LogEvent, ModelRequest, ModelResolution} from "@notnotype/nb-harness/kernel/contracts";
 
-import {modelFailureLogFields} from "nbook/backend/model-failure-log";
+import {modelFailureLogFields, sanitizeErrorSummary} from "nbook/backend/model-failure-log";
 
 import {summaryInput, summarySystem} from "../compaction/prompts";
 import {headOf} from "../external/text";
@@ -158,7 +158,7 @@ async function summarize({model, signal, schedule, report}: DigestOptions, early
             report(`the summary stopped with ${response.stopReason}`);
         }
     } catch (error) {
-        report(error instanceof Error ? error.message : String(error));
+        report(sanitizeErrorSummary(error instanceof Error ? error.message : String(error)) || "summary call failed");
     } finally {
         cancel();
     }

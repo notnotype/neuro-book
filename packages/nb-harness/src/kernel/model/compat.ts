@@ -51,11 +51,14 @@ export function normalizeModelCompat<T extends Model>(model: T): T {
         const modeChanged = current?.mode !== "google-level";
         const requiresChanged = current?.requiresEffort !== true;
         const hasBudgets = current?.effortBudgets !== undefined;
+        // `suppressWhenOff` 会让 pi-ai 在 off 时发出 `thinkingLevel: "MINIMAL"`，noMinimal 模型必须一并剥离。
+        const hasSuppress = noMinimal && current?.suppressWhenOff === true;
 
-        if (effortsChanged || modeChanged || requiresChanged || hasBudgets) {
-            const {effortBudgets: _droppedBudgets, ...restThinking} = current ?? {};
+        if (effortsChanged || modeChanged || requiresChanged || hasBudgets || hasSuppress) {
+            const {effortBudgets: _droppedBudgets, suppressWhenOff, ...restThinking} = current ?? {};
             nextThinking = {
                 ...restThinking,
+                ...(noMinimal || suppressWhenOff === undefined ? {} : {suppressWhenOff}),
                 mode: "google-level",
                 efforts: normalizedEfforts,
                 requiresEffort: true,

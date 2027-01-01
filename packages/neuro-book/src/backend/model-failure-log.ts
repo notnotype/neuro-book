@@ -21,14 +21,28 @@ export function sanitizeErrorSummary(message: string | undefined, maxChars = DEF
         // 网址里的用户信息与查询串（如 `?key=...`）
         .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/giu, `$1${REDACTED}@`)
         .replace(/(\bhttps?:\/\/[^\s?#]+)\?[^\s#]*/giu, `$1?${REDACTED}`)
-        // HTTP 认证头及其值（如 `Authorization: Bearer ...`、`x-goog-api-key: ...`、`x-api-key: ...`）
-        .replace(/\b(authorization|proxy-authorization|x-api-key|x-goog-api-key|api-key)\s*[:=]\s*(?:bearer\s+|basic\s+)?["']?[^\s"',;}]+["']?/giu, `$1: ${REDACTED}`)
+        // HTTP 认证头及其值（含纯文本、引号包裹、JSON 键值与 Bearer/Basic/Token/ApiKey/Key 等认证方案）
+        .replace(
+            /(?<![A-Za-z0-9_-])(["']?)(authorization|proxy-authorization|x-api-key|x-goog-api-key|api-key)\1(?![A-Za-z0-9_-])\s*[:=]\s*(?:(["'])(?:(?:bearer|basic|token|api[-_]?key|key)\s+)?[^"'\r\n]+?\3|(?:(?:bearer|basic|token|api[-_]?key|key)\s+)?[^\s"',;}]+)/giu,
+            (_match, keyQuote: string, name: string, valueQuote?: string) => (
+                valueQuote !== undefined
+                    ? `${keyQuote}${name}${keyQuote}: ${valueQuote}${REDACTED}${valueQuote}`
+                    : `${keyQuote}${name}${keyQuote}: ${REDACTED}`
+            ),
+        )
         // 独立的 Bearer / Basic 令牌
-        .replace(/\b(bearer|basic)\s+[a-z0-9._~+/=-]{4,}/giu, `$1 ${REDACTED}`)
+        .replace(/\b(bearer|basic)\s+[0-9A-Za-z._~+/=-]{4,}/giu, `$1 ${REDACTED}`)
         // JSON / 键值形式里的密钥或令牌字段
-        .replace(/(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|token|secret)["']?\s*[:=]\s*["']?)[^\s"',;}]+/giu, `$1${REDACTED}`)
-        // 常见服务商密钥前缀（OpenAI/Anthropic/Google/Groq/xAI/GitHub 等）
-        .replace(/\b(?:sk-[a-z0-9_-]{6,}|AIza[0-9A-Za-z_-]{10,}|gsk_[0-9A-Za-z_-]{8,}|xai-[0-9A-Za-z_-]{8,}|gh[po]_[0-9A-Za-z_-]{8,})\b/gu, REDACTED);
+        .replace(
+            /(?<![A-Za-z0-9_-])(["']?)(api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|token|secret)\1(?![A-Za-z0-9_-])\s*[:=]\s*(?:(["'])[^"'\r\n]+?\3|[^\s"',;}]+)/giu,
+            (_match, keyQuote: string, name: string, valueQuote?: string) => (
+                valueQuote !== undefined
+                    ? `${keyQuote}${name}${keyQuote}: ${valueQuote}${REDACTED}${valueQuote}`
+                    : `${keyQuote}${name}${keyQuote}: ${REDACTED}`
+            ),
+        )
+        // 常见服务商密钥前缀（OpenAI/Anthropic/Google/Groq/xAI/GitHub 等，保留大小写匹配）
+        .replace(/\b(?:sk-[0-9A-Za-z_-]{6,}|AIza[0-9A-Za-z_-]{10,}|gsk_[0-9A-Za-z_-]{8,}|xai-[0-9A-Za-z_-]{8,}|gh[po]_[0-9A-Za-z_-]{8,})\b/gu, REDACTED);
     if (redacted.length <= maxChars) return redacted;
     return `${redacted.slice(0, maxChars)}…`;
 }

@@ -61,4 +61,17 @@ test("长对话写要点时透传角色 defaultEffort，且失败日志带 HTTP 
     expect(reports[0]).toContain("status=400");
     expect(reports[0]).toContain("invalid thinkingLevel");
     expect(reports[0]).not.toContain("AIzaSyDigestSecret987654");
+
+    const thrownReports: string[] = [];
+    await writeDigest({
+        said: [{who: "user", text: long}, {who: "assistant", text: long}, {who: "user", text: "最后一句"}],
+        sources: ["/records/session.jsonl"],
+        model: {...model, call: async () => { throw new Error('network threw with sk-proj-ThrownKeyABC123 and {"Authorization": "Token secretThrown999"}'); }},
+        signal: new AbortController().signal,
+        schedule: () => () => undefined,
+        report: (message) => thrownReports.push(message),
+    });
+    expect(thrownReports).toHaveLength(1);
+    expect(thrownReports[0]).not.toContain("ThrownKeyABC123");
+    expect(thrownReports[0]).not.toContain("secretThrown999");
 });

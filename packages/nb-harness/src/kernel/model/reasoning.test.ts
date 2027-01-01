@@ -226,6 +226,10 @@ describe("Gemini 4 新模型 thinkingConfig 兜底（本机端点实收）", () 
                 expect(await directThinkingConfig(raw, "minimal")).toEqual({includeThoughts: true, thinkingLevel: "LOW"});
                 expect(await directThinkingConfig(raw, undefined, true)).toEqual({includeThoughts: true, thinkingLevel: "LOW"});
                 expect(await directThinkingConfig(raw, "high")).toEqual({includeThoughts: true, thinkingLevel: "HIGH"});
+
+                // 即使未来目录行误标 suppressWhenOff: true，noMinimal 模型关闭时也不得发出 MINIMAL。
+                const withSuppress = {...raw, thinking: {...raw.thinking!, suppressWhenOff: true}} as Model;
+                expect(await directThinkingConfig(withSuppress, undefined, true)).toEqual({includeThoughts: true, thinkingLevel: "LOW"});
             }
         }
     });

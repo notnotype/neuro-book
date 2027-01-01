@@ -14,7 +14,7 @@ import type {LoreBudget, LoreHit, TavernCard} from "@notnotype/nb-tavern-card";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
-import {modelFailureLogFields} from "nbook/backend/model-failure-log";
+import {modelFailureLogFields, sanitizeErrorSummary} from "nbook/backend/model-failure-log";
 import type {EntriesItem} from "nbook/plugins/canon/shared/contracts";
 import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 
@@ -525,7 +525,7 @@ export class RoleplayService {
                 model: response.model || model.info.id,
             });
         } catch (error) {
-            this.#options.report("card-generate-failed", "卡片界面请模型写的一段没有写成", {detail: String(error)});
+            this.#options.report("card-generate-failed", "卡片界面请模型写的一段没有写成", {detail: sanitizeErrorSummary(error instanceof Error ? error.message : String(error))});
         }
         return {ok: false, reason: "busy", message: "没有写成"};
     }
@@ -753,7 +753,7 @@ export class RoleplayService {
             }
         } catch (error) {
             code = "provider";
-            this.#options.report("state-failed", "这一段的状态没有记成", {detail: String(error)});
+            this.#options.report("state-failed", "这一段的状态没有记成", {detail: sanitizeErrorSummary(error instanceof Error ? error.message : String(error))});
         }
         if (signal.aborted || this.#stopping.signal.aborted) return;
         const at = this.#options.clock.now();
@@ -1177,7 +1177,7 @@ export class RoleplayService {
             partial = true;
             if (!(error instanceof Aborted)) {
                 failure = {code: "provider", detail: ""};
-                this.#options.report("round-failed", "这一轮没有完成", {detail: String(error)});
+                this.#options.report("round-failed", "这一轮没有完成", {detail: sanitizeErrorSummary(error instanceof Error ? error.message : String(error))});
             }
         }
         (cancelPush as (() => void) | null)?.();
@@ -1235,7 +1235,7 @@ export class RoleplayService {
                 });
             }
         } catch (error) {
-            this.#options.report("recap-failed", "更早的情节没有摘成，改用各段的头一句", {detail: String(error)});
+            this.#options.report("recap-failed", "更早的情节没有摘成，改用各段的头一句", {detail: sanitizeErrorSummary(error instanceof Error ? error.message : String(error))});
         }
         run.folding = false;
         if (run.controller.signal.aborted) return null;
@@ -1292,7 +1292,7 @@ export class RoleplayService {
             // 没存下的不用：点数不在记录里，玩家也掷不了。
             return stored.ok ? sim : null;
         } catch (error) {
-            if (!signal.aborted) this.#options.report("simulate-failed", "这一段没有推演成，直接写正文", {detail: String(error)});
+            if (!signal.aborted) this.#options.report("simulate-failed", "这一段没有推演成，直接写正文", {detail: sanitizeErrorSummary(error instanceof Error ? error.message : String(error))});
             return null;
         } finally {
             run.simulating = false;
