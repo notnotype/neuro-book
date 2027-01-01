@@ -190,7 +190,15 @@
             "rejectAll": "Revert all",
             "full": "Circle at most {{count}} places at a time",
             "noNote": "No note",
-            "overflow": "Up to {{limit}} places at once — rewriting the first {{limit}} comments; {{rest}} more waiting after this batch"
+            "overflow": "Up to {{limit}} places at once — rewriting the first {{limit}} comments; {{rest}} more waiting after this batch",
+            "overlapDeferred": "{{count}} overlapping comments deferred until after this batch",
+            "overflowAndOverlap": "Up to {{limit}} places at once — {{rest}} over the limit and {{overlap}} overlapping, waiting after this batch",
+            "switchContinue": "Continue writing",
+            "switchComments": "By comments ({{count}})"
+        },
+        "acceptBlocked": {
+            "commentUnplaceable": "An unresolved comment has nowhere to attach, so nothing was accepted; resolve it or keep some text",
+            "unrepresentable": "This edit cannot be written back as Markdown, so nothing was accepted; revert or try another phrasing"
         }
     },
     "measure": {

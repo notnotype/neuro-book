@@ -7,10 +7,11 @@
  * 不剩就停下生成、回到 `idle`。
  */
 
-import {applyInlineDraft, closeInlineDraft, decideInlineDraft, draftPlain, findInlineDraftPlace, inlineDraftPlace, inlineDrafts, inlineDraftSource, listComments, markInlineDrafts, openInlineDraft, plainInlineDraft, refOf, resetInlineDraft, resolveCommentInTransaction, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
-import type {CommentInfo, CommentRef, InlineDraftLabels, InlineDraftPlace, InlineDraftView} from "@notnotype/nb-markdown/editor";
+import {applyInlineDraft, closeInlineDraft, commentTouchedByRanges, decideInlineDraft, draftPlain, findInlineDraftPlace, inlineDraftPlace, inlineDrafts, inlineDraftSource, listComments, markInlineDrafts, openInlineDraft, plainInlineDraft, refOf, resetInlineDraft, resolveCommentInTransaction, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
+import type {CommentInfo, CommentRef, InlineDraftLabels, InlineDraftPlace, InlineDraftRejectReason, InlineDraftView} from "@notnotype/nb-markdown/editor";
 import {motionMs} from "@notnotype/nb-ui/composables";
 import type {Editor} from "@tiptap/core";
+import type {Node as PMNode} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
 import {computed, onScopeDispose, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
@@ -88,6 +89,7 @@ interface Parked {
     readonly currentId: number | null;
     readonly docked: boolean;
     readonly overflow: number;
+    readonly overlapDeferred: number;
     readonly failure: InlineFailure | null;
     readonly plain: boolean;
     readonly run: Run | null;
@@ -153,6 +155,8 @@ export function createInlineAiSession(options: {
     readonly labels: () => InlineDraftLabels;
     /** 作者往正在改的原文里打字、被拦下了。 */
     readonly onBlocked: () => void;
+    /** 收下前的底线校验（例如试写一遍 Markdown）；返回 false 时拒绝收下并保留草稿。 */
+    readonly validate?: (doc: PMNode) => boolean;
 }) {
     const {service, chapter} = options;
     const phase = ref<"idle" | InlineDraftView["phase"]>("idle");
@@ -169,10 +173,14 @@ export function createInlineAiSession(options: {
     /** 改写框落在编辑区底部：圈到第二处、或没选字就打开时，直到这一轮完。 */
     const docked = ref(false);
     const failure = ref<InlineFailure | null>(null);
+    /** 收下被底线守卫拦截的原因（未处理批注无处挂靠，或试写 Markdown 失败）；草稿留着，换操作即清。 */
+    const acceptBlocked = ref<InlineDraftRejectReason | null>(null);
     /** 又圈了一处，但已经圈满了。 */
     const full = ref(false);
-    /** 批注超过单次上限时，还有这么多条留到下一批处理。 */
+    /** 批注真正超过单次上限时，还有这么多条留到下一批处理。 */
     const overflow = ref(0);
+    /** 因原范围与本批已选批注重叠而留到下一批处理的条数。 */
+    const overlapDeferred = ref(0);
     /** 编辑器里的几处草稿此刻的样子，按在正文里的先后。 */
     const views = shallowRef<readonly InlineDraftView[]>([]);
     const view = computed(() => views.value.find((item) => item.id === currentId.value) ?? null);
@@ -220,7 +228,9 @@ export function createInlineAiSession(options: {
         docked.value = false;
         full.value = false;
         overflow.value = 0;
+        overlapDeferred.value = 0;
         failure.value = null;
+        acceptBlocked.value = null;
         beat.value = null;
         instruction.value = "";
         refinement.value = "";
@@ -251,9 +261,21 @@ export function createInlineAiSession(options: {
         views.value = inlineDrafts(editor.state);
         if (mine) return;
         const gone = spots.value.filter((item) => !views.value.some((one) => one.id === item.id));
-        if (gone.length === 0) return;
-        lose({gone, all: gone.length === spots.value.length, instruction: instruction.value, refinement: refinement.value, run: running});
-        remove(gone.map((item) => item.id));
+        if (gone.length > 0) {
+            lose({gone, all: gone.length === spots.value.length, instruction: instruction.value, refinement: refinement.value, run: running});
+            remove(gone.map((item) => item.id));
+        }
+        // 生成中、写要求或待收时，如果对应的批注在别处被删掉或手动标了已处理，及时把那一处从清单与草稿里移出。
+        if (transaction.docChanged && phase.value !== "idle" && spots.value.some((item) => item.commentIdentity !== undefined)) {
+            const activeIdentities = new Set(listComments(editor.state.doc).map((info) => info.identity));
+            const droppedIds = spots.value
+                .filter((item) => item.commentIdentity !== undefined && !activeIdentities.has(item.commentIdentity))
+                .map((item) => item.id);
+            if (droppedIds.length > 0) {
+                act(() => closeInlineDraft(editor, droppedIds));
+                remove(droppedIds);
+            }
+        }
     };
     /** 是这里自己在开、收草稿：少了的几处不是作废。 */
     let mine = false;
@@ -410,6 +432,7 @@ export function createInlineAiSession(options: {
         instruction.value = "";
         docked.value = true;
         overflow.value = plan.overflow + extraSkipped;
+        overlapDeferred.value = plan.overlapDeferred;
         spots.value = created;
         currentId.value = created[0]!.id;
         arrange(editor);
@@ -476,6 +499,7 @@ export function createInlineAiSession(options: {
         running = run;
         asking.value = refine === "" ? instruction.value : refine;
         failure.value = null;
+        acceptBlocked.value = null;
         full.value = false;
         phase.value = "streaming";
         const previous = ids.length === 1 ? spots.value.find((item) => item.id === ids[0]) : undefined;
@@ -487,7 +511,8 @@ export function createInlineAiSession(options: {
             instruction: (refine === "" ? instruction.value : refine).trim().slice(0, INLINE_INSTRUCTION_MAX),
             places: source.places.map((place, index) => {
                 const item = selectedSpots[index];
-                const note = refine === "" && item?.note !== undefined && item.note !== "" ? item.note.slice(0, INLINE_INSTRUCTION_MAX) : undefined;
+                // 首轮生成与“再说一句，接着改”都带着这一处原本的批注意见，免得接着改时忘了原本为什么要改。
+                const note = item?.note !== undefined && item.note !== "" ? item.note.slice(0, INLINE_INSTRUCTION_MAX) : undefined;
                 const focus = item?.focus !== undefined && item.focus !== "" && item.focus !== place.selection ? item.focus.slice(0, INLINE_SELECTION_MAX) : undefined;
                 return {
                     ...place,
@@ -625,6 +650,7 @@ export function createInlineAiSession(options: {
         const item = spot.value;
         if (editor === null || item === null || phase.value !== "review" || item.drafts[item.at + by] === undefined) return;
         failure.value = null;
+        acceptBlocked.value = null;
         show(editor, item.id, item.at + by);
     }
 
@@ -632,6 +658,7 @@ export function createInlineAiSession(options: {
     function pick(id: number): void {
         const editor = options.editor();
         if (editor === null || (phase.value !== "review" && phase.value !== "prompt") || !spots.value.some((item) => item.id === id)) return;
+        acceptBlocked.value = null;
         currentId.value = id;
         mark(editor);
     }
@@ -646,6 +673,7 @@ export function createInlineAiSession(options: {
     function decide(id: number, hunk: number, accepted: boolean): void {
         const editor = options.editor();
         if (editor === null) return;
+        acceptBlocked.value = null;
         decideInlineDraft(editor, id, hunk, accepted);
         pick(id);
     }
@@ -695,6 +723,7 @@ export function createInlineAiSession(options: {
             currentId: currentId.value,
             docked: docked.value,
             overflow: overflow.value,
+            overlapDeferred: overlapDeferred.value,
             failure: failure.value,
             plain: view.value?.plain ?? false,
             run: running,
@@ -769,6 +798,7 @@ export function createInlineAiSession(options: {
         failure.value = item.failure;
         docked.value = item.docked;
         overflow.value = item.overflow;
+        overlapDeferred.value = item.overlapDeferred;
         spots.value = back.map(({spot, id}) => ({
             id,
             number: spot.number,
@@ -816,12 +846,23 @@ export function createInlineAiSession(options: {
         const kept = views.value.filter((item) => ids.includes(item.id) && (item.kind === "insert" || item.hunks.some((hunk) => hunk.accepted))).length;
         const commentById = new Map<number, CommentRef>();
         for (const item of spots.value) if (ids.includes(item.id) && item.comment !== undefined) commentById.set(item.id, item.comment);
-        const appliedNow = act(() => applyInlineDraft(editor, ids, commentById.size === 0 ? undefined : {
-            after: (tr, {ids: wrote, before, mapping}) => {
-                for (const id of wrote) {
-                    const target = commentById.get(id);
-                    if (target !== undefined) resolveCommentInTransaction(tr, before, target, mapping);
-                }
+        acceptBlocked.value = null;
+        const appliedNow = act(() => applyInlineDraft(editor, ids, {
+            ...(commentById.size === 0 ? {} : {
+                after: (tr, {ids: wrote, before, mapping, touched}) => {
+                    for (const id of wrote) {
+                        const target = commentById.get(id);
+                        if (target === undefined) continue;
+                        // 只有批注原本标出的那几个字真的收下了改动，才把这条批注标成已处理；只改了同句别处的留着未处理。
+                        if (commentTouchedByRanges(before, target, touched.get(id) ?? [])) {
+                            resolveCommentInTransaction(tr, before, target, mapping);
+                        }
+                    }
+                },
+            }),
+            ...(options.validate === undefined ? {} : {validate: options.validate}),
+            onRejected: (reason) => {
+                acceptBlocked.value = reason;
             },
         }));
         if (!appliedNow) return false;
@@ -860,9 +901,11 @@ export function createInlineAiSession(options: {
         refinement,
         asking,
         failure,
+        acceptBlocked,
         tooLong,
         full,
         overflow,
+        overlapDeferred,
         docked,
         views,
         view,

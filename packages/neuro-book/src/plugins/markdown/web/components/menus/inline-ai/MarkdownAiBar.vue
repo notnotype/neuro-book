@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 改写框正在写、写完以后的那一行：停下，或收下、退回、接着改（同名 .md）。 */
+import type {InlineDraftRejectReason} from "@notnotype/nb-markdown/editor";
 import {Button, IconButton, Textarea} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onMounted, useTemplateRef, watch} from "vue";
 
@@ -34,11 +35,13 @@ const props = withDefaults(defineProps<{
     plain: boolean;
     cut: boolean;
     failure: InlineFailure | null;
+    /** 收下被底线校验拦截的原因（未处理批注无处挂靠，或试写 Markdown 失败）。 */
+    acceptBlocked?: InlineDraftRejectReason | null;
     /** 换文档回来时接上的：不抢焦点。 */
     quiet: boolean;
     /** 收下、退回正在办：先不能再点。 */
     busy?: boolean;
-}>(), {busy: false});
+}>(), {busy: false, acceptBlocked: null});
 defineSlots<{
     /** 几个动作前面再放一个按钮（整章的稿：看这一次的运行图）。 */
     tools?: () => unknown;
@@ -97,7 +100,7 @@ onMounted(() => {
 });
 
 function onKeydown(event: KeyboardEvent): void {
-    if (event.isComposing || !(event.target instanceof HTMLElement)) return;
+    if (event.isComposing || event.keyCode === 229 || !(event.target instanceof HTMLElement)) return;
     if (props.streaming) {
         if (event.target === root.value && (event.key === "Enter" || event.key === " ")) {
             event.preventDefault();
@@ -161,6 +164,10 @@ function onKeydown(event: KeyboardEvent): void {
                 <span v-else-if="props.kind !== 'rewrite'">{{ text("ai.statInsert", {count: props.length}) }}</span>
                 <span v-if="props.cut" class="markdown-ai-bar__cut" data-inline-ai-cut>{{ text(chapter ? "ai.chapter.cut" : "ai.cut") }}</span>
                 <slot name="note" />
+            </p>
+            <p v-if="props.acceptBlocked !== null" class="markdown-ai-bar__blocked" role="alert" data-inline-ai-accept-blocked>
+                <span class="i-lucide-circle-alert" aria-hidden="true" />
+                <span>{{ text(props.acceptBlocked === "comment-unplaceable" ? "ai.acceptBlocked.commentUnplaceable" : "ai.acceptBlocked.unrepresentable") }}</span>
             </p>
             <slot name="failure"><MarkdownAiFailure v-if="props.failure !== null" :failure="props.failure" @settings="emit('settings', props.failure)" /></slot>
         </template>
@@ -287,6 +294,23 @@ function onKeydown(event: KeyboardEvent): void {
     color: var(--text-muted);
     font-size: var(--text-xs);
     line-height: 18px;
+}
+
+.markdown-ai-bar__blocked {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0 14px 9px 37px;
+    color: var(--status-danger);
+    font-size: var(--text-xs);
+    line-height: 18px;
+}
+
+.markdown-ai-bar__blocked > :first-child {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
 }
 
 .markdown-ai-bar__note .markdown-ai-bar__cut {

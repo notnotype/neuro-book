@@ -771,12 +771,19 @@ test("底边半圆小拉手：贴底正中开合、没选字可接着写或再�
     await page.keyboard.press("F9");
     await expect(page.locator("[data-zen-bar]")).toBeHidden();
 
-    // 480px 窄编辑区可用
+    // 480px 窄编辑区可用：圈住正文时底框不把圈住的字全盖住，滚到框上方看得见的地方
     await page.setViewportSize({width: 480, height: 800});
     await expect(handle).toBeVisible();
+    await select(page, snippet);
     await handle.click();
     await expect(handle).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator("[data-inline-ai-submit]")).toBeVisible();
+    await expect.poll(async () => {
+        const held = await prose(page).locator(".nb-markdown-held-selection").first().boundingBox();
+        const dock = await page.locator('[data-markdown-float][data-side="docked"]').boundingBox();
+        if (held === null || dock === null) return false;
+        return held.y >= 0 && held.y < dock.y;
+    }).toBe(true);
     await page.keyboard.press("Escape");
     await expect(handle).toHaveAttribute("aria-expanded", "false");
     await page.setViewportSize({width: 1440, height: 900});

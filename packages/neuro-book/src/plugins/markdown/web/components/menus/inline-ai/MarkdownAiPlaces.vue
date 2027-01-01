@@ -16,9 +16,13 @@ const props = withDefaults(defineProps<{
     phase: "prompt" | "streaming" | "review";
     /** 剩下的几处里有没有留着的改动：一处都没有时不能全部收下。 */
     acceptable: boolean;
-    /** 批注多于单次上限时，还有多少条留到下一批处理。 */
+    /** 批注真正多于单次上限时，还有多少条留到下一批处理。 */
     overflow?: number;
-}>(), {overflow: 0});
+    /** 因原范围与本批已选批注重叠而留到下一批处理的条数。 */
+    overlapDeferred?: number;
+    /** 从批注打开、还没发送时允许一键切到“接着写”。 */
+    canContinue?: boolean;
+}>(), {overflow: 0, overlapDeferred: 0, canContinue: false});
 const emit = defineEmits<{
     /** 点了一处：去看它。 */
     (event: "pick", id: number): void;
@@ -27,21 +31,29 @@ const emit = defineEmits<{
     (event: "next"): void;
     (event: "accept"): void;
     (event: "reject"): void;
+    (event: "continue"): void;
 }>();
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 /** 剩最后一处时，下面那一行的收下、退回说的就是它。 */
 const several = computed(() => props.phase === "review" && props.spots.length > 1);
 /** 只要有一处带着批注意见，就按紧凑清单展示，每处能直接看到标出的字和意见。 */
 const withNotes = computed(() => props.spots.some((spot) => spot.note !== undefined));
+const batchNotice = computed(() => {
+    if (props.overflow > 0 && props.overlapDeferred > 0) return text("ai.places.overflowAndOverlap", {limit: INLINE_PLACES_MAX, rest: props.overflow, overlap: props.overlapDeferred});
+    if (props.overflow > 0) return text("ai.places.overflow", {limit: INLINE_PLACES_MAX, rest: props.overflow});
+    if (props.overlapDeferred > 0) return text("ai.places.overlapDeferred", {count: props.overlapDeferred});
+    return "";
+});
+const showContinue = computed(() => props.phase === "prompt" && props.canContinue);
 </script>
 
 <template>
     <div class="markdown-ai-places nb-inline-draft-pen" role="group" :aria-label="text('ai.places.label')" :data-phase="props.phase" :data-notes="withNotes ? '' : undefined" data-inline-ai-places>
         <template v-if="withNotes">
-            <div v-if="several || props.overflow > 0" class="markdown-ai-places__head">
-                <span v-if="props.overflow > 0" class="markdown-ai-places__overflow" role="status" data-inline-ai-overflow>
+            <div v-if="several || batchNotice !== '' || showContinue" class="markdown-ai-places__head">
+                <span v-if="batchNotice !== ''" class="markdown-ai-places__overflow" role="status" :data-inline-ai-overflow="props.overflow > 0 ? '' : undefined" :data-inline-ai-overlap="props.overlapDeferred > 0 ? '' : undefined">
                     <span class="i-lucide-layers" aria-hidden="true" />
-                    <span>{{ text("ai.places.overflow", {limit: INLINE_PLACES_MAX, rest: props.overflow}) }}</span>
+                    <span>{{ batchNotice }}</span>
                 </span>
                 <div v-if="several" class="markdown-ai-places__head-summary">
                     <span class="markdown-ai-places__left" role="status" data-inline-ai-left>{{ text("ai.places.left", {count: props.spots.length}) }}</span>
@@ -51,6 +63,7 @@ const withNotes = computed(() => props.spots.some((spot) => spot.note !== undefi
                     <Button size="xs" variant="ghost" data-inline-ai-reject-all @click="emit('reject')">{{ text("ai.places.rejectAll") }}</Button>
                     <Button size="xs" variant="ghost" :disabled="!props.acceptable" data-inline-ai-accept-all @click="emit('accept')">{{ text("ai.places.acceptAll") }}</Button>
                 </div>
+                <Button v-else-if="showContinue" size="xs" variant="ghost" class="markdown-ai-places__switch" data-inline-ai-switch-continue @click="emit('continue')">{{ text("ai.places.switchContinue") }}</Button>
             </div>
             <TransitionGroup name="markdown-ai-place" tag="div" class="markdown-ai-places__notes">
                 <div v-for="spot in props.spots" :key="spot.id" class="markdown-ai-note" :data-current="spot.id === props.current ? '' : undefined" :data-state="spot.state" :data-inline-ai-place="spot.number">
@@ -144,6 +157,11 @@ const withNotes = computed(() => props.spots.some((spot) => spot.note !== undefi
     align-items: center;
     gap: 2px;
     margin-inline-start: auto;
+}
+
+.markdown-ai-places__switch {
+    margin-inline-start: auto;
+    color: var(--text-muted);
 }
 
 .markdown-ai-places__notes {

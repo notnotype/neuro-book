@@ -31,10 +31,13 @@ const props = withDefaults(defineProps<{
     fromComments?: boolean;
     /** 是否显示右下角的关闭按钮；停靠底部已有框顶小拉手时由拉手（或 Esc）关框，不重复放叉。 */
     closable?: boolean;
-}>(), {closable: true});
+    /** 处于接着写时本章若还有未处理批注，显示条数按钮方便随时切回按批注改。 */
+    commentCount?: number;
+}>(), {closable: true, commentCount: 0});
 const emit = defineEmits<{
     (event: "submit"): void;
     (event: "cancel"): void;
+    (event: "comments"): void;
     (event: "settings", failure: InlineFailure): void;
 }>();
 const instruction = defineModel<string>("instruction", {required: true});
@@ -97,7 +100,7 @@ defineExpose({focus, fill});
 /** 在输入框或“预设”上按键；清单里的每一条是按钮，回车归它自己（等于点它）。 */
 function onKeydown(event: KeyboardEvent): void {
     const target = event.target;
-    if (event.isComposing || !(target instanceof HTMLElement) || !target.matches("textarea, [data-inline-ai-presets]")) return;
+    if (event.isComposing || event.keyCode === 229 || !(target instanceof HTMLElement) || !target.matches("textarea, [data-inline-ai-presets]")) return;
     if (rewriting.value && presetsOpen.value) {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
@@ -140,6 +143,7 @@ function move(by: number): void {
                     <span>{{ text("ai.presets") }}</span>
                     <span class="markdown-ai-prompt__chevron i-lucide-chevron-down" aria-hidden="true" />
                 </button>
+                <Button v-else-if="props.commentCount > 0" size="xs" variant="ghost" data-inline-ai-switch-comments @click="emit('comments')">{{ text("ai.places.switchComments", {count: props.commentCount}) }}</Button>
                 <Button size="sm" variant="primary" class="markdown-ai-prompt__submit" :disabled="props.tooLong" data-inline-ai-submit @click="emit('submit')">{{ text(rewriting ? "ai.generate" : "ai.generateInsert") }}</Button>
                 <IconButton v-if="props.closable" size="sm" icon-class="i-lucide-x" :title="`${text('ai.cancel')} (Esc)`" :aria-label="text('ai.cancel')" class="markdown-ai-prompt__close" data-inline-ai-cancel @click="emit('cancel')" />
             </div>

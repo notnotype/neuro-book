@@ -2,7 +2,10 @@
 /** 选区菜单与改写框那一块浮层，连同刚收下后的撤回条、滚开后的提醒（同名 .md）。 */
 import {listComments} from "@notnotype/nb-markdown/editor";
 import type {CommentInfo} from "@notnotype/nb-markdown/editor";
+import {codecFor, defaultMarkdownLanguage} from "@notnotype/nb-markdown/language";
+import type {SourceMap} from "@notnotype/nb-markdown/language";
 import type {Editor} from "@tiptap/core";
+import type {Node as PMNode, Schema} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
 import {computed, nextTick, onBeforeUnmount, ref, shallowRef, toRef, useTemplateRef, watch} from "vue";
 
@@ -50,6 +53,8 @@ const props = defineProps<{
     inset: number;
     /** 整章的稿正占着底部（底框或刚收下的撤回条）：平时的小拉手先让开。 */
     chapterActive?: boolean;
+    /** 收下改稿前试写一遍 Markdown 的校验器（由控件结合当前文档 SourceMap 提供）；缺省按标准方言校验。 */
+    validate?: (doc: PMNode) => boolean;
 }>();
 const emit = defineEmits<{
     (event: "active", active: boolean): void;
@@ -64,14 +69,28 @@ defineSlots<{menu?: (props: {room: number}) => unknown}>();
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 
+const fallbackLanguage = defaultMarkdownLanguage();
+const fallbackMaps = new WeakMap<Schema, SourceMap>();
+function validateMarkdown(doc: PMNode): boolean {
+    if (props.validate !== undefined) return props.validate(doc);
+    const codec = codecFor(doc.type.schema, fallbackLanguage);
+    let empty = fallbackMaps.get(doc.type.schema);
+    if (empty === undefined) {
+        empty = codec.read("").map;
+        fallbackMaps.set(doc.type.schema, empty);
+    }
+    return codec.write(doc, empty).ok;
+}
+
 const session = createInlineAiSession({
     editor: () => props.editor,
     service: props.service,
     chapter: toRef(props, "chapter"),
     labels: () => ({keepOriginal: text("ai.hunkReject"), takeChange: text("ai.hunkAccept")}),
     onBlocked: () => float.value?.nudge(),
+    validate: validateMarkdown,
 });
-const {phase, task, beat, instruction, refinement, asking, failure, tooLong, full, overflow, docked, spots, views, view, currentId, applied, dropped, lost, current, opened, resumed, version, versions} = session;
+const {phase, task, beat, instruction, refinement, asking, failure, acceptBlocked, tooLong, full, overflow, overlapDeferred, docked, spots, views, view, currentId, applied, dropped, lost, current, opened, resumed, version, versions} = session;
 /** 改写框里的预设清单开着没有。 */
 const presetsOpen = ref(false);
 /** 正在写或对照时点底边拉手先把停在底部的框收下去，草稿照样留着，再点拉手升回来。 */
@@ -141,7 +160,7 @@ watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanu
     const onKeyDown = (event: KeyboardEvent): void => {
         if (PAGING_KEYS.has(event.key) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) keep();
         // 焦点被点回正文时，Escape 先回到改写框：这一下多半不是要丢掉稿子。
-        else if (event.key === "Escape" && !event.isComposing) {
+        else if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
             event.preventDefault();
             event.stopPropagation();
             if (phase.value === "streaming" && !away.value) session.stop();
@@ -262,13 +281,18 @@ watch(() => (phase.value === "streaming" ? view.value : null), (now) => {
     // 与刚画上去的字在同一帧里先走一步：等到下一帧，新的一行会先在框后面露一下。
     if (now !== null && (now.text !== "" || now.kind === "insert") && chasing && chase === null) follow();
 }, {flush: "post"});
-// 又圈了一处：框长高、落到底部，别压着刚圈的字。几处一起写：写到下一处就跟过去看，作者自己滚开了就不跟。写完从头一处看起，之后每换一处都露出来。
-watch(() => (listed.value ? currentId.value : null), async (id) => {
-    if (id === null || (phase.value === "streaming" && !chasing)) return;
-    origin = null;
-    await nextTick();
-    float.value?.follow();
-}, {flush: "post"});
+// 又圈了一处、打开批注清单或窗口缩窄（如 480px）导致底框长高：把圈住的当前处滚到框上方露出来，别被框盖住。
+// 几处一起写：写到下一处就跟过去看，作者自己滚开了就不跟。写完从头一处看起，之后每换一处都露出来。
+watch(
+    [() => (listed.value && !minimized.value ? currentId.value : null), () => (listed.value && !minimized.value ? dockBox.value?.height ?? 0 : 0)],
+    async ([id]) => {
+        if (id === null || (phase.value === "streaming" && !chasing)) return;
+        origin = null;
+        await nextTick();
+        float.value?.follow();
+    },
+    {flush: "post"},
+);
 function follow(): void {
     chase = null;
     if (!chasing) return;
@@ -286,6 +310,17 @@ const dockOpen = computed(() => active.value && docked.value && !minimized.value
 watch(dockOpen, (now) => {
     if (!now) dockInputFocused.value = false;
 }, {flush: "sync"});
+// 停在底部的框打开或长高时，给稿纸底下临时垫出足够高度，让章末最后一段也能滚到框上方，不被 480px 窄窗下的底框全盖住。
+watch(
+    [() => props.scroller, () => (dockOpen.value ? dockBox.value?.height ?? 0 : 0)],
+    ([scroller, height], _before, onCleanup) => {
+        if (scroller === null) return;
+        if (height > 0) scroller.style.setProperty("--markdown-dock-tail", `${String(Math.round(height + 36))}px`);
+        else scroller.style.removeProperty("--markdown-dock-tail");
+        onCleanup(() => void scroller.style.removeProperty("--markdown-dock-tail"));
+    },
+    {immediate: true, flush: "sync"},
+);
 const handleVisible = computed(() => {
     if (!props.enabled || props.editor === null || props.scroller === null) return false;
     if (active.value && !docked.value) return false;
@@ -362,6 +397,22 @@ function toggleHandle(): void {
         focusBody();
     }
 }
+/** 有未处理批注打开了批注清单时，允许一键切回“接着写”，不卡在批注清单里；保留已敲下的提示词。 */
+function switchToContinue(): void {
+    const editor = props.editor;
+    if (!props.enabled || editor === null) return;
+    session.open({task: "continue", docked: true, instruction: instruction.value});
+    void nextTick(toCard);
+}
+/** 底部“接着写”且本章有未处理批注时，允许一键切回批注清单。 */
+function switchToComments(): void {
+    if (!props.enabled || unresolvedComments.value.length === 0) return;
+    const saved = instruction.value;
+    if (session.openComments(unresolvedComments.value)) {
+        if (saved !== "") instruction.value = saved;
+        void nextTick(toCard);
+    }
+}
 const target = computed(() => (view.value === null ? null : {id: view.value.id, from: view.value.from, to: view.value.to}));
 /** 改写框此刻是哪一副样子：变了就从现在的大小变形过去。边写边长、打字折行不在里面，当即到位。 */
 const face = computed(() => [phase.value, presetsOpen.value, failure.value, version.value, versions.value, spots.value.length, lost.value !== null].join());
@@ -421,6 +472,10 @@ function reject(): void {
     if (unseen()) return;
     if (spots.value.length > 1 && currentId.value !== null) session.drop(currentId.value);
     else cancel();
+}
+function pick(id: number): void {
+    session.pick(id);
+    void nextTick(() => float.value?.follow());
 }
 function drop(id: number): void {
     if (spots.value.length > 1) session.drop(id);
@@ -518,11 +573,14 @@ defineExpose({
                     :phase="phase === 'idle' ? 'prompt' : phase"
                     :acceptable="acceptable"
                     :overflow="overflow"
-                    @pick="session.pick"
+                    :overlap-deferred="overlapDeferred"
+                    :can-continue="fromComments"
+                    @pick="pick"
                     @drop="drop"
                     @next="session.move(1)"
                     @accept="accept(true)"
                     @reject="rejectAll"
+                    @continue="switchToContinue"
                 />
                 <MarkdownAiPrompt
                     v-if="phase === 'prompt'"
@@ -538,8 +596,10 @@ defineExpose({
                     :quiet="resumed"
                     :from-comments="fromComments"
                     :closable="!docked"
+                    :comment-count="docked && task === 'continue' ? unresolvedComments.length : 0"
                     @submit="session.generate()"
                     @cancel="cancel"
+                    @comments="switchToComments"
                     @settings="openSettings"
                 />
                 <MarkdownAiBar
@@ -560,6 +620,7 @@ defineExpose({
                     :plain="view?.plain ?? false"
                     :cut="current?.cut ?? false"
                     :failure="failure"
+                    :accept-blocked="acceptBlocked"
                     :quiet="resumed"
                     @stop="session.stop()"
                     @rush="session.rush()"

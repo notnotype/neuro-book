@@ -179,13 +179,15 @@ describe("写", () => {
         expect(wrapper.emitted("cancel")).toHaveLength(4);
     });
 
-    it("输入法组字中的回车与 Esc 归输入法", async () => {
+    it("输入法组字中的回车与 Esc 归输入法（含 keyCode 229）", async () => {
         const wrapper = card({mode: "write", body: "", session: 1});
         await nextTick();
         await field(wrapper).setValue("字");
         await field(wrapper).trigger("keydown", {key: "Escape", isComposing: true});
         await field(wrapper).trigger("keydown", {key: "Enter", isComposing: true});
         await field(wrapper).trigger("keydown", {key: "Enter", ctrlKey: true, isComposing: true});
+        await field(wrapper).trigger("keydown", {key: "Enter", isComposing: false, keyCode: 229});
+        await field(wrapper).trigger("keydown", {key: "Escape", isComposing: false, keyCode: 229});
         expect(wrapper.emitted("cancel")).toBeUndefined();
         expect(wrapper.emitted("submit")).toBeUndefined();
     });

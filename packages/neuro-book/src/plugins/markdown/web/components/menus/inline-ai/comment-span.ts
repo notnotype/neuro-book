@@ -6,6 +6,7 @@
  * 各自都能独立去掉、收下或退回。
  */
 
+import {listComments} from "@notnotype/nb-markdown/editor";
 import type {CommentInfo} from "@notnotype/nb-markdown/editor";
 import type {Node as PMNode} from "@tiptap/pm/model";
 
@@ -22,8 +23,10 @@ export interface ExpandedCommentSpan {
 
 export interface CommentBatchPlan {
     readonly items: readonly ExpandedCommentSpan[];
-    /** 没放进这一批的未处理批注条数（超出单次上限或与已选批注原范围重叠）。 */
+    /** 真正超过单次上限 `limit` 而留到下一批处理的条数。 */
     readonly overflow: number;
+    /** 因与本批已选批注原范围重叠而留到下一批处理的条数。 */
+    readonly overlapDeferred: number;
 }
 
 /** 句末标点；中文句号/感叹号/问号，或英文句末标点。 */
@@ -151,36 +154,74 @@ function commentRawRange(doc: PMNode, info: CommentInfo): {readonly from: number
     return hasEditable ? {from, to, rawText} : null;
 }
 
-/** 规划单条批注的整句范围（给“按批注改写”卡片用）。 */
-export function expandSingleComment(doc: PMNode, comment: CommentInfo): ExpandedCommentSpan | null {
+interface RawEntry {
+    readonly comment: CommentInfo;
+    readonly from: number;
+    readonly to: number;
+    readonly rawText: string;
+}
+
+/**
+ * 找出文档里与目标批注 `entry` 原范围不重叠的最近左、右未处理批注作为扩句硬边界：
+ * 同句或同段有邻居批注时，扩句绝不跨进邻居批注半个字；同文本块内优先在中间标点切开。
+ */
+function neighborBounds(doc: PMNode, entry: RawEntry, peers: readonly RawEntry[]): {readonly floor: number; readonly ceil: number} {
+    let leftEnd: number | null = null;
+    let rightStart: number | null = null;
+    for (const peer of peers) {
+        if (peer.comment.identity === entry.comment.identity && peer.from === entry.from && peer.to === entry.to) continue;
+        // 仅以不与自身原范围重叠的邻居作为外边界；真重叠的切不开，交由底层收下时挂回。
+        if (peer.to <= entry.from) {
+            if (leftEnd === null || peer.to > leftEnd) leftEnd = peer.to;
+        } else if (peer.from >= entry.to) {
+            if (rightStart === null || peer.from < rightStart) rightStart = peer.from;
+        }
+    }
+    const leftSplit = leftEnd === null ? null : splitBetween(doc, leftEnd, entry.from);
+    const floor = leftEnd === null ? 0 : leftSplit === null ? leftEnd : Math.max(leftEnd, leftSplit);
+    const rightSplit = rightStart === null ? null : splitBetween(doc, entry.to, rightStart);
+    const ceil = rightStart === null ? doc.content.size : rightSplit === null ? rightStart : Math.min(rightStart, rightSplit);
+    return {floor, ceil};
+}
+
+/** 规划单条批注的整句范围（给“按批注改写”卡片用）：与批量走同一套邻居切分，不跨进别的未处理批注。 */
+export function expandSingleComment(doc: PMNode, comment: CommentInfo, allComments: readonly CommentInfo[] = listComments(doc)): ExpandedCommentSpan | null {
     const raw = commentRawRange(doc, comment);
     if (raw === null) return null;
-    const {from, to} = expandRange(doc, raw.from, raw.to, 0, doc.content.size);
+    const entry: RawEntry = {comment, ...raw};
+    const peers: RawEntry[] = [];
+    for (const peer of allComments) {
+        const peerRaw = commentRawRange(doc, peer);
+        if (peerRaw !== null) peers.push({comment: peer, ...peerRaw});
+    }
+    const {floor, ceil} = neighborBounds(doc, entry, peers);
+    const {from, to} = expandRange(doc, entry.from, entry.to, floor, ceil);
     const expanded = doc.textBetween(from, to, "\n", "\uFFFC").trim();
     return {comment, from, to, focus: expanded === raw.rawText ? "" : raw.rawText, quote: shorten(raw.rawText)};
 }
 
 /**
  * 规划一批待处理批注（最多 `limit` 条）：
- * - 按正文先后挑选互不重叠的批注，每条扩到所在整句；同句两条在中间标点处切开，互不盖住。
- * - 超出 `limit` 或与已选批注原范围重叠的计入 `overflow`，留到下一批处理，不悄悄漏掉。
+ * - 按正文先后挑选互不重叠的批注，每条扩到所在整句，并以文档内其余未处理批注为硬边界，同句两条在中间标点处切开，互不盖住。
+ * - 真正超出 `limit` 的计入 `overflow`，与已选批注原范围重叠的单独计入 `overlapDeferred`，界面分别说明，不混淆也不漏掉。
  */
 export function expandCommentSpans(doc: PMNode, comments: readonly CommentInfo[], limit: number): CommentBatchPlan {
-    const eligible: Array<{readonly comment: CommentInfo; readonly from: number; readonly to: number; readonly rawText: string}> = [];
+    const eligible: RawEntry[] = [];
     for (const comment of comments) {
         const raw = commentRawRange(doc, comment);
         if (raw !== null) eligible.push({comment, ...raw});
     }
-    const chosen: typeof eligible = [];
-    let skipped = 0;
+    const chosen: RawEntry[] = [];
+    let overflow = 0;
+    let overlapDeferred = 0;
     for (const entry of eligible) {
-        const prev = chosen.at(-1);
-        if (prev !== undefined && entry.from < prev.to) {
-            skipped += 1;
+        const overlapsChosen = chosen.some((picked) => entry.from < picked.to && entry.to > picked.from);
+        if (overlapsChosen) {
+            overlapDeferred += 1;
             continue;
         }
         if (chosen.length >= limit) {
-            skipped += 1;
+            overflow += 1;
             continue;
         }
         chosen.push(entry);
@@ -190,10 +231,13 @@ export function expandCommentSpans(doc: PMNode, comments: readonly CommentInfo[]
         const entry = chosen[index]!;
         const prev = chosen[index - 1];
         const next = chosen[index + 1];
+        const bounds = neighborBounds(doc, entry, eligible);
         const prevSplit = prev === undefined ? null : splitBetween(doc, prev.to, entry.from);
-        const floor = prev === undefined ? 0 : prevSplit === null ? items[index - 1]!.to : Math.max(items[index - 1]!.to, prevSplit);
+        const prevFloor = prev === undefined ? 0 : prevSplit === null ? items[index - 1]!.to : Math.max(items[index - 1]!.to, prevSplit);
+        const floor = Math.max(prevFloor, bounds.floor);
         const nextSplit = next === undefined ? null : splitBetween(doc, entry.to, next.from);
-        const ceil = nextSplit ?? doc.content.size;
+        const nextCeil = nextSplit ?? doc.content.size;
+        const ceil = Math.min(nextCeil, bounds.ceil);
         const {from, to} = expandRange(doc, entry.from, entry.to, floor, ceil);
         const expanded = doc.textBetween(from, to, "\n", "\uFFFC").trim();
         items.push({
@@ -204,5 +248,5 @@ export function expandCommentSpans(doc: PMNode, comments: readonly CommentInfo[]
             quote: shorten(entry.rawText),
         });
     }
-    return {items, overflow: skipped};
+    return {items, overflow, overlapDeferred};
 }

@@ -190,7 +190,15 @@
             "rejectAll": "全部退回",
             "full": "一次最多圈 {{count}} 处",
             "noNote": "未写意见",
-            "overflow": "一次最多改 {{limit}} 处，先改前 {{limit}} 条批注；还有 {{rest}} 条待处理，本批完成后继续"
+            "overflow": "一次最多改 {{limit}} 处，先改前 {{limit}} 条批注；还有 {{rest}} 条待处理，本批完成后继续",
+            "overlapDeferred": "另有 {{count}} 条与本批重叠的批注，处理完本批后可继续",
+            "overflowAndOverlap": "一次最多改 {{limit}} 处；还有 {{rest}} 条超出上限、{{overlap}} 条重叠，本批完成后继续",
+            "switchContinue": "改为接着写",
+            "switchComments": "按批注改 ({{count}})"
+        },
+        "acceptBlocked": {
+            "commentUnplaceable": "还有未处理的批注无处挂靠，没有收下；先处理批注或留一点正文",
+            "unrepresentable": "这处改稿写不回 Markdown，没有收下；可以退回或换个改法"
         }
     },
     "measure": {

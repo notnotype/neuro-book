@@ -4,6 +4,7 @@ import {blockAt, holdCaret, holdSelection, insertSlashBlock, linksTouching, rele
 import type {CommentInfo} from "@notnotype/nb-markdown/editor";
 import {relativeTarget} from "@notnotype/nb-markdown";
 import type {Editor} from "@tiptap/core";
+import type {Node as PMNode} from "@tiptap/pm/model";
 import {TextSelection} from "@tiptap/pm/state";
 import type {EditorState} from "@tiptap/pm/state";
 import {computed, inject, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
@@ -68,6 +69,8 @@ const props = withDefaults(defineProps<{
     head?: HTMLElement | null;
     /** 插图能力（输出 54、58）：null 是宿主没有提供，插图卡片只能插入网址的图片。 */
     media: MarkdownMedia | null;
+    /** 试写一遍 Markdown 的校验器（供行内改稿收下前兜底）；缺省时按标准方言校验。 */
+    validateMarkdown?: (doc: PMNode) => boolean;
 }>(), {commentsShown: true});
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
@@ -522,6 +525,7 @@ defineExpose({
         :menu-open="menuOpen"
         :inset="chapterInset"
         :chapter-active="chapterActive"
+        :validate="props.validateMarkdown"
         @active="(active) => { aiActive = active; }"
         @undoable="(undoable) => { aiUndoable = undoable; }"
         @done="(wrote) => { if (wrote) blankBlock = null; else removeBlank(); }"
