@@ -2430,4 +2430,100 @@ describe("Spec workflow.host Phase 1.5：活态图谱 IR、flow.map/loop、受�
         expect(pureLoopCount).toBe(1);
         expect(loopRoundsEntered).toBeGreaterThanOrEqual(0);
     });
+
+    it("自定义保留策略（输出 13）：按 concurrencyKey 保底、pinned 永不淘汰、每部作品总量封顶，未声明的流程仍按每条流程 10 条清理", async () => {
+        const {world} = await createWorld();
+        const {clock} = world;
+        const {flows} = await world.owner("writer");
+        const pinned = new Set<string>();
+
+        const makeRetainedFlow = (id: string): FlowDefinition => ({
+            id,
+            version: 1,
+            title: {"zh-CN": "按键保留流程", "en-US": "Retained Flow"},
+            defaultDurability: "ephemeral-stream",
+            retention: {
+                group: "test.writer.shared",
+                perKey: 4,
+                maxPerProject: 10,
+                isPinned: (run) => pinned.has(run.run),
+            },
+            phases: {},
+            asks: {},
+            steps: {
+                emit: {
+                    kind: "read",
+                    run: async (input, ctx) => {
+                        const text = String(input);
+                        await ctx.putSnapshot({
+                            snapshotId: `${ctx.run}:v0`,
+                            parentSnapshotId: null,
+                            round: 0,
+                            label: "v0",
+                            content: text,
+                            contentHash: `h-${ctx.run}`,
+                            gatePassed: true,
+                            status: "ready",
+                        });
+                        return text;
+                    },
+                },
+            },
+            run: async (flow, input) => await flow.step("emit", input),
+        });
+
+        flows.register(makeRetainedFlow("test.writer.r-fast"));
+        flows.register(makeRetainedFlow("test.writer.r-quality"));
+        flows.register({
+            id: "test.writer.plain",
+            version: 1,
+            title: {"zh-CN": "默认流程", "en-US": "Plain"},
+            defaultDurability: "ephemeral-stream",
+            phases: {},
+            asks: {},
+            steps: {},
+            run: async () => "ok",
+        });
+
+        // key-a 写 6 次并 pin 第 1 次；key-b 写 6 次（跨两个共享 retention.group 的流程）。
+        const aRuns: string[] = [];
+        for (let i = 1; i <= 6; i++) {
+            clock.advance(1000);
+            const flowId = i % 2 === 0 ? "test.writer.r-quality" : "test.writer.r-fast";
+            const r = await flows.start({flow: flowId, project: "book", requestId: `ra-${String(i)}`, concurrencyKey: "key-a", input: `a-${String(i)}`});
+            if (!r.ok) throw new Error(r.detail);
+            await flows.settled(r.value.run, new AbortController().signal);
+            aRuns.push(r.value.run);
+            if (i === 1) pinned.add(r.value.run);
+        }
+        const bRuns: string[] = [];
+        for (let i = 1; i <= 6; i++) {
+            clock.advance(1000);
+            const r = await flows.start({flow: "test.writer.r-fast", project: "book", requestId: `rb-${String(i)}`, concurrencyKey: "key-b", input: `b-${String(i)}`});
+            if (!r.ok) throw new Error(r.detail);
+            await flows.settled(r.value.run, new AbortController().signal);
+            bRuns.push(r.value.run);
+        }
+
+        const listed = await flows.list("book");
+        if (!listed.ok) throw new Error(listed.detail);
+        const retained = listed.value.filter((r) => r.flow === "test.writer.r-fast" || r.flow === "test.writer.r-quality");
+        const ids = new Set(retained.map((r) => r.run));
+        // pinned 的第 1 次永不被淘汰；每个 key 至少保留最近 4 条；非受保护总数不超过 maxPerProject=10。
+        expect(ids.has(aRuns[0]!)).toBe(true);
+        for (const id of aRuns.slice(-4)) expect(ids.has(id)).toBe(true);
+        for (const id of bRuns.slice(-4)) expect(ids.has(id)).toBe(true);
+        expect(retained.filter((r) => !pinned.has(r.run)).length).toBeLessThanOrEqual(10);
+
+        // 未声明 retention 的普通流程仍严格保留最近 10 条。
+        for (let i = 1; i <= 13; i++) {
+            clock.advance(1000);
+            const r = await flows.start({flow: "test.writer.plain", project: "book", requestId: `pl-${String(i)}`, concurrencyKey: `pk-${String(i)}`, input: {}});
+            if (!r.ok) throw new Error(r.detail);
+            await flows.settled(r.value.run, new AbortController().signal);
+        }
+        const listed2 = await flows.list("book");
+        if (!listed2.ok) throw new Error(listed2.detail);
+        expect(listed2.value.filter((r) => r.flow === "test.writer.plain")).toHaveLength(10);
+    });
 });

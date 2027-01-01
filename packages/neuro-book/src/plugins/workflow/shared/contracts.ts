@@ -404,6 +404,17 @@ export interface FlowContext {
     phase(key: string): void;
 }
 
+export interface FlowRetentionPolicy {
+    /** 同组流程合并计算每个 `concurrencyKey` 的保底数与每部作品总量上限；省略时按本流程单独算。 */
+    readonly group?: string;
+    /** 每个 `concurrencyKey`（如每章）至少保留最近多少条带可用快照的已结束运行。 */
+    readonly perKey: number;
+    /** 每部作品在该组内最多保留多少条非受保护的已结束运行，防止磁盘无限增长。 */
+    readonly maxPerProject: number;
+    /** 判断一条已结束运行此刻受保护、不得被清理（例如当前正用在正文里的那一版）。 */
+    readonly isPinned?: (run: FlowRunSummary) => boolean;
+}
+
 export interface FlowDefinition {
     /** 必须以登记方插件 id 加 `.` 开头。 */
     readonly id: string;
@@ -413,6 +424,8 @@ export interface FlowDefinition {
     readonly hideSucceeded?: boolean;
     readonly defaultDurability?: ExecutionDurabilityMode;
     readonly defaultMaxCalls?: number;
+    /** 可选：自定义已结束运行的保留策略；省略时每部作品每条流程保留最近 10 条。 */
+    readonly retention?: FlowRetentionPolicy;
     /** 能力策略声明（默认全部关闭，不向无需求的高频直出流开放子代理）。 */
     readonly capabilities?: FlowCapabilities;
     /** 可选目录元数据：仅声明 `agentAccess !== "none"` 时对统一 Agent 工作流工具可见。 */

@@ -1051,11 +1051,10 @@ export class WorkflowHostCore {
     }
 
     async #sweepEndedRuns(store: RunStore, entry: Entry): Promise<void> {
-        const ended = [...this.#entries.values()]
-            .reverse()
-            .filter(({row}) => row.project === entry.row.project && row.flow === entry.row.flow && row.endedAt !== null)
-            .sort((left, right) => (right.row.endedAt ?? 0) - (left.row.endedAt ?? 0));
-        for (const {row} of ended.slice(KEPT_ENDED_RUNS)) {
+        const flow = this.#flows.get(entry.row.flow);
+        const policy = flow?.retention;
+        const victims = policy === undefined ? this.#defaultSweepVictims(entry) : this.#policySweepVictims(entry, policy);
+        for (const {row} of victims) {
             if (this.#active.has(row.run)) continue;
             try {
                 await store.remove(row.run);
@@ -1066,6 +1065,91 @@ export class WorkflowHostCore {
                 this.#storeFailed(error);
             }
         }
+    }
+
+    #defaultSweepVictims(entry: Entry): readonly Entry[] {
+        const ended = [...this.#entries.values()]
+            .reverse()
+            .filter(({row}) => row.project === entry.row.project && row.flow === entry.row.flow && row.endedAt !== null)
+            .sort((left, right) => (right.row.endedAt ?? 0) - (left.row.endedAt ?? 0));
+        return ended.slice(KEPT_ENDED_RUNS);
+    }
+
+    /**
+     * 按流程声明的保留策略淘汰已结束运行（输出 13）：
+     * 1. `isPinned` 返回真的运行永不淘汰；
+     * 2. 无可用快照的失败/空运行每个 `concurrencyKey` 最多留最近 1 条，多余的立即淘汰；
+     * 3. 带可用快照的非受保护运行按 `concurrencyKey` 优先保底最近 `perKey` 条；
+     *    若非受保护总量仍超过 `maxPerProject`，先按旧到新淘汰超出 `perKey` 的，再淘汰空运行，最后才淘汰最旧的保底运行。
+     */
+    #policySweepVictims(entry: Entry, policy: NonNullable<FlowDefinition["retention"]>): readonly Entry[] {
+        const groupFlows = new Set<string>([entry.row.flow]);
+        if (policy.group !== undefined) {
+            for (const candidateFlow of this.#flows.values()) {
+                if (candidateFlow.retention?.group === policy.group) groupFlows.add(candidateFlow.id);
+            }
+        }
+        const newestFirst = (left: Entry, right: Entry): number =>
+            (right.row.endedAt ?? 0) - (left.row.endedAt ?? 0) || right.row.createdAt - left.row.createdAt;
+        const oldestFirst = (left: Entry, right: Entry): number => -newestFirst(left, right);
+        const perKey = Math.max(0, Math.floor(policy.perKey));
+        const maxPerProject = Math.max(0, Math.floor(policy.maxPerProject));
+
+        const ended = [...this.#entries.values()].filter(
+            (candidate) => candidate.row.project === entry.row.project
+                && groupFlows.has(candidate.row.flow)
+                && candidate.row.endedAt !== null,
+        );
+
+        const isPinned = (candidate: Entry): boolean => {
+            const check = this.#flows.get(candidate.row.flow)?.retention?.isPinned ?? policy.isPinned;
+            if (check === undefined) return false;
+            try {
+                return check(this.#summary(candidate));
+            } catch (error) {
+                this.options.report("listener-failed", `retention isPinned threw: ${messageOf(error)}`);
+                return true;
+            }
+        };
+
+        const unpinnedUsable = new Map<string, Entry[]>();
+        const unpinnedEmpty = new Map<string, Entry[]>();
+        for (const candidate of ended) {
+            if (isPinned(candidate)) continue;
+            const hasUsable = candidate.snapshots.some((s) => s.gatePassed && s.status !== "rolled_back");
+            const bucket = hasUsable ? unpinnedUsable : unpinnedEmpty;
+            const list = bucket.get(candidate.row.concurrencyKey) ?? [];
+            list.push(candidate);
+            bucket.set(candidate.row.concurrencyKey, list);
+        }
+
+        const victims: Entry[] = [];
+        const keptEmpty: Entry[] = [];
+        for (const list of unpinnedEmpty.values()) {
+            list.sort(newestFirst);
+            if (list[0] !== undefined) keptEmpty.push(list[0]);
+            victims.push(...list.slice(1));
+        }
+
+        const protectedPerKey: Entry[] = [];
+        const overflowPerKey: Entry[] = [];
+        for (const list of unpinnedUsable.values()) {
+            list.sort(newestFirst);
+            protectedPerKey.push(...list.slice(0, perKey));
+            overflowPerKey.push(...list.slice(perKey));
+        }
+
+        const remainingUnpinned = keptEmpty.length + protectedPerKey.length + overflowPerKey.length;
+        const excess = remainingUnpinned - maxPerProject;
+        if (excess > 0) {
+            overflowPerKey.sort(oldestFirst);
+            keptEmpty.sort(oldestFirst);
+            protectedPerKey.sort(oldestFirst);
+            const candidates = [...overflowPerKey, ...keptEmpty, ...protectedPerKey];
+            victims.push(...candidates.slice(0, excess));
+        }
+
+        return victims;
     }
 
     readonly #onEvent = (event: WorkflowEvent): void => {
