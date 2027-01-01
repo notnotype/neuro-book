@@ -22,7 +22,7 @@ import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import type {ChapterDraftFailure} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary, JsonValue, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
-import type {ContractOverrides, DraftPlacement, KeepSpan, ReviewVerdict, SettledDraft, StartWritingInput, writingPipelineContract} from "../shared/contracts";
+import type {ChapterVersionSummary, ContractOverrides, DraftPlacement, KeepSpan, ReviewVerdict, SettledDraft, StartWritingInput, writingPipelineContract} from "../shared/contracts";
 import {appendedDraft, draftTail, splitChapter} from "../shared/landing";
 import {chapterTarget, usable} from "./chapters";
 import type {ChapterTarget} from "./chapters";
@@ -58,6 +58,10 @@ export interface RunInput {
 export type StartRequest = Omit<StartWritingInput, "project" | "requestId" | "chapterId" | "chapterPath">;
 export type Started = {readonly ok: true; readonly run: string} | {readonly ok: false; readonly failure: ChapterDraftFailure};
 export type Accepted = {readonly ok: true} | {readonly ok: false; readonly failure: ChapterDraftFailure | "confirm"};
+export type Switched =
+    | {readonly ok: true}
+    | {readonly ok: false; readonly failure: "edited"; readonly baselineHash: string}
+    | {readonly ok: false; readonly failure: ChapterDraftFailure};
 
 /** 一次运行的候选稿：此刻看哪一稿、读到的文字、收下到哪一步。运行图里的产物与动作两块共用一份。 */
 export interface DraftSession {
@@ -83,6 +87,10 @@ export interface WritingSession {
     start(target: ChapterTarget, request: StartRequest): Promise<Started>;
     /** 收下一稿：先存好作者没保存的字，再请服务端写进正文。换掉整章又没确认过时交回 `confirm`，什么也没写。 */
     accept(input: {readonly run: string; readonly snapshotId: string; readonly text: string; readonly chapter: ChapterTarget; readonly placement: DraftPlacement; readonly joined: boolean; readonly replace: boolean}): Promise<Accepted>;
+    /** 列出这一章的全部版本（含用过的与此刻正在正文里的那一版）。 */
+    listVersions(chapterId: string, chapterPath?: string): Promise<readonly ChapterVersionSummary[] | null>;
+    /** 原位换成另一版：先存好未保存的字并核对基线；上一版在正文内被手改过且未确认时返回 `{ok: false, failure: "edited", baselineHash}`。 */
+    switchVersion(input: {readonly run: string; readonly snapshotId: string; readonly chapter: ChapterTarget; readonly replaceEdited?: boolean; readonly expectedBaselineHash?: string}): Promise<Switched>;
     /** 这一章此刻的文件：改过名、挪过卷的按章号找；写的时候有、现在哪里都没有了（删了）为 null。 */
     whereIs(run: string, chapter: ChapterTarget): Promise<ChapterTarget | null>;
     /** 这一章等着决定的稿都不要了。 */
@@ -250,6 +258,43 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
         return {ok: true};
     };
 
+    const listVersions: WritingSession["listVersions"] = async (chapterId, chapterPath) => {
+        const listed = await remote.listVersions({project, chapterId, ...(chapterPath === undefined ? {} : {chapterPath})});
+        if (!listed.ok) {
+            report(`writing: listing versions failed: ${listed.code}`);
+            return null;
+        }
+        return listed.value;
+    };
+
+    const switchVersion: WritingSession["switchVersion"] = async ({run, snapshotId, chapter: written, replaceEdited, expectedBaselineHash}) => {
+        const chapter = await placeOf(written);
+        if (!await settle(chapter.address)) return refuse("blocked");
+        const baseline = await baselineOf(chapter.address);
+        if (baseline === null) return refuse("other");
+        if (moved(run, baseline.hash)) return refuse("moved");
+        const expected = expectedBaselineHash ?? baseline.hash;
+        const committed = await remote.commitDraft({
+            project,
+            runId: run,
+            chapterId: chapter.chapterId,
+            chapterPath: chapter.path,
+            snapshotId,
+            mode: "switch",
+            expectedBaselineHash: expected,
+            ...(replaceEdited === true ? {replaceEdited: true} : {}),
+        });
+        if (!committed.ok) {
+            if (committed.code === "draft-edited") return {ok: false, failure: "edited", baselineHash: baseline.hash};
+            report(`writing: switch version failed: ${committed.code}`);
+            return {ok: false, failure: failureOf(committed.code)};
+        }
+        const {cut, savedBytesHash} = committed.value;
+        baselines.set(run, savedBytesHash);
+        decided({run, chapterId: chapter.chapterId, snapshotId, at: Date.parse(committed.value.committedAt), cut});
+        return {ok: true};
+    };
+
     const reject: WritingSession["reject"] = async (run, chapterId) => {
         const dismissed = await remote.dismissDraft({project, runId: run, chapterId});
         if (!dismissed.ok) {
@@ -372,6 +417,8 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
         decisions,
         start,
         accept,
+        listVersions,
+        switchVersion,
         whereIs,
         reject,
         draft: (handle) => {

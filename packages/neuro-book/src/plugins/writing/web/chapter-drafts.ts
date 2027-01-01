@@ -216,6 +216,13 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
             const raw = draft?.text ?? typed;
             const replaces = input.placement === "replace";
             const at = versions.value.indexOf(run);
+            const missedInput = missed.value === null ? undefined : inputs.value.get(missed.value.run);
+            // 发起失败或运行中失败（如没额度）时保留那句交代，供作者修改或直接再试。
+            const requestText = refused?.run === run.run && refused.retry !== null
+                ? (refused.retry.instruction ?? "")
+                : missedInput !== undefined
+                    ? missedInput.instruction
+                    : input.instruction;
             return say({
                 id: run.run,
                 phase: live ? (best === null ? "writing" : "reviewing") : "ready",
@@ -226,7 +233,7 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
                 replaces,
                 // 同服务端收下时一样认：上一次收下的停在半截，正文还停在它末尾那几个字上。
                 joinsAfter: !replaces && input.joined && !/^\s*\n/u.test(raw) ? tail.value : null,
-                request: input.instruction,
+                request: requestText,
                 version: at + 1,
                 versions: versions.value.length,
                 busy: now.busy.value || handle.value?.stopping.value === true,
@@ -288,13 +295,19 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
             match: async () => {
                 if (target.value !== null) await matches.start(target.value);
             },
-            start: ({targetWords, review}) => during(async (at, chapter) => {
+            start: ({targetWords, review, instruction}) => during(async (at, chapter) => {
                 // 已经有一次在写、在等作者定：先定它，不多开一次。
                 if (current.value !== null) return;
                 const whole = targetWords ?? DEFAULT_WORDS;
                 const written = prose.value?.words ?? 0;
                 const left = written === 0 ? whole : Math.max(LEAST_WORDS, whole - written);
-                await launch(at, chapter, {targetWords: Math.min(MOST_WORDS, Math.max(100, left)), preset: review ? "quality_review" : "fast_single", placement: "append"});
+                const asked = instruction === undefined || instruction.trim() === "" ? undefined : instruction.trim();
+                await launch(at, chapter, {
+                    targetWords: Math.min(MOST_WORDS, Math.max(100, left)),
+                    preset: review ? "quality_review" : "fast_single",
+                    placement: "append",
+                    ...(asked === undefined ? {} : {instruction: asked}),
+                });
             }),
             stop: async () => {
                 const run = current.value;

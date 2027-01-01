@@ -219,8 +219,8 @@ export interface ChapterDraft {
     readonly matched: Readonly<Ref<ChapterMatched | null>>;
     /** 照此刻的正文，把没写到的节拍重对一遍；上次没生效的设定变化也再试一次。 */
     match(): Promise<void>;
-    /** 照细纲写：空章从头写，有正文的接着往后写。`targetWords` 是整章的目标，已经写了的自己减掉；没定过为 null。`review`：写完再审修。 */
-    start(input: {readonly targetWords: number | null; readonly review: boolean}): Promise<void>;
+    /** 照细纲写：空章从头写，有正文的接着往后写。`targetWords` 是整章的目标，已经写了的自己减掉；没定过为 null。`review`：写完再审修。`instruction`：写前临时交代的一句话（纯空白等同未写）。 */
+    start(input: {readonly targetWords: number | null; readonly review: boolean; readonly instruction?: string}): Promise<void>;
     /** 停下：写出来的留着，等作者收下或退回；一个字还没写的就当没开始过。 */
     stop(): Promise<void>;
     step(by: 1 | -1): void;

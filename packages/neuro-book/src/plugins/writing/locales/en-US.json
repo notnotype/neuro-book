@@ -50,6 +50,7 @@
         "outline": "This chapter’s outline can’t be read yet",
         "active": "This chapter is already being written",
         "changed": "The text just changed, please keep it again",
+        "edited": "You edited the current version in the chapter. Confirm to replace it",
         "moved": "This chapter’s file was deleted, so the draft has nowhere to go",
         "partly": "This draft was kept before and part of it is still in the text, so it wasn’t written again",
         "blocked": "The chapter still has unsaved changes to resolve",

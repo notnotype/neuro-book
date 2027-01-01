@@ -129,8 +129,8 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
                     log.push(`refine ${input.snapshotId} ${input.outline ?? "（现算）"}`);
                     return {ok: true, value: {run: addRun({}, WRITING_FLOWS.refine)}};
                 },
-                commitDraft: async (input: {readonly runId: string; readonly snapshotId: string; readonly chapterPath: string; readonly expectedBaselineHash?: string}) => {
-                    log.push(`commit ${input.snapshotId} over ${input.expectedBaselineHash ?? "（不看）"}${input.chapterPath === PATH ? "" : ` 写到 ${input.chapterPath}`}`);
+                commitDraft: async (input: {readonly runId: string; readonly snapshotId: string; readonly chapterPath: string; readonly expectedBaselineHash?: string; readonly mode?: "adopt" | "switch"; readonly replaceEdited?: boolean}) => {
+                    log.push(`commit ${input.snapshotId} over ${input.expectedBaselineHash ?? "（不看）"}${input.chapterPath === PATH ? "" : ` 写到 ${input.chapterPath}`}${input.mode === "switch" ? " [switch]" : ""}${input.replaceEdited === true ? " [force]" : ""}`);
                     if (refuse.commit !== null) return {ok: false, code: refuse.commit, detail: ""};
                     const run = runs.get(input.runId)!;
                     const draft = run.texts.get(input.snapshotId)!;
@@ -139,6 +139,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
                     decide({run: input.runId, chapterId: "12", snapshotId: input.snapshotId, at, cut: draft.cut, ...(draft.cut ? {tail: draftTail(draft.text)} : {})});
                     return {ok: true, value: {committedAt: new Date(at).toISOString(), cut: draft.cut, savedBytesHash: `disk-${String(disk.version)}`}};
                 },
+                listVersions: async () => ({ok: true, value: []}),
                 dismissDraft: async (input: {readonly runId: string}) => {
                     log.push(`dismiss ${input.runId}`);
                     const one: SettledDraft = {run: input.runId, chapterId: "12", snapshotId: null, at: tick(), cut: false};
@@ -595,4 +596,72 @@ it("活页夹里的章按章号认，别处的按路径；不是作品里的 Mar
     expect(chapterTarget("project://manuscripts.binder/01-卷/012-渡口.md")?.chapterId).toBe("12");
     expect(chapterTarget("project://notes/想法.md")).toEqual({address: "project://notes/想法.md", chapterId: "notes/想法.md", path: "notes/想法.md"});
     for (const other of [null, "user://a.md", "project://cover.png"]) expect(chapterTarget(other)).toBeNull();
+});
+
+describe("写前交代一句：透传与失败/没额度时保留原话", () => {
+    it("开写时可带上交代；纯空白不传；首版失败或已有旧版时新一版没额度，原话都在且再试照它发", async () => {
+        const w = await writing({body: ""});
+        // 空白不带 instruction 字段
+        await w.draft.start({targetWords: 2000, review: false, instruction: "   "});
+        await flush();
+        expect(w.starts[0]!.instruction).toBeUndefined();
+        const r1 = [...w.runs.keys()].at(-1)!;
+        w.finish(r1, "第一版正文。\n\n第二段。");
+        await flush();
+
+        // 已有第 1 版，再说一句改，但模型没额度（运行中失败 -> missed）：那句话仍在 state.request 里
+        await w.draft.again("对话再冲一点，少点铺垫");
+        await flush();
+        const r2 = [...w.runs.keys()].at(-1)!;
+        expect(w.starts[1]!.instruction).toBe("对话再冲一点，少点铺垫");
+        w.finish(r2, "", "failed", "model-quota");
+        await flush();
+        expect(w.state()?.request).toBe("对话再冲一点，少点铺垫");
+        expect(w.state()?.failure?.settings).toBe("providers");
+
+        // 发起前置失败（没接模型）：原话也保留在 state.request
+        w.refuse.start = "no-model";
+        await w.draft.again("换成第一人称试一试");
+        await flush();
+        expect(w.state()?.request).toBe("换成第一人称试一试");
+        expect(w.state()?.failure?.settings).toBe("roles");
+        w.refuse.start = null;
+        await w.draft.again("");
+        await flush();
+        expect(w.starts.at(-1)?.instruction).toBe("换成第一人称试一试");
+    });
+
+    it("首版开写带交代但前置失败（没接模型）：原话留在 state.request，再试原样发出", async () => {
+        const w = await writing({body: ""});
+        w.refuse.start = "no-model";
+        await w.draft.start({targetWords: 1500, review: false, instruction: "从推门那一刻直接开始"});
+        await flush();
+        expect(w.state()?.request).toBe("从推门那一刻直接开始");
+        expect(w.state()?.failure?.settings).toBe("roles");
+
+        w.refuse.start = null;
+        await w.draft.again("");
+        await flush();
+        expect(w.starts.at(-1)?.instruction).toBe("从推门那一刻直接开始");
+    });
+
+    it("会话层换版：服务端报 draft-edited 时交回 edited 与当前基线哈希，确认后带 replaceEdited 再换成功", async () => {
+        const w = await writing({body: "原有正文。\n"});
+        const r1 = await w.write();
+        w.finish(r1, "第一版。");
+        await flush();
+
+        w.refuse.commit = "draft-edited";
+        const first = await w.view.session.switchVersion({run: r1, snapshotId: `${r1}:v0`, chapter: {address: ADDRESS, chapterId: "12", path: PATH}});
+        expect(first).toEqual({ok: false, failure: "edited", baselineHash: "disk-1"});
+
+        w.refuse.commit = null;
+        const confirmed = await w.view.session.switchVersion({
+            run: r1, snapshotId: `${r1}:v0`, chapter: {address: ADDRESS, chapterId: "12", path: PATH},
+            replaceEdited: true, expectedBaselineHash: first.ok ? undefined : first.failure === "edited" ? first.baselineHash : undefined,
+        });
+        expect(confirmed).toEqual({ok: true});
+        expect(w.log.at(-1)).toContain("[switch] [force]");
+        expect(await w.view.session.listVersions("12", PATH)).toEqual([]);
+    });
 });
