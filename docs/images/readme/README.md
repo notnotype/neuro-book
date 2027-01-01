@@ -10,7 +10,7 @@
 bun install
 bun run --cwd packages/neuro-book build
 bun docs/images/readme/capture.ts        # 全部界面图，亮暗各一套
-bun docs/images/readme/hero/render.ts    # 四张 Hero，用上一步的 workbench 与 world-engine
+bun docs/images/readme/hero/render.ts    # 四张 Hero，用上一步的新版写作景 workbench
 ```
 
 需要 Chrome（或 Chromium）与 `ffmpeg`。[`capture.ts`](capture.ts) 起生产构建的后端，作品是仓库自带的样本《星瑕》，状态根与作品都在系统临时目录里，拍完删掉，不碰用户自己的数据。模型的回复是写在脚本里的，不联网、不花钱；读写作品的工具调用是真的。

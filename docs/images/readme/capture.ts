@@ -88,22 +88,32 @@ async function chapter(page: Page, title: string, text: string): Promise<void> {
     await prose(page).filter({hasText: text}).waitFor();
 }
 
-/** 选中正文里的一句：直接设 DOM 选区，编辑器经 selectionchange 跟上。 */
+/** 选中正文里的一句：实体高亮会把一句拆成多个文本节点，先拼全文再跨节点设 DOM 选区。 */
 async function select(page: Page, text: string): Promise<void> {
     await prose(page).click({position: {x: 80, y: 20}});
     await prose(page).evaluate((root, wanted) => {
+        const nodes: Array<{node: Text; start: number; end: number}> = [];
+        let full = "";
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-            const at = (node as Text).data.indexOf(wanted);
-            if (at < 0) continue;
-            const range = document.createRange();
-            range.setStart(node, at);
-            range.setEnd(node, at + wanted.length);
-            getSelection()!.removeAllRanges();
-            getSelection()!.addRange(range);
-            return;
+            const t = node as Text;
+            // 跳过伏笔/知情的行下标注（aria-hidden 或不可编辑的装饰节点），只匹配正文文本。
+            const el = t.parentElement;
+            if (el !== null && el.closest("[contenteditable='false'], [aria-hidden='true']")) continue;
+            const start = full.length;
+            full += t.data;
+            nodes.push({node: t, start, end: full.length});
         }
-        throw new Error(`正文里没有“${wanted}”`);
+        const at = full.indexOf(wanted);
+        if (at < 0) throw new Error(`正文里没有“${wanted}”`);
+        const endAt = at + wanted.length;
+        const first = nodes.find((item) => item.end > at)!;
+        const last = nodes.find((item) => item.end >= endAt)!;
+        const range = document.createRange();
+        range.setStart(first.node, at - first.start);
+        range.setEnd(last.node, endAt - last.start);
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(range);
     }, text);
 }
 
@@ -290,7 +300,12 @@ const SHOTS: readonly Shot[] = [
             await page.keyboard.press("Control+Shift+P");
             await page.keyboard.type("和 Codex 说话");
             await page.getByRole("option", {name: /和 Codex 说话/u}).first().click();
-            const view = page.locator("[data-external-chats]");
+            await page.locator("[data-external-chats], [data-agent-composer]:visible").first().waitFor();
+            const view = (await page.locator("[data-external-chats]").count()) > 0
+                ? page.locator("[data-external-chats]")
+                : page.locator("[data-workbench-shell]");
+            // 等 Codex 模型目录就绪再发消息，免得刚打开会话还没连上假 Codex 就敲回车。
+            await view.locator("[data-agent-composer]:visible").getByText("Codex").first().waitFor();
             await say(page, view, "读 manuscripts.binder/00002-用钱说话.md 这一章，钱数前后对得上吗？", CODEX_ANSWER.slice(0, 8));
         },
     },
@@ -325,7 +340,7 @@ const SHOTS: readonly Shot[] = [
             await page.locator("[data-rp-composer]").getByRole("textbox", {name: "写下这一轮"}).fill(action);
             await page.keyboard.press("Enter");
             await page.locator("[data-rp-stage]").getByText("你就该走了").waitFor();
-            await page.locator('[data-titlebar-scene-action="radar"]').click();
+            await page.locator('[data-scene-action="radar"], [data-titlebar-scene-action="radar"]').first().click();
             await page.locator("[data-rp-island] [data-rp-cell='地点']").getByText("旧邮局二层").waitFor();
         },
     },
