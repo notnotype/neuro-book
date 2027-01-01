@@ -1,0 +1,5035 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-appearance="light" data-nb-theme="nbook">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook · 写作场景共享底稿（星瑕）</title>
+<style>
+/* ==========================================================================
+   1. 设计令牌（全部实测自真机 127.0.0.1:5284 亮/暗双模）
+   ========================================================================== */
+:root {
+  /* 字体 */
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans CN", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Noto Serif CJK TC", "Songti SC", "STSong", "SimSun", serif;
+  --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
+
+  /* 亮色表面与文字（真机实测） */
+  --bg-main: #e6e1d5;
+  --bg-panel: #fffdf7;
+  --bg-sidebar: #f5f2ea;
+  --bg-subtle: #ece7dc;
+  --bg-hover: #e8e5dd;
+  --text-main: #1f1c17;
+  --text-secondary: #423f39;
+  --text-muted: #595650;
+  --text-inverse: #ffffff;
+  --border-color: #dbd6cb;
+  --border-strong: #bcb4a5;
+  --accent-main: #32577d;
+  --accent-bg: rgba(50, 87, 125, 0.11);
+  --accent-text: #32577d;
+
+  /* 状态色 */
+  --status-info: #1d637d;
+  --status-info-bg: rgba(29, 99, 125, 0.11);
+  --status-success: #27693c;
+  --status-success-bg: rgba(37, 109, 61, 0.11);
+  --status-warning: #85500f;
+  --status-warning-bg: rgba(168, 78, 16, 0.11);
+  --status-danger: #a8352b;
+  --status-danger-bg: rgba(180, 55, 45, 0.10);
+
+  /* 正文标记色（实测真机：人名朱砂、对话暖淡底、行下浅线） */
+  --mark-name: #a63829;
+  --mark-quote-bg: rgba(188, 146, 92, 0.13);
+  --mark-note-line: rgba(97, 91, 82, 0.42);
+  --mark-flash-bg: rgba(217, 163, 74, 0.24);
+
+  /* 混合色与阴影（实测真机） */
+  --shadow-color: #4a3a1c;
+  --divider: color-mix(in srgb, var(--text-main) 8%, transparent);
+  --wash-hover: color-mix(in srgb, var(--text-main) 6%, transparent);
+  --wash-selected: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --plate-bg: #fffdf7;
+  --plate-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 9%, transparent), 0 2px 6px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+  --island-shadow: 0 0 0 1px var(--border-color), 0 1px 3px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+  --elevation-paper: 0 0 0 1px color-mix(in srgb, #4a3a1c 6%, transparent), 0 1px 2px color-mix(in srgb, #4a3a1c 8%, transparent), 0 10px 20px -12px color-mix(in srgb, #4a3a1c 26%, transparent);
+  --elevation-popover: 0 0 0 0.5px color-mix(in srgb, #4a3a1c 16%, transparent), 0 2px 6px color-mix(in srgb, #4a3a1c 10%, transparent), 0 10px 28px -6px color-mix(in srgb, #4a3a1c 24%, transparent);
+
+  /* 本章剧情专属令牌（同 chapter-plot.css） */
+  --cp-line: color-mix(in srgb, var(--text-main) 6%, transparent);
+  --cp-note: color-mix(in srgb, var(--status-warning) 6%, color-mix(in srgb, var(--bg-subtle) 64%, var(--bg-panel)));
+  --cp-note-line: color-mix(in srgb, var(--status-warning) 22%, transparent);
+  --cp-tint-0: #2b5f7e;
+  --cp-tint-1: #9e5648;
+  --cp-tint-2: #3b7367;
+  --cp-tint-3: #7b5e96;
+  --cp-tint-4: #8b6d3c;
+  --cp-tint-5: #96496b;
+
+  /* 尺寸与圆角（真机实测） */
+  --titlebar-h: 44px;
+  --bottombar-h: 30px;
+  --sidebar-w: 266px;
+  --right-w: 385px;
+  --island-gap: 7px;
+  --island-pad-x: 6px;
+  --radius-control: 7px;
+  --radius-btn: 8px;
+  --radius-tab: 9px;
+  --radius-island: 12px;
+  --radius-pill: 999px;
+  --prose-measure: 578px;
+  --prose-size: 17px;
+  --prose-lh: 1.8;
+  --motion-fast: 120ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+html[data-appearance="dark"] {
+  color-scheme: dark;
+  --bg-main: #0e0e0c;
+  --bg-panel: #23221d;
+  --bg-sidebar: #191815;
+  --bg-subtle: #1e1d19;
+  --bg-hover: #312f2a;
+  --text-main: #e6e2d8;
+  --text-secondary: #cdc9c0;
+  --text-muted: #aba79f;
+  --text-inverse: #13120f;
+  --border-color: #2e2c25;
+  --border-strong: #524e41;
+  --accent-main: #93b5da;
+  --accent-bg: rgba(147, 181, 218, 0.16);
+  --accent-text: #93b5da;
+  --status-info: #6bc4d8;
+  --status-info-bg: rgba(107, 196, 216, 0.14);
+  --status-success: #74c48e;
+  --status-success-bg: rgba(82, 189, 119, 0.14);
+  --status-warning: #dfa552;
+  --status-warning-bg: rgba(227, 162, 71, 0.14);
+  --status-danger: #ee8f84;
+  --status-danger-bg: rgba(237, 135, 124, 0.14);
+  --mark-name: #e08272;
+  --mark-quote-bg: rgba(204, 166, 112, 0.13);
+  --mark-note-line: rgba(171, 167, 159, 0.38);
+  --mark-flash-bg: rgba(223, 165, 82, 0.22);
+  --shadow-color: #000000;
+  --divider: color-mix(in srgb, var(--text-main) 7%, transparent);
+  --wash-hover: color-mix(in srgb, var(--text-main) 7%, transparent);
+  --wash-selected: color-mix(in srgb, var(--text-main) 12%, transparent);
+  --plate-bg: #35332d;
+  --plate-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent);
+  --island-shadow: 0 0 0 1px var(--border-color), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --elevation-paper: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 22px -12px rgb(0 0 0 / 0.75);
+  --elevation-popover: 0 0 0 1px color-mix(in srgb, #e6e2d8 10%, transparent), 0 10px 28px rgba(0, 0, 0, 0.55);
+  --cp-note: color-mix(in srgb, var(--status-warning) 8%, transparent);
+  --cp-note-line: color-mix(in srgb, var(--status-warning) 24%, transparent);
+  --cp-tint-0: #76b0d1;
+  --cp-tint-1: #df9b8d;
+  --cp-tint-2: #7ec2b4;
+  --cp-tint-3: #ba9ed6;
+  --cp-tint-4: #cfa968;
+  --cp-tint-5: #dd97b7;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+button:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent-main);
+  outline-offset: 1px;
+}
+.ico {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ico-sm { width: 13.5px; height: 13.5px; }
+.ico-xs { width: 12px; height: 12px; }
+
+/* 细滚动条 */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-main) 14%, transparent); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text-main) 24%, transparent); }
+
+/* ==========================================================================
+   2. 顶层外壳（标题栏 44px + 三岛工作区 + 可选底部面板 + 最底细栏 30px）
+   ========================================================================== */
+.nb-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-main);
+}
+
+/* ── 标题栏（44px；右上清掉头像、设置、日夜、禅模式，按定案留本章剧情 | 场景·IDE） ── */
+.nb-titlebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  height: var(--titlebar-h);
+  padding: 0 8px;
+  flex: none;
+  user-select: none;
+}
+.tb-start, .tb-center, .tb-end { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tb-center { justify-content: center; gap: 2px; }
+.tb-end { justify-content: flex-end; }
+
+.tb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-btn);
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.tb-icon-btn:hover { background: var(--wash-hover); color: var(--text-main); }
+
+.tb-book-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border-radius: var(--radius-btn);
+  font-family: var(--font-prose);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  transition: background var(--motion-fast);
+}
+.tb-book-btn:hover { background: var(--wash-hover); }
+.tb-book-cover {
+  position: relative;
+  width: 15px;
+  height: 21px;
+  border-radius: 2px 3px 3px 2px;
+  background: linear-gradient(145deg, #32549a, #1d2a4d);
+  box-shadow: inset 2px 0 0 rgba(0, 0, 0, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.22);
+  flex: none;
+}
+.tb-book-cover::after {
+  content: "";
+  position: absolute;
+  inset: 3px 2px 3px 4px;
+  border: 1px solid #d9b978;
+  border-radius: 1px;
+  opacity: 0.9;
+}
+
+.tb-scene-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-btn);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.tb-scene-btn:hover { background: var(--wash-hover); color: var(--text-main); }
+.tb-scene-btn.is-active {
+  background: var(--plate-bg);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: var(--plate-shadow);
+}
+
+.tb-cheat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-btn);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.tb-cheat-btn:hover { background: var(--wash-hover); color: var(--text-main); }
+.tb-cheat-btn[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.tb-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+  opacity: 0.5;
+  margin-inline: 2px;
+}
+
+.tb-mode-group { display: inline-flex; align-items: center; gap: 2px; }
+.tb-mode-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-btn);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.tb-mode-btn.is-active {
+  background: var(--plate-bg);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: var(--plate-shadow);
+}
+
+/* ── 中部工作区（三座浮岛 + 可选底部面板） ── */
+.nb-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 1px var(--island-pad-x) 0 var(--island-pad-x);
+  gap: var(--island-gap);
+}
+
+.nb-islands {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: var(--island-gap);
+}
+
+.nb-island {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--radius-island);
+  background: var(--bg-sidebar);
+  box-shadow: var(--island-shadow);
+  overflow: hidden;
+  position: relative;
+}
+
+.nb-island--left { width: var(--sidebar-w); flex: none; }
+.nb-island--center { flex: 1 1 auto; }
+.nb-island--right { width: var(--right-w); flex: none; }
+.nb-island--right.is-hidden { display: none; }
+.nb-island--left.is-hidden { display: none; }
+
+/* ==========================================================================
+   3. 左岛：目录（精确对齐真机 266px）
+   ========================================================================== */
+.dir-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+  padding: 0 8px 0 15px;
+  flex: none;
+  user-select: none;
+}
+.dir-heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.dir-heading small {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.dir-tools { display: inline-flex; align-items: center; gap: 1px; color: var(--text-secondary); }
+.dir-tool {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+}
+.dir-tool:hover { background: var(--wash-hover); color: var(--text-main); }
+
+.dir-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px 10px;
+}
+
+.dir-vol-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 6px;
+  margin-top: 2px;
+  user-select: none;
+}
+.dir-vol-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--text-main);
+}
+.dir-vol-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dir-ch {
+  border-radius: 10px;
+  padding: 6px 12px 6px;
+  margin: 2px 0;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+.dir-ch:hover:not(.is-active) { background: var(--wash-hover); }
+.dir-ch.is-active {
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-paper);
+  padding: 8px 12px 9px;
+  margin: 4px 0 8px;
+}
+.dir-ch-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dir-ch-num {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  width: 16px;
+  flex: none;
+}
+.dir-ch-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dir-ch.is-active .dir-ch-title { font-weight: 600; }
+.dir-ch-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  padding-left: 24px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.dir-ring {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  vertical-align: -1px;
+}
+.dir-ch-beats {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cp-line);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dir-beat-mini {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+.dir-beat-mini span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dir-beat-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex: none;
+  border: 1.2px solid var(--text-muted);
+}
+.dir-beat-dot.is-done {
+  background: var(--accent-main);
+  border-color: var(--accent-main);
+}
+.dir-handwritten-tag {
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.dir-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 10px 0 16px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+  user-select: none;
+}
+
+/* ==========================================================================
+   4. 中岛：稿纸（标签条 40px + 578px 宣纸列 + 底边半圆小拉手）
+   ========================================================================== */
+.paper-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 40px;
+  padding: 7px 10px 0 12px;
+  background: var(--bg-sidebar);
+  flex: none;
+  user-select: none;
+}
+.paper-tabs { display: flex; align-items: flex-end; gap: 4px; min-width: 0; }
+.paper-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 33px;
+  padding: 0 12px;
+  border-radius: 8px 8px 0 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.paper-tab:hover:not(.is-active) { color: var(--text-main); }
+.paper-tab.is-active {
+  position: relative;
+  z-index: 2;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: 0 -1px 0 var(--divider), -1px 0 0 var(--divider), 1px 0 0 var(--divider);
+}
+.paper-tab-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--accent-main) 50%, transparent);
+  color: var(--accent-text);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+.paper-head-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 5px;
+  color: var(--text-secondary);
+}
+.paper-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.paper-tool:hover { background: var(--wash-hover); color: var(--text-main); }
+
+.paper-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--bg-panel);
+  border-radius: 12px 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.paper-body::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 36px;
+  background: linear-gradient(to top, var(--bg-panel) 32%, transparent);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.paper-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 64px 36px 96px;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+
+.paper-column-wrap {
+  position: relative;
+  width: 100%;
+  max-width: var(--prose-measure);
+}
+
+/* 正文宽度拖动手柄细指示（实测真机左右细双线 ||） */
+.paper-width-rail {
+  position: absolute;
+  top: 260px;
+  width: 4px;
+  height: 18px;
+  border-left: 1px solid color-mix(in srgb, var(--text-main) 18%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--text-main) 18%, transparent);
+  pointer-events: none;
+}
+.paper-width-rail--left { left: -44px; }
+.paper-width-rail--right { right: -44px; }
+
+/* 正文：平常墨色（绝不是绿色！），17px / 1.8 / 首行 2em / 段距 0.5em */
+.prose-article {
+  font-family: var(--font-prose);
+  font-size: var(--prose-size);
+  line-height: var(--prose-lh);
+  color: var(--text-main);
+  outline: none;
+  user-select: text;
+}
+.prose-article p {
+  text-indent: 2em;
+  margin: 0;
+  position: relative;
+}
+.prose-article p + p {
+  margin-top: 0.5em;
+}
+.prose-empty {
+  color: var(--text-muted);
+  font-family: var(--font-prose);
+  font-size: 16px;
+  line-height: 1.8;
+  opacity: 0.7;
+}
+
+/* 正文标记（与真机一致：人名/物名朱砂，对白暖淡底，行下细线+小字） */
+.nb-mark-name { color: var(--mark-name); }
+.nb-mark-speech {
+  background: var(--mark-quote-bg);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.nb-mark-note {
+  position: relative;
+  text-decoration: underline;
+  text-decoration-color: var(--mark-note-line);
+  text-underline-offset: 4px;
+}
+.nb-mark-sub {
+  display: block;
+  text-indent: 0;
+  margin: -3px 0 6px 2em;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+/* 点回原句高亮闪光（给记账单/查毛病调用） */
+.prose-quote-flash {
+  background: var(--mark-flash-bg);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--mark-flash-bg);
+  transition: background 400ms ease;
+}
+
+/* 流式出稿（平常墨色，尾部细光标） */
+.prose-stream {
+  margin-top: 0.5em;
+  color: var(--text-main);
+  font-family: var(--font-prose);
+  font-size: var(--prose-size);
+  line-height: var(--prose-lh);
+}
+.prose-stream p { text-indent: 2em; margin: 0; }
+.prose-stream p + p { margin-top: 0.5em; }
+.prose-stream--live p:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  background: var(--accent-main);
+  vertical-align: text-bottom;
+  animation: caretBlink 0.9s steps(2) infinite;
+}
+@keyframes caretBlink { 50% { opacity: 0.15; } }
+
+/* 预留扩展槽位（默认空着不占位） */
+#slot-prose-top:empty,
+#slot-prose-after:empty,
+#slot-paper-bottom:empty,
+#slot-inline-ai:empty,
+#slot-plot-card-below:empty { display: none; }
+
+#slot-paper-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 28px;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+#slot-paper-bottom > * { pointer-events: auto; }
+
+/* 底边正中半圆小拉手（已定新样式：贴纸面底边正中，48×22px，上圆角） */
+.paper-bottom-handle-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.paper-pull-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 48px;
+  height: 22px;
+  padding: 0 12px;
+  border-radius: 999px 999px 0 0;
+  border: 1px solid var(--border-color);
+  border-bottom: 0;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  box-shadow: 0 -2px 8px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+  transition: background var(--motion-fast), color var(--motion-fast), height var(--motion-fast);
+}
+.paper-pull-handle:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+  height: 25px;
+}
+.paper-pull-handle[aria-expanded="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-main) 30%, var(--border-color));
+}
+
+/* 右下角星璃伴随胶囊（实测真机 36px 圆头像） */
+.paper-companion {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 16;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-color);
+  background: radial-gradient(circle at 38% 32%, #fdf8f2, #ede0d5);
+  color: #6b433c;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  box-shadow: var(--elevation-popover);
+  transition: transform var(--motion-fast);
+}
+html[data-appearance="dark"] .paper-companion {
+  background: radial-gradient(circle at 38% 32%, #3d342e, #26221e);
+  border-color: var(--border-strong);
+  color: #e6d5cb;
+}
+.paper-companion:hover { transform: translateY(-1px); }
+
+/* ==========================================================================
+   5. 右岛：本章剧情（385px；新定页签：粗纲 · 节拍 · 人物 · 伏笔）
+   ========================================================================== */
+.cp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 8px 0 12px;
+  flex: none;
+  user-select: none;
+}
+.cp-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.cp-tab {
+  position: relative;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-tab);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.cp-tab:hover:not(.is-active) { background: var(--wash-hover); color: var(--text-main); }
+.cp-tab.is-active {
+  background: var(--plate-bg);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: var(--plate-shadow);
+}
+.cp-tab-dot {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--status-warning);
+}
+.cp-head-tools { display: inline-flex; align-items: center; gap: 2px; }
+
+.cp-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 10px 14px;
+  mask-image: linear-gradient(to bottom, transparent, black 7px, black calc(100% - 10px), transparent);
+}
+
+.cp-pane { display: none; flex-direction: column; gap: 10px; }
+.cp-pane.is-active { display: flex; }
+
+/* 纸卡（同 chapter-plot.css） */
+.cp-card {
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-paper);
+  overflow: hidden;
+}
+.cp-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--cp-line);
+}
+.cp-sheet-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.cp-sheet-num {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.cp-sheet-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 粗纲输入区 */
+.cp-draft-area {
+  width: 100%;
+  min-height: 210px;
+  padding: 13px 14px;
+  border: 0;
+  resize: vertical;
+  background: transparent;
+  color: var(--text-main);
+  font-family: var(--font-prose);
+  font-size: 14px;
+  line-height: 1.75;
+}
+.cp-draft-area::placeholder { color: var(--text-muted); opacity: 0.7; }
+.cp-draft-entities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 14px 12px;
+  border-top: 1px solid var(--cp-line);
+}
+
+/* 节拍列表（含注释、印章、设定变化徽标） */
+.cp-beats-list { list-style: none; }
+.cp-beat {
+  position: relative;
+  padding: 8px 12px 8px 14px;
+  transition: background var(--motion-fast);
+}
+.cp-beat + .cp-beat::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 12px;
+  height: 1px;
+  background: var(--cp-line);
+}
+.cp-beat:hover { background: color-mix(in srgb, var(--bg-hover) 45%, transparent); }
+.cp-beat-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.cp-beat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 7px;
+  flex: none;
+  border: 1.5px solid var(--accent-main);
+  background: transparent;
+}
+.cp-beat-dot.is-written {
+  background: var(--status-success);
+  border-color: var(--status-success);
+}
+.cp-beat-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-main);
+}
+.cp-beat.is-highlight .cp-beat-text { font-weight: 600; }
+
+.cp-beat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding-left: 15px;
+}
+.cp-person-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 3px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.cp-seal {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+.cp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.cp-chip--stat { background: var(--status-warning-bg); color: var(--status-warning); }
+.cp-chip--fs { background: var(--status-info-bg); color: var(--status-info); }
+.cp-chip--secret { background: rgba(168, 78, 16, 0.12); color: var(--status-warning); }
+.cp-chip--link { background: var(--bg-subtle); color: var(--text-muted); }
+
+/* 作者注释小笺（已合并进节拍页） */
+.cp-note-box {
+  margin: 6px 0 2px 15px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: var(--cp-note);
+  border: 1px solid var(--cp-note-line);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.cp-note-box b {
+  font-weight: 600;
+  color: var(--status-warning);
+  margin-right: 4px;
+}
+
+.cp-card-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--cp-line);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.cp-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.cp-inline-link:hover { background: var(--wash-hover); color: var(--text-main); }
+
+.cp-empty-beats {
+  padding: 26px 16px;
+  text-align: left;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+/* 人物与伏笔卡内容 */
+.cp-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 6px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.cp-sec-head small { font-weight: 400; color: var(--text-muted); margin-left: 4px; }
+.cp-sec-act { font-size: 11.5px; color: var(--accent-text); font-weight: 400; }
+
+.cp-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.cp-matrix th, .cp-matrix td {
+  padding: 6px 10px;
+  text-align: left;
+  border-top: 1px solid var(--cp-line);
+}
+.cp-matrix th { color: var(--text-muted); font-weight: 500; font-size: 11.5px; border-top: 0; }
+.cp-matrix td:not(:first-child), .cp-matrix th:not(:first-child) { text-align: center; width: 38px; }
+.kdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; }
+.kdot--knows { background: var(--status-success); }
+.kdot--suspects { background: linear-gradient(90deg, var(--accent-main) 50%, transparent 50%); border: 1.5px solid var(--accent-main); }
+.kdot--unaware { border: 1.3px solid var(--border-strong); }
+.kdot--misbelieves { border: 1.5px solid var(--status-warning); background: var(--status-warning-bg); }
+.kdot--forgot { border: 1.3px dashed var(--text-muted); }
+
+.cp-goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  font-size: 12px;
+}
+.cp-goal-tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.cp-goal-tag--clash { background: var(--status-warning-bg); color: var(--status-warning); }
+
+.cp-fs-rail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.cp-fs-line { flex: 1; height: 1px; background: var(--border-strong); opacity: 0.5; }
+
+/* 右岛底栏（46px；按定案：“写正文”主按钮就在节拍页底栏！） */
+.cp-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 12px;
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  user-select: none;
+}
+.cp-dock-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.cp-dock-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-success);
+  flex: none;
+}
+.cp-dock-dot.is-warn { background: var(--status-warning); }
+.cp-dock-dot.is-busy { background: var(--accent-main); }
+
+.cp-dock-actions { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.cp-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: var(--radius-btn);
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: opacity var(--motion-fast);
+}
+.cp-btn-primary:hover { opacity: 0.92; }
+.cp-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-btn);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 8%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cp-btn-secondary:hover { background: var(--bg-hover); }
+
+/* ==========================================================================
+   6. 底部面板（场景模式也可开，缺省收起，见 feedback.md #66）
+   ========================================================================== */
+.nb-bottom-panel {
+  display: none;
+  flex-direction: column;
+  height: 176px;
+  flex: none;
+  border-radius: var(--radius-island);
+  background: var(--bg-sidebar);
+  box-shadow: var(--island-shadow);
+  overflow: hidden;
+}
+.nb-bottom-panel.is-open { display: flex; }
+.bp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--divider);
+  font-size: 12px;
+}
+.bp-tabs { display: inline-flex; gap: 14px; }
+.bp-tab {
+  height: 36px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+}
+.bp-tab.is-active { color: var(--text-main); font-weight: 600; border-bottom-color: var(--accent-main); }
+.bp-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   7. 最底细栏（30px，按 /tmp/w269-place/r2/index.html 与 feedback.md #66 定案）
+   ========================================================================== */
+.nb-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--bottombar-h);
+  padding: 0 12px;
+  background: var(--bg-main);
+  color: var(--text-muted);
+  font-size: 12px;
+  flex: none;
+  user-select: none;
+}
+.sbb-left, .sbb-right { display: inline-flex; align-items: center; gap: 4px; }
+.sbb-avatar {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-grid;
+  place-items: center;
+  margin-right: 2px;
+}
+.sbb-avatar-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-success);
+  border: 1.5px solid var(--bg-main);
+}
+.sbb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.sbb-btn--icon { padding: 0; width: 24px; }
+.sbb-btn:hover { background: var(--wash-hover); color: var(--text-main); }
+.sbb-btn[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); }
+
+/* ==========================================================================
+   8. 题目二 · 记账单 / 补节拍 / 查毛病（长在底稿既有骨架之上，不动原有外壳）
+   ========================================================================== */
+
+/* ── 跨章未入账轻提醒（右栏顶端，不阻断操作，不改下方纸卡尺寸） ── */
+.la-cross-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--cp-note);
+  border: 1px solid var(--cp-note-line);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.la-cross-notice-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+.la-cross-notice-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-warning);
+  margin-top: 5px;
+  flex: none;
+}
+.la-cross-notice-btn {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--status-warning);
+  font-size: 11.5px;
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--cp-note-line);
+  white-space: nowrap;
+  transition: background var(--motion-fast);
+}
+.la-cross-notice-btn:hover { background: var(--bg-hover); }
+
+/* ── 目录项待记账轻标 ── */
+.la-dir-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--status-warning);
+  font-size: 11px;
+  font-weight: 500;
+}
+.la-dir-pending::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--status-warning);
+}
+
+/* ── 右栏「记账单 / 查毛病」纸页（复用 .cp-card 单层纸面，零卡套卡） ── */
+.la-sheet-head {
+  position: relative;
+}
+.la-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.la-head-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.la-head-link {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.la-head-link:hover {
+  background: var(--wash-hover);
+  color: var(--text-main);
+}
+
+/* 墨渗进度细条（贴纸卡头底边，不挤动高度） */
+.la-ink-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.la-ink-bar::after {
+  content: "";
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent-main), transparent);
+  animation: laInkSweep 1.35s var(--ease-layout) infinite;
+}
+@keyframes laInkSweep {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+/* 自动标写节拍摘要带 */
+.la-beats-strip {
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--cp-line);
+  background: color-mix(in srgb, var(--status-success) 3.5%, var(--bg-panel));
+}
+.la-beats-strip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.la-beats-strip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.la-dot-ok {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-success);
+  flex: none;
+}
+.la-dot-warn {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-warning);
+  flex: none;
+}
+.la-dot-danger {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-danger);
+  flex: none;
+}
+.la-text-btn {
+  font-size: 11.5px;
+  color: var(--accent-text);
+  padding: 2px 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+  transition: background var(--motion-fast);
+}
+.la-text-btn:hover { background: var(--wash-hover); }
+.la-text-btn--muted { color: var(--text-muted); }
+.la-text-btn--muted:hover { color: var(--text-main); }
+.la-text-btn--danger { color: var(--status-danger); }
+
+.la-beats-detail {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--cp-line);
+  max-height: 184px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.la-beat-mini-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: background var(--motion-fast);
+}
+.la-beat-mini-row.is-clickable:hover { background: var(--wash-hover); color: var(--text-main); }
+.la-beat-mini-row .cp-beat-dot { margin-top: 5px; width: 6px; height: 6px; }
+.la-beat-mini-miss { color: var(--text-muted); font-size: 11px; margin-left: 4px; }
+.la-beats-detail-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+/* 顶部温和提示条（用于撤回恢复提示 / 体检改字后 stale 保活提示） */
+.la-calm-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--cp-line);
+  background: var(--cp-note);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* 冲突置顶带（极淡暖底，像铅笔眉批不像报错；无左竖色条，无卡套卡） */
+.la-conflict-band {
+  background: color-mix(in srgb, var(--status-warning) 4.2%, var(--bg-panel));
+  border-bottom: 1px solid color-mix(in srgb, var(--status-warning) 14%, transparent);
+}
+html[data-appearance="dark"] .la-conflict-band {
+  background: color-mix(in srgb, var(--status-warning) 7.5%, var(--bg-panel));
+  border-bottom-color: color-mix(in srgb, var(--status-warning) 20%, transparent);
+}
+.la-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+  user-select: none;
+}
+.la-section-head--warn {
+  color: var(--status-warning);
+}
+
+.la-conflict-item {
+  position: relative;
+  padding: 6px 14px 9px;
+}
+.la-conflict-item + .la-conflict-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: color-mix(in srgb, var(--status-warning) 14%, transparent);
+}
+.la-conflict-hit {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 2px 4px;
+  margin: -2px -4px 6px;
+  border-radius: 6px;
+  transition: background var(--motion-fast);
+}
+.la-conflict-hit:hover { background: var(--wash-hover); }
+.la-conflict-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.4;
+}
+.la-conflict-detail {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.la-conflict-choices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.la-choice-btn {
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+.la-choice-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.la-choice-btn--steady {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+  font-weight: 500;
+}
+.la-choice-btn.is-picked {
+  border-color: var(--accent-main);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+.la-choice-btn--link {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent-text);
+  padding: 0 6px;
+}
+.la-choice-btn--link:hover {
+  background: var(--wash-hover);
+  color: var(--accent-text);
+}
+.la-resolved-note {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--status-success);
+}
+
+/* 记账单条目行（紧凑 1–2 行，固定尺寸零跳动，原句只在指到/点中时在稿纸上亮） */
+.la-entry-list { list-style: none; }
+.la-entry {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 6.5px 14px;
+  transition: background var(--motion-fast), opacity var(--motion-fast);
+}
+.la-entry + .la-entry::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: var(--cp-line);
+}
+.la-entry:hover { background: color-mix(in srgb, var(--bg-hover) 45%, transparent); }
+.la-entry.is-dropped { opacity: 0.48; }
+.la-entry.is-dropped .la-entry-title { text-decoration: line-through; }
+.la-entry.is-stale-quote { opacity: 0.64; }
+
+.la-check-box {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border-radius: 4.5px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-panel);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--text-inverse);
+  transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+.la-check-box.is-checked {
+  background: var(--accent-main);
+  border-color: var(--accent-main);
+}
+.la-check-box:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.la-entry-body {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.la-entry-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-right: 36px;
+}
+.la-entry-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-main);
+}
+.la-entry-flag {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--status-warning);
+  white-space: nowrap;
+}
+.la-entry-flag--missing {
+  color: var(--status-danger);
+}
+.la-entry-detail {
+  margin-top: 1px;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--text-muted);
+}
+.la-entry-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  flex-wrap: wrap;
+}
+.la-entry-action {
+  position: absolute;
+  top: 5px;
+  right: 12px;
+  min-width: 34px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: center;
+  opacity: 0;
+  transition: opacity var(--motion-fast), background var(--motion-fast), color var(--motion-fast);
+}
+/* 指到记账单某条时，正文对应段轻轻亮起 */
+.la-prose-hover {
+  background: color-mix(in srgb, var(--mark-flash-bg) 65%, transparent);
+  border-radius: 4px;
+  transition: background 180ms ease;
+}
+.la-entry:hover .la-entry-action,
+.la-entry:focus-within .la-entry-action,
+.la-entry.is-dropped .la-entry-action {
+  opacity: 1;
+}
+.la-entry-action:hover {
+  background: var(--wash-hover);
+  color: var(--text-main);
+}
+.la-entry.is-dropped .la-entry-action {
+  color: var(--accent-text);
+}
+
+/* ── 查毛病（章节体检）条目 ── */
+.la-check-intro {
+  padding: 18px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.la-check-intro-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.la-check-intro-desc {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.la-check-cost {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.la-check-warn-box {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--cp-note);
+  border: 1px solid var(--cp-note-line);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.la-check-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--cp-line);
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.la-finding {
+  position: relative;
+  padding: 11px 14px 12px;
+  transition: background var(--motion-fast);
+}
+.la-finding + .la-finding::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: var(--cp-line);
+}
+.la-finding.is-focused {
+  background: color-mix(in srgb, var(--accent-main) 6%, var(--bg-panel));
+}
+.la-finding-group {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--status-danger);
+  margin-bottom: 3px;
+}
+.la-finding-summary {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+.la-finding-quote {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-top: 5px;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border-radius: 6px;
+  font-family: var(--font-emphasis);
+  font-style: normal;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--text-secondary);
+  transition: background var(--motion-fast);
+}
+.la-finding-quote:hover { background: var(--wash-hover); color: var(--text-main); }
+.la-finding-sug {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.la-finding-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+.la-btn-fix {
+  height: 27px;
+  padding: 0 11px;
+  border-radius: 7px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background var(--motion-fast);
+}
+.la-btn-fix:hover { background: color-mix(in srgb, var(--accent-main) 18%, transparent); }
+.la-btn-ghost {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--text-muted);
+  font-size: 12px;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.la-btn-ghost:hover { background: var(--wash-hover); color: var(--text-main); }
+
+.la-handled-wrap {
+  border-top: 1px solid var(--cp-line);
+  padding: 8px 14px 10px;
+}
+.la-handled-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 2px 0;
+}
+.la-handled-toggle:hover { color: var(--text-main); }
+.la-handled-list {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.la-handled-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.la-handled-tag {
+  flex: none;
+  font-size: 11px;
+  color: var(--status-success);
+  margin-right: 5px;
+}
+
+/* ── 运行态 / 空态 / 错误态（统一纸卡内安静排版） ── */
+.la-state-box {
+  padding: 22px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.la-state-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.la-state-desc {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+.la-state-steps {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.la-state-step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.la-state-step.is-done { color: var(--status-success); }
+.la-state-step.is-pending { color: var(--text-muted); opacity: 0.65; }
+.la-state-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ── 正文上的查毛病轻虚线 + 绿笔改稿对照（绿笔只用于改已有句子！） ── */
+.la-prose-issue {
+  text-decoration: underline wavy color-mix(in srgb, var(--status-danger) 68%, transparent);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.2px;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background var(--motion-fast);
+}
+.la-prose-issue:hover {
+  background: var(--status-danger-bg);
+}
+.la-diff-del {
+  text-decoration: line-through;
+  color: var(--status-danger);
+  background: var(--status-danger-bg);
+  border-radius: 3px;
+  padding: 0 2px;
+  opacity: 0.85;
+}
+.la-diff-ins {
+  text-decoration: none;
+  color: var(--status-success);
+  background: var(--status-success-bg);
+  border-radius: 3px;
+  padding: 0 3px;
+  margin-left: 2px;
+}
+
+/* ── 稿纸底部的轻提示条（34px 极轻单行，不抢正文，浮在半圆拉手上方） ── */
+.la-paper-whisper {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px 0 13px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-popover);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.la-whisper-act {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent-text);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.la-whisper-act:hover { background: var(--wash-hover); }
+.la-whisper-close {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.la-whisper-close:hover { background: var(--wash-hover); color: var(--text-main); }
+
+/* ── 浮在稿纸底缘的行内改写框（不挤动正文！） ── */
+#slot-inline-ai {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 40px));
+  z-index: 26;
+}
+.la-inline-box {
+  border-radius: 14px;
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-popover);
+  padding: 10px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cp-dock-state {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.la-inline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.la-inline-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-emphasis);
+  color: var(--text-secondary);
+}
+.la-inline-input {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-sidebar);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+}
+.la-inline-input:focus { border-color: var(--accent-main); background: var(--bg-panel); }
+.la-inline-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.la-inline-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.la-inline-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── 右栏「⋯」弹出菜单（14px 圆角，选项排最前，简洁直白） ── */
+.la-popover {
+  position: fixed;
+  z-index: 60;
+  min-width: 224px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.la-pop-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background var(--motion-fast);
+}
+.la-pop-item:hover { background: var(--wash-hover); }
+.la-pop-item-t { font-size: 13px; font-weight: 500; color: var(--text-main); line-height: 1.35; }
+.la-pop-item-s { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; line-height: 1.35; }
+.la-pop-sep { height: 1px; margin: 3px 8px; background: var(--cp-line); }
+
+/* ── 居中决策对话框（撤回撞手改 / 模型设置，按 house-style：一句标题、一句说明、两按钮） ── */
+.la-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(18, 16, 13, 0.34);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.la-modal {
+  width: min(400px, 100%);
+  border-radius: 16px;
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-popover);
+  padding: 20px 22px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.la-modal-title {
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.la-modal-body {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.la-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ── 底部面板任务列表 & 最底细栏角标 ── */
+.la-bp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--cp-line);
+  font-size: 12.5px;
+}
+.la-bp-row:last-child { border-bottom: 0; }
+.la-bp-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.la-sbb-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--status-warning);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* ── 演示条（清晰区分于产品界面：虚线工程标签样式，停在最底细栏正中空位，零遮挡） ── */
+.la-demo-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 3px;
+  transform: translateX(-50%);
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border-radius: 999px;
+  border: 1px dashed rgba(90, 95, 115, 0.55);
+  background: rgba(34, 37, 46, 0.88);
+  color: #d8dce6;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(6px);
+  user-select: none;
+}
+.la-demo-tag {
+  color: #9aa4bf;
+  margin-right: 4px;
+  letter-spacing: 0.03em;
+}
+.la-demo-btn {
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: #d8dce6;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  white-space: nowrap;
+  transition: background 120ms, color 120ms;
+}
+.la-demo-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.la-demo-btn.is-on { background: #6382b8; color: #fff; font-weight: 500; }
+.la-demo-sep { width: 1px; height: 11px; background: rgba(255, 255, 255, 0.18); margin: 0 2px; }
+
+.la-demo-menu {
+  position: fixed;
+  bottom: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 95;
+  min-width: 240px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px dashed rgba(130, 140, 165, 0.55);
+  background: rgba(28, 31, 39, 0.96);
+  color: #e2e6f0;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.la-demo-menu button {
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: #dce1ec;
+}
+.la-demo-menu button:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+</style>
+</head>
+<body>
+<div class="nb-shell">
+  <!-- ═══ 标题栏（44px；右上按定案清掉头像/设置/日夜/禅模式，只留本章剧情 | 场景·IDE） ═══ -->
+  <header class="nb-titlebar" id="nb-titlebar">
+    <div class="tb-start">
+      <button type="button" class="tb-icon-btn" id="btn-menu" title="菜单" aria-label="菜单">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <button type="button" class="tb-book-btn" id="btn-book" title="星瑕：书籍信息与设置">
+        <span class="tb-book-cover" aria-hidden="true"></span>
+        <span>星瑕</span>
+      </button>
+    </div>
+
+    <div class="tb-center" role="tablist" aria-label="场景切换">
+      <button type="button" class="tb-scene-btn is-active" role="tab" aria-selected="true"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg>写作</button>
+      <button type="button" class="tb-scene-btn" role="tab" aria-selected="false"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>设定</button>
+      <button type="button" class="tb-scene-btn" role="tab" aria-selected="false"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/></svg>因果</button>
+      <button type="button" class="tb-scene-btn" role="tab" aria-selected="false"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 3v18"/></svg>编排</button>
+      <button type="button" class="tb-scene-btn" role="tab" aria-selected="false"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>Agent</button>
+      <button type="button" class="tb-scene-btn" role="tab" aria-selected="false"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>扮演</button>
+    </div>
+
+    <div class="tb-end">
+      <button type="button" class="tb-cheat-btn" id="btn-toggle-plot" aria-pressed="true">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/></svg>
+        <span>本章剧情</span>
+      </button>
+      <span class="tb-sep" aria-hidden="true"></span>
+      <div class="tb-mode-group" role="radiogroup" aria-label="工作模式">
+        <button type="button" class="tb-mode-btn is-active" aria-checked="true">场景</button>
+        <button type="button" class="tb-mode-btn" aria-checked="false">IDE</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══ 主体工作区 ═══ -->
+  <div class="nb-workspace">
+    <div class="nb-islands">
+      <!-- ── 左岛：目录 ── -->
+      <aside class="nb-island nb-island--left" id="island-left" aria-label="章节目录">
+        <div class="dir-head">
+          <span class="dir-heading">目录 <small id="dir-count">5 章 ▾</small></span>
+          <div class="dir-tools">
+            <button type="button" class="dir-tool" title="筛选"><svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></button>
+            <button type="button" class="dir-tool" title="查找"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+            <button type="button" class="dir-tool" title="新建章节"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button type="button" class="dir-tool" title="更多"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+            <button type="button" class="dir-tool" id="btn-collapse-dir" title="收起目录"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 9l-3 3 3 3"/></svg></button>
+          </div>
+        </div>
+        <div class="dir-scroll" id="dir-list"></div>
+        <footer class="dir-foot">
+          <span id="dir-word-summary">全书 2,164 字 · 今日 0 字</span>
+          <div class="dir-tools">
+            <button type="button" class="dir-tool" title="切换密度"><svg class="ico ico-xs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg></button>
+            <button type="button" class="dir-tool" title="定位当前章"><svg class="ico ico-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/></svg></button>
+          </div>
+        </footer>
+      </aside>
+
+      <!-- ── 中岛：稿纸 ── -->
+      <main class="nb-island nb-island--center" id="island-center" aria-label="稿纸编辑区">
+        <div class="paper-head">
+          <div class="paper-tabs">
+            <button type="button" class="paper-tab" id="tab-welcome">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+              <span>欢迎</span>
+            </button>
+            <button type="button" class="paper-tab is-active" id="tab-chapter">
+              <span class="paper-tab-badge">M</span>
+              <span id="paper-tab-title">夜雨与旧卡</span>
+              <span style="opacity:.45;font-size:12px;margin-left:2px">×</span>
+            </button>
+          </div>
+          <div class="paper-head-tools">
+            <button type="button" class="paper-tool" title="正文排版与配色" style="font-family:var(--font-display);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:2px">A</button>
+            <button type="button" class="paper-tool" title="分屏"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg></button>
+            <button type="button" class="paper-tool" title="批注"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span id="comment-count">0</span></button>
+            <button type="button" class="paper-tool" title="更多"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+          </div>
+        </div>
+
+        <div class="paper-body" id="paper-body">
+          <div id="slot-prose-top"></div>
+
+          <div class="paper-scroll" id="paper-scroll">
+            <div class="paper-column-wrap">
+              <span class="paper-width-rail paper-width-rail--left" aria-hidden="true"></span>
+              <span class="paper-width-rail paper-width-rail--right" aria-hidden="true"></span>
+              <article class="prose-article" id="prose-article" contenteditable="true" spellcheck="false" aria-label="章节正文"></article>
+              <div class="prose-stream" id="prose-stream" style="display:none"></div>
+              <div id="slot-prose-after"></div>
+            </div>
+          </div>
+
+          <!-- 稿纸底部留空给设计者放版本挑拣/记账提示等（不放旧版大条！） -->
+          <div id="slot-paper-bottom"></div>
+
+          <!-- 行内编辑器扩展槽（点底边半圆小拉手时展开于此） -->
+          <div id="slot-inline-ai"></div>
+
+          <!-- 底边正中半圆小拉手 -->
+          <div class="paper-bottom-handle-wrap">
+            <button type="button" class="paper-pull-handle" id="btn-pull-handle" aria-expanded="false" aria-label="打开行内编辑器" title="行内编辑器 (Ctrl+J)">
+              <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+            </button>
+          </div>
+
+          <!-- 右下角星璃伴随胶囊 -->
+          <button type="button" class="paper-companion" id="btn-companion" title="写作助手 · 星璃" aria-label="写作助手 · 星璃">璃</button>
+        </div>
+      </main>
+
+      <!-- ── 右岛：本章剧情（新定页签：粗纲 · 节拍 · 人物 · 伏笔；注释和“写正文”在节拍页） ── -->
+      <aside class="nb-island nb-island--right" id="island-right" aria-label="本章剧情">
+        <div class="cp-topbar">
+          <div class="cp-tabs" role="tablist" aria-label="本章剧情页签">
+            <button type="button" class="cp-tab" role="tab" data-plot-tab="draft" aria-selected="false">粗纲</button>
+            <button type="button" class="cp-tab is-active" role="tab" data-plot-tab="beats" aria-selected="true">节拍</button>
+            <button type="button" class="cp-tab" role="tab" data-plot-tab="people" aria-selected="false">人物</button>
+            <button type="button" class="cp-tab" role="tab" data-plot-tab="seeds" aria-selected="false">伏笔<span class="cp-tab-dot" aria-hidden="true"></span></button>
+          </div>
+          <div class="cp-head-tools">
+            <button type="button" class="dir-tool" id="btn-plot-more" title="更多（查看发给写手的内容 / 本章作用与字数 / 章节体检）"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+            <button type="button" class="dir-tool" title="单独浮动"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="12" height="12" rx="2"/><path d="M9 15v4a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-4"/></svg></button>
+            <button type="button" class="dir-tool" id="btn-close-plot" title="收起本章剧情"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          </div>
+        </div>
+
+        <div class="cp-scroll" id="cp-scroll">
+          <!-- 粗纲页 -->
+          <div class="cp-pane" data-plot-pane="draft" id="pane-draft"></div>
+          <!-- 节拍页（含作者注释与“写正文”） -->
+          <div class="cp-pane is-active" data-plot-pane="beats" id="pane-beats"></div>
+          <!-- 人物页 -->
+          <div class="cp-pane" data-plot-pane="people" id="pane-people"></div>
+          <!-- 伏笔页 -->
+          <div class="cp-pane" data-plot-pane="seeds" id="pane-seeds"></div>
+          <!-- 预留卡片下方扩展槽 -->
+          <div id="slot-plot-card-below"></div>
+        </div>
+
+        <!-- 右岛底栏 -->
+        <footer class="cp-dock" id="slot-plot-dock"></footer>
+      </aside>
+    </div>
+
+    <!-- ── 底部面板（缺省收起，点最底细栏右下角展开） ── -->
+    <section class="nb-bottom-panel" id="nb-bottom-panel" aria-label="底部面板">
+      <div class="bp-head">
+        <div class="bp-tabs" role="tablist">
+          <button type="button" class="bp-tab is-active" data-bp-tab="tasks">后台任务</button>
+          <button type="button" class="bp-tab" data-bp-tab="workflows">工作流</button>
+          <button type="button" class="bp-tab" data-bp-tab="notices">通知</button>
+        </div>
+        <button type="button" class="dir-tool" id="btn-close-bp" title="收起面板"><svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="bp-body" id="slot-bottom-panel-body">当前没有进行中的后台任务。</div>
+    </section>
+  </div>
+
+  <!-- ═══ 最底细栏（30px；按定案：左头像/设置/日夜，右禅模式/统计/底部面板） ═══ -->
+  <footer class="nb-bottom-bar" id="nb-bottom-bar">
+    <div class="sbb-left">
+      <button type="button" class="sbb-avatar" id="btn-avatar" title="账号：小夏" aria-label="账号">
+        <span>小</span>
+        <span class="sbb-avatar-dot" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="sbb-btn sbb-btn--icon" id="btn-settings" title="软件设置 (Ctrl+,)" aria-label="软件设置">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button type="button" class="sbb-btn sbb-btn--icon" id="btn-theme" title="切换亮色 / 暗色" aria-label="切换明暗">
+        <svg class="ico ico-sm" id="ico-theme" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+
+    <div class="sbb-right">
+      <button type="button" class="sbb-btn" id="btn-zen" title="禅模式">
+        <svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        <span>禅模式</span>
+      </button>
+      <button type="button" class="sbb-btn" id="btn-stats" title="写作统计">
+        <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg>
+        <span>统计</span>
+      </button>
+      <button type="button" class="sbb-btn" id="btn-bottom-panel" aria-pressed="false" title="显示或收起底部面板">
+        <svg class="ico ico-xs" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/></svg>
+        <span>面板</span>
+      </button>
+    </div>
+  </footer>
+</div>
+
+<script src="./data.js"></script>
+<script>
+(function () {
+  "use strict";
+  const D = window.NBData;
+  const mockModel = D.createMockModel();
+
+  const state = {
+    chapterId: "3", // 默认停在第 3 章（有粗纲、6 条节拍、3 版正文与记账单）；切第 4 章即手写无节拍章
+    plotTab: "beats",
+    appearance: "light",
+    bottomPanelOpen: false,
+    bottomPanelTab: "tasks",
+    plotOpen: true,
+    handleOpen: false,
+  };
+
+  const listeners = new Map();
+  function emit(event, payload) {
+    const set = listeners.get(event);
+    if (!set) return;
+    for (const fn of set) {
+      try { fn(payload); } catch (e) { console.error(e); }
+    }
+  }
+  function on(event, fn) {
+    if (!listeners.has(event)) listeners.set(event, new Set());
+    listeners.get(event).add(fn);
+    return () => listeners.get(event).delete(fn);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function getChapter(id) {
+    return D.chapters.find((c) => c.id === String(id || state.chapterId)) || D.chapters[2];
+  }
+
+  function personById(id) {
+    return D.people.find((p) => p.id === id);
+  }
+
+  /* ── 渲染左侧目录 ── */
+  function renderDirectory() {
+    const el = document.getElementById("dir-list");
+    const vols = [];
+    for (const ch of D.chapters) {
+      let v = vols.find((x) => x.name === ch.vol);
+      if (!v) { v = { name: ch.vol, items: [] }; vols.push(v); }
+      v.items.push(ch);
+    }
+    const totalWords = D.chapters.reduce((s, c) => s + (c.wordCount || 0), 0);
+    document.getElementById("dir-word-summary").textContent = `全书 ${totalWords.toLocaleString()} 字  今日 0 字`;
+
+    el.innerHTML = vols.map((vol) => {
+      const volWords = vol.items.reduce((s, c) => s + (c.wordCount || 0), 0);
+      const rows = vol.items.map((ch) => {
+        const active = ch.id === state.chapterId;
+        const totalB = ch.beats.length;
+        const doneB = ch.beats.filter((b) => b.written).length;
+        const leftB = totalB - doneB;
+        const pct = totalB > 0 ? doneB / totalB : 0;
+        const circ = 2 * Math.PI * 4.5;
+        const dash = `${(circ * pct).toFixed(1)} ${circ.toFixed(1)}`;
+        let metaRight = "";
+        if (ch.handwritten && totalB === 0) {
+          metaRight = `<span class="dir-handwritten-tag">手写 · 无节拍</span>`;
+        } else if (totalB > 0) {
+          metaRight = `<span style="display:inline-flex;align-items:center;gap:4px">
+            <svg class="dir-ring" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="var(--border-strong)" stroke-width="1.6"/><circle cx="6" cy="6" r="4.5" fill="none" stroke="var(--accent-main)" stroke-width="1.6" stroke-dasharray="${dash}" transform="rotate(-90 6 6)"/></svg>
+            <span>${leftB === 0 ? "节拍都写了" : `${leftB} 条未写`}</span>
+          </span>`;
+        }
+        const beatsMini = active && ch.beats.length > 0 ? `
+          <div class="dir-ch-beats">
+            ${ch.beats.map((b) => `<div class="dir-beat-mini"><span class="dir-beat-dot ${b.written ? "is-done" : ""}"></span><span>${esc(b.text)}</span></div>`).join("")}
+          </div>` : "";
+        return `
+          <div class="dir-ch ${active ? "is-active" : ""}" data-select-chapter="${ch.id}">
+            <div class="dir-ch-top">
+              <span class="dir-ch-num">${esc(ch.num)}</span>
+              <span class="dir-ch-title">${esc(ch.title)}</span>
+            </div>
+            <div class="dir-ch-meta">
+              <span>${ch.wordCount > 0 ? `${ch.wordCount} 字` : "细纲"}</span>
+              ${metaRight}
+            </div>
+            ${beatsMini}
+          </div>`;
+      }).join("");
+      return `
+        <div class="dir-vol">
+          <div class="dir-vol-head">
+            <span class="dir-vol-name">${esc(vol.name)}</span>
+            <span class="dir-vol-meta">${vol.items.length} 章 · ${volWords.toLocaleString()} 字 ⌄</span>
+          </div>
+          ${rows}
+        </div>`;
+    }).join("");
+
+    el.querySelectorAll("[data-select-chapter]").forEach((node) => {
+      node.addEventListener("click", () => selectChapter(node.getAttribute("data-select-chapter")));
+    });
+  }
+
+  /* ── 给正文套上真机同款实体名/对白/行下小字标记（平常墨色底） ── */
+  const ENTITY_NAMES = ["星瑕", "星瑾", "蛋糕店", "那张卡", "认知滤镜", "滤镜", "代身魔偶", "魔偶", "旧城西巷修表铺", "周姨", "林澄", "彗"];
+  function decorateParagraph(raw, notes) {
+    let html = esc(raw);
+    // 1. 标出对白
+    html = html.replace(/“([^”]+)”/g, '<span class="nb-mark-speech">“$1”</span>');
+    // 2. 标出实体名
+    const nameRe = new RegExp(`(${ENTITY_NAMES.join("|")})`, "g");
+    html = html.replace(nameRe, '<span class="nb-mark-name">$1</span>');
+    // 3. 若命中行下提示，在句下附轻小字
+    let sub = "";
+    if (notes && notes.length) {
+      for (const n of notes) {
+        if (raw.includes(n.match)) {
+          sub += `<span class="nb-mark-sub">${esc(n.label)}</span>`;
+        }
+      }
+    }
+    return `<p data-raw="${esc(raw)}">${html}</p>${sub}`;
+  }
+
+  function renderProse(paragraphs) {
+    const ch = getChapter();
+    const list = Array.isArray(paragraphs) ? paragraphs : ch.prose;
+    document.getElementById("paper-tab-title").textContent = ch.title;
+    const article = document.getElementById("prose-article");
+    if (!list || list.length === 0) {
+      article.innerHTML = `<div class="prose-empty">第 ${esc(ch.num)} 章《${esc(ch.title)}》尚未动笔。可直接在此输入正文，或从右侧节拍页点“写正文”。</div>`;
+      return;
+    }
+    article.innerHTML = list.map((p) => decorateParagraph(p, ch.proseNotes)).join("");
+  }
+
+  /* ── 渲染右岛四页：粗纲 · 节拍 · 人物 · 伏笔 ── */
+  function renderPlotPanes() {
+    const ch = getChapter();
+
+    // 1) 粗纲页
+    const draftPane = document.getElementById("pane-draft");
+    draftPane.innerHTML = `
+      <section class="cp-card">
+        <header class="cp-sheet-head">
+          <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>${esc(ch.title)} <span style="opacity:.45;font-size:11px">▾</span></span>
+          <span class="cp-sheet-count">粗纲</span>
+        </header>
+        <textarea class="cp-draft-area" id="cp-draft-input" placeholder="随手写下这一章的想法、桥段和想留的细节，写完点右下角拆出节拍…">${esc(ch.draft || "")}</textarea>
+        <div class="cp-draft-entities">
+          <span class="cp-person-pill"><span class="cp-seal" style="background:var(--cp-tint-2)">瑕</span>星瑕</span>
+          <span class="cp-person-pill"><span class="cp-seal" style="background:var(--cp-tint-5)">瑾</span>星瑾</span>
+          <span class="cp-chip cp-chip--fs">那张卡</span>
+          <span class="cp-chip cp-chip--fs">彗做的魔偶</span>
+        </div>
+      </section>`;
+    draftPane.querySelector("#cp-draft-input").addEventListener("input", (e) => {
+      ch.draft = e.target.value;
+    });
+
+    // 2) 节拍页（已并入原细纲页的注释与“写正文”）
+    const beatsPane = document.getElementById("pane-beats");
+    const chapterNotesHtml = (ch.chapterNotes || []).map((n) => `
+      <div class="cp-note-box" style="margin:8px 14px 4px"><b>整章注释</b>${esc(n.text)}</div>
+    `).join("");
+
+    const beatsBody = ch.beats.length === 0
+      ? `<div class="cp-empty-beats">
+          ${ch.prose.length > 0
+            ? `这一章已经手写了 <b>${ch.wordCount}</b> 字正文，还没有节拍。<br/>可以从正文补出节拍，或直接在下方手记一条。`
+            : `这一章还没有节拍。可以先在「粗纲」页写几句想法再拆，或直接在下方记一条。`}
+        </div>`
+      : `<ul class="cp-beats-list">
+          ${ch.beats.map((b) => {
+            const ppl = (b.people || []).map((pid) => {
+              const p = personById(pid);
+              return p ? `<span class="cp-person-pill"><span class="cp-seal" style="background:var(${p.colorVar})">${esc(p.short)}</span>${esc(p.name)}</span>` : "";
+            }).join("");
+            const chips = (b.chips || []).map((c) => `<span class="cp-chip cp-chip--${esc(c.kind)}">${esc(c.text)}</span>`).join("");
+            const notesHtml = (b.notes || []).map((n) => `<div class="cp-note-box"><b>注释</b>${esc(n.text)}</div>`).join("");
+            return `
+              <li class="cp-beat ${b.highlight ? "is-highlight" : ""}" data-beat-id="${esc(b.id)}">
+                <div class="cp-beat-line">
+                  <span class="cp-beat-dot ${b.written ? "is-written" : ""}" title="${b.written ? "已写进正文" : "未写"}"></span>
+                  <span class="cp-beat-text">${esc(b.text)}</span>
+                </div>
+                ${(ppl || chips) ? `<div class="cp-beat-tags">${ppl}${chips}</div>` : ""}
+                ${notesHtml}
+              </li>`;
+          }).join("")}
+        </ul>`;
+
+    beatsPane.innerHTML = `
+      <section class="cp-card">
+        <header class="cp-sheet-head">
+          <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>${esc(ch.title)} <span style="opacity:.45;font-size:11px">▾</span></span>
+          <span class="cp-sheet-count">${ch.beats.length} 条</span>
+        </header>
+        ${chapterNotesHtml}
+        ${beatsBody}
+        <div class="cp-card-foot-actions">
+          <button type="button" class="cp-inline-link" id="btn-add-beat">＋ 记一条</button>
+          <button type="button" class="cp-inline-link" id="btn-add-note">✎ 记一句作者注释</button>
+        </div>
+      </section>`;
+
+    // 3) 人物页
+    const peoplePane = document.getElementById("pane-people");
+    peoplePane.innerHTML = `
+      <section class="cp-card">
+        <div class="cp-sec-head"><span>人物关系 <small>2 人</small></span><span class="cp-sec-act">看全书</span></div>
+        <div style="padding:8px 14px 14px">
+          <svg viewBox="0 0 320 96" width="100%" height="96" aria-label="人物关系图">
+            <defs>
+              <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,1 L7,4 L0,7" fill="none" stroke="#9b7b56" stroke-width="1.4"/></marker>
+            </defs>
+            <path d="M74,38 Q160,12 244,38" fill="none" stroke="#9b7b56" stroke-width="1.3" marker-end="url(#arr)"/>
+            <path d="M244,58 Q160,84 74,58" fill="none" stroke="#9b7b56" stroke-width="1.3" marker-end="url(#arr)"/>
+            <rect x="108" y="10" width="104" height="20" rx="10" fill="var(--bg-subtle)" stroke="var(--border-color)"/>
+            <text x="160" y="23.5" text-anchor="middle" font-size="10.5" fill="var(--status-warning)">叫「哥哥」· 还在生气</text>
+            <rect x="108" y="64" width="104" height="20" rx="10" fill="var(--bg-subtle)" stroke="var(--border-color)"/>
+            <text x="160" y="77.5" text-anchor="middle" font-size="10.5" fill="var(--status-warning)">叫「星瑾」· 想补偿她</text>
+            <circle cx="48" cy="48" r="19" fill="var(--cp-tint-2)"/>
+            <text x="48" y="53" text-anchor="middle" font-size="14" font-weight="600" fill="#fff">瑕</text>
+            <text x="48" y="82" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">星瑕</text>
+            <circle cx="272" cy="48" r="19" fill="var(--cp-tint-5)"/>
+            <text x="272" y="53" text-anchor="middle" font-size="14" font-weight="600" fill="#fff">瑾</text>
+            <text x="272" y="82" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">星瑾</text>
+          </svg>
+        </div>
+      </section>
+      <section class="cp-card">
+        <div class="cp-sec-head"><span>谁知道什么 <small>${D.secrets.length}</small></span><span style="font-size:11.5px;color:var(--text-muted);font-weight:400">到这一章开头</span></div>
+        <table class="cp-matrix">
+          <thead><tr><th>秘密</th><th>读者</th><th>瑕</th><th>瑾</th></tr></thead>
+          <tbody>
+            ${D.secrets.map((s) => `
+              <tr>
+                <td>${esc(s.name)}</td>
+                <td><span class="kdot kdot--${s.reader}" title="${s.reader}"></span></td>
+                <td><span class="kdot kdot--${s.xia}" title="${s.xia}"></span></td>
+                <td><span class="kdot kdot--${s.jin}" title="${s.jin}"></span></td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </section>
+      <section class="cp-card">
+        <div class="cp-sec-head"><span>在场人物 <small>2</small></span><span class="cp-sec-act">全部 ▾</span></div>
+        <div style="padding:6px 14px 12px;display:flex;flex-direction:column;gap:10px">
+          ${D.people.slice(0, 2).map((p) => `
+            <div>
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:13px;font-weight:600">
+                <span class="cp-seal" style="width:18px;height:18px;background:var(${p.colorVar})">${esc(p.short)}</span>
+                <span>${esc(p.name)}</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:5px">
+                ${p.goals.map((g) => `<div class="cp-goal-row"><span>${esc(g.text)}</span><span class="cp-goal-tag ${g.conflict ? "cp-goal-tag--clash" : ""}">${esc(g.conflict || g.status)}</span></div>`).join("")}
+              </div>
+            </div>`).join("")}
+        </div>
+      </section>`;
+
+    // 4) 伏笔页
+    const seedsPane = document.getElementById("pane-seeds");
+    seedsPane.innerHTML = `
+      <section class="cp-card">
+        <div class="cp-sec-head"><span>读者惦记</span><span class="cp-sec-act">记一句</span></div>
+        <div style="padding:4px 14px 12px;font-size:12.5px;color:var(--text-muted)">星瑾什么时候发现哥哥当年不是故意不回家</div>
+      </section>
+      <section class="cp-card">
+        <div class="cp-sec-head"><span>本章伏笔 <small>${D.foreshadows.length}</small></span><span class="cp-sec-act">全书 6</span></div>
+        <div style="padding:4px 14px 12px;display:flex;flex-direction:column;gap:12px">
+          ${D.foreshadows.map((f) => `
+            <div>
+              <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500">
+                <span>${esc(f.name)}</span>
+                <span class="cp-chip cp-chip--fs">${esc(f.status)}</span>
+              </div>
+              <div class="cp-fs-rail">
+                ${f.steps.map((st, idx) => `${idx > 0 ? '<span class="cp-fs-line"></span>' : ""}<span>${st.done ? "●" : "○"} ${esc(st.ch)}</span>`).join("")}
+              </div>
+            </div>`).join("")}
+        </div>
+      </section>
+      <section class="cp-card">
+        <div class="cp-sec-head"><span>到期与待定 <small>${D.decisions.length}</small></span></div>
+        <div style="padding:4px 14px 12px;display:flex;flex-direction:column;gap:8px">
+          ${D.decisions.map((d) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px">
+              <span>${esc(d.text)} <span class="cp-chip ${d.urgent ? "cp-chip--stat" : "cp-chip--link"}">${esc(d.badge)}</span></span>
+              <span class="cp-sec-act">去定</span>
+            </div>`).join("")}
+        </div>
+      </section>`;
+
+    renderPlotDock();
+  }
+
+  function renderPlotDock() {
+    const ch = getChapter();
+    const dock = document.getElementById("slot-plot-dock");
+    if (state.plotTab === "draft") {
+      dock.innerHTML = `
+        <span class="cp-dock-state"><span class="cp-dock-dot"></span><span>${ch.draft ? "已存" : "粗纲还没写"}</span></span>
+        <div class="cp-dock-actions">
+          <button type="button" class="cp-btn-secondary" id="btn-split-beats">拆出节拍</button>
+        </div>`;
+      return;
+    }
+    if (state.plotTab === "beats") {
+      const total = ch.beats.length;
+      const done = ch.beats.filter((b) => b.written).length;
+      const left = total - done;
+      let statusText = `${total} 条 · 正文已有 ${done} 条`;
+      let dotClass = "";
+      let btnLabel = ch.prose.length > 0 ? "继续写正文" : "写正文";
+      if (total === 0 && ch.prose.length > 0) {
+        statusText = `正文已有 ${ch.wordCount} 字 · 无节拍`;
+        dotClass = "is-warn";
+        btnLabel = "从正文补节拍";
+      } else if (total > 0 && left === 0) {
+        statusText = `节拍都写进正文了`;
+      }
+      dock.innerHTML = `
+        <span class="cp-dock-state"><span class="cp-dock-dot ${dotClass}"></span><span>${esc(statusText)}</span></span>
+        <div class="cp-dock-actions">
+          <button type="button" class="cp-btn-primary" id="btn-write-prose">
+            <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+            <span>${esc(btnLabel)}</span>
+          </button>
+        </div>`;
+      dock.querySelector("#btn-write-prose").addEventListener("click", () => {
+        emit("write-click", { chapterId: ch.id, action: total === 0 && ch.prose.length > 0 ? "extract-beats" : "write-prose" });
+      });
+      return;
+    }
+    dock.innerHTML = `
+      <span class="cp-dock-state"><span class="cp-dock-dot"></span><span>第 ${esc(ch.num)} 章 · 主线</span></span>
+      <div class="cp-dock-actions"><button type="button" class="cp-btn-secondary" id="btn-goto-beats">回节拍</button></div>`;
+    dock.querySelector("#btn-goto-beats").addEventListener("click", () => selectPlotTab("beats"));
+  }
+
+  /* ── 公共操作 API ── */
+  function selectChapter(id) {
+    state.chapterId = String(id);
+    renderDirectory();
+    renderProse();
+    renderPlotPanes();
+    document.getElementById("prose-stream").style.display = "none";
+    document.getElementById("prose-stream").innerHTML = "";
+    emit("chapter-change", getChapter());
+  }
+
+  function selectPlotTab(tab) {
+    state.plotTab = tab;
+    document.querySelectorAll("[data-plot-tab]").forEach((btn) => {
+      const on = btn.getAttribute("data-plot-tab") === tab;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-selected", String(on));
+    });
+    document.querySelectorAll("[data-plot-pane]").forEach((pane) => {
+      pane.classList.toggle("is-active", pane.getAttribute("data-plot-pane") === tab);
+    });
+    renderPlotDock();
+    emit("plot-tab-change", tab);
+  }
+
+  function setAppearance(mode) {
+    state.appearance = mode === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-appearance", state.appearance);
+    const ico = document.getElementById("ico-theme");
+    ico.innerHTML = state.appearance === "dark"
+      ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'
+      : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+    emit("appearance-change", state.appearance);
+  }
+
+  function setBottomPanel(open, tab) {
+    state.bottomPanelOpen = Boolean(open);
+    if (tab) state.bottomPanelTab = tab;
+    document.getElementById("nb-bottom-panel").classList.toggle("is-open", state.bottomPanelOpen);
+    document.getElementById("btn-bottom-panel").setAttribute("aria-pressed", String(state.bottomPanelOpen));
+    document.querySelectorAll("[data-bp-tab]").forEach((b) => {
+      b.classList.toggle("is-active", b.getAttribute("data-bp-tab") === state.bottomPanelTab);
+    });
+  }
+
+  /** 点回原句并柔光高亮（给记账单、查毛病直接调用） */
+  function highlightQuote(quote) {
+    if (!quote) return false;
+    const article = document.getElementById("prose-article");
+    article.querySelectorAll(".prose-quote-flash").forEach((n) => {
+      n.replaceWith(document.createTextNode(n.textContent));
+    });
+    const paras = [...article.querySelectorAll("p")];
+    const target = paras.find((p) => (p.textContent || "").includes(quote));
+    if (!target) return false;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.style.background = "var(--mark-flash-bg)";
+    target.style.borderRadius = "4px";
+    setTimeout(() => { target.style.background = ""; }, 2200);
+    return true;
+  }
+
+  /** 在稿纸上以平常墨色流式显示草稿 */
+  function setStreamingText(text, isLive) {
+    const box = document.getElementById("prose-stream");
+    if (!text) {
+      box.style.display = "none";
+      box.innerHTML = "";
+      box.classList.remove("prose-stream--live");
+      return;
+    }
+    box.style.display = "block";
+    box.classList.toggle("prose-stream--live", Boolean(isLive));
+    const paras = String(text).split(/\n\n+/);
+    box.innerHTML = paras.map((p) => `<p>${esc(p)}</p>`).join("");
+  }
+
+  /* ── 绑定基础壳层交互 ── */
+  document.querySelectorAll("[data-plot-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => selectPlotTab(btn.getAttribute("data-plot-tab")));
+  });
+  document.getElementById("btn-theme").addEventListener("click", () => {
+    setAppearance(state.appearance === "light" ? "dark" : "light");
+  });
+  document.getElementById("btn-toggle-plot").addEventListener("click", () => {
+    state.plotOpen = !state.plotOpen;
+    document.getElementById("island-right").classList.toggle("is-hidden", !state.plotOpen);
+    document.getElementById("btn-toggle-plot").setAttribute("aria-pressed", String(state.plotOpen));
+  });
+  document.getElementById("btn-close-plot").addEventListener("click", () => {
+    state.plotOpen = false;
+    document.getElementById("island-right").classList.add("is-hidden", true);
+    document.getElementById("btn-toggle-plot").setAttribute("aria-pressed", "false");
+  });
+  document.getElementById("btn-collapse-dir").addEventListener("click", () => {
+    document.getElementById("island-left").classList.toggle("is-hidden");
+  });
+  document.getElementById("btn-bottom-panel").addEventListener("click", () => {
+    setBottomPanel(!state.bottomPanelOpen);
+  });
+  document.getElementById("btn-close-bp").addEventListener("click", () => setBottomPanel(false));
+  document.querySelectorAll("[data-bp-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => setBottomPanel(true, btn.getAttribute("data-bp-tab")));
+  });
+  document.getElementById("btn-pull-handle").addEventListener("click", () => {
+    state.handleOpen = !state.handleOpen;
+    document.getElementById("btn-pull-handle").setAttribute("aria-expanded", String(state.handleOpen));
+    emit("handle-toggle", state.handleOpen);
+  });
+
+  // URL 参数支持：?theme=dark&chapter=4&tab=beats
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("chapter")) state.chapterId = qs.get("chapter");
+  if (qs.get("tab")) state.plotTab = qs.get("tab");
+  if (qs.get("theme") === "dark") setAppearance("dark");
+
+  renderDirectory();
+  renderProse();
+  renderPlotPanes();
+  selectPlotTab(state.plotTab);
+
+  window.NBBase = {
+    data: D,
+    mockModel,
+    state,
+    getActiveChapter: () => getChapter(),
+    selectChapter,
+    selectPlotTab,
+    setAppearance,
+    setBottomPanel,
+    highlightQuote,
+    setProseParagraphs: (paras) => renderProse(paras),
+    setStreamingText,
+    on,
+    slots: {
+      proseTop: document.getElementById("slot-prose-top"),
+      proseAfter: document.getElementById("slot-prose-after"),
+      paperBottom: document.getElementById("slot-paper-bottom"),
+      inlineAi: document.getElementById("slot-inline-ai"),
+      plotCardBelow: document.getElementById("slot-plot-card-below"),
+      plotDock: document.getElementById("slot-plot-dock"),
+      bottomPanelBody: document.getElementById("slot-bottom-panel-body"),
+    },
+  };
+})();
+</script>
+<script id="ledger-a-script">
+(function () {
+  "use strict";
+  const Base = window.NBBase;
+  const D = Base.data;
+  const mockModel = Base.mockModel;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+
+  /* ── 原始数据备份（支持撤回与演示重置） ── */
+  const INITIAL_PEOPLE = clone(D.people);
+  const INITIAL_SECRETS = clone(D.secrets);
+  const INITIAL_FORESHADOWS = clone(D.foreshadows);
+  const INITIAL_CHAPTERS = clone(D.chapters);
+
+  /* ── 把单子条目整理成平常大白话、只留光看标题不明白的解释（7 条 900 高不滚） ── */
+  const PLAIN_COPY = {
+    bk_3_conflict: {
+      title: "星瑕 · 头发颜色写岔了",
+      detail: "之前是银白长发，这章写成了淡金色",
+      conflictChoices: ["保留银白长发", "改成淡金色"],
+    },
+    bk_3_mana: { title: "星瑕 · 魔力 3,110 → 2,940", detail: "" },
+    bk_3_know: { title: "星瑾 · 对「哥哥被软禁」从误信转为起疑", detail: "" },
+    bk_3_fs1: { title: "伏笔「那张卡」· 回收", detail: "" },
+    bk_3_fs2: { title: "伏笔「彗做的魔偶」· 埋下", detail: "" },
+    bk_3_new_person: { title: "新人物 · 周姨", detail: "隔壁邻居，清早提菜篮下楼" },
+    bk_3_new_place: { title: "新地点 · 旧城西巷修表铺", detail: "门缝信封里泛黄收据上的地址" },
+    bk_4_person: { title: "新人物 · 林澄", detail: "档案科旧部下，知晓代号「白昼」" },
+    bk_4_place: { title: "新地点 · 一中教学楼三楼走廊", detail: "家长会后星瑕与林澄碰面的地方" },
+    bk_4_know: { title: "林澄 · 认出哥哥就是星瑕", detail: "" },
+    bk_4_fs: { title: "伏笔「彗做的魔偶」· 呼应", detail: "上面重调软禁室封存记录" },
+    bk_4_conflict: {
+      title: "星瑕 · 隐退年限和前面时间线对一下",
+      detail: "林澄说「六年了」，和之前的年龄跨度核对一下",
+      conflictChoices: ["就按六年算", "先留着回头改"],
+    },
+  };
+
+  function polishLedgerCopy(ledger) {
+    if (!ledger) return ledger;
+    if (ledger.chapterId === "3" && !ledger.presetBeatChanges) {
+      ledger.presetBeatChanges = ["草莓蛋糕留至次日", "守住「软禁处留着魔偶」"];
+    }
+    for (const e of ledger.pendingEntries || []) {
+      const ov = PLAIN_COPY[e.id];
+      if (ov) {
+        e.title = ov.title;
+        e.detail = ov.detail;
+        if (ov.conflictChoices) e.conflictChoices = ov.conflictChoices.slice();
+      }
+    }
+    return ledger;
+  }
+
+  /* ── 很多条（12 节拍 + 20 变化）压力测试数据集（紧凑 1–2 行，一屏半以内） ── */
+  function buildHeavyLedger() {
+    const ch3 = D.chapters.find((c) => c.id === "3");
+    const baseAuto = clone(ch3.bookkeeping.autoMatchedBeats);
+    const extraBeats = [
+      { beatId: "b3_x1", title: "抽油烟机未开，厨房保持昨夜收尾时的冷清", matched: true, quote: "天刚蒙蒙亮，厨房里的抽油烟机还没开" },
+      { beatId: "b3_x2", title: "星瑕用湿抹布擦桌面，把塌掉的蛋糕收进冰箱下层", matched: true, quote: "星瑕拿湿抹布把桌面擦干净，蛋糕连盒子一起放进冰箱下层" },
+      { beatId: "b3_x3", title: "六点四十星瑾换好校服挎帆布书包出门前停在餐桌边", matched: true, quote: "六点四十，星瑾推开卧室门出来" },
+      { beatId: "b3_x4", title: "星瑕指尖停在桌沿，解释卡里只是零花钱而非补账", matched: true, quote: "卡里不是补账，只是零花钱" },
+      { beatId: "b3_x5", title: "星瑾弯腰拿校服外套时注意到最底层抽屉没关严", matched: true, quote: "书桌最底下那层抽屉没关严，一道暗银色的金属边从旧练习册缝里露出来" },
+      { beatId: "b3_x6", title: "星瑕靠着门背站了片刻后反锁房门松开认知滤镜", matched: true, quote: "门锁咔哒合上，楼道里脚步声远去" },
+    ];
+    const basePending = polishLedgerCopy(clone(ch3.bookkeeping)).pendingEntries;
+    const extraPending = [
+      {
+        id: "bk_h_conflict2",
+        category: "setting",
+        conflict: true,
+        title: "星瑕 · 退回的这两万块怎么算",
+        detail: "第 2 章办卡扣了两万，这章星瑾又把卡推回来了",
+        quote: "把那张卡从杯垫底下抽出来，轻轻推过半张桌面，停在星瑕手肘前",
+        checked: false,
+        conflictChoices: ["卡里两万先不动", "退回星瑕余额"],
+      },
+      { id: "bk_h_s1", category: "setting", conflict: false, title: "星瑕 · 撤去滤镜后太阳穴发胀、负荷升高", detail: "", quote: "她揉了揉发胀的太阳穴", checked: true },
+      { id: "bk_h_s2", category: "setting", conflict: false, title: "星瑾 · 穿校服挎旧帆布书包，六点四十出门", detail: "", quote: "她已经换好校服，帆布书包斜挎在肩上", checked: true },
+      { id: "bk_h_s3", category: "setting", conflict: false, title: "草莓蛋糕 · 连盒移进冰箱下层", detail: "", quote: "蛋糕连盒子一起放进冰箱下层", checked: true },
+      { id: "bk_h_s4", category: "setting", conflict: false, title: "代身魔偶 · 从星瑾抽屉移回客厅茶几", detail: "", quote: "把魔偶放回茶几上，拎起书包出了门", checked: true },
+      { id: "bk_h_k1", category: "knowledge", conflict: false, title: "星瑾 · 记住了魔偶胸口那道陌生星纹", detail: "", quote: "又低头打量魔偶关节上那道陌生的星纹", checked: true },
+      { id: "bk_h_k2", category: "knowledge", conflict: false, title: "星瑾 · 听见哥哥以「旧手作」搪塞", detail: "", quote: "旧手作，以前托朋友修的，收拾屋子时大概放错屋了", checked: true },
+      { id: "bk_h_k3", category: "knowledge", conflict: false, title: "星瑕 · 发现魔偶搬家时混进了杂物箱", detail: "", quote: "前几天搬家时不知怎么混进了杂物箱", checked: true },
+      { id: "bk_h_f1", category: "foreshadow", conflict: false, title: "伏笔「无邮票牛皮纸信封」· 埋下", detail: "", quote: "玄关门缝底下忽然滑进一只没有邮票的牛皮纸信封", checked: true },
+      { id: "bk_h_f2", category: "foreshadow", conflict: false, title: "伏笔「泛黄修表收据」· 埋下", detail: "", quote: "里面只夹着一张印着旧城西巷修表铺地址的泛黄收据", checked: true },
+      { id: "bk_h_f3", category: "foreshadow", conflict: false, title: "伏笔「搬家杂物箱」· 提到", detail: "", quote: "前几天搬家时不知怎么混进了杂物箱", checked: true },
+      { id: "bk_h_e1", category: "new_entity", conflict: false, title: "新物件 · 星纹晶片（半枚）", detail: "嵌在魔偶胸口，现已暗淡", quote: "胸口还嵌着半枚暗下去的星纹晶片", checked: true },
+      { id: "bk_h_e2", category: "new_entity", conflict: false, title: "新地点 · 星瑾卧室书桌底抽屉", detail: "存放旧练习册与混入的魔偶", quote: "书桌最底下那层抽屉没关严", checked: true },
+    ];
+    return {
+      chapterId: "3",
+      status: "pending_approval",
+      presetBeatChanges: ["草莓蛋糕留至次日", "守住「软禁处留着魔偶」"],
+      autoMatchedBeats: [...baseAuto.slice(0, 5), ...extraBeats, baseAuto[5]],
+      pendingEntries: [basePending[0], extraPending[0], ...basePending.slice(1), ...extraPending.slice(1)],
+    };
+  }
+
+  /* ── 依赖关系（去掉新人物时连带取消依赖它的知情项，防无效引用） ── */
+  const ENTRY_DEPENDENCIES = {
+    bk_4_know: "bk_4_person",
+  };
+
+  /* ── 应用态管理（按章存记账单与查毛病，刷新页面不丢） ── */
+  const STORAGE_KEY = "nb_ledger_a_state_v1";
+
+  function makeInitialChapterStates() {
+    const ch3 = D.chapters.find((c) => c.id === "3");
+    const ch4 = D.chapters.find((c) => c.id === "4");
+    return {
+      "3": {
+        ledger: polishLedgerCopy(clone(ch3.bookkeeping)),
+        ledgerRunning: false,
+        ledgerError: null,
+        ledgerBeatsUndone: false,
+        ledgerBeatsOpen: false,
+        ledgerNotice: null,
+        committedReceipt: null,
+        check: {
+          phase: "none",
+          findings: clone(ch3.checks).map((f) => ({ ...f, state: "pending" })),
+          calls: 8,
+          cost: "$0.018",
+          partialNote: null,
+          staleAfterEdit: false,
+          handledOpen: false,
+          error: null,
+          focusedId: null,
+        },
+      },
+      "4": {
+        ledger: polishLedgerCopy(clone(ch4.bookkeeping)),
+        ledgerRunning: false,
+        ledgerError: null,
+        ledgerBeatsUndone: false,
+        ledgerBeatsOpen: false,
+        ledgerNotice: null,
+        committedReceipt: null,
+        check: {
+          phase: "none",
+          findings: clone(ch4.checks).map((f) => ({ ...f, state: "pending" })),
+          calls: 6,
+          cost: "$0.013",
+          partialNote: null,
+          staleAfterEdit: false,
+          handledOpen: false,
+          error: null,
+          focusedId: null,
+        },
+      },
+    };
+  }
+
+  const app = {
+    chapters: makeInitialChapterStates(),
+    openTiming: "dock", // "dock"（缺省：底栏先写「有 N 条变化等你看」，点了才摊开） | "auto"（写完自动摊开）
+    rightSheet: null, // 缺省先停在节拍页，不抢作者正在看的东西
+    activeDemo: "pending",
+    whisper: null,
+    inlineRewrite: null,
+    tasks: [],
+    activeTimers: [],
+    streamCtrl: null,
+    modal: null,
+    popover: null,
+    demoMenuOpen: false,
+    simulateDependentUndo: false,
+  };
+
+  function getChState(chId) {
+    const id = String(chId || Base.state.chapterId);
+    if (!app.chapters[id]) {
+      app.chapters[id] = {
+        ledger: null,
+        ledgerRunning: false,
+        ledgerError: null,
+        ledgerBeatsUndone: false,
+        ledgerBeatsOpen: false,
+        ledgerNotice: null,
+        committedReceipt: null,
+        check: {
+          phase: "none",
+          findings: [],
+          calls: 0,
+          cost: "$0",
+          partialNote: null,
+          staleAfterEdit: false,
+          handledOpen: false,
+          error: null,
+          focusedId: null,
+        },
+      };
+    }
+    return app.chapters[id];
+  }
+
+  function persistState() {
+    try {
+      const payload = {};
+      for (const [k, v] of Object.entries(app.chapters)) {
+        if (v.ledger && v.ledger.status === "pending_approval") {
+          payload[k] = { ledger: v.ledger };
+        }
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  function restorePersisted() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      for (const [k, v] of Object.entries(saved)) {
+        if (v && v.ledger && app.chapters[k]) {
+          app.chapters[k].ledger = v.ledger;
+        }
+      }
+    } catch (_) {}
+  }
+
+  function clearTimers() {
+    while (app.activeTimers.length) clearTimeout(app.activeTimers.pop());
+    if (app.streamCtrl) {
+      try { app.streamCtrl.stop(); } catch (_) {}
+      app.streamCtrl = null;
+    }
+  }
+
+  /* ── 往右栏注入额外 DOM 容器（不碰原底稿四页签与卡片） ── */
+  const cpScroll = document.getElementById("cp-scroll");
+  const crossNoticeEl = document.createElement("div");
+  crossNoticeEl.id = "la-cross-notice-host";
+  cpScroll.insertBefore(crossNoticeEl, cpScroll.firstChild);
+
+  const paneLedger = document.createElement("div");
+  paneLedger.className = "cp-pane";
+  paneLedger.id = "pane-ledger";
+  cpScroll.insertBefore(paneLedger, document.getElementById("slot-plot-card-below"));
+
+  const paneCheck = document.createElement("div");
+  paneCheck.className = "cp-pane";
+  paneCheck.id = "pane-check";
+  cpScroll.insertBefore(paneCheck, document.getElementById("slot-plot-card-below"));
+
+  const modalHost = document.createElement("div");
+  modalHost.id = "la-modal-host";
+  document.body.appendChild(modalHost);
+
+  const popHost = document.createElement("div");
+  popHost.id = "la-pop-host";
+  document.body.appendChild(popHost);
+
+  /* ── 校验某章待点头单子每条原句是否仍在当前正文里（改错字不清空整单） ── */
+  function validateQuotesAgainstProse(chId) {
+    const ch = D.chapters.find((c) => c.id === String(chId));
+    const st = getChState(chId);
+    if (!ch || !st.ledger || st.ledger.status !== "pending_approval") return;
+    const fullText = (ch.prose || []).join("\n");
+    if (!fullText.trim()) {
+      st.ledger.status = "voided";
+      st.ledgerNotice = "本章正文已清空，这张记账单已自动作废。";
+      return;
+    }
+    const items = st.ledger.pendingEntries || [];
+    for (const item of items) {
+      if (!item.quote) continue;
+      const exists = fullText.includes(item.quote);
+      if (!exists && !item.quoteMissing) {
+        item.quoteMissing = true;
+        item.checkedBeforeMissing = item.checked;
+        item.checked = false;
+      } else if (exists && item.quoteMissing) {
+        item.quoteMissing = false;
+        if (item.checkedBeforeMissing !== undefined) item.checked = item.checkedBeforeMissing;
+      }
+    }
+    if (st.ledger.extractedBeats) {
+      for (const eb of st.ledger.extractedBeats) {
+        if (eb.checked === undefined) eb.checked = true;
+        eb.quoteMissing = Boolean(eb.quote && !fullText.includes(eb.quote));
+        if (eb.quoteMissing) eb.checked = false;
+      }
+    }
+  }
+
+  /* ── 获取跨章待点头单子列表 ── */
+  function getOtherPendingChapters(currentId) {
+    const res = [];
+    for (const ch of D.chapters) {
+      if (ch.id === String(currentId)) continue;
+      const st = app.chapters[ch.id];
+      if (st && st.ledger && st.ledger.status === "pending_approval") {
+        const count = countPendingReady(st.ledger) + countUnresolvedConflicts(st.ledger);
+        if (count > 0 || (st.ledger.extractedBeats && st.ledger.extractedBeats.length > 0)) {
+          res.push({ ch, count: Math.max(count, (st.ledger.pendingEntries || []).length) });
+        }
+      }
+    }
+    return res;
+  }
+
+  function countPendingReady(ledger) {
+    if (!ledger) return 0;
+    return (ledger.pendingEntries || []).filter((e) => {
+      if (e.quoteMissing) return false;
+      if (e.conflict) return e.conflictResolution === "update_canon";
+      return Boolean(e.checked);
+    }).length;
+  }
+
+  function countUnresolvedConflicts(ledger) {
+    if (!ledger) return 0;
+    return (ledger.pendingEntries || []).filter((e) => e.conflict && !e.conflictResolution && !e.quoteMissing).length;
+  }
+
+  function countSelectedExtractedBeats(ledger) {
+    if (!ledger || !ledger.extractedBeats) return 0;
+    return ledger.extractedBeats.filter((b) => b.checked !== false && !b.quoteMissing).length;
+  }
+
+  /* ── 同步依赖项（去掉新建人物时连带取消依赖项） ── */
+  function syncDependencies(ledger) {
+    if (!ledger || !ledger.pendingEntries) return;
+    const byId = new Map(ledger.pendingEntries.map((e) => [e.id, e]));
+    for (const e of ledger.pendingEntries) {
+      const parentId = ENTRY_DEPENDENCIES[e.id];
+      if (!parentId) continue;
+      const parent = byId.get(parentId);
+      if (!parent) continue;
+      if (!parent.checked) {
+        if (!e.droppedByParent) {
+          e.checkedBeforeParentDrop = e.checked;
+          e.checked = false;
+          e.droppedByParent = parent.title.replace(/^新人物\s*·\s*/, "");
+        }
+      } else if (e.droppedByParent) {
+        e.checked = e.checkedBeforeParentDrop !== undefined ? e.checkedBeforeParentDrop : true;
+        e.droppedByParent = null;
+      }
+    }
+  }
+
+  /* ── 正文渲染增强：挂上查毛病轻虚线 + 行内绿笔对照 ── */
+  function syncProseDecorations() {
+    const ch = Base.getActiveChapter();
+    const st = getChState(ch.id);
+    const article = document.getElementById("prose-article");
+    if (!article) return;
+
+    // 1. 先按最新正文重新渲染底稿基础样式
+    Base.setProseParagraphs(ch.prose);
+
+    // 2. 标出「查毛病」未处理项的轻虚线
+    if (st.check && st.check.phase === "done") {
+      const pendingFindings = st.check.findings.filter((f) => f.state === "pending" && f.quote);
+      const paras = [...article.querySelectorAll("p")];
+      for (const f of pendingFindings) {
+        const p = paras.find((node) => (node.textContent || "").includes(f.quote));
+        if (!p) continue;
+        // 在段落文本里用安全的 DOM 替换给原句加上细波浪虚线
+        wrapQuoteInParagraph(p, f.quote, f.id, f.group);
+      }
+    }
+
+    // 3. 若正在行内绿笔对照，把对应段落高亮为删旧增绿（绿笔只用于改已有句子）
+    if (app.inlineRewrite && app.inlineRewrite.phase === "diff") {
+      const ir = app.inlineRewrite;
+      const paras = [...article.querySelectorAll("p")];
+      const p = paras.find((node) => (node.textContent || "").includes(ir.targetQuote));
+      if (p) {
+        const raw = p.getAttribute("data-raw") || p.textContent || "";
+        const idx = raw.indexOf(ir.oldSpan);
+        if (idx >= 0) {
+          const before = raw.slice(0, idx);
+          const after = raw.slice(idx + ir.oldSpan.length);
+          p.innerHTML = `${esc(before)}<del class="la-diff-del">${esc(ir.oldSpan)}</del><ins class="la-diff-ins">${esc(ir.streamedNew || "")}</ins>${esc(after)}`;
+          p.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+    }
+  }
+
+  function wrapQuoteInParagraph(p, quote, findingId, groupLabel) {
+    // 为防破坏已有 span，简洁重建带标段落（保留对白与实体色）
+    const raw = p.getAttribute("data-raw") || p.textContent || "";
+    const idx = raw.indexOf(quote);
+    if (idx < 0) return;
+    const before = raw.slice(0, idx);
+    const after = raw.slice(idx + quote.length);
+    p.innerHTML = `${esc(before)}<span class="la-prose-issue" data-finding-id="${esc(findingId)}" title="${esc(groupLabel)} · 点击查看">${esc(quote)}</span>${esc(after)}`;
+    const span = p.querySelector(`[data-finding-id="${CSS.escape(findingId)}"]`);
+    if (span) {
+      span.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const st = getChState();
+        st.check.focusedId = findingId;
+        openRightSheet("check");
+      });
+    }
+  }
+
+  /* ── 左侧目录附加「待记账」轻标（不重画目录，只增量加标签） ── */
+  function decorateDirectoryPending() {
+    document.querySelectorAll("#dir-list .dir-ch").forEach((card) => {
+      const id = card.getAttribute("data-select-chapter");
+      const st = app.chapters[id];
+      const meta = card.querySelector(".dir-ch-meta");
+      if (!meta) return;
+      const existing = meta.querySelector(".la-dir-pending");
+      if (existing) existing.remove();
+      if (st && st.ledger && st.ledger.status === "pending_approval") {
+        const span = document.createElement("span");
+        span.className = "la-dir-pending";
+        span.textContent = "待记账";
+        meta.appendChild(span);
+      }
+    });
+  }
+
+  /* ── 右栏打开 / 收起纸页 ── */
+  function openRightSheet(sheet) {
+    app.rightSheet = sheet; // "ledger" | "check" | null
+    renderAll();
+  }
+
+  function syncRightPanesVisibility() {
+    const tabBtns = document.querySelectorAll("[data-plot-tab]");
+    const tabPanes = document.querySelectorAll("[data-plot-pane]");
+    if (app.rightSheet === "ledger" || app.rightSheet === "check") {
+      tabBtns.forEach((b) => {
+        b.classList.remove("is-active");
+        b.setAttribute("aria-selected", "false");
+      });
+      tabPanes.forEach((p) => p.classList.remove("is-active"));
+      paneLedger.classList.toggle("is-active", app.rightSheet === "ledger");
+      paneCheck.classList.toggle("is-active", app.rightSheet === "check");
+    } else {
+      paneLedger.classList.remove("is-active");
+      paneCheck.classList.remove("is-active");
+      tabBtns.forEach((b) => {
+        const on = b.getAttribute("data-plot-tab") === Base.state.plotTab;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-selected", String(on));
+      });
+      tabPanes.forEach((p) => {
+        p.classList.toggle("is-active", p.getAttribute("data-plot-pane") === Base.state.plotTab);
+      });
+    }
+  }
+
+  /* ── 渲染跨章未入账提醒 ── */
+  function renderCrossChapterNotice() {
+    const others = getOtherPendingChapters(Base.state.chapterId);
+    if (!others.length) {
+      crossNoticeEl.innerHTML = "";
+      return;
+    }
+    const first = others[0];
+    const moreText = others.length > 1 ? `等 ${others.length} 章` : "";
+    crossNoticeEl.innerHTML = `
+      <div class="la-cross-notice" role="status">
+        <div class="la-cross-notice-text">
+          <span class="la-cross-notice-dot" aria-hidden="true"></span>
+          <span>第 ${esc(first.ch.num)} 章《${esc(first.ch.title)}》${moreText}还有 <b>${first.count}</b> 条变化没记进设定，这一章写稿时暂读不到</span>
+        </div>
+        <button type="button" class="la-cross-notice-btn" id="la-jump-pending" data-ch="${esc(first.ch.id)}">去看</button>
+      </div>`;
+    const btn = document.getElementById("la-jump-pending");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        Base.selectChapter(first.ch.id);
+        openRightSheet("ledger");
+      });
+    }
+  }
+
+  /* ── 指到某条时在稿纸上轻轻亮起对应段落（不强滚，点了才滚并高亮） ── */
+  function setHoverQuoteHighlight(quote) {
+    const article = document.getElementById("prose-article");
+    if (!article) return;
+    article.querySelectorAll(".la-prose-hover").forEach((n) => n.classList.remove("la-prose-hover"));
+    if (!quote) return;
+    const target = [...article.querySelectorAll("p")].find((p) => (p.textContent || "").includes(quote));
+    if (target) target.classList.add("la-prose-hover");
+  }
+
+  /* ── 渲染「记账单」纸页 ── */
+  function renderLedgerPane() {
+    const ch = Base.getActiveChapter();
+    const st = getChState(ch.id);
+    const titleLabel = ch.handwritten || (st.ledger && st.ledger.extractedBeats && st.ledger.extractedBeats.length) ? "补节拍与记账" : "记账单";
+
+    // 1) 运行中态
+    if (st.ledgerRunning) {
+      paneLedger.innerHTML = `
+        <section class="cp-card">
+          <header class="cp-sheet-head la-sheet-head">
+            <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>${esc(titleLabel)}</span>
+            <div class="la-head-right"><button type="button" class="la-head-link" data-act="stop-ledger">停下</button></div>
+            <div class="la-ink-bar" aria-hidden="true"></div>
+          </header>
+          <div class="la-state-box">
+            <div class="la-state-title">正在对照正文整理变化</div>
+            <div class="la-state-desc">节拍对上后会自动标成已写；设定变化、知情、伏笔和新人物会先列成单子，等你点头再写进世界。</div>
+            <div class="la-state-steps">
+              <div class="la-state-step is-done">● 读取本章 ${ch.wordCount} 字正文与原句</div>
+              <div class="la-state-step">○ 对照节拍并整理设定、知情、伏笔与新人物…</div>
+            </div>
+          </div>
+        </section>`;
+      paneLedger.querySelector('[data-act="stop-ledger"]').addEventListener("click", stopBookkeeping);
+      return;
+    }
+
+    // 2) 失败 / 没接模型态
+    if (st.ledgerError) {
+      const err = st.ledgerError;
+      paneLedger.innerHTML = `
+        <section class="cp-card">
+          <header class="cp-sheet-head">
+            <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>${esc(titleLabel)}</span>
+            <div class="la-head-right"><button type="button" class="la-head-link" data-act="close-sheet">先放着</button></div>
+          </header>
+          <div class="la-state-box">
+            <div class="la-state-title">${esc(err.title)}</div>
+            <div class="la-state-desc">${esc(err.message)}</div>
+            <div class="la-state-actions">
+              ${err.needSettings
+                ? `<button type="button" class="cp-btn-primary" data-act="open-model-settings">去模型设置</button>`
+                : `<button type="button" class="cp-btn-primary" data-act="retry-ledger">再试一次</button>`}
+              <button type="button" class="cp-btn-secondary" data-act="close-sheet">回节拍</button>
+            </div>
+          </div>
+        </section>`;
+      const sBtn = paneLedger.querySelector('[data-act="open-model-settings"]');
+      if (sBtn) sBtn.addEventListener("click", openModelSettingsModal);
+      const rBtn = paneLedger.querySelector('[data-act="retry-ledger"]');
+      if (rBtn) rBtn.addEventListener("click", () => startBookkeeping(ch.id));
+      paneLedger.querySelectorAll('[data-act="close-sheet"]').forEach((b) => b.addEventListener("click", () => openRightSheet(null)));
+      return;
+    }
+
+    const ledger = st.ledger;
+
+    // 3) 作废 / 空状态
+    if (!ledger || ledger.status === "voided" || ledger.status === "not_run") {
+      paneLedger.innerHTML = `
+        <section class="cp-card">
+          <header class="cp-sheet-head">
+            <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>${esc(titleLabel)}</span>
+            <div class="la-head-right"><button type="button" class="la-head-link" data-act="close-sheet">收起</button></div>
+          </header>
+          <div class="la-state-box">
+            <div class="la-state-title">${ledger && ledger.status === "voided" ? "这张单子已作废" : "这一章还没有整理记账单"}</div>
+            <div class="la-state-desc">${esc(st.ledgerNotice || "写完或手改完正文后，可以点下方按钮核对节拍并列出本章的设定变化。")}</div>
+            <div class="la-state-actions">
+              <button type="button" class="cp-btn-primary" data-act="run-ledger">${ch.beats.length === 0 && ch.prose.length > 0 ? "从正文补节拍" : "整理本章记账单"}</button>
+            </div>
+          </div>
+        </section>`;
+      paneLedger.querySelector('[data-act="close-sheet"]').addEventListener("click", () => openRightSheet(null));
+      paneLedger.querySelector('[data-act="run-ledger"]').addEventListener("click", () => startBookkeeping(ch.id));
+      return;
+    }
+
+    syncDependencies(ledger);
+
+    const autoBeats = ledger.autoMatchedBeats || [];
+    const matchedBeats = autoBeats.filter((b) => b.matched);
+    const missedBeats = autoBeats.filter((b) => !b.matched);
+    const extractedBeats = ledger.extractedBeats || [];
+    const entries = ledger.pendingEntries || [];
+    const conflicts = entries.filter((e) => e.conflict);
+    const normalEntries = entries.filter((e) => !e.conflict);
+
+    const groups = [
+      { key: "setting", label: "设定变化" },
+      { key: "knowledge", label: "谁知道了什么" },
+      { key: "foreshadow", label: "伏笔" },
+      { key: "new_entity", label: "新人物与新地点" },
+    ];
+
+    const totalCount = entries.length + extractedBeats.length;
+
+    // 自动标写节拍摘要条（节拍上作者早就写好的变化直接生效，不再进单子问第二遍）
+    let autoBeatsHtml = "";
+    if (autoBeats.length > 0) {
+      const presetList = ledger.presetBeatChanges || [];
+      const presetPart = presetList.length > 0 ? `，拍上原定 ${presetList.length} 处已生效` : "";
+      const stripText = st.ledgerBeatsUndone
+        ? `已撤回本轮节拍标写`
+        : `已标写 <b>${matchedBeats.length}</b> 条节拍${presetPart}${missedBeats.length > 0 ? `，${missedBeats.length} 条未写` : ""}`;
+      const detailHtml = st.ledgerBeatsOpen ? `
+        <div class="la-beats-detail">
+          ${autoBeats.map((b) => `
+            <button type="button" class="la-beat-mini-row ${b.quote ? "is-clickable" : ""}" data-quote="${esc(b.quote || "")}">
+              <span class="cp-beat-dot ${b.matched && !st.ledgerBeatsUndone ? "is-written" : ""}"></span>
+              <span>${esc(b.title)}${!b.matched ? `<span class="la-beat-mini-miss">· 还没写到</span>` : ""}</span>
+            </button>`).join("")}
+          ${presetList.length > 0 ? `<div style="padding:4px 0 2px;font-size:11px;color:var(--text-muted)">拍上早定好、已直接生效：${esc(presetList.join("、"))}</div>` : ""}
+          <div class="la-beats-detail-foot">
+            <button type="button" class="la-text-btn la-text-btn--muted" data-act="toggle-undo-beats">${st.ledgerBeatsUndone ? "重新标成已写" : "撤回节拍标写"}</button>
+          </div>
+        </div>` : "";
+      autoBeatsHtml = `
+        <div class="la-beats-strip">
+          <div class="la-beats-strip-top">
+            <span class="la-beats-strip-label"><span class="${st.ledgerBeatsUndone ? "la-dot-warn" : "la-dot-ok"}"></span><span>${stripText}</span></span>
+            <button type="button" class="la-text-btn la-text-btn--muted" data-act="toggle-beats-detail">${st.ledgerBeatsOpen ? "收起 ▴" : "查看 ▾"}</button>
+          </div>
+          ${detailHtml}
+        </div>`;
+    }
+
+    // 温和提示条（如刚撤回）
+    const noticeHtml = st.ledgerNotice ? `
+      <div class="la-calm-banner">
+        <span>${esc(st.ledgerNotice)}</span>
+        <button type="button" class="la-text-btn la-text-btn--muted" data-act="clear-ledger-notice">知道了</button>
+      </div>` : "";
+
+    // 手写章补出节拍区（不重抄原句，指到或点中时左侧正文直接亮）
+    let extractedHtml = "";
+    if (extractedBeats.length > 0) {
+      extractedHtml = `
+        <div>
+          <div class="la-section-head"><span>从正文补出的节拍</span><span>${extractedBeats.length} 条</span></div>
+          <ul class="la-entry-list">
+            ${extractedBeats.map((eb) => {
+              const checked = eb.checked !== false && !eb.quoteMissing;
+              const ppl = (eb.people || []).map((pid) => {
+                const p = D.people.find((x) => x.id === pid);
+                return p ? `<span class="cp-person-pill"><span class="cp-seal" style="background:var(${p.colorVar})">${esc(p.short)}</span>${esc(p.name)}</span>` : "";
+              }).join("");
+              return `
+                <li class="la-entry ${!checked ? "is-dropped" : ""} ${eb.quoteMissing ? "is-stale-quote" : ""}" data-eb-id="${esc(eb.id)}">
+                  <button type="button" class="la-check-box ${checked ? "is-checked" : ""}" data-act="toggle-eb" data-id="${esc(eb.id)}" ${eb.quoteMissing ? "disabled" : ""} aria-label="${checked ? "去掉这条节拍" : "保留这条节拍"}">
+                    ${checked ? '<svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>' : ""}
+                  </button>
+                  <div class="la-entry-body" data-quote="${esc(eb.quote || "")}">
+                    <div class="la-entry-top">
+                      <span class="la-entry-title">${esc(eb.text)}</span>
+                      ${eb.quoteMissing ? `<span class="la-entry-flag la-entry-flag--missing">正文已改，原句不见了</span>` : ""}
+                    </div>
+                    ${ppl ? `<div class="la-entry-sub-row">${ppl}</div>` : ""}
+                  </div>
+                  <button type="button" class="la-entry-action" data-act="toggle-eb" data-id="${esc(eb.id)}">${checked ? "去掉" : "恢复"}</button>
+                </li>`;
+            }).join("")}
+          </ul>
+        </div>`;
+    }
+
+    // 冲突置顶带（极淡暖底，三个按钮轻重重排：常用留旧稳重、改新次之、去改正文用轻链接不刺眼）
+    let conflictHtml = "";
+    if (conflicts.length > 0) {
+      conflictHtml = `
+        <div class="la-conflict-band">
+          <div class="la-section-head la-section-head--warn"><span>和之前的设定不一样</span><span>${conflicts.length} 处</span></div>
+          ${conflicts.map((c) => {
+            const choices = c.conflictChoices || ["保留旧设定", "按正文改"];
+            const keepPicked = c.conflictResolution === "keep_old";
+            const updPicked = c.conflictResolution === "update_canon";
+            const fixedText = c.conflictResolution === "fixed_prose";
+            return `
+              <div class="la-conflict-item" data-entry-id="${esc(c.id)}">
+                <button type="button" class="la-conflict-hit" data-quote="${esc(c.quote || "")}">
+                  <div class="la-conflict-title">${esc(c.title)}</div>
+                  ${c.detail ? `<div class="la-conflict-detail">${esc(c.detail)}</div>` : ""}
+                </button>
+                ${fixedText
+                  ? `<div class="la-resolved-note">✓ 已把正文改回和之前一致</div>`
+                  : `<div class="la-conflict-choices">
+                      <button type="button" class="la-choice-btn la-choice-btn--steady ${keepPicked ? "is-picked" : ""}" data-act="conflict-pick" data-id="${esc(c.id)}" data-pick="keep_old">${esc(choices[0])}</button>
+                      <button type="button" class="la-choice-btn ${updPicked ? "is-picked" : ""}" data-act="conflict-pick" data-id="${esc(c.id)}" data-pick="update_canon">${esc(choices[1])}</button>
+                      <button type="button" class="la-choice-btn la-choice-btn--link" data-act="conflict-fix-prose" data-id="${esc(c.id)}">去改正文</button>
+                    </div>`}
+              </div>`;
+          }).join("")}
+        </div>`;
+    }
+
+    // 普通待点头分组（紧凑 1–2 行，不在单子里重抄原句；解释行只留光看标题不明白的）
+    const groupsHtml = groups.map((g) => {
+      const list = normalEntries.filter((e) => e.category === g.key);
+      if (!list.length) return "";
+      return `
+        <div>
+          <div class="la-section-head"><span>${esc(g.label)}</span><span>${list.length}</span></div>
+          <ul class="la-entry-list">
+            ${list.map((item) => {
+              const checked = Boolean(item.checked) && !item.quoteMissing;
+              const isNew = item.category === "new_entity";
+              return `
+                <li class="la-entry ${!checked ? "is-dropped" : ""} ${item.quoteMissing ? "is-stale-quote" : ""}" data-entry-id="${esc(item.id)}">
+                  <button type="button" class="la-check-box ${checked ? "is-checked" : ""}" data-act="toggle-entry" data-id="${esc(item.id)}" ${item.quoteMissing ? "disabled" : ""} aria-label="${checked ? "去掉这条" : "恢复这条"}">
+                    ${checked ? '<svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>' : ""}
+                  </button>
+                  <div class="la-entry-body" data-quote="${esc(item.quote || "")}">
+                    <div class="la-entry-top">
+                      <span class="la-entry-title">${esc(item.title)}</span>
+                      ${isNew && !item.quoteMissing ? `<span class="la-entry-flag">新建档案</span>` : ""}
+                      ${item.quoteMissing ? `<span class="la-entry-flag la-entry-flag--missing">正文已改，原句不见了</span>` : ""}
+                      ${item.droppedByParent ? `<span class="la-entry-flag">随「${esc(item.droppedByParent)}」一起去掉</span>` : ""}
+                    </div>
+                    ${item.detail ? `<div class="la-entry-detail">${esc(item.detail)}</div>` : ""}
+                    ${item.quoteMissing ? `<div class="la-entry-sub-row"><button type="button" class="la-text-btn" data-act="recheck-entry" data-id="${esc(item.id)}">再对一遍正文</button></div>` : ""}
+                  </div>
+                  ${!item.quoteMissing ? `<button type="button" class="la-entry-action" data-act="toggle-entry" data-id="${esc(item.id)}">${checked ? "去掉" : "恢复"}</button>` : ""}
+                </li>`;
+            }).join("")}
+          </ul>
+        </div>`;
+    }).join("");
+
+    paneLedger.innerHTML = `
+      <section class="cp-card">
+        <header class="cp-sheet-head la-sheet-head">
+          <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>${esc(titleLabel)}</span>
+          <div class="la-head-right">
+            <span class="la-head-count">${totalCount} 条</span>
+            <button type="button" class="la-head-link" data-act="defer-ledger">先放着</button>
+          </div>
+        </header>
+        ${noticeHtml}
+        ${autoBeatsHtml}
+        ${extractedHtml}
+        ${conflictHtml}
+        ${groupsHtml}
+      </section>`;
+
+    // 事件绑定
+    paneLedger.querySelector('[data-act="defer-ledger"]').addEventListener("click", () => openRightSheet(null));
+
+    const clearNoticeBtn = paneLedger.querySelector('[data-act="clear-ledger-notice"]');
+    if (clearNoticeBtn) clearNoticeBtn.addEventListener("click", () => { st.ledgerNotice = null; renderAll(); });
+
+    const toggleBeatsBtn = paneLedger.querySelector('[data-act="toggle-beats-detail"]');
+    if (toggleBeatsBtn) toggleBeatsBtn.addEventListener("click", () => { st.ledgerBeatsOpen = !st.ledgerBeatsOpen; renderLedgerPane(); });
+
+    const undoBeatsBtn = paneLedger.querySelector('[data-act="toggle-undo-beats"]');
+    if (undoBeatsBtn) undoBeatsBtn.addEventListener("click", () => {
+      st.ledgerBeatsUndone = !st.ledgerBeatsUndone;
+      for (const b of ch.beats) {
+        const am = autoBeats.find((x) => x.beatId === b.id);
+        if (am && am.matched) b.written = !st.ledgerBeatsUndone;
+      }
+      renderAll();
+    });
+
+    // 指到或点中某条，在左侧稿纸直接亮出原句（不丢单子位置和勾选状态）
+    paneLedger.querySelectorAll("[data-quote]").forEach((el) => {
+      const q = el.getAttribute("data-quote");
+      if (q) {
+        el.addEventListener("mouseenter", () => setHoverQuoteHighlight(q));
+        el.addEventListener("mouseleave", () => setHoverQuoteHighlight(""));
+      }
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("button[data-act]")) return;
+        if (q) {
+          const ok = Base.highlightQuote(q);
+          if (!ok) showWhisper("正文里暂时找不到这一句，可能刚被改过");
+        }
+      });
+    });
+
+    // 勾选/去掉普通条目
+    paneLedger.querySelectorAll('[data-act="toggle-entry"]').forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute("data-id");
+        const target = entries.find((x) => x.id === id);
+        if (!target || target.quoteMissing) return;
+        target.checked = !target.checked;
+        if (target.checked) target.droppedByParent = null;
+        syncDependencies(ledger);
+        persistState();
+        renderLedgerPane();
+        renderDock();
+      });
+    });
+
+    // 勾选/去掉补出节拍
+    paneLedger.querySelectorAll('[data-act="toggle-eb"]').forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute("data-id");
+        const target = extractedBeats.find((x) => x.id === id);
+        if (!target || target.quoteMissing) return;
+        target.checked = target.checked === false ? true : false;
+        persistState();
+        renderLedgerPane();
+        renderDock();
+      });
+    });
+
+    // 冲突二选一
+    paneLedger.querySelectorAll('[data-act="conflict-pick"]').forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const pick = btn.getAttribute("data-pick");
+        const target = entries.find((x) => x.id === id);
+        if (!target) return;
+        target.conflictResolution = target.conflictResolution === pick ? null : pick;
+        persistState();
+        renderLedgerPane();
+        renderDock();
+      });
+    });
+
+    // 冲突直接去改正文
+    paneLedger.querySelectorAll('[data-act="conflict-fix-prose"]').forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const target = entries.find((x) => x.id === id);
+        if (!target) return;
+        openInlineRewriteForQuote({
+          targetQuote: target.quote,
+          instruction: target.id === "bk_3_conflict" ? "把“淡金色的长发”改回“银白的长发”，与已有设定保持一致" : "按已有设定微调这一句",
+          oldSpan: target.id === "bk_3_conflict" ? "淡金色的长发" : target.quote.slice(0, 12),
+          newSpan: target.id === "bk_3_conflict" ? "银白的长发" : target.quote.slice(0, 12),
+          conflictId: target.id,
+        });
+      });
+    });
+
+    // 原句失效后重新核对
+    paneLedger.querySelectorAll('[data-act="recheck-entry"]').forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        startBookkeeping(ch.id);
+      });
+    });
+  }
+
+  /* ── 渲染「查毛病」纸页 ── */
+  function renderCheckPane() {
+    const ch = Base.getActiveChapter();
+    const st = getChState(ch.id);
+    const ck = st.check;
+    const hasPendingLedger = st.ledger && st.ledger.status === "pending_approval";
+
+    // 1) 运行中
+    if (ck.phase === "running") {
+      paneCheck.innerHTML = `
+        <section class="cp-card">
+          <header class="cp-sheet-head la-sheet-head">
+            <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>查毛病</span>
+            <div class="la-head-right"><button type="button" class="la-head-link" data-act="stop-check">停下</button></div>
+            <div class="la-ink-bar" aria-hidden="true"></div>
+          </header>
+          <div class="la-state-box">
+            <div class="la-state-title">正在逐项查本章毛病</div>
+            <div class="la-state-desc">按在场、设定、伏笔和读者盲读分项检查，随时可以停下，也可以切去干别的。</div>
+            <div class="la-state-steps">
+              <div class="la-state-step is-done">● 人物在场与时间线核对</div>
+              <div class="la-state-step">○ 设定冲突、写作指示与提前泄底检查中…</div>
+              <div class="la-state-step is-pending">○ 汇总原句位置</div>
+            </div>
+          </div>
+        </section>`;
+      paneCheck.querySelector('[data-act="stop-check"]').addEventListener("click", stopCheck);
+      return;
+    }
+
+    // 2) 出错
+    if (ck.phase === "error") {
+      paneCheck.innerHTML = `
+        <section class="cp-card">
+          <header class="cp-sheet-head">
+            <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>查毛病</span>
+            <div class="la-head-right"><button type="button" class="la-head-link" data-act="close-sheet">收起</button></div>
+          </header>
+          <div class="la-state-box">
+            <div class="la-state-title">这次没查成</div>
+            <div class="la-state-desc">${esc(ck.error || "模型请求中断，请稍后再试。")}</div>
+            <div class="la-state-actions">
+              ${mockModel.getStatus() === "unconfigured"
+                ? `<button type="button" class="cp-btn-primary" data-act="open-model-settings">去模型设置</button>`
+                : `<button type="button" class="cp-btn-primary" data-act="start-check">再查一次</button>`}
+              <button type="button" class="cp-btn-secondary" data-act="close-sheet">收起</button>
+            </div>
+          </div>
+        </section>`;
+      const sBtn = paneCheck.querySelector('[data-act="open-model-settings"]');
+      if (sBtn) sBtn.addEventListener("click", openModelSettingsModal);
+      const rBtn = paneCheck.querySelector('[data-act="start-check"]');
+      if (rBtn) rBtn.addEventListener("click", () => startCheck(ch.id));
+      paneCheck.querySelectorAll('[data-act="close-sheet"]').forEach((b) => b.addEventListener("click", () => openRightSheet(null)));
+      return;
+    }
+
+    // 3) 尚未跑过（明示计费与建议排在记账后）
+    if (ck.phase === "none") {
+      const pendingCount = hasPendingLedger ? (st.ledger.pendingEntries || []).length : 0;
+      paneCheck.innerHTML = `
+        <section class="cp-card">
+          <header class="cp-sheet-head">
+            <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>查毛病</span>
+            <div class="la-head-right"><button type="button" class="la-head-link" data-act="close-sheet">收起</button></div>
+          </header>
+          <div class="la-check-intro">
+            <div class="la-check-intro-title">定稿前查一遍穿帮与泄底</div>
+            <div class="la-check-intro-desc">逐项核对本章的人物在场、已有设定、伏笔照应、写作指示和有没有提前说破秘密。不会自动跑，只有你点了才开始。</div>
+            <div class="la-check-cost">按章估算：通常调用 8–27 次模型，会消耗模型额度。</div>
+            ${hasPendingLedger ? `
+              <div class="la-check-warn-box">
+                <span>本章还有 <b>${pendingCount}</b> 条记账变化没点头写入，建议先点头再查，免得把刚写出的新内容当成穿帮。</span>
+                <div><button type="button" class="la-text-btn" data-act="goto-ledger">先去点头记账</button></div>
+              </div>` : ""}
+          </div>
+        </section>`;
+      paneCheck.querySelector('[data-act="close-sheet"]').addEventListener("click", () => openRightSheet(null));
+      const gBtn = paneCheck.querySelector('[data-act="goto-ledger"]');
+      if (gBtn) gBtn.addEventListener("click", () => openRightSheet("ledger"));
+      return;
+    }
+
+    // 4) 已查完
+    const pending = ck.findings.filter((f) => f.state === "pending");
+    const handled = ck.findings.filter((f) => f.state !== "pending");
+
+    const staleBanner = ck.staleAfterEdit ? `
+      <div class="la-calm-banner">
+        <span>正文刚改过${pending.length > 0 ? `，剩下的 ${pending.length} 处仍可继续处理` : "，当前毛病已全部处理"}</span>
+        <button type="button" class="la-text-btn" data-act="start-check">重新查一遍</button>
+      </div>` : "";
+
+    const partialBanner = ck.partialNote ? `
+      <div class="la-calm-banner">
+        <span>${esc(ck.partialNote)}</span>
+      </div>` : "";
+
+    let bodyHtml = "";
+    if (pending.length === 0) {
+      bodyHtml = `
+        <div class="la-state-box">
+          <div class="la-state-title" style="color:var(--status-success)">${handled.length > 0 ? "查出的毛病已全部处理完" : "这一章没有查出毛病"}</div>
+          <div class="la-state-desc">在场、已有设定、伏笔照应与泄底均未发现异常。</div>
+        </div>`;
+    } else {
+      bodyHtml = pending.map((f) => `
+        <div class="la-finding ${ck.focusedId === f.id ? "is-focused" : ""}" data-fid="${esc(f.id)}">
+          <div class="la-finding-group">${esc(f.group)}</div>
+          <div class="la-finding-summary">${esc(f.summary)}</div>
+          <button type="button" class="la-finding-quote" data-quote="${esc(f.quote || "")}">“${esc(f.quote)}”</button>
+          <div class="la-finding-sug">建议：${esc(f.suggestion)}</div>
+          <div class="la-finding-actions">
+            <button type="button" class="la-btn-fix" data-act="fix-finding" data-id="${esc(f.id)}">改这句</button>
+            <button type="button" class="la-btn-ghost" data-act="mark-intentional" data-id="${esc(f.id)}">有意为之</button>
+          </div>
+        </div>`).join("");
+    }
+
+    const handledHtml = handled.length > 0 ? `
+      <div class="la-handled-wrap">
+        <button type="button" class="la-handled-toggle" data-act="toggle-handled">
+          <span>已处理（${handled.length}）</span>
+          <span>${ck.handledOpen ? "收起 ▴" : "展开 ▾"}</span>
+        </button>
+        ${ck.handledOpen ? `
+          <div class="la-handled-list">
+            ${handled.map((h) => `
+              <div class="la-handled-row">
+                <div><span class="la-handled-tag">${h.state === "fixed" ? "已改" : "有意为之"}</span>${esc(h.summary)}</div>
+                ${h.state === "intentional" ? `<button type="button" class="la-text-btn la-text-btn--muted" data-act="restore-finding" data-id="${esc(h.id)}">恢复</button>` : ""}
+              </div>`).join("")}
+          </div>` : ""}
+      </div>` : "";
+
+    paneCheck.innerHTML = `
+      <section class="cp-card">
+        <header class="cp-sheet-head">
+          <span class="cp-sheet-title"><span class="cp-sheet-num">${esc(ch.num)}</span>查毛病</span>
+          <div class="la-head-right"><button type="button" class="la-head-link" data-act="close-sheet">收起</button></div>
+        </header>
+        ${staleBanner}
+        ${partialBanner}
+        <div class="la-check-meta">
+          <span>${pending.length > 0 ? `还有 ${pending.length} 处待处理` : "待处理 0 处"}</span>
+          <span>${ck.calls} 次调用 · 约 ${esc(ck.cost)}</span>
+        </div>
+        ${bodyHtml}
+        ${handledHtml}
+      </section>`;
+
+    paneCheck.querySelector('[data-act="close-sheet"]').addEventListener("click", () => openRightSheet(null));
+    const reBtn = paneCheck.querySelector('[data-act="start-check"]');
+    if (reBtn) reBtn.addEventListener("click", () => startCheck(ch.id));
+
+    paneCheck.querySelectorAll("[data-quote]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const q = btn.getAttribute("data-quote");
+        if (q) Base.highlightQuote(q);
+      });
+    });
+
+    paneCheck.querySelectorAll('[data-act="fix-finding"]').forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const f = ck.findings.find((x) => x.id === id);
+        if (!f) return;
+        ck.focusedId = f.id;
+        let oldSpan = f.quote;
+        let newSpan = f.quote;
+        if (f.id === "chk_3_1") {
+          oldSpan = "淡金色的长发";
+          newSpan = "银白的长发";
+        } else if (f.id === "chk_3_2") {
+          oldSpan = "泛黄收据。";
+          newSpan = "泛黄收据，背面角落压着半枚她认得的旧家徽。";
+        } else if (f.id === "chk_4_1") {
+          oldSpan = "身后忽然有人低声叫了一句：“代号白昼？”";
+          newSpan = "等走廊尽头最后几位家长下了楼，雨声盖过楼道，身后才有人极轻地叫了一句：“代号白昼？”";
+        }
+        openInlineRewriteForQuote({
+          targetQuote: f.quote,
+          instruction: f.suggestion,
+          oldSpan,
+          newSpan,
+          findingId: f.id,
+        });
+      });
+    });
+
+    paneCheck.querySelectorAll('[data-act="mark-intentional"]').forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const f = ck.findings.find((x) => x.id === id);
+        if (!f) return;
+        f.state = "intentional";
+        ck.handledOpen = true;
+        renderAll();
+      });
+    });
+
+    paneCheck.querySelectorAll('[data-act="restore-finding"]').forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const f = ck.findings.find((x) => x.id === id);
+        if (!f) return;
+        f.state = "pending";
+        renderAll();
+      });
+    });
+
+    const th = paneCheck.querySelector('[data-act="toggle-handled"]');
+    if (th) th.addEventListener("click", () => { ck.handledOpen = !ck.handledOpen; renderCheckPane(); });
+  }
+
+  /* ── 渲染右栏底栏（精确维持 46px 高度，随场景无缝切出 1 步操作） ── */
+  function renderDock() {
+    const ch = Base.getActiveChapter();
+    const st = getChState(ch.id);
+    const dock = Base.slots.plotDock;
+
+    // 1) 当「记账单」纸页摊开时：底栏就是 1 步点头操作栏
+    if (app.rightSheet === "ledger") {
+      if (st.ledgerRunning) {
+        dock.innerHTML = `
+          <span class="cp-dock-state"><span class="cp-dock-dot is-busy"></span><span>正在整理记账单…</span></span>
+          <div class="cp-dock-actions"><button type="button" class="cp-btn-secondary" id="la-dock-stop">停下</button></div>`;
+        dock.querySelector("#la-dock-stop").addEventListener("click", stopBookkeeping);
+        return;
+      }
+      if (st.ledger && st.ledger.status === "pending_approval") {
+        const readyN = countPendingReady(st.ledger);
+        const beatN = countSelectedExtractedBeats(st.ledger);
+        const clashN = countUnresolvedConflicts(st.ledger);
+        const totalAction = readyN + beatN;
+        const leftStatus = clashN > 0
+          ? `<span class="cp-dock-dot is-warn"></span><span>${totalAction} 条待记 · ${clashN} 处不一样先不动</span>`
+          : `<span class="cp-dock-dot"></span><span>${beatN > 0 ? `${beatN} 拍 · ${readyN} 变` : `将记入 ${readyN} 条`}</span>`;
+        const primaryLabel = beatN > 0
+          ? `收进并记设定（${totalAction}）`
+          : `记进设定（${readyN}）`;
+        dock.innerHTML = `
+          <span class="cp-dock-state">${leftStatus}</span>
+          <div class="cp-dock-actions">
+            <button type="button" class="la-text-btn la-text-btn--muted" id="la-dock-discard">放弃</button>
+            <button type="button" class="cp-btn-primary" id="la-dock-commit" ${totalAction === 0 ? "disabled style='opacity:.45;cursor:not-allowed'" : ""}>${esc(primaryLabel)}</button>
+          </div>`;
+        dock.querySelector("#la-dock-discard").addEventListener("click", discardLedger);
+        dock.querySelector("#la-dock-commit").addEventListener("click", commitLedger);
+        return;
+      }
+      dock.innerHTML = `
+        <span class="cp-dock-state"><span class="cp-dock-dot"></span><span>第 ${esc(ch.num)} 章</span></span>
+        <div class="cp-dock-actions"><button type="button" class="cp-btn-secondary" id="la-dock-back">回节拍</button></div>`;
+      dock.querySelector("#la-dock-back").addEventListener("click", () => openRightSheet(null));
+      return;
+    }
+
+    // 2) 当「查毛病」纸页摊开时
+    if (app.rightSheet === "check") {
+      const ck = st.check;
+      if (ck.phase === "running") {
+        dock.innerHTML = `
+          <span class="cp-dock-state"><span class="cp-dock-dot is-busy"></span><span>正在查毛病…</span></span>
+          <div class="cp-dock-actions"><button type="button" class="cp-btn-secondary" id="la-dock-stop-ck">停下</button></div>`;
+        dock.querySelector("#la-dock-stop-ck").addEventListener("click", stopCheck);
+        return;
+      }
+      if (ck.phase === "none") {
+        dock.innerHTML = `
+          <span class="cp-dock-state"><span class="cp-dock-dot is-warn"></span><span>手动运行 · 会耗额度</span></span>
+          <div class="cp-dock-actions"><button type="button" class="cp-btn-primary" id="la-dock-run-ck">开始查毛病</button></div>`;
+        dock.querySelector("#la-dock-run-ck").addEventListener("click", () => startCheck(ch.id));
+        return;
+      }
+      const pendingN = ck.findings.filter((f) => f.state === "pending").length;
+      dock.innerHTML = `
+        <span class="cp-dock-state"><span class="cp-dock-dot ${pendingN > 0 ? "is-warn" : ""}"></span><span>${pendingN > 0 ? `还剩 ${pendingN} 处毛病` : "本章体检已过"}</span></span>
+        <div class="cp-dock-actions"><button type="button" class="cp-btn-secondary" id="la-dock-rerun-ck">重新查一遍</button></div>`;
+      dock.querySelector("#la-dock-rerun-ck").addEventListener("click", () => startCheck(ch.id));
+      return;
+    }
+
+    // 3) 平时停在「节拍」等页签时：根据本章记账/体检状态温和呈现（高度保持 46px 不变）
+    if (Base.state.plotTab === "beats") {
+      if (st.ledgerRunning) {
+        dock.innerHTML = `
+          <span class="cp-dock-state"><span class="cp-dock-dot is-busy"></span><span>正在整理记账单…</span></span>
+          <div class="cp-dock-actions"><button type="button" class="cp-btn-secondary" id="la-dock-open-l">查看</button></div>`;
+        dock.querySelector("#la-dock-open-l").addEventListener("click", () => openRightSheet("ledger"));
+        return;
+      }
+      if (st.ledger && st.ledger.status === "pending_approval") {
+        const allPending = (st.ledger.pendingEntries || []).length + (st.ledger.extractedBeats || []).length;
+        const clashN = countUnresolvedConflicts(st.ledger);
+        dock.innerHTML = `
+          <button type="button" class="cp-dock-state" id="la-dock-peek-l" style="text-align:left"><span class="cp-dock-dot is-warn"></span><span style="color:var(--status-warning);font-weight:500">有 ${allPending} 条变化等你看</span></button>
+          <div class="cp-dock-actions">
+            <button type="button" class="${clashN > 0 ? "cp-btn-primary" : "cp-btn-secondary"}" id="la-dock-open-l">看单子</button>
+            ${clashN === 0 ? `<button type="button" class="cp-btn-primary" id="la-dock-quick-ok">记进设定</button>` : ""}
+          </div>`;
+        dock.querySelector("#la-dock-peek-l").addEventListener("click", () => openRightSheet("ledger"));
+        dock.querySelector("#la-dock-open-l").addEventListener("click", () => openRightSheet("ledger"));
+        const qOk = dock.querySelector("#la-dock-quick-ok");
+        if (qOk) qOk.addEventListener("click", commitLedger);
+        return;
+      }
+      if (st.committedReceipt) {
+        const r = st.committedReceipt;
+        const ckPending = st.check.phase === "done" ? st.check.findings.filter((f) => f.state === "pending").length : 0;
+        const desc = r.empty
+          ? `节拍已标成已写，无新变化`
+          : (r.beatsCount > 0 ? `已补 ${r.beatsCount} 拍 · 记入 ${r.count} 条` : `已记入 ${r.count} 条`);
+        dock.innerHTML = `
+          <span class="cp-dock-state">
+            <span class="cp-dock-dot"></span>
+            <span>${esc(desc)}</span>
+            ${!r.empty ? `<button type="button" class="la-text-btn" id="la-dock-undo">撤回</button>` : ""}
+          </span>
+          <div class="cp-dock-actions">
+            <button type="button" class="cp-btn-secondary" id="la-dock-check">${ckPending > 0 ? `毛病（${ckPending}）` : "查毛病"}</button>
+          </div>`;
+        const uBtn = dock.querySelector("#la-dock-undo");
+        if (uBtn) uBtn.addEventListener("click", () => requestUndoCommit(ch.id));
+        dock.querySelector("#la-dock-check").addEventListener("click", () => openRightSheet("check"));
+        return;
+      }
+      // 其余走底稿默认（手写章为「从正文补节拍」，普通章为「继续写正文 / 写正文」）
+      const total = ch.beats.length;
+      const done = ch.beats.filter((b) => b.written).length;
+      const isHandwrittenNoBeats = total === 0 && ch.prose.length > 0;
+      const ckPending = st.check.phase === "done" ? st.check.findings.filter((f) => f.state === "pending").length : 0;
+      dock.innerHTML = `
+        <span class="cp-dock-state">
+          <span class="cp-dock-dot ${isHandwrittenNoBeats ? "is-warn" : ""}"></span>
+          <span>${isHandwrittenNoBeats ? `正文已有 ${ch.wordCount} 字 · 无节拍` : (total > 0 ? `${total} 条 · 正文已有 ${done} 条` : "还没有节拍")}</span>
+        </span>
+        <div class="cp-dock-actions">
+          ${ch.prose.length > 0 && !isHandwrittenNoBeats ? `<button type="button" class="cp-btn-secondary" id="la-dock-check">${ckPending > 0 ? `毛病（${ckPending}）` : "查毛病"}</button>` : ""}
+          <button type="button" class="cp-btn-primary" id="la-dock-main">
+            <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+            <span>${isHandwrittenNoBeats ? "从正文补节拍" : (ch.prose.length > 0 ? "继续写正文" : "写正文")}</span>
+          </button>
+        </div>`;
+      const ckBtn = dock.querySelector("#la-dock-check");
+      if (ckBtn) ckBtn.addEventListener("click", () => openRightSheet("check"));
+      dock.querySelector("#la-dock-main").addEventListener("click", () => {
+        if (isHandwrittenNoBeats) {
+          startBookkeeping(ch.id);
+        } else {
+          simulateWriteAndBookkeep(ch.id);
+        }
+      });
+    }
+  }
+
+  /* ── 核心动作：记账单运行 / 停下 / 点头写入 / 放弃 / 整张撤回 ── */
+  function startBookkeeping(chId, opts) {
+    const id = String(chId || Base.state.chapterId);
+    const st = getChState(id);
+    const o = opts || {};
+    st.ledgerRunning = true;
+    st.ledgerError = null;
+    st.ledgerNotice = null;
+    st.committedReceipt = null;
+    if (app.openTiming === "auto" || o.forceOpen) {
+      openRightSheet("ledger");
+    }
+    addTask(`bk_${id}`, `第 ${getChapterNum(id)} 章 · 对节拍与理变化`, "进行中", id, "ledger", true);
+    renderAll();
+
+    const timer = setTimeout(() => {
+      if (!st.ledgerRunning) return;
+      if (o.forceEmpty) {
+        st.ledgerRunning = false;
+        removeTask(`bk_${id}`);
+        const ch = D.chapters.find((c) => c.id === id);
+        if (ch) ch.beats.forEach((b, i) => { if (i < 5) b.written = true; });
+        st.ledger = { chapterId: id, status: "approved", autoMatchedBeats: [], pendingEntries: [] };
+        st.committedReceipt = { empty: true, count: 0, beatsCount: 0 };
+        openRightSheet(null);
+        showWhisper("已自动标写 5 条节拍，本章没有新设定变化", [
+          { label: "查毛病", onClick: () => openRightSheet("check") },
+        ]);
+        renderAll();
+        return;
+      }
+
+      mockModel.runBookkeeping(id, (res) => {
+        if (!st.ledgerRunning) return;
+        st.ledgerRunning = false;
+        removeTask(`bk_${id}`);
+        if (!res.ok) {
+          const isNoModel = res.code === "unconfigured";
+          st.ledgerError = {
+            title: isNoModel ? "还没接好模型" : "这次没整理出来",
+            message: isNoModel ? "去模型设置里选好可用模型，就能自动对节拍和整理记账单。" : (res.message || "模型请求暂时失败，你可以再试一次。"),
+            needSettings: isNoModel || res.code === "quota",
+          };
+          openRightSheet("ledger");
+          renderAll();
+          return;
+        }
+        st.ledger = polishLedgerCopy(res.data);
+        if (st.ledger.extractedBeats) {
+          st.ledger.extractedBeats.forEach((b) => { if (b.checked === undefined) b.checked = true; });
+        }
+        validateQuotesAgainstProse(id);
+        persistState();
+        if (app.openTiming === "auto" || o.forceOpen) {
+          openRightSheet("ledger");
+        } else {
+          app.rightSheet = null;
+          const totalN = (st.ledger.pendingEntries || []).length + (st.ledger.extractedBeats || []).length;
+          showWhisper(`5 条节拍已标成已写，另有 ${totalN} 条变化等你看`, [
+            { label: "看单子", onClick: () => openRightSheet("ledger") },
+          ]);
+        }
+        renderAll();
+      });
+    }, 300);
+    app.activeTimers.push(timer);
+  }
+
+  function stopBookkeeping() {
+    const ch = Base.getActiveChapter();
+    const st = getChState(ch.id);
+    st.ledgerRunning = false;
+    removeTask(`bk_${ch.id}`);
+    st.ledgerNotice = "已停下，没有改动任何设定。";
+    renderAll();
+  }
+
+  function commitLedger() {
+    const ch = Base.getActiveChapter();
+    const st = getChState(ch.id);
+    const ledger = st.ledger;
+    if (!ledger || ledger.status !== "pending_approval") return;
+
+    const readyEntries = (ledger.pendingEntries || []).filter((e) => {
+      if (e.quoteMissing) return false;
+      if (e.conflict) return e.conflictResolution === "update_canon";
+      return Boolean(e.checked);
+    });
+    const readyBeats = (ledger.extractedBeats || []).filter((b) => b.checked !== false && !b.quoteMissing);
+    if (readyEntries.length === 0 && readyBeats.length === 0) return;
+
+    const snapshot = {
+      people: clone(D.people),
+      secrets: clone(D.secrets),
+      foreshadows: clone(D.foreshadows),
+      beats: clone(ch.beats),
+      ledger: clone(ledger),
+    };
+
+    // 真实更新内存世界数据，切去「人物 / 伏笔 / 节拍」页能立刻看到变化！
+    for (const eb of readyBeats) {
+      if (!ch.beats.some((x) => x.id === eb.id)) {
+        ch.beats.push({
+          id: eb.id,
+          text: eb.text,
+          written: true,
+          highlight: false,
+          people: eb.people || [],
+          chips: [{ kind: "link", text: "从正文补出" }],
+          quote: eb.quote,
+          notes: [],
+        });
+      }
+    }
+    for (const e of readyEntries) {
+      if (e.id === "bk_3_mana") {
+        const xia = D.people.find((p) => p.id === "p_xia");
+        if (xia) xia.stats.魔力 = "2,940";
+      }
+      if (e.id === "bk_3_conflict") {
+        const xia = D.people.find((p) => p.id === "p_xia");
+        if (xia) xia.look = "淡金色长发及腰，浅灰蓝的眼睛（按第 3 章正文更新）";
+      }
+      if (e.id === "bk_3_know") {
+        const k3 = D.secrets.find((s) => s.id === "k3");
+        if (k3) k3.jin = "suspects";
+      }
+      if (e.id === "bk_3_fs1") {
+        const f2 = D.foreshadows.find((f) => f.id === "f2");
+        if (f2) { f2.status = "已回收"; f2.steps[2].done = true; }
+      }
+      if (e.id === "bk_3_fs2") {
+        const f4 = D.foreshadows.find((f) => f.id === "f4");
+        if (f4) { f4.status = "已埋下"; f4.steps[0].done = true; }
+      }
+    }
+
+    ledger.status = "approved";
+    st.committedReceipt = {
+      count: readyEntries.length,
+      beatsCount: readyBeats.length,
+      at: Date.now(),
+      snapshot,
+      hasDependents: app.simulateDependentUndo,
+    };
+    persistState();
+
+    // 刷新底稿数据视图
+    Base.selectChapter(ch.id);
+    openRightSheet(null);
+
+    const skippedClash = countUnresolvedConflicts(snapshot.ledger);
+    const msg = readyBeats.length > 0
+      ? `已补进 ${readyBeats.length} 条节拍、记进设定 ${readyEntries.length} 条`
+      : `已将 ${readyEntries.length} 条变化记进设定${skippedClash > 0 ? `（${skippedClash} 处不一样先不动）` : ""}`;
+    showWhisper(msg, [
+      { label: "整张撤回", onClick: () => requestUndoCommit(ch.id) },
+      { label: "查毛病", onClick: () => openRightSheet("check") },
+    ]);
+  }
+
+  function discardLedger() {
+    const ch = Base.getActiveChapter();
+    const st = getChState(ch.id);
+    if (!st.ledger) return;
+    const backup = clone(st.ledger);
+    st.ledger.status = "voided";
+    st.ledgerNotice = "已放弃这张记账单，设定未作任何改动。";
+    persistState();
+    openRightSheet(null);
+    showWhisper("已放弃这张记账单", [
+      {
+        label: "恢复单子",
+        onClick: () => {
+          st.ledger = backup;
+          st.ledgerNotice = null;
+          persistState();
+          openRightSheet("ledger");
+        },
+      },
+    ]);
+  }
+
+  function requestUndoCommit(chId) {
+    const st = getChState(chId);
+    const r = st.committedReceipt;
+    if (!r || !r.snapshot) return;
+    if (r.hasDependents) {
+      app.modal = {
+        title: "撤回前需要确认",
+        body: "记入这张单子后，你又手动改过「星瑕 · 魔力」。整张撤回会把这处改动一起退回原来的 3,110。",
+        confirmLabel: "仍要整张撤回",
+        cancelLabel: "先不撤回",
+        onConfirm: () => {
+          app.modal = null;
+          executeUndoCommit(chId);
+        },
+      };
+      renderModal();
+      return;
+    }
+    executeUndoCommit(chId);
+  }
+
+  function executeUndoCommit(chId) {
+    const ch = D.chapters.find((c) => c.id === String(chId));
+    const st = getChState(chId);
+    const r = st.committedReceipt;
+    if (!r || !r.snapshot || !ch) return;
+
+    D.people.splice(0, D.people.length, ...clone(r.snapshot.people));
+    D.secrets.splice(0, D.secrets.length, ...clone(r.snapshot.secrets));
+    D.foreshadows.splice(0, D.foreshadows.length, ...clone(r.snapshot.foreshadows));
+    ch.beats = clone(r.snapshot.beats);
+    st.ledger = clone(r.snapshot.ledger);
+    st.ledger.status = "pending_approval";
+    st.ledgerNotice = "已整张撤回刚才记入的变化，你可以改完再点头。";
+    st.committedReceipt = null;
+    persistState();
+
+    Base.selectChapter(ch.id);
+    openRightSheet("ledger");
+    showWhisper("已整张撤回刚才的记账");
+  }
+
+  /* ── 核心动作：查毛病（手动跑 / 停下） ── */
+  function startCheck(chId, opts) {
+    const id = String(chId || Base.state.chapterId);
+    const st = getChState(id);
+    const o = opts || {};
+    st.check.phase = "running";
+    st.check.error = null;
+    st.check.staleAfterEdit = false;
+    openRightSheet("check");
+    addTask(`ck_${id}`, `第 ${getChapterNum(id)} 章 · 写完查毛病`, "检查中 (3/8)", id, "check", true);
+    renderAll();
+
+    const timer = setTimeout(() => {
+      if (st.check.phase !== "running") return;
+      if (o.forceClean) {
+        st.check.phase = "done";
+        st.check.findings = [];
+        st.check.calls = 8;
+        st.check.cost = "$0.016";
+        st.check.partialNote = "有 1 项未查全：读者的盲读问答没返回有效原句，已跳过。";
+        removeTask(`ck_${id}`);
+        renderAll();
+        return;
+      }
+      mockModel.runCheck(id, (res) => {
+        if (st.check.phase !== "running") return;
+        removeTask(`ck_${id}`);
+        if (!res.ok) {
+          st.check.phase = "error";
+          st.check.error = res.message;
+          renderAll();
+          return;
+        }
+        st.check.phase = "done";
+        st.check.findings = (res.findings || []).map((f) => ({ ...f, state: "pending" }));
+        st.check.calls = res.calls || 8;
+        st.check.cost = res.cost || "$0.018";
+        st.check.partialNote = null;
+        renderAll();
+      });
+    }, 350);
+    app.activeTimers.push(timer);
+  }
+
+  function stopCheck() {
+    const ch = Base.getActiveChapter();
+    const st = getChState(ch.id);
+    st.check.phase = "none";
+    removeTask(`ck_${ch.id}`);
+    renderAll();
+  }
+
+  /* ── 核心动作：刚出稿跑记账（真调用底稿假模型逐字出稿 + 自动进记账！） ── */
+  function simulateWriteAndBookkeep(chId) {
+    clearTimers();
+    const id = String(chId || "3");
+    const ch = D.chapters.find((c) => c.id === id);
+    if (!ch) return;
+    if (Base.state.chapterId !== id) Base.selectChapter(id);
+
+    const origProse = ch.prose.slice();
+    ch.prose = [];
+    Base.setProseParagraphs([]);
+    mockModel.setSpeed(5);
+    openRightSheet(null);
+
+    showWhisper("正在逐字写第 3 章正文…", [
+      { label: "快进出完", onClick: () => app.streamCtrl && app.streamCtrl.rush() },
+      { label: "停下", onClick: () => app.streamCtrl && app.streamCtrl.stop() },
+    ]);
+
+    app.streamCtrl = mockModel.streamProse({
+      chapterId: id,
+      versionIndex: 0,
+      onChunk(text) {
+        Base.setStreamingText(text, true);
+      },
+      onDone(draft) {
+        app.streamCtrl = null;
+        Base.setStreamingText("", false);
+        ch.prose = draft.paragraphs.slice();
+        ch.wordCount = draft.wordCount;
+        syncProseDecorations();
+        showWhisper("已写进正文 · 正在自动对节拍与理变化…", [
+          { label: "停下记账", onClick: stopBookkeeping },
+        ]);
+        startBookkeeping(id);
+      },
+      onStop(partial) {
+        app.streamCtrl = null;
+        Base.setStreamingText("", false);
+        ch.prose = partial.paragraphs.length ? partial.paragraphs : origProse;
+        syncProseDecorations();
+        showWhisper("已停下，保留半截正文");
+      },
+      onError(err) {
+        app.streamCtrl = null;
+        Base.setStreamingText("", false);
+        ch.prose = origProse;
+        syncProseDecorations();
+        showWhisper(err.message || "模型暂不可用", err.settings ? [{ label: "去模型设置", onClick: openModelSettingsModal }] : []);
+      },
+    });
+  }
+
+  /* ── 浮动行内改写框（从「改这句」或「去改正文」或半圆拉手进入，走绿笔对照） ── */
+  function openInlineRewriteForQuote(opts) {
+    const ch = Base.getActiveChapter();
+    app.inlineRewrite = {
+      targetQuote: opts.targetQuote || (ch.prose[0] || "").slice(0, 28),
+      instruction: opts.instruction || "",
+      oldSpan: opts.oldSpan || opts.targetQuote || "",
+      newSpan: opts.newSpan || opts.targetQuote || "",
+      findingId: opts.findingId || null,
+      conflictId: opts.conflictId || null,
+      phase: "edit",
+      streamedNew: "",
+    };
+    if (opts.targetQuote) Base.highlightQuote(opts.targetQuote);
+    document.getElementById("btn-pull-handle").setAttribute("aria-expanded", "true");
+    renderInlineRewrite();
+  }
+
+  function runInlineRewriteDiff() {
+    const ir = app.inlineRewrite;
+    if (!ir) return;
+    ir.phase = "diff";
+    ir.streamedNew = "";
+    renderInlineRewrite();
+    const target = ir.newSpan;
+    let i = 0;
+    function step() {
+      if (!app.inlineRewrite || app.inlineRewrite.phase !== "diff") return;
+      i = Math.min(target.length, i + 2);
+      ir.streamedNew = target.slice(0, i);
+      syncProseDecorations();
+      if (i < target.length) {
+        app.activeTimers.push(setTimeout(step, 34));
+      }
+    }
+    step();
+  }
+
+  function acceptInlineRewrite() {
+    const ir = app.inlineRewrite;
+    if (!ir) return;
+    const ch = Base.getActiveChapter();
+    const st = getChState(ch.id);
+
+    // 把正文对应段更新为平常墨色新句
+    const idx = ch.prose.findIndex((p) => p.includes(ir.targetQuote));
+    if (idx >= 0 && ir.oldSpan) {
+      ch.prose[idx] = ch.prose[idx].replace(ir.oldSpan, ir.newSpan);
+    }
+
+    // 如果是体检毛病：标为「已改」沉底，其余毛病保留原地不消失，只挂 stale 轻提醒！
+    if (ir.findingId && st.check) {
+      const f = st.check.findings.find((x) => x.id === ir.findingId);
+      if (f) f.state = "fixed";
+      st.check.staleAfterEdit = true;
+      st.check.handledOpen = true;
+    }
+
+    // 如果是记账单冲突：标为已改回旧设定！
+    if (ir.conflictId && st.ledger) {
+      const c = (st.ledger.pendingEntries || []).find((x) => x.id === ir.conflictId);
+      if (c) c.conflictResolution = "fixed_prose";
+      persistState();
+    }
+
+    app.inlineRewrite = null;
+    document.getElementById("btn-pull-handle").setAttribute("aria-expanded", "false");
+    renderAll();
+    showWhisper("已改好这一句");
+  }
+
+  function closeInlineRewrite() {
+    app.inlineRewrite = null;
+    document.getElementById("btn-pull-handle").setAttribute("aria-expanded", "false");
+    renderInlineRewrite();
+    syncProseDecorations();
+  }
+
+  function renderInlineRewrite() {
+    const host = Base.slots.inlineAi;
+    const ir = app.inlineRewrite;
+    if (!ir) {
+      host.innerHTML = "";
+      return;
+    }
+    if (ir.phase === "edit") {
+      host.innerHTML = `
+        <div class="la-inline-box" role="dialog" aria-label="行内改写">
+          <div class="la-inline-head">
+            <span class="la-inline-target">改这句：“${esc(ir.targetQuote)}”</span>
+            <button type="button" class="la-whisper-close" id="la-ir-close" title="关闭">×</button>
+          </div>
+          <input type="text" class="la-inline-input" id="la-ir-input" value="${esc(ir.instruction)}" placeholder="说说这句想怎么改，按回车开始…" />
+          <div class="la-inline-foot">
+            <span class="la-inline-hint">只在稿纸原处用绿笔对照，满意再收下</span>
+            <div class="la-inline-btns">
+              <button type="button" class="cp-btn-secondary" id="la-ir-cancel">取消</button>
+              <button type="button" class="cp-btn-primary" id="la-ir-go">按这句改</button>
+            </div>
+          </div>
+        </div>`;
+      const input = document.getElementById("la-ir-input");
+      input.focus();
+      input.addEventListener("input", (e) => { ir.instruction = e.target.value; });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") runInlineRewriteDiff();
+        if (e.key === "Escape") closeInlineRewrite();
+      });
+      document.getElementById("la-ir-go").addEventListener("click", runInlineRewriteDiff);
+      document.getElementById("la-ir-cancel").addEventListener("click", closeInlineRewrite);
+      document.getElementById("la-ir-close").addEventListener("click", closeInlineRewrite);
+      return;
+    }
+
+    host.innerHTML = `
+      <div class="la-inline-box" role="dialog" aria-label="确认绿笔改动">
+        <div class="la-inline-foot">
+          <span class="la-inline-target">已用绿笔标出改动，确认后写入正文</span>
+          <div class="la-inline-btns">
+            <button type="button" class="cp-btn-secondary" id="la-ir-back">重写要求</button>
+            <button type="button" class="cp-btn-secondary" id="la-ir-cancel">不要了</button>
+            <button type="button" class="cp-btn-primary" id="la-ir-accept">收下改动</button>
+          </div>
+        </div>
+      </div>`;
+    document.getElementById("la-ir-accept").addEventListener("click", acceptInlineRewrite);
+    document.getElementById("la-ir-back").addEventListener("click", () => { ir.phase = "edit"; syncProseDecorations(); renderInlineRewrite(); });
+    document.getElementById("la-ir-cancel").addEventListener("click", closeInlineRewrite);
+  }
+
+  /* ── 稿纸底部极轻提示条（34px 单行，不盖字） ── */
+  let whisperTimer = null;
+  function showWhisper(text, actions) {
+    if (whisperTimer) clearTimeout(whisperTimer);
+    app.whisper = { text, actions: actions || [] };
+    renderWhisper();
+    if (!actions || actions.length === 0) {
+      whisperTimer = setTimeout(() => { app.whisper = null; renderWhisper(); }, 4200);
+    }
+  }
+  function renderWhisper() {
+    const host = Base.slots.paperBottom;
+    if (!app.whisper || app.inlineRewrite) {
+      host.innerHTML = "";
+      return;
+    }
+    host.innerHTML = `
+      <div class="la-paper-whisper" role="status">
+        <span>${esc(app.whisper.text)}</span>
+        ${app.whisper.actions.map((a, idx) => `<button type="button" class="la-whisper-act" data-wa="${idx}">${esc(a.label)}</button>`).join("")}
+        <button type="button" class="la-whisper-close" id="la-w-close" aria-label="关闭提示">×</button>
+      </div>`;
+    host.querySelectorAll("[data-wa]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-wa"));
+        const act = app.whisper && app.whisper.actions[idx];
+        app.whisper = null;
+        renderWhisper();
+        if (act && act.onClick) act.onClick();
+      });
+    });
+    const cl = document.getElementById("la-w-close");
+    if (cl) cl.addEventListener("click", () => { app.whisper = null; renderWhisper(); });
+  }
+
+  /* ── 底部面板与最底细栏角标同步 ── */
+  function getChapterNum(id) {
+    const c = D.chapters.find((x) => x.id === String(id));
+    return c ? c.num : id;
+  }
+  function addTask(id, title, status, chapterId, sheet, running) {
+    app.tasks = app.tasks.filter((t) => t.id !== id);
+    app.tasks.unshift({ id, title, status, chapterId, sheet, running });
+    renderBottomPanelSync();
+  }
+  function removeTask(id) {
+    app.tasks = app.tasks.filter((t) => t.id !== id);
+    renderBottomPanelSync();
+  }
+  function renderBottomPanelSync() {
+    const pendingList = [];
+    for (const ch of D.chapters) {
+      const st = app.chapters[ch.id];
+      if (st && st.ledger && st.ledger.status === "pending_approval") {
+        const n = (st.ledger.pendingEntries || []).length + (st.ledger.extractedBeats || []).length;
+        pendingList.push({ id: `wait_${ch.id}`, title: `第 ${ch.num} 章《${ch.title}》 · 记账单待点头（${n} 条）`, status: "等你点头", chapterId: ch.id, sheet: "ledger", running: false });
+      }
+    }
+    const allItems = [...app.tasks, ...pendingList];
+
+    // 更新最底细栏「面板」按钮角标
+    const bpBtn = document.getElementById("btn-bottom-panel");
+    const oldBadge = bpBtn.querySelector(".la-sbb-badge");
+    if (oldBadge) oldBadge.remove();
+    if (allItems.length > 0) {
+      const b = document.createElement("span");
+      b.className = "la-sbb-badge";
+      b.textContent = String(allItems.length);
+      bpBtn.appendChild(b);
+    }
+
+    const body = Base.slots.bottomPanelBody;
+    if (!allItems.length) {
+      body.innerHTML = `<div style="color:var(--text-muted)">当前没有进行中的后台任务，也没有等待处理的记账单。</div>`;
+      return;
+    }
+    body.innerHTML = allItems.map((t) => `
+      <div class="la-bp-row">
+        <div class="la-bp-left">
+          <span class="${t.running ? "cp-dock-dot is-busy" : "la-dot-warn"}"></span>
+          <span>${esc(t.title)}</span>
+          <span style="color:var(--text-muted);font-size:11.5px">${esc(t.status)}</span>
+        </div>
+        <button type="button" class="la-text-btn" data-bp-jump="${esc(t.chapterId)}" data-bp-sheet="${esc(t.sheet)}">${t.running ? "去看进度" : "去处理"}</button>
+      </div>`).join("");
+    body.querySelectorAll("[data-bp-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        Base.selectChapter(btn.getAttribute("data-bp-jump"));
+        openRightSheet(btn.getAttribute("data-bp-sheet"));
+      });
+    });
+  }
+
+  /* ── 居中决策对话框（撤回依赖确认 / 模型设置） ── */
+  function openModelSettingsModal() {
+    app.modal = {
+      title: "模型设置（模拟）",
+      body: `当前模型状态为「${mockModel.getStatus()}」。接好可用模型后，记账单、补节拍和查毛病就能立刻恢复正常。`,
+      confirmLabel: "切回已接好模型",
+      cancelLabel: "先关闭",
+      onConfirm: () => {
+        mockModel.setStatus("ready");
+        app.modal = null;
+        const st = getChState();
+        st.ledgerError = null;
+        if (st.check.phase === "error") st.check.phase = "none";
+        renderModal();
+        showWhisper("模型已接好，可以重新整理或查毛病了");
+        renderAll();
+      },
+    };
+    renderModal();
+  }
+
+  function renderModal() {
+    if (!app.modal) {
+      modalHost.innerHTML = "";
+      return;
+    }
+    const m = app.modal;
+    modalHost.innerHTML = `
+      <div class="la-modal-mask" id="la-modal-mask">
+        <div class="la-modal" role="dialog" aria-modal="true" aria-label="${esc(m.title)}">
+          <div class="la-modal-title">${esc(m.title)}</div>
+          <div class="la-modal-body">${esc(m.body)}</div>
+          <div class="la-modal-foot">
+            <button type="button" class="cp-btn-secondary" id="la-m-cancel">${esc(m.cancelLabel || "取消")}</button>
+            <button type="button" class="cp-btn-primary" id="la-m-ok">${esc(m.confirmLabel || "确定")}</button>
+          </div>
+        </div>
+      </div>`;
+    document.getElementById("la-m-cancel").addEventListener("click", () => { app.modal = null; renderModal(); });
+    document.getElementById("la-modal-mask").addEventListener("click", (e) => { if (e.target.id === "la-modal-mask") { app.modal = null; renderModal(); } });
+    document.getElementById("la-m-ok").addEventListener("click", () => { if (m.onConfirm) m.onConfirm(); });
+  }
+
+  /* ── 右栏「⋯」菜单（写完查毛病 / 重理记账 / 补漏节拍） ── */
+  function togglePlotMorePopover(anchorBtn) {
+    if (app.popover) {
+      app.popover = null;
+      popHost.innerHTML = "";
+      return;
+    }
+    const rect = anchorBtn.getBoundingClientRect();
+    const ch = Base.getActiveChapter();
+    app.popover = true;
+    popHost.innerHTML = `
+      <div class="la-popover" style="top:${Math.round(rect.bottom + 6)}px;right:${Math.round(window.innerWidth - rect.right)}px">
+        <button type="button" class="la-pop-item" data-pop="check">
+          <span class="la-pop-item-t">写完查毛病</span>
+          <span class="la-pop-item-s">手动查穿帮与泄底 · 最多约 27 次调用</span>
+        </button>
+        <button type="button" class="la-pop-item" data-pop="ledger">
+          <span class="la-pop-item-t">整理本章记账单</span>
+          <span class="la-pop-item-s">自动对上节拍，列出新设定变化等你点头</span>
+        </button>
+        <button type="button" class="la-pop-item" data-pop="extract">
+          <span class="la-pop-item-t">从正文补出节拍</span>
+          <span class="la-pop-item-s">把没建节拍的手写段落补进本章</span>
+        </button>
+        <div class="la-pop-sep"></div>
+        <button type="button" class="la-pop-item" data-pop="prompt-preview">
+          <span class="la-pop-item-t">看看发给写手的内容</span>
+          <span class="la-pop-item-s">只读查看本章简报与保密边界</span>
+        </button>
+      </div>`;
+    popHost.querySelectorAll("[data-pop]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.getAttribute("data-pop");
+        app.popover = null;
+        popHost.innerHTML = "";
+        if (act === "check") openRightSheet("check");
+        else if (act === "ledger") startBookkeeping(ch.id);
+        else if (act === "extract") {
+          if (ch.prose.length === 0) showWhisper("这一章还没有正文，先写几段再补节拍");
+          else startBookkeeping(ch.id);
+        } else if (act === "prompt-preview") {
+          showWhisper("本章已带 6 条节拍、2 位在场人物与 4 条保密边界");
+        }
+      });
+    });
+  }
+
+  document.getElementById("btn-plot-more").addEventListener("click", (e) => {
+    e.stopPropagation();
+    togglePlotMorePopover(e.currentTarget);
+  });
+  document.addEventListener("click", () => {
+    if (app.popover) { app.popover = null; popHost.innerHTML = ""; }
+    if (app.demoMenuOpen) { app.demoMenuOpen = false; renderDemoBar(); }
+  });
+
+  /* ── 监听作者直接在稿纸上改正文：只让原句不见的那几条失效，绝不清空整单 ── */
+  const proseArticle = document.getElementById("prose-article");
+  let proseEditDebounce = null;
+  proseArticle.addEventListener("input", () => {
+    if (app.inlineRewrite && app.inlineRewrite.phase === "diff") return;
+    if (proseEditDebounce) clearTimeout(proseEditDebounce);
+    proseEditDebounce = setTimeout(() => {
+      const ch = Base.getActiveChapter();
+      const paras = [...proseArticle.querySelectorAll("p")].map((p) => p.textContent || "").filter((t) => t.trim());
+      ch.prose = paras;
+      ch.wordCount = paras.join("").replace(/\s+/g, "").length;
+      validateQuotesAgainstProse(ch.id);
+      if (app.rightSheet === "ledger") {
+        renderLedgerPane();
+        renderDock();
+      }
+    }, 280);
+  });
+
+  /* ── 监听底稿事件：页签切换、换章、底边半圆小拉手 ── */
+  Base.on("plot-tab-change", () => {
+    if (app.rightSheet !== null) {
+      app.rightSheet = null;
+      renderAll();
+    } else {
+      renderDock();
+    }
+  });
+
+  Base.on("chapter-change", (ch) => {
+    app.inlineRewrite = null;
+    app.whisper = null;
+    validateQuotesAgainstProse(ch.id);
+    const st = getChState(ch.id);
+    // 若切到的章本身正挂着未点头单子，默认先看节拍还是摊开？保持当前若非主动跳转则留在节拍页，点「看单子」或跨章「去点头」再摊开，避免切章吓一跳
+    if (app.rightSheet && !(st.ledger && st.ledger.status === "pending_approval" && app.rightSheet === "ledger")) {
+      app.rightSheet = null;
+    }
+    renderAll();
+  });
+
+  Base.on("handle-toggle", (open) => {
+    if (open) {
+      const ch = Base.getActiveChapter();
+      const firstSentence = (ch.prose[0] || "这一段还没有正文").slice(0, 26);
+      openInlineRewriteForQuote({
+        targetQuote: firstSentence,
+        instruction: "",
+        oldSpan: firstSentence,
+        newSpan: firstSentence + "（已按要求微调）",
+      });
+    } else {
+      closeInlineRewrite();
+    }
+  });
+
+  /* ── 演示条（清晰区分于产品界面，一键切遍题目二全部场面） ── */
+  const demoHost = document.createElement("div");
+  demoHost.id = "la-demo-host";
+  document.body.appendChild(demoHost);
+
+  function resetAllDemoData() {
+    clearTimers();
+    localStorage.removeItem(STORAGE_KEY);
+    mockModel.setStatus("ready");
+    D.people.splice(0, D.people.length, ...clone(INITIAL_PEOPLE));
+    D.secrets.splice(0, D.secrets.length, ...clone(INITIAL_SECRETS));
+    D.foreshadows.splice(0, D.foreshadows.length, ...clone(INITIAL_FORESHADOWS));
+    D.chapters.splice(0, D.chapters.length, ...clone(INITIAL_CHAPTERS));
+    app.chapters = makeInitialChapterStates();
+    app.tasks = [];
+    app.inlineRewrite = null;
+    app.whisper = null;
+    app.modal = null;
+    app.simulateDependentUndo = false;
+  }
+
+  function applyDemoScene(scene) {
+    app.activeDemo = scene;
+    app.demoMenuOpen = false;
+    clearTimers();
+    mockModel.setStatus("ready");
+    app.inlineRewrite = null;
+    app.whisper = null;
+    app.modal = null;
+
+    if (scene === "pending") {
+      resetAllDemoData();
+      app.activeDemo = "pending";
+      Base.setAppearance("light");
+      Base.setBottomPanel(false);
+      Base.selectChapter("3");
+      openRightSheet(app.openTiming === "auto" ? "ledger" : null);
+    } else if (scene === "running") {
+      resetAllDemoData();
+      app.activeDemo = "running";
+      Base.setAppearance("light");
+      Base.setBottomPanel(true, "tasks");
+      simulateWriteAndBookkeep("3");
+    } else if (scene === "heavy") {
+      resetAllDemoData();
+      app.activeDemo = "heavy";
+      Base.setAppearance("light");
+      Base.setBottomPanel(false);
+      Base.selectChapter("3");
+      const st = getChState("3");
+      st.ledger = buildHeavyLedger();
+      openRightSheet("ledger");
+    } else if (scene === "handwritten") {
+      resetAllDemoData();
+      app.activeDemo = "handwritten";
+      Base.setAppearance("light");
+      Base.setBottomPanel(false);
+      // 演示手写章时把第 3 章视为已记进设定，聚焦展示第 4 章补拍与记账
+      getChState("3").ledger.status = "approved";
+      Base.selectChapter("4");
+      const st = getChState("4");
+      st.ledger = polishLedgerCopy(clone(INITIAL_CHAPTERS.find((c) => c.id === "4").bookkeeping));
+      st.ledger.status = "pending_approval";
+      st.ledger.extractedBeats.forEach((b) => { b.checked = true; });
+      openRightSheet("ledger");
+    } else if (scene === "check") {
+      resetAllDemoData();
+      app.activeDemo = "check";
+      Base.setAppearance("light");
+      Base.setBottomPanel(false);
+      Base.selectChapter("3");
+      const st = getChState("3");
+      st.ledger.status = "approved";
+      st.committedReceipt = { count: 6, beatsCount: 0, at: Date.now(), snapshot: { people: clone(D.people), secrets: clone(D.secrets), foreshadows: clone(D.foreshadows), beats: clone(D.chapters[2].beats), ledger: clone(INITIAL_CHAPTERS[2].bookkeeping) }, hasDependents: false };
+      st.check.phase = "done";
+      st.check.findings = clone(INITIAL_CHAPTERS[2].checks).map((f) => ({ ...f, state: "pending" }));
+      st.check.staleAfterEdit = false;
+      openRightSheet("check");
+    } else if (scene === "cross") {
+      resetAllDemoData();
+      app.activeDemo = "cross";
+      Base.setAppearance("light");
+      Base.setBottomPanel(true, "tasks");
+      Base.selectChapter("5");
+      openRightSheet(null);
+    } else if (scene === "empty_result") {
+      resetAllDemoData();
+      app.activeDemo = "empty_result";
+      Base.setBottomPanel(false);
+      Base.selectChapter("3");
+      startBookkeeping("3", { forceEmpty: true });
+    } else if (scene === "prose_edited") {
+      resetAllDemoData();
+      app.activeDemo = "prose_edited";
+      Base.setBottomPanel(false);
+      Base.selectChapter("3");
+      const ch3 = D.chapters.find((c) => c.id === "3");
+      // 模拟作者手改了一处原句（周姨那句删掉），其余 6 条照常保活！
+      ch3.prose[9] = "玄关门缝底下忽然滑进一只没有邮票的牛皮纸信封。星瑕披上外套开门，走廊里空无一人。她回头把信封拆开，里面只夹着一张印着旧城西巷修表铺地址的泛黄收据。";
+      validateQuotesAgainstProse("3");
+      openRightSheet("ledger");
+      showWhisper("已模拟手改第 10 段：只有找不到原句的「周姨」失效，其余条目保留");
+    } else if (scene === "no_model") {
+      resetAllDemoData();
+      app.activeDemo = "no_model";
+      Base.setBottomPanel(false);
+      Base.selectChapter("3");
+      mockModel.setStatus("unconfigured");
+      startBookkeeping("3");
+    } else if (scene === "failed") {
+      resetAllDemoData();
+      app.activeDemo = "failed";
+      Base.setBottomPanel(false);
+      Base.selectChapter("3");
+      mockModel.setStatus("network");
+      startBookkeeping("3");
+    } else if (scene === "undo_dependents") {
+      resetAllDemoData();
+      app.activeDemo = "undo_dependents";
+      Base.setBottomPanel(false);
+      Base.selectChapter("3");
+      app.simulateDependentUndo = true;
+      openRightSheet("ledger");
+      commitLedger();
+      requestUndoCommit("3");
+    } else if (scene === "check_clean") {
+      resetAllDemoData();
+      app.activeDemo = "check_clean";
+      Base.setBottomPanel(false);
+      Base.selectChapter("3");
+      const st = getChState("3");
+      st.ledger.status = "approved";
+      startCheck("3", { forceClean: true });
+    }
+    renderAll();
+  }
+
+  function renderDemoBar() {
+    const isDark = Base.state.appearance === "dark";
+    const items = [
+      { id: "pending", label: "待点头" },
+      { id: "running", label: "出稿跑记账" },
+      { id: "heavy", label: "很多条(20)" },
+      { id: "handwritten", label: "手写补拍" },
+      { id: "check", label: "查毛病" },
+      { id: "cross", label: "跨章提醒" },
+    ];
+    demoHost.innerHTML = `
+      ${app.demoMenuOpen ? `
+        <div class="la-demo-menu" id="la-demo-menu">
+          <button type="button" data-dscene="empty_result">结果为空（无新变化不弹单）</button>
+          <button type="button" data-dscene="prose_edited">正文改字（仅删句那条失效）</button>
+          <button type="button" data-dscene="no_model">没接模型（引导去设置）</button>
+          <button type="button" data-dscene="failed">记账失败（网络断开可重试）</button>
+          <button type="button" data-dscene="undo_dependents">撤回撞手改（弹依赖确认框）</button>
+          <button type="button" data-dscene="check_clean">体检 0 毛病（附没查全提示）</button>
+          <button type="button" data-dscene="pending">重置全部演示数据</button>
+        </div>` : ""}
+      <div class="la-demo-bar" title="此条仅用于切换评审演示场面，不是产品界面的一部分">
+        <span class="la-demo-tag">演示</span>
+        ${items.map((it) => `<button type="button" class="la-demo-btn ${app.activeDemo === it.id ? "is-on" : ""}" data-dscene="${it.id}">${it.label}</button>`).join("")}
+        <span class="la-demo-sep"></span>
+        <button type="button" class="la-demo-btn ${app.openTiming === "dock" ? "is-on" : ""}" id="la-demo-timing" title="切换写完后的摊开时机：先放底栏（缺省） / 自动摊开">${app.openTiming === "dock" ? "底栏先提醒" : "写完自动摊开"}</button>
+        <span class="la-demo-sep"></span>
+        <button type="button" class="la-demo-btn" id="la-demo-more">更多态 ▾</button>
+        <button type="button" class="la-demo-btn ${isDark ? "is-on" : ""}" id="la-demo-dark">${isDark ? "亮色" : "暗色"}</button>
+      </div>`;
+
+    demoHost.querySelectorAll("[data-dscene]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        applyDemoScene(btn.getAttribute("data-dscene"));
+      });
+    });
+    document.getElementById("la-demo-timing").addEventListener("click", (e) => {
+      e.stopPropagation();
+      app.openTiming = app.openTiming === "dock" ? "auto" : "dock";
+      const st = getChState();
+      if (st.ledger && st.ledger.status === "pending_approval") {
+        app.rightSheet = app.openTiming === "auto" ? "ledger" : null;
+      }
+      renderAll();
+    });
+    document.getElementById("la-demo-more").addEventListener("click", (e) => {
+      e.stopPropagation();
+      app.demoMenuOpen = !app.demoMenuOpen;
+      renderDemoBar();
+    });
+    document.getElementById("la-demo-dark").addEventListener("click", (e) => {
+      e.stopPropagation();
+      Base.setAppearance(Base.state.appearance === "dark" ? "light" : "dark");
+      renderDemoBar();
+    });
+  }
+
+  function renderAll() {
+    syncProseDecorations();
+    decorateDirectoryPending();
+    renderCrossChapterNotice();
+    syncRightPanesVisibility();
+    if (app.rightSheet === "ledger") renderLedgerPane();
+    if (app.rightSheet === "check") renderCheckPane();
+    renderDock();
+    renderInlineRewrite();
+    renderWhisper();
+    renderBottomPanelSync();
+    renderModal();
+    renderDemoBar();
+  }
+
+  /* ── 启动初始化（支持 URL ?scene=heavy&theme=dark 方便截 2 倍图） ── */
+  const qs = new URLSearchParams(location.search);
+  const urlScene = qs.get("scene");
+  if (!urlScene) {
+    restorePersisted();
+  }
+  if (urlScene) {
+    applyDemoScene(urlScene);
+    if (qs.get("theme") === "dark") Base.setAppearance("dark");
+    renderAll();
+  } else {
+    renderAll();
+  }
+
+  window.NBLedgerA = {
+    applyDemoScene,
+    openRightSheet,
+    startBookkeeping,
+    commitLedger,
+    startCheck,
+    openInlineRewriteForQuote,
+    app,
+  };
+})();
+</script>
+</body>
+</html>
