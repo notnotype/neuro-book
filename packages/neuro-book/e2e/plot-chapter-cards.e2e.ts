@@ -321,8 +321,9 @@ test("五页卡顶同高同基线、卡片同宽，右栏最窄时仍同高且�
     const tabs = page.locator("[data-cheat-tabs]:visible");
     await expect(tabs).toHaveAttribute("data-tab-mode", "icon");
     await expect(page.locator("[data-cheat-tab-picker]:visible")).toHaveCount(0);
-    await expect(tabs.locator('[role="tab"]')).toHaveCount(5);
+    await expect(tabs.locator('[role="tab"]')).toHaveCount(6);
     await expect(tabs.locator('[data-tab-value="beats"]')).toHaveAttribute("aria-label", /节拍/u);
+    await expect(tabs.locator('[data-tab-value="canon"]')).toHaveAttribute("aria-label", /设定/u);
 
     const narrow = await measureHeads();
     expect(PAGES.map((name) => narrow[name]!.height)).toEqual([44, 44, 44, 44, 44]);
@@ -349,16 +350,28 @@ test("细纲页：出场的人、逐条节拍、秘密与还要守住的、变�
     const sheet = panel(page).locator("[data-cheat-outline-sheet]");
     await expect(sheet.locator("[data-cheat-outline-beat]")).toHaveCount(rows);
     await expect(sheet.locator("[data-cheat-outline-group]").first()).toContainText("星瑕");
-    await expect(sheet.locator("[data-cheat-secrets]").first()).toContainText("那几年哥哥是被软禁");
-    await expect(sheet.locator("[data-cheat-guarded]").first()).toHaveText(/还要守住 \d+ 件/u);
+    // 卷首收拢全章待守秘密，展开可见“哥哥就是星瑕”。
+    await expect(sheet.locator("[data-cheat-guarded]").first()).toHaveText(/本章还需守住 \d+ 个秘密/u);
     await sheet.locator("[data-cheat-guarded]").first().click();
     await expect(sheet.locator("[data-cheat-secrets]").first()).toContainText("哥哥就是星瑕");
+    // 场底“本场记账”默认收拢为一行微注，展开后揭示与变化明细都在。
+    const ledgerToggle = sheet.locator("[data-cheat-ledger-toggle]").first();
+    await expect(ledgerToggle).toBeVisible();
+    await ledgerToggle.click();
+    await expect(sheet.locator('[data-cheat-ledger="secrets"]').first()).toContainText("那几年哥哥是被软禁");
     await expect(sheet.locator('[data-cheat-ledger="changes"]').first()).toContainText("存款");
-    // 发给写手的内容紧跟在细纲卡下面，自成一张，同一个滚动区里。
-    await expect(panel(page).locator("[data-chapter-brief]")).toBeVisible();
-    const [above, below] = [await boxOf(sheet), await boxOf(panel(page).locator("[data-chapter-brief]"))];
+    // 发给写手的内容收为细纲卡尾一行极简入口，点开平滑展开面板内抽屉。
+    const briefBar = panel(page).locator("[data-chapter-brief]");
+    await expect(briefBar).toBeVisible();
+    const [above, below] = [await boxOf(sheet), await boxOf(briefBar)];
     expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
     expect(Math.round(below.width)).toBe(Math.round(above.width));
+    await briefBar.locator("button").first().click();
+    const briefDrawer = panel(page).locator("[data-brief-drawer]");
+    await expect(briefDrawer).toBeVisible();
+    await expect(briefDrawer.locator("[data-brief-text]")).toBeVisible();
+    await briefDrawer.locator("[data-brief-close]").click();
+    await expect(briefDrawer).toHaveCount(0);
     // 底栏和节拍页一样：写正文，或者有几条可能写过了就先对上正文；同屏只有这一个主按钮。
     await expect(panel(page).locator('[data-cheat-next="prose"], [data-cheat-next="match"]')).toHaveCount(1);
 
