@@ -11,7 +11,7 @@
  * - **草稿盖着的原文改不了**：用户的输入落在上面时整个事务被拒（`filterTransaction`），否则对照会对不上。程序换的内容（重载、
  *   写回回填，`addToHistory: false`）与撤销不拦：拦了文档就与磁盘、历史脱节；它们动到这段原文时这一处作废，宿主从 `inlineDrafts()` 里少了它知道。
  * - **收下是撤销历史里单独的一步**：写入的事务前后各封一次组（`closeHistory`），之前之后的打字都不并进来，Ctrl+Z 一步整个退回；一次收下几处也是
- *   一步。新写进去的字从改稿的笔色慢慢干成正文的墨色（`ACCEPTED_CLASS`，时长在样式里），放完就撤掉装饰。
+ *   一步。新写进去的字从改稿的笔色（接着写的从一层淡底）慢慢干成正文的墨色（`ACCEPTED_CLASS`，时长在样式里），放完就撤掉装饰。
  */
 
 import {Extension} from "@tiptap/core";
@@ -278,10 +278,10 @@ export function addedElement(mark: HunkMark | null, parts: readonly InkPart[], d
     element.append(...inkOf(parts, writing), ...(writing ? [caretElement()] : []));
     return element;
 }
-/** 新加的几段，画成正文里的段落。 */
-export function paragraphsElement(lines: readonly DraftParagraph[], indent: boolean, inkAt: (line: DraftParagraph, index: number) => HTMLElement): HTMLElement {
+/** 新加的几段，画成正文里的段落。`fresh`：接着写的稿，样式给它垫一层淡底。 */
+export function paragraphsElement(lines: readonly DraftParagraph[], indent: boolean, inkAt: (line: DraftParagraph, index: number) => HTMLElement, fresh = false): HTMLElement {
     const block = document.createElement("div");
-    block.className = "nb-inline-draft-paragraphs";
+    block.className = fresh ? "nb-inline-draft-paragraphs nb-inline-draft-new" : "nb-inline-draft-paragraphs";
     lines.forEach((line, index) => {
         const paragraph = document.createElement("p");
         if (indent) paragraph.className = PROSE_INDENT_CLASS;
@@ -426,7 +426,7 @@ function insertDecorations(doc: PMNode, draft: DraftState): Decoration[] {
     const indent = inProse(doc.resolve(block.end));
     return [
         ...(block.node.content.size === 0 ? [Decoration.node(block.pos, block.end, {class: "nb-inline-draft-blank"})] : []),
-        Decoration.widget(block.end, () => paragraphsElement(lines, indent, (line, index) => addedElement(null, partsOf(line), draft, writing && index === lines.length - 1)), {side: 1, ignoreSelection: true, stopEvent: () => true, key: `new:${String(draft.id)}:${draft.phase}:${String(draft.plain)}:${JSON.stringify(lines)}`}),
+        Decoration.widget(block.end, () => paragraphsElement(lines, indent, (line, index) => addedElement(null, partsOf(line), draft, writing && index === lines.length - 1), true), {side: 1, ignoreSelection: true, stopEvent: () => true, key: `new:${String(draft.id)}:${draft.phase}:${String(draft.plain)}:${JSON.stringify(lines)}`}),
     ];
 }
 
@@ -583,7 +583,7 @@ export function markInlineDrafts(editor: Editor, numbers: ReadonlyMap<number, nu
 
 /** 去掉中间的省略处：读得出不是连着的。 */
 const GAP = "\n……\n";
-/** 这几处的原文与它们前后的正文。`between` 是两处之间最多带多少字。 */
+/** 这几处的原文与它们前后的正文。`between` 是两处之间最多带多少字。选中的字在段首、段末时，与邻段之间的换行也带着：圈回正文里看得出分段。 */
 export function inlineDraftSource(state: EditorState, ids: readonly number[], limits: {readonly before: number; readonly between: number; readonly after: number}): InlineDraftSource | null {
     const drafts = draftsOf(state).filter((draft) => ids.includes(draft.id));
     const last = drafts.at(-1);
@@ -595,12 +595,13 @@ export function inlineDraftSource(state: EditorState, ids: readonly number[], li
     const startOf = (draft: DraftState): number => (draft.kind === "insert" ? endOf(draft) : draft.from);
     const places = drafts.map((draft, index) => {
         const selection = draft.kind === "insert" ? "" : draft.original;
-        if (index === 0) return {before: said(0, startOf(draft)).trimEnd().slice(-limits.before), selection};
+        if (index === 0) return {before: (draft.kind === "insert" ? said(0, startOf(draft)).trimEnd() : said(0, startOf(draft))).slice(-limits.before), selection};
         const between = said(endOf(drafts[index - 1]!), startOf(draft));
         const half = Math.floor((limits.between - GAP.length) / 2);
         return {before: between.length <= limits.between ? between : `${between.slice(0, half)}${GAP}${between.slice(-half)}`, selection};
     });
-    return {places, after: said(endOf(last), doc.content.size).trimStart().slice(0, limits.after)};
+    const after = said(endOf(last), doc.content.size);
+    return {places, after: (last.kind === "insert" ? after.trimStart() : after).slice(0, limits.after)};
 }
 
 /** 回到写要求那一步：已有的稿不画了。 */

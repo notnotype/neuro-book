@@ -175,7 +175,7 @@ function onKeydown(event: KeyboardEvent): void {
 </template>
 
 <style scoped>
-/* 与写要求的那一行（`MarkdownAiPrompt.vue`）同一套尺寸：换过来时图标、字、右边的主按钮都在原处。 */
+/* 与稿纸上的框（`MarkdownAiBox.vue`）同一套尺寸：换过来时图标、字、右边的主按钮都在原处。 */
 .markdown-ai-bar {
     display: flex;
     flex-shrink: 0;

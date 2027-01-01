@@ -198,7 +198,7 @@ describe("改写选中的一段", () => {
         const editor = open("雨停了。\n\n第一段*想着*。\n\n第二段。\n\n门关上了。\n");
         select(editor, "第一段", "第二段。");
         openInlineDraft(editor);
-        expect(inlineDraftSource(editor, {before: 100, after: 100})).toEqual({places: [{selection: "第一段想着。\n第二段。", before: "雨停了。"}], after: "门关上了。"});
+        expect(inlineDraftSource(editor, {before: 100, after: 100})).toEqual({places: [{selection: "第一段想着。\n第二段。", before: "雨停了。\n"}], after: "\n门关上了。"});
         reviewInlineDraft(editor, "第一段想着，改了。\n第二段。\n第三段。");
         expect(page(editor)).toEqual(["雨停了。", "第一段想着+，改了+。", "第二段。", "+第三段。+", "门关上了。"]);
         applyInlineDraft(editor);

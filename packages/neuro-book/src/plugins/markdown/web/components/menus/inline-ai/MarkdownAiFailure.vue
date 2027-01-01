@@ -20,7 +20,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{(event: "settings"): void}>();
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 /** 在设置里才能解决的几类；其余的再试一次就行，不引人去设置。 */
-const fixable = computed(() => props.fixable ?? (props.failure === "unconfigured" || props.failure === "auth" || props.failure === "quota"));
+const fixable = computed(() => props.fixable ?? (props.failure === "unconfigured" || props.failure === "unusable" || props.failure === "auth" || props.failure === "quota"));
 const message = computed(() => props.message ?? (props.failure === null ? "" : text(`ai.failure.${props.failure}`)));
 const outcome = ref<"copied" | "failed" | null>(null);
 watch(() => props.copy, () => void (outcome.value = null));

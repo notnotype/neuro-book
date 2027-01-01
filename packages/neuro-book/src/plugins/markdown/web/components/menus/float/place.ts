@@ -54,7 +54,7 @@ export interface Obstacle {
     readonly top: number;
     readonly bottom: number;
 }
-/** 圈上一起改的小按钮：摆法同菜单，但不压着改写框。选区紧挨着框、那一边放不下时换另一边；两边都不行时越过框，放在框的外面。 */
+/** “也说说这几个字”的小按钮：摆法同菜单，但不压着改写框。选区紧挨着框、那一边放不下时换另一边；两边都不行时越过框，放在框的外面。 */
 export function placePill(anchor: Anchor, area: Area, size: {readonly width: number; readonly height: number}, card: Obstacle | null): {readonly left: number; readonly top: number} {
     const {left, top} = placeMenu(anchor, area, size);
     const free = (at: number): boolean => at >= EDGE_BLOCK && at + size.height <= area.height - EDGE_BLOCK && (card === null || at + size.height <= card.top || at >= card.bottom);

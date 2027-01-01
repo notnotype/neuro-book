@@ -129,6 +129,17 @@ async function openChapter(page: Page): Promise<void> {
     await expect(prose(page)).toContainText("星瑕决定从第二条开始");
 }
 
+/** 圈着的几处在正文里的号；正看着的那一处 `data-current="true"`。 */
+const marks = (page: Page): Locator => prose(page).locator(".nb-inline-draft-number");
+/** 写总的那句话的输入框；各处自己的意见另有输入框。 */
+const line = (page: Page): Locator => page.locator("[data-inline-ai-line] textarea");
+/** 从框里一处一处跳到第 `number` 处。 */
+async function goTo(page: Page, number: string): Promise<void> {
+    const current = prose(page).locator('.nb-inline-draft-number[data-current="true"]');
+    for (let step = 0; step < 10 && await current.getAttribute("data-number") !== number; step += 1) await page.locator("[data-inline-ai-next]").click();
+    await expect(current).toHaveAttribute("data-number", number);
+}
+
 /** 两帧以后：该出的都出了。 */
 const frames = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 
@@ -466,7 +477,7 @@ async function circle(page: Page, chosen: string): Promise<void> {
     }, chosen);
     await expect.poll(() => selected(page)).toBe(chosen);
     await page.keyboard.press("Control+j");
-    await expect(page.locator("[data-inline-ai-prompt]").getByRole("textbox")).toBeFocused();
+    await expect(line(page)).toBeFocused();
 }
 /** 把 `chosen` 改一版，等它写完。 */
 async function rewrite(page: Page, chosen: string, reply: string, cut = false): Promise<void> {
@@ -532,8 +543,8 @@ test("一句话改几处：框停在底部，各处在正文原处出字；退�
     const box = page.locator('[data-inline-ai-review="ready"]').getByRole("textbox");
     await expect(box).toBeVisible();
     expect(await file()).toBe(MARKED_TEXT);
-    const first = places.first();
-    await expect(first).toHaveAttribute("data-current", "");
+    await expect(marks(page)).toHaveCount(4);
+    await expect(marks(page).first()).toHaveAttribute("data-current", "true");
     await expectClear(page, added(page).first());
 
     // 滚走了：回车不收看不见的那一处，只滚回来。远远滚开的，和字刚好滚没、只剩行下小字露着的都一样。第一处只删字，看划掉的那几个。
@@ -547,16 +558,16 @@ test("一句话改几处：框停在底部，各处在正文原处出字；退�
             await page.keyboard.press("Enter");
             await expect(gone).toBeInViewport({timeout: 300});
         }).toPass();
-        await expect(places).toHaveCount(4);
+        await expect(marks(page)).toHaveCount(4);
     }
 
     // 退掉第二处，收下第一处。
-    await places.nth(1).getByRole("button").click();
+    await goTo(page, "2");
     await page.locator("[data-inline-ai-reject]").click();
-    await expect(places).toHaveCount(3);
-    await places.first().getByRole("button").click();
+    await expect(marks(page)).toHaveCount(3);
+    await goTo(page, "1");
     await page.locator("[data-inline-ai-accept]").click();
-    await expect(places).toHaveCount(2);
+    await expect(marks(page)).toHaveCount(2);
     await page.keyboard.press("Control+s");
     const one = MARKED_TEXT.replace(`<ruby text="shuí">谁</ruby>也没有先开口，`, `<ruby text="shuí">谁</ruby>也没开口，`);
     await expect.poll(file).toBe(one);
@@ -581,6 +592,8 @@ test("续写的稿滚没了、光标那一段还露着：回车不收、Esc 不�
     const box = page.locator('[data-inline-ai-review="ready"]').getByRole("textbox");
     await expect(box).toBeVisible();
     await expectClear(page, added(page).last());
+    // 新写的是正文的墨色，靠淡底认出来。
+    expect(await added(page).last().evaluate((node) => [getComputedStyle(node).color === getComputedStyle(node.closest("[data-editor-prose]")!.querySelector("p")!).color, getComputedStyle(node).backgroundColor !== "rgba(0, 0, 0, 0)"])).toEqual([true, true]);
     // 往回翻到稿子整个在框的下面，上一段还看得见。
     const last = prose(page).locator("> p").last();
     for (const key of ["Enter", "Escape"]) {
@@ -631,7 +644,7 @@ test("窄窗口里几处的“收下”整个点得到；全部退回以后能�
     await page.locator("[data-inline-ai-reject-all]").click();
     await expect(added(page)).toHaveCount(0);
     await page.locator("[data-inline-ai-restore]").click();
-    await expect(page.locator("[data-inline-ai-place]")).toHaveCount(2);
+    await expect(marks(page)).toHaveCount(2);
     await page.locator("[data-inline-ai-accept-all]").click();
     await page.keyboard.press("Control+s");
     await expect.poll(disk).toBe(before.replace(ORIGINAL, REWRITTEN).replace("蛋糕在桌上放到半夜", "蛋糕在桌上放到后半夜"));
@@ -822,11 +835,9 @@ test("先标后改：标三处回车快存、点拉手一起改（短批注带�
     const places = page.locator("[data-inline-ai-place]");
     await expect(places).toHaveCount(3);
     await expect(places.nth(0)).toContainText("老哥");
-    await expect(places.nth(0)).toContainText("她只叫哥哥");
-    await expect(places.nth(1)).toContainText("补个抬腕动作");
-    await expect(places.nth(2)).toContainText("换个具体细节");
+    for (const [at, note] of ["她只叫哥哥", "补个抬腕动作", "换个具体细节"].entries()) await expect(places.nth(at).locator("textarea")).toHaveValue(note);
 
-    const promptBox = page.locator("[data-inline-ai-prompt] textarea");
+    const promptBox = line(page);
     await promptBox.fill("整体克制一点");
     const ctrl = endpointControl(endpoint.control);
     const readReqs = async (): Promise<unknown[]> => (await fetch(`${endpoint.control}/requests`)).json() as Promise<unknown[]>;
@@ -848,9 +859,9 @@ test("先标后改：标三处回车快存、点拉手一起改（短批注带�
     }
 
     // 退回第 2 处，一起收下第 1 与第 3 处（收两退一）
-    await places.nth(1).locator("button").first().click();
+    await goTo(page, "2");
     await page.locator("[data-inline-ai-reject]").click();
-    await expect(places).toHaveCount(2);
+    await expect(marks(page)).toHaveCount(2);
     await page.locator("[data-inline-ai-accept-all]").click();
     await expect(page.locator("[data-inline-ai-undo]")).toBeVisible();
 
@@ -897,6 +908,52 @@ test("先标后改：标三处回车快存、点拉手一起改（短批注带�
     await expect(page.locator("[data-inline-ai-handle] [data-inline-ai-handle-count]").first()).toHaveText("1");
     await page.locator("[data-inline-ai-handle]").first().click();
     await expect(page.locator("[data-inline-ai-place]")).toHaveCount(1);
-    await expect(page.locator("[data-inline-ai-place]")).toContainText("意见11");
+    await expect(page.locator("[data-inline-ai-place] textarea")).toHaveValue("意见11");
     await expect(page.locator("[data-inline-ai-overflow]")).toHaveCount(0);
+});
+
+test("同一场对话：正在写时补充、稍后发送，停下以后留着；刷新页面都在，点继续接着写；说过的能往回看", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+    const before = await disk();
+    const queue = page.locator("[data-inline-ai-queue] li[data-queued]");
+    await circle(page, ORIGINAL);
+    await page.keyboard.type("补一个指尖的动作");
+    await endpointControl(endpoint.control).script({chunks: [REWRITTEN.slice(0, 9), REWRITTEN.slice(9)], pause: {after: 1, name: "first"}, broken: true});
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-inline-ai-review="streaming"]')).toBeVisible();
+
+    await line(page).fill("别加新道具");
+    await page.keyboard.press("Enter");
+    await expect(queue).toHaveText([/补充说明.*别加新道具/u]);
+    await circle(page, "蛋糕在桌上放到半夜");
+    await page.keyboard.type("收短");
+    await page.keyboard.press("Control+Enter");
+    await expect(queue).toHaveText([/补充说明.*别加新道具/u, /稍后发送.*收短/u]);
+
+    // 停下：那句话回到框里，排着的留着。
+    await page.locator("[data-inline-ai-stop]").click();
+    await expect(page.locator("[data-queued-head]")).toBeVisible();
+    await expect(line(page)).toHaveValue("补一个指尖的动作");
+    await expect(queue).toHaveCount(2);
+    expect(await disk()).toBe(before);
+
+    await page.reload();
+    await expect(prose(page)).toContainText("星瑕决定从第二条开始");
+    await expect(queue).toHaveCount(2);
+    await expect(marks(page)).toHaveCount(2);
+    await endpointControl(endpoint.control).script(REWRITTEN, "蛋糕在桌上放到后半夜");
+    await page.locator("[data-queued-continue]").click();
+    await expect(page.locator("[data-inline-ai-accept-all]")).toBeVisible();
+    await expect(queue).toHaveCount(0);
+    await page.locator("[data-inline-ai-accept-all]").click();
+    await page.keyboard.press("Control+s");
+    await expect.poll(disk).toBe(before.replace(ORIGINAL, REWRITTEN).replace("蛋糕在桌上放到半夜", "蛋糕在桌上放到后半夜"));
+    await page.locator("[data-inline-ai-undo-action]").click();
+    await page.keyboard.press("Control+s");
+    await expect.poll(disk).toBe(before);
+
+    await page.locator("[data-inline-ai-handle]").first().click();
+    await page.locator("[data-inline-ai-history]").click();
+    await expect(page.locator("[data-inline-ai-said-item]").last()).toContainText("收短");
 });

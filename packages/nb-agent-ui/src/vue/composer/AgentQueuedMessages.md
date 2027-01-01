@@ -15,6 +15,7 @@
   - 暂停的行用虚线边框、透明底，读屏名称是“已暂停：<正文第一行>”。
   - `editable` 为 `false`（不是自己发的）时没有“取出来改”，“删除”照常。
 - **收起**：就绪的行最多显示 3 条，更多的收成一行“还有 N 条”按钮，点开后全部列出（列表限高、内部滚动），再点收起；就绪的行降到 3 条以内时自动收起。留着的行不受这个上限：它们不会被运行取走，收起了就处理不到。
+- **紧凑**（`compact`）：放在宿主自己的框里时用，例如稿纸上的行内编辑器。没有底色与边框，一行 26 像素；图标一列、标签一列，列宽由宿主的 `--acv-queued-icon`、`--acv-queued-label`、`--acv-queued-gap` 定，好与旁边的行对齐。叫法、图标与动作不变。
 - 点“取出来改”发 `edit`，点“删除”发 `remove`，点“继续”发 `continue`。`continueDisabled` 有值时“继续”不可用（`aria-disabled`，仍可聚焦，点了不发），悬停给出原因。
 
 ## 数据
@@ -37,6 +38,8 @@ interface AgentQueuedMessagesProps {
     }>;
     /** “继续”为什么不可用；null 或不写时可用。 */
     continueDisabled?: Text | null;
+    /** 缺省 false。 */
+    compact?: boolean;
 }
 
 type AgentQueuedMessagesEmits = {

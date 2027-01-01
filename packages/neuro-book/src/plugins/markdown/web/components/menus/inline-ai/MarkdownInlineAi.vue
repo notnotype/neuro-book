@@ -23,12 +23,10 @@ import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./entries";
 import type {InlineAiAction} from "./entries";
 import {stepToCaret} from "./follow-caret";
 import MarkdownAiAway from "./MarkdownAiAway.vue";
-import MarkdownAiBar from "./MarkdownAiBar.vue";
+import MarkdownAiBox from "./MarkdownAiBox.vue";
 import MarkdownAiCircle from "./MarkdownAiCircle.vue";
 import MarkdownAiHandle from "./MarkdownAiHandle.vue";
 import MarkdownAiLost from "./MarkdownAiLost.vue";
-import MarkdownAiPlaces from "./MarkdownAiPlaces.vue";
-import MarkdownAiPrompt from "./MarkdownAiPrompt.vue";
 import MarkdownAiUndo from "./MarkdownAiUndo.vue";
 import {isInlinePreset} from "./presets";
 import {createInlineAiSession} from "./session";
@@ -86,13 +84,18 @@ const session = createInlineAiSession({
     editor: () => props.editor,
     service: props.service,
     chapter: toRef(props, "chapter"),
+    address: () => here,
     labels: () => ({keepOriginal: text("ai.hunkReject"), takeChange: text("ai.hunkAccept")}),
     onBlocked: () => float.value?.nudge(),
     validate: validateMarkdown,
 });
-const {phase, task, beat, instruction, refinement, asking, failure, acceptBlocked, tooLong, full, overflow, overlapDeferred, docked, spots, views, view, currentId, applied, dropped, lost, current, opened, resumed, version, versions} = session;
-/** 改写框里的预设清单开着没有。 */
+const {phase, task, beat, instruction, asking, failure, acceptBlocked, tooLong, tooMany, full, overflow, overlapDeferred, docked, spots, views, view, currentId, applied, dropped, lost, current, opened, resumed, version, versions, talk} = session;
+/** 对话里说过的、正不正在写：同一部作品别处的也算。 */
+const said = computed(() => talk?.said.value ?? []);
+const running = computed(() => phase.value === "streaming" || talk?.running.value === true);
+/** 框里的预设清单、前面说过的话开着没有。 */
 const presetsOpen = ref(false);
+const saidOpen = ref(false);
 /** 正在写或对照时点底边拉手先把停在底部的框收下去，草稿照样留着，再点拉手升回来。 */
 const minimized = ref(false);
 /** 本章还没处理的批注：文档改动或换绑定时重算，拉手据此显示条数，点拉手时直接载入。 */
@@ -110,7 +113,6 @@ watch(() => [props.editor, props.binding, props.enabled] as const, ([editor], _b
     editor.on("transaction", onCommentTx);
     onCleanup(() => void editor.off("transaction", onCommentTx));
 }, {immediate: true});
-const fromComments = computed(() => spots.value.some((spot) => spot.note !== undefined));
 /** 停在底部的框此刻量出的位置，供底边拉手紧贴框顶正中；收起或浮在字旁时为 null。 */
 const dockBox = shallowRef<{readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly areaHeight: number} | null>(null);
 /** 底部框里的输入框此刻是否聚焦：同步给小拉手，让它与底框高亮外圈保持同一描边色。 */
@@ -137,6 +139,7 @@ const away = ref(false);
 const active = computed(() => phase.value !== "idle");
 watch(active, (now) => {
     presetsOpen.value = false;
+    saidOpen.value = false;
     minimized.value = false;
     origin = null;
     emit("active", now);
@@ -184,19 +187,27 @@ watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanu
         scroller.removeEventListener("keydown", onKeyDown);
     });
 }, {flush: "sync"});
-const kind = computed(() => (task.value === "rewrite" ? "rewrite" as const : "insert" as const));
+/** 框此刻说的是改字还是写新的：有稿看稿，没有看这句话要做的事。 */
+const kind = computed(() => view.value?.kind ?? (task.value === "rewrite" ? "rewrite" as const : "insert" as const));
 const accepted = computed(() => view.value?.hunks.filter((hunk) => hunk.accepted).length ?? 0);
 const length = computed(() => [...(current.value?.text ?? "").replace(/\s+/gu, "")].length);
 
+/** 正看着的那一处的稿，收得了、退得了时才有。 */
+const draft = computed(() => {
+    const spot = spots.value.find((item) => item.id === currentId.value);
+    if (spot === undefined || phase.value === "prompt" || (spot.state !== "ready" && spot.state !== "missing")) return null;
+    return {
+        place: spot.id, kind: view.value?.kind ?? "rewrite", missing: spot.state === "missing", version: version.value, versions: versions.value,
+        accepted: accepted.value, total: view.value?.hunks.length ?? 0, length: length.value, plain: view.value?.plain ?? false, cut: current.value?.cut ?? false,
+    };
+});
 /** 剩下的几处里还有留着的改动。 */
-const acceptable = computed(() => views.value.some((item) => item.hunks.some((hunk) => hunk.accepted)));
-/** 框里最上面一行列着圈了哪几处；写新稿没有。 */
+const acceptable = computed(() => views.value.some((item) => item.hunks.some((hunk) => hunk.accepted) || (item.kind === "insert" && item.text !== "")));
+/** 停在底部、手头的几处都是正文里的字：框跟着正看着的那一处露出来。 */
 const listed = computed(() => docked.value && kind.value === "rewrite");
-/** 多处对照时，当前这一处的展示编号（1 起），标在底排左端以示这一排只管这一处。 */
-const currentNumber = computed(() => (listed.value && spots.value.length > 1 ? spots.value.find((spot) => spot.id === currentId.value)?.number ?? null : null));
 
 /** 改稿画在正文里的一处改动；不在对照时没有取舍可改。 */
-const hunkOf = (event: Event): HTMLElement | null => (phase.value === "review" && event.target instanceof Element ? event.target.closest<HTMLElement>("[data-draft-hunk]") : null);
+const hunkOf = (event: Event): HTMLElement | null => (phase.value !== "prompt" && event.target instanceof Element ? event.target.closest<HTMLElement>("[data-draft-hunk]") : null);
 function toggle(element: HTMLElement): void {
     session.decide(Number(element.dataset.draftPlace), Number(element.dataset.draftHunk), element.dataset.accepted !== "true");
 }
@@ -249,11 +260,10 @@ watch(() => [props.binding, props.address, props.enabled, props.editor, props.sc
     lostAt = address;
     session.resume(address);
 }, {flush: "post", immediate: true});
-onBeforeUnmount(() => session.close());
+onBeforeUnmount(() => session.detach());
 
 const float = useTemplateRef<InstanceType<typeof MarkdownFloat>>("float");
-const promptCard = useTemplateRef<InstanceType<typeof MarkdownAiPrompt>>("promptCard");
-const bar = useTemplateRef<InstanceType<typeof MarkdownAiBar>>("bar");
+const box = useTemplateRef<InstanceType<typeof MarkdownAiBox>>("box");
 /** 回到改写框：滚开了就滚回来，焦点放进去。 */
 function toCard(): void {
     if (minimized.value) {
@@ -263,7 +273,7 @@ function toCard(): void {
     }
     // 停在底部、还在写要求时框一直看得见，用不着滚。
     if (!docked.value || phase.value !== "prompt") float.value?.reveal();
-    (promptCard.value ?? bar.value)?.focus();
+    box.value?.focus();
 }
 
 /** 稿子快写到框、底缘那里了：稿面跟着往下走（`stepToCaret`）。作者自己滚过就不跟（`keep`），这一版写完也不再动。 */
@@ -351,15 +361,15 @@ watch([() => props.scroller, () => props.editor, () => props.inset, handleVisibl
 }, {immediate: true, flush: "post"});
 onBeforeUnmount(() => handleObserver?.disconnect());
 const handleClipStyle = computed(() => {
-    const box = handleBox.value;
-    return box.width > 0
-        ? {left: `${String(box.left)}px`, top: `${String(box.top)}px`, width: `${String(box.width)}px`, height: `${String(box.height)}px`}
+    const area = handleBox.value;
+    return area.width > 0
+        ? {left: `${String(area.left)}px`, top: `${String(area.top)}px`, width: `${String(area.width)}px`, height: `${String(area.height)}px`}
         : {left: "0", right: "0", top: "0", bottom: `${String(props.inset)}px`};
 });
 const handleTrackStyle = computed(() => {
-    const box = dockOpen.value ? dockBox.value : null;
-    const center = box !== null ? Math.round(box.left + box.width / 2) : handleBox.value.center;
-    const lift = box !== null ? Math.max(0, box.areaHeight - box.top) : 0;
+    const dock = dockOpen.value ? dockBox.value : null;
+    const center = dock !== null ? Math.round(dock.left + dock.width / 2) : handleBox.value.center;
+    const lift = dock !== null ? Math.max(0, dock.areaHeight - dock.top) : 0;
     return {
         left: center > 0 ? `${String(center)}px` : "50%",
         transform: `translateX(-50%) translateY(${String(-lift)}px)`,
@@ -414,8 +424,10 @@ function switchToComments(): void {
     }
 }
 const target = computed(() => (view.value === null ? null : {id: view.value.id, from: view.value.from, to: view.value.to}));
-/** 改写框此刻是哪一副样子：变了就从现在的大小变形过去。边写边长、打字折行不在里面，当即到位。 */
-const face = computed(() => [phase.value, presetsOpen.value, failure.value, version.value, versions.value, spots.value.length, lost.value !== null].join());
+/** 排着、留着的话有几句。 */
+const waiting = computed(() => said.value.filter((item) => item.state === "queued" || item.state === "held").length);
+/** 框此刻是哪一副样子：变了就从现在的大小变形过去。边写边长、打字折行不在里面，当即到位。 */
+const face = computed(() => [phase.value, presetsOpen.value, saidOpen.value, failure.value, version.value, versions.value, spots.value.length, waiting.value, lost.value !== null].join());
 
 /**
  * 同步聚焦：退回选区菜单的那一刻菜单要认得出焦点已在正文，两块才是同一块在变形。编辑器自带的 `focus` 命令晚一帧，中间会先收起再出现。
@@ -438,8 +450,22 @@ function collapse(): void {
     const {editor} = props;
     if (editor !== null && !editor.state.selection.empty) editor.commands.setTextSelection(editor.state.selection.to);
 }
-/** 整轮都不要了。只有一处时变回选区菜单。 */
+/**
+ * 从框里退出来。手头还有等着收的、排着的话时只去掉刚引用的几处，再按一次把框收下去：那些话还要用。只有一处时变回选区菜单。
+ */
 function cancel(): void {
+    const fresh = spots.value.filter((spot) => spot.state === "cited");
+    if (fresh.length < spots.value.length) {
+        for (const spot of fresh) session.drop(spot.id);
+        if (fresh.length === 0) minimized.value = true;
+        else void nextTick(toCard);
+        if (fresh.length === 0) focusBody();
+        return;
+    }
+    quit();
+}
+/** 整轮都不要了。只有一处时变回选区菜单。 */
+function quit(): void {
     const back = task.value === "rewrite" && !docked.value;
     if (listed.value) collapse();
     focusBody();
@@ -463,15 +489,15 @@ function circle(): void {
 }
 /** 要收、要退的字此刻一行都没露着：不收也不退，这一下只滚回去。 */
 function unseen(): boolean {
-    if (phase.value !== "review" || float.value?.reveal() !== true) return false;
-    bar.value?.focus();
+    if (phase.value === "prompt" || float.value?.reveal() !== true) return false;
+    box.value?.focus();
     return true;
 }
 /** 退回正看着的这一处；还有别的几处没定就换到下一处。 */
 function reject(): void {
     if (unseen()) return;
-    if (spots.value.length > 1 && currentId.value !== null) session.drop(currentId.value);
-    else cancel();
+    if ((spots.value.length > 1 || waiting.value > 0) && currentId.value !== null) session.drop(currentId.value);
+    else quit();
 }
 function pick(id: number): void {
     session.pick(id);
@@ -483,7 +509,7 @@ function drop(id: number): void {
 }
 function accept(all = false): void {
     if (!all && unseen()) return;
-    const inserted = task.value !== "rewrite";
+    const inserted = kind.value === "insert";
     keeping = true;
     const wrote = session.accept(all);
     keeping = false;
@@ -502,7 +528,8 @@ function toCompanion(): void {
     if (props.address !== null) props.menus.execute(HANDOFF_COMMAND, {addresses: [props.address]});
 }
 function openSettings(reason: InlineFailure): void {
-    props.menus.execute(OPEN_SETTINGS_COMMAND, {section: reason === "unconfigured" ? ROLES_SECTION : PROVIDERS_SECTION});
+    // 没选模型：停在“主力”那一行。
+    props.menus.execute(OPEN_SETTINGS_COMMAND, reason === "unconfigured" ? {section: ROLES_SECTION, focus: "main", layer: "user"} : {section: reason === "unusable" ? ROLES_SECTION : PROVIDERS_SECTION, layer: "user"});
 }
 /** 框随那一段滚出视野、藏着时，焦点还在里面：看不见的时候不收下、不丢掉，这一下只滚回去。框还露着时由 `unseen` 管。 */
 function onHiddenKeydown(event: KeyboardEvent): void {
@@ -515,13 +542,15 @@ function onHiddenKeydown(event: KeyboardEvent): void {
 function onCardKeydown(event: KeyboardEvent): void {
     if (event.isComposing) return;
     if (event.key === "Escape") {
-        if (presetsOpen.value) {
+        if (presetsOpen.value || saidOpen.value) {
             presetsOpen.value = false;
-            promptCard.value?.focus();
-        } else if (phase.value === "streaming") session.stop();
+            saidOpen.value = false;
+            box.value?.focus();
+        } else if (spots.value.some((spot) => spot.state === "cited")) cancel();
+        else if (phase.value === "streaming") session.stop();
         else if (phase.value === "review") reject();
         else cancel();
-    } else if (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp") && phase.value === "review" && spots.value.length > 1) session.move(event.key === "ArrowDown" ? 1 : -1);
+    } else if (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp") && phase.value !== "prompt" && spots.value.length > 1) session.move(event.key === "ArrowDown" ? 1 : -1);
     else if (props.menus.keyMatches(INLINE_AI_KEY, event)) toCard();
     else return;
     event.preventDefault();
@@ -530,7 +559,7 @@ function onCardKeydown(event: KeyboardEvent): void {
 
 defineExpose({
     /**
-     * 开一轮。已经有一轮时不另开，回到它的框里：作者接着打的字不能落进正文。只有还在写要求、又选了别的字时，那几个字也圈进来，盖着已经圈的就换掉它；写新稿的要求
+     * 开一轮。已经有一轮时不另开，回到它的框里：作者接着打的字不能落进正文。又选了别的字时，那几个字也引用进来，盖着刚引用的就换掉它；写新稿的要求
      * 还没发时换成改这几个字，写了一半的话带着走。开不了返回 false。
      */
     open: (request: OpenInline): boolean => {
@@ -539,8 +568,9 @@ defineExpose({
         const selection = props.editor?.state.selection;
         // 正好是圈着的那几个字时只是回到框里；圈着的字里再选一小段是要圈小一点。
         const elsewhere = selection !== undefined && !selection.empty && !views.value.some((item) => item.kind === "rewrite" && item.from === selection.from && selection.to === item.to);
-        if (phase.value === "prompt" && request.task === "rewrite" && elsewhere) {
-            if (kind.value === "rewrite") session.circle();
+        if (request.task === "rewrite" && elsewhere) {
+            // 正在写、等着收、有话排着时也一样：新选的字是下一句话要说的。
+            if (kind.value === "rewrite" || phase.value !== "prompt" || waiting.value > 0) session.circle();
             else if (!session.open({...request, instruction: request.instruction ?? instruction.value})) return false;
         }
         void nextTick(toCard);
@@ -555,7 +585,7 @@ defineExpose({
         if (action === "handoff") toCompanion();
         else if (!props.enabled) return;
         // 预设只填字：打开改写框后由它自己写进去，Ctrl+Z 才退得回。
-        else if (session.open({task: "rewrite"}) && isInlinePreset(action)) void nextTick(() => promptCard.value?.fill(action));
+        else if (session.open({task: "rewrite"}) && isInlinePreset(action)) void nextTick(() => box.value?.fill(action));
     },
 });
 </script>
@@ -566,70 +596,55 @@ defineExpose({
         <template #card>
             <div class="markdown-inline-ai__card" @keydown.capture="onHiddenKeydown" @keydown="onCardKeydown" @focusin="onCardFocusIn" @focusout="onCardFocusOut">
                 <MarkdownAiLost v-if="lost !== null" inside :lost="lost" @close="session.dismissLost()" />
-                <MarkdownAiPlaces
-                    v-if="listed"
-                    :spots="spots"
-                    :current="phase === 'prompt' ? null : currentId"
-                    :phase="phase === 'idle' ? 'prompt' : phase"
-                    :acceptable="acceptable"
-                    :overflow="overflow"
-                    :overlap-deferred="overlapDeferred"
-                    :can-continue="fromComments"
-                    @pick="pick"
-                    @drop="drop"
-                    @next="session.move(1)"
-                    @accept="accept(true)"
-                    @reject="rejectAll"
-                    @continue="switchToContinue"
-                />
-                <MarkdownAiPrompt
-                    v-if="phase === 'prompt'"
-                    ref="promptCard"
-                    v-model:instruction="instruction"
+                <MarkdownAiBox
+                    v-if="phase !== 'idle' && talk !== null"
+                    ref="box"
+                    v-model:input="instruction"
                     v-model:presets-open="presetsOpen"
+                    v-model:said-open="saidOpen"
+                    :phase="phase"
                     :task="task"
                     :beat="beat?.text ?? null"
-                    :failure="failure"
-                    :too-long="tooLong"
-                    :places="spots.length"
-                    :full="full"
-                    :quiet="resumed"
-                    :from-comments="fromComments"
-                    :closable="!docked"
-                    :comment-count="docked && task === 'continue' ? unresolvedComments.length : 0"
-                    @submit="session.generate()"
-                    @cancel="cancel"
-                    @comments="switchToComments"
-                    @settings="openSettings"
-                />
-                <MarkdownAiBar
-                    v-else
-                    ref="bar"
-                    v-model:refinement="refinement"
-                    :kind="kind"
-                    :streaming="phase === 'streaming'"
-                    :place="currentId"
-                    :spot-number="currentNumber"
-                    :missing="current === null && phase === 'review'"
-                    :request="asking || (beat?.text ?? '')"
-                    :version="version"
-                    :versions="versions"
-                    :accepted="accepted"
-                    :total="view?.hunks.length ?? 0"
-                    :length="length"
-                    :plain="view?.plain ?? false"
-                    :cut="current?.cut ?? false"
+                    :docked="docked"
+                    :spots="spots"
+                    :current="currentId"
+                    :draft="draft"
+                    :asking="asking"
+                    :running="running"
+                    :said="said"
+                    :window="talk.window"
+                    :numbers-of="session.numbersOf"
+                    :acceptable="acceptable"
                     :failure="failure"
                     :accept-blocked="acceptBlocked"
+                    :full="full"
+                    :too-long="tooLong"
+                    :too-many="tooMany"
+                    :overflow="overflow"
+                    :overlap-deferred="overlapDeferred"
+                    :comments="docked && spots.length <= 1 && task === 'continue' ? unresolvedComments.length : 0"
                     :quiet="resumed"
+                    @send="session.send"
+                    @cancel="cancel"
                     @stop="session.stop()"
                     @rush="session.rush()"
                     @accept="accept()"
                     @reject="reject"
-                    @again="session.generate()"
-                    @refine="session.generate(refinement)"
+                    @accept-all="accept(true)"
+                    @reject-all="rejectAll"
+                    @again="session.again()"
                     @step="session.step"
+                    @move="session.move"
                     @plain="session.setPlain"
+                    @pick="pick"
+                    @drop="drop"
+                    @note="session.setNote"
+                    @take-back="(id) => void session.takeBack(id).then(toCard)"
+                    @discard="(id) => void session.discard(id)"
+                    @resume="() => void talk?.resume()"
+                    @renew="() => void talk?.renew()"
+                    @comments="switchToComments"
+                    @continue="switchToContinue"
                     @settings="openSettings"
                 />
             </div>
@@ -649,7 +664,7 @@ defineExpose({
         </div>
     </div>
     <MarkdownAiCircle
-        v-if="phase === 'prompt' && (kind === 'rewrite' || task === 'continue') && props.editor !== null && props.scroller !== null"
+        v-if="phase !== 'idle' && task !== 'beat' && props.editor !== null && props.scroller !== null"
         :editor="props.editor"
         :scroller="props.scroller"
         :circled="views"

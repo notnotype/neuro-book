@@ -82,6 +82,16 @@ describe("AgentQueuedMessages", () => {
         expect(none.view.get("[role='status']").text()).toBe("");
     });
 
+    it("紧凑的写法只换样子：叫法、取出来改、删、继续都照旧", async () => {
+        const {view} = mountQueued({compact: true, queued: [{id: "s", text: "插的", delivery: "steer"}, held("h", "已停止")]});
+        const rows = view.findAll("li[data-queued]");
+        expect(rows.map((row) => row.get(".acv-queued__tag-label").text())).toEqual(["补充说明", "稍后发送"]);
+        await rows[0]!.get("[data-queued-edit]").trigger("click");
+        await rows[0]!.get("[data-queued-remove]").trigger("click");
+        await view.get("[data-queued-continue]").trigger("click");
+        expect([view.emitted("edit"), view.emitted("remove"), view.emitted("continue")]).toEqual([[["s"]], [["s"]], [[]]]);
+    });
+
     it("播报区一直在：从没有排队到有留着的话，是同一个节点改文字（读屏只播报已在页面上的区）", async () => {
         const Host = defineComponent({
             props: {queued: {type: Array, required: true}},

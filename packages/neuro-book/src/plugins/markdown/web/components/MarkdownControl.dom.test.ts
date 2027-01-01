@@ -29,6 +29,7 @@ import {holdSelection, listComments, markdownEditingActions} from "@notnotype/nb
 
 import {EDITING_ACTIONS, editorImmersiveKey, editorMenusKey, editorZenKey, markdownEditorOptionsKey, markdownLineCharsWriterKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
 import type {ChapterDraftState, ChapterMatched, ChapterProse, InlineAiService} from "nbook/plugins/inline-ai/shared/contracts";
+import {memoryTalk} from "nbook/plugins/inline-ai/web/testing/talk";
 import type {LineChars} from "nbook/shared/line-chars";
 import type {EditorControlHandle, EditorMenus, EditorZen, MarkdownEditorOptions, TextEditorBinding} from "nbook/plugins/editor/shared/contracts";
 import {createEditorArea} from "nbook/plugins/editor/web/area";
@@ -1949,7 +1950,7 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         const service: InlineAiService = {
             assist: ref("light"), chapterSource: shallowRef(null), registerChapterSource: () => () => undefined, history: shallowRef(null), registerHistory: () => () => undefined,
             registerChapterDrafts: () => () => undefined,
-            generate: async () => ({outcome: "aborted"}),
+            talk: memoryTalk().window(),
             chapterDraft: (address) => shallowRef({
                 state: computed(() => (address.value === "project://a.md" ? state.value : null)),
                 prose: shallowRef<ChapterProse | null>(null), matching: () => null, matched, match: async () => undefined,

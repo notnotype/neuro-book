@@ -51,11 +51,9 @@
             }
         },
         "handoff": "Hand to companion",
-        "placeholder": "What should change? Enter to write; select more to add it",
-        "placeholderInsert": "What happens next? Enter to write, or select text to rewrite",
+        "placeholder": "How should this change? Enter to send; select more text to include it",
+        "placeholderInsert": "What happens next? Enter to start, or select text to rewrite",
         "placeholderBeat": "Anything to add for this beat? Enter to write",
-        "generate": "Write",
-        "generateInsert": "Write",
         "cancel": "Cancel",
         "stop": "Stop",
         "caution": "Keep in mind: {{text}}",
@@ -126,11 +124,13 @@
             }
         },
         "failure": {
-            "unconfigured": "No writing model is set up yet",
-            "auth": "The model service rejected this key",
+            "unconfigured": "No model is chosen for Main yet",
+            "unusable": "The chosen model can't be used right now",
+            "auth": "The model service key is missing or wrong",
             "quota": "The model service is out of quota",
             "rate-limit": "Too many requests; try again shortly",
             "network": "Can't reach the model service",
+            "too-many": "A message can cover at most 10 passages; leave some out before sending",
             "provider": "The model returned nothing this time; try again"
         },
         "chapter": {
@@ -171,8 +171,8 @@
         "byPlanInsert": "Continuing the text",
         "refineLabel": "Further changes",
         "showPlain": "Clean",
-        "placeholderMany": "How should these change? Enter to write",
-        "placeholderComments": "Add an overall note for all places (optional), Enter to rewrite by comments",
+        "placeholderMany": "How should these change?",
+        "placeholderComments": "Anything to add? Enter rewrites each passage by its comment",
         "missing": "This place was not written",
         "writeMissing": "Write it",
         "appliedMany": "{{count}} places accepted",
@@ -181,25 +181,41 @@
         "dropped": "All changes discarded",
         "restore": "Bring back",
         "places": {
-            "label": "Circled places",
-            "add": "Change together",
+            "label": "Passages this message is about",
+            "add": "Include this text",
             "go": "Place {{number}}: {{quote}}",
-            "drop": "Remove this place",
-            "left": "{{count}} left",
+            "drop": "Leave this passage out",
             "next": "Next place",
             "acceptAll": "Accept all",
             "rejectAll": "Revert all",
-            "full": "Circle at most {{count}} places at a time",
-            "noNote": "No note",
+            "full": "A message can cover at most {{count}} passages, counting the ones still being written",
+            "tooMany": "A message can cover at most {{count}} passages; leave some out before sending",
             "overflow": "Up to {{limit}} places at once — rewriting the first {{limit}} comments; {{rest}} more waiting after this batch",
             "overlapDeferred": "{{count}} overlapping comments deferred until after this batch",
             "overflowAndOverlap": "Up to {{limit}} places at once — {{rest}} over the limit and {{overlap}} overlapping, waiting after this batch",
-            "switchContinue": "Continue writing",
-            "switchComments": "By comments ({{count}})"
+            "switchContinue": "Keep writing instead",
+            "switchComments": "Rewrite by the {{count}} comments in this chapter",
+            "previous": "Previous passage",
+            "more": "{{count}} more",
+            "less": "Show less",
+            "ownNote": "Add a note for this one",
+            "noteLabel": "Note for passage {{number}}"
         },
         "acceptBlocked": {
             "commentUnplaceable": "An unresolved comment has nowhere to attach, so nothing was accepted; resolve it or keep some text",
             "unrepresentable": "This edit cannot be written back as Markdown, so nothing was accepted; revert or try another phrasing"
+        },
+        "talk": {
+            "label": "Earlier messages",
+            "renew": "New topic",
+            "plain": "Rework this",
+            "rewriting": "Rewriting",
+            "ready": "{{count}} to review",
+            "held": "The previous message was stopped",
+            "comments": "{{count}} comments",
+            "stopped": "Stopped before it finished",
+            "failed": "Nothing was written",
+            "refine": "Not right? Say what to change"
         }
     },
     "measure": {

@@ -1,7 +1,7 @@
 /**
- * `nbook.inline-ai` 的合同（docs/specs/workbench/inline-ai.md）：正文里按选区改写、接着写。服务端只做一件事：收下这次要的原文、前后文与
- * 本章参考，调一次模型，把文字流回来；它不建会话、不记历史、不读作品文件。浏览器服务 `inlineAiKey` 给正文编辑器用，剧情插件把
- * “这一章的拍、知情与伏笔”登记进来，两边互不认识。两端共用，不碰 DOM、Bun 与 Node API。
+ * `nbook.inline-ai` 的合同（docs/specs/workbench/inline-ai.md）：正文里按选区改写、接着写。每部作品一场对话：窗口把一句话连同它管的几处原文、
+ * 前后文与本章参考交给服务端，服务端送进自己的 Agent 会话，再把回复按号分回那几处。服务端不读作品文件，也不写：稿由编辑器画成草稿。浏览器服务
+ * `inlineAiKey` 给正文编辑器用，剧情插件把“这一章的拍、知情与伏笔”登记进来，两边互不认识。两端共用，不碰 DOM、Bun 与 Node API。
  */
 
 import type {Ref} from "@vue/reactivity";
@@ -29,9 +29,22 @@ export const INLINE_AFTER_CHARS = 800;
 export const INLINE_PLACES_MAX = 10;
 export const INLINE_BETWEEN_CHARS = 600;
 export const INLINE_INSTRUCTION_MAX = 1000;
+/** 会话用的岗位（Profile）：不给人选，没有工具。 */
+export const INLINE_PROFILE = "nbook.inline-ai.writer";
+/** 一处的号：窗口取，同一场对话里不重复。模型照抄它，所以短、只有小写字母与数字。 */
+export const INLINE_KEY_PATTERN = "^[a-z0-9]{2,12}$";
+/**
+ * 窗口在 `sessionStorage` 里记没收下的稿用的键前缀，后面接文档地址。稿纸（`nbook.markdown`）照它写；复制出来的标签页由这里按它清掉带过来的稿。
+ */
+export const INLINE_KEPT_PREFIX = "nbook.inline-ai/draft:";
 
 const NOTES = {maxItems: 40};
 const PlaceSchema = Type.Object({
+    key: Type.String({pattern: INLINE_KEY_PATTERN}),
+    /** 原文开头几个字，往回看时认它。 */
+    quote: Type.String({maxLength: 60}),
+    /** 说的是这场对话里正在写的同一处：前后文不重发。补充说明在同一轮里答，`selection` 也为空；稍后发送到了下一轮，带上原文。 */
+    again: Type.Optional(Type.Literal(true)),
     /** 要改的原文（批注只标几个字时带上了所在的整句）；写新稿时为空。 */
     selection: Type.String({maxLength: INLINE_SELECTION_MAX}),
     /** 第一处是它前面的正文；后面的各处是与上一处之间的正文。 */
@@ -41,7 +54,7 @@ const PlaceSchema = Type.Object({
     /** 批注实际标出的局部字词（`selection` 扩成了整句时告诉模型重点改哪里）；与 `selection` 相同时省略。 */
     focus: Type.Optional(Type.String({maxLength: INLINE_SELECTION_MAX})),
 }, {additionalProperties: false});
-const InlineRequestSchema = Type.Object({
+export const InlineRequestSchema = Type.Object({
     /** `rewrite` 改写各处的 `selection`；`continue` 接在 `before` 后面写一段；`beat` 按 `beat` 这一拍写。 */
     task: Type.Union([Type.Literal("rewrite"), Type.Literal("continue"), Type.Literal("beat")]),
     /** 作者写的要求；可以为空。 */
@@ -59,41 +72,110 @@ const InlineRequestSchema = Type.Object({
     previous: Type.String({maxLength: INLINE_SELECTION_MAX * 3}),
     /** 为真是在上一版上按 `instruction` 接着改（“继续微调”），为假是照原来的要求另写一版。 */
     refine: Type.Boolean(),
-    /** 绑定窗口所属作品 id：仅用于隔离提示词缓存分片键；未绑定作品时省略，不跨无项目窗口共享。 */
-    project: Type.Optional(Type.String({minLength: 1, maxLength: 200})),
+    /** 上一句话以来作者对那几处稿的决定，告诉模型哪种写法合意。 */
+    outcomes: Type.Array(Type.Object({quote: Type.String({maxLength: 60}), kept: Type.Union([Type.Literal("all"), Type.Literal("some"), Type.Literal("none")])}, {additionalProperties: false}), {maxItems: 40}),
 }, {additionalProperties: false});
 export type InlineRequest = Static<typeof InlineRequestSchema>;
 
 /**
- * 没写成的几类原因：`unconfigured` 是还没有能用的模型（没选、没密钥、角色没绑），界面引导去设置；`auth`、`quota`、`rate-limit`、`network` 各自有
- * 不同的下一步；其余归 `provider`。
+ * 没写成的几类原因：`unconfigured` 是主力还没选模型，别的角色没单独选时都跟着它；`unusable` 是选了、但那个模型停用了或没了；`auth` 是密钥没填或
+ * 不对；`quota`、`rate-limit`、`network` 各自有不同的下一步；`too-many` 是一句话管的处数超过 `INLINE_PLACES_MAX`，没进会话；其余归 `provider`。
  */
-const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("auth"), Type.Literal("quota"), Type.Literal("rate-limit"), Type.Literal("network"), Type.Literal("provider")]);
+const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("unusable"), Type.Literal("auth"), Type.Literal("quota"), Type.Literal("rate-limit"), Type.Literal("network"), Type.Literal("too-many"), Type.Literal("provider")]);
 export type InlineFailure = Static<typeof FailureSchema>;
 
-const InlineResultSchema = Type.Union([
-    /** 与请求里的几处一一对应；模型漏掉的那一处为 null。`cut`：撞上输出上限，这一处的文字停在半截。 */
-    Type.Object({outcome: Type.Literal("text"), texts: Type.Array(Type.Union([Type.Object({text: Type.String(), cut: Type.Boolean()}, {additionalProperties: false}), Type.Null()]))}, {additionalProperties: false}),
-    Type.Object({outcome: Type.Literal("failed"), reason: FailureSchema}, {additionalProperties: false}),
-    Type.Object({outcome: Type.Literal("aborted")}, {additionalProperties: false}),
-]);
-export type InlineResult = Static<typeof InlineResultSchema>;
+export type InlineDelivery = "prompt" | "steer" | "followup";
+const MessageId = Type.String({pattern: "^[A-Za-z0-9-]{8,64}$"});
+const WindowId = Type.String({pattern: "^[A-Za-z0-9-]{4,64}$"});
 
-/** 认一次生成：窗口自己取，方法与事件用同一个。 */
-const GenerationId = Type.String({pattern: "^[A-Za-z0-9-]{8,64}$"});
+/** 送进会话的结构化数据：排队、留着、重启之后，哪句话管哪几处都从这里读。 */
+export const InlinePayloadSchema = Type.Object({
+    id: MessageId,
+    /** 哪个窗口说的：稿只画在它那里。 */
+    window: WindowId,
+    /** 说的是哪份文档；窗口刷新后据此把排着的几处找回来。 */
+    address: Type.Union([Type.String({maxLength: 2000}), Type.Null()]),
+    request: InlineRequestSchema,
+}, {additionalProperties: false});
+export type InlinePayload = Static<typeof InlinePayloadSchema>;
+/** `say` 在线上收的处数最多到这里：再多就是坏请求了。 */
+const SAY_PLACES_MAX = INLINE_PLACES_MAX * 10;
+/**
+ * `say` 收的那一份：只有处数比 `InlinePayloadSchema` 宽。超了 `INLINE_PLACES_MAX` 的由服务端照实交回 `too-many`；在线上就卡掉的话，窗口只拿到一个校验失败，
+ * 作者看到的会是“连不上”。进会话的仍是 `InlinePayloadSchema`。
+ */
+const SayPayloadSchema = Type.Object({
+    ...InlinePayloadSchema.properties,
+    request: Type.Object({...InlineRequestSchema.properties, places: Type.Array(PlaceSchema, {minItems: 1, maxItems: SAY_PLACES_MAX})}, {additionalProperties: false}),
+}, {additionalProperties: false});
+
+const SaidPlaceSchema = Type.Object({
+    key: Type.String(),
+    quote: Type.String(),
+    /** 写出来的稿，此刻为止的全文；还没写到、漏掉的为 null。 */
+    text: Type.Union([Type.String(), Type.Null()]),
+    /** 撞上输出上限，停在半截。 */
+    cut: Type.Boolean(),
+}, {additionalProperties: false});
+/** 说过的一句话与它的回音。`queued` 会被取走，`held` 要作者点继续，`writing` 是模型正在答。 */
+const SaidSchema = Type.Object({
+    id: Type.String(),
+    window: Type.String(),
+    address: Type.Union([Type.String(), Type.Null()]),
+    text: Type.String(),
+    task: InlineRequestSchema.properties.task,
+    delivery: Type.Union([Type.Literal("steer"), Type.Literal("followup")]),
+    state: Type.Union([Type.Literal("queued"), Type.Literal("held"), Type.Literal("writing"), Type.Literal("done"), Type.Literal("failed"), Type.Literal("stopped")]),
+    failure: Type.Union([FailureSchema, Type.Null()]),
+    places: Type.Array(SaidPlaceSchema),
+}, {additionalProperties: false});
+export type InlineSaid = Static<typeof SaidSchema>;
+export type InlineSaidPlace = Static<typeof SaidPlaceSchema>;
+
+/** 一场对话此刻的样子：说过的话按先后，排着的在最后。 */
+const TalkSchema = Type.Object({
+    /** 每次变化加一；断线重连、换话题后据此认出新旧。 */
+    revision: Type.Integer({minimum: 0}),
+    running: Type.Boolean(),
+    said: Type.Array(SaidSchema),
+}, {additionalProperties: false});
+export type InlineTalkState = Static<typeof TalkSchema>;
+
+/** 作品 id；没有绑定作品的窗口为 null。 */
+const Project = Type.Union([Type.String({minLength: 1, maxLength: 128}), Type.Null()]);
+const InProject = Type.Object({project: Project}, {additionalProperties: false});
+const OneMessage = Type.Object({project: Project, id: MessageId}, {additionalProperties: false});
+const Done = Type.Object({ok: Type.Boolean()}, {additionalProperties: false});
+const SayResult = Type.Union([
+    Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}),
+    Type.Object({ok: Type.Literal(false), reason: FailureSchema}, {additionalProperties: false}),
+]);
+export type InlineSayResult = Static<typeof SayResult>;
 
 export const inlineAiContract = defineRemoteService({
     id: "nbook.inline-ai/writer",
-    version: 2,
+    version: 3,
     provider: "server",
     callers: ["browser"],
     methods: {
-        /** 写一次，几处合成一次请求。返回的是完整的稿，事件只是边写边看；断线重连后事件可能缺一截，以返回的为准。取消经调用的 `signal`。 */
-        generate: {input: Type.Object({id: GenerationId, request: InlineRequestSchema}, {additionalProperties: false}), output: InlineResultSchema, effect: "write"},
+        talk: {input: InProject, output: TalkSchema, effect: "read"},
+        /** 说一句。`steer`、`followup` 在没有运行时等同 `prompt`。交回只表示收下了，稿从 `changed`、`delta` 来。 */
+        say: {input: Type.Object({project: Project, delivery: Type.Union([Type.Literal("prompt"), Type.Literal("steer"), Type.Literal("followup")]), payload: SayPayloadSchema}, {additionalProperties: false}), output: SayResult, effect: "write"},
+        /** 从排队里拿掉一句；已经被取走的为 `ok: false`。取出来改、删都是它。 */
+        take: {input: OneMessage, output: Done, effect: "write"},
+        /** 换掉排着的一句管的几处（其中一处的原文没了）；已经被取走的为 `ok: false`。 */
+        revise: {input: Type.Object({project: Project, payload: InlinePayloadSchema}, {additionalProperties: false}), output: Done, effect: "write"},
+        /** 停下正在写的；排着的留着。 */
+        stop: {input: InProject, output: Done, effect: "write"},
+        /** 放行留着的。 */
+        resume: {input: InProject, output: Done, effect: "write"},
+        /** 换个话题；正在写、有话排着时为 `ok: false`。 */
+        renew: {input: InProject, output: Done, effect: "write"},
     },
     events: {
-        /** 新来的一截；`place` 是第几处（从 0 起），`at` 是它在那一处的稿里从第几个字符开始，对不上的（漏过一截）丢掉。 */
-        delta: {filter: Type.Object({id: GenerationId}, {additionalProperties: false}), payload: Type.Object({id: GenerationId, place: Type.Integer({minimum: 0, maximum: INLINE_PLACES_MAX - 1}), at: Type.Integer({minimum: 0}), text: Type.String()}, {additionalProperties: false})},
+        changed: {filter: InProject, payload: Type.Object({project: Project, talk: TalkSchema}, {additionalProperties: false})},
+        /** 新来的一截：第 `id` 句话的 `key` 那一处，从第 `at` 个字符起；对不上的（漏过一截）丢掉，等 `changed` 带来全文。 */
+        delta: {filter: InProject, payload: Type.Object({project: Project, id: Type.String(), key: Type.String(), at: Type.Integer({minimum: 0}), text: Type.String()}, {additionalProperties: false})},
     },
 });
 
@@ -266,8 +348,24 @@ export interface InlineAiService {
     readonly history: Readonly<Ref<HistoryRevert | null>>;
     /** 历史插件把撤回登记进来，返回撤下它的函数。 */
     registerHistory(history: HistoryRevert): () => void;
-    /** 写一次；`onText` 收到第几处（从 0 起）与它此刻为止的全文。连不上服务端时算 `network`。 */
-    generate(request: InlineRequest, options: {readonly signal: AbortSignal; readonly onText: (place: number, text: string) => void}): Promise<InlineResult>;
+    /** 这部作品的那场对话，整个窗口共用一份。 */
+    readonly talk: InlineTalk;
+}
+
+/** 正文里的那场对话。话说给服务端，稿从 `said` 里读；断线重连后以服务端的为准。 */
+export interface InlineTalk {
+    /** 这个窗口的号；`said` 里 `window` 与它相同的才是这里说的。刷新后不变。 */
+    readonly window: string;
+    /** 按先后，排着的在最后；写着的几处边写边长。 */
+    readonly said: Readonly<Ref<readonly InlineSaid[]>>;
+    readonly running: Readonly<Ref<boolean>>;
+    /** 连不上服务端时算 `network`；管的处数超了是 `too-many`。 */
+    say(message: {readonly id: string; readonly address: string | null; readonly request: InlineRequest}, delivery: InlineDelivery): Promise<InlineSayResult>;
+    take(id: string): Promise<boolean>;
+    revise(message: {readonly id: string; readonly address: string | null; readonly request: InlineRequest}): Promise<boolean>;
+    stop(): Promise<boolean>;
+    resume(): Promise<boolean>;
+    renew(): Promise<boolean>;
 }
 
 export const inlineAiKey: ServiceKey<InlineAiService> = defineServiceKey<InlineAiService>("nbook.inline-ai/inline-ai");
