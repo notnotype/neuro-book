@@ -12,6 +12,7 @@
 
 ### 新增
 
+- `ModelCallMeta.task`（`ModelCallTask`）：不经会话的调用写明是哪件事、哪一步、第几次，`traceModelPort` 就记下来；`RequestRow.session` 因此可能没有，`RequestQuery` 加 `taskKinds`、`tasks`，`RequestPage.facets` 加 `taskKinds`。
 - 新入口 `./kit/files/absolute`：`localPaths({guard})` 读写本机绝对路径，`guard` 拦下宿主要保护的位置；`expandLocalPath` 规范化路径。本机参考实现的选项多了 `localPaths`。
 - `shell` 工具多了参数 `cwd`：这一次从哪个目录执行，收本机绝对路径与资源地址。
 - `edit` 的目标、`grep` 与 `glob` 的搜索根在宿主开放时收本机绝对路径；`BuiltinToolTexts` 多了 `searchRoot`，写明搜索根收哪几种写法。
@@ -22,6 +23,7 @@
 
 ### 修复
 
+- 账上没钱的 `quota`（402、403，或 OMP 认得出是余额用完的 429）不再标成可重发；按时间恢复的额度与普通限流照旧。Anthropic 的 400 `credit balance is too low`、智谱的 429“余额不足”、Moonshot 的 429 停用、SiliconFlow 的 403 `balance is insufficient` 也归 `quota`、不可重发；OpenAI 按分钟的限流后面推销绑卡的那种改归 `rate_limit`。
 - 没有用量记录的回复与失败的请求（`complete` 为 `false` 又全是 0）不再当成“用了 0”：上下文估算照内容算、接着往前找，累计花费不把它们计进 `unpriced`。
 - `OmpTransport.maxHttpAttempts` 在 `openai-responses` 与 `anthropic-messages` 协议上同样按上限截断内层 HTTP 重发，不再只对 `openai-completions` 生效。
 - `buildResolution` 对配置带 `login` 标记的登录型订阅服务商按 0 美元物化（`priceKnown: true`），不再沿用目录的按量美元单价导致 `usage.cost` 为正数并误触发 `costGuard`；令牌数与 API 密钥服务商计费不变。

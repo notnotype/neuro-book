@@ -81,6 +81,7 @@
         "changed": "Those beats were edited later. Undo from the change record",
         "open": "Take a look",
         "failed": "{{chapter}}: beats weren’t matched to the text",
-        "again": "Match again"
+        "again": "Match again",
+        "settings": "Open settings"
     }
 }

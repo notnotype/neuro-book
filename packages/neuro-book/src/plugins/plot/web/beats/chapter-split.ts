@@ -119,6 +119,8 @@ export interface ChapterSplits {
 export interface ChapterSplitsOptions {
     readonly project: string;
     readonly window: string;
+    /** 一章在这个窗口里的名字；说不出时为 null。 */
+    readonly nameOf: (chapter: string) => string | null;
     readonly client: Pick<PlotAuthorClient, "split" | "call">;
     readonly flows: Pick<WorkflowRunsUi, "runs" | "track">;
     readonly drafts: Pick<ChapterDrafts, "slot" | "open" | "flush" | "edit">;
@@ -437,7 +439,8 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
                 set(chapter, IDLE);
                 return;
             }
-            const started = await call(() => client.split!("start", {project, requestId: crypto.randomUUID(), window: options.window, chapter, line, text: draft.text, passed: [...(draft.passed ?? [])], again}));
+            const name = options.nameOf(chapter);
+            const started = await call(() => client.split!("start", {project, requestId: crypto.randomUUID(), window: options.window, ...(name === null ? {} : {name: name.slice(0, 200)}), chapter, line, text: draft.text, passed: [...(draft.passed ?? [])], again}));
             if (disposed) return;
             if (!started.ok) {
                 if (!asked.stopped) set(chapter, {kind: "failed", code: started.code});

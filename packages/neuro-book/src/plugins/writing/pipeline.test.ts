@@ -1968,6 +1968,24 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect(await w.text()).toBe("");
     });
 
+    it("没额度：只问一次，原因是没额度；会重发的失败把次数用完时，说的是最后那次失败的原因，不是次数到顶", async () => {
+        const w = await scene("");
+        w.model.queue(failed("quota", {message: "Insufficient Balance"}));
+        const broke = await w.write();
+        expect(broke).toMatchObject({state: "failed", error: "model-quota", spend: {calls: 1}});
+        await w.workflow.abandon(broke.run);
+
+        w.model.fallback = failed("rate_limit", {retryable: true});
+        const again = await w.pipeline.start({project: "book", requestId: "limited", ...FILE});
+        if (!again.ok) throw new Error(again.code);
+        await waitUntil("次数用完", async () => {
+            w.clock.advance(1000);
+            const found = await w.workflow.get(again.value.run);
+            return found.ok && found.value.summary.state === "failed";
+        });
+        expect(await w.workflow.get(again.value.run)).toMatchObject({value: {summary: {error: "model-rate-limit", spend: {calls: 2}}}});
+    });
+
     it("拼不出简报、又没给细纲：不开写，不花钱", async () => {
         const w = await createLightweightScene({plotBrief: {fetchPipelineBrief: async () => null}});
         const started = await w.pipeline.start({project: "book", requestId: "no-brief", ...FILE});

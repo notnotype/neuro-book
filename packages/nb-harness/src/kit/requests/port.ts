@@ -3,13 +3,19 @@
  * 端口都换成包过的这一个。
  */
 
-import type {ModelCallMeta, ModelPort, ModelResponse, ModelWireObserver} from "../../kernel/contracts.js";
+import type {ModelCallMeta, ModelPort, ModelRequest, ModelResponse, ModelWireObserver} from "../../kernel/contracts.js";
 import type {RequestRecorder, TracedCallMeta} from "./recorder.js";
+import {sha256} from "./sanitize.js";
 
-/** 内核给了会话、请求序号与哈希的调用才记：`complete()` 与插件自己的探测没有说明。 */
-function tracedMeta(meta: ModelCallMeta | undefined): TracedCallMeta | null {
-    if (meta?.session === undefined || meta.request === undefined || meta.hash === undefined) return null;
-    return meta as TracedCallMeta;
+/**
+ * 说得出是谁发的才记：内核给了会话、请求序号与哈希的，或写明是哪件事、第几次的。`complete()` 与插件自己的探测没有说明。
+ * 别的事发的请求不经内核，哈希在这里算，只用来认重发。
+ */
+function tracedMeta(meta: ModelCallMeta | undefined, request: ModelRequest): TracedCallMeta | null {
+    if (meta?.request === undefined) return null;
+    if (meta.task !== undefined) return {task: meta.task, request: meta.request, hash: meta.hash ?? sha256(JSON.stringify(request))};
+    if (meta.session === undefined || meta.hash === undefined) return null;
+    return {...meta, task: undefined, session: meta.session, request: meta.request, hash: meta.hash};
 }
 
 /** 记录器的观察者在前：它从不抛错，所以外层观察者抛错（适配器接住）不会让记录漏掉这一次尝试。 */
@@ -39,8 +45,8 @@ export function traceModelPort(port: ModelPort, recorder: RequestRecorder): Mode
             return {
                 ...resolution,
                 call: async (request, signal, onDelta, meta) => {
-                    const traced = tracedMeta(meta);
-                    const handle = traced === null || !recorder.enabled() ? null : await recorder.start(traced, request);
+                    const traced = recorder.enabled() ? tracedMeta(meta, request) : null;
+                    const handle = traced === null ? null : await recorder.start(traced, request);
                     if (handle === null) return resolution.call(request, signal, onDelta, meta);
                     let response: ModelResponse;
                     try {

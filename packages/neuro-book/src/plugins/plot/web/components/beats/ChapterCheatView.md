@@ -12,8 +12,8 @@
 - **头**：四个页签（粗纲、节拍、人物、伏笔，按写作先后排列）与“更多”，合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 33 到 40。面板头给了位置（`headSlots`）时，标题送进 `title`（只给读屏念）、页签进 `afterTitle`、“更多”进 `end`；没有时画在自己顶上。右栏收窄到四个字签放不下时（如最窄 240 像素或英文界面），页签自动收成带纸片的「当前页 ▾」下拉，当前页名始终可见，不换行、不裁半、不与右端按钮挤。
 - **版面**：四页都是一摞纸卡，标题写在卡里，四页卡顶统一为 44 像素单行、主标题同字体同基线，来回切换第一行不跳；头、底栏与内容之间不画线，滚动时两头淡出。第一张卡在同一个高度起，左缘和选中页签的浮纸对齐，卡里的字和页签、底栏的字对齐；换页时头与底栏不动。纸卡只有一种边与投影（`chapter-plot.css` 的 `.cp-card`，投影取 nb-ui 的 `--elevation-paper`，边在投影里），单独摆着的粗纲与粗纲冲突的两块也用它；选中的页签是 `nb-ui-plate`。
 - **粗纲页**：只有粗纲卡（[`ChapterSheetHead`](ChapterSheetHead.md) + [`ChapterDraftLeaf`](ChapterDraftLeaf.md)）。粗纲能单独摆（`draftPlace`）时，“更多”里有“粗纲的摆法”，卡头能拖出去（[`ChapterDraftView`](ChapterDraftView.md)），原处留一行“单独摆着 · 点此收回”，拖回面板或点收回时回到粗纲页。
-- **节拍页**：只有节拍卡（[`ChapterCard`](ChapterCard.md) 包 [`ChapterBeatsLeaf`](ChapterBeatsLeaf.md)），原细纲页已并入本页。卡头单行排布“节拍”、次级章名下拉与“N 条 · 已写 M”（空章“0 条”）；粗纲改过、节拍没跟上时底栏给“更新节拍”，“节拍”页签在别的页时带警告提醒点；别处更新了节拍时“节拍”页签带蓝色提示点、切回后刚变过的节拍温和亮一下渐隐。作者注释紧跟在对应节拍下（已写的始终展示，没有注释时不占额外空位），整章注释与历史组注释/无主注释在节拍卡底部（无内容时不占位）；后台汇总读失败时提示“作者注释暂时没读出来”并可重试。空节拍页在卡片下面的空白处说明怎么来（去写粗纲，或自己记第一条），不写进卡片。要守住的秘密（[`ChapterSecretsCard`](ChapterSecretsCard.md)）、发给写手的内容（[`ChapterBriefCard`](ChapterBriefCard.md)）与章节体检（[`ChapterLoop`](ChapterLoop.md)）均从“更多”菜单按需展开在卡下面，支持查看全文与复制。
-- **更多**：先是写的时候用的（记一条节拍、记一句作者注释、要守住的秘密、发给写手的内容、本章作用与字数、章节体检），再是粗纲的摆法、单独摆，去编排、因果网、伏笔账本、谁知道什么收在“去别处看”里。章名的菜单里每章写这条线讲到几条，看着的写“当前”。
+- **节拍页**：只有节拍卡（[`ChapterCard`](ChapterCard.md) 包 [`ChapterBeatsLeaf`](ChapterBeatsLeaf.md)），原细纲页已并入本页。卡头单行排布“节拍”、次级章名下拉与“N 条 · 已写 M”（空章“0 条”）；粗纲改过、节拍没跟上时底栏给“更新节拍”，“节拍”页签在别的页时带警告提醒点；别处更新了节拍时“节拍”页签带蓝色提示点、切回后刚变过的节拍温和亮一下渐隐（`web/beats/use-touched-beats.ts`）。作者注释紧跟在对应节拍下（已写的始终展示，没有注释时不占额外空位），整章注释与历史组注释/无主注释在节拍卡底部（无内容时不占位）；后台汇总读失败时提示“作者注释暂时没读出来”并可重试。空节拍页在卡片下面的空白处说明怎么来（去写粗纲，或自己记第一条），不写进卡片。要守住的秘密（[`ChapterSecretsCard`](ChapterSecretsCard.md)）、发给写手的内容（[`ChapterBriefCard`](ChapterBriefCard.md)）与章节体检（[`ChapterLoop`](ChapterLoop.md)）均从“更多”菜单按需展开在卡下面，支持查看全文与复制。
+- **更多**：先是写的时候用的（记一条节拍、记一句作者注释、要守住的秘密、发给写手的内容、本章作用与字数、章节体检），再是粗纲的摆法、单独摆、“拆节拍设置…”（给了 `onOpenSplitSettings` 才有），去编排、因果网、伏笔账本、谁知道什么收在“去别处看”里。章名的菜单里每章写这条线讲到几条，看着的写“当前”。
 - **人物**（[`ChapterPeoplePane`](ChapterPeoplePane.md)）、**伏笔**（[`ChapterSeedsPane`](ChapterSeedsPane.md)）。
 - **单独摆**（`places`，写作景里才有）：粗纲与节拍、人物关系、谁知道什么、在场人物、读者惦记、本章伏笔、到期与待定这几张卡按住头都能拖出来各自浮着（[`ChapterDraftView`](ChapterDraftView.md) / [`ChapterCardView`](ChapterCardView.md)），好对着看；收回或拖回面板时自动翻到并落回自己那一页。原处留一行，点了收回；“更多”的“单独摆”里能一次全部收回。旧存档里已并入节拍页的细纲浮窗记录打开时自动收掉不报错。
 - **第一次写一章与空节拍页**：卡片下面的空白处有指引（[`ChapterFirstGuide`](ChapterFirstGuide.md)），首次写章四页都有，老作者打开空节拍页也会在卡下看到怎么来。
@@ -57,6 +57,8 @@ type Props = {
     onOpenLedger: () => void;
     onOpenDecisions: () => void;
     onOpenSecrets?: () => void;
+    /** 打开设置里“拆节拍”那一处；拆不了的地方不给，菜单里没有这一项。 */
+    onOpenSplitSettings?: () => void;
     /** 去设置里配模型（章节体检没有可用的模型时）。 */
     onOpenModels: () => void;
     headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;

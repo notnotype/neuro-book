@@ -70,7 +70,7 @@ export const SplitInputSchema = Type.Object({chapter: Id, line: Id, text: Type.S
 export type SplitInput = Static<typeof SplitInputSchema>;
 
 /** 流程自己的失败码；模型那边的照搬 `nbook.workflow` 的（`model-network`、`role-unbound` 等）。 */
-export const SPLIT_FAILURES = {unreadable: "split-unreadable", empty: "split-empty", world: "split-world"} as const;
+export const SPLIT_FAILURES = {unreadable: "split-unreadable", empty: "split-empty", world: "split-world", model: "split-model"} as const;
 
 const Project = Type.String({minLength: 1});
 const Run = {project: Project, run: Id};
@@ -79,7 +79,8 @@ const Code = Type.Object({code: Type.String()});
 const methods = {
     /** 开始拆。这一章正在拆、或拆好还没写进去时交回那一次；没有可用的模型时回 `unconfigured`，不留下一条失败的运行。 */
     start: {
-        input: Type.Object({project: Project, requestId: Id, window: Id, ...SplitInputSchema.properties}),
+        /** `name` 是这一章在窗口里的名字，写在后台任务与模型请求的记录上；不给就写“第几章”。 */
+        input: Type.Object({project: Project, requestId: Id, window: Id, name: Type.Optional(Type.String({maxLength: 200})), ...SplitInputSchema.properties}),
         output: Type.Object({run: Id}),
         effect: "write",
         errors: {unconfigured: Code, refused: Code},

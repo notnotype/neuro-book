@@ -489,6 +489,7 @@
                 "unreadable": "The reply could not be read",
                 "empty": "No beats came out",
                 "world": "Could not read the world for this chapter",
+                "model": "The model chosen for splitting can't be used right now",
                 "other": "The split did not finish"
             },
             "phaseStart": "Finding the beats in the draft…",
@@ -519,14 +520,18 @@
             "stageCheck": "Match people and settings",
             "hint": {
                 "auth": "Check the key in settings. The draft is unchanged.",
+                "authOwn": "Pick another model for splitting in settings, or check the key under “Providers and Models”. The draft is unchanged.",
                 "quota": "Top up and try again, or pick another model in settings. The draft is unchanged.",
                 "rateLimit": "Try again in a while. The draft is unchanged.",
                 "tooLong": "Use a model that takes longer text, or move part of the draft to another chapter.",
                 "unreadable": "Try again or use another model. The draft is unchanged.",
+                "unreadableExtra": "Your extra requirements may have changed the reply format. Edit them in settings, or try again. The draft is unchanged.",
                 "empty": "Add some detail about what happens and try again.",
+                "model": "Choose another in settings, or go back to “Use default”. The draft is unchanged.",
                 "other": "The draft is unchanged. Try again any time."
             }
         },
+        "splitSettings": "Splitting settings…",
         "elsewhere": "Look Elsewhere",
         "openArrange": "Arrange Beside",
         "here": "Current",
@@ -3060,7 +3065,38 @@
             "open": "Open entry"
         }
     },
+    "splitSettings": {
+        "prompt": {
+            "title": "Full prompt",
+            "system": "System prompt",
+            "user": "Message",
+            "copy": "Copy",
+            "copied": "Copied"
+        },
+        "slot": {
+            "world": "(People, places, organizations, secrets and foreshadowing in the book; those named in the draft also list their editable settings as of the start of this chapter)",
+            "earlier": "(Beats of the previous chapter, one per line)",
+            "own": "(Beats already in this chapter, one per line)",
+            "draft": "(The draft, cut into numbered clauses)",
+            "scope": "(Which clauses to split this time)"
+        }
+    },
+    "settingsPages": {
+        "split": {
+            "title": "Splitting into beats",
+            "keywords": "draft, beats, split, prompt, extra requirements"
+        }
+    },
     "settings": {
+        "split": {
+            "model": {
+                "title": "Model"
+            },
+            "extra": {
+                "title": "Extra requirements",
+                "placeholder": "For example: split fights more finely; keep long dialogue as one beat"
+            }
+        },
         "notes": {
             "knowing": {
                 "title": "Under the line: who doesn't know or is wrong"

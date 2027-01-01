@@ -91,6 +91,8 @@ const props = withDefaults(defineProps<{
     onOpenSecrets?: () => void;
     /** 去设置里配模型（章节体检没有可用的模型时）。 */
     onOpenModels: () => void;
+    /** 打开设置里“拆节拍”那一处；拆不了的地方不给，菜单里没有这一项。 */
+    onOpenSplitSettings?: () => void;
     /** 面板头给的位置；没有时页签画在自己顶上。 */
     headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
     /** 放在编排景的右岛里：跟着编排页当前的章走（不看编辑器）。 */
@@ -103,9 +105,9 @@ const props = withDefaults(defineProps<{
     firstChapter?: FirstChapter | null;
     /** 从细纲写出正文；宿主没有写作能力时为 null，不画那个按钮。 */
     writing?: ChapterWriting | null;
-    /** 以前存下的分页或旧版叠放状态；兼容迁到五页。 */
+    /** 以前存下的分页或旧版叠放状态；兼容迁到四页。 */
     initialState?: LegacyCheatPane | null;
-}>(), {onOpenChapter: undefined, onOpenEntry: undefined, onOpenSecrets: undefined, headSlots: null, follow: null, draftPlace: null, places: null, firstChapter: null, writing: null, initialState: null});
+}>(), {onOpenChapter: undefined, onOpenEntry: undefined, onOpenSecrets: undefined, onOpenSplitSettings: undefined, headSlots: null, follow: null, draftPlace: null, places: null, firstChapter: null, writing: null, initialState: null});
 
 const text = usePlotText();
 
@@ -577,6 +579,7 @@ const moreItems = computed<DropdownMenuItemData[]>(() => [
     {id: "sep", label: "", separator: true},
     ...(props.draftPlace === null || !drafts.available ? [] : [{id: "place", label: text("cheat.placeMenu"), iconClass: "i-lucide-layout-panel-top", children: draftPlaceItems(props.draftPlace, text)}]),
     ...(props.places?.available !== true ? [] : [{id: "cards", label: text("cheat.cardsMenu"), iconClass: "i-lucide-picture-in-picture-2", children: cardPlaceItems(props.places, text)}]),
+    ...(props.onOpenSplitSettings === undefined || !split.available ? [] : [{id: "split-settings", label: text("cheat.splitSettings"), iconClass: "i-lucide-settings-2"}]),
     {id: "elsewhere", label: text("cheat.elsewhere"), iconClass: "i-lucide-compass", children: [
         ...(props.follow === null ? [{id: "split", label: text("cheat.openArrange"), iconClass: "i-lucide-columns-3"}] : []),
         {id: "net", label: text("cheat.netShort"), iconClass: "i-lucide-network", disabled: items.value.length === 0},
@@ -624,6 +627,7 @@ function onMore(id: string): void {
         briefWanted.value = briefOpen.value;
     }
     else if (id === "split") props.onOpenArrangeSplit(chapterId.value ?? undefined);
+    else if (id === "split-settings") props.onOpenSplitSettings?.();
     else if (id === "ledger") props.onOpenLedger();
     else if (id === "secrets") props.onOpenSecrets?.();
     else if (id === "net") {

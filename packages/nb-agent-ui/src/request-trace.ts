@@ -37,11 +37,23 @@ export interface RequestTraceMatch {
     readonly first: RequestTraceHit & {readonly before: string; readonly text: string; readonly after: string};
 }
 
+/** 不经会话的请求是哪件事发的（一次工作流运行）：同一次的 `id` 相同，同一种事 `kind` 相同。 */
+export interface RequestTraceTask {
+    readonly id: string;
+    readonly kind: string;
+    readonly title: string | Readonly<Record<string, string>>;
+    /** 这一次做的是哪一份（章名）。 */
+    readonly note?: string;
+    readonly step: {readonly name: string; readonly key: string; readonly label: string};
+}
+
 /** 列表的一行。`title`、`background` 是宿主补的：会话标题，后台标题会话的所属（找不到时 `owner` 为 null）。 */
 export interface RequestTraceRow {
     readonly id: string;
-    readonly session: string;
-    /** 会话里的请求序号（界面写 `#N`）。 */
+    /** 会话发的才有；别的事发的写在 `task`，两者恰有一个。 */
+    readonly session?: string;
+    readonly task?: RequestTraceTask;
+    /** 会话（或这件事）里的请求序号（界面写 `#N`）。 */
     readonly request: number;
     readonly purpose: RequestTracePurpose;
     readonly model: string;
@@ -131,6 +143,9 @@ export interface RequestTraceDetail extends RequestTraceRow {
 /** 列表的筛选与排序（游标与页大小归宿主）。 */
 export interface RequestTraceQuery {
     readonly sessions?: readonly string[];
+    /** 哪几种事、哪几次运行发的。 */
+    readonly taskKinds?: readonly string[];
+    readonly tasks?: readonly string[];
     readonly purposes?: readonly RequestTracePurpose[];
     readonly statuses?: readonly RequestTraceStatusFilter[];
     readonly models?: readonly string[];
@@ -162,6 +177,7 @@ export interface RequestTraceTotals {
 
 export interface RequestTraceFacets {
     readonly sessions: readonly {readonly id: string; readonly count: number; readonly title?: string; readonly background?: true}[];
+    readonly taskKinds: readonly {readonly id: string; readonly count: number; readonly title: RequestTraceTask["title"]}[];
     readonly models: readonly {readonly id: string; readonly count: number}[];
 }
 
@@ -216,12 +232,13 @@ export type RequestTraceAction =
     /** 复制这次请求（记录的 JSON）或它的原始请求体。 */
     | {readonly type: "request.copy"; readonly id: string; readonly what: "request" | "payload"};
 
-/** 列表的一组：同一会话同一轮的相邻请求（Spec 输出 14）。 */
+/** 列表的一组：同一会话同一轮的相邻请求，或同一次运行的相邻请求（Spec 输出 14、32）。 */
 export interface RequestGroup {
     /** 组的身份：会话、轮与组里最新一条的 id，列表的 key 用它。 */
     readonly key: string;
-    /** 组所属的会话：后台标题会话的请求归到它所属的会话；找不到所属的是标题会话自己。 */
-    readonly session: string;
+    /** 组所属的会话：后台标题会话的请求归到它所属的会话；找不到所属的是标题会话自己。别的事发的没有，写在 `task`。 */
+    readonly session?: string;
+    readonly task?: RequestTraceTask;
     readonly title?: string;
     /** 后台标题会话的请求（组头写“后台”）。 */
     readonly background: boolean;
@@ -232,8 +249,8 @@ export interface RequestGroup {
     readonly rows: readonly RequestTraceRow[];
 }
 
-/** 一行属于哪个会话的组（后台标题会话的请求归到它所属的会话）。 */
-export function groupSessionOf(row: RequestTraceRow): string {
+/** 一行属于哪个会话的组（后台标题会话的请求归到它所属的会话）；别的事发的不属于会话。 */
+export function groupSessionOf(row: RequestTraceRow): string | undefined {
     return row.background?.owner ?? row.session;
 }
 
@@ -242,12 +259,12 @@ export function groupSessionOf(row: RequestTraceRow): string {
  * 后台请求按会话合成“后台”组，轮外的请求单独成组。回退之后同一个序号的两轮 id 不同，各成一组。
  */
 export function groupRequests(rows: readonly RequestTraceRow[]): RequestGroup[] {
-    const groups: {key: string; session: string; title?: string; background: boolean; turn: RequestGroup["turn"]; startedAt: number; rows: RequestTraceRow[]; join: string}[] = [];
+    const groups: {key: string; session?: string; task?: RequestTraceTask; title?: string; background: boolean; turn: RequestGroup["turn"]; startedAt: number; rows: RequestTraceRow[]; join: string}[] = [];
     for (const row of rows) {
         const session = groupSessionOf(row);
         const background = row.background !== undefined;
         const turn = background ? null : (row.turn ?? null);
-        const join = `${session}\u0000${background ? "background" : (turn?.id ?? `outside:${row.id}`)}`;
+        const join = row.task !== undefined ? `task\u0000${row.task.id}` : `${session ?? ""}\u0000${background ? "background" : (turn?.id ?? `outside:${row.id}`)}`;
         const last = groups.at(-1);
         if (last !== undefined && last.join === join) {
             last.rows.push(row);
@@ -255,7 +272,7 @@ export function groupRequests(rows: readonly RequestTraceRow[]): RequestGroup[] 
             last.title ??= row.title;
             continue;
         }
-        groups.push({key: `${join}\u0000${row.id}`, session, ...(row.title === undefined ? {} : {title: row.title}), background, turn, startedAt: row.startedAt, rows: [row], join});
+        groups.push({key: `${join}\u0000${row.id}`, ...(session === undefined ? {} : {session}), ...(row.task === undefined ? {} : {task: row.task}), ...(row.title === undefined ? {} : {title: row.title}), background, turn, startedAt: row.startedAt, rows: [row], join});
     }
     return groups.map(({join: _join, ...group}) => group);
 }
@@ -277,7 +294,10 @@ const STATUS_TESTS: Readonly<Record<RequestTraceStatusFilter, (row: RequestTrace
  * 会话时连它的后台请求一起。
  */
 export function matchesQuery(row: RequestTraceRow, query: RequestTraceQuery): boolean {
-    if (chosen(query.sessions) && !query.sessions.includes(row.session) && !query.sessions.includes(groupSessionOf(row))) return false;
+    const inSession = (id: string | undefined): boolean => id !== undefined && query.sessions?.includes(id) === true;
+    if (chosen(query.sessions) && !inSession(row.session) && !inSession(groupSessionOf(row))) return false;
+    if (chosen(query.taskKinds) && (row.task === undefined || !query.taskKinds.includes(row.task.kind))) return false;
+    if (chosen(query.tasks) && (row.task === undefined || !query.tasks.includes(row.task.id))) return false;
     if (chosen(query.models) && !query.models.includes(row.model)) return false;
     if (chosen(query.purposes) && !query.purposes.includes(row.purpose)) return false;
     if (chosen(query.statuses) && !query.statuses.some((status) => STATUS_TESTS[status](row))) return false;
