@@ -450,7 +450,7 @@ test("场景里：因果景的第五个页签就是时间轴，工具条与历�
     await scene("causal");
     const hub = page.locator("[data-causal-hub]");
     const tabs = page.locator("[data-causal-hub-tabs]");
-    await tabs.getByRole("radio", {name: "时间轴", exact: true}).click();
+    await tabs.getByRole("tab", {name: "时间轴", exact: true}).click();
     await expect(hub).toHaveAttribute("data-causal-hub", "timeline");
     await (await reach(page, "egg")).click();
     await expect(panel(page)).toHaveAttribute("data-tl-panel-beat", ids.egg!);

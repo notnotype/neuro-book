@@ -69,7 +69,7 @@ async function openCausal(page: Page, tab: string, project = "book"): Promise<vo
     await page.goto(new URL(`/?project=${project}`, server.url).href);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true", OPENING);
     await scene(page, "causal").click();
-    await page.locator("[data-causal-hub-tabs]").getByRole("radio", {name: tab, exact: true}).click();
+    await page.locator("[data-causal-hub-tabs]").getByRole("tab", {name: tab, exact: true}).click();
 }
 
 /** 设定景里新建一个“基本”人物。 */
@@ -132,14 +132,14 @@ test("没有主要角色、一条知情也没有：选要看的人列出两个�
     await expect(cell).toContainText("知道");
 
     // 视角选了一个人以后写着他的名字。
-    await page.locator("[data-causal-hub-tabs]").getByRole("radio", {name: "因果网", exact: true}).click();
+    await page.locator("[data-causal-hub-tabs]").getByRole("tab", {name: "因果网", exact: true}).click();
     const actor = page.locator("[data-causal-actor]");
     await expect(actor).toBeEnabled();
     await actor.click();
     await page.getByRole("menuitemradio", {name: "沈栖", exact: true}).click();
     await expect(actor).toContainText("沈栖");
 
-    await page.locator("[data-causal-hub-tabs]").getByRole("radio", {name: "知情表", exact: true}).click();
+    await page.locator("[data-causal-hub-tabs]").getByRole("tab", {name: "知情表", exact: true}).click();
     await cell.click();
     await page.locator("[data-knowing-clear]").click();
     await expect(cell).toHaveText("不知道");
@@ -174,7 +174,7 @@ test("秘密的“更多”里改名、删除：取消不删，确认后刷新�
 
 test("拍板：确认框看得见、点得到，勾上才能提交；定下以后刷新仍是已定", async ({page}) => {
     await openCausal(page, "知情表");
-    await page.getByRole("button", {name: /^待定与约束/u}).first().click();
+    await page.locator("[data-causal-hub-tabs]").getByRole("tab", {name: /^待定与约束/u}).click();
     const list = page.locator('[data-plot-page="decisions"]');
     await list.locator("[data-decisions-create]").click();
     await page.locator("[data-decisions-create-text] input, input[data-decisions-create-text]").first().fill("灯塔要不要塌");
@@ -198,7 +198,7 @@ test("拍板：确认框看得见、点得到，勾上才能提交；定下以�
     await decided.click();
     await expect(list.locator("[data-decision-conclusion-text]")).toHaveText("第三卷塌");
     await openCausal(page, "知情表");
-    await page.getByRole("button", {name: /^待定与约束/u}).first().click();
+    await page.locator("[data-causal-hub-tabs]").getByRole("tab", {name: /^待定与约束/u}).click();
     await decided.click();
     await expect(list.locator("[data-decision-conclusion-text]")).toHaveText("第三卷塌");
 });

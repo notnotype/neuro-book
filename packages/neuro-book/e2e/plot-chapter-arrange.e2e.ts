@@ -409,7 +409,7 @@ test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对�
     // 窗口窄于 1520 时右岛才让位（输出 29）。
     await page.setViewportSize({width: 1440, height: 900});
     await expect(island).toBeVisible();
-    await page.getByRole("button", {name: "全书剧情双视图", exact: true}).click();
+    await page.locator('[data-scene-action="dual-view"]').click();
     await expect(page.locator("[data-beat-net]")).toBeVisible();
     await expect(root).toBeVisible();
     // 收起的视图停放在 DOM 里，不销毁。
