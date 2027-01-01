@@ -6,6 +6,7 @@
 import {afterAll, describe, expect, test} from "bun:test";
 import {defineModel} from "@notnotype/nb-harness";
 import type {ModelErrorKind, ModelRequest} from "../api/index.js";
+import {classifyHttpFailure} from "./classify.js";
 import {ompCall, type OmpTarget, type OmpTransport} from "./omp.js";
 
 const encoder = new TextEncoder();
@@ -110,6 +111,59 @@ describe("失败的归类", () => {
             controller.close();
         }));
         expect(response.content).toEqual([{kind: "text", text: "半句"}]);
+    });
+});
+
+describe("各家说没钱、说限流的原话", () => {
+    const openai = (message: string, type = "", code: string | null = null) => ({error: {message, type, code}});
+    const anthropic = (type: string, message: string) => ({type: "error", error: {type, message}});
+    const BROKE_ANTHROPIC = "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.";
+    const TPM = "Rate limit reached for gpt-4o in organization org-x on tokens per min (TPM): Limit 30000, Used 25000, Requested 9000. Please try again in 8s. Visit https://platform.openai.com/account/rate-limits to learn more.";
+    const GEMINI_MINUTE = {error: {code: 429, status: "RESOURCE_EXHAUSTED", message: "You exceeded your current quota, please check your plan and billing details. Quota exceeded for metric: generate_content_free_tier_requests, limit: 10. Please retry in 30s.", details: [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "30s"},
+    ]}};
+    const money = {kind: "quota", retryable: false} as const;
+    const busy = {kind: "rate_limit", retryable: true} as const;
+    const denied = {kind: "auth", retryable: false} as const;
+    const tooLong = {kind: "context_overflow", retryable: false} as const;
+    const cases: {readonly name: string; readonly api?: Api; readonly status: number; readonly body: object; readonly is: {readonly kind: ModelErrorKind; readonly retryable: boolean}}[] = [
+        {name: "OpenAI 没钱", status: 429, body: openai("You exceeded your current quota, please check your plan and billing details. For more information on this error, read the docs.", "insufficient_quota", "insufficient_quota"), is: money},
+        {name: "OpenAI 没钱，中转去掉了错误码", status: 429, body: openai("You exceeded your current quota, please check your plan and billing details."), is: money},
+        {name: "OpenAI 花费上限", status: 400, body: openai("Billing hard limit has been reached"), is: money},
+        {name: "OpenAI 按分钟限流", status: 429, body: openai(TPM, "tokens", "rate_limit_exceeded"), is: busy},
+        {name: "OpenAI 按分钟限流，后面推销绑卡", status: 429, body: openai(`${TPM} You can increase your rate limit by adding a payment method to your account at https://platform.openai.com/account/billing.`, "tokens", "rate_limit_exceeded"), is: busy},
+        {name: "OpenAI 按分钟限流，推销的另一种写法", status: 429, body: openai("Rate limit reached for gpt-4o on tokens per min (TPM): Limit 30000. Please try again in 8s. Please add a payment method to your account to increase your rate limit.", "tokens", "rate_limit_exceeded"), is: busy},
+        {name: "OpenAI 上下文超长", status: 400, body: openai("This model's maximum context length is 128000 tokens. However, your messages resulted in 130000 tokens.", "invalid_request_error", "context_length_exceeded"), is: tooLong},
+        {name: "OpenAI 没有这个模型的权限", status: 403, body: openai("Project does not have access to model gpt-5", "invalid_request_error", "model_not_found"), is: denied},
+        {name: "权限不足", status: 403, body: openai("You have insufficient permissions for this operation.", "insufficient_permissions"), is: denied},
+        {name: "Groq 按分钟限流", status: 429, body: openai("Rate limit reached for model `llama` on tokens per minute (TPM): Limit 6000, Used 5000, Requested 2000. Please try again in 10s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing", "tokens", "rate_limit_exceeded"), is: busy},
+        {name: "普通限流", status: 429, body: openai("Rate limit exceeded"), is: busy},
+        {name: "DeepSeek 没钱", status: 402, body: openai("Insufficient Balance", "unknown_error", "invalid_request_error"), is: money},
+        {name: "OpenRouter 没钱", status: 402, body: openai("Insufficient credits. Add more using https://openrouter.ai/credits"), is: money},
+        {name: "OpenRouter 剩的不够这一次", status: 402, body: openai("This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 120."), is: money},
+        {name: "OpenRouter 当天的免费次数用完", status: 429, body: openai("Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day"), is: money},
+        {name: "Anthropic 没钱", api: "anthropic-messages", status: 400, body: anthropic("invalid_request_error", BROKE_ANTHROPIC), is: money},
+        {name: "Anthropic 没钱，经兼容中转", status: 400, body: openai(BROKE_ANTHROPIC), is: money},
+        {name: "Anthropic 按分钟限流", api: "anthropic-messages", status: 429, body: anthropic("rate_limit_error", "Number of request tokens has exceeded your per-minute rate limit"), is: busy},
+        {name: "Anthropic 上下文超长", api: "anthropic-messages", status: 400, body: anthropic("invalid_request_error", "prompt is too long: 250000 tokens > 200000 maximum"), is: tooLong},
+        {name: "Anthropic 没有权限", api: "anthropic-messages", status: 403, body: anthropic("permission_error", "Your API key does not have permission to use the specified resource"), is: denied},
+        {name: "Gemini 按分钟限额", status: 429, body: [GEMINI_MINUTE], is: busy},
+        // 只有这一句时看不出是哪一种：照可以再发的算。
+        {name: "Gemini 只说额度用尽", status: 429, body: {error: {code: 429, status: "RESOURCE_EXHAUSTED", message: "Resource has been exhausted (e.g. check quota)."}}, is: {kind: "quota", retryable: true}},
+        {name: "智谱没钱", status: 429, body: {error: {code: "1113", message: "余额不足或无可用资源包,请充值。"}}, is: money},
+        {name: "SiliconFlow 没钱", status: 403, body: {code: 30001, message: "Sorry, your account balance is insufficient"}, is: money},
+        {name: "Moonshot 没钱停用", status: 429, body: openai("Your account org-x is suspended, please check your plan and billing details", "exceeded_current_quota_error"), is: money},
+        {name: "Moonshot 没钱停用，中转去掉了错误类型", status: 429, body: openai("Your account org-x is suspended, please check your plan and billing details"), is: money},
+        {name: "Moonshot 按分钟限流", status: 429, body: openai("Your account org-x<ak-x> request reached organization max RPM: 3, please try again after 1 seconds", "rate_limit_reached_error"), is: busy},
+    ];
+    test.each(cases)("$name", async ({api, status, body, is}) => {
+        const respondWith = (): Response => Response.json(body, {status});
+        const {response, requests: sent} = await run(respondWith, {maxHttpAttempts: 1}, api);
+        expect({kind: response.error?.kind, retryable: response.error?.retryable === true}).toEqual(is);
+        expect(sent).toBe(1);
+        // 适配器还想再发、被次数拦下的那条路用的是这一个：两处要说一样的话。
+        expect(classifyHttpFailure(status, JSON.stringify(body))).toEqual(is);
     });
 });
 

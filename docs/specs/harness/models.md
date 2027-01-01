@@ -95,7 +95,7 @@ ompModelInfo(model: Model): ModelInfo;
 ## 输出与可观察行为
 
 1. `call` 对服务商的失败不抛错：交回 `stopReason: "error"` 的回复，带 `error: {kind, code?, status?, message, retryable?, retryAfterMs?}` 与已产生的部分内容；用户中止交回 `stopReason: "aborted"`。
-2. 失败的类别按状态码与 OMP 的错误标记归，不看错误文字，按顺序取第一个符合的（OMP 把正文没有信息的 429 也标成额度用尽）：额度用尽标记或 402 → `quota`；鉴权失败标记、401、403 → `auth`；429 → `rate_limit`；上下文溢出标记或 413 → `context_overflow`；内容拦截或服务商终态错误标记 → `provider`；网关类状态码（408、502、503、504、520–524）、超时标记、没有状态码而带瞬时故障标记 → `network`；其余 → `provider`。额度用尽要看是不是账上没钱：402、403 这类状态码，或 OMP 认得出是余额、充值用完的（DeepSeek 的 `Insufficient Balance`、OpenAI 的 `insufficient_quota`）不可重发；按时间恢复的额度与普通限流（429）照旧可重发。
+2. 失败的类别按状态码与 OMP 的错误标记归，错误文字只用来认额度，按顺序取第一个符合的（OMP 把正文没有信息的 429 也标成额度用尽）：额度用尽标记、402 或说账上没钱的话 → `quota`；鉴权失败标记、401、403 → `auth`；429 → `rate_limit`；上下文溢出标记或 413 → `context_overflow`；内容拦截或服务商终态错误标记 → `provider`；网关类状态码（408、502、503、504、520–524）、超时标记、没有状态码而带瞬时故障标记 → `network`；其余 → `provider`。额度用尽要看是不是账上没钱：402、403 这类状态码，或 OMP 认得出是余额、充值用完的（DeepSeek 的 `Insufficient Balance`、OpenAI 的 `insufficient_quota`）不可重发；OMP 认不出的几家另认，不论状态码，经兼容中转回同一句也算：Anthropic 的 `credit balance is too low`（400）、智谱的“余额不足”（429）、Moonshot 的停用与 `check your plan and billing`（429，另写着过多久再来的不算）、SiliconFlow 的 `balance is insufficient`（403）。按时间恢复的额度与普通限流（429）照旧可重发；OpenAI 按分钟的限流后面推销“add a payment method to your account”的，仍是 `rate_limit`。
 3. 密钥取不到（`apiKey` 抛错或 reject）时不发请求，以 `auth`、码 `missing-key` 失败。解析时有凭据、请求前凭据没了，就是这一条：模型请求已经开始，按普通的模型失败收口（端口的 `no-credentials` 只在解析时报）。
 4. 错误文字里出现的密钥与 `headers` 里不短于 8 个字符的值换成固定的遮盖文字 `[REDACTED]`；“端点不要认证”的占位值不算密钥。错误文字另去掉控制字符（换行与制表符留下）、遮掉网址里的用户信息与查询串，截到 8 KB 并在末尾写明截过。
 5. 请求里相邻的 user 消息合成一条发出，文字块之间空一行；同一条消息里相邻的文字块同样合并。会话日志里它们仍是分开的。
