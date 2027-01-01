@@ -49,7 +49,7 @@ const EMPTY = {input: "", presetsOpen: false, saidOpen: false};
 const DRAFT = {place: 1, kind: "rewrite", missing: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, plain: false, cut: false} as const;
 const WRITING = {...BOX, phase: "streaming", running: true, current: 2, asking: INSTRUCTION, spots: SPOTS.map((spot, at): InlineSpot => ({...spot, state: at === 0 ? "ready" : at === 1 ? "writing" : "waiting"}))} as const;
 const REVIEW = {...BOX, phase: "review", draft: DRAFT, spots: SPOTS.map((spot): InlineSpot => ({...spot, state: "ready"}))} as const;
-const saidOf = (id: string, delivery: InlineSaid["delivery"], state: InlineSaid["state"], text: string, written: string | null = null): InlineSaid => ({id, window: "lab", address: null, text, task: "rewrite", delivery, state, failure: null, places: [{key: "aa", quote: "他掏出一叠零钱", text: written, cut: false}]});
+const saidOf = (id: string, delivery: InlineSaid["delivery"], state: InlineSaid["state"], text: string, written: string | null = null): InlineSaid => ({id, window: "lab", address: null, text, task: "rewrite", delivery, state, failure: null, places: [{key: "aa", quote: "他掏出一叠零钱", text: written, cut: false}], reply: null, thinking: null, thinkingMs: null, createdAt: 0});
 const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, caution: "星瑾还不知道哥哥就是魔法少女"} as const;
 const SAFETY = {change: {title: "加强掏钱买单的僵硬感", at: "2026-12-23T14:22:00", others: 0}, reverted: false, busy: false, problem: null} as const;
 

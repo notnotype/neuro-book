@@ -219,27 +219,50 @@ export class TalkLog {
                 this.#thinkingStartedAt = null;
                 this.#thinkingEndedAt = null;
                 this.#answering = [...this.#open];
-                return false;
+                // 重试发起新请求时重置未结算条目的流式残态，避免新一轮 delta 拼接到上次失败的残稿后。
+                let reset = false;
+                for (const id of this.#answering) {
+                    const item = this.#said.get(id);
+                    if (item === undefined || item.state !== "writing") continue;
+                    const clearReply = isChatLike(item) && item.reply !== null;
+                    const clearPlaces = !isChatLike(item) && [...item.places.values()].some((place) => place.text !== null);
+                    if (item.thinking !== null || item.thinkingMs !== null || clearReply || clearPlaces) {
+                        const places = clearPlaces
+                            ? new Map([...item.places].map(([key, place]) => [key, {...place, text: null, cut: false}]))
+                            : item.places;
+                        this.#said.set(id, {
+                            ...item,
+                            places,
+                            thinking: null,
+                            thinkingMs: null,
+                            ...(clearReply ? {reply: null} : {}),
+                        });
+                        reset = true;
+                    }
+                }
+                return reset;
             }
             case "modelFailed": {
                 const {request, partial} = data as {readonly request: number; readonly partial?: unknown};
                 if (request !== this.#request) return false;
                 this.#request = null;
-                // 停下、断线时写完了的几处留着；半截的一处丢掉。会接着重发的也一样：重发的回复会再写一遍。
+                // 停下、断线时严格按日志里的 partial 归约，保证实时态与重启按日志重放完全一致；写完了的几处留着，半截的一处丢掉。
                 const rawText = partial === undefined ? "" : textOf(partial);
                 const thought = partial === undefined ? "" : thinkingOf(partial);
+                const thinking = thought.trim() === "" ? null : thought;
+                const thinkingMs = thinking === null ? null : this.#computeThinkingMs(at);
                 const found = rawText === "" ? new Map() : readPlaces(rawText, this.#editKeys());
                 for (const id of this.#answering) {
                     const item = this.#said.get(id);
                     if (item === undefined) continue;
-                    const thinking = thought.trim() === "" ? item.thinking : thought;
-                    const thinkingMs = thinking === null ? null : this.#computeThinkingMs(at);
+                    const endedAt = typeof at === "number" ? Math.floor(at) : item.endedAt;
                     if (isChatLike(item)) {
-                        this.#said.set(id, {...item, thinking, thinkingMs, endedAt: typeof at === "number" ? at : item.endedAt});
+                        const reply = rawText.trim() === "" ? null : rawText.trim();
+                        this.#said.set(id, {...item, reply, thinking, thinkingMs, endedAt});
                         continue;
                     }
                     const nextPlaces = new Map([...item.places].map(([key, place]) => [key, {...place, text: found.get(place.key)?.closed === true ? found.get(place.key)!.text : null}]));
-                    this.#said.set(id, {...item, places: nextPlaces, thinking, thinkingMs, endedAt: typeof at === "number" ? at : item.endedAt});
+                    this.#said.set(id, {...item, places: nextPlaces, thinking, thinkingMs, endedAt});
                 }
                 return true;
             }

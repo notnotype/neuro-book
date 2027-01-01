@@ -420,28 +420,34 @@ function rewriteDecorations(doc: PMNode, draft: DraftState, segments: readonly S
 }
 
 /** 接着写的稿：光标所在的一段后面的几段；那一段是空的时占它的位置，收下以后也是这样。 */
-function insertDecorations(doc: PMNode, draft: DraftState): Decoration[] {
-    if (draft.phase === "prompt") return [heldCaret(draft.from)];
+function insertDecorations(doc: PMNode, draft: DraftState, isHovered: boolean): Decoration[] {
     const block = textblockAt(doc, draft.from)!;
+    if (draft.phase === "prompt") {
+        return [
+            ...(isHovered ? [Decoration.node(block.pos, block.end, {class: "nb-inline-draft-hover nb-inline-draft-hover-block", "data-draft-hover": String(draft.id)})] : []),
+            heldCaret(draft.from),
+        ];
+    }
     const written = draftLines(read(draft));
     const writing = draft.phase === "streaming";
     const lines = written.length === 0 && writing ? [plainText("")] : written;
     const indent = inProse(doc.resolve(block.end));
     return [
         ...(block.node.content.size === 0 ? [Decoration.node(block.pos, block.end, {class: "nb-inline-draft-blank"})] : []),
-        Decoration.widget(block.end, () => paragraphsElement(lines, indent, (line, index) => addedElement(null, partsOf(line), draft, writing && index === lines.length - 1), true), {side: 1, ignoreSelection: true, stopEvent: () => true, key: `new:${String(draft.id)}:${draft.phase}:${String(draft.plain)}:${JSON.stringify(lines)}`}),
+        Decoration.widget(block.end, () => {
+            const root = paragraphsElement(lines, indent, (line, index) => addedElement(null, partsOf(line), draft, writing && index === lines.length - 1), true);
+            if (isHovered) {
+                root.classList.add("nb-inline-draft-hover");
+                root.dataset.draftHover = String(draft.id);
+            }
+            return root;
+        }, {side: 1, ignoreSelection: true, stopEvent: () => true, key: `new:${String(draft.id)}:${draft.phase}:${String(draft.plain)}:${String(isHovered)}:${JSON.stringify(lines)}`}),
     ];
 }
 
 function decorationsOf(doc: PMNode, draft: DraftState, marks: Marks, hovered: number | null): Decoration[] {
     const isHovered = hovered === draft.id;
-    if (draft.kind === "insert") {
-        const block = textblockAt(doc, draft.from);
-        const hoverDeco = isHovered && block !== null
-            ? [Decoration.node(block.pos, block.end, {class: "nb-inline-draft-hover nb-inline-draft-hover-block", "data-draft-hover": String(draft.id)})]
-            : [];
-        return [...hoverDeco, ...insertDecorations(doc, draft)];
-    }
+    if (draft.kind === "insert") return insertDecorations(doc, draft, isHovered);
     const segments = segmentsOf(doc, draft.from, draft.to);
     const number = marks.numbers.get(draft.id);
     const hoverDecos: Decoration[] = isHovered

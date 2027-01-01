@@ -559,9 +559,13 @@ export interface InlineModelPicker {
     readonly models: Readonly<Ref<readonly ComposerModelView[]>>;
     /** 服务商分组（含图标与不可用原因）。 */
     readonly groups: Readonly<Ref<readonly ComposerGroupView[]>>;
-    /** 标星与最近用过的模型（与对话共用存储记录）。 */
+    /** 本插件独立存储的标星与最近用过模型（`inline-ai.model-picks`）。 */
     readonly handy: Readonly<Ref<{readonly starred: readonly string[]; readonly recent: readonly string[]}>>;
-    /** 按当前解析结果算出供 `AgentRoleModelPicker` 消费的思考档视图。 */
+    /** 按当前任务默认角色与覆写实时算出有效模型与思考能力（响应式，随模型设置与任务切换即时更新）。 */
+    resolveFor(options: {readonly taskRole: string; readonly override: InlineModelOverride}): InlineResolvedModel | null;
+    /** 按模型全名（`<provider>/<id>`）取界面显示名；查不到时原样交回或返回 null。 */
+    effectiveModelName(modelId: string | null): string | null;
+    /** 按解析结果算出供 `AgentRoleModelPicker` 消费的思考档视图。 */
     effortFor(resolved: InlineResolvedModel | null): ComposerEffortView | null;
     /** 标星或取消标星某个模型。 */
     star(key: string, starred: boolean): void;

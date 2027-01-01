@@ -297,7 +297,7 @@ export class Talk {
         });
     }
 
-    /** 新建并切入新会话；旧会话如有内容则保留在历史列表中可切回，不再强制退役。 */
+    /** 新建并切入新会话；旧会话如有内容则保留在历史列表中可切回，若当前已是空会话则直接复用避免淘汰真实历史会话。 */
     renew(): Promise<boolean> {
         return this.#in(async () => {
             await this.#loadOverride();
@@ -305,16 +305,11 @@ export class Talk {
             if (opened === null) return true;
             if (opened.log.running || opened.log.waiting) return false;
             const oldSummary = opened.log.summary(Date.now());
-            const oldEmpty = oldSummary.turns === 0;
-            if (!oldEmpty) await this.#saveSessionMeta(opened.id, oldSummary, false);
+            if (oldSummary.turns === 0) return true;
+            await this.#saveSessionMeta(opened.id, oldSummary, false);
             const created = await this.#create();
             if (created === null) return false;
             opened.close();
-            if (oldEmpty) {
-                await this.#removeSessionMeta(opened.id);
-                const retired = await this.options.agent()?.retire(opened.id) ?? {ok: true as const};
-                if (!retired.ok) this.options.report("retire-failed", `新建话题后空会话没能退役：${retired.code}`);
-            }
             this.#tell();
             return true;
         });
@@ -332,7 +327,7 @@ export class Talk {
             await this.stored.update((current) => ({...current, override: next}));
             const opened = await this.#resume();
             if (opened !== null) {
-                const targetModel = next.model ?? this.#resolvedModelKey(this.#lastTask);
+                const targetModel = next.model ?? this.#resolvedModelKey(opened.log.next ?? this.#lastTask);
                 await this.#use(opened, targetModel, next.effort);
             }
             this.#tell();
@@ -362,7 +357,7 @@ export class Talk {
         });
     }
 
-    /** 切回指定保留的行内会话。 */
+    /** 切回指定保留的行内会话；若切走前的当前会话为空会话则同步移除并退役，避免空会话累积。 */
     switch(sessionId: string): Promise<boolean> {
         return this.#in(async () => {
             if (this.options.agent() === null) return false;
@@ -372,14 +367,22 @@ export class Talk {
             if (current?.id === sessionId) return true;
             const stored = await this.stored.read();
             if (!stored.sessions.some((item) => item.id === sessionId)) return false;
-            if (current !== null) {
-                const summary = current.log.summary(Date.now());
-                if (summary.turns > 0) await this.#saveSessionMeta(current.id, summary, false);
+            const currentSummary = current === null ? null : current.log.summary(Date.now());
+            const currentEmpty = currentSummary !== null && currentSummary.turns === 0;
+            if (current !== null && currentSummary !== null && !currentEmpty) {
+                await this.#saveSessionMeta(current.id, currentSummary, false);
             }
             const next = await this.#attach(sessionId);
             if (next === null) return false;
             current?.close();
             this.#opened = next;
+            const last = next.log.said().at(-1);
+            if (last !== undefined) this.#lastTask = last.task;
+            if (current !== null && currentEmpty) {
+                await this.#removeSessionMeta(current.id);
+                const retired = await this.options.agent()?.retire(current.id) ?? {ok: true as const};
+                if (!retired.ok) this.options.report("retire-failed", `切走后空会话没能退役：${retired.code}`);
+            }
             await this.#saveSessionMeta(next.id, next.log.summary(Date.now()), true);
             this.#tell();
             return true;
@@ -536,7 +539,11 @@ export class Talk {
         const stored = await this.stored.read();
         if (stored.active === null) return null;
         const attached = await this.#attach(stored.active);
-        if (attached !== null) this.#opened = attached;
+        if (attached !== null) {
+            this.#opened = attached;
+            const last = attached.log.said().at(-1);
+            if (last !== undefined) this.#lastTask = last.task;
+        }
         return attached;
     }
 
@@ -576,8 +583,11 @@ export class Talk {
             if (ready) this.#prepare(opened);
             if (ready && shown) {
                 this.#tell();
-                if (event.type === "assistant" || event.type === "runEnded") {
-                    void this.#saveSessionMeta(opened.id, log.summary(Date.now()), false);
+                if (event.type === "runEnded") {
+                    void this.#in(async () => {
+                        if (this.#opened !== opened) return;
+                        await this.#saveSessionMeta(opened.id, log.summary(Date.now()), false);
+                    }).catch((error: unknown) => this.options.report("talk-meta-failed", `写入行内会话摘要失败：${String(error)}`));
                 }
             }
         };
@@ -694,9 +704,13 @@ export class Talk {
 
     async #use(opened: Opened, model: string | null, effort: string | null): Promise<void> {
         if (opened.model === model && opened.effort === effort) return;
-        opened.model = model;
-        opened.effort = effort;
-        await opened.session.changeSettings({commandId: randomUUID(), patch: {core: {model, effort}}});
+        const changed = await opened.session.changeSettings({commandId: randomUUID(), patch: {core: {model, effort}}});
+        if (changed.ok) {
+            opened.model = model;
+            opened.effort = effort;
+        } else {
+            this.options.report("settings-failed", `写入行内会话模型设置失败：${changed.code}`);
+        }
     }
 }
 

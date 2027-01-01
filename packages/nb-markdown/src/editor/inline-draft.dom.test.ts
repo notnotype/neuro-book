@@ -773,4 +773,24 @@ describe("收下时在同一撤销步标批注已处理", () => {
         expect(editor.view.dom.querySelectorAll(".nb-inline-draft-hover").length).toBe(0);
         expect(save(editor)).toBe(source);
     });
+
+    it("hoverInlineDraft 对空段落上的 insert 草稿在对照态直接高亮渲染出的新稿段落 widget", () => {
+        const editor = open("前一段。\n\n\n\n后一段。\n");
+        // 将光标放到中间空段落
+        let blankPos = -1;
+        editor.state.doc.descendants((node, pos) => {
+            if (node.type.name === "paragraph" && node.content.size === 0 && blankPos < 0) blankPos = pos + 1;
+        });
+        expect(blankPos).toBeGreaterThan(0);
+        const id = drafts.openInlineDraft(editor, {kind: "insert", at: {from: blankPos, to: blankPos}})!;
+        expect(drafts.reviewInlineDraft(editor, id, "新补写的一段过渡正文。")).toBe(true);
+        // 空段落自身带 .nb-inline-draft-blank，悬停高亮必须叠加到可见的 .nb-inline-draft-paragraphs widget 根元素上
+        drafts.hoverInlineDraft(editor, id);
+        const hoveredWidget = editor.view.dom.querySelector<HTMLElement>(`.nb-inline-draft-paragraphs.nb-inline-draft-hover[data-draft-hover="${String(id)}"]`);
+        expect(hoveredWidget).not.toBeNull();
+        expect(hoveredWidget!.textContent).toContain("新补写的一段过渡正文。");
+
+        drafts.hoverInlineDraft(editor, null);
+        expect(editor.view.dom.querySelector(".nb-inline-draft-paragraphs.nb-inline-draft-hover")).toBeNull();
+    });
 });

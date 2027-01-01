@@ -94,7 +94,8 @@ export function openTalk(remote: TalkRemote, project: string | null, signal: Abo
             await ready.catch(() => undefined);
             const result = await remote.configure({project, patch});
             if (!result.ok) return false;
-            take(result.value);
+            // 同 revision 的 changed 若已到达并叠加了流式 delta，不以滞后的 RPC 返回覆写。
+            if (result.value.revision > state.value.revision) state.value = result.value;
             return true;
         },
         sessions: async () => {
