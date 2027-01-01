@@ -148,8 +148,8 @@
             "applied": "The chapter is in place",
             "undo": "Undo text",
             "undoMatch": "Undo matching",
-            "confirmTitle": "Replace this chapter’s text?",
-            "confirmText": "The current text is replaced by this draft. The old text stays in version history.",
+            "confirmTitle": "Replace this passage?",
+            "confirmText": "This passage is replaced by this draft. The old text stays in version history.",
             "confirm": "Replace with this draft",
             "placeholderMissing": "Add a request here if you like",
             "copy": "Copy this draft",
@@ -158,7 +158,11 @@
                 "reviewing": "Chapter drafted, now reviewing",
                 "ready": "Chapter ready, finish this change first",
                 "missing": "The chapter wasn’t written, finish this change first"
-            }
+            },
+            "missingTitle": "Can’t find that passage any more",
+            "authored": "You wrote or changed:",
+            "missingText": "It’s unclear where the earlier version starts and ends, so nothing was changed. You can add this one at the end and keep everything.",
+            "append": "Add at the end"
         },
         "moreWays": "More ways to rewrite",
         "byPlan": "Following the chapter plan",

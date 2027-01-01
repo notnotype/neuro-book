@@ -19,7 +19,7 @@ import type {ChapterWriting} from "./chapter-write";
 
 chapterPlotVenue();
 
-const STATE: ChapterDraftState = {id: "run-1", phase: "writing", text: "", cut: false, unchecked: false, replaces: false, joinsAfter: null, request: "", version: 1, versions: 1, busy: false, confirming: false, failure: null};
+const STATE: ChapterDraftState = {id: "run-1", phase: "writing", text: "", cut: false, unchecked: false, replaces: false, joinsAfter: null, request: "", version: 1, versions: 1, busy: false, requestWithheld: false, failure: null};
 
 function desk() {
     const state = shallowRef<ChapterDraftState | null>(null);
@@ -46,7 +46,7 @@ function desk() {
             matched: result,
             match: async () => void matched.push(parseBinderChapterId(address.value) ?? ""),
             start: async (request) => void started.push([parseBinderChapterId(address.value), request]),
-            stop: async () => undefined, step: () => undefined, again: async () => undefined, accept: async () => true, cancelConfirm: () => undefined, reject: async () => undefined, details: () => undefined,
+            stop: async () => undefined, step: () => undefined, again: async () => undefined, versions: shallowRef(null), read: async () => null, use: async () => null, asking: shallowRef(null), answer: async () => null, reject: async () => undefined, details: () => undefined,
         }),
         addressOf: async (chapter) => (opening.file ? chapterFile(chapter) : null),
         show: async (chapter) => {

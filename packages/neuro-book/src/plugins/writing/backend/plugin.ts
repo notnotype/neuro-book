@@ -35,6 +35,7 @@ function toRemoteResult<T>(result: WritingOutcome<T>) {
     return fail(result.code as never, {
         detail: result.detail,
         ...(result.run === undefined ? {} : {run: result.run}),
+        ...(result.span === undefined ? {} : {span: result.span}),
     });
 }
 
@@ -44,7 +45,10 @@ function createRemote(core: WritingPipelineCore): RemoteImplementation<typeof wr
             start: async (input) => toRemoteResult(await core.start(input)),
             refineFromSnapshot: async (input) => toRemoteResult(await core.refineFromSnapshot(input)),
             commitDraft: async (input) => toRemoteResult(await core.commitDraft(input)),
-            listVersions: async ({project, chapterId, chapterPath}) => toRemoteResult(await core.listVersions(project, chapterId, chapterPath)),
+            listVersions: async ({project, chapterId, chapterPath, unsaved}) => {
+                const listed = await core.listVersions(project, chapterId, chapterPath, unsaved);
+                return listed.ok ? ok([...listed.value]) : toRemoteResult(listed);
+            },
             dismissDraft: async (input) => toRemoteResult(await core.dismissDraft(input)),
             listSettled: async ({project}) => {
                 const resolved = await core.projectIdOf(project);

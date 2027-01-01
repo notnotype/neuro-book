@@ -1938,7 +1938,7 @@ describe("禅模式的稿纸", () => {
 
 describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () => {
     const DRAFT = "雨停了。\n\n她把卡推回去。";
-    const WRITTEN: ChapterDraftState = {id: "run-1", phase: "ready", text: DRAFT, cut: false, unchecked: false, replaces: false, joinsAfter: null, request: "", version: 1, versions: 1, busy: false, confirming: false, failure: null};
+    const WRITTEN: ChapterDraftState = {id: "run-1", phase: "ready", text: DRAFT, cut: false, unchecked: false, replaces: false, joinsAfter: null, request: "", version: 1, versions: 1, busy: false, requestWithheld: false, failure: null};
 
     /** 写作插件那一侧：状态由用例拨，点了什么记下来；收下时由用例像服务端那样写文件。 */
     function desk(initial: ChapterDraftState | null) {
@@ -1953,12 +1953,12 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
             chapterDraft: (address) => shallowRef({
                 state: computed(() => (address.value === "project://a.md" ? state.value : null)),
                 prose: shallowRef<ChapterProse | null>(null), matching: () => null, matched, match: async () => undefined,
-                start: async () => undefined, step: () => undefined, cancelConfirm: () => undefined,
+                start: async () => undefined, step: () => undefined, versions: shallowRef(null), read: async () => null, asking: shallowRef(null), answer: async () => null,
                 stop: async () => void calls.push("stop"),
                 again: async (instruction) => void calls.push(`again:${instruction}`),
-                accept: async () => {
+                use: async (run) => {
                     calls.push("accept");
-                    return accepting.run();
+                    return await accepting.run() ? run : null;
                 },
                 reject: async () => {
                     calls.push("reject");

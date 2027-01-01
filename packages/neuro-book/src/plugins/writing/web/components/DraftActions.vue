@@ -34,6 +34,9 @@ async function copy(): Promise<void> {
     // 浏览器没给剪贴板（没授权、页面不在前台）时按钮不变成“已复制”。
     copied.value = await navigator.clipboard.writeText(found.text).then(() => true, () => false);
 }
+/** 收下之前要作者拿主意的：会删掉他的字，或找不到原来那一段。 */
+const undecided = computed(() => draft.value.undecided.value);
+const authored = computed(() => (undecided.value?.kind === "edited" ? undecided.value.span.authored : []));
 /** 还在审修时收下等于让后台停下，按钮上写明是哪一稿、之后会怎样。 */
 const adoptLabel = computed(() => {
     if (settled.value) return text("actions.adopted");
@@ -51,14 +54,21 @@ const adoptLabel = computed(() => {
         <Button v-if="refinable" size="sm" :disabled="draft.busy.value === 'adopt'" :loading="draft.busy.value === 'refine'" data-writing-refine @click="draft.refine()">{{ text("actions.refine") }}</Button>
         <Button v-if="adoptable" size="sm" variant="primary" :disabled="draft.settled.value !== false || draft.busy.value === 'refine'" :loading="draft.busy.value === 'adopt'" data-writing-adopt @click="draft.adopt()">{{ adoptLabel }}</Button>
         <AlertDialog
-            :open="draft.confirming.value"
+            :open="undecided !== null"
             tone="neutral"
-            :title="text('adopt.changedTitle')"
-            :description="text('adopt.changed', {label: shown.label})"
-            :confirm-label="text('adopt.confirm')"
-            @update:open="(open: boolean) => { if (!open) draft.confirming.value = false; }"
-            @confirm="draft.adopt({replace: true})"
-        />
+            :title="text(undecided?.kind === 'missing' ? 'adopt.missingTitle' : undecided?.span.whole === true ? 'adopt.changedTitle' : 'adopt.editedTitle')"
+            :confirm-label="text(undecided?.kind === 'missing' ? 'adopt.append' : 'adopt.confirm')"
+            @cancel="draft.answer(false)"
+            @confirm="draft.answer(true)"
+        >
+            <template #description>
+                {{ text(undecided?.kind === "missing" ? "adopt.missing" : "adopt.changed", {label: shown.label}) }}
+                <span v-if="authored.length > 0" class="draft-actions__authored" data-writing-authored>
+                    <span class="draft-actions__authored-title">{{ text("adopt.authored") }}</span>
+                    <span v-for="(words, index) in authored" :key="index">{{ words }}</span>
+                </span>
+            </template>
+        </AlertDialog>
     </div>
 </template>
 
@@ -74,6 +84,22 @@ const adoptLabel = computed(() => {
 .draft-actions__failure {
     margin: 0;
     color: var(--status-danger);
+    font-size: var(--text-xs);
+}
+
+/* 要删掉的话可能很长：框自己滚，按钮一直看得见。 */
+.draft-actions__authored {
+    display: flex;
+    max-height: 240px;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin-top: var(--space-8);
+    overflow-y: auto;
+    color: var(--text-main);
+}
+
+.draft-actions__authored-title {
+    color: var(--text-muted);
     font-size: var(--text-xs);
 }
 </style>

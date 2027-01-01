@@ -29,7 +29,7 @@ export const WRITING_INSTRUCTION_MAX = 2000;
 export const WRITING_MIN_OUTPUT_TOKENS = 4096;
 /** 每章至少保留的最近可用版本数（docs/specs/writing/pipeline.md 输出 16）。 */
 export const WRITING_KEEP_PER_CHAPTER = 8;
-/** 每部作品非受保护已结束写作版本的总上限，避免磁盘无限增长。 */
+/** 每章保底以外的旧版与没写成的运行，一部作品一共留这么多；保底的不占也不清。 */
 export const WRITING_MAX_KEPT_PER_PROJECT = 200;
 
 /* ---------- 1. ChapterContract（章节控制契约） ---------- */
@@ -388,6 +388,8 @@ export const ChapterVersionSummarySchema = Type.Object({
     active: Type.Boolean(),
     /** `active` 为真时，这一段在正文里是否被作者改过字。 */
     editedInChapter: Type.Boolean(),
+    /** 用它会原位换掉在用的第几版；自己就在用、正文里没有同一段的别的版时为 null。 */
+    swapsVersion: Nullable(Type.Integer({minimum: 1})),
     placement: DraftPlacementSchema,
 }, {additionalProperties: false});
 export type ChapterVersionSummary = Static<typeof ChapterVersionSummarySchema>;
@@ -494,12 +496,28 @@ export const CommitDraftInputSchema = Type.Object({
     expectedBaselineHash: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Literal("absent")])),
     /** 操作历史分组标题。 */
     groupTitle: Type.Optional(Type.String({minLength: 1, maxLength: 200})),
-    /** `adopt`（缺省）：首次落稿或同批原位换版；`switch`：显式将当前正文里在用的版本原位换成这一版。 */
-    mode: Type.Optional(Type.Union([Type.Literal("adopt"), Type.Literal("switch")])),
-    /** 换版时若上一版在正文内被作者改过字，仅在作者确认并携带当前 `expectedBaselineHash` 后传 `true` 才覆盖该段（段外作者写的字一字不动）。 */
-    replaceEdited: Type.Optional(Type.Boolean()),
+    /**
+     * `adopt`（缺省）：收下；同一批已经有一版在正文里的，换掉那一版。`switch`：只换掉在用的那一版，找不到就什么也不做。
+     * `append`：不管在用的那一版，接在正文最后（作者在“找不到原来那段”以后自己选的）。
+     */
+    mode: Type.Optional(Type.Union([Type.Literal("adopt"), Type.Literal("switch"), Type.Literal("append")])),
+    /** 作者看过、同意删掉的那段原文的指纹（`draft-edited` 交回的 `span.fingerprint`）；那一段后来又变了就重新问。 */
+    confirmed: Type.Optional(Type.String({minLength: 1})),
 }, {additionalProperties: false});
 export type CommitDraftInput = Static<typeof CommitDraftInputSchema>;
+
+/** 换掉之前要作者点头的那一段。 */
+export const ReplacedSpanSchema = Type.Object({
+    /** 要删掉的全部原文。 */
+    removed: Type.String(),
+    /** 其中不是这一版稿子原话的：作者加的、改过的几处，按先后。 */
+    authored: Type.Array(Type.String()),
+    /** 点头时带回来。 */
+    fingerprint: Type.String({minLength: 1}),
+    /** 要删的是整章正文，不只是一版稿。 */
+    whole: Type.Boolean(),
+}, {additionalProperties: false});
+export type ReplacedSpan = Static<typeof ReplacedSpanSchema>;
 
 export const DismissDraftInputSchema = Type.Object({
     project: Type.String({minLength: 1}),
@@ -526,6 +544,8 @@ export type WritingFailureCode =
     | "patch-conflict"
     | "baseline-changed"
     | "draft-edited"
+    | "draft-missing"
+    | "already-there"
     | "chapter-missing"
     | "partly-there"
     | "outline-missing"
@@ -541,7 +561,7 @@ export type WritingFailureCode =
 
 export type WritingOutcome<T> =
     | {readonly ok: true; readonly value: T}
-    | {readonly ok: false; readonly code: WritingFailureCode; readonly detail: string; readonly run?: string};
+    | {readonly ok: false; readonly code: WritingFailureCode; readonly detail: string; readonly run?: string; /** 只有 `draft-edited` 有。 */ readonly span?: ReplacedSpan};
 
 export interface WritingToolReceipt {
     readonly action: "start" | "status" | "stop";
@@ -571,8 +591,11 @@ export interface WritingPipelineService {
     onAccepted(listener: (receipt: DraftCommittedReceipt) => void): () => void;
     /** 一部作品里收下过的稿，早的在前；`since` 只要这个时刻（毫秒）之后的。 */
     acceptedDrafts(project: string, options?: {readonly since?: number}): Promise<WritingOutcome<readonly DraftCommittedReceipt[]>>;
-    /** 列出这一章的全部可用版本（含用过的与当前正用在正文里的那一版），按版号升序。 */
-    listVersions(project: string, chapterId: string, chapterPath?: string): Promise<WritingOutcome<readonly ChapterVersionSummary[]>>;
+    /**
+     * 列出这一章的全部可用版本（含用过的与当前正用在正文里的那一版），按版号升序。`unsaved` 是编辑器里还没存盘的整份文件：给了就按它看哪一版
+     * 在用、改过没有。
+     */
+    listVersions(project: string, chapterId: string, chapterPath?: string, unsaved?: string): Promise<WritingOutcome<readonly ChapterVersionSummary[]>>;
     verifyCommitStatus(project: string, commitId: string): Promise<WritingOutcome<{readonly commit: DraftCommittedReceipt; readonly stale: boolean}>>;
     triggerPostVerify(input: PostVerifyInput): Promise<WritingOutcome<WriteAfterVerify>>;
     /** 供受限遥控回执（及旧入口测试）调用的写作管线动作接口（写作管线已接入 `nbook.workflow` 统一目录，仅允许启动、查看与停止，严禁直接写盘、代答人工门或调高预算）。 */
@@ -639,7 +662,9 @@ export const writingPipelineContract = defineRemoteService({
                 "unknown-snapshot": Detail,
                 "hard-gate-failed": Detail,
                 "baseline-changed": Detail,
-                "draft-edited": Detail,
+                "draft-edited": Type.Object({detail: Type.String(), span: ReplacedSpanSchema}, {additionalProperties: false}),
+                "draft-missing": Detail,
+                "already-there": Detail,
                 "chapter-missing": Detail,
                 "partly-there": Detail,
                 "project-unavailable": Detail,
@@ -652,6 +677,8 @@ export const writingPipelineContract = defineRemoteService({
                 project: Type.String({minLength: 1}),
                 chapterId: Type.String({minLength: 1}),
                 chapterPath: Type.Optional(Type.String({minLength: 1})),
+                /** 编辑器里还没存盘的整份文件：给了就按它看哪一版在用、改过没有。 */
+                unsaved: Type.Optional(Type.String()),
             }, {additionalProperties: false}),
             output: Type.Array(ChapterVersionSummarySchema),
             effect: "read",

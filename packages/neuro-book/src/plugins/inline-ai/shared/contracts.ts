@@ -164,15 +164,55 @@ export interface ChapterDraftState {
     readonly joinsAfter: string | null;
     /** 作者这次说的要求；照细纲写时为空。 */
     readonly request: string;
+    /** 这句要求碰到了要保密的事，没有发给模型；一开始写就知道。 */
+    readonly requestWithheld: boolean;
     /** 第几版，从 1 起；一共几版。 */
     readonly version: number;
     readonly versions: number;
     /** 正在收下、退回或停下。 */
     readonly busy: boolean;
-    /** 收下会盖掉作者的字，等着确认。 */
-    readonly confirming: boolean;
     readonly failure: ChapterDraftFailure | null;
 }
+
+/** 这一章写成过的一版（docs/specs/writing/pipeline.md 输出 16）：写成了就一直在，用没用过都在。 */
+export interface ChapterDraftVersion {
+    readonly run: string;
+    /** 本章里第几版；早先的版清掉以后，后面的号不变。 */
+    readonly version: number;
+    /** 开头一句。 */
+    readonly opening: string;
+    readonly words: number;
+    /** 写完的时刻（毫秒）。 */
+    readonly createdAt: number;
+    /** 怎么来的：照节拍写、照某一版改、把某一版再润一遍；那一版的号说不出时为 null。 */
+    readonly origin: {readonly kind: "beats"} | {readonly kind: "revise" | "refine"; readonly version: number | null};
+    /** 作者那时说的要求；没说为空。`requestWithheld` 同 `ChapterDraftState` 的。 */
+    readonly request: string;
+    readonly requestWithheld: boolean;
+    /** 写到一半停下。 */
+    readonly cut: boolean;
+    /** 写完润过。 */
+    readonly polished: boolean;
+    /** 没审完、有一处没修成，要作者自己过目。 */
+    readonly unchecked: boolean;
+    /** 写进过正文。 */
+    readonly used: boolean;
+    /** 此刻正在正文里；`edited`：作者在那一段里改过字，编辑器里没存的也算。 */
+    readonly active: boolean;
+    readonly edited: boolean;
+    /** 用它会换掉在用的第几版；接到正文后面（或换掉整章）的为 null。 */
+    readonly swaps: number | null;
+}
+
+/**
+ * 换之前要作者拿主意，正文还一个字没动：
+ * - `edited`：会删掉 `removed` 这些字，其中 `authored` 是他自己写的、改过的几处；`whole` 是整章正文都换掉。点头只对他看到的这些字算数，
+ *   又变了会重新问；
+ * - `missing`：说不准原来那一段在哪，换不了。点头是把这一版接到正文最后，原来的都留着。
+ */
+export type ChapterDraftAsking =
+    | {readonly kind: "edited"; readonly run: string; readonly removed: string; readonly authored: readonly string[]; readonly whole: boolean}
+    | {readonly kind: "missing"; readonly run: string};
 
 /** 这一章的正文此刻写到哪了，按磁盘上的文件算。 */
 export interface ChapterProse {
@@ -211,6 +251,10 @@ export interface ChapterMatched {
 
 export interface ChapterDraft {
     readonly state: Readonly<Ref<ChapterDraftState | null>>;
+    /** 写成过的各版，早的在前；还没读到时为 null。写成一版、用了、换了、撤回了、作者改了字并存下以后自己跟着变。 */
+    readonly versions: Readonly<Ref<readonly ChapterDraftVersion[] | null>>;
+    /** 某一版的全文（Markdown，写进正文的就是它）；只读，不动正文。读不到为 null。 */
+    read(run: string): Promise<string | null>;
     /** 还没读到时为 null。 */
     readonly prose: Readonly<Ref<ChapterProse | null>>;
     /** 照这些节拍看，这一章要不要先对上正文；不用时为 null。在响应式的计算里调用。 */
@@ -226,9 +270,14 @@ export interface ChapterDraft {
     step(by: 1 | -1): void;
     /** 另写一版；给了 `instruction` 是在看着的这一版上改。 */
     again(instruction: string): Promise<void>;
-    /** 收下看着的这一版，写进正文返回 true。会盖掉作者的字时先等确认（`confirming`），确认后带 `replace` 再调。 */
-    accept(options?: {readonly replace?: boolean}): Promise<boolean>;
-    cancelConfirm(): void;
+    /**
+     * 用某一版：正文里有同一段的另一版就原位换掉它，没有就写进去。写成了交回此刻在用的那一版的运行号；为 null 时正文没动，要作者拿主意的在
+     * `asking`，没成的原因在 `state.failure`。
+     */
+    use(run: string): Promise<string | null>;
+    readonly asking: Readonly<Ref<ChapterDraftAsking | null>>;
+    /** 作者拿了主意：`go` 为假是不换了。交回的同 `use`。 */
+    answer(go: boolean): Promise<string | null>;
     /** 都不要了；从运行图里还看得到。 */
     reject(): Promise<void>;
     /** 打开这一次的运行图。 */

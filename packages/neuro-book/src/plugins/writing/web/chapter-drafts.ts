@@ -12,17 +12,17 @@ import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
 import type {TextRef} from "@notnotype/nb-ui/text";
 
 import type {FilesService} from "nbook/plugins/files/shared/contracts";
-import type {ChapterDraft, ChapterDraftFailure, ChapterDraftOptions, ChapterDraftSource, ChapterDraftState, ChapterProse} from "nbook/plugins/inline-ai/shared/contracts";
+import type {ChapterDraft, ChapterDraftAsking, ChapterDraftFailure, ChapterDraftOptions, ChapterDraftSource, ChapterDraftState, ChapterDraftVersion, ChapterProse} from "nbook/plugins/inline-ai/shared/contracts";
 import type {FlowRunSummary, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
-import type {SettledDraft} from "../shared/contracts";
+import type {ChapterVersionSummary, SettledDraft} from "../shared/contracts";
 import {draftMarkdown, splitChapter} from "../shared/landing";
 import {bestOf, chapterOfRun, chapterTarget, isStuck, isWriting, tierOf, waitingRuns} from "./chapters";
 import type {ChapterTarget} from "./chapters";
-import {runFailure} from "./failures";
+import {runFailure, say} from "./failures";
 import type {ChapterMatches} from "./matches";
 import {readDraftText, readRunInput} from "./session";
-import type {RunInput, StartRequest, WritingSession} from "./session";
+import type {AcceptInput, RunInput, StartRequest, Undecided, WritingSession} from "./session";
 
 /** 没定过目标字数时写这么多；接着写时至少再写这么多，剩一两百字开不了头。 */
 const DEFAULT_WORDS = 3000;
@@ -40,11 +40,17 @@ interface Desk {
     /** 上一次点的动作没成：对着哪次运行点的（一次都没有时为 null），为什么；没开始成的带着原来的请求，再试时用。 */
     readonly refused: ShallowRef<{readonly run: string | null; readonly failure: ChapterDraftFailure; readonly retry: StartRequest | null} | null>;
     readonly busy: ShallowRef<boolean>;
-    readonly confirming: ShallowRef<boolean>;
+    /** 用哪一版之前要作者拿主意。 */
+    readonly undecided: ShallowRef<{readonly run: string; readonly about: Undecided} | null>;
+    /** 这一章写成过的各版；还没读到为 null。 */
+    readonly written: ShallowRef<readonly ChapterVersionSummary[] | null>;
+    /** 正在读清单；`stale`：读的这会儿又变了，读完再读一遍。 */
+    reading: boolean;
+    stale: boolean;
 }
 
 export interface ChapterDraftsOptions {
-    readonly session: Pick<WritingSession, "decisions" | "start" | "accept" | "reject">;
+    readonly session: Pick<WritingSession, "decisions" | "start" | "accept" | "reject" | "listVersions">;
     readonly runsUi: Pick<WorkflowRunsUi, "runs" | "track" | "open">;
     readonly files: Pick<FilesService, "read" | "watch">;
     readonly matches: ChapterMatches;
@@ -59,7 +65,15 @@ export interface ChapterDrafts extends ChapterDraftSource {
     onDock(chapterId: string): boolean;
 }
 
-const newDesk = (): Desk => ({picked: shallowRef(null), starting: shallowRef(null), refused: shallowRef(null), busy: shallowRef(false), confirming: shallowRef(false)});
+const newDesk = (): Desk => ({picked: shallowRef(null), starting: shallowRef(null), refused: shallowRef(null), busy: shallowRef(false), undecided: shallowRef(null), written: shallowRef(null), reading: false, stale: false});
+
+/** 服务端的清单换成界面用的说法。 */
+const versionOf = (item: ChapterVersionSummary): ChapterDraftVersion => ({
+    run: item.runId, version: item.version, opening: item.opening, words: item.wordCount, createdAt: item.createdAt,
+    origin: item.origin.kind === "beats" ? {kind: "beats"} : {kind: item.origin.kind, version: item.origin.version},
+    request: item.instruction, requestWithheld: item.instructionWithheld, cut: item.cut, polished: item.polished, unchecked: item.unchecked,
+    used: item.used, active: item.active, edited: item.editedInChapter, swaps: item.swapsVersion,
+});
 
 export function createChapterDrafts({session, runsUi, files, matches, now, report}: ChapterDraftsOptions): ChapterDrafts {
     const desks = new Map<string, Desk>();
@@ -150,6 +164,36 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
         });
     }
 
+    /** 重读这一章的清单；稿纸与右栏两处同时来要，只读一遍。读不到的留着上一次的。 */
+    async function refresh(chapter: ChapterTarget): Promise<void> {
+        const desk = deskOf(chapter.chapterId);
+        desk.stale = true;
+        if (desk.reading) return;
+        desk.reading = true;
+        while (desk.stale) {
+            desk.stale = false;
+            const listed = await session.listVersions(chapter.chapterId, chapter.path);
+            if (listed !== null) desk.written.value = listed;
+        }
+        desk.reading = false;
+    }
+
+    /** 某次运行的输入与它交出的那一稿：不在眼前的旧版也读得到。 */
+    async function load(run: string, snapshotId: string): Promise<{readonly input: RunInput; readonly text: string} | null> {
+        const tracked = runsUi.track(run);
+        try {
+            const input = inputs.value.get(run) ?? await readRunInput(tracked);
+            const draft = texts.value.get(snapshotId) ?? await readDraftText(tracked, snapshotId);
+            if (typeof draft === "string") report(`writing: reading ${snapshotId} failed: ${draft}`);
+            if (input === null || typeof draft === "string") return null;
+            inputs.value = new Map(inputs.value).set(run, input);
+            texts.value = new Map(texts.value).set(snapshotId, draft);
+            return {input, text: draft.text};
+        } finally {
+            tracked.release();
+        }
+    }
+
     function open(address: Readonly<Ref<string | null>>, options: ChapterDraftOptions = {}): ChapterDraft {
         const target = computed(() => chapterTarget(address.value));
         const chapterId = computed(() => target.value?.chapterId ?? null);
@@ -174,6 +218,15 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
             if (arrived && desk.value !== null) desk.value.starting.value = null;
         }, {immediate: true});
         onScopeDispose(stopStarting);
+        // 清单跟着这一章的运行、作者的决定与正文变；编辑器里没存的字在读的那一刻算进去。
+        onScopeDispose(watch(() => [
+            target.value?.address,
+            runsUi.runs.value.filter((run) => chapterOfRun(run) === chapterId.value).map((run) => `${run.run} ${run.state} ${String(run.snapshots.length)}`).join(),
+            session.decisions.value,
+            prose.value?.body,
+        ], () => {
+            if (target.value !== null) void refresh(target.value);
+        }, {immediate: true}));
         if (options.paper === true) {
             const count = (id: string, by: 1 | -1): void => void papers.set(id, (papers.get(id) ?? 0) + by);
             onScopeDispose(watch(chapterId, (id, _before, onCleanup) => {
@@ -192,7 +245,7 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
         const tail = computed(() => (session.decisions.value ?? []).filter((item) => item.chapterId === chapterId.value && item.snapshotId !== null).reduce<SettledDraft | null>((last, item) => (last === null || item.at >= last.at ? item : last), null)?.tail ?? null);
 
         interface Shown {readonly chapter: string | null; readonly state: ChapterDraftState | null}
-        const blank = {phase: "writing", text: "", cut: false, unchecked: false, replaces: false, joinsAfter: null, version: 1, versions: 1, busy: false, confirming: false, failure: null} as const;
+        const blank = {phase: "writing", text: "", cut: false, unchecked: false, replaces: false, joinsAfter: null, version: 1, versions: 1, busy: false, requestWithheld: false, failure: null} as const;
         /** 要读的还没读到时照旧，不先收掉再出现；换了章不算。 */
         const shown = computed<Shown>((before) => {
             const chapter = chapterId.value;
@@ -234,10 +287,10 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
                 // 同服务端收下时一样认：上一次收下的停在半截，正文还停在它末尾那几个字上。
                 joinsAfter: !replaces && input.joined && !/^\s*\n/u.test(raw) ? tail.value : null,
                 request: requestText,
+                requestWithheld: refused?.run !== run.run && (missedInput ?? input).withheld,
                 version: at + 1,
                 versions: versions.value.length,
                 busy: now.busy.value || handle.value?.stopping.value === true,
-                confirming: now.confirming.value,
                 failure: refused?.run === run.run ? refused.failure : missed.value !== null ? runFailure(missed.value, false) : runFailure(run, best !== null),
             });
         });
@@ -255,7 +308,7 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
         };
         const launch = async (at: Desk, chapter: ChapterTarget, request: StartRequest): Promise<void> => {
             at.refused.value = null;
-            at.confirming.value = false;
+            at.undecided.value = null;
             const before = current.value?.run ?? null;
             at.starting.value = {request: request.instruction ?? "", run: null};
             // 停着没做完的那次占着这一章：另写一版就是不要它了。
@@ -273,12 +326,42 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
         const reject = (): Promise<void> => during(async (at, chapter) => {
             const run = current.value;
             at.refused.value = null;
-            at.confirming.value = false;
+            at.undecided.value = null;
             if (run === null) return;
             if (isWriting(run)) await handle.value?.stop();
             const failure = await session.reject(run.run, chapter.chapterId);
             if (failure !== null) at.refused.value = {run: run.run, failure, retry: null};
         });
+
+        const listedOf = (run: string): ChapterVersionSummary | null => desk.value?.written.value?.find((item) => item.runId === run) ?? null;
+        /** 这次运行交出的是哪一稿；清单还没读到时照运行上的。 */
+        const snapshotOf = (run: string): string | null => {
+            const summary = runsUi.runs.value.find((item) => item.run === run);
+            const best = summary === undefined ? null : bestOf(summary);
+            return best?.snapshotId ?? listedOf(run)?.snapshotId ?? null;
+        };
+        const use = async (run: string, given: Pick<AcceptInput, "mode" | "confirmed"> = {}): Promise<string | null> => {
+            let active: string | null = null;
+            await during(async (at) => {
+                at.undecided.value = null;
+                at.refused.value = null;
+                const snapshotId = snapshotOf(run);
+                const found = snapshotId === null ? null : await load(run, snapshotId);
+                if (snapshotId === null || found === null) {
+                    at.refused.value = {run, failure: say("other"), retry: null};
+                    return;
+                }
+                const {input, text} = found;
+                const mode = given.mode ?? (listedOf(run)?.swapsVersion != null ? "switch" : "adopt");
+                const accepted = await session.accept({run, snapshotId, text, chapter: input.chapter, placement: input.placement, joined: input.joined, ...given, mode});
+                if (accepted.ok) {
+                    active = accepted.active.run;
+                    matches.expect(input.chapter.chapterId);
+                } else if (accepted.undecided !== null) at.undecided.value = {run, about: accepted.undecided};
+                else at.refused.value = {run, failure: accepted.failure, retry: null};
+            });
+            return active;
+        };
 
         return {
             state: computed(() => shown.value.state),
@@ -318,7 +401,7 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
                 const at = versions.value.indexOf(current.value!) + by;
                 if (desk.value === null || versions.value[at] === undefined) return;
                 desk.value.picked.value = versions.value[at].run;
-                desk.value.confirming.value = false;
+                desk.value.undecided.value = null;
             },
             again: (instruction) => during(async (at, chapter) => {
                 const run = instruction === "" ? missed.value ?? current.value : current.value;
@@ -338,28 +421,26 @@ export function createChapterDrafts({session, runsUi, files, matches, now, repor
                     ...(revises === null ? {} : {revises}),
                 });
             }),
-            accept: async (given = {}) => {
-                let done = false;
-                await during(async (at) => {
-                    const run = current.value;
-                    const input = chapterInput(run);
-                    const best = run === null ? null : bestOf(run);
-                    at.confirming.value = false;
-                    at.refused.value = null;
-                    const draft = best === null ? undefined : texts.value.get(best.snapshotId);
-                    if (run === null || input === null || best === null || draft === undefined) return;
-                    const accepted = await session.accept({run: run.run, snapshotId: best.snapshotId, text: draft.text, chapter: input.chapter, placement: input.placement, joined: input.joined, replace: given.replace === true});
-                    if (accepted.ok) {
-                        done = true;
-                        matches.expect(input.chapter.chapterId);
-                    }
-                    else if (accepted.failure === "confirm") at.confirming.value = true;
-                    else at.refused.value = {run: run.run, failure: accepted.failure, retry: null};
-                });
-                return done;
+            versions: computed(() => desk.value?.written.value?.map(versionOf) ?? null),
+            read: async (run) => {
+                const snapshotId = snapshotOf(run);
+                const found = snapshotId === null ? null : await load(run, snapshotId);
+                return found === null ? null : draftMarkdown(found.text);
             },
-            cancelConfirm: () => {
-                if (desk.value !== null) desk.value.confirming.value = false;
+            use: (run) => use(run),
+            asking: computed<ChapterDraftAsking | null>(() => {
+                const asked = desk.value?.undecided.value ?? null;
+                if (asked === null) return null;
+                if (asked.about.kind === "missing") return {kind: "missing", run: asked.run};
+                const {removed, authored, whole} = asked.about.span;
+                return {kind: "edited", run: asked.run, removed, authored, whole};
+            }),
+            answer: async (go) => {
+                const asked = desk.value?.undecided.value ?? null;
+                if (desk.value === null || asked === null) return null;
+                desk.value.undecided.value = null;
+                if (!go) return null;
+                return use(asked.run, asked.about.kind === "missing" ? {mode: "append"} : {confirmed: asked.about.span.fingerprint});
             },
             reject,
             details: () => {

@@ -64,7 +64,14 @@ export interface StoredCommit {
     readonly afterHead?: string;
     readonly joinedPrefix?: string;
     readonly priorOccurrences?: number;
+    /** 见过它不在正文里了：作者撤回、删掉，或换回了更早的一版。 */
+    readonly withdrawn?: boolean;
+    /** 换成别的版时它在正文里的样子，带着作者改过的字：撤回那次换版以后，照它认回来。 */
+    readonly lastSeen?: string;
 }
+
+/** 看见一版时记下的几样。 */
+export type Sighting = Partial<Pick<StoredCommit, "withdrawn" | "lastSeen" | "beforeTail" | "afterHead">>;
 
 /** 正要写进文件的一稿。`commit.receipt.savedBytesHash` 是写成以后文件的哈希。 */
 export interface WritingIntent {
@@ -99,6 +106,8 @@ function parse({receipt_json, committed_at_ms}: CommitRow): StoredCommit[] {
         readonly afterHead?: string;
         readonly joinedPrefix?: string;
         readonly priorOccurrences?: number;
+        readonly withdrawn?: boolean;
+        readonly lastSeen?: string;
     };
     try {
         raw = JSON.parse(receipt_json) as typeof raw;
@@ -122,6 +131,8 @@ function parse({receipt_json, committed_at_ms}: CommitRow): StoredCommit[] {
         ...(typeof raw.afterHead === "string" ? {afterHead: raw.afterHead} : {}),
         ...(typeof raw.joinedPrefix === "string" ? {joinedPrefix: raw.joinedPrefix} : {}),
         ...(typeof raw.priorOccurrences === "number" ? {priorOccurrences: raw.priorOccurrences} : {}),
+        ...(raw.withdrawn === true ? {withdrawn: true} : {}),
+        ...(typeof raw.lastSeen === "string" ? {lastSeen: raw.lastSeen} : {}),
     }];
 }
 
@@ -142,6 +153,9 @@ function parseVersionRow(row: VersionRow): StoredVersionMeta {
     };
 }
 
+/** 回执与另记的几样摊平存成一份；没有的项不写。 */
+const payloadOf = ({receipt, at: _at, ...rest}: StoredCommit): string => JSON.stringify({...receipt, ...rest});
+
 const settledOf = ({receipt, at, tail}: StoredCommit): SettledDraft => ({
     run: receipt.runId,
     chapterId: receipt.chapterId,
@@ -160,6 +174,8 @@ export class WritingCommitStore {
     readonly #intents = new Map<string, WritingIntent>();
     /** 已经写进文件、库此刻记不下的几条：先留在这里算数，下次写库时补上；进程没了就照 `writing_intents` 补。 */
     readonly #unsaved: StoredCommit[] = [];
+    /** 各部作品不能清掉的运行。每次运行结束都要对着几百条问，算一次记着，收下、撤回变了再算。 */
+    readonly #pinned = new Map<string, ReadonlySet<string>>();
 
     constructor(dbPath: string | null) {
         this.#db = new LazyDatabase(dbPath, TABLES);
@@ -193,6 +209,7 @@ export class WritingCommitStore {
 
     /** 已经写进文件了：库此刻写不进也算收下。 */
     save(commit: StoredCommit): void {
+        this.#pinned.delete(commit.receipt.project);
         const waiting = [...this.#unsaved.splice(0), commit];
         while (waiting.length > 0) {
             try {
@@ -213,22 +230,11 @@ export class WritingCommitStore {
             this.#trimMemoryCommits();
             return;
         }
-        const {receipt, at, tail, known, landedText, batchId, beforeTail, afterHead, joinedPrefix, priorOccurrences} = commit;
-        const payload = {
-            ...receipt,
-            tail,
-            known,
-            ...(landedText === undefined ? {} : {landedText}),
-            ...(batchId === undefined ? {} : {batchId}),
-            ...(beforeTail === undefined ? {} : {beforeTail}),
-            ...(afterHead === undefined ? {} : {afterHead}),
-            ...(joinedPrefix === undefined ? {} : {joinedPrefix}),
-            ...(priorOccurrences === undefined ? {} : {priorOccurrences}),
-        };
+        const {receipt, at} = commit;
         db.transaction(() => {
             db.run("DELETE FROM writing_intents WHERE run_id = ?", [receipt.runId]);
-            db.run("INSERT OR REPLACE INTO writing_commits (commit_id, project, receipt_json, committed_at_ms) VALUES (?, ?, ?, ?)", [receipt.commitId, receipt.project, JSON.stringify(payload), at]);
-            // 保住每章最近一条收下记录不被全局 500 条裁剪清掉，防止长篇多章下丢失早期章节的在用锚点。
+            db.run("INSERT OR REPLACE INTO writing_commits (commit_id, project, receipt_json, committed_at_ms) VALUES (?, ?, ?, ?)", [receipt.commitId, receipt.project, payloadOf(commit), at]);
+            // 保住每章每一批最近一条收下记录（前半段与接着写的后半段各是一批）不被全局 500 条裁剪清掉，防止长篇多章下丢失早期章节的在用锚点。
             const rows = db.query<{commit_id: string; project: string; receipt_json: string}, []>(
                 "SELECT commit_id, project, receipt_json FROM writing_commits ORDER BY committed_at_ms DESC, rowid DESC",
             ).all();
@@ -239,9 +245,9 @@ export class WritingCommitStore {
                     const row = rows[i]!;
                     if (i < MAX_COMMIT_RECEIPTS) keep.add(row.commit_id);
                     try {
-                        const chapterId = (JSON.parse(row.receipt_json) as {chapterId?: unknown}).chapterId;
+                        const {chapterId, batchId} = JSON.parse(row.receipt_json) as {chapterId?: unknown; batchId?: unknown};
                         if (typeof chapterId === "string") {
-                            const key = `${row.project}\n${chapterId}`;
+                            const key = `${row.project}\n${chapterId}\n${typeof batchId === "string" ? batchId : ""}`;
                             if (!seenChapter.has(key)) {
                                 seenChapter.add(key);
                                 keep.add(row.commit_id);
@@ -299,22 +305,57 @@ export class WritingCommitStore {
     }
 
     /** 一部作品里收下过的，早的在前。 */
-    commits(project: string): readonly StoredCommit[] {
+    commits(project: string, chapterId?: string): readonly StoredCommit[] {
+        const wanted = ({receipt}: StoredCommit): boolean => receipt.project === project && (chapterId === undefined || receipt.chapterId === chapterId);
         const db = this.#db.toRead();
-        if (db === null) return this.#commits.filter((item) => item.receipt.project === project);
-        return db.query<CommitRow, [string]>("SELECT receipt_json, committed_at_ms FROM writing_commits WHERE project = ? ORDER BY committed_at_ms, rowid").all(project).flatMap(parse)
-            .concat(this.#unsaved.filter((item) => item.receipt.project === project));
+        if (db === null) return this.#commits.filter(wanted);
+        // 每条都带着写进去的全文：只要一章时在库里就筛掉别的章，不拿出来解析。
+        const rows = chapterId === undefined
+            ? db.query<CommitRow, [string]>("SELECT receipt_json, committed_at_ms FROM writing_commits WHERE project = ? ORDER BY committed_at_ms, rowid").all(project)
+            : db.query<CommitRow, [string, string]>("SELECT receipt_json, committed_at_ms FROM writing_commits WHERE project = ? AND json_extract(receipt_json, '$.chapterId') = ? ORDER BY committed_at_ms, rowid").all(project, chapterId);
+        return rows.flatMap(parse).concat(this.#unsaved.filter(wanted));
     }
 
-    /** 判断某次运行是否是这部作品里某一章当前最近一次收下的版本（供工作流保留策略 `isPinned` 永不淘汰）。 */
-    isActiveRun(project: string, runId: string): boolean {
-        const all = this.commits(project);
-        const latestByChapter = new Map<string, string>();
-        for (const item of all) latestByChapter.set(item.receipt.chapterId, item.receipt.runId);
-        for (const activeRun of latestByChapter.values()) {
-            if (activeRun === runId) return true;
+    /** 又看见了这几次收下的稿：还在不在，此刻前后是什么。记不下也不要紧，下次看见再记。 */
+    sighted(seen: ReadonlyMap<string, Sighting>): void {
+        this.#pinned.clear();
+        const merged = (commit: StoredCommit): StoredCommit => {
+            const {withdrawn: _before, ...rest} = {...commit, ...seen.get(commit.receipt.commitId)!};
+            return _before === true ? {...rest, withdrawn: true} : rest;
+        };
+        for (const list of [this.#commits, this.#unsaved]) for (const [at, commit] of list.entries()) if (seen.has(commit.receipt.commitId)) list[at] = merged(commit);
+        try {
+            const db = this.#db.toRead();
+            db?.transaction(() => {
+                for (const id of seen.keys()) {
+                    const row = db.query<CommitRow, [string]>("SELECT receipt_json, committed_at_ms FROM writing_commits WHERE commit_id = ?").get(id);
+                    const commit = row === null ? undefined : parse(row)[0];
+                    if (commit !== undefined) db.run("UPDATE writing_commits SET receipt_json = ? WHERE commit_id = ?", [payloadOf(merged(commit)), id]);
+                }
+            }).immediate();
+        } catch {
+            // 库被别的进程锁着。
         }
-        return false;
+    }
+
+    /**
+     * 这部作品里不能清掉的运行（docs/specs/writing/pipeline.md 输出 16）：正文里可能还有的都算。清理时读不了正文，拿不准就多留几版：每一批留最近
+     * 收下、没见过撤回的三版，再加最近撤回的一版（作者可能重做回来）。
+     */
+    pinnedRuns(project: string): ReadonlySet<string> {
+        const known = this.#pinned.get(project);
+        if (known !== undefined) return known;
+        const pinned = new Set<string>();
+        const counts = new Map<string, {kept: number; withdrawn: number}>();
+        for (const {receipt, batchId, withdrawn} of [...this.commits(project)].reverse()) {
+            const key = `${receipt.chapterId}\n${batchId ?? ""}`;
+            const count = counts.get(key) ?? {kept: 0, withdrawn: 0};
+            counts.set(key, count);
+            if (pinned.has(receipt.runId)) continue;
+            if (withdrawn === true ? count.withdrawn++ < 1 : count.kept++ < 3) pinned.add(receipt.runId);
+        }
+        this.#pinned.set(project, pinned);
+        return pinned;
     }
 
     /** 读取一次运行登记的版本元信息（不存在为 null）。 */

@@ -50,7 +50,7 @@ const nothing = (): void => undefined;
 /** 《星瑕》的场景里能写正文：按钮在，点了不做事；写起来的样子在真实窗口里看。 */
 const idle: ChapterDraft = {
     state: shallowRef(null), prose: shallowRef({empty: false}), matching: () => null, matched: shallowRef(null), match: async () => undefined,
-    start: async () => undefined, stop: async () => undefined, step: nothing, again: async () => undefined, accept: async () => false, cancelConfirm: nothing, reject: async () => undefined, details: nothing,
+    start: async () => undefined, stop: async () => undefined, step: nothing, again: async () => undefined, versions: shallowRef(null), read: async () => null, use: async () => null, asking: shallowRef(null), answer: async () => null, reject: async () => undefined, details: nothing,
 };
 const proseWriting: ChapterWriting | null = approved ? {enabled: shallowRef(true), open: () => shallowRef(idle), addressOf: async () => null, show: async () => true} : null;
 const firstChapter = memoryFirstChapter(props.scene !== "first");

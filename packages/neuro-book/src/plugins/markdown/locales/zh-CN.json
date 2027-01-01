@@ -148,8 +148,8 @@
             "applied": "已写进正文",
             "undo": "撤回正文",
             "undoMatch": "撤回对上",
-            "confirmTitle": "换掉这一章现在的正文？",
-            "confirmText": "现在的正文会换成这一稿，原来的留在版本历史里。",
+            "confirmTitle": "换掉这些正文？",
+            "confirmText": "这一段会换成这一稿，原来的留在版本历史里。",
             "confirm": "换成这一稿",
             "placeholderMissing": "想补一句要求就写在这里",
             "copy": "复制这一稿",
@@ -158,7 +158,11 @@
                 "reviewing": "整章的初稿写好了，正在审修",
                 "ready": "整章写好了，先定好这一处",
                 "missing": "整章没写成，先定好这一处"
-            }
+            },
+            "missingTitle": "找不到原来那段了",
+            "authored": "其中你写的、改过的：",
+            "missingText": "正文里说不准原来那一版从哪到哪，没有动它。可以把这一版接到正文最后，原来的都留着。",
+            "append": "接到最后"
         },
         "moreWays": "更多改写方式",
         "byPlan": "按本章安排改写",

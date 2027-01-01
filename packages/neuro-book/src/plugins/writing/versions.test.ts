@@ -10,11 +10,10 @@
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import {Database} from "bun:sqlite";
 import {createHash} from "node:crypto";
-import {mkdir, readFile, readdir, rename, rm, writeFile} from "node:fs/promises";
-import {dirname, join} from "node:path";
+import {mkdir, rm} from "node:fs/promises";
+import {join} from "node:path";
 
 import {BUILTIN_DIALECT_TABLE, countWords} from "@notnotype/nb-markdown-core";
-import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -25,7 +24,6 @@ import {addRow, chapter as inChapter, PlotWorld} from "nbook/plugins/plot/testin
 import {workflowHostKey} from "nbook/plugins/workflow/shared/contracts";
 import type {FlowDefinition, WorkflowHost} from "nbook/plugins/workflow/shared/contracts";
 import {replied, streamed} from "nbook/plugins/workflow/testing/model";
-import type {Reply} from "nbook/plugins/workflow/testing/model";
 import {workflowWorld} from "nbook/plugins/workflow/testing/world";
 
 import {WritingPipelineCore} from "./backend/pipeline";
@@ -33,6 +31,8 @@ import type {PlotPipelineBriefPort} from "./backend/pipeline";
 import {ChapterRecorder} from "./backend/recorder";
 import {draftMarkdown, splitChapter} from "./shared/landing";
 import {Book} from "./testing/book";
+import {onChapter, streamingHang, versionScene} from "./testing/versions";
+import type {VersionScene, VersionSceneOptions} from "./testing/versions";
 
 let tmpRoot = "";
 let seq = 0;
@@ -50,129 +50,11 @@ afterAll(async () => {
     if (tmpRoot !== "") await rm(tmpRoot, {recursive: true, force: true});
 });
 
-interface SimpleDisk {
-    readonly files: WorkspaceFiles;
-    writes: number;
-    readRaw(relPath: string): Promise<string>;
-    hashOf(relPath: string): Promise<string>;
-    writeRaw(relPath: string, text: string): Promise<void>;
-    renameRaw(from: string, to: string): Promise<void>;
-}
-
-function createDisk(bookDir: string): SimpleDisk {
-    const pathOf = (address: string): string => join(bookDir, address.replace("projects://P/", ""));
-    const read = async (address: string) => {
-        const bytes = await readFile(pathOf(address)).catch(() => null);
-        return bytes === null
-            ? {ok: false as const, code: "not-found" as const, detail: address}
-            : {ok: true as const, value: {bytes: new Uint8Array(bytes), baseline: {hash: createHash("sha256").update(bytes).digest("hex")}}};
-    };
-    const list = async (address: string) => {
-        const entries = await readdir(pathOf(address), {withFileTypes: true}).catch(() => null);
-        return entries === null
-            ? {ok: false as const, code: "not-found" as const, detail: address}
-            : {ok: true as const, value: {entries: entries.map((e) => ({name: e.name, kind: e.isDirectory() ? "directory" : "file"}))}};
-    };
-    const disk: SimpleDisk = {
-        writes: 0,
-        readRaw: (rel) => readFile(join(bookDir, rel), "utf8"),
-        hashOf: async (rel) => createHash("sha256").update(await readFile(join(bookDir, rel))).digest("hex"),
-        writeRaw: async (rel, text) => {
-            await mkdir(dirname(join(bookDir, rel)), {recursive: true});
-            await writeFile(join(bookDir, rel), text);
-        },
-        renameRaw: async (from, to) => {
-            await mkdir(dirname(join(bookDir, to)), {recursive: true});
-            await rename(join(bookDir, from), join(bookDir, to));
-        },
-        files: {
-            read,
-            list,
-            group: async (_options: unknown, use: (scoped: unknown, group: {readonly id: string}) => Promise<unknown>) => await use({
-                write: async (address: string, text: string, {expect: wanted}: {readonly expect: "absent" | {readonly hash: string}}) => {
-                    const now = await read(address);
-                    if ((now.ok ? now.value.baseline.hash : "absent") !== (wanted === "absent" ? "absent" : wanted.hash)) return {ok: false, code: "conflict", detail: address};
-                    await mkdir(dirname(pathOf(address)), {recursive: true});
-                    await writeFile(pathOf(address), text);
-                    disk.writes += 1;
-                    return await read(address);
-                },
-            }, {id: `g-${String(disk.writes + 1)}`}),
-        } as unknown as WorkspaceFiles,
-    };
-    return disk;
-}
-
-async function createScene(options: {
-    readonly plotBrief?: PlotPipelineBriefPort | null;
-    readonly maxKeptPerProject?: number;
-} = {}) {
-    const dir = join(tmpRoot, `scene-${String(++seq)}`);
-    const bookDir = join(dir, "book");
-    const stateRoot = join(dir, "state");
-    await mkdir(bookDir, {recursive: true});
-    const clock = new ManualClock();
-    clock.advance(1_700_000_000_000);
-    const host = await workflowWorld(join(dir, "world"), {clock});
-    const projects: typeof host.projects.service = {
-        ...host.projects.service,
-        resolve: async (ref) => {
-            const res = await host.projects.service.resolve(ref);
-            return res.ok && res.value !== null && res.value.id === "P" ? {ok: true, value: {...res.value, path: bookDir}} : res;
-        },
-    };
-    const disk = createDisk(bookDir);
-
-    let workflow!: WorkflowHost;
-    const scope = host.settings.hub.root.createChild("nbook.writing");
-    host.settings.hub.plugins.register({
-        id: "nbook.writing",
-        entries: [defineEntry({
-            id: "server",
-            location: "server",
-            dependencies: [{key: workflowHostKey}],
-            activate: (ctx) => {
-                workflow = ctx.services.require(workflowHostKey);
-                return {};
-            },
-        })],
-    }, {scope});
-    await host.settings.hub.plugins.activate({plugin: "nbook.writing", entry: "server"});
-
-    const makePipeline = () => new WritingPipelineCore({
-        workflow,
-        projects,
-        models: host.model.service.port(),
-        files: disk.files,
-        plotBrief: options.plotBrief ?? null,
-        stateRoot,
-        now: () => clock.now(),
-        ...(options.maxKeptPerProject === undefined ? {} : {maxKeptPerProject: options.maxKeptPerProject}),
-    });
-    const pipeline = makePipeline();
-    cleanups.push(async () => {
-        pipeline.dispose();
-        await host.close();
-    });
-    return {dir, bookDir, stateRoot, clock, host, workflow, disk, pipeline, makePipeline};
-}
-
-/** 先推出一段流式文字，再挂起等待被停下，模拟“写到一半停下”的半截稿。 */
-function streamingHang(partial: string, onPushed: () => void): Reply {
-    return (request, signal, onDelta) => new Promise((resolve) => {
-        onDelta({part: "text", text: partial});
-        onPushed();
-        const end = () => resolve({
-            content: [{kind: "text", text: partial}],
-            toolCalls: [],
-            stopReason: "aborted",
-            usage: {input: 10, output: 10, cacheRead: 0, cacheWrite: 0, cost: 0, complete: false},
-            model: request.model,
-        });
-        if (signal.aborted) end();
-        else signal.addEventListener("abort", end, {once: true});
-    });
-}
+const createScene = async (options: VersionSceneOptions = {}): Promise<VersionScene> => {
+    const scene = await versionScene(join(tmpRoot, `scene-${String(++seq)}`), options);
+    cleanups.push(scene.close);
+    return scene;
+};
 
 describe("能力 1：每一版认得出 + 列出全量版本（含已用与旧记录兼容）", () => {
     it("按节拍写、照第几版改加要求、写到一半停下、写完润过都能准确认出，含版号、字数、时间、开头一句与在用状态", async () => {
@@ -289,7 +171,7 @@ describe("能力 1：每一版认得出 + 列出全量版本（含已用与旧�
         const ch = "manuscripts.binder/00001-旧章.md";
         await s.disk.writeRaw(ch, "---\ntitle: 旧章\n---\n\n作者前文一段。\n");
 
-        const v1 = "旧版第一段在这里。\n\n旧版第二段在这里。";
+        const v1 = "旧版第一段在这里，讲的是那年冬天的事。\n\n旧版第二段也在这里。她把灯慢慢挪到窗边，等天亮。";
         const v2 = "新版第一段在这里。\n\n新版第二段在这里。";
         s.host.model.queue(streamed([v1]), streamed([v2]));
         const r1 = await s.pipeline.start({project: "P", requestId: "old1", chapterId: "1", chapterPath: ch, outline: "细纲", targetWords: 1000, placement: "append"});
@@ -330,16 +212,17 @@ describe("能力 1：每一版认得出 + 列出全量版本（含已用与旧�
         expect(listed.value[0]).toMatchObject({version: 1, runId: r1.value.run, used: true, active: true, editedInChapter: false});
         expect(listed.value[1]).toMatchObject({version: 2, runId: r2.value.run, used: false, active: false});
 
-        // 旧记录也能原位换版，作者前文不丢！
-        const sw = await reopened.commitDraft({
-            project: "P", runId: r2.value.run, chapterId: "1", chapterPath: ch, snapshotId: `${r2.value.run}:v0`,
-            mode: "switch", expectedBaselineHash: await s.disk.hashOf(ch),
-        });
+        // 旧记录没记写进去时前后是什么，短稿说不准是不是它：不猜。长到作者不会碰巧也写一遍的，先问再换。
+        const request = {project: "P", runId: r2.value.run, chapterId: "1", chapterPath: ch, snapshotId: `${r2.value.run}:v0`, mode: "switch" as const};
+        const asked = await reopened.commitDraft(request);
+        if (asked.ok || asked.span === undefined) throw new Error("expected to be asked");
+        expect(asked.span).toMatchObject({removed: v1, authored: [], whole: false});
+        const sw = await reopened.commitDraft({...request, confirmed: asked.span.fingerprint});
         expect(sw.ok).toBe(true);
         const body = splitChapter(await s.disk.readRaw(ch)).body;
         expect(body).toContain("作者前文一段。");
         expect(body).toContain("新版第一段在这里。");
-        expect(body).not.toContain("旧版第一段在这里。");
+        expect(body).not.toContain("旧版第一段在这里");
     });
 
     it("半截续写批次隔离：先用半截 V1，再“继续写正文”出 V2a 与 V2b，用 V2a 接在 V1 后，换成 V2b 只原位换掉 V2a、V1 一字不动", async () => {
@@ -402,8 +285,8 @@ describe("能力 1：每一版认得出 + 列出全量版本（含已用与旧�
 });
 
 describe("能力 2：留得住（按章至少 8 版、在用版永留、总上限封顶、别流程不变）", () => {
-    it("写完别的章超过 10 次后，第 1 章仍保留至少 8 版且更早的在用版永不被清；总上限拦住无限增长；非写作流程仍只留 10 条", async () => {
-        const s = await createScene({maxKeptPerProject: 24});
+    it("写完别的章超过 10 次后，第 1 章仍保留至少 8 版且更早的在用版永不被清；保底以外的有总量上限；非写作流程仍只留 10 条", async () => {
+        const s = await createScene({maxKeptPerProject: 2});
         const ch1 = "manuscripts.binder/00001-第一章.md";
         await s.disk.writeRaw(ch1, "---\ntitle: 第一章\n---\n\n");
 
@@ -420,7 +303,7 @@ describe("能力 2：留得住（按章至少 8 版、在用版永留、总上�
         const adopted = await s.pipeline.commitDraft({project: "P", runId: ch1Runs[0]!, chapterId: "1", chapterPath: ch1, snapshotId: `${ch1Runs[0]!}:v0`});
         expect(adopted.ok).toBe(true);
 
-        // 再去写第 2 章 12 版、第 3 章 12 版（总数 34 > maxKeptPerProject=24，且远超旧上限 10）。
+        // 再去写第 2 章 12 版、第 3 章 12 版（共 34 次，远超旧上限 10）。
         for (const chNum of ["2", "3"]) {
             const path = `manuscripts.binder/0000${chNum}-第${chNum}章.md`;
             await s.disk.writeRaw(path, `---\ntitle: 第${chNum}章\n---\n\n`);
@@ -443,12 +326,12 @@ describe("能力 2：留得住（按章至少 8 版、在用版永留、总上�
         // 版号稳定不漂移：第 10 版依然是 version 10。
         expect(ch1List.value.find((v) => v.runId === ch1Runs[9]!)?.version).toBe(10);
 
-        // 总量上限生效：全书非受保护的已结束写作运行不超过 24 条（加上 1 条受保护的在用版最多 25 条）。
+        // 三章各保底 8 版，一条不少；保底以外的全书只留 2 条，另加 1 条在用的旧版。
         const allRuns = await s.workflow.list("P");
         expect(allRuns.ok).toBe(true);
         if (!allRuns.ok) throw new Error(allRuns.detail);
         const writingEnded = allRuns.value.filter((r) => r.flow.startsWith("nbook.writing.") && r.endedAt !== null);
-        expect(writingEnded.length).toBeLessThanOrEqual(25);
+        expect(writingEnded).toHaveLength(27);
 
         // 别的非写作流程仍按旧规则只留最近 10 条。
         const otherFlow: FlowDefinition = {
@@ -475,7 +358,8 @@ describe("能力 2：留得住（按章至少 8 版、在用版永留、总上�
         } finally {
             unreg();
         }
-    });
+        // 真写四十来次：机器忙的时候五秒不够。
+    }, 30_000);
 });
 
 describe("能力 4：换版以后节拍经既有 writing.record 自动重对", () => {
@@ -637,7 +521,7 @@ describe("能力 5：写前交代一句（带进提示词、过保密检查、�
 
         const sent: Array<{readonly system: string; readonly user: string}> = [];
         s.host.model.fallback = (request, ...rest) => {
-            sent.push({system: request.system, user: JSON.stringify(request.messages)});
+            sent.push({system: JSON.stringify(request.system), user: JSON.stringify(request.messages)});
             return streamed(["雨夜里灯笼微晃，卫兵拦住了停在廊下的管家。\n\n管家只轻轻拂去袖口雨水。"])(request, ...rest);
         };
 

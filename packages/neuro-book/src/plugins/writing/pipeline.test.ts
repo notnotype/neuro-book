@@ -1447,14 +1447,19 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
         const head = "---\ntitle: 新雪\nstatus: draft\n---\n\n";
         const hashOf = (value: string): string => createHash("sha256").update(value, "utf8").digest("hex");
         await writeFile(bookPath, `${head}旧稿第一句。\n`);
-        const withHead = await writingRemote.commitDraft({
+        const whole = {
             project: h.project.id,
             runId: toolStart.value.runId,
             chapterId: "ch1",
             chapterPath: "manuscripts.binder/ch1.md",
             snapshotId,
             expectedBaselineHash: hashOf(`${head}旧稿第一句。\n`),
-        });
+        };
+        // 开写以后文件变过：换掉整章先问，要删的原话经远程合同交回来。
+        const asked = await writingRemote.commitDraft(whole);
+        if (asked.ok || asked.code !== "draft-edited") throw new Error(JSON.stringify(asked));
+        expect(asked.detail.span).toMatchObject({removed: "旧稿第一句。\n", authored: ["旧稿第一句。"], whole: true});
+        const withHead = await writingRemote.commitDraft({...whole, confirmed: asked.detail.span.fingerprint});
         if (!withHead.ok) throw new Error(JSON.stringify(withHead));
         const saved = await readFile(bookPath, "utf8");
         expect(saved.startsWith("---\ntitle: 新雪\nstatus: draft\n---\n")).toBe(true);
@@ -1925,7 +1930,7 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect(await w.text()).toBe(before);
         await w.edit(before.replace("摇起了木橹。", "慢慢摇起了木橹。"));
         const third = await refine("polish-3");
-        expect(await w.accept(third)).toMatchObject({ok: false, code: "baseline-changed"});
+        expect(await w.accept(third)).toMatchObject({ok: false, code: "draft-edited", span: {authored: ["老船夫看了一眼天色，把烟杆别回腰里，慢慢摇起了木橹。"]}});
         expect(await w.text()).toBe(before.replace("摇起了木橹。", "慢慢摇起了木橹。"));
     });
 

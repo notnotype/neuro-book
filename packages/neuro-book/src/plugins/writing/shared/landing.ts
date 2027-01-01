@@ -111,241 +111,172 @@ export function openingSentence(draft: string): string {
     return chars.length <= OPENING_MAX_CHARS ? sentence : `${chars.slice(0, OPENING_MAX_CHARS).join("")}…`;
 }
 
-/** 已落盘一稿的定位锚点，用于原位换版时精确圈出该稿区间并保住段前段后作者的字。 */
+// ── 换掉写进去的一稿 ──
+//
+// 规矩（docs/specs/writing/pipeline.md 输出 16）：要删的那一段必须由原样没动过的字确定，相似不算数；说不准就说不准，由作者定。
+
+/** 一稿写进正文那一刻记下的样子：写的什么，紧挨着前后是什么。 */
 export interface LandedAnchor {
-    /** 写进正文时的规范 Markdown（LF 换行）。 */
+    /** 写进去的 Markdown（LF 换行）。 */
     readonly text: string;
-    /** 写之前正文里就已经有的同句（`draftKnown`）。 */
+    /** 写进去以前正文里就有的同样的话，见 `draftKnown`。 */
     readonly known: string;
-    /** 写之前正文里完整出现过 `text` 的次数（通常为 0）。 */
+    /** 写进去以前，正文里已经整份有过它几次。 */
     readonly priorOccurrences?: number;
-    /** 紧挨在写入区间之前的末尾字符（用于同文多现消歧）。 */
+    /** 紧挨着前面、后面的字；早先的记录没有记。 */
     readonly beforeTail?: string;
-    /** 紧挨在写入区间之后的开头字符（用于同文多现消歧）。 */
     readonly afterHead?: string;
-    /** `join === "sentence"` 接在同一行时，写入前该行已有的前缀（绝不吃掉）。 */
+    /** 接在同一行里写的，那一行前面原有的字；另起一段的没有。 */
     readonly joinedPrefix?: string;
+    /** 见过它不在正文里了（作者撤回、删掉）：整份原样回来才又算在用，短到作者自己也会写的还要前后都对得上。 */
+    readonly withdrawn?: boolean;
 }
 
+/**
+ * 写进去的那一稿此刻在哪：
+ * - `exact`：一字没动，只有这一处，能直接换；`settled` 是前后也还是写进去时的样子；
+ * - `edited`：动过，或挪过地方，从哪到哪仍说得准；换之前要问；
+ * - `unsure`：还剩一些，从哪到哪说不准；
+ * - `gone`：没有了。
+ */
 export type LocateResult =
-    | {readonly status: "exact"; readonly start: number; readonly end: number}
-    | {readonly status: "edited"; readonly start: number; readonly end: number; readonly coverage: number}
-    | {readonly status: "none"};
+    | {readonly status: "exact"; readonly start: number; readonly end: number; readonly settled: boolean}
+    | {readonly status: "edited"; readonly start: number; readonly end: number}
+    | {readonly status: "unsure"}
+    | {readonly status: "gone"};
 
 const CONTEXT_CHARS = 120;
+/** 整份不到这么多字的稿，作者自己也写得出一样的一句：前后都对得上才认。 */
+const DISTINCT_CHARS = 40;
+/** 段首、段尾留着这么多原来的字，才认得出是这一段的头和尾。 */
+const EDGE_CHARS = 12;
 
-/** 根据写入前后的正文计算落盘锚点上下文，供换版时精确消歧与保留同句衔接前缀。 */
-export function anchorForLanded(
-    beforeBody: string,
-    afterBody: string,
-    landedMd: string,
-    join: DraftJoin,
-): {readonly beforeTail: string; readonly afterHead: string; readonly joinedPrefix: string; readonly priorOccurrences: number} {
-    const mine = fitLineEndings(landedMd, afterBody);
-    const priorOccurrences = mine === "" ? 0 : countOf(beforeBody, mine);
-    const pos = mine === "" ? -1 : afterBody.lastIndexOf(mine);
-    if (pos < 0) return {beforeTail: "", afterHead: "", joinedPrefix: "", priorOccurrences};
-    const beforeSlice = plain(afterBody.slice(0, pos));
-    const afterSlice = plain(afterBody.slice(pos + mine.length));
-    const lineStart = beforeSlice.lastIndexOf("\n") + 1;
-    const linePrefix = beforeSlice.slice(lineStart);
+const lastLine = (text: string): string => text.slice(text.trimEnd().lastIndexOf("\n") + 1).trim();
+const firstLine = (text: string): string => text.trimStart().split("\n", 1)[0]!.trim();
+
+/** 写进去以后，紧挨着它前后的字与同样的话原有几次：以后靠它们认是哪一处。`start`、`end` 是它在 `body` 里的起止。 */
+export function anchorAt(body: string, {start, end}: {readonly start: number; readonly end: number}, join: DraftJoin): Required<Pick<LandedAnchor, "beforeTail" | "afterHead" | "joinedPrefix" | "priorOccurrences">> {
+    const [before, after] = [plain(body.slice(0, start)), plain(body.slice(end))];
+    const mine = plain(body.slice(start, end));
     return {
-        beforeTail: beforeSlice.slice(-CONTEXT_CHARS),
-        afterHead: afterSlice.slice(0, CONTEXT_CHARS),
-        joinedPrefix: join === "sentence" ? linePrefix : "",
-        priorOccurrences,
+        beforeTail: before.slice(-CONTEXT_CHARS),
+        afterHead: after.slice(0, CONTEXT_CHARS),
+        joinedPrefix: join === "sentence" ? before.slice(before.lastIndexOf("\n") + 1) : "",
+        priorOccurrences: mine === "" ? 0 : countOf(before, mine) + countOf(after, mine),
     };
 }
 
-const FOLD_RE = /[\p{P}\p{S}\s]+/gu;
-const foldText = (text: string): string => text.replace(FOLD_RE, "");
-
-function bigrams(folded: string): Map<string, number> {
-    const map = new Map<string, number>();
-    const chars = [...folded];
-    for (let i = 0; i < chars.length - 1; i++) {
-        const bg = `${chars[i]!}${chars[i + 1]!}`;
-        map.set(bg, (map.get(bg) ?? 0) + 1);
-    }
-    return map;
-}
-
-/** 比较正文某一段与旧稿某一段的相似度；仅在内容确实由该稿段落改来时返回 >= 0.45，绝不把写前正文里原本就有的句子误认成旧稿。 */
-function paragraphSimilarity(candidate: string, draftPara: string, knownSet: ReadonlySet<string>): number {
-    const draftClauses = clausesOf(draftPara);
-    const ownClauses = draftClauses.filter((c) => !knownSet.has(c));
-    // 整段的所有短句在写前正文里本来就存在：不能单靠它判定这一稿还在正文里（只有旁边还有别的非 known 段命中时才参与对齐）。
-    if (draftClauses.length > 0 && ownClauses.length === 0) {
-        return candidate === draftPara ? 0.25 : 0;
-    }
-    if (candidate === draftPara) return 1.0;
-
-    // 若候选段与稿段共享的短句全部属于写前正文（known），也不算命中该稿。
-    const ownSource = knownSet.size === 0 ? draftPara : ownClauses.join("");
-    const candidateOwn = knownSet.size === 0 ? candidate : clausesOf(candidate).filter((c) => !knownSet.has(c)).join("");
-    const a = foldText(candidateOwn);
-    const b = foldText(ownSource);
-    const aLen = [...a].length;
-    const bLen = [...b].length;
-    if (aLen < 4 || bLen < 4) return a === b && aLen > 0 ? 1.0 : 0;
-
-    const bgA = bigrams(a);
-    const bgB = bigrams(b);
-    let inter = 0;
-    let totalA = 0;
-    let totalB = 0;
-    for (const c of bgA.values()) totalA += c;
-    for (const [k, c] of bgB) {
-        totalB += c;
-        const hit = bgA.get(k);
-        if (hit !== undefined) inter += Math.min(hit, c);
-    }
-    if (inter < 3 || totalA === 0 || totalB === 0) return 0;
-    const dice = (2 * inter) / (totalA + totalB);
-    const containment = inter / Math.min(totalA, totalB);
-    const minLen = Math.min(aLen, bLen);
-    if (dice < 0.45 && !(containment >= 0.75 && minLen >= 6)) return 0;
-    return Math.max(dice, containment * 0.85);
-}
-
-interface BodyBlock {
+interface Line {
     readonly text: string;
     readonly start: number;
     readonly end: number;
 }
 
-function bodyBlocks(body: string): BodyBlock[] {
-    const blocks: BodyBlock[] = [];
-    const re = /[^\r\n]+/gu;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(body)) !== null) {
-        const trimmed = m[0].trim();
-        if (trimmed === "") continue;
-        blocks.push({text: m[0], start: m.index, end: m.index + m[0].length});
+const linesOf = (body: string): Line[] => [...body.matchAll(/[^\r\n]+/gu)].filter((found) => found[0].trim() !== "").map((found) => ({text: found[0], start: found.index, end: found.index + found[0].length}));
+const headOf = (text: string): string | null => (lengthOf(text) < EDGE_CHARS ? null : [...text].slice(0, EDGE_CHARS).join(""));
+const tailOf = (text: string): string | null => (lengthOf(text) < EDGE_CHARS ? null : [...text].slice(-EDGE_CHARS).join(""));
+
+/** 找出写进去的那一稿此刻的起止。 */
+export function locateLanded(body: string, anchor: LandedAnchor): LocateResult {
+    const mine = fitLineEndings(anchor.text, body);
+    if (mine === "") return {status: "gone"};
+    const prefix = anchor.joinedPrefix ?? "";
+    /** 前面、后面紧挨着的那一行还是不是写进去时的那一行；那一行的另一头改过不要紧。 */
+    const sameBefore = (at: number): boolean => {
+        if (anchor.beforeTail === undefined) return false;
+        const [was, now] = [lastLine(anchor.beforeTail), lastLine(body.slice(0, at))];
+        return was === now || (lengthOf(was) >= EDGE_CHARS && now.endsWith(was));
+    };
+    const sameAfter = (at: number): boolean => {
+        if (anchor.afterHead === undefined) return false;
+        const [was, now] = [firstLine(anchor.afterHead), firstLine(body.slice(at))];
+        return was === now || (lengthOf(was) >= EDGE_CHARS && now.startsWith(was));
+    };
+    const left = (): LocateResult => ({status: anchor.withdrawn !== true && draftLeft(anchor.text, body, anchor.known) !== "none" ? "unsure" : "gone"});
+
+    // 一、整份原样还在。作者自己的句子里碰巧含着它的不算：头尾要正好是行的头尾，或接着写进去时那一行原有的字。
+    const found: number[] = [];
+    for (let at = body.indexOf(mine); at !== -1; at = body.indexOf(mine, at + 1)) found.push(at);
+    const opens = (at: number): boolean => body.slice(body.lastIndexOf("\n", at - 1) + 1, at).trim() === "" || (prefix !== "" && sameBefore(at));
+    const closes = (at: number): boolean => /^[ \t\u3000]*(?:\r?\n|$)/u.test(body.slice(at));
+    const whole = found.filter((at) => opens(at) && closes(at + mine.length));
+    const settled = whole.filter((at) => sameBefore(at) && sameAfter(at + mine.length));
+    if (settled.length === 1) return {status: "exact", start: settled[0]!, end: settled[0]! + mine.length, settled: true};
+    // 同样的话不止一处，或短到作者自己也会写：说不准是哪一处。
+    const telling = found.length === 1 && (anchor.priorOccurrences ?? 0) === 0 && lengthOf(anchor.text) >= DISTINCT_CHARS;
+    // 撤回过的，要整份一字不差地回来、前后至少有一边还是当初的才又算；剩下的相似都不算。
+    if (anchor.withdrawn === true) {
+        const at = whole[0] ?? -1;
+        return telling && whole.length === 1 && (sameBefore(at) || sameAfter(at + mine.length)) ? {status: "exact", start: at, end: at + mine.length, settled: false} : {status: "gone"};
     }
-    return blocks;
+    if (found.length > 0) {
+        const at = found[0]!;
+        const end = at + mine.length;
+        if (!telling) return {status: "unsure"};
+        if (whole.length === 1) return sameBefore(at) || sameAfter(end) ? {status: "exact", start: at, end, settled: false} : {status: "edited", start: at, end};
+        // 作者在它头一行前面、最后一行后面接着写了字：换的时候他那几个字留着。
+        return (opens(at) && sameBefore(at)) || (closes(end) && sameAfter(end)) ? {status: "edited", start: at, end} : {status: "unsure"};
+    }
+
+    // 二、动过。头和尾各要两样挨在一起的东西都没动，才说得准从哪到哪；中间的不管是谁写的，都在要问的那一段里。
+    const lines = linesOf(body);
+    const drafted = anchor.text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+    const [first, last] = [drafted[0]!, drafted.at(-1)!];
+    const inner = (at: number): string => {
+        const {text} = lines[at] ?? {text: ""};
+        return (prefix !== "" && text.startsWith(prefix) ? text.slice(prefix.length) : text).trim();
+    };
+    /** 这一行是稿里的那一段：原样，或头尾之一没动。 */
+    const near = (at: number, paragraph: string | undefined): boolean => {
+        if (paragraph === undefined) return false;
+        const [here, head, tail] = [inner(at), headOf(paragraph), tailOf(paragraph)];
+        return here === paragraph || (head !== null && here.startsWith(head)) || (tail !== null && here.endsWith(tail));
+    };
+    const single = drafted.length === 1;
+    const startOf = (at: number): number => lines[at]!.start + (prefix !== "" && lines[at]!.text.startsWith(prefix) ? prefix.length : 0);
+    /** 合条件的只有一行才算数。 */
+    const only = (fits: (at: number) => boolean): number | null => {
+        const fit = lines.flatMap((_, at) => (fits(at) ? [at] : []));
+        return fit.length === 0 ? null : fit.length === 1 ? fit[0]! : -1;
+    };
+    // 头一段、最后一段依次认：原样还在；改过，可夹在外面那一行和挨着的下一段中间，或自己的头尾还在；整段删了，外面那一行直接挨着稿里的另一段。
+    const [opening, ending] = [headOf(first), tailOf(last)];
+    const openAt = only((at) => inner(at) === first && (sameBefore(startOf(at)) || near(at + 1, drafted[1])))
+        ?? only((at) => sameBefore(startOf(at)) && ((!single && inner(at + 1) === drafted[1]) || (opening !== null && inner(at).startsWith(opening) && (single ? inner(at).endsWith(ending!) : near(at + 1, drafted[1])))))
+        ?? only((at) => sameBefore(startOf(at)) && drafted.some((paragraph, index) => index > 0 && inner(at) === paragraph && (headOf(paragraph) !== null || near(at + 1, drafted[index + 1]))))
+        ?? -1;
+    const closeAt = only((at) => inner(at) === last && (sameAfter(lines[at]!.end) || near(at - 1, drafted.at(-2))))
+        ?? only((at) => sameAfter(lines[at]!.end) && ((!single && inner(at - 1) === drafted.at(-2)) || (ending !== null && inner(at).endsWith(ending) && (single ? inner(at).startsWith(opening!) : near(at - 1, drafted.at(-2))))))
+        ?? only((at) => sameAfter(lines[at]!.end) && drafted.some((paragraph, index) => index < drafted.length - 1 && inner(at) === paragraph && (headOf(paragraph) !== null || near(at - 1, drafted[index - 1]))))
+        ?? -1;
+    if (openAt === -1 || closeAt === -1 || openAt > closeAt) return left();
+    return {status: "edited", start: startOf(openAt), end: lines[closeAt]!.end};
 }
+
+/** 一句，连同后面的标点与收尾的引号。 */
+const SENTENCE = /[^。！？!?…\n]*[。！？!?…]+["'”’」』）)]*|[^。！？!?…\n]+/gu;
+const sentencesOf = (text: string): string[] => (text.match(SENTENCE) ?? []).map((part) => part.trim()).filter((part) => part !== "");
 
 /**
- * 在当前正文中精确找出已落盘一稿的字符区间 `[start, end)` 与状态：
- * - `"exact"`：一字未改，原样连着都在，可直接原位替换；
- * - `"edited"`：段内被作者改过字（或删改了部分段落），未确认前不许悄悄覆盖；确认后只替换 `[start, end)`，段外作者的字一字不动；
- * - `"none"`：这一稿已不在正文中（如已被撤回或删光）。
+ * 这一段里哪些话不是稿子写的：作者加的、改过的句子，挨在一起的合成一处，按先后排。和稿里一字不差的句子只有多出来的那几遍算作者的。
+ * 只用来摆给作者看，不用来决定删哪里。
  */
-export function locateLandedDraft(body: string, anchor: LandedAnchor): LocateResult {
-    const mine = fitLineEndings(anchor.text, body);
-    if (mine === "") return {status: "none"};
-
-    // 1. 精确全文匹配（未改动）
-    const positions: number[] = [];
-    for (let idx = body.indexOf(mine); idx !== -1; idx = body.indexOf(mine, idx + 1)) positions.push(idx);
-    const prior = anchor.priorOccurrences ?? 0;
-    if (positions.length > prior) {
-        if (positions.length === 1) {
-            return {status: "exact", start: positions[0]!, end: positions[0]! + mine.length};
-        }
-        const tail = anchor.beforeTail ? fitLineEndings(anchor.beforeTail, body) : "";
-        const head = anchor.afterHead ? fitLineEndings(anchor.afterHead, body) : "";
-        const prefix = anchor.joinedPrefix ?? "";
-        let bestPos = positions[0]!;
-        let bestScore = -1;
-        for (const pos of positions) {
-            let score = 0;
-            if (tail !== "" && body.slice(0, pos).endsWith(tail)) score += 2;
-            if (head !== "" && body.slice(pos + mine.length).startsWith(head)) score += 1;
-            if (prefix !== "" && body.slice(0, pos).endsWith(prefix)) score += 3;
-            if (score > bestScore) {
-                bestScore = score;
-                bestPos = pos;
-            }
-        }
-        return {status: "exact", start: bestPos, end: bestPos + mine.length};
-    }
-
-    // 2. 段内改过字：按单调动态规划对齐旧稿段落与当前正文段落，绝不吞并段前段后作者新增的段落。
-    const blocks = bodyBlocks(body);
-    const draftParas = anchor.text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
-    if (blocks.length === 0 || draftParas.length === 0) return {status: "none"};
-
-    const knownSet = new Set(anchor.known.split("\n").map((line) => line.trim()).filter((line) => line !== ""));
-    const prefix = anchor.joinedPrefix ?? "";
-    const m = draftParas.length;
-    const n = blocks.length;
-
-    const scores: number[][] = Array.from({length: m}, (_, di) =>
-        Array.from({length: n}, (_, bi) => {
-            const rawLine = blocks[bi]!.text;
-            const text = di === 0 && prefix !== "" && rawLine.startsWith(prefix) ? rawLine.slice(prefix.length) : rawLine;
-            return paragraphSimilarity(text.trim(), draftParas[di]!, knownSet);
-        }),
-    );
-
-    // 单调最大得分匹配（允许跳过被删的稿段或作者在中间/段外插入的新段）
-    const dp: number[][] = Array.from({length: m + 1}, () => new Array<number>(n + 1).fill(0));
-    const choice: Uint8Array[] = Array.from({length: m + 1}, () => new Uint8Array(n + 1));
-    for (let i = 1; i <= m; i++) {
-        for (let j = 1; j <= n; j++) {
-            let best = dp[i - 1]![j]!;
-            let pick = 1; // skip draftPara
-            if (dp[i]![j - 1]! > best) {
-                best = dp[i]![j - 1]!;
-                pick = 2; // skip bodyBlock
-            }
-            const s = scores[i - 1]![j - 1]!;
-            if (s > 0 && dp[i - 1]![j - 1]! + s > best) {
-                best = dp[i - 1]![j - 1]! + s;
-                pick = 3; // match (i-1, j-1)
-            }
-            dp[i]![j] = best;
-            choice[i]![j] = pick;
+export function authoredIn(segment: string, draft: string): string[] {
+    const written = new Map<string, number>();
+    for (const sentence of sentencesOf(draftMarkdown(draft))) written.set(sentence, (written.get(sentence) ?? 0) + 1);
+    const out: string[] = [];
+    for (const line of plain(segment).split("\n")) {
+        let open = false;
+        for (const sentence of sentencesOf(line)) {
+            const spare = written.get(sentence) ?? 0;
+            if (spare > 0) written.set(sentence, spare - 1);
+            else if (open) out.push(out.pop()! + sentence);
+            else out.push(sentence);
+            open = spare === 0;
         }
     }
-
-    const pairs: Array<{readonly di: number; readonly bi: number; readonly score: number}> = [];
-    for (let i = m, j = n; i > 0 && j > 0;) {
-        const pick = choice[i]![j]!;
-        if (pick === 3) {
-            pairs.push({di: i - 1, bi: j - 1, score: scores[i - 1]![j - 1]!});
-            i -= 1;
-            j -= 1;
-        } else if (pick === 1) {
-            i -= 1;
-        } else {
-            j -= 1;
-        }
-    }
-    pairs.reverse();
-
-    // 至少有一处是高于 known 阈值的真实稿段命中，避免把写前正文里碰巧相同的短句误认成旧稿。
-    const hasOwnHit = pairs.some((p) => p.score >= 0.45);
-    if (hasOwnHit) {
-        const first = pairs[0]!;
-        const last = pairs[pairs.length - 1]!;
-        const firstBlock = blocks[first.bi]!;
-        const start = first.di === 0 && prefix !== "" && firstBlock.text.startsWith(prefix)
-            ? firstBlock.start + prefix.length
-            : firstBlock.start;
-        const end = blocks[last.bi]!.end;
-        const totalScore = pairs.reduce((sum, item) => sum + item.score, 0);
-        return {status: "edited", start, end, coverage: totalScore / m};
-    }
-
-    // 3. 兜底：整段被重度改写或并段，但仍有独特短句残留（与 `draftLeft` 保持一致）。
-    if (draftLeft(anchor.text, body, anchor.known) === "none") return {status: "none"};
-    const own = clausesOf(anchor.text).filter((part) => !plain(anchor.known).includes(part) && lengthOf(part) >= CLAUSE.telling);
-    const hitIndices: number[] = [];
-    for (let bi = 0; bi < blocks.length; bi++) {
-        if (own.some((part) => blocks[bi]!.text.includes(part))) hitIndices.push(bi);
-    }
-    if (hitIndices.length === 0) return {status: "none"};
-    const firstBlock = blocks[hitIndices[0]!]!;
-    const start = prefix !== "" && firstBlock.text.startsWith(prefix) ? firstBlock.start + prefix.length : firstBlock.start;
-    const end = blocks[hitIndices[hitIndices.length - 1]!]!.end;
-    return {status: "edited", start, end, coverage: hitIndices.length / Math.max(1, m) * 0.4};
+    return out;
 }
 
-/** 原位替换 `[span.start, span.end)` 为新稿，区间前后的字符（含空行与换行风格）一字不动。 */
-export function replaceLandedDraft(body: string, span: {readonly start: number; readonly end: number}, nextDraft: string): string {
-    const replacement = fitLineEndings(draftMarkdown(nextDraft), body);
-    return `${body.slice(0, span.start)}${replacement}${body.slice(span.end)}`;
-}
+/** 把 `[start, end)` 换成新稿，前后的字（含空行与换行的写法）一个不动。 */
+export const replaceSpan = (body: string, {start, end}: {readonly start: number; readonly end: number}, draft: string): string => `${body.slice(0, start)}${fitLineEndings(draftMarkdown(draft), body)}${body.slice(end)}`;

@@ -405,11 +405,11 @@ export interface FlowContext {
 }
 
 export interface FlowRetentionPolicy {
-    /** 同组流程合并计算每个 `concurrencyKey` 的保底数与每部作品总量上限；省略时按本流程单独算。 */
+    /** 同组流程合并计算每个 `concurrencyKey` 的保底数与保底以外的总量上限；省略时按本流程单独算。 */
     readonly group?: string;
     /** 每个 `concurrencyKey`（如每章）至少保留最近多少条带可用快照的已结束运行。 */
     readonly perKey: number;
-    /** 每部作品在该组内最多保留多少条非受保护的已结束运行，防止磁盘无限增长。 */
+    /** 保底与受保护以外的，每部作品在该组内一共最多留多少条；保底的不受它限制。 */
     readonly maxPerProject: number;
     /** 判断一条已结束运行此刻受保护、不得被清理（例如当前正用在正文里的那一版）。 */
     readonly isPinned?: (run: FlowRunSummary) => boolean;

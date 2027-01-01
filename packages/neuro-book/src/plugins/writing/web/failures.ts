@@ -8,7 +8,7 @@ import type {FlowRunSummary} from "nbook/plugins/workflow/shared/contracts";
 import {RECORD_FAILURES} from "../shared/match";
 import {writingText} from "../shared/text";
 
-type Known = "unbound" | "auth" | "quota" | "rate-limit" | "network" | "length" | "gate" | "context" | "style" | "limit" | "interrupted" | "lost" | "outline" | "active" | "changed" | "edited" | "moved" | "partly" | "blocked" | "unreadable" | "world" | "cut-off" | "unmatched" | "other";
+type Known = "unbound" | "auth" | "quota" | "rate-limit" | "network" | "length" | "gate" | "context" | "style" | "limit" | "interrupted" | "lost" | "outline" | "active" | "changed" | "there" | "moved" | "partly" | "blocked" | "unreadable" | "world" | "cut-off" | "unmatched" | "other";
 
 /** 服务端与运行上的错误码归到几句话里；运行上的模型错误码是 `model-` 加模型服务交回的类别。 */
 const REASONS: Readonly<Record<string, Known>> = {
@@ -27,7 +27,7 @@ const REASONS: Readonly<Record<string, Known>> = {
     "outline-missing": "outline",
     "already-active": "active",
     "baseline-changed": "changed",
-    "draft-edited": "edited",
+    "already-there": "there",
     "chapter-missing": "moved",
     [RECORD_FAILURES.unreadable]: "unreadable",
     [RECORD_FAILURES.world]: "world",

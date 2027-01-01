@@ -1,38 +1,33 @@
 /**
- * 多版本写作与原位换版的固定种子随机防丢字测试（docs/specs/writing/pipeline.md 验收场景 18）：
- * 随机穿插写、停（半截）、再写（按节拍 / 照旧版改）、用、换、撤回、作者在段内段外改字、改章名/挪卷、重启、写失败、中途断电与两窗口并发换版。
- * 每步独立校验：
- * 1. 作者自己打在段前段后的字与 frontmatter 一个不少、逐字保真；
- * 2. 磁盘上不出现两份重复稿，同批版本最多有一份落在正文里；
- * 3. 撤回（模拟编辑器单步 Ctrl+Z 或历史回滚）后逐字节还原；
- * 4. 磁盘、操作历史与收下登记三处一致，`listVersions` 反映真实在用版与改过标记。
+ * 多版本写作与换版的固定种子随机测试（docs/specs/writing/pipeline.md 验收场景 18）：写、停、另写、用、换、点头、接到后面、撤回、作者在各处
+ * 改字、改章名、重启、写不进去、断电、两个窗口同时换，随机穿插。
+ *
+ * 作者的字由测试自己记账：正文是一份段落的清单，每一段由几截拼成，每一截记着是作者写的还是哪一版稿写的，磁盘上的文件由它画出来。
+ * 被测代码怎么定位、怎么比较一概不用，断言只拿这本账和磁盘、返回值对：
+ * 1. 没问就换的，作者的字一截不少，盘上正好是账上把那一版换掉的样子；
+ * 2. 先问的，盘上一字未动；作者写在要删那段里的每一截，都在交出来给他看的原话里；
+ * 3. 点头以后，少掉的正好是给他看过的那一段；
+ * 4. 没换成的，盘上一字未动；
+ * 5. 稿没被动过的，不许推说找不到。
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {createHash} from "node:crypto";
-import {mkdir, readFile, readdir, rename, rm, writeFile} from "node:fs/promises";
-import {dirname, join} from "node:path";
+import {rm} from "node:fs/promises";
+import {join} from "node:path";
 
-import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
-import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
-import {workflowHostKey} from "nbook/plugins/workflow/shared/contracts";
-import type {WorkflowHost} from "nbook/plugins/workflow/shared/contracts";
 import {streamed} from "nbook/plugins/workflow/testing/model";
-import type {Reply} from "nbook/plugins/workflow/testing/model";
-import {workflowWorld} from "nbook/plugins/workflow/testing/world";
 
-import {WritingPipelineCore} from "./backend/pipeline";
-import {draftMarkdown, splitChapter} from "./shared/landing";
+import type {CommitDraftInput} from "./shared/contracts";
+import {streamingHang, versionScene} from "./testing/versions";
 
-/** `NB_VERSIONS_SEED` 重放一局；`NB_VERSIONS_GAMES` 与 `NB_VERSIONS_FIRST` 可临时放大种子网。 */
-const GAMES = Number(process.env["NB_VERSIONS_GAMES"] ?? 14);
+/** `NB_VERSIONS_SEED` 重放一局；`NB_VERSIONS_GAMES` 与 `NB_VERSIONS_FIRST` 临时放大种子网。 */
+const GAMES = Number(process.env["NB_VERSIONS_GAMES"] ?? 16);
 const FIRST = Number(process.env["NB_VERSIONS_FIRST"] ?? 1);
-const STEPS = 28;
+const STEPS = 26;
 const HEAD = "---\ntitle: 旧信浮现\n---\n\n";
-const WORDS = "风云雷电霜雪雾露江河湖海溪涧泉瀑松柏桃李杏梅兰菊门窗桥井灯船楼巷院塔檐廊帘席琴棋书画茶酒刀剑弓箭旗鼓钟铃";
+const ID = "1";
 
 function rng(seed: number): () => number {
     let state = seed >>> 0;
@@ -44,545 +39,437 @@ function rng(seed: number): () => number {
     };
 }
 
-function makeParagraph(tag: string, seed: number): string {
-    const next = rng(seed);
-    const body = Array.from({length: 22}, () => WORDS[Math.floor(next() * WORDS.length)]!).join("");
-    return `${tag}${body}。`;
+/** 短句、对白、标题、列表、引用、注音都有；几版稿与作者会用到同样的话。 */
+const COMMON = ["雨下了一整夜。", "她没有回头。", "“你走吧。”他说。", "“嗯。”", "## 夜路", "- 一把旧钥匙", "> 信上只有一行字。", "{漢字|かんじ}写在页脚。", "灯忽然灭了，走廊里一点声音也没有。"];
+const SCENERY = "风云雷电霜雪雾露江河湖海松柏桃李门窗桥井灯船楼巷";
+
+/** 一版稿写进正文一次；同一版撤回、接到后面以后可能又写进去一次，各算各的。 */
+interface Print {
+    readonly version: Version;
+    /** 落进哪一组。 */
+    readonly group: number;
 }
-
-function makeDraft(versionSeq: number, seed: number, sharedOpening?: string): string {
-    const p1 = sharedOpening ?? makeParagraph(`【稿${String(versionSeq)}-首】`, seed * 31 + 1);
-    const p2 = makeParagraph(`【稿${String(versionSeq)}-中】`, seed * 31 + 2);
-    const p3 = makeParagraph(`【稿${String(versionSeq)}-尾】`, seed * 31 + 3);
-    return `${p1}\n\n${p2}\n\n${p3}`;
-}
-
-interface DiskHistoryEntry {
-    readonly groupId: string;
-    readonly before: string | null;
-    readonly after: string;
-}
-
-class RealBookDisk {
-    writes = 0;
-    failWrite = false;
-    dieBeforeWrite = false;
-    dieAfterWrite = false;
-    readonly history: DiskHistoryEntry[] = [];
-    readonly files: WorkspaceFiles;
-
-    constructor(private readonly bookDir: string) {
-        const pathOf = (address: string): string => join(this.bookDir, address.replace("projects://P/", ""));
-        const read = async (address: string) => {
-            const bytes = await readFile(pathOf(address)).catch(() => null);
-            return bytes === null
-                ? {ok: false as const, code: "not-found" as const, detail: address}
-                : {ok: true as const, value: {bytes: new Uint8Array(bytes), baseline: {hash: createHash("sha256").update(bytes).digest("hex")}}};
-        };
-        const list = async (address: string) => {
-            const entries = await readdir(pathOf(address), {withFileTypes: true}).catch(() => null);
-            return entries === null
-                ? {ok: false as const, code: "not-found" as const, detail: address}
-                : {ok: true as const, value: {entries: entries.map((e) => ({name: e.name, kind: e.isDirectory() ? "directory" : "file"}))}};
-        };
-        this.files = {
-            read,
-            list,
-            group: async (_options: unknown, use: (scoped: unknown, group: {readonly id: string}) => Promise<unknown>) => {
-                const groupId = `hist-${String(this.history.length + 1)}`;
-                return await use({
-                    write: async (address: string, text: string, {expect: wanted}: {readonly expect: "absent" | {readonly hash: string}}) => {
-                        const now = await read(address);
-                        const nowHash = now.ok ? now.value.baseline.hash : "absent";
-                        const expectedHash = wanted === "absent" ? "absent" : wanted.hash;
-                        if (nowHash !== expectedHash) return {ok: false, code: "conflict", detail: address};
-                        if (this.failWrite) return {ok: false, code: "io-error", detail: "injected write failure"};
-                        if (this.dieBeforeWrite) throw new Error("power loss before write");
-                        const before = now.ok ? new TextDecoder().decode(now.value.bytes) : null;
-                        await mkdir(dirname(pathOf(address)), {recursive: true});
-                        await writeFile(pathOf(address), text);
-                        this.writes += 1;
-                        this.history.push({groupId, before, after: text});
-                        if (this.dieAfterWrite) throw new Error("power loss after write");
-                        return await read(address);
-                    },
-                }, {id: groupId});
-            },
-        } as unknown as WorkspaceFiles;
-    }
-
-    async rawText(relPath: string): Promise<string> {
-        return await readFile(join(this.bookDir, relPath), "utf8");
-    }
-
-    async hash(relPath: string): Promise<string> {
-        const bytes = await readFile(join(this.bookDir, relPath));
-        return createHash("sha256").update(bytes).digest("hex");
-    }
-
-    async authorWrite(relPath: string, text: string): Promise<void> {
-        await mkdir(dirname(join(this.bookDir, relPath)), {recursive: true});
-        await writeFile(join(this.bookDir, relPath), text);
-    }
-
-    async renameChapter(fromRel: string, toRel: string): Promise<void> {
-        await mkdir(dirname(join(this.bookDir, toRel)), {recursive: true});
-        await rename(join(this.bookDir, fromRel), join(this.bookDir, toRel));
-    }
-}
-
-interface GeneratedVersion {
-    readonly runId: string;
-    readonly snapshotId: string;
+/** 一截字：`by` 是哪一次写进来的稿，作者写的是 null。 */
+interface Piece {
     readonly text: string;
-    readonly md: string;
-    readonly cut: boolean;
-    readonly version: number;
+    readonly by: Print | null;
+}
+type Paragraph = readonly Piece[];
+interface Page {
+    readonly paragraphs: readonly Paragraph[];
+    /** 此刻用着的那一版：没用、撤回了的为 null。 */
+    readonly active: Version | null;
+}
+interface Version {
+    readonly run: string;
+    readonly snapshotId: string;
+    readonly paragraphs: readonly string[];
+    /** 哪几版互相换：照着写、再写一版的同一组；另接在后面的自成一组，别的组的版换不到它头上。 */
+    group: number;
 }
 
-function streamingHang(partial: string, onPushed: () => void): Reply {
-    return (request, signal, onDelta) => new Promise((resolve) => {
-        onDelta({part: "text", text: partial});
-        onPushed();
-        const end = () => resolve({
-            content: [{kind: "text", text: partial}],
-            toolCalls: [],
-            stopReason: "aborted",
-            usage: {input: 10, output: 10, cacheRead: 0, cacheWrite: 0, cost: 0, complete: false},
-            model: request.model,
-        });
-        if (signal.aborted) end();
-        else signal.addEventListener("abort", end, {once: true});
-    });
-}
+const textOf = (paragraph: Paragraph): string => paragraph.map((piece) => piece.text).join("");
+const draw = (page: Page): string => `${HEAD}${page.paragraphs.length === 0 ? "" : `${page.paragraphs.map(textOf).join("\n\n")}\n`}`;
+const countOf = (text: string, part: string): number => text.split(part).length - 1;
 
-const stats = {cut: 0, switched: 0, editedGuard: 0, editedConfirmed: 0, undone: 0, renamed: 0, faultRecovered: 0, concurrent: 0};
+const stats = {writes: 0, cut: 0, silent: 0, asked: 0, confirmed: 0, stale: 0, refused: 0, appended: 0, undone: 0, faults: 0, raced: 0, insideAuthored: 0};
 let tmpRoot = "";
 
 beforeAll(async () => {
     tmpRoot = await createTestTmpRoot("nbook-writing", "versions-random");
 });
-
 afterAll(async () => {
-    if (tmpRoot !== "") await rm(tmpRoot, {recursive: true, force: true});
+    await rm(tmpRoot, {recursive: true, force: true});
 });
 
 async function runGame(seed: number, dir: string): Promise<void> {
     const next = rng(seed);
-    const pick = <T>(arr: readonly T[]): T => arr[Math.floor(next() * arr.length)]!;
-    const chance = (p: number): boolean => next() < p;
+    const roll = (n: number): number => Math.floor(next() * n);
+    const pick = <T>(list: readonly T[]): T => list[roll(list.length)]!;
+    const scene = await versionScene(dir);
+    const {disk, workflow, host, clock} = scene;
+    let pipeline = scene.pipeline;
+    let path = "manuscripts.binder/00001-初稿.md";
+    let serial = 0;
 
-    const bookDir = join(dir, "book");
-    const stateRoot = join(dir, "state");
-    let chapterPath = "manuscripts.binder/00001-初稿.md";
-    const chapterId = "1";
-    const disk = new RealBookDisk(bookDir);
-    const clock = new ManualClock();
-    clock.advance(1_700_000_000_000);
+    const author = (text: string): Paragraph => [{text, by: null}];
+    const scribble = (): string => `作者记${String(seed)}之${String(++serial)}：她把第${String(serial)}本账合上了。`;
+    // 开局：空章、作者写过几段、作者写过的话和稿里常用的一样。
+    let page: Page = {paragraphs: pick([[], [author("作者原章甲：河水很浅。"), author("作者原章乙：船还没来。")], [author(pick(COMMON)), author("作者原章丙：钟停了。")]]), active: null};
+    const past: Page[] = [];
+    const versions: Version[] = [];
+    /** 章里原本有正文时，有的局照“换掉整章”开写。 */
+    const placement = roll(4) === 0 ? undefined : "append" as const;
+    /** 开写以后正文变过没有，按账算：换掉整章的那一种只有没变过才许不问。 */
+    const startedOn = new Map<string, string>();
 
-    const initialAuthorBefore = makeParagraph("【作者前文-0】", seed * 1000 + 1);
-    await disk.authorWrite(chapterPath, `${HEAD}${initialAuthorBefore}\n`);
-
-    const host = await workflowWorld(join(dir, "world"), {clock});
-    const projects: typeof host.projects.service = {
-        ...host.projects.service,
-        resolve: async (ref) => {
-            const res = await host.projects.service.resolve(ref);
-            return res.ok && res.value !== null && res.value.id === "P" ? {ok: true, value: {...res.value, path: bookDir}} : res;
-        },
+    const at = (label: string): string => `种子 ${String(seed)} ${label}`;
+    const sync = async (): Promise<void> => await disk.writeRaw(path, draw(page));
+    const turn = async (to: Page): Promise<void> => {
+        past.push(page);
+        page = to;
+        await sync();
     };
-    let workflow!: WorkflowHost;
-    const scope = host.settings.hub.root.createChild("nbook.writing");
-    host.settings.hub.plugins.register({
-        id: "nbook.writing",
-        entries: [defineEntry({
-            id: "server",
-            location: "server",
-            dependencies: [{key: workflowHostKey}],
-            activate: (ctx) => {
-                workflow = ctx.services.require(workflowHostKey);
-                return {};
-            },
-        })],
-    }, {scope});
-    await host.settings.hub.plugins.activate({plugin: "nbook.writing", entry: "server"});
-
-    const makePipeline = (): WritingPipelineCore => new WritingPipelineCore({
-        workflow,
-        projects,
-        models: host.model.service.port(),
-        files: disk.files,
-        plotBrief: null,
-        stateRoot,
-        now: () => clock.now(),
+    interface Segment {readonly version: Version; readonly group: number; readonly from: number; readonly to: number; readonly clean: boolean}
+    /** 账上此刻有哪几版的字，各从哪段到哪段；`clean` 是每一段都原样挨着、里面没有作者的字。接到后面过的，两版会同时在。 */
+    const segments = (of: Page): Segment[] => [...new Set(of.paragraphs.flat().flatMap(({by}) => (by === null ? [] : [by])))].map((print) => {
+        const {version} = print;
+        const mine = of.paragraphs.flatMap((paragraph, index) => (paragraph.some((piece) => piece.by === print) ? [index] : []));
+        const [from, to] = [mine[0]!, mine.at(-1)!];
+        const inside = of.paragraphs.slice(from, to + 1);
+        return {version, group: print.group, from, to, clean: inside.every((paragraph) => paragraph.every((piece) => piece.by === print)) && inside.map(textOf).join("\n") === version.paragraphs.join("\n")};
     });
-    let pipeline = makePipeline();
-
-    const authorBefore: string[] = [initialAuthorBefore];
-    const authorAfter: string[] = [];
-    const versions: GeneratedVersion[] = [];
-    const undoStack: Array<{
-        readonly text: string;
-        readonly active: GeneratedVersion | null;
-        readonly edited: boolean;
-        readonly before: readonly string[];
-        readonly after: readonly string[];
-    }> = [];
-    const pushUndo = (text: string): void => {
-        undoStack.push({text, active, edited: editedInside, before: [...authorBefore], after: [...authorAfter]});
+    /** 每一版先后落进过哪几组：同一版落进过两组、又撤回到头一次，此刻算哪一组两种说法都对。 */
+    const groupsOf = new Map<Version, Set<number>>();
+    const unclear = (version: Version): boolean => (groupsOf.get(version)?.size ?? 0) > 1;
+    const join = (target: Version, group: number): Version => {
+        groupsOf.set(target, (groupsOf.get(target) ?? new Set()).add(group));
+        return Object.assign(target, {group});
     };
-    let active: GeneratedVersion | null = null;
-    let editedInside = false;
-    let reqSeq = 0;
-    let authorSeq = 1;
-    let renameSeq = 1;
-
-    const verifyInvariants = async (stepLabel: string): Promise<void> => {
-        const raw = await disk.rawText(chapterPath);
-        const {head, body} = splitChapter(raw);
-
-        // 1. frontmatter 逐字不丢、不变。
-        expect({seed, stepLabel, head}).toEqual({seed, stepLabel, head: HEAD});
-
-        // 2. 作者自己写在段前段后的字，一个不少！
-        for (const para of authorBefore) {
-            expect({seed, stepLabel, missingBefore: !body.includes(para), para}).toEqual({seed, stepLabel, missingBefore: false, para});
-        }
-        for (const para of authorAfter) {
-            expect({seed, stepLabel, missingAfter: !body.includes(para), para}).toEqual({seed, stepLabel, missingAfter: false, para});
-        }
-
-        // 3. 稿不出现两份：任何一版全文最多出现一次，且同批非子串版本同时完整出现在正文里的至多一份。
-        const present = versions.filter((v) => {
-            const count = body.split(v.md).length - 1;
-            expect({seed, stepLabel, version: v.version, count}).toEqual({seed, stepLabel, version: v.version, count: Math.min(1, count)});
-            return count === 1;
-        });
-        const independent = present.filter((v) => !present.some((other) => other !== v && other.md.includes(v.md)));
-        expect({seed, stepLabel, wholeCount: independent.length}).toEqual({seed, stepLabel, wholeCount: Math.min(1, independent.length)});
-
-        // 4. listVersions 与磁盘、登记一致。
-        const listed = await pipeline.listVersions("P", chapterId, chapterPath);
-        expect({seed, stepLabel, ok: listed.ok}).toEqual({seed, stepLabel, ok: true});
-        if (listed.ok) {
-            const actives = listed.value.filter((item) => item.active);
-            if (active === null) {
-                expect({seed, stepLabel, activeCount: actives.length}).toEqual({seed, stepLabel, activeCount: 0});
-            } else {
-                expect({seed, stepLabel, activeRun: actives[0]?.runId, editedInChapter: actives[0]?.editedInChapter}).toEqual({
-                    seed,
-                    stepLabel,
-                    activeRun: active.runId,
-                    editedInChapter: editedInside,
-                });
-            }
-        }
+    /** 换进哪一段，就归那一段的组；那一段算哪一组说不死的，另记一组，少查一条也不查错。 */
+    const inherit = (target: Version, {version, group}: Segment): Version => join(target, unclear(version) ? ++serial : group);
+    const swap = (of: Page, {from, to}: Segment, target: Version): Page => ({paragraphs: [...of.paragraphs.slice(0, from), ...printed(target), ...of.paragraphs.slice(to + 1)], active: target});
+    /** 每次写进去以后整份文件的样子。 */
+    const landed = new Set<string>();
+    /** 撤回过，产品还没看见撤回成了什么样：这时作者又动了旁边的字，认不出在用的是哪一版也只能由作者定，不算错。 */
+    let returned = false;
+    const blind = (): boolean => returned && !landed.has(draw(page));
+    /**
+     * 作者照着稿里的一句又抄了一遍，恰好把整版拼回一字不差：长到不会是碰巧的，分不出哪句是谁的，也算这一版。短的只在里面
+     * 一个字都不是作者写的（删剩的几段正好是另一版），或整份文件和当初写进去以后一字不差时算。
+     */
+    const rebuilt = (of: Page): Segment[] => versions.flatMap((version) => of.paragraphs.flatMap((_, from) => {
+        const to = from + version.paragraphs.length - 1;
+        const inside = of.paragraphs.slice(from, to + 1);
+        const sure = version.paragraphs.join("").length >= 40 || landed.has(draw(of)) || inside.every((paragraph) => paragraph.every((piece) => piece.by !== null));
+        return sure && inside.map(textOf).join("\n") === version.paragraphs.join("\n") ? [{version, group: version.group, from, to, clean: true}] : [];
+    }));
+    const fitting = (after: string, target: Version): Segment[] => [...segments(page).filter((segment) => segment.clean), ...rebuilt(page)].filter((segment) => draw(swap(page, segment, target)) === after);
+    /** 没问就换成的：一定正好是账上某一版没被动过的那一段换掉了。 */
+    const silently = (after: string, target: Version, label: string): void => {
+        const fits = fitting(after, target);
+        expect(fits.length, `${label}：换掉的不是一段没动过的稿\n${ledger()}\n换之后：${JSON.stringify(after)}`).toBeGreaterThan(0);
+        past.push(page);
+        page = swap(page, fits[0]!, inherit(target, fits[0]!));
+    };
+    const ledger = (): string => `各版：${JSON.stringify(versions.map((version) => version.paragraphs))}\n账：${JSON.stringify(page.paragraphs.map((paragraph) => paragraph.map((piece) => `${piece.by === null ? "作者" : String(versions.indexOf(piece.by.version) + 1)}:${piece.text}`)))}`;
+    /** 只有一版在，也没被动过，长到不会和别处的话混。 */
+    const alone = (of: Page): Segment | null => {
+        const [only, ...rest] = segments(of);
+        const text = only?.version.paragraphs.join("\n\n") ?? "";
+        return only !== undefined && rest.length === 0 && only.clean && text.length >= 60 && countOf(draw(of), text) === 1 ? only : null;
+    };
+    const printed = (version: Version): Paragraph[] => {
+        const by: Print = {version, group: version.group};
+        return version.paragraphs.map((text) => [{text, by}]);
     };
 
-    const generateVersion = async (opts: {readonly cut: boolean; readonly revise?: GeneratedVersion}): Promise<void> => {
+    const write = async (cut: boolean): Promise<void> => {
         clock.advance(1000);
-        const vSeq = versions.length + 1;
-        // 故意有时和被改版本共用首段，检验不会误判 partly-there 或误删。
-        const sharedOpening = opts.revise !== undefined && chance(0.4)
-            ? opts.revise.md.split("\n\n")[0]
-            : undefined;
-        const rawDraft = makeDraft(vSeq, seed * 100 + vSeq, sharedOpening);
-        const partial = rawDraft.split("\n\n")[0]!;
-        let pushed: Promise<void> | null = null;
-        if (opts.cut) {
-            const gate = Promise.withResolvers<void>();
-            pushed = gate.promise;
-            host.model.queue(streamingHang(partial, gate.resolve));
-        } else {
-            host.model.queue(streamed([rawDraft]));
+        const paragraphs = Array.from({length: 1 + roll(5)}, (_, index) => (roll(3) === 0 ? pick(COMMON) : `版本${String(versions.length + 1)}之${String(index)}：${pick([...SCENERY])}色漫过${pick([...SCENERY])}边，谁也没有先开口。`));
+        // 照着改的一版常常留着原来的头尾。
+        const model = versions.length > 0 && roll(3) === 0 ? pick(versions) : undefined;
+        if (model !== undefined) {
+            paragraphs.unshift(model.paragraphs[0]!);
+            if (roll(2) === 0) paragraphs.push(model.paragraphs.at(-1)!);
         }
-
-        const anchorRun = opts.revise?.runId ?? active?.runId ?? versions[0]?.runId;
-        const allRuns = await workflow.list("P");
-        const stuck = allRuns.ok ? allRuns.value.find((r) => r.concurrencyKey === `writing:chapter:${chapterId}` && (r.state === "paused" || r.state === "failed" || r.state === "interrupted")) : undefined;
+        // 挨着的列表、引用落盘时中间不空行，账上一段就不是一段了：隔开。
+        for (let index = paragraphs.length - 1; index > 0; index -= 1) if (/^[->]/u.test(paragraphs[index]!) && /^[->]/u.test(paragraphs[index - 1]!)) paragraphs.splice(index, 0, `隔开${String(index)}。`);
+        const draft = paragraphs.join("\n\n");
+        const pushed = Promise.withResolvers<void>();
+        host.model.queue(cut ? streamingHang(draft, pushed.resolve) : streamed([draft]));
+        const runs = await workflow.list("P");
+        const stuck = runs.ok ? runs.value.find((run) => ["paused", "failed", "interrupted"].includes(run.state)) : undefined;
+        const before = await disk.readRaw(path);
+        const mate = model ?? page.active ?? versions[0];
         const started = await pipeline.start({
-            project: "P",
-            requestId: `req-${String(++reqSeq)}`,
-            chapterId,
-            chapterPath,
-            outline: "本章细纲：测试随机多版本防丢字。",
-            targetWords: 1200,
-            preset: "fast_single",
-            placement: "append",
+            project: "P", requestId: `r${String(++serial)}`, chapterId: ID, chapterPath: path, outline: "细纲", targetWords: 1000, placement,
             ...(stuck === undefined ? {} : {supersede: stuck.run}),
-            ...(opts.revise !== undefined
-                ? {revises: {run: opts.revise.runId, snapshotId: opts.revise.snapshotId}, instruction: `照第${String(opts.revise.version)}版改`}
-                : anchorRun !== undefined
-                    ? {alternativeOf: {run: anchorRun}}
-                    : {}),
+            ...(model !== undefined ? {revises: {run: model.run, snapshotId: model.snapshotId}, instruction: "照这版改"} : mate === undefined ? {} : {alternativeOf: {run: mate.run}}),
         });
-        if (!started.ok) {
-            throw new Error(`start failed: ${started.code} ${started.detail}`);
+        if (!started.ok) throw new Error(at(started.detail));
+        const {run} = started.value;
+        if (cut) {
+            await pushed.promise;
+            await workflow.stop(run);
         }
-        const runId = started.value.run;
-        if (opts.cut) {
-            await pushed;
-            await workflow.stop(runId);
-            await workflow.settled(runId, new AbortController().signal);
-        } else {
-            await workflow.settled(runId, new AbortController().signal);
+        const done = await workflow.settled(run, new AbortController().signal);
+        if (!done.ok) throw new Error(at(done.detail));
+        const snapshot = done.value.snapshots.findLast((item) => item.gatePassed);
+        // 太短又来回是同样几句的过不了硬门，这一次当没写。
+        if (snapshot === undefined) return;
+        versions.push({run, snapshotId: snapshot.snapshotId, paragraphs, group: mate?.group ?? ++serial});
+        startedOn.set(run, before);
+        stats[cut ? "cut" : "writes"] += 1;
+        expect(await disk.readRaw(path), at("写稿不动正文")).toBe(before);
+    };
+
+    /** 收下、换、点头、接到后面，逐条对账。 */
+    const commit = async (target: Version, mode: "adopt" | "switch" | "append"): Promise<void> => {
+        clock.advance(1000);
+        const label = at(`${mode} 第 ${String(versions.indexOf(target) + 1)} 版`);
+        const before = await disk.readRaw(path);
+        expect(before, label).toBe(draw(page));
+        const send = async (extra: Partial<CommitDraftInput> = {}) => await pipeline.commitDraft({project: "P", runId: target.run, chapterId: ID, chapterPath: path, snapshotId: target.snapshotId, mode, expectedBaselineHash: await disk.hashOf(path), ...extra});
+        let result = await send();
+        let shown: string | null = null;
+        if (!result.ok && result.code === "draft-edited") {
+            stats.asked += 1;
+            const {span} = result;
+            if (span === undefined) throw new Error(`${label}：要问却没交出要删的原话`);
+            expect(await disk.readRaw(path), `${label}：问的时候动了盘`).toBe(before);
+            expect(before, `${label}：要删的不是正文里的原话`).toContain(span.removed);
+            // 作者写在这一段里的每一截都给他看到。和稿里一字不差的话分不出是谁写的，多出来的几遍才算他的。
+            const [from, to] = [before.indexOf(span.removed), before.indexOf(span.removed) + span.removed.length];
+            const drafts = versions.map((version) => version.paragraphs.join("\n"));
+            let offset = HEAD.length;
+            const inside = page.paragraphs.flatMap((paragraph) => {
+                const pieces = paragraph.map((piece) => ({...piece, start: offset, end: (offset += piece.text.length)}));
+                offset += 2;
+                return pieces.filter((piece) => piece.start < to && piece.end > from);
+            });
+            // 一截里可能有好几句，和稿里一样的那几句不算，其余的一句不能少。
+            const sentences = inside.flatMap(({text, by}) => (by === null ? text.match(/[^。]+。?[”]?/gu) ?? [] : [])).map((sentence) => sentence.trim()).filter((sentence) => sentence !== "");
+            for (const sentence of sentences) {
+                if (!span.whole && countOf(span.removed, sentence) <= Math.max(...drafts.map((draft) => countOf(draft, sentence)))) continue;
+                stats.insideAuthored += 1;
+                expect(span.authored.some((part) => part.includes(sentence)), `${label}：没给作者看他写的“${sentence}”；给看的是 ${JSON.stringify(span.authored)}`).toBe(true);
+            }
+            const choice = roll(5);
+            if (choice === 0) return;
+            if (choice === 1) {
+                // 点头之前那一段又变了。
+                const changed = before.replace(span.removed, `${span.removed}作者又补了一句。`);
+                await disk.writeRaw(path, changed);
+                result = await send({confirmed: span.fingerprint});
+                const stillThere = (await disk.readRaw(path)).includes("作者又补了一句。");
+                expect(stillThere, `${label}：点头以后多出来的字没了`).toBe(true);
+                stats.stale += 1;
+                await sync();
+                return;
+            }
+            shown = span.removed;
+            result = await send({confirmed: span.fingerprint});
+            expect(result.ok, `${label}：点了头却没换成 ${result.ok ? "" : result.code}`).toBe(true);
+            stats.confirmed += 1;
         }
-        const got = await workflow.get(runId);
-        if (!got.ok) throw new Error(got.detail);
-        const snap = got.value.summary.snapshots.findLast((s) => s.gatePassed && s.status !== "rolled_back");
-        if (snap === undefined) {
-            // 若在首块推入前就停下，跳过此次空停。
-            if (opts.cut) return;
-            throw new Error(`expected snapshot for ${runId}`);
+        const after = await disk.readRaw(path);
+        if (result.ok) {
+            landed.add(after);
+            returned = false;
         }
-        const inspected = await pipeline.inspectSnapshot("P", runId, snap.snapshotId);
-        if (!inspected.ok) throw new Error(inspected.detail);
-        const md = draftMarkdown(inspected.value.snapshot.text);
-        const listed = await pipeline.listVersions("P", chapterId, chapterPath);
-        const entry = listed.ok ? listed.value.find((item) => item.runId === runId) : undefined;
-        if (inspected.value.snapshot.cut === true) stats.cut += 1;
-        versions.push({
-            runId,
-            snapshotId: snap.snapshotId,
-            text: inspected.value.snapshot.text,
-            md,
-            cut: inspected.value.snapshot.cut === true,
-            version: entry?.version ?? versions.length + 1,
-        });
+        if (!result.ok) {
+            stats.refused += 1;
+            expect(after, `${label}：没换成却动了盘`).toBe(before);
+            const only = alone(page);
+            if (mode === "switch" && !blind() && only !== null && only.version === page.active && only.group === target.group && !unclear(only.version) && result.code !== "already-there") throw new Error(`${label}：稿没动过却说换不了（${result.code}）\n${ledger()}`);
+            if (mode === "append") throw new Error(`${label}：接到后面不该不成（${result.code}）`);
+            return;
+        }
+        expect(result.value.runId, label).toBe(target.run);
+        if (after === before) {
+            expect(countOf(before, target.paragraphs.join("\n")) + countOf(before.replaceAll("\n\n", "\n"), target.paragraphs.join("\n")), `${label}：什么都没换却说成了`).toBeGreaterThan(0);
+            return;
+        }
+        if (mode === "append") join(target, ++serial);
+        else if (after === draw({paragraphs: [...page.paragraphs, ...printed(target)], active: target})) join(target, target.group);
+        const appended: Page = {paragraphs: [...page.paragraphs, ...printed(target)], active: target};
+        const fresh = after === draw(appended);
+        if (mode === "append" || (mode === "adopt" && fresh)) {
+            expect(after, `${label}：该接在后面`).toBe(draw(appended));
+            stats.appended += 1;
+            past.push(page);
+            page = appended;
+            return;
+        }
+        if (shown !== null) {
+            // 少掉的正好是给他看过的那一段，别处一个字没动。
+            const part = shown;
+            // 同样的话不止一处时，哪一处有稿写的字就该少哪一处，不能换掉作者自己抄的那一句。
+            const places: number[] = [];
+            for (let found = before.indexOf(part); found !== -1; found = before.indexOf(part, found + 1)) places.push(found);
+            const pos = places.find((place) => before.slice(0, place) + target.paragraphs.join("\n\n") + before.slice(place + part.length) === after) ?? -1;
+            expect(pos !== -1 || after === `${HEAD}${target.paragraphs.join("\n\n")}\n`, `${label}：点头以后动了别处，给他看的是 ${JSON.stringify(shown)}\n换之后：${JSON.stringify(after)}`).toBe(true);
+            if (pos !== -1 && places.some((place) => draftedIn(page, place, place + part.length))) expect(draftedIn(page, pos, pos + part.length), `${label}：换掉的是作者自己抄的那一处\n${ledger()}`).toBe(true);
+            past.push(page);
+            // 几段稿都在场时，账上说不出换的是哪一段的组，也另记一组。
+            const [inUse, ...others] = segments(page);
+            if (inUse !== undefined) inherit(target, others.length === 0 ? inUse : {...inUse, group: ++serial});
+            page = shown === page.paragraphs.map(textOf).join("\n\n") + "\n" ? {paragraphs: printed(target), active: target} : carve(page, pos, pos + shown.length, target);
+            expect(after, `${label}：账和盘对不上`).toBe(draw(page));
+            return;
+        }
+        stats.silent += 1;
+        const whole: Page = {paragraphs: printed(target), active: target};
+        // 换掉整章的稿，开写以后正文一直没变，平常的收下不用问。
+        if (mode === "adopt" && placement === undefined && startedOn.get(target.run) === before && after === draw(whole)) {
+            past.push(page);
+            page = whole;
+            return;
+        }
+        silently(after, target, label);
+    };
+
+    /** 盘上从 `from` 到 `to` 这一截里有没有稿写的字。 */
+    const draftedIn = (of: Page, from: number, to: number): boolean => {
+        let offset = HEAD.length;
+        for (const paragraph of of.paragraphs) {
+            for (const piece of paragraph) {
+                const start = offset;
+                offset += piece.text.length;
+                if (piece.by !== null && start < to && offset > from) return true;
+            }
+            offset += 2;
+        }
+        return false;
+    };
+
+    /** 点头换过以后重新上账：给他看过的那一截（盘上从 `from` 到 `to`）换成新一版，别的段落照旧；同一行里没删的那几个字还是他的。 */
+    const carve = (before: Page, from: number, to: number, target: Version): Page => {
+        const paragraphs: Paragraph[] = [];
+        let offset = HEAD.length;
+        let placed = false;
+        for (const paragraph of before.paragraphs) {
+            const [start, end] = [offset, offset + textOf(paragraph).length];
+            offset = end + 2;
+            if (end <= from || start >= to) {
+                paragraphs.push(paragraph);
+                continue;
+            }
+            const text = textOf(paragraph);
+            const [lead, rest] = [start < from ? text.slice(0, from - start) : "", end > to ? text.slice(to - start) : ""];
+            if (!placed) paragraphs.push(...printed(target));
+            placed = true;
+            const head = paragraphs.length - target.paragraphs.length;
+            if (lead !== "") paragraphs[head] = [{text: lead, by: null}, ...paragraphs[head]!];
+            if (rest !== "") paragraphs[paragraphs.length - 1] = [...paragraphs.at(-1)!, {text: rest, by: null}];
+        }
+        return {paragraphs, active: target};
+    };
+
+    /** 作者动手：段外、段内、和稿里一样的话、删头删尾、大改、整段删掉再自己写。 */
+    const edit = async (): Promise<void> => {
+        const list = [...page.paragraphs];
+        const drafted = list.flatMap((paragraph, index) => (paragraph.some((piece) => piece.by !== null) ? [index] : []));
+        const quote = drafted.length === 0 ? pick(COMMON) : textOf(list[pick(drafted)]!);
+        const kinds: (() => void)[] = [
+            () => void list.splice(roll(list.length + 1), 0, author(scribble())),
+            () => void list.push(author(scribble())),
+            () => void list.unshift(author(scribble())),
+            () => void list.splice(roll(list.length + 1), 0, author(quote)),
+            () => void list.push(author(`很多年后她又想起那句${quote}`)),
+        ];
+        if (drafted.length > 0) {
+            const [head, tail] = [drafted[0]!, drafted.at(-1)!];
+            const one = (): number => pick(drafted);
+            kinds.push(
+                () => void list.splice(head + 1 + roll(tail - head + 1), 0, author(scribble())),
+                () => void list.splice(roll(2) === 0 ? head : tail, 1),
+                () => {
+                    const index = one();
+                    list[index] = [...list[index]!, {text: scribble(), by: null}];
+                },
+                () => {
+                    const index = one();
+                    list[index] = [{text: scribble(), by: null}, ...list[index]!];
+                },
+                () => {
+                    for (const index of drafted) if (roll(4) !== 0) list[index] = author(scribble());
+                },
+                () => {
+                    for (const index of [...drafted].reverse()) list.splice(index, 1);
+                    if (roll(2) === 0) list.push(author(pick(COMMON)), author(scribble()));
+                },
+            );
+        }
+        pick(kinds)();
+        const left = list.some((paragraph) => paragraph.some((piece) => piece.by !== null && piece.by.version === page.active));
+        await turn({paragraphs: list, active: left ? page.active : null});
+    };
+
+    const restart = async (): Promise<void> => {
+        pipeline.dispose();
+        pipeline = scene.makePipeline();
+        await pipeline.recover("P");
     };
 
     try {
-        // 先生成两版打底，确保后面各种用/换/改都能充分发生。
-        await generateVersion({cut: false});
-        await generateVersion({cut: false, revise: versions[0]});
-        await verifyInvariants("init");
-
-        for (let step = 1; step <= STEPS; step++) {
+        await sync();
+        await write(false);
+        await write(false);
+        for (let step = 0; step < STEPS; step += 1) {
             clock.advance(1000);
             const r = next();
-            const stepLabel = `step-${String(step)}`;
-
-            if (r < 0.16 && versions.length < 7) {
-                // 写 / 停 / 再写
-                const cut = chance(0.25);
-                const revise = versions.length > 0 && chance(0.5) ? pick(versions) : undefined;
-                await generateVersion({cut, revise});
-                await verifyInvariants(`${stepLabel}:write(${cut ? "cut" : "full"})`);
-                continue;
-            }
-
-            if (r < 0.34 && versions.length > 0) {
-                // 用 / 换
-                const target = pick(versions);
-                const beforeRaw = await disk.rawText(chapterPath);
-                const beforeHash = await disk.hash(chapterPath);
-                const mode = active === null ? "adopt" : "switch";
-                const res = await pipeline.commitDraft({
-                    project: "P",
-                    runId: target.runId,
-                    chapterId,
-                    chapterPath,
-                    snapshotId: target.snapshotId,
-                    mode,
-                    expectedBaselineHash: beforeHash,
-                });
-
-                if (active !== null && active.runId === target.runId && !editedInside) {
-                    // 同一版幂等返回，磁盘一字不变。
-                    expect(res.ok).toBe(true);
-                    expect(await disk.rawText(chapterPath)).toBe(beforeRaw);
-                } else if (active !== null && editedInside) {
-                    // 作者在段内改过字，未确认不许悄悄盖掉！
-                    expect(res).toMatchObject({ok: false, code: "draft-edited"});
-                    expect(await disk.rawText(chapterPath)).toBe(beforeRaw);
-                    stats.editedGuard += 1;
-                    if (chance(0.7)) {
-                        // 作者确认覆盖段内修改：只换段内，段前段后作者的字一字不动。
-                        const confirmed = await pipeline.commitDraft({
-                            project: "P",
-                            runId: target.runId,
-                            chapterId,
-                            chapterPath,
-                            snapshotId: target.snapshotId,
-                            mode: "switch",
-                            replaceEdited: true,
-                            expectedBaselineHash: beforeHash,
-                        });
-                        expect(confirmed.ok).toBe(true);
-                        stats.editedConfirmed += 1;
-                        pushUndo(beforeRaw);
-                        active = target;
-                        editedInside = false;
-                    }
-                } else {
-                    expect(res.ok).toBe(true);
-                    if (active !== null) stats.switched += 1;
-                    pushUndo(beforeRaw);
-                    active = target;
-                    editedInside = false;
-                }
-                await verifyInvariants(`${stepLabel}:commit-or-switch`);
-                continue;
-            }
-
-            if (r < 0.46 && undoStack.length > 0) {
-                // 撤回（模拟编辑器一次 Ctrl+Z 并存盘），断言逐字节还原。
-                const prev = undoStack.pop()!;
-                await disk.authorWrite(chapterPath, prev.text);
-                expect(await disk.rawText(chapterPath)).toBe(prev.text);
+            const target = pick(versions);
+            if (r < 0.1 && versions.length < 7) await write(roll(4) === 0);
+            else if (r < 0.42) await commit(target, page.active === null && roll(3) !== 0 ? "adopt" : roll(12) === 0 ? "append" : "switch");
+            else if (r < 0.74) await edit();
+            else if (r < 0.84 && past.length > 0) {
+                page = past.pop()!;
+                returned = true;
+                await sync();
                 stats.undone += 1;
-                active = prev.active;
-                editedInside = prev.edited;
-                authorBefore.splice(0, authorBefore.length, ...prev.before);
-                authorAfter.splice(0, authorAfter.length, ...prev.after);
-                await verifyInvariants(`${stepLabel}:undo`);
-                continue;
-            }
-
-            if (r < 0.60) {
-                // 作者在段外改字（段前或段后插入新段落）
-                const raw = await disk.rawText(chapterPath);
-                pushUndo(raw);
-                const {body} = splitChapter(raw);
-                const newPara = makeParagraph(`【作者外-${String(++authorSeq)}】`, seed * 500 + authorSeq);
-                if (chance(0.5)) {
-                    authorBefore.unshift(newPara);
-                    await disk.authorWrite(chapterPath, `${HEAD}${newPara}\n\n${body}`);
-                } else {
-                    authorAfter.push(newPara);
-                    const sep = body.trim() === "" ? "" : body.endsWith("\n\n") ? "" : body.endsWith("\n") ? "\n" : "\n\n";
-                    await disk.authorWrite(chapterPath, `${HEAD}${body}${sep}${newPara}\n`);
+            } else if (r < 0.88) {
+                const moved = `${pick(["manuscripts.binder", "manuscripts.binder/卷一"])}/00001-改名${String(step)}.md`;
+                await disk.renameRaw(path, moved);
+                path = moved;
+            } else if (r < 0.94) {
+                // 写不进去、写之前断电：盘上不动，也不算用过。写完断电：重开以后照盘上的认。
+                const before = await disk.readRaw(path);
+                disk.fault = pick(["fail", "die-before", "die-after"] as const);
+                await pipeline.commitDraft({project: "P", runId: target.run, chapterId: ID, chapterPath: path, snapshotId: target.snapshotId, mode: "switch", expectedBaselineHash: await disk.hashOf(path)}).catch(() => undefined);
+                const died = disk.fault;
+                disk.fault = null;
+                await restart();
+                const after = await disk.readRaw(path);
+                if (died !== "die-after") expect(after, at("没写成却动了盘")).toBe(before);
+                else if (after !== before) silently(after, target, at("断电那次"));
+                stats.faults += 1;
+            } else if (r < 0.98) {
+                // 两个窗口看着同一份正文，同时换成两版：至多写一次。
+                const other = pick(versions);
+                const expectedBaselineHash = await disk.hashOf(path);
+                const before = disk.writes;
+                const both = await Promise.all([target, other].map(async (version) => await pipeline.commitDraft({project: "P", runId: version.run, chapterId: ID, chapterPath: path, snapshotId: version.snapshotId, mode: "switch", expectedBaselineHash})));
+                expect(disk.writes - before, at("两个窗口同时换")).toBeLessThanOrEqual(1);
+                if (disk.writes > before) {
+                    // 账上没动的那一次也会说成（本来就在用）：盘变了的是另一个。
+                    const won = [target, other].filter((_, index) => both[index]!.ok);
+                    const after = await disk.readRaw(path);
+                    silently(after, won.find((version) => fitting(after, version).length > 0) ?? won[0]!, at("两个窗口同时换"));
+                    stats.raced += 1;
                 }
-                await verifyInvariants(`${stepLabel}:author-outside`);
-                continue;
-            }
+                expect(await disk.readRaw(path), at("两个窗口同时换")).toBe(draw(page));
+            } else await restart();
 
-            if (r < 0.72 && active !== null && !editedInside) {
-                // 作者在当前在用稿的段内改字（改首段、中段或末段）
-                const raw = await disk.rawText(chapterPath);
-                const {body} = splitChapter(raw);
-                const idx = body.indexOf(active.md);
-                if (idx >= 0) {
-                    const paras = active.md.split("\n\n");
-                    const which = Math.floor(next() * paras.length);
-                    paras[which] = `${paras[which]!.slice(0, 10)}作者手修${paras[which]!.slice(10)}`;
-                    const nextBody = body.slice(0, idx) + paras.join("\n\n") + body.slice(idx + active.md.length);
-                    pushUndo(raw);
-                    await disk.authorWrite(chapterPath, HEAD + nextBody);
-                    editedInside = true;
-                }
-                await verifyInvariants(`${stepLabel}:author-inside`);
-                continue;
+            // 窗口随时会看一眼清单：看清单不动正文，稿没动过时标的就是账上用着的那一版。
+            if (roll(3) !== 0) {
+                const before = await disk.readRaw(path);
+                const listed = await pipeline.listVersions("P", ID, path);
+                if (!listed.ok) throw new Error(at(listed.detail));
+                expect(await disk.readRaw(path), at("看清单动了盘")).toBe(before);
+                if (!blind()) returned = false;
+                const only = alone(page);
+                if (!blind() && only !== null && only.version === page.active) expect(listed.value.find((item) => item.runId === only.version.run), at(`第 ${String(step)} 步：在用的没标出来\n${ledger()}`)).toMatchObject({active: true, editedInChapter: false});
             }
-
-            if (r < 0.80) {
-                // 改章名 / 挪卷（保留章号 00001）
-                const folder = chance(0.5) ? "manuscripts.binder" : `manuscripts.binder/卷${String((renameSeq % 3) + 1)}`;
-                const nextPath = `${folder}/00001-改名${String(++renameSeq)}.md`;
-                await disk.renameChapter(chapterPath, nextPath);
-                chapterPath = nextPath;
-                stats.renamed += 1;
-                await verifyInvariants(`${stepLabel}:rename`);
-                continue;
-            }
-
-            if (r < 0.88) {
-                // 写失败或中途断电 + 重启恢复
-                const others = versions.filter((v) => v.runId !== active?.runId);
-                if (others.length > 0 && !editedInside) {
-                    const target = pick(others);
-                    const beforeRaw = await disk.rawText(chapterPath);
-                    const beforeHash = await disk.hash(chapterPath);
-                    const fault = pick(["fail", "die-before", "die-after"] as const);
-                    if (fault === "fail") {
-                        disk.failWrite = true;
-                        const failed = await pipeline.commitDraft({project: "P", runId: target.runId, chapterId, chapterPath, snapshotId: target.snapshotId, mode: "switch", expectedBaselineHash: beforeHash});
-                        disk.failWrite = false;
-                        expect(failed.ok).toBe(false);
-                        expect(await disk.rawText(chapterPath)).toBe(beforeRaw);
-                    } else if (fault === "die-before") {
-                        disk.dieBeforeWrite = true;
-                        await expect(pipeline.commitDraft({project: "P", runId: target.runId, chapterId, chapterPath, snapshotId: target.snapshotId, mode: "switch", expectedBaselineHash: beforeHash})).rejects.toThrow();
-                        disk.dieBeforeWrite = false;
-                        pipeline.dispose();
-                        pipeline = makePipeline();
-                        await pipeline.recover("P");
-                        expect(await disk.rawText(chapterPath)).toBe(beforeRaw);
-                    } else {
-                        disk.dieAfterWrite = true;
-                        await expect(pipeline.commitDraft({project: "P", runId: target.runId, chapterId, chapterPath, snapshotId: target.snapshotId, mode: "switch", expectedBaselineHash: beforeHash})).rejects.toThrow();
-                        disk.dieAfterWrite = false;
-                        pipeline.dispose();
-                        pipeline = makePipeline();
-                        await pipeline.recover("P");
-                        pushUndo(beforeRaw);
-                        active = target;
-                        editedInside = false;
-                    }
-                    stats.faultRecovered += 1;
-                }
-                await verifyInvariants(`${stepLabel}:fault-recover`);
-                continue;
-            }
-
-            if (r < 0.94 && versions.length >= 2 && !editedInside) {
-                // 两窗口同时换版：不同目标只成一次、同目标幂等只写一次。
-                const candidates = versions.filter((v) => v.runId !== active?.runId);
-                if (candidates.length >= 2) {
-                    const [a, b] = [candidates[0]!, candidates[1]!];
-                    const beforeRaw = await disk.rawText(chapterPath);
-                    const beforeHash = await disk.hash(chapterPath);
-                    const writesBefore = disk.writes;
-                    const [ra, rb] = await Promise.all([
-                        pipeline.commitDraft({project: "P", runId: a.runId, chapterId, chapterPath, snapshotId: a.snapshotId, mode: "switch", expectedBaselineHash: beforeHash}),
-                        pipeline.commitDraft({project: "P", runId: b.runId, chapterId, chapterPath, snapshotId: b.snapshotId, mode: "switch", expectedBaselineHash: beforeHash}),
-                    ]);
-                    const okCount = Number(ra.ok) + Number(rb.ok);
-                    expect({seed, stepLabel, okCount}).toEqual({seed, stepLabel, okCount: 1});
-                    expect(disk.writes - writesBefore).toBe(1);
-                    const winner = ra.ok ? a : b;
-                    const loser = ra.ok ? rb : ra;
-                    expect(loser).toMatchObject({ok: false, code: "baseline-changed"});
-                    stats.concurrent += 1;
-                    pushUndo(beforeRaw);
-                    active = winner;
-                    editedInside = false;
-                }
-                await verifyInvariants(`${stepLabel}:concurrent-switch`);
-                continue;
-            }
-
-            // 重启
-            pipeline.dispose();
-            pipeline = makePipeline();
-            await verifyInvariants(`${stepLabel}:restart`);
         }
     } finally {
         pipeline.dispose();
-        await host.close();
+        await scene.close();
     }
 }
 
-describe("多版本原位换版与防丢字（固定种子随机测试，场景 18）", () => {
+describe("换版不丢作者的字（固定种子随机测试，场景 18）", () => {
     const single = process.env["NB_VERSIONS_SEED"];
-    const seeds = single !== undefined ? [Number(single)] : Array.from({length: GAMES}, (_, i) => FIRST + i);
-
+    const seeds = single !== undefined ? [Number(single)] : Array.from({length: GAMES}, (_, index) => FIRST + index);
     for (const seed of seeds) {
-        test(`种子 ${String(seed)}：写、停、用、换、撤回、段内外改字、改章名、重启、写失败与并发换版全过程不丢字不重稿`, async () => {
+        test(`种子 ${String(seed)}`, async () => {
             await runGame(seed, join(tmpRoot, `game-${String(seed)}`));
         }, 30_000);
     }
-
     if (single === undefined) {
-        test("随机覆盖检查：半截、换版、改过拦下与确认、撤回、改章名、故障恢复与并发换版均已真实触发", () => {
-            expect(stats.cut).toBeGreaterThan(0);
-            expect(stats.switched).toBeGreaterThan(0);
-            expect(stats.editedGuard).toBeGreaterThan(0);
-            expect(stats.editedConfirmed).toBeGreaterThan(0);
-            expect(stats.undone).toBeGreaterThan(0);
-            expect(stats.renamed).toBeGreaterThan(0);
-            expect(stats.faultRecovered).toBeGreaterThan(0);
-            expect(stats.concurrent).toBeGreaterThan(0);
+        test("该碰到的情形都碰到过", () => {
+            expect(Object.entries(stats).filter(([, count]) => count === 0)).toEqual([]);
         });
     }
 });

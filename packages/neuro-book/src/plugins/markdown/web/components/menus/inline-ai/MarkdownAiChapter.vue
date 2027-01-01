@@ -196,12 +196,16 @@ watch(streaming, async (now, before) => {
 
 /** 画着的稿此刻一行都没露着：不收也不退，这一下只滚回去。没有字、换掉整章的稿没画在正文里，不拦。 */
 const unseen = (): boolean => target.value !== null && !missing.value && float.value?.reveal() === true;
-async function accept(replace = false): Promise<void> {
-    if (unseen()) return;
+const asking = computed(() => draft.value?.asking.value ?? null);
+/** 收下；`answer` 是作者看过要删的那些字以后点了头。 */
+async function accept(answer = false): Promise<void> {
+    if (!answer && unseen()) return;
     paper.accepting(true);
     // 接在后面的稿与作者同时打的字并得到一起；换掉整章的并不了，到新的正文读进来为止先不收键入。
     const release = state.value?.replaces === true && props.editor !== null ? holdTyping(props.editor) : null;
-    if (await draft.value?.accept({replace}) === true) {
+    const id = state.value?.id;
+    const used = answer ? await draft.value?.answer(true) : id === undefined ? null : await draft.value?.use(id);
+    if (typeof used === "string") {
         props.editor?.view.focus();
         return;
     }
@@ -299,14 +303,21 @@ defineExpose({
         </div>
     </Transition>
     <AlertDialog
-        :open="state?.confirming === true"
+        :open="asking !== null"
         tone="neutral"
-        :title="text('ai.chapter.confirmTitle')"
-        :description="text('ai.chapter.confirmText')"
-        :confirm-label="text('ai.chapter.confirm')"
-        @update:open="(open: boolean) => { if (!open) draft?.cancelConfirm(); }"
+        :title="text(asking?.kind === 'missing' ? 'ai.chapter.missingTitle' : 'ai.chapter.confirmTitle')"
+        :confirm-label="text(asking?.kind === 'missing' ? 'ai.chapter.append' : 'ai.chapter.confirm')"
+        @cancel="draft?.answer(false)"
         @confirm="accept(true)"
-    />
+    >
+        <template #description>
+            {{ text(asking?.kind === "missing" ? "ai.chapter.missingText" : "ai.chapter.confirmText") }}
+            <span v-if="asking?.kind === 'edited' && asking.authored.length > 0" class="markdown-ai-chapter__authored" data-chapter-draft-authored>
+                <span>{{ text("ai.chapter.authored") }}</span>
+                <span v-for="(words, index) in asking.authored" :key="index">{{ words }}</span>
+            </span>
+        </template>
+    </AlertDialog>
 </template>
 
 <style scoped>
@@ -314,6 +325,16 @@ defineExpose({
     display: flex;
     min-height: 0;
     flex-direction: column;
+}
+
+.markdown-ai-chapter__authored {
+    display: flex;
+    max-height: 240px;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin-top: var(--space-8);
+    overflow-y: auto;
+    color: var(--text-main);
 }
 
 .markdown-ai-chapter__warn {

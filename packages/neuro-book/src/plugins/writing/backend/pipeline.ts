@@ -58,6 +58,7 @@ import type {
     DraftSnapshot,
     PostVerifyInput,
     RefineFromSnapshotInput,
+    ReplacedSpan,
     ReviewVerdict,
     RulerStatus,
     SettledDraft,
@@ -73,20 +74,21 @@ import type {
 } from "../shared/contracts";
 import {buildParagraphSpans, evaluateDeterministicHardGate} from "../shared/hard-gate";
 import {
-    anchorForLanded,
+    anchorAt,
+    authoredIn,
     cutSnapshotId,
     draftKnown,
     draftLeft,
     draftMarkdown,
     draftTail,
     landDraft,
-    locateLandedDraft,
+    locateLanded,
     openingSentence,
-    replaceLandedDraft,
+    replaceSpan,
     splitChapter,
     stopsAt,
 } from "../shared/landing";
-import type {LandedAnchor, LocateResult} from "../shared/landing";
+import type {LocateResult} from "../shared/landing";
 import {
     applyWindowPatchesReverse,
     buildAuthoritativeReviewVerdict,
@@ -97,7 +99,7 @@ import {
 import type {AcceptedWindowPatch, RawRulerOutput, TuneWindow} from "../shared/patcher";
 import {chapterFile, namesChapter} from "./chapter-file";
 import {WritingCommitStore} from "./commit-store";
-import type {StoredCommit, WritingIntent} from "./commit-store";
+import type {Sighting, StoredCommit, WritingIntent} from "./commit-store";
 import {readNarrowWritingAssets} from "./context-reader";
 import type {AiWritingNote} from "./context-reader";
 import {
@@ -157,6 +159,10 @@ interface FlowStartPayload {
     readonly alternativeOf?: {readonly run: string};
     /** 所属候选批次：同批版本可互相原位替换，续写另起一批。 */
     readonly batchId?: string;
+    /** 换掉整章的：开写时正文的哈希，没有文件是 `absent`。收下时正文已经不是它，就先问作者。 */
+    readonly startedOn?: string;
+    /** 开写时就查过：交代的话碰着这一章的保密，没发给写手。 */
+    readonly instructionWithheld?: boolean;
     readonly maxRounds?: number;
     readonly sourceRunId?: string;
     readonly sourceSnapshotId?: string;
@@ -234,6 +240,25 @@ function failWriting<T>(code: WritingFailureCode, detail: string, run?: string):
 function okWriting<T>(value: T): WritingOutcome<T> {
     return {ok: true, value};
 }
+
+/** 要先问作者：交出要删的原话，点头时带着它的指纹回来。 */
+function askFirst<T>(detail: string, span: ReplacedSpan): WritingOutcome<T> {
+    return {ok: false, code: "draft-edited", detail, span};
+}
+
+/** 一章里此刻在用的一版，与它在正文里的位置。 */
+interface InUse {
+    readonly commit: StoredCommit;
+    readonly batch: string | null;
+    readonly location: Exclude<LocateResult, {readonly status: "gone"}>;
+    /** 它的字一个没动（位置说不准也可能是这样）。 */
+    readonly intact: boolean;
+}
+
+const neighbours = (body: string, span: {readonly start: number; readonly end: number}): Pick<Sighting, "beforeTail" | "afterHead"> => {
+    const {beforeTail, afterHead} = anchorAt(body, span, "paragraph");
+    return {beforeTail, afterHead};
+};
 
 /** 能收下的稿：过了硬门、没被回退，或停在半截但写出来的部分没有毛病。 */
 const acceptable = (ref: WorkflowCandidateSnapshotRef, snapshot: DraftSnapshot): boolean =>
@@ -328,10 +353,14 @@ export class WritingPipelineCore implements WritingPipelineService {
 
     /** 这一章此刻的正文；没有文件服务或没有这个文件时为空串。 */
     async #bodyOf(projectId: string, chapterId: string, known: string): Promise<string> {
+        return (await this.#chapterNow(projectId, chapterId, known))?.body ?? "";
+    }
+
+    async #chapterNow(projectId: string, chapterId: string, ...known: readonly string[]): Promise<{readonly body: string; readonly hash: string} | null> {
         const {files} = this.options;
-        const path = files === null ? null : await chapterFile(files, projectId, chapterId, [known]);
+        const path = files === null || known.length === 0 ? null : await chapterFile(files, projectId, chapterId, known);
         const found = path === null ? null : await files!.read(`projects://${projectId}/${path}`);
-        return found?.ok === true ? splitChapter(decode(found.value.bytes)).body : "";
+        return found?.ok === true ? {body: splitChapter(decode(found.value.bytes)).body, hash: found.value.baseline.hash} : null;
     }
 
     /**
@@ -378,14 +407,15 @@ export class WritingPipelineCore implements WritingPipelineService {
     /**
      * 稿子放在哪。接在后面时，正文还停在上一稿断掉的那一句，就接在同一段里，从断的地方往下写。
      */
-    async #landingFor(projectId: string, chapterId: string, path: string, wanted: DraftPlacement | undefined): Promise<{readonly placement: DraftPlacement; readonly join: DraftJoin}> {
-        const body = await this.#bodyOf(projectId, chapterId, path);
+    async #landingFor(projectId: string, chapterId: string, path: string, wanted: DraftPlacement | undefined): Promise<{readonly placement: DraftPlacement; readonly join: DraftJoin; readonly startedOn?: string}> {
+        const found = await this.#chapterNow(projectId, chapterId, path);
+        const body = found?.body ?? "";
         const placement = wanted ?? (body.trim() === "" ? "append" : "replace");
-        return {placement, join: placement === "append" ? this.#joinAt(projectId, chapterId, body) : "paragraph"};
+        return placement === "append" ? {placement, join: this.#joinAt(projectId, chapterId, body)} : {placement, join: "paragraph", startedOn: found?.hash ?? "absent"};
     }
 
     #joinAt(projectId: string, chapterId: string, body: string): DraftJoin {
-        const last = this.#commitStore.commits(projectId).findLast((item) => item.receipt.chapterId === chapterId);
+        const last = this.#commitStore.commits(projectId, chapterId).at(-1);
         return last !== undefined && last.receipt.cut && stopsAt(body, last.tail) ? "sentence" : "paragraph";
     }
 
@@ -417,10 +447,9 @@ export class WritingPipelineCore implements WritingPipelineService {
             return fromInput ?? anchorRunId;
         }
         const body = await this.#bodyOf(projectId, chapterId, chapterPath);
-        const onDisk = body.trim() === "" ? null : await this.#activeOnDisk(projectId, chapterId, body);
-        if (onDisk !== null) return `batch_${randomUUID()}`;
+        if ((await this.#inUse(projectId, chapterId, body)).length > 0) return `batch_${randomUUID()}`;
 
-        const commits = this.#commitStore.commits(projectId).filter((c) => c.receipt.chapterId === chapterId);
+        const commits = this.#commitStore.commits(projectId, chapterId);
         const lastCommitAt = commits.length === 0 ? -Infinity : Math.max(...commits.map((c) => c.at));
         const listed = await this.options.workflow.list(projectId);
         if (listed.ok) {
@@ -466,6 +495,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         const anchorRunId = input.revises?.run ?? input.alternativeOf?.run;
         const batchId = await this.#resolveBatchId(resolvedProject.value, input.chapterId, normalizedPath, anchorRunId);
         const landing = await this.#landingFor(resolvedProject.value, input.chapterId, normalizedPath, input.placement);
+        const instructionWithheld = instruction !== undefined && await this.#withholds(resolvedProject.value, input, instruction);
         await this.#clearStuck(resolvedProject.value, input.chapterId, input.supersede);
 
         const flowId = preset === "fast_single" || maxRounds === 0 ? FAST_WRITING_FLOW_ID : QUALITY_WRITING_FLOW_ID;
@@ -489,6 +519,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                 ...landing,
                 batchId,
                 ...(instruction === undefined ? {} : {instruction}),
+                ...(instructionWithheld ? {instructionWithheld: true} : {}),
                 ...(input.revises === undefined ? {} : {revises: {...input.revises}}),
                 ...(input.alternativeOf === undefined ? {} : {alternativeOf: {...input.alternativeOf}}),
                 maxRounds,
@@ -500,6 +531,22 @@ export class WritingPipelineCore implements WritingPipelineService {
         if (!started.ok) return this.#mapFlowFailure(started);
         setBoundedMap(this.#runChapters, started.value.run, {chapterId: input.chapterId, preset}, MAX_ACTIVE_PREPARED_CACHE);
         return okWriting(started.value);
+    }
+
+    /**
+     * 交代的话要不要扣下：开写之前先查一遍，界面不用等写完才说。核不了（简报拼不出来、剧情那边没回话）也扣下。真正发出去之前备料时还会再查
+     * 一次，这里查完到那时之间设定可能变了。
+     */
+    async #withholds(project: string, input: StartWritingInput, writingInstruction: string): Promise<boolean> {
+        if (this.options.plotBrief === null) return false;
+        const brief = await this.options.plotBrief.fetchPipelineBrief({
+            project,
+            chapter: input.chapterId,
+            ...(input.outline === undefined ? {} : {outline: input.outline}),
+            writingInstruction,
+            targetWords: input.targetWords ?? 3000,
+        }).catch(() => null);
+        return brief === null || brief.writingInstructionWithheld === true;
     }
 
     async refineFromSnapshot(input: RefineFromSnapshotInput): Promise<WritingOutcome<FlowRunSummary>> {
@@ -532,7 +579,8 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         // 精修的是同一稿，放的地方与候选批次跟着它。
         const source = await this.options.workflow.get(input.sourceRunId);
-        const landing = source.ok ? boundLanding(source.value.input) : boundLanding(null);
+        const startedOn = source.ok ? boundStartedOn(source.value.input) : null;
+        const landing = {...boundLanding(source.ok ? source.value.input : null), ...(startedOn === null ? {} : {startedOn})};
         const batchId = this.#commitStore.versionOf(input.sourceRunId)?.batchId ?? (source.ok ? boundBatchId(source.value.input) : null) ?? input.sourceRunId;
         if (source.ok && source.value.summary.project !== null) await this.#clearStuck(source.value.summary.project, input.chapterId, undefined);
 
@@ -606,93 +654,67 @@ export class WritingPipelineCore implements WritingPipelineService {
         const currentHash = current.ok ? current.value.baseline.hash : "absent";
         const {head, body} = splitChapter(current.ok ? decode(current.value.bytes) : "");
 
-        const isSwitch = input.mode === "switch";
+        const mode = input.mode ?? "adopt";
         const targetMd = draftMarkdown(snapshot.text);
         const {placement} = landing;
+        const isTarget = ({receipt}: StoredCommit): boolean => receipt.runId === input.runId && receipt.snapshotId === input.snapshotId;
 
-        // 找出当前正文里正在使用的那一版（按时间倒序核对磁盘，自动感知编辑器 Ctrl+Z 撤回）。
-        // 换版时优先找同批次/同来源的在用版（避免半截续写后的改写误换掉前面那一截，也防前面未改段盖住当前批的改过状态）；
-        // 找不到时（跨批换版或旧记录没有 batchId）再退回本章最近一次仍在正文里的收下。
-        const sameBatch = (commit: StoredCommit): boolean => {
-            if (commit.receipt.runId === input.runId && commit.receipt.snapshotId === input.snapshotId) return true;
-            if (batchId !== null && commit.batchId !== undefined && commit.batchId === batchId) return true;
-            if (source !== null && commit.receipt.runId === source.run) return true;
-            if (revises !== null && commit.receipt.runId === revises.run) return true;
-            return false;
-        };
-        const activeOnDisk = body.trim() === ""
-            ? null
-            : (await this.#activeOnDisk(projectId, input.chapterId, body, sameBatch))
-                ?? (isSwitch ? await this.#activeOnDisk(projectId, input.chapterId, body) : null);
+        const segments = await this.#inUse(projectId, input.chapterId, body);
+        const own = segments.find(({commit}) => isTarget(commit));
+        // 这一版就在正文里、一字没动：交回原来的回执，不写第二遍。
+        if (own?.location.status === "exact") return okWriting(own.commit.receipt);
+        if (input.expectedBaselineHash !== undefined && input.expectedBaselineHash !== currentHash) return failWriting("baseline-changed", "the chapter on disk is not the one the author confirmed");
 
-        // 1. 目标版自身就是当前完整在正文里的那一版：幂等交回原回执，不写第二遍。
-        if (activeOnDisk !== null && activeOnDisk.commit.receipt.runId === input.runId && activeOnDisk.commit.receipt.snapshotId === input.snapshotId) {
-            if (activeOnDisk.location.status === "exact") return okWriting(activeOnDisk.commit.receipt);
-            if (!isSwitch) return failWriting("partly-there", "the draft was accepted before and part of it is still in the chapter");
+        /** 换掉正文里的哪一段；接在后面、换掉整章的为 null。 */
+        let replacing: InUse | null = null;
+        if (mode !== "append") {
+            replacing = this.#toReplace(segments, {run: input.runId, batchId, source, revises});
+            // 平常的收下遇到自己写进去过、后来变了样的：上次写到一半断的也是这样，由作者看过再定。
+            if (mode === "adopt" && replacing !== null && isTarget(replacing.commit)) return failWriting("partly-there", "the draft was accepted before and part of it is still in the chapter");
+            if (replacing?.location.status === "unsure" || (replacing === null && mode === "switch")) return failWriting("draft-missing", "cannot tell which part of the chapter to replace");
+        }
+        const span = replacing === null || replacing.location.status === "unsure" ? null : {start: replacing.location.start, end: replacing.location.end};
+
+        // 这一版整份已经在别处（接在后面过）：再写就成了两份，也不能说换成了。
+        const outside = span === null ? body : `${body.slice(0, span.start)}\n\n${body.slice(span.end)}`;
+        const earlier = this.#commitStore.commits(projectId, input.chapterId).findLast(isTarget);
+        if (earlier !== undefined && mode !== "append") {
+            const left = draftLeft(snapshot.text, outside, earlier.known);
+            if (span !== null && left === "whole") return failWriting("already-there", "the draft is already in the chapter");
+            if (span === null && left !== "none" && earlier.withdrawn !== true) return failWriting("partly-there", "the draft was accepted before and part of it is still in the chapter");
         }
 
-        // 2. 非换版且目标本身无在用匹配时，仍检查此前是否收过它且正残留在正文里（防重稿）。
-        const earlierSame = this.#commitStore.commits(projectId).findLast((item) => item.receipt.runId === input.runId && item.receipt.snapshotId === input.snapshotId);
-        if (activeOnDisk === null && earlierSame !== undefined) {
-            const left = draftLeft(snapshot.text, body, earlierSame.known);
-            if (left === "whole") return okWriting(earlierSame.receipt);
-            if (left === "some") return failWriting("partly-there", "the draft was accepted before and part of it is still in the chapter");
+        if (span !== null && replacing !== null && replacing.location.status !== "exact") {
+            const removed = body.slice(span.start, span.end);
+            const fingerprint = sha256Hex(removed);
+            if (input.confirmed !== fingerprint) return askFirst("the part to be replaced was edited by the author", {removed, authored: authoredIn(removed, await this.#landedText(projectId, replacing.commit)), fingerprint, whole: false});
         }
-
-        // 3. 换版时核对目标是否已经完整存在于被换段之外（例如更早的半截续写前缀），避免出现两份。
-        if (activeOnDisk !== null && earlierSame !== undefined && (activeOnDisk.commit.receipt.runId !== input.runId || activeOnDisk.commit.receipt.snapshotId !== input.snapshotId)) {
-            const outside = `${body.slice(0, activeOnDisk.location.start)}${body.slice(activeOnDisk.location.end)}`;
-            if (draftLeft(snapshot.text, outside, earlierSame.known) === "whole") return okWriting(earlierSame.receipt);
-        }
-
-        // 4. 校验基线哈希（并发换版与整章替换防陈旧覆盖）。
-        if (input.expectedBaselineHash === undefined) {
-            if (placement === "replace" && activeOnDisk === null) return failWriting("write-failed", "expectedBaselineHash is required when the draft replaces the whole chapter");
-            if (input.replaceEdited === true) return failWriting("baseline-changed", "expectedBaselineHash is required when replacing an edited draft");
-        } else if (currentHash !== input.expectedBaselineHash) {
-            return failWriting("baseline-changed", "the chapter on disk is not the one the author confirmed");
-        }
-
-        // 5. 若将要原位替换的上一版在正文段内被作者改过字：未确认前不许悄悄覆盖，返回 `draft-edited`（旧精修链路沿用 `baseline-changed` 兼容既有测试）。
-        let replacingSpan: {readonly start: number; readonly end: number} | null = null;
-        if (activeOnDisk !== null) {
-            if (activeOnDisk.location.status === "edited") {
-                const isLegacyRefineOnly = !isSwitch && source !== null && input.replaceEdited === undefined;
-                if (isLegacyRefineOnly) {
-                    return failWriting("baseline-changed", "the draft this one refines is already in the chapter and was edited there");
-                }
-                if (input.replaceEdited !== true) {
-                    return failWriting("draft-edited", "the active draft in this chapter was edited by the author");
-                }
-            }
-            replacingSpan = {start: activeOnDisk.location.start, end: activeOnDisk.location.end};
-        } else {
-            const polished = placement === "append" ? await this.#polishedIn(projectId, source, body) : null;
-            if (polished === "edited") return failWriting("baseline-changed", "the draft this one refines is already in the chapter and was edited there");
-            if (polished !== null) {
-                const pos = body.indexOf(polished);
-                if (pos >= 0) replacingSpan = {start: pos, end: pos + polished.length};
-            }
+        const wholeChapter = span === null && mode !== "append" && placement === "replace" && body.trim() !== "";
+        if (wholeChapter && found.value.startedOn !== currentHash) {
+            // 开写以后正文变过（或早先的运行没记开写时是哪一份）：换掉整章要先让作者看着会删掉什么。
+            const fingerprint = sha256Hex(body);
+            if (input.confirmed !== fingerprint) return askFirst("the whole chapter would be replaced", {removed: body, authored: authoredIn(body, ""), fingerprint, whole: true});
+        } else if (wholeChapter && input.expectedBaselineHash === undefined) {
+            return failWriting("write-failed", "expectedBaselineHash is required when the draft replaces the whole chapter");
         }
 
         const selected = await this.#lockSelection(summary, ref);
         if (!selected.ok) return selected;
 
         // 章节开头的属性（标题、状态、标签）不归模型写，原样留下；换掉整章的稿自己带了一份就按它的。
-        const join = landing.join === "sentence" && replacingSpan === null ? this.#joinAt(projectId, input.chapterId, body) : "paragraph";
-        const nextBody = replacingSpan !== null
-            ? replaceLandedDraft(body, replacingSpan, snapshot.text)
-            : landDraft(body, snapshot.text, {placement, join});
-        const text = placement === "replace" && replacingSpan === null && splitChapter(snapshot.text).head !== ""
-            ? snapshot.text
-            : head + nextBody;
+        // 作者选了另接到最后的是另一版，不接进断掉的那半句里。
+        const joined: DraftJoin = span !== null ? (replacing!.commit.joinedPrefix ?? "") === "" ? "paragraph" : "sentence" : mode !== "append" && landing.join === "sentence" ? this.#joinAt(projectId, input.chapterId, body) : "paragraph";
+        const nextBody = span !== null ? replaceSpan(body, span, snapshot.text) : landDraft(body, snapshot.text, {placement: mode === "append" ? "append" : placement, join: joined});
+        const text = wholeChapter && splitChapter(snapshot.text).head !== "" ? snapshot.text : head + nextBody;
+        // 写进去以后它在哪：换掉一段的从那一段开头起，接在后面的在最后。
+        const written = body.includes("\r\n") ? targetMd.replaceAll("\n", "\r\n") : targetMd;
+        const start = span?.start ?? nextBody.lastIndexOf(written);
 
         const at = this.options.now();
         const cut = snapshot.cut === true;
-        const effectiveBatchId = activeOnDisk?.commit.batchId ?? batchId ?? `batch_${randomUUID()}`;
-        const bodyForAnchor = replacingSpan === null ? body : `${body.slice(0, replacingSpan.start)}${body.slice(replacingSpan.end)}`;
-        const anchorCtx = anchorForLanded(bodyForAnchor, nextBody, targetMd, replacingSpan !== null && activeOnDisk?.commit.joinedPrefix ? "sentence" : join);
-        const joinedPrefix = replacingSpan !== null ? (activeOnDisk?.commit.joinedPrefix ?? anchorCtx.joinedPrefix) : anchorCtx.joinedPrefix;
+        // 另接在后面的自成一段，以后只和照它写的几版互换。
+        const effectiveBatchId = mode === "append" ? `batch_${randomUUID()}` : replacing?.batch ?? batchId ?? `batch_${randomUUID()}`;
+        const anchor = anchorAt(nextBody, {start, end: start + written.length}, joined);
 
         const planned: DraftCommittedReceipt = {
             commitId: `commit_${randomUUID()}`,
@@ -712,13 +734,10 @@ export class WritingPipelineCore implements WritingPipelineService {
             receipt: planned,
             at,
             tail: cut && !/\n\s*$/u.test(snapshot.text) ? draftTail(snapshot.text) : "",
-            known: draftKnown(snapshot.text, bodyForAnchor),
+            known: draftKnown(snapshot.text, outside),
             landedText: targetMd,
             batchId: effectiveBatchId,
-            beforeTail: anchorCtx.beforeTail,
-            afterHead: anchorCtx.afterHead,
-            ...(joinedPrefix === "" ? {} : {joinedPrefix}),
-            priorOccurrences: anchorCtx.priorOccurrences,
+            ...anchor,
         };
         // 先记下正要写什么：写成以后没来得及记（断电），照它补，不写第二遍。这一条都记不下就不动文件。
         this.#landing.add(input.runId);
@@ -729,19 +748,21 @@ export class WritingPipelineCore implements WritingPipelineService {
             return failWriting("write-failed", `cannot record the pending write: ${error instanceof Error ? error.message : String(error)}`);
         }
         try {
-            const title = input.groupTitle ?? (replacingSpan !== null ? `切换稿件版本（${snapshot.label}）` : `写作管线定稿（${snapshot.label}）`);
-            const written = await files.group({title}, async (scoped, group) => ({
+            const title = input.groupTitle ?? (span !== null ? `切换稿件版本（${snapshot.label}）` : `写作管线定稿（${snapshot.label}）`);
+            const saved = await files.group({title}, async (scoped, group) => ({
                 result: await scoped.write(address, text, {expect: current.ok ? {hash: current.value.baseline.hash} : "absent", createParents: true}),
                 group: group.id,
             }));
-            if (!written.result.ok) {
+            if (!saved.result.ok) {
                 this.#commitStore.forget(input.runId);
-                const {code, detail} = written.result;
+                const {code, detail} = saved.result;
                 return failWriting(code === "conflict" ? "baseline-changed" : "write-failed", `${code}: ${detail}`);
             }
-            const receipt: DraftCommittedReceipt = {...planned, savedBytesHash: written.result.value.baseline.hash, historyGroupId: written.group};
+            const receipt: DraftCommittedReceipt = {...planned, savedBytesHash: saved.result.value.baseline.hash, historyGroupId: saved.group};
             this.#commitStore.ensureVersion(projectId, input.chapterId, input.runId, {batchId: effectiveBatchId});
             this.#record(projectId, {...commit, receipt});
+            // 换下去的那一版此刻在哪、作者改成了什么样：撤回这次换版，就照它认回来。
+            if (replacing !== null && span !== null) this.#commitStore.sighted(new Map([[replacing.commit.receipt.commitId, {...neighbours(body, span), ...(replacing.location.status === "exact" ? {} : {lastSeen: body.slice(span.start, span.end).replaceAll("\r\n", "\n")})}]]));
             return okWriting(receipt);
         } finally {
             this.#landing.delete(input.runId);
@@ -749,7 +770,7 @@ export class WritingPipelineCore implements WritingPipelineService {
     }
 
     /** 列出这一章的全部可用版本（含用过的与此刻正用在正文里的那一版），按版号升序。 */
-    async listVersions(project: string, chapterId: string, chapterPath?: string): Promise<WritingOutcome<readonly ChapterVersionSummary[]>> {
+    async listVersions(project: string, chapterId: string, chapterPath?: string, unsaved?: string): Promise<WritingOutcome<readonly ChapterVersionSummary[]>> {
         const resolved = await this.#resolveProjectId(project);
         if (!resolved.ok) return resolved;
         const projectId = resolved.value;
@@ -762,7 +783,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             .filter((run) => run.concurrencyKey === chapterKey(chapterId) && isWritingFlow(run.flow))
             .sort((a, b) => a.createdAt - b.createdAt || a.run.localeCompare(b.run));
 
-        const commits = this.#commitStore.commits(projectId).filter((c) => c.receipt.chapterId === chapterId);
+        const commits = this.#commitStore.commits(projectId, chapterId);
         const usedRuns = new Set(commits.map((c) => c.receipt.runId));
 
         // 找到本章此刻的正文文件（含改名/挪卷后的新路径），用来准确识别当前在用版与段内改过标记。
@@ -800,19 +821,17 @@ export class WritingPipelineCore implements WritingPipelineService {
         const metas = new Map<string, ReturnType<WritingCommitStore["ensureVersion"]>>();
         for (const item of candidates) {
             const batch = boundBatchId(item.input);
-            const meta = this.#commitStore.ensureVersion(projectId, chapterId, item.summary.run, ...(batch === null ? [] : [{batchId: batch}]));
+            // 接到后面、换进别的一段以后记下的那一批更准，不拿开写时的盖掉。
+            const moved = this.#commitStore.versionOf(item.summary.run)?.batchId ?? null;
+            const meta = this.#commitStore.ensureVersion(projectId, chapterId, item.summary.run, ...(batch === null || moved !== null ? [] : [{batchId: batch}]));
             metas.set(item.summary.run, meta);
         }
 
-        let body = "";
-        if (this.options.files !== null && knownPaths.length > 0) {
-            const resolvedPath = await chapterFile(this.options.files, projectId, chapterId, knownPaths);
-            if (resolvedPath !== null) {
-                const read = await this.options.files.read(`projects://${projectId}/${resolvedPath}`);
-                if (read.ok) body = splitChapter(decode(read.value.bytes)).body;
-            }
-        }
-        const activeOnDisk = body.trim() === "" ? null : await this.#activeOnDisk(projectId, chapterId, body);
+        // 编辑器里还没存的字也算：按它看哪一版在用、改过没有，只是不据此记下撤回。
+        const now = unsaved === undefined ? await this.#chapterNow(projectId, chapterId, ...knownPaths) : null;
+        const segments = unsaved !== undefined
+            ? await this.#inUse(projectId, chapterId, splitChapter(unsaved).body, {observe: false})
+            : now === null ? [] : await this.#inUse(projectId, chapterId, now.body);
 
         const versionOfRun = (runId: string): number | null =>
             metas.get(runId)?.version ?? this.#commitStore.versionOf(runId)?.version ?? null;
@@ -831,10 +850,9 @@ export class WritingPipelineCore implements WritingPipelineService {
                 && !cut
                 && (summary.state === "completed" || snapshot.round > 0);
             const unchecked = !cut && (ref.status === "needs_review" || (summary.flow !== FAST_WRITING_FLOW_ID && summary.state !== "completed"));
-            const active = activeOnDisk !== null
-                && activeOnDisk.commit.receipt.runId === summary.run
-                && activeOnDisk.commit.receipt.snapshotId === ref.snapshotId;
+            const active = segments.find(({commit: {receipt}}) => receipt.runId === summary.run && receipt.snapshotId === ref.snapshotId);
             const createdMs = Date.parse(snapshot.createdAt);
+            const swaps = active === undefined ? this.#toReplace(segments, {run: summary.run, batchId: meta.batchId, source, revises}) : null;
 
             return {
                 version: meta.version,
@@ -852,8 +870,9 @@ export class WritingPipelineCore implements WritingPipelineService {
                 polished,
                 unchecked,
                 used: usedRuns.has(summary.run),
-                active,
-                editedInChapter: active && activeOnDisk.location.status === "edited",
+                active: active !== undefined,
+                editedInChapter: active !== undefined && !active.intact,
+                swapsVersion: swaps === null ? null : versionOfRun(swaps.commit.receipt.runId),
                 placement: boundLanding(input).placement,
             };
         });
@@ -862,57 +881,90 @@ export class WritingPipelineCore implements WritingPipelineService {
         return okWriting(out);
     }
 
-    /**
-     * 按时间倒序查找本章当前还落在正文里的那次收下，及其精确区间与状态。
-     * 完整精确命中永远优先于“段内改过字”的部分命中：两版共用首段、作者 Ctrl+Z 退回上一版时，仍认出完整在正文里的那一版。
-     */
-    async #activeOnDisk(
-        projectId: string,
-        chapterId: string,
-        body: string,
-        predicate?: (commit: StoredCommit) => boolean,
-    ): Promise<{readonly commit: StoredCommit; readonly location: Extract<LocateResult, {readonly status: "exact" | "edited"}>; readonly anchor: LandedAnchor} | null> {
-        const commits = this.#commitStore.commits(projectId);
-        const seen = new Set<string>();
-        let bestExact: {readonly commit: StoredCommit; readonly location: Extract<LocateResult, {readonly status: "exact"}>; readonly anchor: LandedAnchor; readonly length: number} | null = null;
-        let bestEdited: {readonly commit: StoredCommit; readonly location: Extract<LocateResult, {readonly status: "edited"}>; readonly anchor: LandedAnchor} | null = null;
-        for (let i = commits.length - 1; i >= 0; i--) {
-            const commit = commits[i]!;
-            if (commit.receipt.chapterId !== chapterId) continue;
-            if (predicate !== undefined && !predicate(commit)) continue;
-            const key = `${commit.receipt.runId}\n${commit.receipt.snapshotId}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
+    /** 收下时写进去的 Markdown；早先的记录没有记，从快照里读。 */
+    async #landedText(projectId: string, commit: StoredCommit): Promise<string> {
+        if (commit.landedText !== undefined) return commit.landedText;
+        const loaded = await this.inspectSnapshot(projectId, commit.receipt.runId, commit.receipt.snapshotId);
+        return loaded.ok ? draftMarkdown(loaded.value.snapshot.text) : "";
+    }
 
-            let text = commit.landedText;
-            if (text === undefined) {
-                const loaded = await this.inspectSnapshot(projectId, commit.receipt.runId, commit.receipt.snapshotId);
-                if (!loaded.ok) continue;
-                text = draftMarkdown(loaded.value.snapshot.text);
-            }
-            const anchor: LandedAnchor = {
-                text,
-                known: commit.known,
-                ...(commit.priorOccurrences === undefined ? {} : {priorOccurrences: commit.priorOccurrences}),
-                ...(commit.beforeTail === undefined ? {} : {beforeTail: commit.beforeTail}),
-                ...(commit.afterHead === undefined ? {} : {afterHead: commit.afterHead}),
-                ...(commit.joinedPrefix === undefined ? {} : {joinedPrefix: commit.joinedPrefix}),
-            };
-            const location = locateLandedDraft(body, anchor);
-            if (location.status === "exact") {
-                const len = location.end - location.start;
-                // 仅当更早的完整匹配严格包住更近的完整匹配（如更近的是停在半截的前缀，退回后完整版全在）时才改选更长者；
-                // 两段互不相交（如前半段 + 后半段续写）保留最新收下的那一段。
-                const encloses = bestExact !== null
-                    && location.start <= bestExact.location.start
-                    && location.end >= bestExact.location.end
-                    && len > bestExact.length;
-                if (bestExact === null || encloses) bestExact = {commit, location, anchor, length: len};
-            } else if (location.status === "edited" && (bestEdited === null || location.coverage > bestEdited.location.coverage)) {
-                bestEdited = {commit, location, anchor};
-            }
+    /**
+     * 这一章此刻在用的几版，新收下的在前：同一批里至多一版（同批的几版互相换），前半段与接着写的后半段各是一批。
+     *
+     * 一批里以最后一次收下的为准。它后来被撤回、退到更早的一版，要那一版整份回到原处才认；光剩一些相似的字不算。看见哪一版不在了就记下
+     * “撤回过”（`observe`），作者之后自己写出同样的话，也不会再当成它；看见它原样在，就记下此刻前后是什么，以后前后再变也认得。
+     */
+    async #inUse(projectId: string, chapterId: string, body: string, {observe = true}: {readonly observe?: boolean} = {}): Promise<readonly InUse[]> {
+        // `again`：同一版后来又写进去过一次。更早的那一次只有原样回到当初的位置才算，平常以最后一次为准。
+        const batches = new Map<string, {readonly batch: string | null; readonly commits: {readonly commit: StoredCommit; readonly again: boolean}[]}>();
+        const seen = new Set<string>();
+        for (const commit of [...this.#commitStore.commits(projectId, chapterId)].reverse()) {
+            const {receipt} = commit;
+            const key = `${receipt.runId}\n${receipt.snapshotId}`;
+            const again = seen.has(key);
+            seen.add(key);
+            const batch = commit.batchId ?? this.#commitStore.versionOf(receipt.runId)?.batchId ?? null;
+            const group = batches.get(batch ?? "") ?? {batch, commits: []};
+            group.commits.push({commit, again});
+            batches.set(batch ?? "", group);
         }
-        return bestExact !== null ? {commit: bestExact.commit, location: bestExact.location, anchor: bestExact.anchor} : bestEdited;
+        const sightings = new Map<string, Sighting>();
+        const mark = (commit: StoredCommit, seen: Sighting): void => {
+            if ((commit.withdrawn === true) !== (seen.withdrawn === true) || seen.beforeTail !== undefined) sightings.set(commit.receipt.commitId, seen);
+        };
+        const out: InUse[] = [];
+        for (const {batch, commits} of batches.values()) {
+            const located: {readonly commit: StoredCommit; readonly text: string; readonly location: LocateResult; readonly intact: boolean}[] = [];
+            for (const {commit, again} of commits) {
+                const text = await this.#landedText(projectId, commit);
+                const location = body.trim() === "" ? {status: "gone"} as const : locateLanded(body, {...commit, text, ...(again ? {withdrawn: true} : {})});
+                if (again && location.status === "gone") continue;
+                located.push({commit, text, location, intact: body.replaceAll("\r\n", "\n").includes(text)});
+            }
+            const wide = ({location}: {readonly location: LocateResult}): number => (location.status === "exact" ? location.end - location.start : -1);
+            /** 整份回到原处，前后也对得上；作者改过字以后换掉的，照换掉时的样子认。 */
+            const back = ({commit, location}: {readonly commit: StoredCommit; readonly location: LocateResult}): boolean => {
+                if (location.status === "exact") return location.settled;
+                if (commit.lastSeen === undefined || location.status === "gone" && body.trim() === "") return false;
+                const seen = locateLanded(body, {...commit, text: commit.lastSeen});
+                return seen.status === "exact" && seen.settled;
+            };
+            // 回到原处的里面挑最长的：半截稿是写完那一版的开头，两版都对得上时在用的是写完的那一版。
+            const settled = located.filter((item) => item.location.status !== "gone" && back(item)).reduce<(typeof located)[number] | null>((best, item) => (best === null || wide(item) > wide(best) ? item : best), null);
+            const latest = located.find(({location}) => location.status !== "gone") ?? null;
+            /** 更早的一版整份原样在，除它以外找不到最近那一版的话：撤回过了，剩下的相似只是两版共有的句子。 */
+            const explained = ({location}: (typeof located)[number]): boolean => location.status === "exact" && latest !== null
+                && draftLeft(latest.text, `${body.slice(0, location.start)}\n\n${body.slice(location.end)}`, latest.commit.known) === "none";
+            const chosen = settled ?? (latest === null || latest.location.status === "exact" ? latest : located.find(explained) ?? latest);
+            for (const item of located) {
+                if (item === chosen) {
+                    const {location} = item;
+                    mark(item.commit, {withdrawn: false, ...(location.status === "exact" && !location.settled ? neighbours(body, location) : {})});
+                    break;
+                }
+                // 撤回到这一版头一次写进去的样子：以后仍按最后一次的记录认它，把前后改记成此刻的。
+                const sameVersion = chosen?.location.status === "exact" && item.commit.receipt.runId === chosen.commit.receipt.runId && item.commit.receipt.snapshotId === chosen.commit.receipt.snapshotId;
+                mark(item.commit, sameVersion ? {withdrawn: false, ...neighbours(body, chosen.location)} : {withdrawn: true});
+            }
+            if (chosen !== null && chosen.location.status !== "gone") out.push({commit: chosen.commit, batch, location: chosen.location, intact: chosen.intact});
+        }
+        if (observe && sightings.size > 0) this.#commitStore.sighted(sightings);
+        // 同一版写进去过两次，两批都认得出同一段：算前后也对得上的那一批，都对得上时算后一次的。
+        const claims = new Map<number, InUse>();
+        for (const item of out) {
+            if (item.location.status !== "exact") continue;
+            const held = claims.get(item.location.start);
+            if (held === undefined || (item.location.settled && held.location.status === "exact" && !held.location.settled)) claims.set(item.location.start, item);
+        }
+        return out.filter((item) => item.location.status !== "exact" || claims.get(item.location.start) === item);
+    }
+
+    /** 换掉哪一段：和这一版同一批、或它照着改、精修的那一版所在的批，此刻在用的那一版；没有为 null。别的批（前半段、接着写的后半段）不碰。 */
+    #toReplace(segments: readonly InUse[], target: {readonly run: string; readonly batchId: string | null; readonly source: {readonly run: string} | null; readonly revises: {readonly run: string} | null}): InUse | null {
+        const runs = [target.run, target.source?.run, target.revises?.run].filter((run) => run !== undefined);
+        // 早先的运行都不知道自己是哪一批，合成一批算。
+        const batches = new Set([target.batchId, ...runs.slice(1).map((run) => this.#commitStore.versionOf(run)?.batchId ?? target.batchId)]);
+        return segments.find(({commit, batch}) => runs.includes(commit.receipt.runId) || batches.has(batch)) ?? null;
     }
 
     /** 运行、它绑定的章与请求里说的是同一处。 */
@@ -926,6 +978,8 @@ export class WritingPipelineCore implements WritingPipelineService {
         readonly source: {readonly run: string; readonly snapshotId: string} | null;
         readonly revises: {readonly run: string; readonly snapshotId: string} | null;
         readonly batchId: string | null;
+        /** 换掉整章的：开写时正文的哈希；早先的运行没有记，为 null。 */
+        readonly startedOn: string | null;
     }>> {
         const project = await this.#resolveProjectId(input.project);
         if (!project.ok) return project;
@@ -942,26 +996,8 @@ export class WritingPipelineCore implements WritingPipelineService {
             source: boundSource(found.value.input),
             revises: boundRevises(found.value.input),
             batchId,
+            startedOn: boundStartedOn(found.value.input),
         });
-    }
-
-    /**
-     * 精修的原稿（或从它精修出来的另一稿）已经收下、还在正文里：精修好的换掉那一截，不接在后面再来一遍。没有收下过、或已经撤回的为 null；
-     * 那一截作者改过、认不出从哪到哪为 `edited`。
-     */
-    async #polishedIn(projectId: string, source: {readonly run: string; readonly snapshotId: string} | null, body: string): Promise<string | "edited" | null> {
-        if (source === null) return null;
-        let found: string | "edited" | null = null;
-        for (const {receipt, known} of this.#commitStore.commits(projectId)) {
-            const run = receipt.runId === source.run ? null : await this.options.workflow.get(receipt.runId);
-            if (run !== null && (!run.ok || boundSource(run.value.input)?.run !== source.run)) continue;
-            const loaded = await this.inspectSnapshot(projectId, receipt.runId, receipt.snapshotId);
-            if (!loaded.ok) continue;
-            const left = draftLeft(loaded.value.snapshot.text, body, known);
-            const text = draftMarkdown(loaded.value.snapshot.text);
-            if (left !== "none") found = left === "whole" && body.split(text).length === 2 ? text : "edited";
-        }
-        return found;
     }
 
     /** 锁定作者要收的那一稿；还在写的运行到此停下。已经锁定过它的不用再锁。 */
@@ -1159,16 +1195,11 @@ export class WritingPipelineCore implements WritingPipelineService {
             renderTarget: input.contractOverrides?.renderTarget,
         });
         let written = input.placement === "append" ? await this.#bodyOf(projectId, input.chapterId, input.chapterPath) : "";
-        // 照旧版改或同批再写一版时，若该批已有稿落在正文里，把它从前文里拿掉，免得写手把它当成既成前文重复或跳过节拍。
+        // 照旧版改、同批再写一版时，那一批已经用在正文里的一版从前文里拿掉（只是不给写手看，正文不动），免得他当成已经写过的接着往下写。
         if (written.trim() !== "" && (input.revises !== undefined || input.alternativeOf !== undefined)) {
-            const onDisk = await this.#activeOnDisk(projectId, input.chapterId, written, (commit) =>
-                (input.batchId !== undefined && commit.batchId === input.batchId)
-                || (input.revises !== undefined && commit.receipt.runId === input.revises.run)
-                || (input.alternativeOf !== undefined && commit.receipt.runId === input.alternativeOf.run),
-            );
-            if (onDisk !== null) {
-                written = `${written.slice(0, onDisk.location.start)}${written.slice(onDisk.location.end)}`.trim();
-            }
+            const wanted = new Set([input.batchId, input.revises?.run, input.alternativeOf?.run]);
+            const mine = (await this.#inUse(projectId, input.chapterId, written)).find(({commit, batch}) => wanted.has(batch ?? undefined) || wanted.has(commit.receipt.runId));
+            if (mine !== undefined && mine.location.status !== "unsure") written = `${written.slice(0, mine.location.start)}${written.slice(mine.location.end)}`.trim();
         }
         const trimmedInstruction = input.instruction === undefined || input.instruction.trim() === "" ? undefined : input.instruction.trim();
         const title = chapterNameOf(input.chapterPath);
@@ -1188,7 +1219,9 @@ export class WritingPipelineCore implements WritingPipelineService {
         // 没给细纲又拼不出来时不开写：空手写出来的稿与这一章无关。
         if (plotBrief === null && input.outline === undefined) throw new FlowError("outline-missing", `no brief for chapter ${input.chapterId}`);
         const previous = input.revises === undefined ? null : await this.inspectSnapshot(projectId, input.revises.run, input.revises.snapshotId);
-        const instructionWithheld = plotBrief?.writingInstructionWithheld === true;
+        // 有剧情简报这个口、却没拼出简报：没核过的话不发出去。
+        const instructionWithheld = trimmedInstruction !== undefined
+            && (input.instructionWithheld === true || (this.options.plotBrief !== null && (plotBrief === null || plotBrief.writingInstructionWithheld === true)));
         const safeInstruction = instructionWithheld ? undefined : trimmedInstruction;
 
         const styleTags = normalizeAndValidateStyleSlots(
@@ -2033,7 +2066,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             group: "nbook.writing.chapter",
             perKey: WRITING_KEEP_PER_CHAPTER,
             maxPerProject: this.options.maxKeptPerProject ?? WRITING_MAX_KEPT_PER_PROJECT,
-            isPinned: (run) => this.#commitStore.isActiveRun(run.project, run.run),
+            isPinned: (run) => this.#commitStore.pinnedRuns(run.project).has(run.run),
         };
 
         const fastFlow: FlowDefinition = {
@@ -2498,6 +2531,11 @@ function boundRevises(input: JsonValue): {readonly run: string; readonly snapsho
 function boundBatchId(input: JsonValue): string | null {
     const bound = input !== null && typeof input === "object" && !Array.isArray(input) ? input as {readonly [key: string]: JsonValue} : {};
     return typeof bound["batchId"] === "string" && bound["batchId"] !== "" ? bound["batchId"] : null;
+}
+
+function boundStartedOn(input: JsonValue): string | null {
+    const bound = input !== null && typeof input === "object" && !Array.isArray(input) ? input as {readonly [key: string]: JsonValue} : {};
+    return typeof bound["startedOn"] === "string" ? bound["startedOn"] : null;
 }
 
 function boundInstruction(input: JsonValue): string {

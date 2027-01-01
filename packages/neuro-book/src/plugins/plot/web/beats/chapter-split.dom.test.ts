@@ -395,7 +395,7 @@ describe("没拆成", () => {
                 matched: shallowRef(null),
                 match: async () => void matched.push("match"),
                 start: async () => void started.push(1),
-                stop: async () => undefined, step: () => undefined, again: async () => undefined, accept: async () => true, cancelConfirm: () => undefined, reject: async () => undefined, details: () => undefined,
+                stop: async () => undefined, step: () => undefined, again: async () => undefined, versions: shallowRef(null), read: async () => null, use: async () => null, asking: shallowRef(null), answer: async () => null, reject: async () => undefined, details: () => undefined,
             }),
             addressOf: async (chapter) => chapterFile(chapter),
             show: async () => true,

@@ -2445,7 +2445,7 @@ describe("Spec workflow.host Phase 1.5：活态图谱 IR、flow.map/loop、受�
             retention: {
                 group: "test.writer.shared",
                 perKey: 4,
-                maxPerProject: 10,
+                maxPerProject: 1,
                 isPinned: (run) => pinned.has(run.run),
             },
             phases: {},
@@ -2509,11 +2509,11 @@ describe("Spec workflow.host Phase 1.5：活态图谱 IR、flow.map/loop、受�
         if (!listed.ok) throw new Error(listed.detail);
         const retained = listed.value.filter((r) => r.flow === "test.writer.r-fast" || r.flow === "test.writer.r-quality");
         const ids = new Set(retained.map((r) => r.run));
-        // pinned 的第 1 次永不被淘汰；每个 key 至少保留最近 4 条；非受保护总数不超过 maxPerProject=10。
+        // pinned 的第 1 次永不被淘汰；每个 key 最近 4 条都在，合起来超过总量上限也不清；保底以外的一共只留 1 条。
         expect(ids.has(aRuns[0]!)).toBe(true);
         for (const id of aRuns.slice(-4)) expect(ids.has(id)).toBe(true);
         for (const id of bRuns.slice(-4)) expect(ids.has(id)).toBe(true);
-        expect(retained.filter((r) => !pinned.has(r.run)).length).toBeLessThanOrEqual(10);
+        expect(retained.filter((r) => !pinned.has(r.run))).toHaveLength(9);
 
         // 未声明 retention 的普通流程仍严格保留最近 10 条。
         for (let i = 1; i <= 13; i++) {
