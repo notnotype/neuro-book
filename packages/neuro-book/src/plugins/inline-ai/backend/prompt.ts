@@ -27,18 +27,36 @@ const marked = ({places, after}: InlineRequest): string => `${places.map(({befor
 export function inlinePrompt(request: InlineRequest): {readonly system: string; readonly user: string} {
     const [place] = request.places;
     const many = request.places.length > 1;
+    const singleFocus = !many ? (place?.focus?.trim() ?? "") : "";
+    const singleNote = !many ? (place?.note?.trim() ?? "") : "";
+    const manyNotes = many
+        ? request.places
+            .map((item, index) => {
+                const focus = item.focus?.trim() ?? "";
+                const note = item.note?.trim() ?? "";
+                const parts = [focus === "" ? "" : `标出“${focus}”`, note].filter((part) => part !== "");
+                return parts.length === 0 ? "" : `- 第 ${String(index + 1)} 处：${parts.join(" — ")}`;
+            })
+            .filter((line) => line !== "")
+            .join("\n")
+        : "";
     const user = [
         section("本章的拍", list(request.beats)),
         section("人物此刻知道什么（写的时候不能违反，也不要在正文里点破）", list(request.knowing)),
         section("伏笔（可以轻轻带到，不要揭开）", list(request.foreshadows)),
-        ...(many ? [section("正文", marked(request))] : [
+        ...(many ? [
+            section("正文", marked(request)),
+            section("各处意见（每处按自己的意见改；标出局部字词的只改该改的地方，句中其余没问题的字逐字保留）", manyNotes),
+        ] : [
             section("前文", place!.before),
             request.task === "rewrite" ? section("原文", place!.selection) : "",
             section("后文", request.after),
+            section("批注标出的位置（已带上整句作上下文，只改该改的地方，句中其余没问题的字逐字保留）", singleFocus),
+            section("这一处的意见", singleNote),
         ]),
         request.task === "beat" ? section("这一拍", request.beat) : "",
         section(request.refine ? "上一版（在它的基础上改）" : "上一版（换一种写法，不要与它雷同）", request.previous),
-        section("要求", request.instruction),
+        section(manyNotes !== "" ? "总体要求（管所有处）" : "要求", request.instruction),
     ].filter((part) => part !== "").join("\n\n");
     return {system: `${COMMON}\n${many ? REWRITE_MANY : TASKS[request.task]}`, user};
 }

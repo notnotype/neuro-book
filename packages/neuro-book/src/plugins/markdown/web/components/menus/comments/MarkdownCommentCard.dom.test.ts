@@ -153,35 +153,38 @@ describe("写", () => {
         expect((field(wrapper).element as HTMLTextAreaElement).value).toBe("另一条");
     });
 
-    it("Ctrl+Enter 与 ⌘Enter 保存（去首尾空白），回车只是换行，空意见是取消，Esc 与取消按钮取消", async () => {
+    it("回车与 Ctrl/⌘+Enter 保存（去首尾空白），Shift+Enter 只是换行，空意见是取消，Esc 与取消按钮取消", async () => {
         const wrapper = card({mode: "write", body: "", session: 1});
         await nextTick();
         await field(wrapper).setValue("  第一行\n第二行 ");
-        await field(wrapper).trigger("keydown", {key: "Enter"});
+        await field(wrapper).trigger("keydown", {key: "Enter", shiftKey: true});
         expect(wrapper.emitted("submit")).toBeUndefined();
-        await field(wrapper).trigger("keydown", {key: "Enter", ctrlKey: true});
+        await field(wrapper).trigger("keydown", {key: "Enter"});
         expect(wrapper.emitted("submit")?.at(-1)).toEqual(["第一行\n第二行"]);
-        await field(wrapper).trigger("keydown", {key: "Enter", metaKey: true});
+        await field(wrapper).trigger("keydown", {key: "Enter", ctrlKey: true});
         expect(wrapper.emitted("submit")).toHaveLength(2);
-        await button(wrapper, "保存批注").trigger("click");
+        await field(wrapper).trigger("keydown", {key: "Enter", metaKey: true});
         expect(wrapper.emitted("submit")).toHaveLength(3);
+        await button(wrapper, "保存批注").trigger("click");
+        expect(wrapper.emitted("submit")).toHaveLength(4);
 
         await field(wrapper).setValue(" \n ");
-        await field(wrapper).trigger("keydown", {key: "Enter", ctrlKey: true});
+        await field(wrapper).trigger("keydown", {key: "Enter"});
         await button(wrapper, "保存批注").trigger("click");
         expect(wrapper.emitted("cancel")).toHaveLength(2);
-        expect(wrapper.emitted("submit")).toHaveLength(3);
+        expect(wrapper.emitted("submit")).toHaveLength(4);
 
         await field(wrapper).trigger("keydown", {key: "Escape"});
         await button(wrapper, "取消").trigger("click");
         expect(wrapper.emitted("cancel")).toHaveLength(4);
     });
 
-    it("输入法组字中的 Ctrl+Enter 与 Esc 归输入法", async () => {
+    it("输入法组字中的回车与 Esc 归输入法", async () => {
         const wrapper = card({mode: "write", body: "", session: 1});
         await nextTick();
         await field(wrapper).setValue("字");
         await field(wrapper).trigger("keydown", {key: "Escape", isComposing: true});
+        await field(wrapper).trigger("keydown", {key: "Enter", isComposing: true});
         await field(wrapper).trigger("keydown", {key: "Enter", ctrlKey: true, isComposing: true});
         expect(wrapper.emitted("cancel")).toBeUndefined();
         expect(wrapper.emitted("submit")).toBeUndefined();

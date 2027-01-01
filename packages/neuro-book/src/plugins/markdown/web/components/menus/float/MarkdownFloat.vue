@@ -430,6 +430,11 @@ function onMousedown(event: MouseEvent): void {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), var(--shadow-float);
 }
 
+.markdown-float[data-mode="card"][data-side="docked"] {
+    background-color: var(--bg-panel);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent), var(--shadow-float);
+}
+
 /* 那一段滚出去了：框藏着，焦点还留在里面，接着打字就滚回来。 */
 .markdown-float[data-away] {
     opacity: 0;

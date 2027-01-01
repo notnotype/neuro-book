@@ -302,14 +302,14 @@ function continueAtEnd(beat: InlineBeat): void {
     caretToEnd(editor);
     if (aiLayer.value?.open({task: "beat", beat, start: true}) !== true) removeBlank();
 }
-/** 按批注改写：选中它批注的文字，意见填进要求里；发不发、改不改要求由作者决定。 */
+/** 按批注改写：选中它批注的文字，意见填进要求里（草稿扩成整句并关联批注，收下时同一步标已处理）；发不发、改不改要求由作者决定。 */
 function rewriteFromComment(info: CommentInfo): void {
     const {editor} = props;
     const first = info.segments[0];
     if (editor === null || first === undefined) return;
     const {doc, tr} = editor.state;
     editor.view.dispatch(tr.setSelection(TextSelection.between(doc.resolve(first.from), doc.resolve(info.segments.at(-1)!.to))));
-    aiLayer.value?.open({task: "rewrite", instruction: info.body.trim()});
+    aiLayer.value?.open({task: "rewrite", instruction: info.body.trim(), comment: info});
 }
 /** 在文末另起一段打 `/`，等于替作者打开起稿菜单；放弃时这一段收掉（同块按钮的 `+`）。 */
 function pickBeat(): void {

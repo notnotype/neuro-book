@@ -172,6 +172,7 @@
         "refineLabel": "Further changes",
         "showPlain": "Clean",
         "placeholderMany": "How should these change? Enter to write",
+        "placeholderComments": "Add an overall note for all places (optional), Enter to rewrite by comments",
         "missing": "This place was not written",
         "writeMissing": "Write it",
         "appliedMany": "{{count}} places accepted",
@@ -187,7 +188,9 @@
             "next": "Next place",
             "acceptAll": "Accept all",
             "rejectAll": "Revert all",
-            "full": "Circle at most {{count}} places at a time"
+            "full": "Circle at most {{count}} places at a time",
+            "noNote": "No note",
+            "overflow": "Up to {{limit}} places at once — rewriting the first {{limit}} comments; {{rest}} more waiting after this batch"
         }
     },
     "measure": {

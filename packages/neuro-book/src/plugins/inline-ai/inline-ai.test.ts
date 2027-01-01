@@ -119,6 +119,21 @@ describe("写一次", () => {
         }
     });
 
+    test("按批注一起改：各处意见、批注局部标出（focus）与总体要求都发给模型", async () => {
+        const places = [
+            {before: "雨停了。", selection: "星瑾轻哼一声叫了声“老哥”，转身进了屋。", note: "她只叫哥哥", focus: "老哥"},
+            {before: "屋里很暗。", selection: "他看了一眼表。", note: "加个手上的小动作"},
+        ];
+        const reply = `<edit id="1">星瑾轻哼一声叫了声“哥哥”，转身进了屋。</edit><edit id="2">他抬腕看了一眼表。</edit>`;
+        const {service, requests} = await world(async () => text(reply));
+        const result = await service.generate({...REQUEST, instruction: "整体口吻克制一点", places}, {signal: never(), onText: () => undefined});
+        expect(result).toEqual({outcome: "text", texts: [{text: "星瑾轻哼一声叫了声“哥哥”，转身进了屋。", cut: false}, {text: "他抬腕看了一眼表。", cut: false}]});
+        const promptText = JSON.stringify(requests[0]!.messages);
+        for (const expected of ["她只叫哥哥", "老哥", "加个手上的小动作", "整体口吻克制一点", "星瑾轻哼一声叫了声“老哥”，转身进了屋。"]) {
+            expect(promptText).toContain(expected);
+        }
+    });
+
     test("几处里漏了一处、停在半截：写成的照样交回来，漏的是空；一处都认不出来算失败", async () => {
         const places = [{before: "", selection: "甲。"}, {before: "", selection: "乙。"}, {before: "", selection: "丙。"}];
         const run = async (reply: string, stopReason: "stop" | "length") => {

@@ -38,6 +38,14 @@ const MARKED_TEXT = `雨檐很窄，<ruby text="shuí">谁</ruby>也没有先开
 
 *她在等我先开口。*
 `;
+const BATCH_CHAPTER = "manuscripts.binder/00004-先标后改.md";
+const BATCH_TEXT = [
+    "雨停了。星瑾轻哼一声叫了声“老哥”，转身进了屋。门关上了。",
+    "他看了一眼表，没有说话。",
+    "桌上的蛋糕已经塌了。",
+].join("\n\n") + "\n";
+const ELEVEN_CHAPTER = "manuscripts.binder/00005-十一条批注.md";
+const ELEVEN_TEXT = Array.from({length: 11}, (_, i) => `第${String(i + 1)}段里的<comment body="意见${String(i + 1)}">词${String(i + 1)}</comment>结束。`).join("\n\n") + "\n";
 
 let tmp = "";
 let book = "";
@@ -60,6 +68,14 @@ test.beforeAll(async () => {
     const text = await readFile(file, "utf8");
     await writeFile(file, text.replace(COMMENTED, `<comment body="补一个小动作">${COMMENTED}</comment>`));
     await writeFile(join(book, MARKED), MARKED_TEXT);
+    await writeFile(join(book, BATCH_CHAPTER), BATCH_TEXT);
+    await writeFile(join(book, ELEVEN_CHAPTER), ELEVEN_TEXT);
+    const binderPath = join(book, "manuscripts.binder/binder.xml");
+    const binderXml = await readFile(binderPath, "utf8");
+    await writeFile(
+        binderPath,
+        binderXml.replace(/nextId="\d+"/u, 'nextId="6"').replace("</binder>", '<chapter id="4"/><chapter id="5"/></binder>'),
+    );
     // 服务起来以前写进账本的一轮助手改动：之后账本由打开作品的进程独占。
     await run("bun", [join("e2e", "support", "seed-agent-edit.ts"), book, CHAPTER, "她的声音很平，", ASSISTANT, "加强质问的冷淡"], {cwd: PACKAGE_ROOT});
 
@@ -741,8 +757,19 @@ test("底边半圆小拉手：贴底正中开合、没选字可接着写或再�
     await handles.nth(0).click();
     await expect(handles.nth(0)).toHaveAttribute("aria-expanded", "false");
     // 关掉右侧分屏
-    await page.locator('[data-editor-group-head-active] [data-editor-tab-close]').first().click();
+    await page.locator("[data-editor-tab-close]").last().click({force: true});
     await expect(handles).toHaveCount(1);
+
+    // 禅模式可用
+    await page.keyboard.press("F9");
+    await expect(page.locator("[data-zen-bar]")).toBeVisible();
+    await expect(handle).toBeVisible();
+    await handle.click();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("F9");
+    await expect(page.locator("[data-zen-bar]")).toBeHidden();
 
     // 480px 窄编辑区可用
     await page.setViewportSize({width: 480, height: 800});
@@ -753,4 +780,116 @@ test("底边半圆小拉手：贴底正中开合、没选字可接着写或再�
     await page.keyboard.press("Escape");
     await expect(handle).toHaveAttribute("aria-expanded", "false");
     await page.setViewportSize({width: 1440, height: 900});
+});
+
+test("先标后改：标三处回车快存、点拉手一起改（短批注带整句）、收两退一、一次撤回、刷新后状态还在；另有十一条批注分批不漏", async ({page}) => {
+    await setAssist("light");
+    const batchFile = join(book, BATCH_CHAPTER);
+    const readBatch = (): Promise<string> => readFile(batchFile, "utf8");
+
+    await page.goto(new URL("/?project=book", server.url).href);
+    await page.locator("[data-workbench-shell]").getByText("先标后改").first().click();
+    await expect(prose(page)).toContainText("星瑾轻哼一声叫了声“老哥”");
+
+    // 标三处（第一处只标两个字“老哥”）：选中 -> Ctrl+Alt+M -> 写意见 -> 直接回车存下，光标回正文继续读
+    const mark = async (phrase: string, body: string): Promise<void> => {
+        await select(page, phrase);
+        await page.keyboard.press("Control+Alt+m");
+        const input = page.locator("[data-markdown-comment-card] textarea");
+        await expect(input).toBeFocused();
+        await input.fill(body);
+        await page.keyboard.press("Enter");
+        await expect(input).toHaveCount(0);
+        await expect(prose(page)).toBeFocused();
+    };
+    await mark("老哥", "她只叫哥哥");
+    await mark("看了一眼表", "补个抬腕动作");
+    await mark("蛋糕已经塌了", "换个具体细节");
+
+    // 拉手上显示未处理批注条数 3
+    const handle = page.locator("[data-inline-ai-handle]").first();
+    await expect(handle.locator("[data-inline-ai-handle-count]")).toHaveText("3");
+
+    // 打开后能看到三处和各自意见，再写一句管所有处的话一起改
+    await handle.click();
+    const places = page.locator("[data-inline-ai-place]");
+    await expect(places).toHaveCount(3);
+    await expect(places.nth(0)).toContainText("老哥");
+    await expect(places.nth(0)).toContainText("她只叫哥哥");
+    await expect(places.nth(1)).toContainText("补个抬腕动作");
+    await expect(places.nth(2)).toContainText("换个具体细节");
+
+    const promptBox = page.locator("[data-inline-ai-prompt] textarea");
+    await promptBox.fill("整体克制一点");
+    const ctrl = endpointControl(endpoint.control);
+    const readReqs = async (): Promise<unknown[]> => (await fetch(`${endpoint.control}/requests`)).json() as Promise<unknown[]>;
+    const reqBefore = (await readReqs()).length;
+    await ctrl.script(
+        `<edit id="1">星瑾轻哼一声叫了声“哥哥”，转身进了屋。</edit>`
+        + `<edit id="2">他抬腕看了一眼表，没有说话。</edit>`
+        + `<edit id="3">桌上的蛋糕边缘已经发软。</edit>`,
+    );
+    await page.locator("[data-inline-ai-submit]").click();
+    await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+
+    // 确认发给模型的请求带上了完整句子、局部标出“老哥”、三处意见与总体要求
+    const reqs = await readReqs();
+    const sent = JSON.stringify(reqs.at(-1));
+    expect(reqs.length).toBeGreaterThan(reqBefore);
+    for (const part of ["星瑾轻哼一声叫了声“老哥”，转身进了屋。", "她只叫哥哥", "补个抬腕动作", "换个具体细节", "整体克制一点"]) {
+        expect(sent).toContain(part);
+    }
+
+    // 退回第 2 处，一起收下第 1 与第 3 处（收两退一）
+    await places.nth(1).locator("button").first().click();
+    await page.locator("[data-inline-ai-reject]").click();
+    await expect(places).toHaveCount(2);
+    await page.locator("[data-inline-ai-accept-all]").click();
+    await expect(page.locator("[data-inline-ai-undo]")).toBeVisible();
+
+    // 存盘核对：收下的两处标 done="true"，退回的一处留着
+    await page.keyboard.press("Control+s");
+    await expect.poll(readBatch).toContain(`body="她只叫哥哥"`);
+    await expect.poll(readBatch).toContain(`done="true">哥哥</comment>`);
+    await expect.poll(readBatch).toContain(`body="补个抬腕动作"`);
+    const afterAccept = await readBatch();
+    expect(afterAccept).toMatch(/<comment body="补个抬腕动作"[^>]*>看了一眼表<\/comment>/u);
+    expect(afterAccept).not.toMatch(/body="补个抬腕动作"[^>]*done="true"/u);
+    expect(afterAccept).toMatch(/body="换个具体细节"[^>]*done="true"/u);
+
+    // 一次 Ctrl+Z 撤回：两处正文和批注一起回到收下前
+    await prose(page).press("Control+z");
+    await page.keyboard.press("Control+s");
+    await expect.poll(readBatch).not.toContain(`done="true"`);
+    await expect.poll(readBatch).toContain("老哥");
+    await expect.poll(readBatch).toContain("蛋糕已经塌了");
+
+    // 再重做、保存并刷新页面：刷新后收两退一的状态和拉手条数（1）都在
+    await prose(page).press("Control+y");
+    await page.keyboard.press("Control+s");
+    await expect.poll(readBatch).toContain(`done="true"`);
+    await page.reload();
+    await expect(prose(page)).toContainText("星瑾轻哼一声叫了声“哥哥”");
+    await expect(prose(page)).toContainText("桌上的蛋糕边缘已经发软。");
+    await expect(page.locator("[data-inline-ai-handle] [data-inline-ai-handle-count]").first()).toHaveText("1");
+
+    // 十一条批注：先载入前 10 条并明确提示还有 1 条待处理；收下前 10 条后拉手显示 1 条继续改
+    await page.locator("[data-workbench-shell]").getByText("十一条批注").first().click();
+    await expect(prose(page)).toContainText("第11段里的词11结束。");
+    await expect(page.locator("[data-inline-ai-handle] [data-inline-ai-handle-count]").first()).toHaveText("11");
+    await page.locator("[data-inline-ai-handle]").first().click();
+    await expect(page.locator("[data-inline-ai-place]")).toHaveCount(10);
+    await expect(page.locator("[data-inline-ai-overflow]")).toContainText("10");
+    await expect(page.locator("[data-inline-ai-overflow]")).toContainText("1");
+
+    await ctrl.script(Array.from({length: 10}, (_, i) => `<edit id="${String(i + 1)}">第${String(i + 1)}段里的新${String(i + 1)}结束。</edit>`).join(""));
+    await page.locator("[data-inline-ai-submit]").click();
+    await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+    await page.locator("[data-inline-ai-accept-all]").click();
+    await page.locator('[data-inline-ai-undo] button[aria-label="关闭提示"]').click();
+    await expect(page.locator("[data-inline-ai-handle] [data-inline-ai-handle-count]").first()).toHaveText("1");
+    await page.locator("[data-inline-ai-handle]").first().click();
+    await expect(page.locator("[data-inline-ai-place]")).toHaveCount(1);
+    await expect(page.locator("[data-inline-ai-place]")).toContainText("意见11");
+    await expect(page.locator("[data-inline-ai-overflow]")).toHaveCount(0);
 });

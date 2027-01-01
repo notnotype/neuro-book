@@ -27,6 +27,8 @@ const props = defineProps<{
     tooLong: boolean;
     /** 换文档回来时接上的：不抢焦点。 */
     quiet: boolean;
+    /** 从本章批注载入：占位提示写明可再补充一句管所有处的话。 */
+    fromComments?: boolean;
 }>();
 const emit = defineEmits<{
     (event: "submit"): void;
@@ -39,7 +41,13 @@ const presetsOpen = defineModel<boolean>("presetsOpen", {default: false});
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 const rewriting = computed(() => props.task === "rewrite");
-const placeholder = computed(() => text(rewriting.value ? (props.places > 1 ? "ai.placeholderMany" : "ai.placeholder") : props.task === "beat" ? "ai.placeholderBeat" : "ai.placeholderInsert"));
+const placeholder = computed(() => text(
+    rewriting.value
+        ? (props.fromComments === true ? "ai.placeholderComments" : props.places > 1 ? "ai.placeholderMany" : "ai.placeholder")
+        : props.task === "beat"
+            ? "ai.placeholderBeat"
+            : "ai.placeholderInsert",
+));
 /** 清单里此刻指着的一条：键盘上下换、回车用。 */
 const active = ref(0);
 

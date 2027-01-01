@@ -1581,3 +1581,135 @@ describe("底边的小拉手（输出 3）", () => {
         expect(manual.wrapper.find("[data-inline-ai-handle]").exists()).toBe(false);
     });
 });
+
+describe("先标后改（输出 16）", () => {
+    it("有三条未处理批注时拉手显示条数；点开看到各处与意见，可去掉一处，发送时短批注自动带整句与 focus；收下同一步标已处理、退回留着、一次撤销全回", async () => {
+        const source = [
+            `雨停了。星瑾轻哼一声叫了声“<comment body="她只叫哥哥">老哥</comment>”，转身进了屋。门关上了。`,
+            `他<comment body="补个动作">看了一眼表</comment>，没有说话。`,
+            `桌上的<comment body="太直白">蛋糕已经塌了</comment>。`,
+        ].join("\n\n") + "\n";
+        const {editor, generations, file} = harness(source);
+        await flushPromises();
+        const handle = () => document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]");
+        expect(document.querySelector("[data-inline-ai-handle-count]")?.textContent?.trim()).toBe("3");
+
+        // 没选字点拉手：载入全部 3 条批注，展示引文与各自意见
+        handle()!.click();
+        await flushPromises();
+        const rows = () => [...document.querySelectorAll<HTMLElement>("[data-inline-ai-place]")];
+        expect(rows()).toHaveLength(3);
+        expect(rows()[0]!.textContent).toContain("老哥");
+        expect(rows()[0]!.textContent).toContain("她只叫哥哥");
+        expect(rows()[1]!.textContent).toContain("补个动作");
+        expect(rows()[2]!.textContent).toContain("太直白");
+
+        // 去掉其中一处后仍保留其余两处，且不删文档里的批注
+        rows()[2]!.querySelector<HTMLButtonElement>("[data-inline-ai-place-drop]")!.click();
+        await flushPromises();
+        expect(rows()).toHaveLength(2);
+        expect(listComments(editor.state.doc)).toHaveLength(3);
+
+        // 重开载入全部 3 条，写一句管所有处的话后一起改
+        handle()!.click();
+        await flushPromises();
+        handle()!.click();
+        await flushPromises();
+        expect(rows()).toHaveLength(3);
+        const box = document.querySelector<HTMLTextAreaElement>("[data-inline-ai-prompt] textarea")!;
+        box.value = "整体语气克制一点";
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+        await flushPromises();
+
+        // 核对发给模型的内容：第 1 处只标了两字“老哥”，发出去带上了整句 + focus="老哥" + 各自意见 + 总体要求
+        expect(generations).toHaveLength(1);
+        const req = generations[0]!.request;
+        expect(req.instruction).toBe("整体语气克制一点");
+        expect(req.places).toHaveLength(3);
+        expect(req.places[0]).toMatchObject({
+            selection: "星瑾轻哼一声叫了声“老哥”，转身进了屋。",
+            focus: "老哥",
+            note: "她只叫哥哥",
+        });
+        expect(req.places[1]).toMatchObject({
+            selection: "他看了一眼表，没有说话。",
+            focus: "看了一眼表",
+            note: "补个动作",
+        });
+        expect(req.places[2]).toMatchObject({
+            selection: "桌上的蛋糕已经塌了。",
+            focus: "蛋糕已经塌了",
+            note: "太直白",
+        });
+
+        generations[0]!.finish({
+            outcome: "text",
+            texts: [
+                {text: "星瑾轻哼一声叫了声“哥哥”，转身进了屋。", cut: false},
+                {text: "他抬腕看了一眼表，没有说话。", cut: false},
+                {text: "桌上的蛋糕边缘已经发软。", cut: false},
+            ],
+        });
+        await flushPromises();
+
+        // 退回第 2 处，一起收下第 1 与第 3 处（收两退一）
+        rows()[1]!.querySelector<HTMLButtonElement>("button")!.click();
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-reject]")!.click();
+        await flushPromises();
+        expect(rows()).toHaveLength(2);
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+        await flushPromises();
+
+        // 收下的两处批注已标 done="true"，退回的第 2 处批注留着，未处理条数变成 1
+        expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["补个动作"]);
+        const saved = file();
+        expect(saved).toContain(`<comment body="她只叫哥哥" done="true">哥哥</comment>`);
+        expect(saved).toContain(`<comment body="补个动作">看了一眼表</comment>`);
+        expect(saved).toContain(`桌上的<comment body="太直白" done="true">蛋糕边缘已经发软</comment>。`);
+        expect(editor.getText()).toContain("桌上的蛋糕边缘已经发软。");
+
+        // 一次 Ctrl+Z：两处正文和两条批注的已处理状态一起退回原样
+        editor.commands.undo();
+        await flushPromises();
+        expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["她只叫哥哥", "补个动作", "太直白"]);
+        expect(file()).toBe(source);
+    });
+
+    it("十一条批注时先载入前十条并明示剩余一条，收下前十条后拉手显示剩余一条可继续改", async () => {
+        const lines = Array.from({length: 11}, (_, i) => `第${String(i + 1)}段里的<comment body="意见${String(i + 1)}">词${String(i + 1)}</comment>结束。`).join("\n\n") + "\n";
+        const {editor, generations} = harness(lines);
+        await flushPromises();
+        expect(document.querySelector("[data-inline-ai-handle-count]")?.textContent?.trim()).toBe("11");
+
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(10);
+        expect(document.querySelector("[data-inline-ai-overflow]")?.textContent).toContain("10");
+        expect(document.querySelector("[data-inline-ai-overflow]")?.textContent).toContain("1");
+
+        // 改完并全部收下前 10 条
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+        await flushPromises();
+        generations[0]!.finish({
+            outcome: "text",
+            texts: Array.from({length: 10}, (_, i) => ({text: `第${String(i + 1)}段里的新${String(i + 1)}结束。`, cut: false})),
+        });
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+        await flushPromises();
+
+        // 关掉撤回条后，拉手上清晰显示剩余的 1 条批注（第 11 条），再点就能改它
+        document.querySelector<HTMLButtonElement>('[data-inline-ai-undo] button[aria-label="关闭提示"]')!.click();
+        await flushPromises();
+        expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["意见11"]);
+        expect(document.querySelector("[data-inline-ai-handle-count]")?.textContent?.trim()).toBe("1");
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        expect(document.querySelector("[data-inline-ai-place]")?.textContent).toContain("意见11");
+        expect(document.querySelector("[data-inline-ai-overflow]")).toBeNull();
+    });
+});

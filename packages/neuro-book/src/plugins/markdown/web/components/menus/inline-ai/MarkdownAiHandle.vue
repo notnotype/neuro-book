@@ -9,6 +9,8 @@ import type zhCN from "../../../../locales/zh-CN.json";
 const props = withDefaults(defineProps<{
     /** 底部的行内编辑器正升起着。 */
     open: boolean;
+    /** 底部框里的输入框正聚焦（用于把拉手描边与底框高亮外圈对齐成一整块）。 */
+    focused?: boolean;
     /** 本章还没处理的批注条数：收着、又没有挂起的改稿时轻轻显示。 */
     comments?: number;
     /** 收起来、还没定完的改稿处数。 */
@@ -17,7 +19,7 @@ const props = withDefaults(defineProps<{
     busy?: boolean;
     /** 快捷键写法，放进提示。 */
     shortcut: string;
-}>(), {comments: 0, pending: 0, busy: false});
+}>(), {focused: false, comments: 0, pending: 0, busy: false});
 
 const emit = defineEmits<{(event: "toggle"): void}>();
 const text = usePluginText<typeof zhCN>("nbook.markdown");
@@ -44,6 +46,7 @@ const title = computed(() => (props.open ? `${text("ai.handle.close")} (Esc)` : 
         :aria-label="ariaLabel"
         :title="title"
         :data-open="props.open ? '' : undefined"
+        :data-focused="props.open && props.focused ? '' : undefined"
         :data-has-comments="showComments ? '' : undefined"
         :data-pending="showPending ? '' : undefined"
         data-inline-ai-handle
@@ -61,8 +64,8 @@ const title = computed(() => (props.open ? `${text("ai.handle.close")} (Esc)` : 
 
 <style scoped>
 /*
- * 贴底半圆拉手：高 24px（满足 24×24 可点目标下限），上两角取满半径形成半圆拱形，底边齐平。
- * 打开后贴在底部改写框顶边正中，用相同的面色与 1px 描边合为一体；`::after` 盖掉相接处的那一截顶边线。
+ * 贴底半圆拉手：高 24px（满足 24×24 可点目标下限），上两角取满半径形成拱形半圆，底边齐平。
+ * 打开后贴在底部改写框顶边正中，面色、1px 描边（含聚焦高亮）与底框完全一致；`::after` 只盖住两脚之间的底框顶边线，上下浑然一体。
  */
 .markdown-ai-handle {
     position: relative;
@@ -70,16 +73,14 @@ const title = computed(() => (props.open ? `${text("ai.handle.close")} (Esc)` : 
     align-items: center;
     justify-content: center;
     gap: 5px;
-    min-width: 56px;
+    min-width: 52px;
     height: 24px;
     padding: 0 14px;
-    border: 1px solid color-mix(in srgb, var(--text-main) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text-main) 14%, transparent);
     border-bottom: 0;
-    border-radius: 24px 24px 0 0;
-    background-color: color-mix(in srgb, var(--bg-panel) 92%, transparent);
-    -webkit-backdrop-filter: var(--overlay-blur);
-    backdrop-filter: var(--overlay-blur);
-    box-shadow: 0 -2px 8px color-mix(in srgb, var(--text-main) 4%, transparent);
+    border-radius: 999px 999px 0 0;
+    background-color: var(--bg-panel);
+    box-shadow: 0 -2px 10px color-mix(in srgb, var(--text-main) 7%, transparent);
     color: var(--text-muted);
     font-family: var(--font-ui);
     font-size: 11px;
@@ -96,16 +97,22 @@ const title = computed(() => (props.open ? `${text("ai.handle.close")} (Esc)` : 
 
 .markdown-ai-handle:hover,
 .markdown-ai-handle:focus-visible {
-    border-color: color-mix(in srgb, var(--text-main) 16%, transparent);
+    border-color: color-mix(in srgb, var(--text-main) 24%, transparent);
     background-color: var(--bg-panel);
     color: var(--text-main);
 }
 
 .markdown-ai-handle[data-open] {
-    border-color: color-mix(in srgb, var(--text-main) 9%, transparent);
-    background-color: color-mix(in srgb, var(--bg-panel) 96%, transparent);
-    box-shadow: 0 -3px 10px color-mix(in srgb, var(--text-main) 5%, transparent);
+    min-width: 50px;
+    padding: 0 14px;
+    border-color: color-mix(in srgb, var(--text-main) 13%, transparent);
+    background-color: var(--bg-panel);
+    box-shadow: 0 -4px 14px color-mix(in srgb, var(--text-main) 8%, transparent);
     color: var(--text-secondary);
+}
+
+.markdown-ai-handle[data-open][data-focused] {
+    border-color: color-mix(in srgb, var(--accent-main) 46%, var(--border-strong));
 }
 
 .markdown-ai-handle[data-open]:hover,
@@ -114,13 +121,13 @@ const title = computed(() => (props.open ? `${text("ai.handle.close")} (Esc)` : 
     color: var(--text-main);
 }
 
-/* 贴在改写框顶边时盖住相接处 1px 描边，上下看成同一块。 */
+/* 贴在改写框顶边时盖住两脚之间的 1px 外描边，左右 1px 描边脚正好与底框顶边线无缝相接。 */
 .markdown-ai-handle[data-open]::after {
     position: absolute;
     right: 0;
-    bottom: -1px;
+    bottom: -2px;
     left: 0;
-    height: 2px;
+    height: 3px;
     background-color: var(--bg-panel);
     content: "";
     pointer-events: none;

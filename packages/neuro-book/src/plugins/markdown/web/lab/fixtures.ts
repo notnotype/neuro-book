@@ -179,6 +179,7 @@ export const fixtures: LabFixture[] = [
             {id: "streaming", label: "正在写第二处", input: {props: {...PLACES, phase: "streaming", current: 2, spots: SPOTS.map((spot, at) => ({...spot, state: at === 0 ? "ready" : at === 1 ? "writing" : "waiting"}))}}},
             {id: "review", label: "一处一处定；第三处没写出来", input: {props: {...PLACES, phase: "review", current: 1, spots: SPOTS.map((spot, at) => ({...spot, state: at === 2 ? "missing" : "ready"}))}}},
             {id: "many", label: "圈满十处：折成几行", input: {props: {...PLACES, spots: Array.from({length: 10}, (_, at) => ({...SPOTS[at % 3]!, id: at + 1, number: at + 1}))}}},
+            {id: "comments", label: "按批注载入：带意见与超十条分批提示", input: {props: {...PLACES, overflow: 2, spots: [{id: 1, number: 1, quote: "老哥", note: "她只叫哥哥，不叫老哥", state: "waiting"}, {id: 2, number: 2, quote: "轻哼一声", note: "动作太轻佻，改成抿嘴", state: "waiting"}, {id: 3, number: 3, quote: "转身进了屋", note: "加一个关门声", state: "waiting"}]}}},
             {id: "english", label: "英文界面", input: {props: {...PLACES, phase: "review", current: 2, spots: SPOTS.map((spot) => ({...spot, state: "ready"}))}}},
         ],
         load: async () => withText(createSubjectFixture<typeof MarkdownAiPlaces>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPlaces.vue")).default, {events: ["pick", "drop", "next", "accept", "reject"], frame: PAPER})),

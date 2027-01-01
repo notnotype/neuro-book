@@ -7,8 +7,8 @@
  * 不剩就停下生成、回到 `idle`。
  */
 
-import {applyInlineDraft, closeInlineDraft, decideInlineDraft, draftPlain, findInlineDraftPlace, inlineDraftPlace, inlineDrafts, inlineDraftSource, markInlineDrafts, openInlineDraft, plainInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
-import type {InlineDraftLabels, InlineDraftPlace, InlineDraftView} from "@notnotype/nb-markdown/editor";
+import {applyInlineDraft, closeInlineDraft, decideInlineDraft, draftPlain, findInlineDraftPlace, inlineDraftPlace, inlineDrafts, inlineDraftSource, listComments, markInlineDrafts, openInlineDraft, plainInlineDraft, refOf, resetInlineDraft, resolveCommentInTransaction, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
+import type {CommentInfo, CommentRef, InlineDraftLabels, InlineDraftPlace, InlineDraftView} from "@notnotype/nb-markdown/editor";
 import {motionMs} from "@notnotype/nb-ui/composables";
 import type {Editor} from "@tiptap/core";
 import type {Transaction} from "@tiptap/pm/state";
@@ -18,6 +18,7 @@ import type {Ref} from "vue";
 import {INLINE_AFTER_CHARS, INLINE_BEFORE_CHARS, INLINE_BETWEEN_CHARS, INLINE_INSTRUCTION_MAX, INLINE_PLACES_MAX, INLINE_SELECTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
 import type {InlineAiService, InlineBeat, InlineChapter, InlineFailure, InlineRequest, InlineResult} from "nbook/plugins/inline-ai/shared/contracts";
 
+import {expandCommentSpans, expandSingleComment} from "./comment-span";
 import {typed} from "./typing";
 
 export type InlineTask = InlineRequest["task"];
@@ -43,8 +44,16 @@ interface Spot {
     readonly id: number;
     /** 正文与改写框里标的号，从 1 起。写要求时按正文里的先后排，开始写以后不再变。 */
     readonly number: number;
-    /** 原文开头几个字，在改写框里认它。 */
+    /** 原文开头几个字（批注来的则是原批注标出的字），在改写框里认它。 */
     readonly quote: string;
+    /** 这一处自己的修改意见（来自批注）；普通圈选为 undefined。 */
+    readonly note?: string;
+    /** 批注实际标出的局部字词（当草稿范围扩成了整句时发给模型）；与草稿原文相同时省略。 */
+    readonly focus?: string;
+    /** 对应的批注指纹；收下时在同一撤销步里把它标为已处理。 */
+    readonly comment?: CommentRef;
+    /** 对应的批注内存身份（行内批注的 `group`），同文档收下别处后用来刷新指纹序号。 */
+    readonly commentIdentity?: string;
     readonly drafts: readonly Draft[];
     /** 看着第几版。 */
     readonly at: number;
@@ -78,6 +87,7 @@ interface Parked {
     readonly spots: ReadonlyArray<Spot & {readonly place: InlineDraftPlace; readonly rejected: readonly number[]}>;
     readonly currentId: number | null;
     readonly docked: boolean;
+    readonly overflow: number;
     readonly failure: InlineFailure | null;
     readonly plain: boolean;
     readonly run: Run | null;
@@ -98,11 +108,13 @@ export interface LostDraft {
     readonly numbers: readonly number[];
 }
 
-/** 改写框里的一处：标号、原文开头，与此刻到了哪一步。`missing` 是这一轮写完了、唯独它没有稿。 */
+/** 改写框里的一处：标号、原文开头（及可选的批注意见），与此刻到了哪一步。`missing` 是这一轮写完了、唯独它没有稿。 */
 export interface InlineSpot {
     readonly id: number;
     readonly number: number;
     readonly quote: string;
+    /** 来自批注时的意见；普通圈选为 undefined。 */
+    readonly note?: string;
     readonly state: "waiting" | "writing" | "ready" | "missing";
 }
 
@@ -129,6 +141,8 @@ export interface OpenInline {
     readonly start?: boolean;
     /** 从底边小拉手打开时直接停在编辑区底部。 */
     readonly docked?: boolean;
+    /** 单条“按批注改写”带来的原批注：发送时扩到整句，收下时标为已处理。 */
+    readonly comment?: CommentInfo;
 }
 
 export function createInlineAiSession(options: {
@@ -157,6 +171,8 @@ export function createInlineAiSession(options: {
     const failure = ref<InlineFailure | null>(null);
     /** 又圈了一处，但已经圈满了。 */
     const full = ref(false);
+    /** 批注超过单次上限时，还有这么多条留到下一批处理。 */
+    const overflow = ref(0);
     /** 编辑器里的几处草稿此刻的样子，按在正文里的先后。 */
     const views = shallowRef<readonly InlineDraftView[]>([]);
     const view = computed(() => views.value.find((item) => item.id === currentId.value) ?? null);
@@ -203,6 +219,7 @@ export function createInlineAiSession(options: {
         currentId.value = null;
         docked.value = false;
         full.value = false;
+        overflow.value = 0;
         failure.value = null;
         beat.value = null;
         instruction.value = "";
@@ -315,8 +332,9 @@ export function createInlineAiSession(options: {
         if (service === null || editor === null || !editor.isEditable) return false;
         const before = inlineDrafts(editor.state).map((item) => item.id);
         const kind = request.task === "rewrite" ? "rewrite" : "insert";
+        const expanded = kind === "rewrite" && request.comment !== undefined ? expandSingleComment(editor.state.doc, request.comment) : null;
         const id = act(() => {
-            const added = openInlineDraft(editor, {kind, ...labelled()});
+            const added = openInlineDraft(editor, {kind, ...(expanded === null ? {} : {at: {from: expanded.from, to: expanded.to}}), ...labelled()});
             if (added !== null) closeInlineDraft(editor, before);
             return added;
         });
@@ -334,9 +352,68 @@ export function createInlineAiSession(options: {
         instruction.value = request.instruction ?? "";
         docked.value = request.docked === true || kind === "insert";
         currentId.value = id;
+        if (expanded !== null) {
+            spots.value = [{
+                id,
+                number: 1,
+                quote: expanded.quote,
+                ...(expanded.focus === "" ? {} : {focus: expanded.focus}),
+                comment: refOf(expanded.comment),
+                commentIdentity: expanded.comment.identity,
+                drafts: [],
+                at: 0,
+            }];
+        }
         arrange(editor);
         opened.value += 1;
         if (request.start === true) generate();
+        return true;
+    }
+
+    /** 把本章未处理的批注（最多 `INLINE_PLACES_MAX` 条）一起载入底部行内编辑器，每处带上整句与自己的意见；超出的记在 `overflow`。 */
+    function openComments(comments: readonly CommentInfo[]): boolean {
+        const editor = options.editor();
+        if (service === null || editor === null || !editor.isEditable) return false;
+        const plan = expandCommentSpans(editor.state.doc, comments, INLINE_PLACES_MAX);
+        if (plan.items.length === 0) return false;
+        const before = inlineDrafts(editor.state).map((item) => item.id);
+        const created: Spot[] = [];
+        let extraSkipped = 0;
+        act(() => {
+            closeInlineDraft(editor, before);
+            for (const item of plan.items) {
+                const id = openInlineDraft(editor, {kind: "rewrite", at: {from: item.from, to: item.to}, ...labelled()});
+                if (id === null) {
+                    extraSkipped += 1;
+                    continue;
+                }
+                created.push({
+                    id,
+                    number: created.length + 1,
+                    quote: item.quote,
+                    note: item.comment.body.trim(),
+                    ...(item.focus === "" ? {} : {focus: item.focus}),
+                    comment: refOf(item.comment),
+                    commentIdentity: item.comment.identity,
+                    drafts: [],
+                    at: 0,
+                });
+            }
+        });
+        if (created.length === 0) return false;
+        clear(true);
+        forgetApplied();
+        lost.value = null;
+        phase.value = "prompt";
+        task.value = "rewrite";
+        beat.value = null;
+        instruction.value = "";
+        docked.value = true;
+        overflow.value = plan.overflow + extraSkipped;
+        spots.value = created;
+        currentId.value = created[0]!.id;
+        arrange(editor);
+        opened.value += 1;
         return true;
     }
 
@@ -404,10 +481,20 @@ export function createInlineAiSession(options: {
         const previous = ids.length === 1 ? spots.value.find((item) => item.id === ids[0]) : undefined;
         // 本章参考永远全带，界面上不给关。
         const notes = (items: readonly string[] = []): string[] => items.slice(0, NOTES_MAX).map((item) => item.slice(0, NOTE_MAX));
+        const selectedSpots = ids.map((id) => spots.value.find((item) => item.id === id));
         const request: InlineRequest = {
             task: task.value,
             instruction: (refine === "" ? instruction.value : refine).trim().slice(0, INLINE_INSTRUCTION_MAX),
-            places: source.places.map((place) => ({...place})),
+            places: source.places.map((place, index) => {
+                const item = selectedSpots[index];
+                const note = refine === "" && item?.note !== undefined && item.note !== "" ? item.note.slice(0, INLINE_INSTRUCTION_MAX) : undefined;
+                const focus = item?.focus !== undefined && item.focus !== "" && item.focus !== place.selection ? item.focus.slice(0, INLINE_SELECTION_MAX) : undefined;
+                return {
+                    ...place,
+                    ...(note === undefined ? {} : {note}),
+                    ...(focus === undefined ? {} : {focus}),
+                };
+            }),
             after: source.after,
             beat: beat.value?.detail.slice(0, BEAT_MAX) ?? "",
             beats: notes(chapter.value?.beats.value.map((item) => item.detail)),
@@ -541,10 +628,10 @@ export function createInlineAiSession(options: {
         show(editor, item.id, item.at + by);
     }
 
-    /** 换到这一处；正在写、写要求时不换。 */
+    /** 换到这一处；正在写时不换。写要求时也允许定位看上下文。 */
     function pick(id: number): void {
         const editor = options.editor();
-        if (editor === null || phase.value !== "review" || !spots.value.some((item) => item.id === id)) return;
+        if (editor === null || (phase.value !== "review" && phase.value !== "prompt") || !spots.value.some((item) => item.id === id)) return;
         currentId.value = id;
         mark(editor);
     }
@@ -607,6 +694,7 @@ export function createInlineAiSession(options: {
             spots: kept,
             currentId: currentId.value,
             docked: docked.value,
+            overflow: overflow.value,
             failure: failure.value,
             plain: view.value?.plain ?? false,
             run: running,
@@ -680,7 +768,18 @@ export function createInlineAiSession(options: {
         refinement.value = item.refinement;
         failure.value = item.failure;
         docked.value = item.docked;
-        spots.value = back.map(({spot, id}) => ({id, number: spot.number, quote: spot.quote, drafts: spot.drafts, at: spot.at}));
+        overflow.value = item.overflow;
+        spots.value = back.map(({spot, id}) => ({
+            id,
+            number: spot.number,
+            quote: spot.quote,
+            ...(spot.note === undefined ? {} : {note: spot.note}),
+            ...(spot.focus === undefined ? {} : {focus: spot.focus}),
+            ...(spot.comment === undefined ? {} : {comment: spot.comment}),
+            ...(spot.commentIdentity === undefined ? {} : {commentIdentity: spot.commentIdentity}),
+            drafts: spot.drafts,
+            at: spot.at,
+        }));
         currentId.value = back.find((one) => one.spot.id === item.currentId)?.id ?? back[0]!.id;
         resumed.value = true;
         opened.value += 1;
@@ -707,18 +806,38 @@ export function createInlineAiSession(options: {
     }
 
     /**
-     * 收下：正看着的一处，或（`all`）剩下的每一处，每次是撤销里单独的一步。一处改动都没留时不写，返回 false。还有没定的就换到下一处。
+     * 收下：正看着的一处，或（`all`）剩下的每一处，每次是撤销里单独的一步；有对应批注的在同一事务里标成已处理，一次 Ctrl+Z 一起退。
+     * 一处改动都没留时不写，返回 false。还有没定的就换到下一处。
      */
     function accept(all = false): boolean {
         const editor = options.editor();
         if (editor === null || phase.value !== "review") return false;
         const ids = spots.value.filter((item) => all || item.id === currentId.value).map((item) => item.id);
         const kept = views.value.filter((item) => ids.includes(item.id) && (item.kind === "insert" || item.hunks.some((hunk) => hunk.accepted))).length;
-        if (!act(() => applyInlineDraft(editor, ids))) return false;
+        const commentById = new Map<number, CommentRef>();
+        for (const item of spots.value) if (ids.includes(item.id) && item.comment !== undefined) commentById.set(item.id, item.comment);
+        const appliedNow = act(() => applyInlineDraft(editor, ids, commentById.size === 0 ? undefined : {
+            after: (tr, {ids: wrote, before, mapping}) => {
+                for (const id of wrote) {
+                    const target = commentById.get(id);
+                    if (target !== undefined) resolveCommentInTransaction(tr, before, target, mapping);
+                }
+            },
+        }));
+        if (!appliedNow) return false;
         steps += 1;
         places += kept;
         const done = {kind: task.value === "rewrite" ? "rewrite" as const : "insert" as const, places, steps};
         remove(ids);
+        // 剩下的几处若来自批注，前面几条标已处理后序号会往前挪，用内存身份顺手刷新指纹序号，哪怕有两条同文同意见的批注也不错位。
+        if (spots.value.some((item) => item.comment !== undefined)) {
+            const currentComments = listComments(editor.state.doc);
+            spots.value = spots.value.map((item) => {
+                if (item.comment === undefined) return item;
+                const matched = item.commentIdentity === undefined ? undefined : currentComments.find((info) => info.identity === item.commentIdentity);
+                return matched === undefined ? item : {...item, comment: refOf(matched), commentIdentity: matched.identity};
+            });
+        }
         if (spots.value.length === 0) finish(done);
         return true;
     }
@@ -743,14 +862,15 @@ export function createInlineAiSession(options: {
         failure,
         tooLong,
         full,
+        overflow,
         docked,
         views,
         view,
         currentId,
         /** 这一轮还没定的几处。 */
-        spots: computed<readonly InlineSpot[]>(() => spots.value.map(({id, number, quote, drafts}) => {
+        spots: computed<readonly InlineSpot[]>(() => spots.value.map(({id, number, quote, note, drafts}) => {
             const drawn = views.value.find((item) => item.id === id)?.phase;
-            return {id, number, quote, state: drawn === "streaming" ? "writing" : drafts.length > 0 ? "ready" : phase.value === "review" ? "missing" : "waiting"};
+            return {id, number, quote, ...(note === undefined ? {} : {note}), state: drawn === "streaming" ? "writing" : drafts.length > 0 ? "ready" : phase.value === "review" ? "missing" : "waiting"};
         })),
         applied,
         current,
@@ -759,6 +879,7 @@ export function createInlineAiSession(options: {
         version: computed(() => (spot.value?.at ?? 0) + 1),
         versions: computed(() => spot.value?.drafts.length ?? 0),
         open,
+        openComments,
         circle,
         generate,
         rush,
