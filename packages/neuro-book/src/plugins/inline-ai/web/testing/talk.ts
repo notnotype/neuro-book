@@ -5,6 +5,7 @@
 
 import {computed, shallowRef} from "vue";
 
+import {INLINE_PLACES_MAX} from "../../shared/contracts";
 import type {InlineDelivery, InlineFailure, InlineRequest, InlineSaid, InlineTalk} from "../../shared/contracts";
 
 export type ScriptedResult =
@@ -38,6 +39,8 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
     const deliveries: InlineDelivery[] = [];
     let refusal: InlineFailure | null = null;
     let current: {readonly ids: readonly string[]; readonly stop: AbortController} | null = null;
+    /** 这次请求里最后写到的是第几处：停下时只有它是半截，别的都写完了（收尾标签到了），哪怕模型不按先后写。 */
+    let writing = -1;
 
     const patch = (ids: readonly string[], change: (item: InlineSaid) => InlineSaid): void => {
         said.value = said.value.map((item) => (ids.includes(item.id) ? change(item) : item));
@@ -71,6 +74,7 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
         const ids = next.map((item) => item.id);
         const stop = new AbortController();
         current = {ids, stop};
+        writing = -1;
         running.value = true;
         // 取走的先后才是说过的先后，还排着的总在最后。
         const waiting = said.value.filter((item) => !ids.includes(item.id) && (item.state === "queued" || item.state === "held"));
@@ -82,7 +86,9 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
             requests: asked,
             signal: stop.signal,
             text: (value, place = 0) => {
-                if (live()) put(ids, place, value);
+                if (!live()) return;
+                put(ids, place, value);
+                writing = place;
             },
             finish: (result) => {
                 if (!live()) return;
@@ -97,14 +103,12 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
             },
         });
     };
-    /** 停下、没写成：后面已经开始写的几处算写完了，半截的一处丢掉；排着的留着。 */
+    /** 停下、没写成：写完的几处留着，正写到一半的那一处丢掉；排着的留着。 */
     const end = (state: "stopped" | "failed", failure: InlineFailure | null): void => {
         if (current === null) return;
         const {ids, stop} = current;
         current = null;
-        const places = ids.flatMap((id) => said.value.find((item) => item.id === id)!.places);
-        const last = places.findLastIndex(({text}) => text !== null);
-        if (last >= 0) put(ids, last, null);
+        if (writing >= 0) put(ids, writing, null);
         patch(ids, (item) => ({...item, state, failure}));
         said.value = said.value.map((item) => (item.state === "queued" ? {...item, state: "held"} : item));
         running.value = false;
@@ -119,6 +123,8 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
         running: computed(() => running.value),
         say: ({id: message, address, request}: Message, delivery) => {
             if (refusal !== null) return Promise.resolve({ok: false, reason: refusal});
+            // 与真的服务端一样：处数超了照实说，不进会话。
+            if (request.places.length > INLINE_PLACES_MAX) return Promise.resolve({ok: false, reason: "too-many"});
             deliveries.push(delivery);
             requests.set(message, request);
             said.value = [...said.value, {id: message, window: id, address, text: request.instruction, task: request.task, delivery: delivery === "steer" ? "steer" : "followup", state: "queued", failure: null, places: placesOf(request)}];
@@ -136,10 +142,12 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
             patch([message], (item) => ({...item, text: request.instruction, places: placesOf(request)}));
             return Promise.resolve(true);
         },
-        stop: () => {
+        stop: async () => {
+            // 真的那一份隔着一次远程调用才停：窗口先按自己手头的稿收尾，之后才收到停下的结果。
+            await Promise.resolve();
             const live = current !== null;
             end("stopped", null);
-            return Promise.resolve(live);
+            return live;
         },
         resume: () => {
             said.value = said.value.map((item) => (item.state === "held" ? {...item, state: "queued"} : item));

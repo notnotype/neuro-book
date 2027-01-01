@@ -69,6 +69,10 @@ export class TalkLog {
     get waiting(): boolean {
         return [...this.#said.values()].some((item) => item.state === "queued" || item.state === "held");
     }
+    /** 留着的第一句要做的事：空闲时再说一句，内核先放行留着的，头一次请求答它。没有留着的为 null。 */
+    get held(): InlineSaid["task"] | null {
+        return [...this.#said.values()].find((item) => item.state === "held")?.task ?? null;
+    }
 
     /**
      * 手头这次请求发出去以后，下一次请求要做的事：有补充说明时还是这一轮的，没有时是排在最前的那句。不在请求中、后面没有话时为 null。

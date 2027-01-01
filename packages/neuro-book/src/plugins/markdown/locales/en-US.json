@@ -130,6 +130,7 @@
             "quota": "The model service is out of quota",
             "rate-limit": "Too many requests; try again shortly",
             "network": "Can't reach the model service",
+            "too-many": "A message can cover at most 10 passages; leave some out before sending",
             "provider": "The model returned nothing this time; try again"
         },
         "chapter": {
@@ -187,7 +188,8 @@
             "next": "Next place",
             "acceptAll": "Accept all",
             "rejectAll": "Revert all",
-            "full": "A message can cover at most {{count}} passages",
+            "full": "A message can cover at most {{count}} passages, counting the ones still being written",
+            "tooMany": "A message can cover at most {{count}} passages; leave some out before sending",
             "overflow": "Up to {{limit}} places at once — rewriting the first {{limit}} comments; {{rest}} more waiting after this batch",
             "overlapDeferred": "{{count}} overlapping comments deferred until after this batch",
             "overflowAndOverlap": "Up to {{limit}} places at once — {{rest}} over the limit and {{overlap}} overlapping, waiting after this batch",

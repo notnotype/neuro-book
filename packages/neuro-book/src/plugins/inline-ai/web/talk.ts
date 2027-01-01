@@ -9,25 +9,10 @@ import type {InlineTalk, InlineTalkState} from "../shared/contracts";
 const useTalk = (context: ActivationContext) => context.remote.use(inlineAiContract);
 export type TalkRemote = ReturnType<typeof useTalk>;
 
-const WINDOW_KEY = "nbook.inline-ai/window";
-/** 这个标签页的号：刷新后还是它，排着的几处才认得回来。存不了（隐私模式）时每次取新的。 */
-function windowId(): string {
-    const store = (globalThis as {readonly sessionStorage?: {getItem(key: string): string | null; setItem(key: string, value: string): void}}).sessionStorage;
-    try {
-        const known = store?.getItem(WINDOW_KEY) ?? null;
-        if (known !== null) return known;
-        const made = crypto.randomUUID();
-        store?.setItem(WINDOW_KEY, made);
-        return made;
-    } catch {
-        return crypto.randomUUID();
-    }
-}
-
 const NOTHING: InlineTalkState = {revision: -1, running: false, said: []};
 
-export function openTalk(remote: TalkRemote, project: string | null, signal: AbortSignal): InlineTalk {
-    const window = windowId();
+/** `window` 是这个标签页的号（`window.ts`）。 */
+export function openTalk(remote: TalkRemote, project: string | null, signal: AbortSignal, window: string): InlineTalk {
     const state = shallowRef(NOTHING);
     const take = (next: InlineTalkState): void => {
         // 取来的一份可能比先到的事件旧；服务端重开后从头数，断线重连时会先清掉（见下面的 `reload`）。
@@ -64,7 +49,8 @@ export function openTalk(remote: TalkRemote, project: string | null, signal: Abo
         say: async ({id, address, request}, delivery) => {
             await ready.catch(() => undefined);
             const result = await remote.say({project, delivery, payload: {id, window, address, request}});
-            return result.ok ? result.value : {ok: false, reason: "network"};
+            // 链路上的失败只有送不到才算连不上；参数不合（窗口写错了请求）重试也没用，归 `provider`。
+            return result.ok ? result.value : {ok: false, reason: result.code === "invalid-input" ? "provider" : "network"};
         },
         take: (id) => done(remote.take({project, id})),
         revise: ({id, address, request}) => done(remote.revise({project, payload: {id, window, address, request}})),

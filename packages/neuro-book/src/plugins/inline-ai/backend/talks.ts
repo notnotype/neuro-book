@@ -13,7 +13,7 @@ import type {AgentService} from "nbook/plugins/agent/shared/contracts";
 import {defineRecord} from "nbook/shared/storage";
 import type {RecordHandle, StorageService} from "nbook/shared/storage";
 
-import {INLINE_PROFILE} from "../shared/contracts";
+import {INLINE_PLACES_MAX, INLINE_PROFILE} from "../shared/contracts";
 import type {InlineFailure, InlineDelivery, InlinePayload, InlineRequest, InlineSayResult, InlineTalkState} from "../shared/contracts";
 import {TalkLog} from "./talk-log";
 
@@ -99,14 +99,20 @@ export class Talk {
 
     say(payload: InlinePayload, delivery: InlineDelivery): Promise<InlineSayResult> {
         return this.#in(async () => {
+            // 窗口那边挡着，到这里的是漏掉的路径：照实说是处数超了，不进会话。
+            if (payload.request.places.length > INLINE_PLACES_MAX) return {ok: false, reason: "too-many"};
             const model = this.#model(payload.request.task);
             if (typeof model !== "string") return {ok: false, reason: model.failure};
             const opened = (await this.#resume()) ?? (await this.#create());
             if (opened === null) return {ok: false, reason: "provider"};
             const {session, log} = opened;
             const input = inputOf(payload);
-            // 正在跑的那一轮用着它的模型；排着的快轮到时再换（`#prepare`）。
-            if (log.clear) await this.#use(opened, model);
+            // 正在跑的那一轮用着它的模型；排着的快轮到时再换（`#prepare`）。停下后留着几句时，发这一句会先把它们放行，头一次请求
+            // 答的是留着的第一句（内核按缓冲区的先后取），照它的任务选；它的模型用不了时只好用这一句的。
+            if (log.clear) {
+                const lead = log.held === null ? model : this.#model(log.held);
+                await this.#use(opened, typeof lead === "string" ? lead : model);
+            }
             const sent = log.running && delivery !== "prompt" ? await session.enqueue({commandId: randomUUID(), input, mode: delivery}) : await session.send({commandId: randomUUID(), input});
             if (sent.ok) return {ok: true};
             this.options.report("say-rejected", `稿纸上的一句话没送进会话：${sent.code}`);

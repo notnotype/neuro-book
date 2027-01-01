@@ -89,7 +89,7 @@ const session = createInlineAiSession({
     onBlocked: () => float.value?.nudge(),
     validate: validateMarkdown,
 });
-const {phase, task, beat, instruction, asking, failure, acceptBlocked, tooLong, full, overflow, overlapDeferred, docked, spots, views, view, currentId, applied, dropped, lost, current, opened, resumed, version, versions, talk} = session;
+const {phase, task, beat, instruction, asking, failure, acceptBlocked, tooLong, tooMany, full, overflow, overlapDeferred, docked, spots, views, view, currentId, applied, dropped, lost, current, opened, resumed, version, versions, talk} = session;
 /** 对话里说过的、正不正在写：同一部作品别处的也算。 */
 const said = computed(() => talk?.said.value ?? []);
 const running = computed(() => phase.value === "streaming" || talk?.running.value === true);
@@ -619,6 +619,7 @@ defineExpose({
                     :accept-blocked="acceptBlocked"
                     :full="full"
                     :too-long="tooLong"
+                    :too-many="tooMany"
                     :overflow="overflow"
                     :overlap-deferred="overlapDeferred"
                     :comments="docked && spots.length <= 1 && task === 'continue' ? unresolvedComments.length : 0"

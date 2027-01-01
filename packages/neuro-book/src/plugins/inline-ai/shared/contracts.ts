@@ -33,6 +33,10 @@ export const INLINE_INSTRUCTION_MAX = 1000;
 export const INLINE_PROFILE = "nbook.inline-ai.writer";
 /** 一处的号：窗口取，同一场对话里不重复。模型照抄它，所以短、只有小写字母与数字。 */
 export const INLINE_KEY_PATTERN = "^[a-z0-9]{2,12}$";
+/**
+ * 窗口在 `sessionStorage` 里记没收下的稿用的键前缀，后面接文档地址。稿纸（`nbook.markdown`）照它写；复制出来的标签页由这里按它清掉带过来的稿。
+ */
+export const INLINE_KEPT_PREFIX = "nbook.inline-ai/draft:";
 
 const NOTES = {maxItems: 40};
 const PlaceSchema = Type.Object({
@@ -75,9 +79,9 @@ export type InlineRequest = Static<typeof InlineRequestSchema>;
 
 /**
  * 没写成的几类原因：`unconfigured` 是主力还没选模型，别的角色没单独选时都跟着它；`unusable` 是选了、但那个模型停用了或没了；`auth` 是密钥没填或
- * 不对；`quota`、`rate-limit`、`network` 各自有不同的下一步；其余归 `provider`。
+ * 不对；`quota`、`rate-limit`、`network` 各自有不同的下一步；`too-many` 是一句话管的处数超过 `INLINE_PLACES_MAX`，没进会话；其余归 `provider`。
  */
-const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("unusable"), Type.Literal("auth"), Type.Literal("quota"), Type.Literal("rate-limit"), Type.Literal("network"), Type.Literal("provider")]);
+const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("unusable"), Type.Literal("auth"), Type.Literal("quota"), Type.Literal("rate-limit"), Type.Literal("network"), Type.Literal("too-many"), Type.Literal("provider")]);
 export type InlineFailure = Static<typeof FailureSchema>;
 
 export type InlineDelivery = "prompt" | "steer" | "followup";
@@ -94,6 +98,16 @@ export const InlinePayloadSchema = Type.Object({
     request: InlineRequestSchema,
 }, {additionalProperties: false});
 export type InlinePayload = Static<typeof InlinePayloadSchema>;
+/** `say` 在线上收的处数最多到这里：再多就是坏请求了。 */
+const SAY_PLACES_MAX = INLINE_PLACES_MAX * 10;
+/**
+ * `say` 收的那一份：只有处数比 `InlinePayloadSchema` 宽。超了 `INLINE_PLACES_MAX` 的由服务端照实交回 `too-many`；在线上就卡掉的话，窗口只拿到一个校验失败，
+ * 作者看到的会是“连不上”。进会话的仍是 `InlinePayloadSchema`。
+ */
+const SayPayloadSchema = Type.Object({
+    ...InlinePayloadSchema.properties,
+    request: Type.Object({...InlineRequestSchema.properties, places: Type.Array(PlaceSchema, {minItems: 1, maxItems: SAY_PLACES_MAX})}, {additionalProperties: false}),
+}, {additionalProperties: false});
 
 const SaidPlaceSchema = Type.Object({
     key: Type.String(),
@@ -146,7 +160,7 @@ export const inlineAiContract = defineRemoteService({
     methods: {
         talk: {input: InProject, output: TalkSchema, effect: "read"},
         /** 说一句。`steer`、`followup` 在没有运行时等同 `prompt`。交回只表示收下了，稿从 `changed`、`delta` 来。 */
-        say: {input: Type.Object({project: Project, delivery: Type.Union([Type.Literal("prompt"), Type.Literal("steer"), Type.Literal("followup")]), payload: InlinePayloadSchema}, {additionalProperties: false}), output: SayResult, effect: "write"},
+        say: {input: Type.Object({project: Project, delivery: Type.Union([Type.Literal("prompt"), Type.Literal("steer"), Type.Literal("followup")]), payload: SayPayloadSchema}, {additionalProperties: false}), output: SayResult, effect: "write"},
         /** 从排队里拿掉一句；已经被取走的为 `ok: false`。取出来改、删都是它。 */
         take: {input: OneMessage, output: Done, effect: "write"},
         /** 换掉排着的一句管的几处（其中一处的原文没了）；已经被取走的为 `ok: false`。 */
@@ -343,7 +357,7 @@ export interface InlineTalk {
     /** 按先后，排着的在最后；写着的几处边写边长。 */
     readonly said: Readonly<Ref<readonly InlineSaid[]>>;
     readonly running: Readonly<Ref<boolean>>;
-    /** 连不上服务端时算 `network`。 */
+    /** 连不上服务端时算 `network`；管的处数超了是 `too-many`。 */
     say(message: {readonly id: string; readonly address: string | null; readonly request: InlineRequest}, delivery: InlineDelivery): Promise<InlineSayResult>;
     take(id: string): Promise<boolean>;
     revise(message: {readonly id: string; readonly address: string | null; readonly request: InlineRequest}): Promise<boolean>;

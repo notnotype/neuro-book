@@ -19,7 +19,7 @@ import {keyEventMatches} from "nbook/plugins/editor/web/key-event";
 import type {ChangeGroup, HistoryRevert, RevertOutcome} from "nbook/plugins/history/shared/contracts";
 import type {AiAssist, InlineAiService, InlineChapterSource, InlineTalk} from "nbook/plugins/inline-ai/shared/contracts";
 import {memoryTalk} from "nbook/plugins/inline-ai/web/testing/talk";
-import type {ScriptedResult} from "nbook/plugins/inline-ai/web/testing/talk";
+import type {Generation, ScriptedResult} from "nbook/plugins/inline-ai/web/testing/talk";
 import {markdownCatalogs} from "nbook/plugins/markdown/web/text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
@@ -2447,5 +2447,82 @@ describe("同一场对话", () => {
         await click("[data-inline-ai-renew]");
         expect(document.querySelector("[data-inline-ai-said]")).toBeNull();
         expect(document.querySelector("[data-inline-ai-history]")).toBeNull();
+    });
+
+    it.each(["停下", "没写成"])("接着写的时候又圈了一句，这一轮%s：两处回到引用里；再发时圈着的原文按改写带上，接着写另成一句，全部收下一个字都不丢", async (how) => {
+        const {editor, generations, talk, file} = harness("他掏出一叠钱。\n\n雨停了。\n");
+        editor.commands.focus("end");
+        await pressJ(editor);
+        await say("往下写");
+        expect(generations[0]!.request.task).toBe("continue");
+        generations[0]!.text("她没");
+        await cite(editor, "他掏出一叠钱。");
+        // 圈着字时停止键让给发送：停下的是别处（另一栏、另一个窗口）按的。
+        if (how === "停下") await talk.stop();
+        else generations[0]!.finish({outcome: "failed", reason: "provider"});
+        await flushPromises();
+        expect([quotes(), line().value]).toEqual([["他掏出一叠钱。"], "往下写"]);
+        await say("冷一点");
+        expect(generations[1]!.request).toMatchObject({task: "rewrite", instruction: "冷一点", places: [{selection: "他掏出一叠钱。"}]});
+        generations[1]!.finish(all("他转身走了。"));
+        await flushPromises();
+        expect(generations[2]!.request).toMatchObject({task: "continue", instruction: "冷一点", places: [{selection: "", before: expect.stringContaining("雨停了。")}]});
+        generations[2]!.finish(all("风从巷口吹进来。"));
+        await flushPromises();
+        await click("[data-inline-ai-accept-all]");
+        expect(file()).toBe("他转身走了。\n\n雨停了。\n\n风从巷口吹进来。\n");
+    });
+
+    it("一句话最多 10 处：写着 10 处时再圈说明上限；停下后 10 处回到引用里，再发还是 10 处", async () => {
+        const lines = [..."甲乙丙丁戊己庚辛壬癸子"].map((name) => `${name}${name}走了。`);
+        const {editor, generations, talk} = harness(`${lines.join("\n\n")}\n`);
+        await cite(editor, ...lines.slice(0, 10));
+        await say("都短一点");
+        expect(generations[0]!.request.places).toHaveLength(10);
+        await cite(editor, lines[10]!);
+        expect(find("[data-inline-ai-box] > [role=alert]").textContent).toContain("最多说 10 处");
+        expect(quotes()).toEqual([]);
+        await talk.stop();
+        await flushPromises();
+        expect(quotes()).toHaveLength(10);
+        await cite(editor, lines[10]!);
+        expect(quotes()).toHaveLength(10);
+        await say("再短");
+        expect(generations.map(({request}) => request.places.length)).toEqual([10, 10]);
+    });
+
+    it("排着的话取出来改，引用超过 10 处：引用都留着、发不出去，说明去掉几处；去掉以后照常发", async () => {
+        const lines = [..."甲乙丙丁戊己庚辛壬癸子丑寅卯"].map((name) => `${name}${name}走了。`);
+        const {editor, generations, talks} = harness(`${lines.join("\n\n")}\n`);
+        await cite(editor, ...lines.slice(0, 3));
+        await say("短一点");
+        // 正在写的 3 处也占数：还能再圈 7 处。
+        await cite(editor, ...lines.slice(3, 10));
+        await say("冷一点", {ctrlKey: true});
+        await cite(editor, ...lines.slice(10, 14));
+        await click("[data-queued-edit]");
+        expect(quotes()).toHaveLength(11);
+        expect(find("[data-inline-ai-box] > [role=alert]").textContent).toContain("去掉几处再发");
+        key(line(), {key: "Enter"});
+        await flushPromises();
+        expect(talks.deliveries).toEqual(["prompt", "followup"]);
+        await click("[data-inline-ai-place-drop]");
+        key(line(), {key: "Enter"});
+        await flushPromises();
+        expect(talks.deliveries).toEqual(["prompt", "followup", "steer"]);
+        generations[0]!.finish(all("甲。", "乙。", "丙。"));
+        await flushPromises();
+        expect(generations[1]!.request.places).toHaveLength(10);
+    });
+
+    it("模型不按先后写时停下：已经写完的那一处留着，写到一半的与没写的回到引用里", async () => {
+        const {editor, generations} = harness(THREE);
+        await cite(editor, "雨停了，", "他掏钱，", "灯灭了。");
+        await say("更笨");
+        generations[0]!.text("灯全灭了。", 2);
+        generations[0]!.text("雨", 0);
+        await click("[data-inline-ai-stop]");
+        expect(added(editor)).toEqual(["全"]);
+        expect([quotes(), line().value]).toEqual([["雨停了，", "他掏钱，"], "更笨"]);
     });
 });

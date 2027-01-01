@@ -80,6 +80,28 @@ const said = (talk: InlineTalk, id: string): InlineSaid | undefined => talk.said
 const settled = (talk: InlineTalk, id: string): Promise<true> => waitUntil(`${id} 有了结果`, () => ["done", "failed", "stopped"].includes(said(talk, id)?.state ?? ""));
 const texts = (talk: InlineTalk, id: string): (string | null)[] => said(talk, id)?.places.map((item) => item.text) ?? [];
 
+/** 一次请求里作者这一轮新说的话：最后一条模型回复之后的那几条消息。 */
+const fresh = (index: number): string => {
+    const {messages} = endpoint.requests[index]!;
+    const after = messages.slice(messages.findLastIndex((item) => item.role === "assistant") + 1);
+    return after.map((item) => (typeof item.content === "string" ? item.content : JSON.stringify(item.content))).join("\n");
+};
+/** 这几句话末尾的“交回”清单，一句一份。 */
+const lists = (words: string): string[][] => [...words.matchAll(/交回：((?:<edit id=\\?"[a-z0-9]+\\?">…<\/edit>)+)/gu)].map((found) => [...found[1]!.matchAll(/id=\\?"([a-z0-9]+)/gu)].map((key) => key[1]!));
+/**
+ * 假模型照系统说明办事：挂住的那次请求到了以后，把这次收到的几句话的“交回”清单合起来逐号交回，再放行。交回每句话各自的清单。
+ * 系统说明要求合起来交（`prompt.ts`），所以这里照做；真模型只交最后一份清单时，前面那句就没有稿。
+ */
+async function answer(gate: {readonly arrived: Promise<void>; release(): void}, write: (key: string) => string = (key) => `${key}的新稿。`): Promise<{readonly lists: string[][]; readonly model: string}> {
+    await gate.arrived;
+    const index = endpoint.requests.length - 1;
+    const asked = lists(fresh(index));
+    expect(endpoint.requests[index]!.system).toContain("把这几份清单里的号合起来");
+    endpoint.script(edit(...[...new Set(asked.flat())].map((key): [string, string] => [key, write(key)])));
+    gate.release();
+    return {lists: asked, model: endpoint.requests[index]!.model};
+}
+
 describe("说一句话", () => {
     test("管着两处：合成一次请求，正文里圈出来、各处意见与参考都给了；稿按号分回去，与先后无关", async () => {
         const {talk} = await opened();
@@ -159,6 +181,18 @@ describe("说一句话", () => {
 
         const broken = await opened({settings: roles({fast: "local/gone", main: "local/big"})});
         expect(await broken.talk.say(message(ask("", [place("a1", "坏。")])), "prompt")).toEqual({ok: false, reason: "unusable"});
+    });
+
+    test("一句话管的超过 10 处：照实说是处数超了（不是连不上），不进会话、不调模型；10 处照常", async () => {
+        const {talk} = await opened();
+        const keys = Array.from({length: 11}, (_, index) => `k${String(index + 10)}`);
+        expect(await talk.say(message(ask("", keys.map((key) => place(key, `${key}的原文。`)))), "prompt")).toEqual({ok: false, reason: "too-many"});
+        expect([talk.said.value, count()]).toEqual([[], 0]);
+        endpoint.script(edit(...keys.slice(0, 10).map((key): [string, string] => [key, "好。"])));
+        const ten = message(ask("", keys.slice(0, 10).map((key) => place(key, `${key}的原文。`))));
+        await tell(talk, ten, "prompt");
+        await settled(talk, ten.id);
+        expect(said(talk, ten.id)?.state).toBe("done");
     });
 
     test("会话不出现在会话列表里，没有工具，提示词里没有人设与记忆", async () => {
@@ -298,6 +332,57 @@ describe("补充与排队", () => {
         expect(await talk.resume()).toBe(true);
         await settled(talk, two.id);
         expect(texts(talk, two.id)).toEqual(["乙乙。"]);
+    });
+
+    test("写的时候连发两条补充：并进同一次请求，系统说明要两句的号都交回；两句各自的几处都有稿，没有哪句算失败", async () => {
+        const {talk} = await opened();
+        const first = endpoint.hold();
+        const one = message(ask("短一点", [place("a1", "甲。")]));
+        await tell(talk, one, "prompt");
+        await first.arrived;
+        const [c, d] = [message(ask("冷一点", [place("c3", "丙。")])), message(ask("热一点", [place("d4", "丁。"), place("e5", "戊。")]))];
+        await tell(talk, c, "steer");
+        await tell(talk, d, "steer");
+        await waitUntil("两条补充排着", () => said(talk, d.id)?.state === "queued");
+        const second = endpoint.hold();
+        expect((await answer(first)).lists).toEqual([["a1"]]);
+        // 两句话并成一次请求，各带一份交回清单。
+        expect((await answer(second)).lists).toEqual([["c3"], ["d4", "e5"]]);
+        await settled(talk, d.id);
+        expect([c, d].map((item) => [said(talk, item.id)!.state, texts(talk, item.id)])).toEqual([["done", ["c3的新稿。"]], ["done", ["d4的新稿。", "e5的新稿。"]]]);
+        expect(count()).toBe(2);
+    });
+
+    test("停下时排着一条稍后发送和一条补充，再直接发新话：三句话的几处都有稿，各按自己的任务选模型", async () => {
+        const {talk} = await opened();
+        const first = endpoint.hold();
+        const one = message(ask("短一点", [place("a1", "甲。")]));
+        await tell(talk, one, "prompt");
+        await first.arrived;
+        const later = message(ask("", [place("b2", "")], {task: "continue"}));
+        const more = message(ask("都别用叹号", [place("a1", "甲。")]));
+        await tell(talk, later, "followup");
+        await tell(talk, more, "steer");
+        await waitUntil("两句排着", () => said(talk, more.id)?.state === "queued");
+        expect(await talk.stop()).toBe(true);
+        await settled(talk, one.id);
+        first.release();
+        await waitUntil("两句留着", () => [later, more].every((item) => said(talk, item.id)?.state === "held"));
+        // 直接发新话会先放行留着的两句：稍后发送开新的一轮，补充跟它并进同一次请求；新话排在后面另一次。
+        const requests: Array<{readonly keys: string[]; readonly model: string}> = [];
+        let gate = endpoint.hold();
+        const fresher = message(ask("收短", [place("c3", "丙。")]));
+        await tell(talk, fresher, "steer");
+        while (!["a1", "b2", "c3"].every((key) => requests.some((item) => item.keys.includes(key)))) {
+            const next = endpoint.hold();
+            const {lists: asked, model} = await answer(gate);
+            requests.push({keys: asked.flat().toSorted(), model});
+            gate = next;
+        }
+        await Promise.all([later, more, fresher].map((item) => settled(talk, item.id)));
+        expect([later, more, fresher].map((item) => [said(talk, item.id)!.state, said(talk, item.id)!.failure, texts(talk, item.id)])).toEqual([["done", null, ["b2的新稿。"]], ["done", null, ["a1的新稿。"]], ["done", null, ["c3的新稿。"]]]);
+        // 开头的是接着写，用主力；新话是改字，用快的。
+        expect(requests).toEqual([{keys: ["a1", "b2"], model: "big"}, {keys: ["c3"], model: "quick"}]);
     });
 });
 

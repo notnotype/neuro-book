@@ -11,8 +11,10 @@ import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {windowProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
-import {inlineAiContract, inlineAiKey} from "../shared/contracts";
+import {INLINE_KEPT_PREFIX, inlineAiContract, inlineAiKey} from "../shared/contracts";
 import {openTalk} from "./talk";
+import {claimWindow} from "./window";
+import type {WindowLocks, WindowStorage} from "./window";
 import type {ChapterDraft, ChapterDraftSource, InlineAiService, InlineChapterSource} from "../shared/contracts";
 
 export const inlineAiBrowserPlugin: PluginDefinition = {
@@ -26,7 +28,10 @@ export const inlineAiBrowserPlugin: PluginDefinition = {
             const settings = context.services.require(settingsKey);
             const windowProject = await context.services.resolve(windowProjectKey);
             const project = windowProject.status === "resolved" ? windowProject.instance.project?.id ?? null : null;
-            const talk = openTalk(context.remote.use(inlineAiContract), project, context.signal);
+            // 先认下标签页的号再交出服务：复制出来的一页要在编辑器读留存稿之前把带过来的清掉。
+            const scope = globalThis as {readonly sessionStorage?: WindowStorage; readonly navigator?: {readonly locks?: WindowLocks}};
+            const tab = await claimWindow({storage: scope.sessionStorage, locks: scope.navigator?.locks, keptPrefix: INLINE_KEPT_PREFIX, signal: context.signal});
+            const talk = openTalk(context.remote.use(inlineAiContract), project, context.signal, tab);
             const source = shallowRef<InlineChapterSource | null>(null);
             const history = shallowRef<HistoryRevert | null>(null);
             const drafts = shallowRef<ChapterDraftSource | null>(null);

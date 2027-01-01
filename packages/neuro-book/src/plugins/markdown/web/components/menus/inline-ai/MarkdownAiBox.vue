@@ -64,6 +64,8 @@ const props = defineProps<{
     acceptBlocked: InlineDraftRejectReason | null;
     full: boolean;
     tooLong: boolean;
+    /** 引用着的超过一句话的上限（排着的话取出来改时才会）：发不出去，说明去掉几处。 */
+    tooMany: boolean;
     overflow: number;
     overlapDeferred: number;
     /** 本章没处理的批注里，这句话还没引用的有几条。 */
@@ -127,7 +129,7 @@ const aboutShort = computed(() => about.value.map(({note: _note, ...spot}) => {
 const canContinue = computed(() => props.phase === "prompt" && props.docked && (cited.value.length > 1 || fromComments.value) && props.spots.length === cited.value.length);
 const typed = computed(() => input.value.trim() !== "");
 /** 有话可说：打了字，或引用了几处（要求可以不写）。 */
-const sayable = computed(() => !props.tooLong && (hasCited.value || (typed.value && (props.phase !== "prompt" || props.spots.length > 0))));
+const sayable = computed(() => !props.tooLong && !props.tooMany && (hasCited.value || (typed.value && (props.phase !== "prompt" || props.spots.length > 0))));
 const showStop = computed(() => props.running && !typed.value && !hasCited.value);
 const fromComments = computed(() => cited.value.some((spot) => spot.note !== undefined));
 
@@ -173,6 +175,7 @@ const batchNotice = computed(() => {
 const alert = computed(() => {
     if (props.full) return text("ai.places.full", {count: INLINE_PLACES_MAX});
     if (props.tooLong) return text("ai.tooLong", {count: INLINE_SELECTION_MAX});
+    if (props.tooMany) return text("ai.places.tooMany", {count: INLINE_PLACES_MAX});
     if (props.acceptBlocked !== null) return text(props.acceptBlocked === "comment-unplaceable" ? "ai.acceptBlocked.commentUnplaceable" : "ai.acceptBlocked.unrepresentable");
     return null;
 });
@@ -256,7 +259,7 @@ function onKeydown(event: KeyboardEvent): void {
     // 按住不放的那串回车不算：用回车选预设时手慢一点，不能接着把它发出去。
     if (event.repeat) return;
     if (sayable.value) emit("send", event.ctrlKey || event.metaKey);
-    else if (props.tooLong) return;
+    else if (props.tooLong || props.tooMany) return;
     else if (props.phase === "streaming" && props.draft === null) emit("rush");
     else if (takable.value && performance.now() - readyAt > SETTLE_MS) emit("accept");
     else if (props.phase === "prompt" && !typed.value && queue.value.some((item) => item.held !== undefined)) emit("resume");

@@ -54,17 +54,17 @@ owners:
 
 1. **一句话带着它管的几处。** 作者按下发送时，窗口给这句话和它管的每一处各取一个号（窗口自己取，不重复），连同原文、前后文、批注意见与本章参考一起作为这条输入的结构化数据（`payload`）送进会话；输入的文字就是作者打的那句。哪句话管哪几处从此跟着这条输入走，排队、留着、重启都不分家。
 2. **三种送法与聊天相同。** 空闲时是发送。正在写时，回车是补充说明（`steer`），等手头这次回复写完、这一轮里接着答；Ctrl+回车是稍后发送（`followup`），排到下一轮。两种都先进会话的缓冲区，列在正在改的那一行下面，能取出来改、能删；停下以后留着，等作者点继续。规则照 [`harness/runtime.md`](../harness/runtime.md) 输出 28、29、104，这里不另写一套。
-3. **交给模型的是什么。** 每条输入按它的数据写成一段话：几处原文用 `<edit id="号">` 圈在正文里，后面是各处意见与这句要求。补充说明没有新引用字时，管的就是正在写的那几处，在同一轮里答，只列号、不重发原文；对那几处稍后发送，到了下一轮前一句已经只剩下面说的简述，所以带上原文；前一句停下、没写成时，留着的补充说明也改成带原文。正文按字送，格式、注音与批注的标记都不带。前面说完的几轮只留作者说的话、管的是哪几个字、收下还是退回，与模型写过的稿；只带最近 6 轮。
+3. **交给模型的是什么。** 每条输入按它的数据写成一段话：几处原文用 `<edit id="号">` 圈在正文里，后面是各处意见与这句要求。补充说明没有新引用字时，管的就是正在写的那几处，在同一轮里答，只列号、不重发原文；对那几处稍后发送，到了下一轮前一句已经只剩下面说的简述，所以带上原文；前一句停下、没写成时，留着的补充说明也改成带原文。几句话并进同一次请求时（写的时候连发的几条补充、停下后一起放行的几句），每句末尾各列一份“交回”，系统说明要模型把几份清单合起来逐号交回，不只答最后一句。正文按字送，格式、注音与批注的标记都不带。前面说完的几轮只留作者说的话、管的是哪几个字、收下还是退回，与模型写过的稿；只带最近 6 轮。
 4. **回复按号分回去。** 模型交回 `<edit id="号">…</edit>`。服务端记着这次回复该答哪几句话（上一次回复开始之后取走的那些），把每一截稿归到那句话的那一处，边写边推给窗口；号对不上的丢掉，重复的认头一次，漏掉的记成没写出来。只等着一处、又完全没有标签时，整段算那一处的稿。
 5. **画成草稿。** 窗口只画自己发出的那几处；同一本书开两个窗口时，两边看得到同一场对话和同一条排队，稿只画在发话的那一边，所以不会收两遍。没收下之前文档不变；收下、退回了哪几处跟着下一句话告诉模型。
 6. **位置。** 圈着的字在编辑器里有自己的位置，别处改动时跟着挪，直接往上面打字会被拦下。排着的字整段没了时，这一处作废并说出来；那句话管的几处都没了，就把它从排队里撤回来，话留给作者。正在写的几处没了，写出来的字能复制拿走。
-7. **失败与停下。** 没写成时写出来的几处留着，没写到的几处还引用着，话回到输入框，排着的留着；不说排着的补充说明了，那几处仍归前一句。没接模型在发送时就说，不进会话。
+7. **失败与停下。** 没写成时写出来的几处留着（模型不按先后写时也一样，只有写到一半的那一处不算），没写到的几处还引用着，话回到输入框，排着的留着；不说排着的补充说明了，那几处仍归前一句。回到引用里的几处再发时，任务照每一处自己的种类定，不沿用上一句：圈着字的几处合成一句改写、带上原文；接着写的那一处另成一句，照它打开时要的续写或按拍写，同一句要求，排在改写后面（接着写的时候又圈了字、这一句没写完就停下或失败时会这样）。没接模型在发送时就说，不进会话。
 8. **重启。** 会话日志是唯一的真相：服务端重开后照日志重算每句话到了哪一步，正在写的那次算中断、排着的留着。窗口刷新后说过的话还在，写好没收的、正在写的、排着的几处按原文在正文里重新找到位置接着画，放回框里的那句话也在；找不到的说出来。哪几处在哪、看着第几版、哪几处改动不要，只记在这个标签页里。
 9. **换个话题。** 另建一个会话，旧的退役；正在写、或有话排着时不能换。作品此刻用哪个会话记在用户状态里；记录丢了就从头开始，不影响正文。
 
 ### 写一次
 
-1. **调模型**：改写用 `fast` 角色，它没单独选模型时跟主力；续写与按拍起稿用 `main`。主力没选是 `unconfigured`；选了却停用、没了是 `unusable`，不悄悄换成别的。每句话按自己的任务选。服务端不读作品文件，只用窗口带来的字。失败只交回类别，不带服务商的原文。
+1. **调模型**：改写用 `fast` 角色，它没单独选模型时跟主力；续写与按拍起稿用 `main`。主力没选是 `unconfigured`；选了却停用、没了是 `unusable`，不悄悄换成别的。每句话按自己的任务选；停下后留着几句时再说一句，留着的先放行，头一次请求按留着的第一句的任务选。服务端不读作品文件，只用窗口带来的字。失败只交回类别，不带服务商的原文。
 2. **边写边推**：新来的字按次序推给这部作品开着的窗口；漏过一截时停在漏掉之前，以随后的整场对话为准。一句话管几处时合成一次请求，稿按处分开推、分开记；模型漏掉的那一处是空，其余照用，一处都认不出来算失败。
 
 ### 草稿
@@ -80,7 +80,7 @@ owners:
 
 ### 几处一起改
 
-17. **引用几处**：再选别的字时，旁边出一枚“也说说这几个字”，点它或按 Ctrl+J 就引用进来；正在写、等着收时也能，那是下一句话要说的。盖着已经引用的字、或在里面再选一小段时换成新的；还是只有一处时框照旧浮在旁边。这一枚不压着框。引用到第二处，框落到编辑区底部，写了一半的话留着，焦点回到输入框。几处各留着选中的底色、开头标着脚注那样的小号，按正文的先后排；号在行距里，不占位、不压字；开头的字带注音时让到注音左边。底色与号是强调色，不用表示新字的绿。框里输入行上面列着每一处的号与开头几个字，宽度跟着字走，最多两行，再多写“还有几处”、点开看全部；点一处去看它，能去掉一处。有一处带着自己的意见时改成一处一行，意见写在后面，点着就能改、清空就是去掉，没有的也能现写；改的只管这一句话，正文里的批注不动。满 10 处时说明上限。框停在底部时两边留出收起来的写作搭子那么宽，不被它压着；不跟着正文滚，也不因为那一处滚出去而藏起来；刚引用的、正看着的那一处不被它压住。哪句话引用哪几处跟着那句话走，后来再引用的不算进前一句。
+17. **引用几处**：再选别的字时，旁边出一枚“也说说这几个字”，点它或按 Ctrl+J 就引用进来；正在写、等着收时也能，那是下一句话要说的。盖着已经引用的字、或在里面再选一小段时换成新的；还是只有一处时框照旧浮在旁边。这一枚不压着框。引用到第二处，框落到编辑区底部，写了一半的话留着，焦点回到输入框。几处各留着选中的底色、开头标着脚注那样的小号，按正文的先后排；号在行距里，不占位、不压字；开头的字带注音时让到注音左边。底色与号是强调色，不用表示新字的绿。框里输入行上面列着每一处的号与开头几个字，宽度跟着字走，最多两行，再多写“还有几处”、点开看全部；点一处去看它，能去掉一处。有一处带着自己的意见时改成一处一行，意见写在后面，点着就能改、清空就是去掉，没有的也能现写；改的只管这一句话，正文里的批注不动。满 10 处时说明上限：正在写、还没有稿的几处也算在内，停下、没写成时它们回到引用里、与新圈的并成下一句；接着写的那一处不算。排着的话取出来改（或别的窗口取走了它）使引用超过 10 处时，引用都留着，发不出去，框里说明去掉几处再发。框停在底部时两边留出收起来的写作搭子那么宽，不被它压着；不跟着正文滚，也不因为那一处滚出去而藏起来；刚引用的、正看着的那一处不被它压住。哪句话引用哪几处跟着那句话走，后来再引用的不算进前一句。
 18. **一起写**：一句话发一次请求，按先后一处一处出字：前一处写完就画成对照，竖线到下一处，稿面跟过去，作者自己滚过就不跟。写完从第一处看起。停下、失败时，写完的几处留着；没写出来的一处写明白，能单独再写它，一处都没有时那几处还引用着。
 19. **一处一处定**：框里的收下、退回、换一版、接着改、翻版都只对正看着的那一处；定了就换到后面最近的一处并露出来，回车重新等一会儿才算收下。写着几处等你收，点上下两个箭头或按 Alt+↓、Alt+↑ 去看别的，点正文里的改动也换到它那一处；“全部收下”“全部退回”管剩下的几处，已经收下的不动。收下、退回之前先看画出来的改动露没露着：一行都没露着（滚走了、被框盖住了），第一下只滚回来，不收也不退；光标那一段、没改到的原文还露着不算。只有一处、续写、按拍起稿也一样。
 20. **互不影响**：几句话各管各的几处，前一句的稿还等着收，后一句照写。收下、退回一处，别处的稿还画在各自的字上，再收照样落对。其中一处的原文被别处改了，只作废那一处，框里写明是第几处，能把那一版复制走，别的接着写、照样收；换文档回来时有一处找不到了也一样。
@@ -133,6 +133,7 @@ owners:
 | `unusable` 选的模型停用了或没了 | 说明原因，“去设置”打开默认模型 |
 | `auth` 密钥没填或不对、`quota` 额度用完 | 说明原因，“去设置”打开服务商 |
 | `rate-limit` 请求太频繁、`network` 连不上、`provider` 其它或写出来是空的 | 说明原因，再按一次就是重试 |
+| `too-many` 一句话管的超过 10 处（窗口已挡着，服务端再守一道） | 说明去掉几处再发；不进会话、不调模型，不当成连不上 |
 
 失败时正文不变，要求与写好的上一版都在，上一版仍能收下。
 
@@ -142,7 +143,7 @@ owners:
 
 - 远程合同版本 3（第 2 版一次一发、没有会话），只对自家的浏览器端开放，两端一起升，不兼容旧的一端。
 - 文字以外的东西（图片、引用小块）在原文里各算一个占位符号，原样留在原处的保留，改稿里没有它的那一处会删去它，对照里看得见。
-- 同一本书开两个窗口看得到同一场对话和同一条排队，别的窗口排的话在这里能删，不能取出来改；停下与继续对两边都算。复制出来的标签页带着原来那一页的记录，两页会画同一份稿，各自收下就会写两遍。同一章分屏时稿只画在说话的那一栏；两栏各说各的时，刷新后只接得回先说的那一栏的。
+- 同一本书开两个窗口看得到同一场对话和同一条排队，别的窗口排的话在这里能删，不能取出来改；停下与继续对两边都算。复制出来的标签页换一个窗口号，带过来的没收下的稿丢掉，稿只在原来那一页；靠浏览器的 Web Locks 认出复制来的一页，没有它的浏览器里两页仍会画同一份稿。同一章分屏时稿只画在说话的那一栏；两栏各说各的时，刷新后只接得回先说的那一栏的。
 - 起稿、保密提醒来自剧情数据，不保证模型一定照做；收不收由作者看过再定。
 - 右缘的归属见 [`ui/workbench-shell.md`](../ui/workbench-shell.md) 输出 46：改写框贴着选中的字，不占右缘。
 - 文末带子的“留意”靠剧情数据里标过的揭示判断，没标的拍不会提醒。
@@ -189,6 +190,11 @@ owners:
 38. Given 两个窗口开着同一章，When 各说一句，Then 稿只画在说话的那个窗口，排着的两边都看得到。
 39. Given 三处里两处带着批注意见，When 载入框里，Then 各自的意见看得到；When 改一句、清一句再发，Then 发出去的是改过的，正文里的批注没变。
 40. Given 正文里有批注、注音、加粗，When 发送，Then 交给模型的只有字，没有这些标记。
+41. Given 接着写的时候又圈了一句，When 这一轮停下或没写成、再发，Then 圈着的那句按改写发出、带着原文，接着写另成一句；When 全部收下并保存，Then 文件里只有改写换掉的那句不同，新段落接在后面，别的字一个不少。
+42. Given 写的时候连发两条补充，或停下时排着一条稍后发送和一条补充、再直接发新话，When 模型照系统说明交回，Then 每一句管的几处都有稿，没有哪一句算失败；开头是接着写的那次请求用主力。
+43. Given 引用 10 处并发送，When 写的时候再圈，Then 说明上限、没圈上；When 停下再发，Then 请求里还是 10 处。Given 排着的话取出来改后引用超过 10 处，Then 引用都在、发不出去，说明去掉几处；服务端收到超过 10 处的一句时交回 `too-many`，不是连不上。
+44. Given 一页里有没收下的稿，When 复制这个标签页，Then 新的一页换了窗口号、不画那份稿；When 刷新原来那一页，Then 窗口号与稿都还在。
+45. Given 模型先写完后面的一处、正写前面的一处，When 停下，Then 写完的那一处留着稿，写到一半的与没写的回到引用里。
 
 Smoke：`e2e/inline-ai.e2e.ts`；整章的稿（21 到 24）在 `e2e/chapter-write.e2e.ts`。
 
@@ -201,7 +207,7 @@ Smoke：`e2e/inline-ai.e2e.ts`；整章的稿（21 到 24）在 `e2e/chapter-wri
 
 ## 证据
 
-- 批准依据：开发者 2026-12-23 拍板 [w00070](../../../.agents/works/w00070-onboarding-and-writing-loop/README.md) t02 的行内 AI 终稿作第一版试行，经协调者派发。改写框浮在正文上、与选区菜单同一块（输出 3 到 9、11、12）：开发者在 [w00076](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/README.md) t20 的选区菜单第三轮评审里选定甲稿。新稿改画在正文原处、收下退回的摆法与换章不丢（输出 4 到 10）：开发者 2026-12-31 定“直接做进真机”，经协调者派发，不丢稿、不写坏正文的几处（输出 4、6 到 8、10，验收 17 到 22）来自同一天的独立审查；对照改成绿笔、几处一起改、接着写也画进正文（输出 5、6、17 到 20）是开发者试过第一批后要的，能力清单见 [t20](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/inline-agent-inventory.md)。背后换成一场对话、合成一个框、补充说明与稍后发送（输出里的“一句话怎么从发出到画成草稿”，输出 4 到 7、17 到 20，验收 33 到 40）：开发者 2026-12-31 要求，经协调者派发；框的样子由协调者看过两轮截图。
-- 实现入口：[`inline-ai/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/backend/plugin.ts)、[`talks.ts`](../../../packages/neuro-book/src/plugins/inline-ai/backend/talks.ts)、[`session.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/session.ts)、[`inline-ai/web/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/web/plugin.ts)、[`MarkdownInlineAi.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.vue)、[`MarkdownFloat.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/float/MarkdownFloat.vue)、[`safety.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/safety.ts)、[`inline-draft.ts`](../../../packages/nb-markdown/src/editor/inline-draft.ts)、[`inline-chapter.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.ts)
-- 合同测试：[`inline-ai.test.ts`](../../../packages/neuro-book/src/plugins/inline-ai/inline-ai.test.ts)（输出 1、2 与“一句话怎么从发出到画成草稿”，验收 37）、[`MarkdownInlineAi.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.dom.test.ts)（输出 3 到 10、12、13、15 到 20，验收 33 到 36、38 到 40）、[`place.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/float/place.test.ts)（输出 4 的位置）、[`caution.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/caution.test.ts)（输出 12 的“留意”）、[`draft-hunks.test.ts`](../../../packages/nb-markdown/src/editor/draft-hunks.test.ts)（输出 6）、[`draft-voice.test.ts`](../../../packages/nb-markdown/src/editor/draft-voice.test.ts)（输出 8 的星号）、[`draft-follow.test.ts`](../../../packages/nb-markdown/src/editor/draft-follow.test.ts) 与 [`inline-draft.dom.test.ts`](../../../packages/nb-markdown/src/editor/inline-draft.dom.test.ts)（输出 5、6、8、10）、[`inline-chapter.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.test.ts)（输出 11）、[`beat-marks.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/beat-marks.dom.test.ts)（输出 14）；整章的稿（输出 21 到 24）：[`chapter-draft.dom.test.ts`](../../../packages/nb-markdown/src/editor/chapter-draft.dom.test.ts)、[`MarkdownControl.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownControl.dom.test.ts)
+- 批准依据：开发者 2026-12-23 拍板 [w00070](../../../.agents/works/w00070-onboarding-and-writing-loop/README.md) t02 的行内 AI 终稿作第一版试行，经协调者派发。改写框浮在正文上、与选区菜单同一块（输出 3 到 9、11、12）：开发者在 [w00076](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/README.md) t20 的选区菜单第三轮评审里选定甲稿。新稿改画在正文原处、收下退回的摆法与换章不丢（输出 4 到 10）：开发者 2026-12-31 定“直接做进真机”，经协调者派发，不丢稿、不写坏正文的几处（输出 4、6 到 8、10，验收 17 到 22）来自同一天的独立审查；对照改成绿笔、几处一起改、接着写也画进正文（输出 5、6、17 到 20）是开发者试过第一批后要的，能力清单见 [t20](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/inline-agent-inventory.md)。背后换成一场对话、合成一个框、补充说明与稍后发送（输出里的“一句话怎么从发出到画成草稿”，输出 4 到 7、17 到 20，验收 33 到 40）：开发者 2026-12-31 要求，经协调者派发；框的样子由协调者看过两轮截图。回到引用里的几处按种类定任务、几句话并进一次请求时都要交回、10 处上限与 `too-many`、复制标签页换号、停下时写完的几处留着（验收 41 到 45）：2027-01-01 独立审查查出的丢字、误报失败与写两遍，经协调者派发返修。
+- 实现入口：[`inline-ai/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/backend/plugin.ts)、[`talks.ts`](../../../packages/neuro-book/src/plugins/inline-ai/backend/talks.ts)、[`session.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/session.ts)、[`inline-ai/web/plugin.ts`](../../../packages/neuro-book/src/plugins/inline-ai/web/plugin.ts)、[`window.ts`](../../../packages/neuro-book/src/plugins/inline-ai/web/window.ts)（标签页的号）、[`MarkdownInlineAi.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.vue)、[`MarkdownFloat.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/float/MarkdownFloat.vue)、[`safety.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/safety.ts)、[`inline-draft.ts`](../../../packages/nb-markdown/src/editor/inline-draft.ts)、[`inline-chapter.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.ts)
+- 合同测试：[`inline-ai.test.ts`](../../../packages/neuro-book/src/plugins/inline-ai/inline-ai.test.ts)（输出 1、2 与“一句话怎么从发出到画成草稿”，验收 37、42、43 的服务端一半）、[`window.test.ts`](../../../packages/neuro-book/src/plugins/inline-ai/web/window.test.ts)（验收 44）、[`MarkdownInlineAi.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/MarkdownInlineAi.dom.test.ts)（输出 3 到 10、12、13、15 到 20，验收 33 到 36、38 到 41、43、45）、[`place.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/float/place.test.ts)（输出 4 的位置）、[`caution.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/caution.test.ts)（输出 12 的“留意”）、[`draft-hunks.test.ts`](../../../packages/nb-markdown/src/editor/draft-hunks.test.ts)（输出 6）、[`draft-voice.test.ts`](../../../packages/nb-markdown/src/editor/draft-voice.test.ts)（输出 8 的星号）、[`draft-follow.test.ts`](../../../packages/nb-markdown/src/editor/draft-follow.test.ts) 与 [`inline-draft.dom.test.ts`](../../../packages/nb-markdown/src/editor/inline-draft.dom.test.ts)（输出 5、6、8、10）、[`inline-chapter.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/inline-chapter.test.ts)（输出 11）、[`beat-marks.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/inline-ai/beat-marks.dom.test.ts)（输出 14）；整章的稿（输出 21 到 24）：[`chapter-draft.dom.test.ts`](../../../packages/nb-markdown/src/editor/chapter-draft.dom.test.ts)、[`MarkdownControl.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownControl.dom.test.ts)
 - Smoke：[`inline-ai.e2e.ts`](../../../packages/neuro-book/e2e/inline-ai.e2e.ts)

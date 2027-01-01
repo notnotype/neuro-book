@@ -117,6 +117,11 @@ interface Spot {
     readonly commentTrack?: CommentTrack;
     /** 第一次说它时的那句话与任务：换一版照它再写。还没说出口为 null。 */
     readonly asked: {readonly text: string; readonly task: InlineTask; readonly beat: InlineBeat | null} | null;
+    /**
+     * 接着写的那一处打开时要做的事（续写，或按哪一拍写）；圈着字的几处没有。停下、没写成以后它重新算引用着的，再发时照它定任务，
+     * 不看框上一句说的是什么。
+     */
+    readonly write?: {readonly task: Exclude<InlineTask, "rewrite">; readonly beat: InlineBeat | null};
     readonly drafts: readonly Draft[];
     /** 看着第几版。 */
     readonly at: number;
@@ -143,6 +148,10 @@ interface Run {
     readonly index: number;
     /** 这一处已经画出来几个字（可以是小数，按时间累加）。 */
     readonly shown: number;
+    /**
+     * 最近一次长了字的是第几处；还没来字为 -1。模型一次只写一处，所以停下那一刻别的有字的几处都写完了（它可能不按先后写），只有这一处是半截。
+     */
+    readonly last: number;
     /** 写完时还剩多少没画，据此定最后一段的快慢。 */
     readonly tail: number;
     /** 作者点了一下：有多少画多少，不再一个个来。 */
@@ -276,6 +285,13 @@ export function createInlineAiSession(options: {
     const isCited = (item: Spot): boolean => item.asked === null;
     const cited = computed(() => spots.value.filter(isCited));
     const tooLong = computed(() => views.value.reduce((sum, item) => sum + (cited.value.some((spot) => spot.id === item.id) ? item.length : 0), 0) > INLINE_SELECTION_MAX);
+    /** 圈着字的一处（改写），不是接着写的那一处。看编辑器里的草稿：批注来的一处也可能没有原文开头。 */
+    const rewriting = (item: Spot, drafts: readonly InlineDraftView[] = views.value): boolean => drafts.find((one) => one.id === item.id)?.kind !== "insert";
+    /**
+     * 引用着的圈字处超过一句话的上限：圈的时候已经挡着（`circle`），只有排着的话取出来改、别的窗口取走了它时，那几处回到引用里才会超。
+     * 引用都留着，只是发不出去，框里说明去掉几处再发。
+     */
+    const tooMany = computed(() => cited.value.filter((item) => rewriting(item)).length > INLINE_PLACES_MAX);
     /**
      * 刚写进文档的：撤回条据此出现；此后作者再改一个字（或撤回了）就没了，那时撤销退回的已经不是这一次。
      */
@@ -471,9 +487,10 @@ export function createInlineAiSession(options: {
         let last = Math.max(0, ...settled.map((item) => item.number));
         const fresh = views.value.filter((item) => !settled.some((one) => one.id === item.id)).map((item): Spot => {
             const known = spots.value.find((one) => one.id === item.id);
-            // 号只给圈着的字：接着写的那一处没有原文可指。
+            // 号只给圈着的字：接着写的那一处没有原文可指。它记下打开时要续写还是按一拍写。
             const number = item.kind === "insert" ? 0 : (last += 1);
-            return known === undefined ? {id: item.id, key: newKey(), number, quote: quoteOf(editor, item), asked: null, drafts: [], at: 0} : {...known, number};
+            const write = item.kind === "insert" ? {task: task.value === "beat" ? "beat" as const : "continue" as const, beat: beat.value} : undefined;
+            return known === undefined ? {id: item.id, key: newKey(), number, quote: quoteOf(editor, item), asked: null, ...(write === undefined ? {} : {write}), drafts: [], at: 0} : {...known, number};
         });
         spots.value = [...settled, ...fresh];
         mark(editor);
@@ -619,8 +636,12 @@ export function createInlineAiSession(options: {
             pick(busy.id);
             return false;
         }
-        // 盖着的几处会被换掉，不占数。
-        full.value = cited.value.filter((item) => !over.some((one) => one.id === item.id)).length >= INLINE_PLACES_MAX;
+        // 一句话最多 INLINE_PLACES_MAX 处圈着的字。盖着的几处会被换掉，不占数；正在写、还没有稿的几处也占数：停下或没写成时它们回到引用里，
+        // 与新圈的并成下一句话。接着写的那一处另成一句（`send`），不占数。
+        const drafts = inlineDrafts(editor.state);
+        const coming = new Set(runs.value.filter((run) => run.state !== "waiting").flatMap((run) => run.ids));
+        const back = spots.value.filter((item) => coming.has(item.id) && item.drafts.length === 0 && rewriting(item, drafts)).length;
+        full.value = cited.value.filter((item) => !over.some((one) => one.id === item.id) && rewriting(item, drafts)).length + back >= INLINE_PLACES_MAX;
         if (full.value) return false;
         const id = act(() => openInlineDraft(editor, {kind: "rewrite", ...labelled()}));
         if (id === null) return false;
@@ -646,11 +667,14 @@ export function createInlineAiSession(options: {
      */
     function send(next = false): boolean {
         const editor = options.editor();
-        if (talk === null || editor === null || tooLong.value) return false;
+        if (talk === null || editor === null || tooLong.value || tooMany.value) return false;
         const text = instruction.value;
         if (cited.value.length > 0) {
-            const asked = {text, task: task.value, beat: beat.value};
-            return say(cited.value.map((item) => item.id), asked, {next, refine: false});
+            const [first, ...rest] = plan(editor, cited.value, text);
+            if (first === undefined || !say(first.ids, first.asked, {next, refine: false})) return false;
+            // 后面几句（接着写的那一处）排在它后面，同一句要求。
+            for (const one of rest) say(one.ids, one.asked, {next: true, refine: false});
+            return true;
         }
         if (text.trim() === "") return false;
         const writing = active();
@@ -663,6 +687,20 @@ export function createInlineAiSession(options: {
     function again(): void {
         const item = spot.value;
         if (item?.asked != null) say([item.id], item.asked, {next: false, refine: false, keep: true});
+    }
+
+    /**
+     * 引用着的几处分成几句话，任务照每一处自己的种类定：圈着字的几处合成一句改写，原文全带上；接着写的那一处另成一句，照它打开时要的续写或按拍写。
+     * 两样一起引用着的，只有接着写这一句停下、没写成，写的时候又圈了字：两件事的提示词不同，合在一句里会把圈着的原文当成续写的前文丢掉，
+     * 回来的字却按改写盖在原句上。
+     */
+    function plan(editor: Editor, items: readonly Spot[], text: string): Array<{readonly ids: number[]; readonly asked: NonNullable<Spot["asked"]>}> {
+        const drafts = inlineDrafts(editor.state);
+        const rewrites = items.filter((item) => rewriting(item, drafts)).map((item) => item.id);
+        return [
+            ...(rewrites.length === 0 ? [] : [{ids: rewrites, asked: {text, task: "rewrite" as const, beat: null}}]),
+            ...items.filter((item) => !rewriting(item, drafts)).map((item) => ({ids: [item.id], asked: {text, task: item.write?.task ?? "continue" as const, beat: item.write?.beat ?? null}})),
+        ];
     }
 
     /**
@@ -716,7 +754,7 @@ export function createInlineAiSession(options: {
         const delivery: InlineDelivery = !busy ? "prompt" : how.next ? "followup" : "steer";
         const run: Live = {
             message: {id: crypto.randomUUID(), address: options.address(), request}, delivery, ids, shared: how.again !== undefined, seen: false, state: delivery === "prompt" ? "sending" : "waiting",
-            latest: ids.map(() => ""), result: null, index: 0, shown: 0, tail: 0, rushed: false, begun: false, drawn: new Set(),
+            latest: ids.map(() => ""), result: null, index: 0, shown: 0, last: -1, tail: 0, rushed: false, begun: false, drawn: new Set(),
         };
         runs.value = [...runs.value, run];
         for (const id of ids) if (spots.value.find((item) => item.id === id)?.asked === null) patch(id, {asked});
@@ -745,17 +783,31 @@ export function createInlineAiSession(options: {
         const back = texts.filter((text) => text.trim() !== "");
         if (back.length > 0) instruction.value = [instruction.value, ...back].filter((text) => text.trim() !== "").join("\n").slice(0, INLINE_INSTRUCTION_MAX);
     }
-    /** 这句话不算说过了：没有稿的几处重新算作引用着的，可以再说一遍。 */
+    /** 这句话不算说过了：没有稿的几处重新算作引用着的，可以再说一遍。接着写的那一处记着它原来要做的事，框上的任务照此刻引用着的几处重定。 */
     function unsay(run: Live): void {
         runs.value = runs.value.filter((item) => item !== run);
         for (const id of run.ids) {
             const item = spots.value.find((one) => one.id === id);
             if (item !== undefined && item.drafts.length === 0 && !runs.value.some((other) => other.ids.includes(id))) {
-                task.value = item.asked?.task ?? task.value;
-                beat.value = item.asked?.beat ?? beat.value;
-                patch(id, {asked: null});
+                // 刷新后接回来的一处没有 `write`，从它说过的那句话里认。
+                const write = item.write ?? (item.asked === null || item.asked.task === "rewrite" ? undefined : {task: item.asked.task, beat: item.asked.beat});
+                patch(id, {asked: null, ...(write === undefined ? {} : {write})});
             }
         }
+        retask();
+    }
+    /** 框上写的是改写还是接着写，照引用着的几处定：有圈着字的就是改写，只有接着写的那一处时照它要做的。没有引用着的时不动。 */
+    function retask(): void {
+        const editor = options.editor();
+        if (editor === null || cited.value.length === 0) return;
+        const drafts = inlineDrafts(editor.state);
+        const insert = cited.value.find((item) => !rewriting(item, drafts));
+        if (insert === undefined || cited.value.some((item) => rewriting(item, drafts))) {
+            task.value = "rewrite";
+            return;
+        }
+        task.value = insert.write?.task ?? "continue";
+        beat.value = insert.write?.beat ?? null;
     }
     /** 正由这里从排队里拿走的几句：对话里先不见了，不当成别的窗口取走的。 */
     const taking = new Set<string>();
@@ -808,7 +860,10 @@ export function createInlineAiSession(options: {
                 continue;
             }
             run.seen = true;
-            run.latest = run.message.request.places.map(({key}) => said.places.find((place) => place.key === key)?.text ?? "");
+            const latest = run.message.request.places.map(({key}) => said.places.find((place) => place.key === key)?.text ?? "");
+            const grown = latest.findLastIndex((text, at) => text.length > (run.latest[at] ?? "").length);
+            if (grown >= 0) run.last = grown;
+            run.latest = latest;
             if (said.state === "queued" || said.state === "held") {
                 run.state = "waiting";
                 continue;
@@ -841,14 +896,22 @@ export function createInlineAiSession(options: {
         patch(id, {at: index});
         reviewInlineDraft(editor, id, draft.text, {cut: draft.cut});
     }
-    /** 没写成、停下了：没画完的几处有写好的版本就回到它，没有就重新算作引用着的。那句话放回输入框。 */
+    /**
+     * 没写成、停下了：没画完的几处里已经写完的照样成一版；半截的有写好的版本就回到它，没有就重新算作引用着的。那句话放回输入框。
+     * 写完没有：服务端交来的结果里只留写完的（收尾标签到了）；在这里先停的还没有结果，最后长字的那一处是半截，别的有字的都写完了——
+     * 模型不按先后写时，排在正画着的那一处后面的也可能早写完了。
+     */
     function settle(editor: Editor, run: Live): void {
-        for (const id of run.ids.slice(run.index)) {
+        run.ids.forEach((id, at) => {
             const item = spots.value.find((one) => one.id === id);
-            if (item === undefined) continue;
-            if (item.drafts.length > 0) show(editor, id, item.at);
+            if (at < run.index || item === undefined) return;
+            const text = run.latest[at] ?? "";
+            if (text.trim() !== "" && (run.result !== null || at !== run.last)) {
+                push(editor, id, {text, cut: false});
+                run.drawn.add(at);
+            } else if (item.drafts.length > 0) show(editor, id, item.at);
             else resetInlineDraft(editor, id);
-        }
+        });
         giveBack([run.message.request.instruction]);
         unsay(run);
         restate(editor);
@@ -1198,7 +1261,7 @@ export function createInlineAiSession(options: {
         return {
             task: "rewrite", beat: null, instruction: kept.instruction, currentId: null, docked: true, overflow: 0, overlapDeferred: 0, failure: null, plain: false,
             spots: kept.spots.map((item) => ({...item, asked: item.asked === null ? null : {...item.asked, beat: null}})),
-            runs: kept.runs.map((run) => ({...run, ids: [...run.ids], seen: false, state: "writing", latest: run.ids.map(() => ""), result: null, index: 0, shown: 0, tail: 0, rushed: true, begun: false, drawn: new Set()})),
+            runs: kept.runs.map((run) => ({...run, ids: [...run.ids], seen: false, state: "writing", latest: run.ids.map(() => ""), result: null, index: 0, shown: 0, last: -1, tail: 0, rushed: true, begun: false, drawn: new Set()})),
         };
     }
     function connect(editor: Editor, item: Parked): "resumed" | "lost" {
@@ -1328,6 +1391,7 @@ export function createInlineAiSession(options: {
         failure,
         acceptBlocked,
         tooLong,
+        tooMany,
         full,
         overflow,
         overlapDeferred,

@@ -1,10 +1,11 @@
 /**
  * 刷新页面后还接得回来的那一份（docs/specs/workbench/inline-ai.md“一句话怎么从发出到画成草稿”）：说过的几句话各管正文里哪几处、写好的稿。
  * 对话本身在服务端；这里只记它认不出的：几处在正文里的位置、看到第几版、哪几处改动不要。放在 `sessionStorage`，跟着标签页走，所以两个窗口
- * 开着同一章时各接各的，不会把同一份稿收两遍。
+ * 开着同一章时各接各的，不会把同一份稿收两遍。复制标签页会把这几格带过去，由 `inline-ai/web/window.ts` 在新的一页清掉。
  */
 import type {CommentRef, InlineDraftPlace} from "@notnotype/nb-markdown/editor";
 
+import {INLINE_KEPT_PREFIX} from "nbook/plugins/inline-ai/shared/contracts";
 import type {InlineDelivery, InlineRequest} from "nbook/plugins/inline-ai/shared/contracts";
 
 import type {CommentTrack, Draft, InlineTask} from "./session";
@@ -37,7 +38,7 @@ export interface KeptDraft {
 
 /** 改了存法就升它：旧的一份读不懂，不去猜。 */
 const VERSION = 1;
-const keyOf = (address: string): string => `nbook.inline-ai/draft:${address}`;
+const keyOf = (address: string): string => `${INLINE_KEPT_PREFIX}${address}`;
 
 /**
  * 这个页面里哪一栏管着哪份文档的那一份。同一章分屏时只有它能存、能接：另一栏接过去就会画出两份稿、收两遍，也不能拿自己的盖掉它的。
