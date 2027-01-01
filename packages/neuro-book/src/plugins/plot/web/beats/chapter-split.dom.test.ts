@@ -37,7 +37,7 @@ async function open(options: {readonly chapter?: string; readonly draft?: string
     const client: PlotAuthorClient = {...world.client, split: stand.split};
     const chapter = options.chapter ?? CHAPTER;
     const make = (store: PlotBeatsSharedStore, mine: PlotAuthorClient): ChapterSplits => {
-        const made = createChapterSplits({project: "P", window: crypto.randomUUID(), client: mine, flows: stand.flows, drafts: chapterDraftsOf(mine), store, blocked: () => blocked, text: (key) => key, report: () => undefined, clock});
+        const made = createChapterSplits({project: "P", window: crypto.randomUUID(), client: mine, flows: stand.flows, drafts: chapterDraftsOf(mine), store, nameOf: (id) => `第 ${id} 章`, blocked: () => blocked, text: (key) => key, report: () => undefined, clock});
         cleanups.push(() => made.dispose());
         provideChapterSplits(mine, made);
         return made;

@@ -9,7 +9,7 @@ import {join} from "node:path";
 import {gunzipSync, gzipSync} from "node:zlib";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
-import type {Message, ModelCallMeta, ModelPort, ModelQuery, ModelRequest, ModelResponse, ModelWireAttempt, ModelWireObserver, ToolDeclaration, Usage} from "../../kernel/contracts.js";
+import type {Message, ModelCallMeta, ModelCallTask, ModelPort, ModelQuery, ModelRequest, ModelResponse, ModelWireAttempt, ModelWireObserver, ToolDeclaration, Usage} from "../../kernel/contracts.js";
 import {traceModelPort} from "./port.js";
 import {RequestRecorder, RequestTraceUnavailable} from "./recorder.js";
 import {MASK} from "./sanitize.js";
@@ -516,6 +516,37 @@ describe("列表", () => {
         expect(numbers(await r.recorder.list({since: NOV_15 + 2000}))).toEqual([4, 3]);
         expect((await r.recorder.list({sessions: ["s2"], statuses: ["error"]})).totals.cost).toBeNull();
         await expect(r.recorder.list({cursor: "not-a-cursor"})).rejects.toThrow(TypeError);
+    });
+});
+
+describe("别的事发的请求（输出 32）", () => {
+    const task = (run: string, step: string, extra: Partial<ModelCallTask> = {}): ModelCallTask => ({id: run, kind: "flow.split", title: {"zh-CN": "拆成节拍", "en-US": "Split"}, note: "第一章", step: {name: step, key: `${run}:${step}`, label: step}, ...extra});
+
+    test("写明是哪件事、不算任何会话；并行的两步各认各的重发，能按事筛选；重开以后照旧", async () => {
+        const r = await rig();
+        const port = traceModelPort(portOf(answering()), r.recorder);
+        const background = (text: string): ModelRequest => request([user(text)], {purpose: "background"});
+        // `session` 是服务商那边的缓存键，不是会话 id。
+        await send(port, background("甲"), {session: "cache-key", task: task("r1", "a"), request: 1});
+        await send(port, background("乙"), {session: "cache-key", task: task("r1", "b"), request: 2});
+        await send(port, background("甲"), {session: "cache-key", task: task("r1", "a"), request: 3});
+        await send(port, background("甲"), {task: task("r2", "a", {kind: "flow.write", title: "写正文"}), request: 1});
+        await send(port, request([user("会话")]), meta(1));
+        await settled(r, 5);
+
+        const check = async (recorder: RequestRecorder): Promise<void> => {
+            const page = await recorder.list({tasks: ["r1"]});
+            expect(page.rows.map((row) => [row.request, row.resend, row.session, row.task?.note])).toEqual([[3, 2, undefined, "第一章"], [2, undefined, undefined, "第一章"], [1, undefined, undefined, "第一章"]]);
+            expect((await recorder.read(page.rows[0]!.id))?.previous?.request).toBe(1);
+            const all = await recorder.list();
+            expect(all.facets.sessions).toEqual([{id: "s1", count: 1}]);
+            expect(all.facets.taskKinds).toEqual([{id: "flow.split", count: 3, title: {"zh-CN": "拆成节拍", "en-US": "Split"}}, {id: "flow.write", count: 1, title: "写正文"}]);
+            expect((await recorder.list({taskKinds: ["flow.write"]})).rows).toHaveLength(1);
+            expect((await recorder.list({sessions: ["cache-key"]})).rows).toEqual([]);
+        };
+        await check(r.recorder);
+        await r.recorder.close();
+        await check((await rig({root: r.root})).recorder);
     });
 });
 

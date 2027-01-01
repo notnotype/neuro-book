@@ -14,6 +14,7 @@ import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 import {CANON_CAUSAL_CHECKS_POINT, ON_CANON_CAUSAL_CHECKS} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CausalChecks} from "nbook/plugins/canon/shared/contracts";
 import {modelsKey} from "nbook/plugins/models/shared/contracts";
+import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {workflowHostKey} from "nbook/plugins/workflow/shared/contracts";
 import {projectsKey} from "nbook/shared/projects";
 
@@ -25,6 +26,8 @@ import {plotWorldContract} from "../shared/contracts";
 import {plotModelContract} from "../shared/model";
 import type {AskOutcome} from "../shared/model";
 import {plotSplitContract, plotSplitWorkContract} from "../shared/split";
+import {splitSettings} from "../shared/split-settings";
+import type {SplitChoices} from "../shared/split-settings";
 import {remoteSplit, splitFlow} from "./split-flow";
 const ROLES: Readonly<Record<CheckRole, string>> = {ledger: "main", reader: "fast"};
 const TOOL_ID = "plot.answer";
@@ -113,11 +116,11 @@ export const plotServerPlugin: PluginDefinition = {
         location: "server",
         // 启动就登记流程：重启前没写完的那次拆分，登记方不在时显示“接不上”。
         activationEvents: [...PLOT_OBJECT_ACTIVATION, ON_CANON_CAUSAL_CHECKS, "onStartup"],
-        dependencies: [{key: modelsKey, required: false}, {key: projectsKey, required: false}, {key: workflowHostKey, required: false}],
+        dependencies: [{key: modelsKey, required: false}, {key: projectsKey, required: false}, {key: workflowHostKey, required: false}, {key: settingsKey, required: false}],
         contributions: [...PLOT_OBJECT_CONTRIBUTIONS, {capability: CANON_CAUSAL_CHECKS_POINT, id: CAUSAL_CHECKS_ID, declaration: {}}],
         remoteProvides: [plotModelContract, plotSplitContract],
         activate: async (context) => {
-            const [models, projects, workflow] = await Promise.all([context.services.resolve(modelsKey), context.services.resolve(projectsKey), context.services.resolve(workflowHostKey)]);
+            const [models, projects, workflow, settings] = await Promise.all([context.services.resolve(modelsKey), context.services.resolve(projectsKey), context.services.resolve(workflowHostKey), context.services.resolve(settingsKey)]);
             const port = models.status === "resolved" ? models.instance.port() : null;
             const agentServices = {projects: projects.status === "resolved" ? projects.instance : null, remote: context.remote};
             const causalChecks: CausalChecks = {
@@ -133,15 +136,20 @@ export const plotServerPlugin: PluginDefinition = {
                 },
             };
             const flows = workflow.status === "resolved" ? workflow.instance : null;
+            const choices = (): SplitChoices => {
+                if (settings.status !== "resolved") return {model: "", extra: ""};
+                const {"split.model": model, "split.extra": extra} = splitSettings.settings;
+                return {model: settings.instance.get(model), extra: settings.instance.get(extra)};
+            };
             const work = (project: string) => context.remote.use(plotSplitWorkContract).at({project});
             if (flows !== null) {
-                const release = flows.register(splitFlow({prompt: (project, input) => work(project).prompt(input), check: (project, input) => work(project).check(input)}));
+                const release = flows.register(splitFlow({prompt: (project, input) => work(project).prompt(input), check: (project, input) => work(project).check(input)}, choices));
                 context.signal.addEventListener("abort", release, {once: true});
             }
             return {
                 remote: [
                     provideRemote(plotModelContract, (consumer) => plotModelImplementation(port, consumer)),
-                    provideRemote(plotSplitContract, () => (flows === null ? withoutFlows : remoteSplit(flows, port))),
+                    provideRemote(plotSplitContract, () => (flows === null ? withoutFlows : remoteSplit(flows, port, choices))),
                 ],
                 contributions: {
                     [TOOLS_POINT]: plotObjectMethods(agentServices),

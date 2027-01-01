@@ -11,7 +11,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {Text, TextRef} from "@notnotype/nb-ui/text";
 
-import {computed, defineAsyncComponent, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
+import {computed, defineAsyncComponent, defineComponent, h, onScopeDispose, provide, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
 
 import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
@@ -29,8 +29,8 @@ import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
-import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
-import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {modelsSettingsContract, PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
+import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {ARRANGE_SCENE_VIEW_COMMAND, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, SCENE_RETURNING_STATE, sceneFormOf, STACK_SCENE_VIEWS_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, VIEW_OWN_HEAD, VIEW_SURFACE, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID, ZEN_STATE} from "nbook/plugins/workbench/shared/contracts";
@@ -43,6 +43,7 @@ import {windowCloseKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 import {boundText} from "nbook/shared/use-plugin-text";
+import {settingsPage} from "nbook/ui/settings/settings-page";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 
 import {descriptor} from "../plugin";
@@ -79,6 +80,8 @@ import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
 import {chapterOfSplit, SPLIT_FLOW} from "../shared/split";
+import {SPLIT_SECTION, SPLIT_SECTION_DECLARATION, splitSettings} from "../shared/split-settings";
+import {createSplitModels} from "./split-models";
 import {createAuditStats} from "./audit-stats";
 import {arrangeSketch} from "./nav-items";
 import {createPlotAuthorClient} from "./author";
@@ -90,6 +93,8 @@ import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterDraftsOf} from "./beats/chapter-draft-store";
 import {cheatSessionOf} from "./beats/chapter-cheat-session";
 import {createChapterSplits, provideChapterSplits} from "./beats/chapter-split";
+import {SPLIT_PLACE} from "./beats/split-place";
+import type {SplitPlace} from "./beats/split-place";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {firstChapterOf, firstChapterStore, memoryFirstChapter} from "./beats/first-chapter-record";
 import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
@@ -403,6 +408,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         contributions: [
             knowingMarks.contribution,
             foreshadowMarks.contribution,
+            {capability: SETTINGS_PAGES_POINT, id: SPLIT_SECTION, declaration: SPLIT_SECTION_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: TIMELINE_PAGE, declaration: TIMELINE_PAGE_DECLARATION},
@@ -435,6 +441,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const newEntry = (): void => execute("nbook.canon.new-entry", {});
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
             const openModels = (): void => execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, layer: "user"});
+            const openSplitSettings = (): void => execute(OPEN_SETTINGS_COMMAND, {section: SPLIT_SECTION, layer: "user"});
             // 先交翻译端口：拍商店读进来的章名、卷名就按界面语言写。没有窗口引擎的测试场地按源语言取字
             const windowText = await context.services.resolve(windowTextKey);
             if (windowText.status === "resolved" && !context.signal.aborted) {
@@ -717,6 +724,11 @@ export const plotBrowserPlugin: PluginDefinition = {
                 const runs = await context.services.resolve(workflowRunsUiKey);
                 if (runs.status === "resolved" && !context.signal.aborted) {
                     const say = (ref: Text | TextRef): string => (windowText.status === "resolved" ? windowText.instance.port.t(ref) : "");
+                    // 运行列表里写它在拆哪一章；看运行的人多半是从后台任务点过来的。
+                    const chapterName = (chapter: string): string | null => {
+                        const found = beatsStore.beatState()?.chapters.find((item) => item.id === chapter);
+                        return found === undefined ? null : found.title.trim() === "" || found.title === found.label ? found.label : `${found.label} ${found.title}`;
+                    };
                     const splits = createChapterSplits({
                         project: boundProject.instance.project.id,
                         window: crypto.randomUUID(),
@@ -724,6 +736,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         flows: runs.instance,
                         drafts,
                         store: beatsStore,
+                        nameOf: chapterName,
                         blocked: () => (reads.writeBlocked.value !== null ? say(reads.writeBlocked.value) : reads.connection.value === "online" ? null : say(plotText("cheat.offlineReadonly"))),
                         text: (key) => say(plotText(SPLIT_WORDS[key])),
                         report: (message) => {
@@ -732,11 +745,6 @@ export const plotBrowserPlugin: PluginDefinition = {
                     });
                     provideChapterSplits(client, splits);
                     context.scope.register({kind: "plot-chapter-splits", label: `${descriptor.id} chapter splits`, value: splits, release: (value) => value.dispose()});
-                    // 运行列表里写它在拆哪一章；看运行的人多半是从后台任务点过来的。
-                    const chapterName = (chapter: string): string | null => {
-                        const found = beatsStore.beatState()?.chapters.find((item) => item.id === chapter);
-                        return found === undefined ? null : found.title.trim() === "" || found.title === found.label ? found.label : `${found.label} ${found.title}`;
-                    };
                     const project = boundProject.instance.project.id;
                     const Artifact = defineAsyncComponent(async () => (await import("./components/beats/SplitRunArtifact.vue")).default);
                     const Open = defineAsyncComponent(async () => (await import("./components/beats/SplitRunOpen.vue")).default);
@@ -834,6 +842,14 @@ export const plotBrowserPlugin: PluginDefinition = {
                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
                 onOpenModels: openModels,
             };
+            const splitPlace: SplitPlace = {
+                choices: () => {
+                    if (settings.status !== "resolved") return {model: "", extra: ""};
+                    const {"split.model": model, "split.extra": extra} = splitSettings.settings;
+                    return {model: settings.instance.get(model), extra: settings.instance.get(extra)};
+                },
+                open: openSplitSettings,
+            };
             const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
                 load: async () => {
@@ -843,6 +859,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         inheritAttrs: false,
                         props: {context: {type: Object as PropType<ViewContext>, required: true}},
                         setup(props) {
+                            provide(SPLIT_PLACE, splitPlace);
                             cheatContext.value = props.context;
                             onScopeDispose(() => {
                                 // 新一代实例可能已经先挂上了：只清掉自己交的那一份。
@@ -850,11 +867,12 @@ export const plotBrowserPlugin: PluginDefinition = {
                             });
                             return () => {
                                 const headSlots = viewHeadOf(props.context)?.slots.value ?? null;
-                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, draftPlace: draftPlace.value, places: cardPlaces, firstChapter, writing, ...actions});
+                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, draftPlace: draftPlace.value, places: cardPlaces, firstChapter, writing, onOpenSplitSettings: openSplitSettings, ...actions});
                                 // 编排景：这个视图的位置是三页签的右岛，“本章剧情”是其中一页，跟着编排页当前的章。
                                 const page = arrangeIsland.page.value;
                                 return h(Island, {island: arrangeIsland, headSlots}, () => h(View, {
                                     ...actions,
+                                    onOpenSplitSettings: openSplitSettings,
                                     firstChapter,
                                     writing,
                                     follow: () => page?.chapter() ?? null,
@@ -876,16 +894,19 @@ export const plotBrowserPlugin: PluginDefinition = {
                         name: "ChapterDraftViewHost",
                         inheritAttrs: false,
                         props: {context: {type: Object as PropType<ViewContext>, required: true}},
-                        setup: (props) => () => h(View, {
-                            reads,
-                            client,
-                            beatsStore,
-                            activeDocument,
-                            place: draftPlace.value,
-                            headSlots: viewHeadOf(props.context)?.slots.value ?? null,
-                            onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
-                            onOpenModels: openModels,
-                        }),
+                        setup(props) {
+                            provide(SPLIT_PLACE, splitPlace);
+                            return () => h(View, {
+                                reads,
+                                client,
+                                beatsStore,
+                                activeDocument,
+                                place: draftPlace.value,
+                                headSlots: viewHeadOf(props.context)?.slots.value ?? null,
+                                onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
+                                onOpenModels: openModels,
+                            });
+                        },
                     });
                 },
             };
@@ -995,6 +1016,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
                                 onOpenModels: openModels,
+                                onOpenSplitSettings: openSplitSettings,
                             });
                         },
                     });
@@ -1002,8 +1024,13 @@ export const plotBrowserPlugin: PluginDefinition = {
                 initialState: () => ({}),
             };
 
+            const splitModels = createSplitModels(context.remote.use(modelsSettingsContract));
+            context.signal.addEventListener("abort", () => splitModels.dispose(), {once: true});
+            /** “拆节拍”设置的那一页：没有设置服务的测试场地没有设置窗口，也就没有这一页。 */
+            const splitSettingsPage = settingsPage(() => import("./components/settings/SplitSettingsPage.vue"), () => ({settings: settings.status === "resolved" ? settings.instance : null, models: splitModels}));
             return {
                 contributions: {
+                    [SETTINGS_PAGES_POINT]: {[SPLIT_SECTION]: splitSettingsPage},
                     [EDITOR_PAGES_POINT]: {
                         [CHAPTER_CHEAT_PAGE]: chapterCheatPage,
                         [CAUSAL_NET_PAGE]: tablePage<CausalNetPageState>("causalNet", () => import("./components/beats/CausalHubPage.vue"), () => ({worldId: "", direction: "auto"}), {

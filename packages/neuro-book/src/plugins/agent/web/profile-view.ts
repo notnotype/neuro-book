@@ -3,8 +3,8 @@
  * 东西，能在 Lab 里直接摆。文字在这里按界面语言翻好。
  */
 
-import {builtinRoleNameKey, modelsText, roleOfReference, roleReference} from "nbook/plugins/models/shared/contracts";
-import type {ModelRow, ModelsSnapshot, SelectionRow, SnapshotRole} from "nbook/plugins/models/shared/contracts";
+import {modelChoiceField} from "nbook/plugins/models/shared/contracts";
+import type {ModelChoiceField, ModelChoiceOption, ModelChoiceRows, ModelsSnapshot} from "nbook/plugins/models/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
 
 import type {ProfileEntry, ProfileProblem, ToolCatalogEntry} from "../shared/contracts";
@@ -21,7 +21,7 @@ import type {SkillEntry, SkillGroup} from "../shared/skills";
 import type {StickerPackSummary} from "nbook/plugins/stickers/shared/contracts";
 import type {ProfileSetting} from "../shared/settings";
 import {agentText} from "../shared/text";
-import {FOLLOW_MODEL, modelChoiceOf} from "./profile-edits";
+import {modelChoiceOf} from "./profile-edits";
 
 /** 没写角色时模型服务用它（models/service.md 输出 8）。 */
 const DEFAULT_ROLE = "main";
@@ -36,22 +36,8 @@ export interface ProfileNotice {
     readonly tone: "warning" | "danger";
 }
 
-export interface ProfileOption {
-    readonly value: string;
-    readonly label: string;
-    readonly description?: string;
-    readonly iconClass?: string;
-    readonly disabled?: boolean;
-}
-
-export interface ProfileModelField {
-    readonly value: string;
-    readonly options: readonly ProfileOption[];
-    readonly disabled: boolean;
-    /** 说明行：有问题时换成问题。 */
-    readonly hint: string;
-    readonly warning: boolean;
-}
+export type ProfileOption = ModelChoiceOption;
+export type ProfileModelField = ModelChoiceField;
 
 export const GONE_GROUP = "gone";
 
@@ -142,66 +128,11 @@ export function modelNeedsText(needs: ProfileEntry["modelNeeds"], model: ModelCa
     return modelNeedGaps(needs, model).map(line).join(text.t(agentText("profiles.needs.separator")));
 }
 
-function roleName(role: SnapshotRole, text: TextResolver): string {
-    const key = builtinRoleNameKey(role);
-    if (key !== null) return text.t(modelsText(key));
-    return role.name === "" ? role.id : role.name;
-}
-
 /** 选用数据：能选的模型（有凭据、启用、可用）与按引用取到的行（含用不了的，没有这个模型时为 null）。 */
-export interface ProfileModels {
-    readonly rows: readonly SelectionRow[];
-    readonly lookup: ReadonlyMap<string, ModelRow | null>;
-}
+export type ProfileModels = ModelChoiceRows;
 
-function modelField(entry: ProfileEntry, setting: ProfileSetting | undefined, snapshot: ModelsSnapshot | null, selection: ProfileModels, modelsFailed: boolean, text: TextResolver): ProfileModelField {
-    const value = modelChoiceOf(setting);
-    const follow: ProfileOption = {value: FOLLOW_MODEL, label: text.t(agentText("profiles.model.follow"))};
-    if (snapshot === null) {
-        // 还在取或模型服务不在：下拉只有当前值，不能选。
-        return {
-            value,
-            options: value === FOLLOW_MODEL ? [follow] : [follow, {value, label: roleOfReference(value) ?? value}],
-            disabled: true,
-            hint: modelsFailed ? text.t(agentText("profiles.model.serviceUnavailable")) : "",
-            warning: modelsFailed,
-        };
-    }
-    const followRole = snapshot.roles.find((role) => role.id === (entry.role ?? DEFAULT_ROLE));
-    const followName = followRole === undefined ? (entry.role ?? DEFAULT_ROLE) : roleName(followRole, text);
-    /** 按引用取到的行；`undefined` 是还在取（这时不报“模型不在了”，免得一闪而过的误报），null 是确认没有。 */
-    const findModel = (reference: string): ModelRow | null | undefined => selection.lookup.get(reference);
-    const providerName = new Map(snapshot.providers.map((provider) => [provider.id, provider.name] as const));
-    const modelName = (reference: string | null): string | undefined => (reference === null ? undefined : findModel(reference)?.name ?? reference);
-    const roles = snapshot.roles.map((role): ProfileOption => ({
-        value: roleReference(role.id),
-        label: roleName(role, text),
-        description: modelName(role.model) ?? text.t(agentText("profiles.model.unbound")),
-        iconClass: "i-lucide-layers",
-    }));
-    const models = selection.rows.map((row): ProfileOption => ({value: `${row.provider}/${row.id}`, label: row.name, description: providerName.get(row.provider) ?? row.provider}));
-    const options: ProfileOption[] = [{...follow, ...(followRole === undefined ? {} : {description: followName})}, ...roles, ...models];
-
-    // 解析顺序同服务端（agent.ts 的 `profileDefaults`）：模型，否则设置的角色、声明的角色。用不了的只说用不了，不说缺什么。
-    const problem = ((): string | null => {
-        const gaps = (found: ModelRow | null | undefined): string | null => (found === null || found === undefined ? null : modelNeedsText(entry.modelNeeds, found, text) || null);
-        const direct = setting?.model;
-        if (direct !== undefined) {
-            const found = findModel(direct);
-            if (found === undefined) return null;
-            return found !== null && found.usable ? gaps(found) : text.t(agentText("profiles.model.modelGone"));
-        }
-        const id = setting?.role ?? entry.role ?? DEFAULT_ROLE;
-        const role = snapshot.roles.find((candidate) => candidate.id === id);
-        if (role === undefined) return text.t(agentText("profiles.model.roleGone"));
-        if (role.status === "ok") return gaps(role.model === null ? null : findModel(role.model));
-        return text.t(agentText(role.status === "unbound" ? "profiles.model.roleUnbound" : "profiles.model.roleBroken", {role: roleName(role, text)}));
-    })();
-    // 绑着的现在选不到时补一个停用的项：下拉里还看得到绑的是谁，同模型角色页。
-    if (value !== FOLLOW_MODEL && !options.some((option) => option.value === value)) {
-        options.push({value, label: roleOfReference(value) ?? value, description: text.t(agentText("profiles.model.unavailable")), disabled: true});
-    }
-    return {value, options, disabled: false, hint: problem ?? text.t(agentText("profiles.model.followHint", {role: followName})), warning: problem !== null};
+function modelField(entry: ProfileEntry, setting: ProfileSetting | undefined, snapshot: ModelsSnapshot | null, models: ProfileModels, failed: boolean, text: TextResolver): ProfileModelField {
+    return modelChoiceField({value: modelChoiceOf(setting), role: entry.role ?? DEFAULT_ROLE, snapshot, models, failed, text, gaps: (model) => modelNeedsText(entry.modelNeeds, model, text) || null});
 }
 
 function problemNotice(entry: ProfileEntry, problem: ProfileProblem, text: TextResolver): ProfileNotice {

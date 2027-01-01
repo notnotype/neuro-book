@@ -7,6 +7,7 @@ import {WORKBENCH_SCENES_POINT} from "nbook/plugins/workbench/shared/contracts";
 import {COMPONENT_IDS, ENTRY_TYPES, PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_RECORDS, PLOT_VIEW_TAGS} from "./shared/declarations";
 import {foreshadowMarks, knowingMarks} from "./shared/note-marks";
 import {PLOT_SCENES} from "./shared/scenes";
+import {splitSettings} from "./shared/split-settings";
 
 /**
  * 剧情插件（docs/specs/plot/）：知识点与知情、伏笔、角色的目标与态度、决策的守卫、写作指示与写完以后的检查，建在世界引擎的
@@ -26,6 +27,7 @@ export const descriptor: PluginDescriptor = {
         ...Object.entries(PLOT_SCENES).map(([id, declaration]) => ({capability: WORKBENCH_SCENES_POINT, id, declaration})),
         knowingMarks.settingContribution,
         foreshadowMarks.settingContribution,
+        ...splitSettings.contributions,
         // 人物的“主要角色”预设追加“知道什么”（态度已并入内置 nbook.canon.rel，w00039 t48）。
         {capability: CANON_ENTRY_KINDS_POINT, id: `${PLOT_PLUGIN_ID}.person`, declaration: {kind: ENTRY_TYPES.person, presets: [{id: PERSON_MAIN_PRESET, components: [COMPONENT_IDS.knowing]}]}},
         // 组织的“主要势力”追加“知道什么”（这个模块本来就适用于组织）：以组织为单位追踪掌握的秘密（w00039 t49）。

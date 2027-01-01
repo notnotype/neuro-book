@@ -854,6 +854,9 @@ export default {
             all: "All",
             clear: "Clear filters",
             allSessions: "All sessions",
+            task: "Background task",
+            allTasks: "All",
+            oneRun: "One run",
             untitled: "Untitled conversation",
         },
         purpose: {

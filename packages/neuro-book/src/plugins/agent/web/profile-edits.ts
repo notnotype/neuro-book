@@ -2,12 +2,12 @@
  * Profile 设置页模型一行的取值与写回（docs/specs/agent/profile-settings.md 输出 5）：选项值与设置项之间的换算。哨兵只在页面上，不落盘。
  */
 
-import {roleOfReference, roleReference} from "nbook/plugins/models/shared/contracts";
+import {FOLLOW_MODEL, roleOfReference, roleReference} from "nbook/plugins/models/shared/contracts";
 
 import type {ProfileSetting} from "../shared/settings";
 
-/** 跟随默认：模型下拉用空串（`SearchSelect` 收空串），不落盘。 */
-export const FOLLOW_MODEL = "";
+/** 跟随默认不落盘。 */
+export {FOLLOW_MODEL};
 /** 模型一行的取值：文件里 `model` 与 `role` 都写时按 `model`（models/service.md 输出 8）。 */
 export function modelChoiceOf(setting: ProfileSetting | undefined): string {
     if (setting?.model !== undefined) return setting.model;

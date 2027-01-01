@@ -6,7 +6,7 @@ import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
-import type {CreateSessionOptions, Issuer, JsonValue, RunResult, SessionApi, SessionHeader, SessionIndexEntry, SessionOwner, StorageResult, UserInput} from "@notnotype/nb-harness/kernel/contracts";
+import type {CreateSessionOptions, Issuer, JsonValue, ModelPort, RunResult, SessionApi, SessionHeader, SessionIndexEntry, SessionOwner, StorageResult, UserInput} from "@notnotype/nb-harness/kernel/contracts";
 import type {SessionHold} from "@notnotype/nb-harness/kit/sessions";
 
 import type {Text} from "@notnotype/nb-ui/text";
@@ -418,6 +418,20 @@ export interface ExternalAgentService {
 }
 
 export const externalAgentKey: ServiceKey<ExternalAgentService> = defineServiceKey<ExternalAgentService>("nbook.agent/external-agent");
+
+/**
+ * 让不经会话的模型请求也进“模型请求”页（agent/request-trace.md 输出 32）：调用方把自己的模型端口交来包一层，每次调用在说明里写
+ * `task`（哪件事、哪一步）与 `request`（第几次）。没有写 `task` 的调用照常发、不记。开关、遮盖、保留天数与会话的请求同一套；记录写不
+ * 进去不影响请求。
+ */
+export interface RequestTraceService {
+    trace(port: ModelPort): ModelPort;
+}
+
+/** 打开“模型请求”页的命令；参数 `task` 只看那一件事（那一次工作流运行）发的。没装 Agent 时没有这条命令。 */
+export const OPEN_REQUESTS_COMMAND = "nbook.agent.open-requests";
+
+export const requestTraceKey: ServiceKey<RequestTraceService> = defineServiceKey<RequestTraceService>("nbook.agent/request-trace");
 
 /**
  * 有归属的会话的归属插件（agent/conversation.md 输出 53）：贡献点 `agent.sessionOwners`，只收浏览器入口的贡献，贡献 id 以贡献方插件 id

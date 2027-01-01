@@ -6,7 +6,7 @@
  * 自 `kernel/contracts.js`（`kit/architecture.test.ts` 的浏览器链检查）。
  */
 
-import type {JsonValue, ModelErrorKind, RequestPurpose, StopReason, Usage} from "../../kernel/contracts.js";
+import type {JsonValue, ModelCallTask, ModelErrorKind, RequestPurpose, StopReason, Usage} from "../../kernel/contracts.js";
 
 /** `running` 是进行中；进程在进行中退出，下次打开时记为 `interrupted`。 */
 export type RequestStatus = "running" | "ok" | "error" | "aborted" | "interrupted";
@@ -14,8 +14,10 @@ export type RequestStatus = "running" | "ok" | "error" | "aborted" | "interrupte
 /** 列表的一行：只有索引里的事实，不读内容。 */
 export interface RequestRow {
     readonly id: string;
-    readonly session: string;
-    /** 会话里的请求序号与请求哈希，与 `modelStarted` 的相同。 */
+    /** 会话发的请求才有；别的事发的（工作流运行）写在 `task`。两者恰有一个。 */
+    readonly session?: string;
+    readonly task?: ModelCallTask;
+    /** 会话（或这件事）里的请求序号与请求哈希；会话的与 `modelStarted` 的相同。 */
     readonly request: number;
     readonly hash: string;
     readonly purpose: RequestPurpose;
@@ -107,6 +109,9 @@ export interface RequestDetail extends RequestRow {
 
 export interface RequestQuery {
     readonly sessions?: readonly string[];
+    /** 哪几种事（`task.kind`）、哪几次（`task.id`）发的。 */
+    readonly taskKinds?: readonly string[];
+    readonly tasks?: readonly string[];
     readonly purposes?: readonly RequestPurpose[];
     /** `resend` 是重发过，`cache-miss` 是成功但没读到缓存。 */
     readonly statuses?: readonly (RequestStatus | "resend" | "cache-miss")[];
@@ -135,7 +140,7 @@ export interface RequestPage {
     /** 这一页对应的事件序号：界面丢掉不大于它的事件。 */
     readonly seq: number;
     readonly totals: RequestTotals;
-    readonly facets: {readonly sessions: readonly {readonly id: string; readonly count: number}[]; readonly models: readonly {readonly id: string; readonly count: number}[]};
+    readonly facets: {readonly sessions: readonly {readonly id: string; readonly count: number}[]; readonly taskKinds: readonly {readonly id: string; readonly count: number; readonly title: ModelCallTask["title"]}[]; readonly models: readonly {readonly id: string; readonly count: number}[]};
 }
 
 export type RequestChange =

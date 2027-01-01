@@ -56,7 +56,7 @@ import {Type} from "typebox";
 import type {AgentConversationServices, AgentViewRegistry, AgentWelcomeView, ComposerGroupView, ComposerIcon, ComposerModelView, RequestTraceAction, RequestTraceQuery} from "@notnotype/nb-agent-ui";
 
 import {descriptor} from "../plugin";
-import {approvalModeControlKey, ENABLE_EXTERNAL_CALLS_COMMAND, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwnersPoint, shownProfile, stickerAllowlistUsageKey} from "../shared/contracts";
+import {approvalModeControlKey, ENABLE_EXTERNAL_CALLS_COMMAND, MAIN_PROFILE, OPEN_REQUESTS_COMMAND, SESSION_OWNERS_POINT, sessionOwnersPoint, shownProfile, stickerAllowlistUsageKey} from "../shared/contracts";
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
@@ -167,7 +167,7 @@ export const SEARCH_SESSIONS_COMMAND = "nbook.agent.search-sessions";
 export const OPEN_IN_EDITOR_COMMAND = "nbook.agent.open-in-editor";
 /** “模型请求”页与打开它的命令（docs/specs/agent/request-trace.md 输出 13、26）。 */
 export const REQUESTS_PAGE = "nbook.agent.requests";
-export const OPEN_REQUESTS_COMMAND = "nbook.agent.open-requests";
+export {OPEN_REQUESTS_COMMAND};
 /** 新开一场对话、选好 Codex 或 Antigravity 的模型（external-sessions.md）。 */
 export const OPEN_CODEX_COMMAND = "nbook.agent.open-codex";
 export const OPEN_ANTIGRAVITY_COMMAND = "nbook.agent.open-antigravity";
@@ -231,7 +231,7 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [SEARCH_SESSIONS_COMMAND]: command("Show the session history in the messages view and focus its search box."),
     [CONNECT_MODEL_COMMAND]: {...command("Bring the messages view to the front and open the panel for connecting an AI model; without an open project, open the model providers settings."), category: agentText("commands.nbook.help.connect-model.category"), when: {requires: [NEEDS_MODEL_STATE]}},
     [LEARN_AGENT_COMMAND]: {...command("Walk through sending, approving and what to try next in the messages view, step by step."), category: agentText("commands.nbook.help.learn-agent.category"), when: {requires: [CAN_LEARN_STATE]}},
-    [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
+    [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected; with a task id (a workflow run), only the requests of that run.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1})), task: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false})),
     [OPEN_CODEX_COMMAND]: command("Start a conversation that uses Codex."),
     [OPEN_ANTIGRAVITY_COMMAND]: command("Start a conversation that uses Antigravity."),
     [ENABLE_EXTERNAL_CALLS_COMMAND]: {...command("Enable external Agents to read and write works."), effect: "write", expose: {human: false, agent: "never"}},
@@ -2101,7 +2101,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     return done;
                 }},
                 [OPEN_REQUESTS_COMMAND]: {run: async (args) => {
-                    await requestsOf().open((args as {sessionId?: string; request?: number} | undefined) ?? {});
+                    await requestsOf().open((args as {sessionId?: string; request?: number; task?: string} | undefined) ?? {});
                     await commands.execute(OPEN_PAGE_COMMAND, {id: REQUESTS_PAGE});
                     return done;
                 }},

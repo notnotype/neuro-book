@@ -842,6 +842,9 @@ export default {
             all: "全部",
             clear: "清除筛选",
             allSessions: "全部会话",
+            task: "后台任务",
+            allTasks: "全部",
+            oneRun: "一次运行",
             untitled: "未命名会话",
         },
         purpose: {

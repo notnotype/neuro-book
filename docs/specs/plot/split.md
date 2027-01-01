@@ -36,7 +36,7 @@ owners:
 ## 输入与前置条件
 
 - 触发：粗纲底栏的主按钮，或在粗纲里按 Ctrl/Cmd+回车。这一章正在拆、正在写入时，再点不另开一次。
-- 模型用 `main` 角色（[`models.service`](../models/service.md)）；没有可用的模型时当场失败，不留下运行。
+- 模型缺省用 `main` 角色（[`models.service`](../models/service.md)），在设置里能换（输出 13）；没有可用的模型时当场失败，不留下运行。
 - 工作流插件不在的窗口没有拆分：底栏没有这个按钮，粗纲照常能写，第一次用时的指引也不提拆。
 - 节拍上的对应关系是剧情变更的标注 `nbook.plot.fromDraft`（[`plot.beats`](beats.md) 输入）。粗纲那一份记录另存 `passed`：看过、没拆出东西的几段。
 
@@ -78,6 +78,11 @@ owners:
     - 粗纲与节拍对上时写“已与节拍同步”。拆过以后粗纲又有新内容时，两面的底栏都写“粗纲有新内容”、给“更新节拍”，节拍在前时上边露出来的粗纲那张带“有新改动”小标，正在拆、没拆成时不带；没拆过的章看着节拍时不提。拆出来的全移出以后写一声，给“再拆一遍”。粗纲开着时“已撤销”与“拆出节拍”同时在。
 12. **粗纲里不再提的事**，对应的节拍先留着，拆完以后才问一次，正在拆、正在写粗纲时不问；拆完的清单同时点得开。“留着”以后它是作者自己的一条，不再问；“移出本章”与手动移出相同，一步撤回。写进正文的不问。粗纲只是去掉了几句时，点更新当场就问，不调模型。
 
+13. **设置**在设置窗口“写作与编辑”的“拆节拍”一组，从“本章剧情”的“更多”点“拆节拍设置…”正好停在那里（拆不了的窗口没有这一项）。两项都是所有作品共用一份，和别处选模型一样；从下一次拆分起算，正在拆的那次不换。
+    - **用哪个模型**：跟随默认（`main`）、别的用途，或直接指名一个模型，选项与岗位页选模型的同一份（[`agent.profile-settings`](../agent/profile-settings.md) 输出 5）。单独选的现在用不了时写明原因，拆的时候当场说，不悄悄换成别的。
+    - **额外要求**：至多 2000 字，离开输入框就存。写了才随提示词发，接在粗纲后面；没写时提示词与没有这一项时一字不差。它管拆多细、怎么措辞、留意什么；改不了回话的格式，也改不了“没发生的不写进设定”：提示词里写明以这两条为准，模型真听了它的，输出 6 的核对照旧拦下。
+    - **完整的提示词**：只读，缺省收着，能一次复制全文。由发送时用的同一段代码拼出，含存好的额外要求；每次不同的材料（条目、节拍、粗纲）写成“这里放什么”。某一次真正发出去的全文在“模型请求”页看（[`agent.request-trace`](../agent/request-trace.md) 输出 32）。
+
 ## 状态与转换
 
 | 底栏的状态 | 怎样进入 | 接着能做 |
@@ -106,16 +111,19 @@ owners:
 
 一次请求失败由工作流宿主重发，一次拆分至多调模型 3 次。失败时世界与粗纲都不动。
 
+“去设置”打开服务商页；给拆节拍单独选了模型时（输出 13）打开“拆节拍”那一处，要换的是那一个。
+
 | 情况 | 说什么 | 除了重试还能做 |
 |---|---|---|
 | 没有可用的模型 | 还没接模型；照常能写粗纲、自己记节拍 | 去设置、自己记节拍 |
+| `split-model` | 给拆节拍选的模型现在用不了 | 去设置 |
 | `model-auth` | 模型的密钥不能用 | 去设置 |
 | `model-quota` | 模型的额度用完了 | 去设置 |
 | `model-rate-limit` | 模型那边太忙，等一会儿再试 | 无 |
 | `model-network` | 没连上模型 | 无 |
 | `model-context-overflow` | 内容太长，换个模型或把粗纲分到两章 | 去设置 |
 | `model-provider` | 模型那边出错了 | 无 |
-| `split-unreadable` | 模型回的认不出来，再试或换个模型 | 无 |
+| `split-unreadable` | 模型回的认不出来，再试或换个模型；写了额外要求时说可能是它引起的 | 无；写了额外要求时去设置（“拆节拍”那一处） |
 | `split-empty` | 没拆出节拍，写得具体些再试 | 无 |
 | `split-world` | 没读出这一章的设定 | 无 |
 | 窗口与服务端断线 | 没连上 | 无 |
@@ -135,6 +143,8 @@ owners:
 
 Smoke：真实 Chrome 与真实服务端，模型是本机的假端点。
 
+5. 从“更多”进“拆节拍设置”，选一个模型、写一句额外要求，拆一次：用的是选的那个，“模型请求”里看得到那句要求与完整的往来；要求里写“打算的也算发生”，没发生的仍不进设定。
+
 ## 实现合同
 
 - 公开入口：没有对外的包出口；窗口经剧情插件的浏览器入口接上，流程由剧情插件的服务端入口登记。
@@ -145,7 +155,7 @@ Smoke：真实 Chrome 与真实服务端，模型是本机的假端点。
 
 ## 证据
 
-- 批准依据：开发者决定（2026-12-31，经协调方转达：写作闭环的第一段；拆的时候不拦设定核对；运行收进工作流与后台任务；再拆只有一条规则、设定变化从严、界面照定稿）。
-- 实现入口：[`core/split/`](../../../packages/neuro-book/src/plugins/plot/core/split/compose.ts)、[`split-flow.ts`](../../../packages/neuro-book/src/plugins/plot/backend/split-flow.ts)、[`chapter-split.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-split.ts)
-- 合同测试：[`split.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/split.test.ts)、[`resplit.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/resplit.test.ts)、[`resplit-random.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/resplit-random.test.ts)、[`grounds.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/grounds.test.ts)、[`backend/split.test.ts`](../../../packages/neuro-book/src/plugins/plot/backend/split.test.ts)、[`chapter-split.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-split.dom.test.ts)
-- Smoke：[`plot-split-beats.e2e.ts`](../../../packages/neuro-book/e2e/plot-split-beats.e2e.ts)
+- 批准依据：开发者决定（2027-01-01，经协调方转达：拆节拍要能选模型、写额外要求、看得到完整提示词；2026-12-31，经协调方转达：写作闭环的第一段；拆的时候不拦设定核对；运行收进工作流与后台任务；再拆只有一条规则、设定变化从严、界面照定稿）。“去设置”停到该改的那一处、认不出来时提额外要求，是审查后由协调方定的（2027-01-01）。
+- 实现入口：[`core/split/`](../../../packages/neuro-book/src/plugins/plot/core/split/compose.ts)、[`split-flow.ts`](../../../packages/neuro-book/src/plugins/plot/backend/split-flow.ts)、[`chapter-split.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-split.ts)、[`split-settings.ts`](../../../packages/neuro-book/src/plugins/plot/shared/split-settings.ts)、[`SplitSettingsPage.vue`](../../../packages/neuro-book/src/plugins/plot/web/components/settings/SplitSettingsPage.vue)
+- 合同测试：[`split.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/split.test.ts)、[`resplit.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/resplit.test.ts)、[`resplit-random.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/resplit-random.test.ts)、[`grounds.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/grounds.test.ts)、[`backend/split.test.ts`](../../../packages/neuro-book/src/plugins/plot/backend/split.test.ts)、[`chapter-split.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-split.dom.test.ts)、[`SplitSettingsPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/components/settings/SplitSettingsPage.dom.test.ts)、[`ChapterSplitStrip.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/components/beats/ChapterSplitStrip.dom.test.ts)（“去设置”的去处）
+- Smoke：[`plot-split-beats.e2e.ts`](../../../packages/neuro-book/e2e/plot-split-beats.e2e.ts)、[`chapter-model-requests.e2e.ts`](../../../packages/neuro-book/e2e/chapter-model-requests.e2e.ts)（输出 13）

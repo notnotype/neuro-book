@@ -19,6 +19,8 @@ type Props = {
     context: EditorPageContext<WorkflowRunPageState>;
     /** 窗口级运行会话：取运行句柄、同步外部节点跳转并读取流程主人的扩展块。 */
     session: RunsUiSession;
+    /** 去看这次运行发出的模型请求；没有那一页时不给，入口不画 */
+    onRequests?: (run: string) => void;
 };
 ```
 
