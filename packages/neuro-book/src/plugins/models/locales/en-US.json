@@ -475,7 +475,7 @@
             },
             "fast": {
                 "name": "Fast",
-                "description": "Quick checks and prompts"
+                "description": "Quick ask-or-not checks"
             },
             "main": {
                 "name": "Main",
@@ -491,11 +491,11 @@
             },
             "prose": {
                 "name": "Prose",
-                "description": "Drafting & revising prose"
+                "description": "Drafting and revising prose"
             },
             "plot": {
                 "name": "Plot",
-                "description": "Beats, matching & notes"
+                "description": "Split beats, link prose, notes"
             }
         },
         "specialist": "Specialized tasks",

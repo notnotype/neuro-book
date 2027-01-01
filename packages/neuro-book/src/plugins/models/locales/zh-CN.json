@@ -472,11 +472,11 @@
             },
             "fast": {
                 "name": "快速",
-                "description": "快速判断与后台小任务"
+                "description": "判断要不要问、快速后台任务"
             },
             "main": {
                 "name": "主力",
-                "description": "聊天未指定模型时用"
+                "description": "聊天没指定模型时用它"
             },
             "deep": {
                 "name": "深度",
@@ -492,7 +492,7 @@
             },
             "plot": {
                 "name": "剧情整理",
-                "description": "拆节拍、对正文与记账"
+                "description": "拆节拍、对上正文、记剧情账"
             }
         },
         "specialist": "专门用途",

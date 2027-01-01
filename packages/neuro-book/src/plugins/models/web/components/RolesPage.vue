@@ -327,12 +327,13 @@ function shortProblem(role: SnapshotRole): string {
                                 <span v-if="role.id === 'main' && role.model === null" class="roles-page__unbound" data-role-unbound>{{ text("roles.unbound") }}</span>
                             </span>
                             <Tooltip v-if="problem(role) !== ''" :text="problem(role)">
-                                <span :id="problemId(role)" class="roles-page__sub roles-page__problem" role="alert" data-role-problem>{{ shortProblem(role) }}<span class="sr-only"> — {{ problem(role) }}</span></span>
+                                <span class="roles-page__sub roles-page__problem nb-ui-focus-ring" tabindex="0" :aria-label="problem(role)" data-role-problem>{{ shortProblem(role) }}</span>
                             </Tooltip>
                             <span v-else class="roles-page__sub roles-page__muted" :title="roleDescription(text, role)">{{ roleDescription(text, role) }}</span>
                         </div>
                         <div class="roles-page__controls">
                             <div class="roles-page__model" data-role-model>
+                                <span v-if="problem(role) !== ''" :id="problemId(role)" class="sr-only">{{ problem(role) }}</span>
                                 <SearchSelect
                                     :model-value="modelValueFor(role)"
                                     :options="optionsFor(role)"
@@ -387,16 +388,16 @@ function shortProblem(role: SnapshotRole): string {
                                     <span v-if="isColliding(role)" class="roles-page__origin" data-role-origin="builtin">{{ text("roles.builtinTag") }}</span>
                                 </span>
                                 <Tooltip v-if="problem(role) !== ''" :text="problem(role)">
-                                    <span :id="problemId(role)" class="roles-page__sub roles-page__problem" role="alert" data-role-problem>{{ shortProblem(role) }}<span class="sr-only"> — {{ problem(role) }}</span></span>
+                                    <span class="roles-page__sub roles-page__problem nb-ui-focus-ring" tabindex="0" :aria-label="problem(role)" data-role-problem>{{ shortProblem(role) }}</span>
                                 </Tooltip>
                                 <span v-else class="roles-page__sub roles-page__muted" :title="roleDescription(text, role)">{{ roleDescription(text, role) }}</span>
                             </template>
                             <template v-else-if="drafts.get(role.id) !== undefined">
                                 <span class="roles-page__name roles-page__name--custom">
-                                    <Input v-model="drafts.get(role.id)!.name" size="sm" :aria-label="text('roles.nameOf', {name: role.name})" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
+                                    <Input v-model="drafts.get(role.id)!.name" class="roles-page__custom-name" size="sm" :aria-label="text('roles.nameOf', {name: role.name})" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
                                     <span v-if="isColliding(role)" class="roles-page__origin" data-role-origin="custom">{{ text("roles.customTag") }}</span>
                                     <Tooltip v-if="problem(role) !== ''" :text="problem(role)">
-                                        <span :id="problemId(role)" class="roles-page__problem-badge" role="alert" data-role-problem>{{ shortProblem(role) }}<span class="sr-only"> — {{ problem(role) }}</span></span>
+                                        <span class="roles-page__problem-icon nb-ui-focus-ring" tabindex="0" :aria-label="problem(role)" data-role-problem><span class="i-lucide-circle-alert" aria-hidden="true" /></span>
                                     </Tooltip>
                                     <Tooltip :text="text('roles.remove', {name: role.name})">
                                         <IconButton size="xs" icon-class="i-lucide-trash-2" :aria-label="text('roles.remove', {name: role.name})" :disabled="disabled" @click="removeRole(role)" />
@@ -407,6 +408,7 @@ function shortProblem(role: SnapshotRole): string {
                         </div>
                         <div class="roles-page__controls">
                             <div class="roles-page__model" data-role-model>
+                                <span v-if="problem(role) !== ''" :id="problemId(role)" class="sr-only">{{ problem(role) }}</span>
                                 <SearchSelect
                                     :model-value="modelValueFor(role)"
                                     :options="optionsFor(role)"
@@ -539,6 +541,14 @@ function shortProblem(role: SnapshotRole): string {
 
 .roles-page__name--custom {
     height: auto;
+    gap: 6px;
+}
+
+/* 自建行名字输入框保底宽度：即便同时展示出错感叹号与删除按钮也不被挤扁。 */
+.roles-page__custom-name {
+    width: auto;
+    min-width: 88px;
+    flex: 1 1 88px;
 }
 
 .roles-page__unbound {
@@ -566,22 +576,21 @@ function shortProblem(role: SnapshotRole): string {
 }
 
 .roles-page__problem {
+    border-radius: var(--radius-inline);
     color: var(--status-danger);
+    cursor: default;
 }
 
-.roles-page__problem-badge {
-    flex-shrink: 0;
-    max-width: 140px;
-    overflow: hidden;
-    padding: 0 7px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--status-danger) 12%, transparent);
-    font-size: var(--text-2xs);
-    font-weight: var(--weight-medium);
-    line-height: 18px;
+.roles-page__problem-icon {
+    display: inline-grid;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    place-items: center;
+    border-radius: var(--radius-inline);
+    font-size: 14px;
     color: var(--status-danger);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    cursor: default;
 }
 
 .roles-page__controls {

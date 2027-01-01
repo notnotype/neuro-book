@@ -96,13 +96,18 @@ const inputAttrs = computed(() => {
     const {class: _class, style: _style, "aria-describedby": _describedby, ...rest} = attrs;
     return rest;
 });
-const describedBy = computed(() => {
-    const extra = typeof attrs["aria-describedby"] === "string" ? attrs["aria-describedby"] : undefined;
-    const ids = [field?.ariaDescribedby.value, extra].filter((value): value is string => Boolean(value && value.trim()));
-    return ids.length > 0 ? ids.join(" ") : undefined;
-});
 
 const field = useFieldContext();
+const describedBy = computed(() => {
+    const extra = typeof attrs["aria-describedby"] === "string" ? attrs["aria-describedby"] : "";
+    const seen = new Set<string>();
+    for (const source of [field?.ariaDescribedby.value ?? "", extra]) {
+        for (const token of source.split(/\s+/u)) {
+            if (token !== "") seen.add(token);
+        }
+    }
+    return seen.size > 0 ? [...seen].join(" ") : undefined;
+});
 const generatedId = useId();
 const text = useUiText();
 const emptyLabel = computed(() => props.emptyText ?? text("searchSelect.empty"));
