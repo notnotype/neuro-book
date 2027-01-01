@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "account-place-r1",
+    "answerId": "20270101T022633970Z-41f87df6",
+    "artifactVersion": 2,
+    "contentHash": "642fd5938b7eb7aeca14b4d76e4962e89700e7ba5c0a5a6213b1f236678ceb98",
+    "submittedAt": "2027-01-01T02:26:33.472Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-acc1-place": "b"
+    },
+    "comments": {
+        "t20-acc1-place": "两个候选：\n1. 左下角靠边加一条窄栏。但这是不是又回到了IDE模式的这种模式？如果是，那个写作场景的左边侧栏里可以放什么东西吗？比如放这个场景、整张剧情，或者禅模式这类东西，或者其他内容，哪些东西可以放在这里呢？\n\n2. 最底边加一条细栏。但我想要写作模式、IDE和场景模式的设置都放在同一个地方，这样用户用起来就不需要再学习另一面的交互。"
+    },
+    "note": null
+}
