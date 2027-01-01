@@ -15,7 +15,6 @@ import {installMarkStyle} from "nbook/plugins/markdown/web/parts/annotations/mar
 import type {AnnotationRow} from "nbook/plugins/markdown/web/parts/annotations/useAnnotations";
 import type MarkdownAiAway from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiAway.vue";
 import type {InlineSaid} from "nbook/plugins/inline-ai/shared/contracts";
-import type MarkdownAiBar from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBar.vue";
 import type MarkdownAiBox from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBox.vue";
 import type {InlineSpot} from "nbook/plugins/markdown/web/components/menus/inline-ai/session";
 import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
@@ -51,7 +50,6 @@ const DRAFT = {place: 1, kind: "rewrite", missing: false, version: 1, versions: 
 const WRITING = {...BOX, phase: "streaming", running: true, current: 2, asking: INSTRUCTION, spots: SPOTS.map((spot, at): InlineSpot => ({...spot, state: at === 0 ? "ready" : at === 1 ? "writing" : "waiting"}))} as const;
 const REVIEW = {...BOX, phase: "review", draft: DRAFT, spots: SPOTS.map((spot): InlineSpot => ({...spot, state: "ready"}))} as const;
 const saidOf = (id: string, delivery: InlineSaid["delivery"], state: InlineSaid["state"], text: string, written: string | null = null): InlineSaid => ({id, window: "lab", address: null, text, task: "rewrite", delivery, state, failure: null, places: [{key: "aa", quote: "他掏出一叠零钱", text: written, cut: false}]});
-const BAR = {request: INSTRUCTION, kind: "rewrite", streaming: false, place: 1, missing: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, plain: false, cut: false, failure: null, quiet: true} as const;
 const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, caution: "星瑾还不知道哥哥就是魔法少女"} as const;
 const SAFETY = {change: {title: "加强掏钱买单的僵硬感", at: "2026-12-23T14:22:00", others: 0}, reverted: false, busy: false, problem: null} as const;
 
@@ -190,22 +188,6 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withText(createSubjectFixture<typeof MarkdownAiBox>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBox.vue")).default, {events: ["send", "cancel", "stop", "rush", "accept", "reject", "acceptAll", "rejectAll", "again", "step", "move", "plain", "pick", "drop", "takeBack", "discard", "resume", "renew", "comments", "continue", "settings"], frame: PAPER})),
     }),
-    defineLabFixture<typeof MarkdownAiBar>({
-        component: "MarkdownAiBar",
-        scenes: [
-            {id: "ready", label: "写完：收下、退回、接着改", input: {props: BAR, model: {refinement: ""}}},
-            {id: "streaming", label: "正在写", input: {props: {...BAR, streaming: true}, model: {refinement: ""}}},
-            {id: "refining", label: "写了一句，主按钮变成接着改", input: {props: BAR, model: {refinement: "再短一点，别点破她在难过"}}},
-            {id: "versions", label: "第二版，共三版；有一处不要", input: {props: {...BAR, version: 2, versions: 3, accepted: 1}, model: {refinement: ""}}},
-            {id: "insert", label: "写新稿：多少字", input: {props: {...BAR, kind: "insert", accepted: 0, total: 0, length: 214}, model: {refinement: ""}}},
-            {id: "same", label: "和原文一样：没有可收的", input: {props: {...BAR, accepted: 0, total: 0}, model: {refinement: ""}}},
-            {id: "cut", label: "没写完停在半截", input: {props: {...BAR, cut: true}, model: {refinement: ""}}},
-            {id: "missing", label: "几处一起写时，这一处没写出来", input: {props: {...BAR, missing: true, accepted: 0, total: 0}, model: {refinement: ""}}},
-            {id: "failed", label: "接着改时没写成：上一版还在", input: {props: {...BAR, failure: "rate-limit"}, model: {refinement: "再短一点"}}},
-            {id: "english", label: "英文界面", input: {props: {...BAR, version: 2, versions: 2}, model: {refinement: ""}}},
-        ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiBar>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBar.vue")).default, {events: ["stop", "rush", "accept", "reject", "again", "refine", "step", "plain", "settings"], frame: PAPER})),
-    }),
     defineLabFixture<typeof MarkdownAiHandle>({
         component: "MarkdownAiHandle",
         scenes: [
@@ -271,9 +253,8 @@ export const fixtures: LabFixture[] = [
             {id: "rewrite", label: "刚收下改稿", input: {props: {kind: "rewrite", places: 1, dropped: 0, shortcut: "⌘Z"}}},
             {id: "many", label: "一轮收下了三处", input: {props: {kind: "rewrite", places: 3, dropped: 0, shortcut: "Ctrl+Z"}}},
             {id: "insert", label: "新稿写进了正文", input: {props: {kind: "insert", places: 1, dropped: 0, shortcut: "Ctrl+Z"}}},
-            {id: "chapter", label: "整章收下，对上了几条", input: {props: {kind: "chapter", places: 1, dropped: 0, shortcut: "Ctrl+Z", matched: {text: "对上 3 条节拍", undo: true, undoing: false}}}},
             {id: "english", label: "英文界面", input: {props: {kind: "rewrite", places: 1, dropped: 0, shortcut: "Ctrl+Z"}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiUndo>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue")).default, {events: ["undo", "undo-match", "close", "hold"]})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiUndo>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue")).default, {events: ["undo", "close", "hold"]})),
     }),
 ];

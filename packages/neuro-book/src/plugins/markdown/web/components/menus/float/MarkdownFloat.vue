@@ -24,10 +24,6 @@ const props = defineProps<{
     face: string;
     /** 改写框开过几次：变了就是换了一处，重新定放哪一边。 */
     opened: number;
-    /** 停在底部的框出现、换一处时不滚稿面：不是作者自己在这里开的。 */
-    calm?: boolean;
-    /** 稿面最底下让出这么高：那里另有一条。 */
-    inset?: number;
 }>();
 const emit = defineEmits<{
     /** 上下都放不下改写框，把稿面滚开了；`from` 是滚之前停在哪。 */
@@ -66,7 +62,7 @@ let morphingUntil = 0;
 
 function areaOf(scroller: HTMLElement): Area {
     const layer = clip.value;
-    const area = {width: scroller.clientWidth, height: scroller.clientHeight - (props.inset ?? 0)};
+    const area = {width: scroller.clientWidth, height: scroller.clientHeight};
     if (layer !== null) Object.assign(layer.style, {left: `${String(scroller.offsetLeft)}px`, top: `${String(scroller.offsetTop)}px`, width: `${String(area.width)}px`, height: `${String(area.height)}px`});
     return area;
 }
@@ -187,7 +183,7 @@ function place(opened = false, shifted = false): void {
         const top = dockTop(area, height);
         placed = {anchor, area, height, scrollTop: scroller.scrollTop};
         setAway(outOfSight(anchor.text, dockClear(area, height)));
-        if (opened && props.calm !== true) bringIn();
+        if (opened) bringIn();
         // 高度变了时底边不动、往上长；底下多出、少了一条时滑过去。
         frame.value.toggleAttribute("data-gliding", shifted);
         emit("dock", {...span, top, height, areaHeight: area.height});
@@ -337,8 +333,6 @@ watch(() => [props.mode, `${props.face}:${String(props.docked)}`, props.opened] 
     else cancelMorph();
     place(mode === "card" && (was !== "card" || before?.[2] !== opened));
 }, {immediate: true, flush: "post"});
-
-watch(() => props.inset, () => place(false, true), {flush: "post"});
 
 // 选区变了、正文改了：菜单跟着选中的字走。
 const onTransaction = (): void => void nextTick(() => place());

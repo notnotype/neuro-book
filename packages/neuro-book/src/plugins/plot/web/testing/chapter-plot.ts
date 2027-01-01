@@ -41,9 +41,10 @@ import {createPlotBeatsSharedStore} from "../beats/shared-store";
 import type {PlotBeatsSharedStore} from "../beats/shared-store";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import ChapterDraftView from "../components/beats/ChapterDraftView.vue";
+import {PROSE_SAMPLE_NS, PROSE_SAMPLE_WORDS} from "../lab/prose-sample";
 import {plotCatalogs} from "../text";
 
-export const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
+export const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs, [PROSE_SAMPLE_NS]: {source: "zh-CN", catalogs: PROSE_SAMPLE_WORDS}});
 
 let tmp = "";
 let venue: CanonNodeWorld | null = null;

@@ -12,7 +12,7 @@ import type {Ref} from "vue";
 
 import "@notnotype/nb-markdown/markdown.css";
 
-import {clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, inlineDrafts, landChapterDraft, listComments, markdownEditingActions, MarkdownProperties, markShownComment, paintChapterDraft, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setParagraphFocus, setFrontmatterEol, setFrontmatterHidden} from "@notnotype/nb-markdown/editor";
+import {chapterDraftCovers, clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, inlineDrafts, landChapterDraft, listComments, markdownEditingActions, MarkdownProperties, markShownComment, paintChapterDraft, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setParagraphFocus, setFrontmatterEol, setFrontmatterHidden} from "@notnotype/nb-markdown/editor";
 import type {MarkdownViewHost} from "@notnotype/nb-markdown/editor";
 import {markdownViewContext, useMarkdownText} from "@notnotype/nb-markdown/host";
 import {STICKER_PREVIEW_MIN_SIZE} from "@notnotype/nb-markdown";
@@ -434,6 +434,9 @@ const commitBody = (): void => {
     }
 };
 
+/** 菜单层要在正文里认出一段字时，按这个编辑器的写法读它。 */
+const readMarkdown = (current: Editor, markdown: string): PMNode => codec(current).read(markdown).doc;
+
 /** 按文档的正文新建编辑状态：新的撤销历史，原文对照取这次读入的。 */
 const load = (binding: TextEditorBinding): MarkdownViewState | null => {
     if (editor === null) return null;
@@ -471,9 +474,9 @@ const reload = (binding: TextEditorBinding, view: MarkdownViewState): void => {
     const landing = menuLayer.value?.draftLanding(current.state, binding.text.value) ?? null;
     quietly(current, (tr) => {
         map = codec(current).reload(tr, binding.text.value);
-        if (landing !== null) landChapterDraft(tr, current.state.doc);
-        // 收下以后又打了字的，光标留在他打字的地方。
-        if (landing === "mine") tr.setSelection(Selection.atEnd(tr.doc));
+        if (landing !== null) landChapterDraft(tr);
+        // 接在后面的，光标到文末接着写；点了以后又打了字的、换掉中间一段的，光标留在原处。
+        if (landing === "end") tr.setSelection(Selection.atEnd(tr.doc));
         else if (stored !== null) tr.setStoredMarks(stored);
     }, landing !== null);
     if (landing !== null) menuLayer.value?.draftLanded();
@@ -1242,7 +1245,7 @@ const onSelection = (): void => {
 };
 const onTransaction = ({transaction}: {transaction: Transaction}): void => {
     if (transaction.docChanged || transaction.selectionSet || transaction.storedMarksSet) editingVersion.value += 1;
-    annotations?.transaction(transaction);
+    if (editor !== null) annotations?.transaction(transaction, chapterDraftCovers(editor.state));
     if (transaction.getMeta(FRONTMATTER_REQUEST) === true) requestNewProperty();
 };
 const onCompositionEnd = (): void => annotations?.compositionEnd();
@@ -1397,7 +1400,7 @@ onBeforeUnmount(() => {
             </div>
         </div>
         <AnnotationCardLayer v-if="annotations !== null" ref="cardLayer" :hover="annotations.hover" :editor="currentEditor" :scroller="scroller" :place="annotations.cardPlace.value" @execute="annotations.execute" />
-        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :comments-shown="commentsShown" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :zen="zen !== null" :foot="foot" :head="head" :validate-markdown="canWriteMarkdown" />
+        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :comments-shown="commentsShown" :base="viewHost.base" :read="readMarkdown" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :zen="zen !== null" :foot="foot" :head="head" :validate-markdown="canWriteMarkdown" />
         <Transition name="markdown-control-return">
             <button v-if="menus !== null && zenPage.away.value" type="button" class="markdown-control__return nb-ui-focus-ring" :title="menus.label('returnToWriting')" :aria-label="menus.label('returnToWriting')" data-return-to-writing @mousedown.prevent @click="zenPage.returnToWriting()">
                 <span class="i-lucide-corner-down-left" aria-hidden="true"></span>

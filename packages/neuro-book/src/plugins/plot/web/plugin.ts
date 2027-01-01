@@ -11,7 +11,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {Text, TextRef} from "@notnotype/nb-ui/text";
 
-import {computed, defineAsyncComponent, defineComponent, h, onScopeDispose, provide, shallowRef, watch} from "vue";
+import {computed, defineAsyncComponent, defineComponent, effectScope, h, onScopeDispose, provide, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
 
 import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
@@ -181,6 +181,8 @@ const plotState = definePublicState("nbook.plot", {
     canToggleCheat: {type: "boolean", unready: false, reason: plotText("cheat.needOpenChapter")},
     /** “本章剧情”此刻画在屏幕上（IDE 向右分屏页或场景右岛/浮窗）。 */
     cheatShown: {type: "boolean", unready: false},
+    /** 正写着的这一章有稿子在写、写好了还没定，而“本章剧情”没开着：顶栏与禅模式的按钮上亮一个点。 */
+    hasPendingDrafts: {type: "boolean", unready: false},
     /** 因果网图与章节编排此刻都画在屏幕上。 */
     dualViewShown: {type: "boolean", unready: false},
 });
@@ -489,6 +491,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const writing: ChapterWriting | null = inlineAi.status !== "resolved" ? null : {
                 enabled: computed(() => inlineAi.instance.assist.value !== "manual"),
                 open: (address, dock) => inlineAi.instance.chapterDraft(address, {dock}),
+                openSettings: (which, focus) => execute(OPEN_SETTINGS_COMMAND, {section: which === "roles" ? ROLES_SECTION : PROVIDERS_SECTION, ...(which === "roles" && focus ? {focus} : {}), layer: "user"}),
                 addressOf: async (chapter) => (await chapterWords?.addressOf(chapter)) ?? null,
                 show: async (chapter) => {
                     const done = await commands?.execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
@@ -563,7 +566,20 @@ export const plotBrowserPlugin: PluginDefinition = {
             const canToggleCheat = computed(() => arrangeIsland.hosted.value || parseBinderChapterId(activeDocument.value) !== null || (hostedInSceneAux.value && followedChapterDocument.value !== "") || cheatShown.value);
             // 网图要在前面（因果景里换到别的页签就不算），编排页挂着时才向右岛登记自己。
             const dualViewShown = computed(() => causalHub.front.value === "net" && arrangeIsland.page.value !== null);
+            /** 看着正文的这一章的稿：只问有没有在等的，稿纸与“稿子”页各开各的，看到的是同一份。 */
+            const draftScope = effectScope(true);
+            context.signal.addEventListener("abort", () => draftScope.stop(), {once: true});
+            const chapterDraft = draftScope.run(() => (inlineAi.status === "resolved" ? inlineAi.instance.chapterDraft(computed(() => followedChapterDocument.value || null)) : null)) ?? null;
+            const draftGoing = computed(() => {
+                const now = writing?.enabled.value === true ? chapterDraft?.value ?? null : null;
+                return now !== null && (now.undecided.value || (now.state.value !== null && now.state.value.phase !== "ready"));
+            });
+            // 关着的时候写好了：再打开就直接到那一页。
+            draftScope.run(() => watch(cheatShown, (shown) => {
+                if (shown && draftGoing.value) cheatSessionOf(client).pane.value = "prose";
+            }, {flush: "sync"}));
             const publishedState = bindingsOf(plotState, {
+                hasPendingDrafts: computed(() => draftGoing.value),
                 hasProject: computed(() => reads.connection.value !== "no-project"),
                 inIdeMode,
                 canToggleCheat,

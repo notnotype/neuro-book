@@ -135,7 +135,7 @@ describe("正在对", () => {
         w.store.refuse = "no-model";
         w.store.refuseRole = undefined;
         await w.matches.start(TARGET);
-        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.unbound"), settings: "roles", focus: "main", copy: false}});
+        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.unbound"), settings: "roles", focus: "main", unbound: true, copy: false}});
         w.store.refuse = null;
         await w.matches.start(TARGET);
         expect(w.see(open("a"))).toEqual({phase: "running", failure: null});
@@ -175,7 +175,7 @@ describe("对完以后说的那句", () => {
     test("正文没动过就一直说着，重开窗口也还在，能撤回；正文一变、撤回了就不说", async () => {
         const w = await told(OLD, RESULT);
         await w.settle();
-        expect(w.said()).toMatchObject({run: "m", text: writingText("match.done", {count: 3}), stuck: false, aloud: false, undoing: false});
+        expect(w.said()).toMatchObject({run: "m", text: writingText("match.done", {count: 3}), stuck: false, undoing: false});
         expect(w.said(BODY.replace("没有灯", "没有一盏灯"))).toBeNull();
         await w.said()!.undo!();
         expect(w.undone).toEqual(["m"]);
@@ -191,8 +191,6 @@ describe("对完以后说的那句", () => {
         await flush();
         expect(w.said(typed)).toMatchObject({run: "m"});
         expect(w.said(`${typed}\n雨又下起来。\n`)).toBeNull();
-        w.matches.sayAloud("m");
-        expect(w.said(typed)).toMatchObject({aloud: true});
     });
 
     test("没什么可说的不说；一条都没认出来的说，但没有可撤的", async () => {

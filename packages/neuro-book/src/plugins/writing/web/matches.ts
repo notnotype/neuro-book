@@ -28,8 +28,6 @@ export interface ChapterMatches {
     of(chapterId: string, prose: Pick<Parameters<typeof needsMatch>[0], "body" | "beats" | "acceptedAt">): ChapterMatching | null;
     /** 最近一次对完的结果，照此刻的正文；正文后来又变了、撤回了、没什么可说的为 null。响应式。 */
     matched(chapterId: string, body: string): ChapterMatched | null;
-    /** 这一次由稿纸底部那一条来说。 */
-    sayAloud(run: string): void;
     /** 刚收下一稿，服务端马上会开始对。 */
     expect(chapterId: string): void;
     start(chapter: ChapterTarget): Promise<void>;
@@ -55,7 +53,6 @@ export function createChapterMatches({project, remote, runs, clock, newId, nameO
     /** 对出了什么，按运行；正在读、读不到时为 null。 */
     const results = shallowReactive(new Map<string, MatchResult | null>());
     const undoing = shallowReactive(new Set<string>());
-    const aloud = shallowReactive(new Set<string>());
     /** 在这个窗口里对完的那几次，刚对完时正文是什么样：对的时候作者又打了字的，从那时起算。 */
     const arrived = new Map<string, string | null>();
     /** 点了、服务端没肯开始的原因。 */
@@ -146,7 +143,7 @@ export function createChapterMatches({project, remote, runs, clock, newId, nameO
             if (result === null || result.undone || !worthSaying(result)) return null;
             const {revision} = result;
             return {
-                run, text: matchedText(result), stuck: result.stuck.length > 0, aloud: aloud.has(run), undoing: undoing.has(run),
+                run, text: matchedText(result), stuck: result.stuck.length > 0, undoing: undoing.has(run),
                 undo: revision === null || result.matched === 0 ? null : async () => {
                     if (undoing.has(run)) return;
                     undoing.add(run);
@@ -154,7 +151,6 @@ export function createChapterMatches({project, remote, runs, clock, newId, nameO
                 },
             };
         },
-        sayAloud: (run) => void aloud.add(run),
         expect: gap,
         start: async ({address, chapterId, path}) => {
             refused.delete(chapterId);

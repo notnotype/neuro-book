@@ -90,11 +90,9 @@ export async function writingVenue(name: string, options: {readonly settings?: R
     };
 }
 
-/** 稿纸底部的框。 */
-export const box = (page: Page): Locator => page.locator("[data-chapter-draft]:visible");
 export const prose = (page: Page): Locator => page.locator("[data-editor-prose]:visible").first();
-/** 稿纸上看得到的每一段，画着的新稿也算。 */
-export const paper = (page: Page): Promise<string[]> => prose(page).evaluate((element) => [...element.querySelectorAll<HTMLElement>("p")].map((item) => item.innerText.replaceAll("\u200b", "").trim()).filter((text) => text !== ""));
+/** 稿纸上看得到的每一段，画着的稿也算；被它盖住、让开的那一段不算。 */
+export const paper = (page: Page): Promise<string[]> => prose(page).evaluate((element) => [...element.querySelectorAll<HTMLElement>("p")].filter((item) => item.checkVisibility()).map((item) => item.innerText.replaceAll("\u200b", "").trim()).filter((text) => text !== ""));
 export const cheat = (page: Page): Locator => page.locator("[data-plot-chapter-cheat]:visible");
 export const writeButton = (page: Page): Locator => cheat(page).locator('[data-cheat-next="prose"]');
 /** 正文里可能写过几条、还没对过时，底栏的主按钮是它，“继续写正文”在旁边的菜单里。 */
@@ -109,6 +107,58 @@ export async function writeMore(page: Page): Promise<void> {
     if (await matchButton(page).isVisible()) await pickWay(page, "继续写正文");
     else await writeButton(page).click();
 }
+/** 右边开着“本章剧情”：上一条用例收起来的，这一条打开页面时还收着。 */
+async function openCheat(page: Page): Promise<void> {
+    const toggle = page.locator('[data-scene-action="cheat"]');
+    await expect(toggle).toBeVisible();
+    if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
+}
+/** 翻到某一页：页签在面板头那一行，不在视图里面；右栏窄得放不下时收成一个下拉。 */
+async function pickPane(page: Page, pane: string, name: string): Promise<void> {
+    const picker = page.locator("[data-cheat-tab-picker]:visible");
+    const tab = page.locator(`[data-tab-value="${pane}"]:visible`);
+    await expect(tab.or(picker).first()).toBeVisible();
+    if (await picker.count() === 0) return tab.click();
+    if (await picker.getAttribute("data-tab-value") === pane) return;
+    await picker.click();
+    await page.getByRole("menuitemradio", {name}).click();
+}
+
+// “稿子”页：写出来的几版都在这里挑（docs/specs/plot/author-ui.md 输出 41）。
+
+/** 页签在面板头那一行；这一章一版都没写过时没有它。 */
+export const proseTab = (page: Page): Locator => page.locator('[data-tab-value="prose"]:visible');
+export const sheet = (page: Page): Locator => cheat(page).locator("[data-prose-sheet]:visible");
+export const versions = (page: Page): Locator => sheet(page).locator("[data-prose-version]");
+/** 正在写的那一行。 */
+export const live = (page: Page): Locator => sheet(page).locator("[data-prose-live]");
+export const notice = (page: Page): Locator => sheet(page).locator("[data-prose-notice]");
+/** 这一页唯一的主按钮。 */
+export const useButton = (page: Page): Locator => cheat(page).locator("[data-prose-use]:visible");
+export async function showProse(page: Page): Promise<void> {
+    await openCheat(page);
+    await pickPane(page, "prose", "稿子");
+    await expect(sheet(page)).toBeVisible();
+}
+/** 新的一版写完了，稿纸上就是它，还没用。 */
+export async function ready(page: Page): Promise<void> {
+    await showProse(page);
+    await expect(live(page)).toHaveCount(0);
+    await expect(versions(page).last()).toHaveAttribute("data-viewing", "");
+    await expect(versions(page).last().locator('[data-flag="active"]')).toHaveCount(0);
+    await expect(useButton(page)).toBeEnabled();
+}
+/** 用了以后回到节拍，底栏说用了哪一版、对上了几条。 */
+export const taken = (page: Page): Promise<void> => expect(progress(page)).toHaveAttribute("data-cheat-write", "used");
+export async function stop(page: Page): Promise<void> {
+    await cheat(page).locator("[data-prose-stop]").click();
+}
+/** 稿子页三个点里的一样。 */
+export async function pickMore(page: Page, name: string): Promise<void> {
+    await cheat(page).locator("[data-prose-more]").click();
+    await page.getByRole("menuitem", {name}).click();
+}
+
 /** 节拍页上画成已写的几条节拍。 */
 export const writtenBeats = (page: Page): Locator => cheat(page).locator('[data-cheat-beat][data-cheat-status="written"]');
 /** 底栏左边写着写到了哪一步；换一句话时旧的那句淡出，不算。 */
@@ -147,11 +197,8 @@ export async function openBeats(page: Page, venue: WritingVenue): Promise<void> 
 
 /** 右边开着“节拍”页。 */
 export async function showBeats(page: Page, chapter = "3"): Promise<void> {
-    const toggle = page.locator('[data-scene-action="cheat"]');
-    await expect(toggle).toBeVisible();
-    if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
+    await openCheat(page);
     await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", chapter);
-    // 页签在面板头那一行，不在视图里面。
-    await page.locator('[data-tab-value="beats"]:visible').click();
+    await pickPane(page, "beats", "节拍");
     await expect(cheat(page).locator('[data-cheat-pane="beats"]')).toBeVisible();
 }

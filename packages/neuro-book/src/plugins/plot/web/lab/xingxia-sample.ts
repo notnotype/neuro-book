@@ -152,7 +152,7 @@ export function xingxiaClient(): PlotAuthorClient {
             }),
             getPlacement: () => ({placement: emptyCanvasPlacement()}),
             chapterChanges: (input) => page(input.chapter === XINGXIA_CHAPTER ? CHANGES : []),
-            chapterOutline: (input) => ({...stamp, ...(input.chapter === XINGXIA_CHAPTER ? OUTLINE : {chapter: String(input.chapter), join: null, groups: [], notes: [], unplaced: []}), names: named([...Object.entries(PEOPLE), ["tower", "旧钟楼二层"], ...[...SECRETS, ...LEDGER].map((item) => [item.id, item.name] as const)])}),
+            chapterOutline: (input) => ({...stamp, withheld: [], withheldBeats: [], ...(input.chapter === XINGXIA_CHAPTER ? OUTLINE : {chapter: String(input.chapter), join: null, groups: [], notes: [], unplaced: []}), names: named([...Object.entries(PEOPLE), ["tower", "旧钟楼二层"], ...[...SECRETS, ...LEDGER].map((item) => [item.id, item.name] as const)])}),
             person: (input) => ({...stamp, person: input.person, secrets: knowingOf(String(input.person)), others: [], ...(ABOUT[String(input.person)] ?? {goals: [], attitudes: []})}),
             goals: () => ({...page(Object.entries(ABOUT).map(([holder, about]) => ({holder, ...about}))), names: named(Object.entries(PEOPLE))}),
         };

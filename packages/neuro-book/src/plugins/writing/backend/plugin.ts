@@ -36,6 +36,7 @@ function toRemoteResult<T>(result: WritingOutcome<T>) {
         detail: result.detail,
         ...(result.run === undefined ? {} : {run: result.run}),
         ...(result.role === undefined ? {} : {role: result.role}),
+        ...(result.span === undefined ? {} : {span: result.span}),
     });
 }
 
@@ -45,6 +46,10 @@ function createRemote(core: WritingPipelineCore): RemoteImplementation<typeof wr
             start: async (input) => toRemoteResult(await core.start(input)),
             refineFromSnapshot: async (input) => toRemoteResult(await core.refineFromSnapshot(input)),
             commitDraft: async (input) => toRemoteResult(await core.commitDraft(input)),
+            listVersions: async ({project, chapterId, chapterPath, unsaved}) => {
+                const listed = await core.listVersions(project, chapterId, chapterPath, unsaved);
+                return listed.ok ? ok([...listed.value]) : toRemoteResult(listed);
+            },
             dismissDraft: async (input) => toRemoteResult(await core.dismissDraft(input)),
             listSettled: async ({project}) => {
                 const resolved = await core.projectIdOf(project);
@@ -147,13 +152,13 @@ export const writingBackendPlugin: PluginDefinition = {
                 ]);
 
                 const plotBrief: PlotPipelineBriefPort = {
-                    fetchPipelineBrief: async ({project, chapter, title, outline, rest, targetWords}) => {
+                    fetchPipelineBrief: async ({project, chapter, title, outline, rest, writingInstruction, targetWords}) => {
                         const res = await context.remote
                             .use(plotWorldContract)
                             .at({project})
-                            .pipelineBrief({chapter, ...(title === undefined ? {} : {title}), ...(outline === undefined ? {} : {outline}), ...(rest === undefined ? {} : {rest}), targetWords});
+                            .pipelineBrief({chapter, ...(title === undefined ? {} : {title}), ...(outline === undefined ? {} : {outline}), ...(rest === undefined ? {} : {rest}), ...(writingInstruction === undefined ? {} : {writingInstruction}), targetWords});
                         if (!res.ok || res.value === null || typeof res.value !== "object") return null;
-                        const payload = res.value as {text?: unknown; invariants?: unknown; beats?: unknown};
+                        const payload = res.value as {text?: unknown; invariants?: unknown; beats?: unknown; writingInstructionWithheld?: unknown};
                         if (typeof payload.text !== "string") return null;
                         return {
                             text: payload.text,
@@ -161,6 +166,7 @@ export const writingBackendPlugin: PluginDefinition = {
                                 ? (payload.invariants as PipelineInvariant[])
                                 : [],
                             beats: Array.isArray(payload.beats) ? (payload.beats as WrittenBeat[]) : [],
+                            ...(payload.writingInstructionWithheld === true ? {writingInstructionWithheld: true} : {}),
                         };
                     },
                 };
@@ -188,10 +194,7 @@ export const writingBackendPlugin: PluginDefinition = {
                     world: remoteRecordWorld(context.remote, clock),
                     clock,
                     storePath: stateRoot.status === "resolved" ? join(stateRoot.instance.path, "writing", "matches.sqlite") : null,
-                    draftText: async (project, run, snapshotId) => {
-                        const found = await core.inspectSnapshot(project, run, snapshotId);
-                        return found.ok ? found.value.snapshot.text : "";
-                    },
+                    draftText: (project, run, snapshotId) => core.acceptedText(project, run, snapshotId),
                     accepted: async (project) => {
                         const found = await core.acceptedDrafts(project);
                         return found.ok ? found.value : [];

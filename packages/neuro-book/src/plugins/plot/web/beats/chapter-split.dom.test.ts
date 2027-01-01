@@ -22,6 +22,7 @@ import {cheatSessionOf} from "./chapter-cheat-session";
 import {chapterDraftsOf} from "./chapter-draft-store";
 import {createChapterSplits, provideChapterSplits, STOP_GUARD_MS, TAKE_OVER_MS} from "./chapter-split";
 import type {ChapterSplits} from "./chapter-split";
+import {createProseSample} from "../lab/prose-sample";
 import type {ChapterWriting} from "./chapter-write";
 import type {PlotBeatsSharedStore} from "./shared-store";
 
@@ -401,16 +402,15 @@ describe("没拆成", () => {
         const writing: ChapterWriting = {
             enabled: ref(true),
             open: (address) => shallowRef<ChapterDraft>({
-                state: shallowRef(null),
+                ...createProseSample("none", {tick: 0}).draft,
                 prose: computed(() => (address.value === null ? null : {empty: false})),
                 matching: () => matching.value,
-                matched: shallowRef(null),
                 match: async () => void matched.push("match"),
                 start: async () => void started.push(1),
-                stop: async () => undefined, step: () => undefined, again: async () => undefined, accept: async () => true, cancelConfirm: () => undefined, reject: async () => undefined, details: () => undefined,
             }),
             addressOf: async (chapter) => chapterFile(chapter),
             show: async () => true,
+            openSettings: () => undefined,
         };
         const {shown, stand, click, dockSays} = await open({chapter: "2", draft: "星瑕在雨夜翻出旧信。", writing});
         await click('[data-cheat-split="split"]');

@@ -27,6 +27,10 @@ export const WRITING_REVIEW_DEFAULT_ROUNDS = 1;
 export const WRITING_INSTRUCTION_MAX = 2000;
 /** 正文生成所需的最低可用输出预算（token）。 */
 export const WRITING_MIN_OUTPUT_TOKENS = 4096;
+/** 每章至少保留的最近可用版本数（docs/specs/writing/pipeline.md 输出 16）。 */
+export const WRITING_KEEP_PER_CHAPTER = 8;
+/** 每章保底以外的旧版与没写成的运行，一部作品一共留这么多；保底的不占也不清。 */
+export const WRITING_MAX_KEPT_PER_PROJECT = 200;
 
 /* ---------- 1. ChapterContract（章节控制契约） ---------- */
 
@@ -331,6 +335,72 @@ export const SettledDraftSchema = Type.Object({
 }, {additionalProperties: false});
 export type SettledDraft = Static<typeof SettledDraftSchema>;
 
+/** 一版稿子是怎么来的（docs/specs/writing/pipeline.md 输出 16）。 */
+export const ChapterVersionOriginSchema = Type.Union([
+    Type.Object({kind: Type.Literal("beats")}, {additionalProperties: false}),
+    Type.Object({
+        kind: Type.Literal("revise"),
+        runId: Type.String({minLength: 1}),
+        snapshotId: Type.String({minLength: 1}),
+        /** 照第几版改的；源版本已不在列表且早先未登记版号时为 null。 */
+        version: Nullable(Type.Integer({minimum: 1})),
+    }, {additionalProperties: false}),
+    Type.Object({
+        kind: Type.Literal("refine"),
+        runId: Type.String({minLength: 1}),
+        snapshotId: Type.String({minLength: 1}),
+        /** 从第几版精修而来；源版本早先未登记版号时为 null。 */
+        version: Nullable(Type.Integer({minimum: 1})),
+    }, {additionalProperties: false}),
+]);
+export type ChapterVersionOrigin = Static<typeof ChapterVersionOriginSchema>;
+
+/** 一章里产出可用稿的一版：认得出、列得全、含用过的那一版。 */
+export const ChapterVersionSummarySchema = Type.Object({
+    /** 本章内单调递增的版号（从 1 起），旧版被清不改变已有版号。 */
+    version: Type.Integer({minimum: 1}),
+    runId: Type.String({minLength: 1}),
+    snapshotId: Type.String({minLength: 1}),
+    contentHash: Type.String({minLength: 1}),
+    /** 所属候选批次（同批互换，续写另起一批）；旧记录可为 null。 */
+    batchId: Nullable(Type.String({minLength: 1})),
+    /** 正文字数（与编辑器状态栏同源 `countWords`）。 */
+    wordCount: Type.Integer({minimum: 0}),
+    /** 写完时刻（毫秒时间戳）。 */
+    createdAt: Type.Number(),
+    /** 开头一句（纯正文首句，零额外模型调用）。 */
+    opening: Type.String(),
+    /** 怎么来的。 */
+    origin: ChapterVersionOriginSchema,
+    /** 写前交代或照上一版改时作者说的要求；未写为空串。 */
+    instruction: Type.String(),
+    /** 交代的话命中本章保密或马甲关卡而被扣下，未发给写手。 */
+    instructionWithheld: Type.Boolean(),
+    /** 写到一半停下（手动停下、断线、撞输出上限）。 */
+    cut: Type.Boolean(),
+    /** 写完润过（走过审修且完成审修或已修补）。 */
+    polished: Type.Boolean(),
+    /** 没审完或留有需人工过目的冲突。 */
+    unchecked: Type.Boolean(),
+    /** 曾写进过正文。 */
+    used: Type.Boolean(),
+    /** 此刻正用在稿纸正文里（含段内被手改过的）；撤回或换成别版后为 false。 */
+    active: Type.Boolean(),
+    /** `active` 为真时，这一段在正文里是否被作者改过字。 */
+    editedInChapter: Type.Boolean(),
+    /** 用它会原位换掉在用的第几版；自己就在用、正文里没有同一段的别的版时为 null。 */
+    swapsVersion: Nullable(Type.Integer({minimum: 1})),
+    /** 此刻用它会怎么落：`swap` 原位换掉第 `swapsVersion` 版，`whole` 换掉整章（一律先问），`append` 接在正文最后。自己就在用时为 null。 */
+    lands: Nullable(Type.Union([Type.Literal("swap"), Type.Literal("whole"), Type.Literal("append")])),
+    /**
+     * `active` 为真时它此刻在正文里的那一段，连作者改过的字：`text` 是原文，`start` 是它在去掉章节属性以后的正文里从第几个字符起。稿纸上看别的
+     * 版时藏起来的就是这一段。说不准在哪时为 null。
+     */
+    inProse: Nullable(Type.Object({start: Type.Integer({minimum: 0}), text: Type.String()}, {additionalProperties: false})),
+    placement: DraftPlacementSchema,
+}, {additionalProperties: false});
+export type ChapterVersionSummary = Static<typeof ChapterVersionSummarySchema>;
+
 export const CandidateExtractionSchema = Type.Object({
     id: Type.String({minLength: 1}),
     summary: Type.String({minLength: 1}),
@@ -385,10 +455,12 @@ export const StartWritingInputSchema = Type.Object({
     lockedParagraphTexts: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 200})),
     /** 不给时：空章接在后面，已经有正文的换掉整章。 */
     placement: Type.Optional(DraftPlacementSchema),
-    /** 再写一版时作者说的要求。 */
-    instruction: Type.Optional(Type.String({minLength: 1, maxLength: WRITING_INSTRUCTION_MAX})),
+    /** 写前交代或再写一版时作者说的要求（纯空白等同未写）。 */
+    instruction: Type.Optional(Type.String({maxLength: WRITING_INSTRUCTION_MAX})),
     /** 按哪一稿改：写手看得到它。 */
     revises: Type.Optional(Type.Object({run: Type.String({minLength: 1}), snapshotId: Type.String({minLength: 1})}, {additionalProperties: false})),
+    /** 再写一版（与某次已有运行同批互换，而非续写在其后）：写手不把该批已落盘正文当成既成前文。 */
+    alternativeOf: Type.Optional(Type.Object({run: Type.String({minLength: 1})}, {additionalProperties: false})),
     /** 这一章停着没做完的那次运行，作者决定不要了：先放弃它再开始。不给时遇到它就拒绝为 `already-active`。 */
     supersede: Type.Optional(Type.String({minLength: 1})),
     /** 章名，写在后台任务与工作流列表里；不给时用文件名里的那一段。 */
@@ -431,8 +503,28 @@ export const CommitDraftInputSchema = Type.Object({
     expectedBaselineHash: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Literal("absent")])),
     /** 操作历史分组标题。 */
     groupTitle: Type.Optional(Type.String({minLength: 1, maxLength: 200})),
+    /**
+     * `adopt`（缺省）：收下；同一批已经有一版在正文里的，换掉那一版。`switch`：只换掉在用的那一版，找不到就什么也不做。
+     * `append`：不管在用的那一版，接在正文最后（作者在“找不到原来那段”以后自己选的）。
+     */
+    mode: Type.Optional(Type.Union([Type.Literal("adopt"), Type.Literal("switch"), Type.Literal("append")])),
+    /** 作者看过、同意删掉的那段原文的指纹（`draft-edited` 交回的 `span.fingerprint`）；那一段后来又变了就重新问。 */
+    confirmed: Type.Optional(Type.String({minLength: 1})),
 }, {additionalProperties: false});
 export type CommitDraftInput = Static<typeof CommitDraftInputSchema>;
+
+/** 换掉之前要作者点头的那一段。 */
+export const ReplacedSpanSchema = Type.Object({
+    /** 要删掉的全部原文。 */
+    removed: Type.String(),
+    /** 其中不是这一版稿子原话的：作者加的、改过的几处，按先后。 */
+    authored: Type.Array(Type.String()),
+    /** 点头时带回来。 */
+    fingerprint: Type.String({minLength: 1}),
+    /** 要删的是整章正文，不只是一版稿。 */
+    whole: Type.Boolean(),
+}, {additionalProperties: false});
+export type ReplacedSpan = Static<typeof ReplacedSpanSchema>;
 
 export const DismissDraftInputSchema = Type.Object({
     project: Type.String({minLength: 1}),
@@ -459,6 +551,9 @@ export type WritingFailureCode =
     | "review-incomplete"
     | "patch-conflict"
     | "baseline-changed"
+    | "draft-edited"
+    | "draft-missing"
+    | "already-there"
     | "chapter-missing"
     | "partly-there"
     | "outline-missing"
@@ -474,7 +569,7 @@ export type WritingFailureCode =
 
 export type WritingOutcome<T> =
     | {readonly ok: true; readonly value: T}
-    | {readonly ok: false; readonly code: WritingFailureCode; readonly detail: string; readonly run?: string; readonly role?: string};
+    | {readonly ok: false; readonly code: WritingFailureCode; readonly detail: string; readonly run?: string; readonly role?: string; /** 只有 `draft-edited` 有。 */ readonly span?: ReplacedSpan};
 
 export interface WritingToolReceipt {
     readonly action: "start" | "status" | "stop";
@@ -504,6 +599,11 @@ export interface WritingPipelineService {
     onAccepted(listener: (receipt: DraftCommittedReceipt) => void): () => void;
     /** 一部作品里收下过的稿，早的在前；`since` 只要这个时刻（毫秒）之后的。 */
     acceptedDrafts(project: string, options?: {readonly since?: number}): Promise<WritingOutcome<readonly DraftCommittedReceipt[]>>;
+    /**
+     * 列出这一章的全部可用版本（含用过的与当前正用在正文里的那一版），按版号升序。`unsaved` 是编辑器里还没存盘的整份文件：给了就按它看哪一版
+     * 在用、改过没有。
+     */
+    listVersions(project: string, chapterId: string, chapterPath?: string, unsaved?: string): Promise<WritingOutcome<readonly ChapterVersionSummary[]>>;
     verifyCommitStatus(project: string, commitId: string): Promise<WritingOutcome<{readonly commit: DraftCommittedReceipt; readonly stale: boolean}>>;
     triggerPostVerify(input: PostVerifyInput): Promise<WritingOutcome<WriteAfterVerify>>;
     /** 供受限遥控回执（及旧入口测试）调用的写作管线动作接口（写作管线已接入 `nbook.workflow` 统一目录，仅允许启动、查看与停止，严禁直接写盘、代答人工门或调高预算）。 */
@@ -571,12 +671,27 @@ export const writingPipelineContract = defineRemoteService({
                 "unknown-snapshot": Detail,
                 "hard-gate-failed": Detail,
                 "baseline-changed": Detail,
+                "draft-edited": Type.Object({detail: Type.String(), span: ReplacedSpanSchema}, {additionalProperties: false}),
+                "draft-missing": Detail,
+                "already-there": Detail,
                 "chapter-missing": Detail,
                 "partly-there": Detail,
                 "project-unavailable": Detail,
                 "store-unavailable": Detail,
                 "write-failed": Detail,
             },
+        },
+        listVersions: {
+            input: Type.Object({
+                project: Type.String({minLength: 1}),
+                chapterId: Type.String({minLength: 1}),
+                chapterPath: Type.Optional(Type.String({minLength: 1})),
+                /** 编辑器里还没存盘的整份文件：给了就按它看哪一版在用、改过没有。 */
+                unsaved: Type.Optional(Type.String()),
+            }, {additionalProperties: false}),
+            output: Type.Array(ChapterVersionSummarySchema),
+            effect: "read",
+            errors: {"project-unavailable": Detail, "store-unavailable": Detail},
         },
         dismissDraft: {
             input: DismissDraftInputSchema,

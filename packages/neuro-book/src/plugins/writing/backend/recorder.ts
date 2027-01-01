@@ -71,7 +71,7 @@ export interface RecorderOptions {
     readonly world: RecordWorld;
     readonly clock: RuntimeClock;
     readonly storePath: string | null;
-    /** 一稿的原文；读不到为空串。 */
+    /** 收下的一稿在正文里读起来是什么，接在半句后面的连那半句；读不到为空串。 */
     readonly draftText: (project: string, run: string, snapshotId: string) => Promise<string>;
     /** 一部作品收下过的稿，早的在前。 */
     readonly accepted: (project: string) => Promise<readonly DraftCommittedReceipt[]>;

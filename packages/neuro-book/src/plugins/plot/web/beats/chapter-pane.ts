@@ -1,11 +1,11 @@
 /**
- * “本章剧情”顶上五页（docs/specs/plot/author-ui.md 输出 33）：按写作的先后排，粗纲、节拍、细纲、人物、伏笔。
+ * “本章剧情”顶上的几页（docs/specs/plot/author-ui.md 输出 33、41）：按写作的先后排，粗纲、节拍、细纲、人物、伏笔；这一章有稿子时多一页稿子。
  * 兼容旧版存下来的分页（`write` + 叠放的 `leaf`）：打开时稳当地换到对应的那一页，不报错。
  */
 
-export type CheatPane = "draft" | "beats" | "outline" | "people" | "seeds";
+export type CheatPane = "draft" | "beats" | "outline" | "people" | "seeds" | "prose";
 
-export const CHEAT_PANES: readonly CheatPane[] = ["draft", "beats", "outline", "people", "seeds"];
+export const CHEAT_PANES: readonly CheatPane[] = ["draft", "beats", "outline", "people", "seeds", "prose"];
 
 export interface LegacyCheatPane {
     readonly pane?: unknown;

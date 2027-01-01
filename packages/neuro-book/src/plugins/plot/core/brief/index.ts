@@ -21,7 +21,7 @@ import * as fixed from "./fixed";
 import {makeGate, participantGoalPoints, type Gate} from "./gate";
 import {chapterOutline} from "../outline";
 import {perViewCache} from "../view-cache";
-import {briefOutline, castIn, nothingToWithhold} from "./outline";
+import {briefOutline, castIn, isWritingInstructionWithheld, nothingToWithhold} from "./outline";
 import type {OutlineFrame, WithheldBeat, WithheldNote} from "./outline";
 import {addressItems, allowedItems, decisionItems, foreshadowItems, peopleItems, planItems, readerItems, sceneItems, selfReportItems} from "./parts";
 import {buildSecrets, routeDecisions} from "./secrets";
@@ -91,6 +91,8 @@ export interface PipelineBriefResult extends BriefResult {
     readonly invariants: readonly PipelineInvariant[];
     /** 这一章此刻的节拍与作者的原话，按细纲的次序。没过关卡：只给调用方在本机记下“写的是哪几拍”，不放进提示词。 */
     readonly beats: readonly {readonly id: string; readonly text: string}[];
+    /** 写前交代命中本章不给写手的秘密或马甲冲突时为 true，调用方不得把这句话发给写手。 */
+    readonly writingInstructionWithheld?: boolean;
 }
 
 const SENTENCE_END = /[。！？…]+["'”’」』）)]*/u;
@@ -201,7 +203,7 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
 }
 
 /** 连同拼它用的关卡与视角人物：写作管线另要写一段“这一章”。 */
-function compose(input: BriefInput): {readonly brief: BriefResult; readonly gates: readonly Gate[]; readonly pov: string | null} | "chapter-not-found" | "line-not-found" {
+function compose(input: BriefInput): {readonly brief: BriefResult; readonly gates: readonly Gate[]; readonly pov: string | null; readonly outlineFrames: readonly OutlineFrame[]; readonly previousTail: string | null} | "chapter-not-found" | "line-not-found" {
     const {view, chapter, instruction} = input;
     const frames = framesOf(view, chapter, instruction);
     if (typeof frames === "string") return frames;
@@ -270,7 +272,7 @@ function compose(input: BriefInput): {readonly brief: BriefResult; readonly gate
         pluginVersion: input.pluginVersion,
         omitted,
     };
-    return {brief: {text, common: [...common, ...closing], parts, hints, record}, gates, pov: povId};
+    return {brief: {text, common: [...common, ...closing], parts, hints, record}, gates, pov: povId, outlineFrames: framed.map((item) => item.outline), previousTail};
 }
 
 /** 写手要先知道的几样：章名、视角。没有的不写；章名写到不能给写手的条目时也不写。地点在细纲的各场里。 */
@@ -295,10 +297,13 @@ const guardedSecrets = (section: BriefSection): BriefSection => (section.key !==
  * - 复用同一份 Gate 遮挡计算，剥离三栏 `selfReport`（防止模型在小说正文尾部输出三栏自陈报告）、`instruction` 与 `target`（避免与管线控制槽位和 AI 便签重复双注入）；
  * - 确定性导出已遮挡的 `PipelineInvariant[]`，绝不绕过 Gate 暴露未揭晓底牌。
  */
-export function composePipelineBrief(input: BriefInput & {readonly title?: string}): PipelineBriefResult | "chapter-not-found" | "line-not-found" {
+export function composePipelineBrief(input: BriefInput & {readonly title?: string; readonly writingInstruction?: string}): PipelineBriefResult | "chapter-not-found" | "line-not-found" {
     const composed = compose(input);
     if (typeof composed === "string") return composed;
-    const {brief: full, gates, pov} = composed;
+    const {brief: full, gates, pov, outlineFrames, previousTail} = composed;
+    const writingInstructionWithheld = input.writingInstruction !== undefined && input.writingInstruction.trim() !== ""
+        ? isWritingInstructionWithheld(outlineFrames, previousTail, input.writingInstruction)
+        : false;
 
     // 写过的拍也参与了“每个人只用哪一边的名字”的判断，算完再拿掉。
     const outline = full.common.filter((section) => section.key === "outline").map((section) => (input.rest === true ? {...section, items: section.items.filter((item) => item.written !== true)} : section));
@@ -407,6 +412,7 @@ export function composePipelineBrief(input: BriefInput & {readonly title?: strin
         record: {...full.record, omitted: strippedOmitted},
         invariants,
         beats: plannedBeats(input),
+        ...(writingInstructionWithheld ? {writingInstructionWithheld: true} : {}),
     };
 }
 

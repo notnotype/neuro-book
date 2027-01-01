@@ -30,9 +30,14 @@
     },
     "adopt": {
         "changedTitle": "Replace this chapter’s text?",
-        "changed": "Keeping it replaces the current text with {{label}}. The old text stays in version history.",
+        "changed": "This passage will be replaced with {{label}}. The old text stays in version history.",
         "confirm": "Replace with this draft",
-        "done": "{{label}} is now in the chapter"
+        "done": "{{label}} is now in the chapter",
+        "editedTitle": "You edited that passage",
+        "authored": "You wrote or changed:",
+        "missingTitle": "Can’t find that passage any more",
+        "missing": "It’s unclear where the earlier draft starts and ends, so nothing was changed. You can add {{label}} at the end and keep everything.",
+        "append": "Add at the end"
     },
     "errors": {
         "unbound": "No writing model has been chosen yet",
@@ -50,18 +55,21 @@
         "lost": "The connection dropped partway and nothing was kept; it has to be written again",
         "outline": "This chapter’s beats can’t be read yet",
         "active": "This chapter is already being written",
-        "changed": "The text just changed, please keep it again",
+        "changed": "The text just changed, please try again",
         "moved": "This chapter’s file was deleted, so the draft has nowhere to go",
-        "partly": "This draft was kept before and part of it is still in the text, so it wasn’t written again",
+        "partly": "This version was used before and part of it is still in the text, so it wasn’t written again",
         "blocked": "The chapter still has unsaved changes to resolve",
         "unreadable": "The model’s reply couldn’t be matched to the text",
         "world": "The story world can’t be written to right now",
         "cut-off": "The connection dropped partway",
         "unmatched": "Matching didn’t work, try again",
-        "other": "It didn’t work, please try again"
+        "other": "It didn’t work, please try again",
+        "there": "This version is already in the chapter",
+        "rewritten": "This passage was edited afterwards, so it can’t be undone",
+        "not-undone": "Couldn’t undo that, please try again"
     },
     "finished": {
-        "ready": "The chapter is written and waiting for you",
+        "ready": "The chapter is written. Pick a version",
         "open": "Take a look",
         "gone": "This chapter was deleted. You can still copy the draft",
         "read": "Read the draft"

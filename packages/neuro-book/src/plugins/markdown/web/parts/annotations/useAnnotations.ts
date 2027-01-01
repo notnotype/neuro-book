@@ -51,7 +51,8 @@ export interface AnnotationControls {
     execute(command: string, args?: Record<string, unknown>): void;
     attach(editor: Editor, binding: string, address: string): void;
     detach(): void;
-    transaction(transaction: Transaction): void;
+    /** `covering`：画着的整章稿藏起了正文里的一段。 */
+    transaction(transaction: Transaction, covering: boolean): void;
     compositionEnd(): void;
     /** 行下的小字要重摆一次就加一：画着的标记、正文、光标所在的段变了。 */
     readonly noteVersion: Readonly<Ref<number>>;
@@ -90,6 +91,8 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
     }, {flush: "sync"});
     /** 光标所在的段从哪里起。 */
     let paragraph = -1;
+    /** 上一次有没有藏着一段：放出来的那一次也要重摆。 */
+    let covered = false;
     let cancelNotes: (() => void) | null = null;
     onBeforeUnmount(() => {
         cancelNotes?.();
@@ -147,12 +150,14 @@ export function useAnnotations(options: {readonly state: ShallowRef<AnnotationTa
             hover.detach();
             session.detach();
         },
-        transaction: (transaction) => {
+        transaction: (transaction, covering) => {
             session.transaction(transaction);
             const {$head} = transaction.selection;
             const at = $head.depth === 0 ? $head.pos : $head.start();
-            if (transaction.docChanged || at !== paragraph) noteVersion.value += 1;
+            // 藏着一段、刚放出来时正文没变，字却挪了位：小字不重摆就压在别的字上。
+            if (transaction.docChanged || at !== paragraph || covering || covered) noteVersion.value += 1;
             paragraph = at;
+            covered = covering;
             // 作者一写就收；别处改了这份正文，卡片挨着的字也挪了位。
             hover.changed(transaction.docChanged);
         },

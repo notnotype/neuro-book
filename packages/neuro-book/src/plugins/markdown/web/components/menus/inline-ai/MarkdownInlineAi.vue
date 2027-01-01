@@ -47,9 +47,7 @@ const props = defineProps<{
     address: string | null;
     /** 选区菜单该不该在。改写框开着时它让位，关上后接着看这一条。 */
     menuOpen: boolean;
-    /** 稿面最底下让出这么高：整章的稿在那里占着一条。 */
-    inset: number;
-    /** 整章的稿正占着底部（底框或刚收下的撤回条）：平时的小拉手先让开。 */
+    /** 整章的稿正占着稿纸（正在写或翻看别版）：平时的小拉手先让开。 */
     chapterActive?: boolean;
     /** 收下改稿前试写一遍 Markdown 的校验器（由控件结合当前文档 SourceMap 提供）；缺省按标准方言校验。 */
     validate?: (doc: PMNode) => boolean;
@@ -341,7 +339,7 @@ function measureHandle(): void {
     const {editor, scroller} = props;
     if (editor === null || scroller === null) return;
     const width = scroller.clientWidth;
-    const height = Math.max(0, scroller.clientHeight - props.inset);
+    const height = Math.max(0, scroller.clientHeight);
     if (width === 0) {
         handleBox.value = {left: scroller.offsetLeft, top: scroller.offsetTop, width: 0, height, center: 0};
         return;
@@ -352,7 +350,7 @@ function measureHandle(): void {
     handleBox.value = {left: scroller.offsetLeft, top: scroller.offsetTop, width, height, center: Math.round(span.left + span.width / 2)};
 }
 const handleObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => measureHandle()) : null;
-watch([() => props.scroller, () => props.editor, () => props.inset, handleVisible], ([scroller, editor, , visible]) => {
+watch([() => props.scroller, () => props.editor, handleVisible], ([scroller, editor, visible]) => {
     handleObserver?.disconnect();
     if (!visible || scroller === null || editor === null) return;
     measureHandle();
@@ -364,7 +362,7 @@ const handleClipStyle = computed(() => {
     const area = handleBox.value;
     return area.width > 0
         ? {left: `${String(area.left)}px`, top: `${String(area.top)}px`, width: `${String(area.width)}px`, height: `${String(area.height)}px`}
-        : {left: "0", right: "0", top: "0", bottom: `${String(props.inset)}px`};
+        : {left: "0", right: "0", top: "0", bottom: "0"};
 });
 const handleTrackStyle = computed(() => {
     const dock = dockOpen.value ? dockBox.value : null;
@@ -591,7 +589,7 @@ defineExpose({
 </script>
 
 <template>
-    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :docked="docked" :reviewing="phase === 'review'" :face="face" :opened="opened" :inset="props.inset" @reveal="onReveal" @away="(now) => { away = now; }" @dock="(box) => { dockBox = box; }">
+    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :docked="docked" :reviewing="phase === 'review'" :face="face" :opened="opened" @reveal="onReveal" @away="(now) => { away = now; }" @dock="(box) => { dockBox = box; }">
         <template #menu="{room}"><slot name="menu" :room="room" /></template>
         <template #card>
             <div class="markdown-inline-ai__card" @keydown.capture="onHiddenKeydown" @keydown="onCardKeydown" @focusin="onCardFocusIn" @focusout="onCardFocusOut">
@@ -673,13 +671,13 @@ defineExpose({
         @circle="circle"
     />
     <Transition name="markdown-inline-ai-float">
-        <div v-if="applied !== null || dropped !== null" class="markdown-inline-ai__undo" :style="{bottom: `${String(16 + props.inset)}px`}">
+        <div v-if="applied !== null || dropped !== null" class="markdown-inline-ai__undo" style="bottom: 16px">
             <MarkdownAiUndo :kind="applied?.kind ?? 'rewrite'" :places="applied?.places ?? 0" :dropped="dropped?.places ?? 0" :untouched-comments="applied?.untouchedComments ?? 0" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @restore="restore" @close="session.dismissUndo()" @hold="session.holdUndo" />
         </div>
-        <div v-else-if="lost !== null && phase === 'idle'" class="markdown-inline-ai__undo" :style="{bottom: `${String(16 + props.inset)}px`}">
+        <div v-else-if="lost !== null && phase === 'idle'" class="markdown-inline-ai__undo" style="bottom: 16px">
             <MarkdownAiLost :lost="lost" @close="session.dismissLost()" />
         </div>
-        <div v-else-if="away && !docked && phase !== 'idle'" class="markdown-inline-ai__undo" :style="{bottom: `${String(16 + props.inset)}px`}">
+        <div v-else-if="away && !docked && phase !== 'idle'" class="markdown-inline-ai__undo" style="bottom: 16px">
             <MarkdownAiAway :phase="phase" @back="toCard" />
         </div>
     </Transition>

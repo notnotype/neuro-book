@@ -10,8 +10,6 @@ import {acceptingEditor, xingxiaOutline} from "nbook/plugins/canon/web/lab/xingx
 import ChaptersView from "nbook/plugins/canon/web/components/chapters/ChaptersView.vue";
 import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 
-import type {ChapterDraft} from "nbook/plugins/inline-ai/shared/contracts";
-
 import type {ChapterWriting} from "../beats/chapter-write";
 import type {DraftPlace} from "../beats/draft-place";
 import {memoryFirstChapter} from "../beats/first-chapter-record";
@@ -20,12 +18,14 @@ import ChapterDraftView from "../components/beats/ChapterDraftView.vue";
 import {sampleBeatsStore, sampleClient, sampleReads} from "./beat-sample";
 import type {BeatSampleKind} from "./beat-sample";
 import {sampleLoop} from "./loop-sample";
+import {createProseSample} from "./prose-sample";
+import type {ProseSampleKind} from "./prose-sample";
 import {providePlotText} from "./plot-text";
 import {XINGXIA_CHAPTER, xingxiaClient} from "./xingxia-sample";
 
 const props = defineProps<LabFixtureProps>();
 providePlotText(props.scene);
-const writing = props.scene === "writing";
+const writing = props.scene === "writing" || props.scene.startsWith("prose-");
 const approved = writing || props.scene === "first" || props.scene.startsWith("story");
 const kind: BeatSampleKind = props.scene === "loading" ? "pending" : props.scene === "failed" ? "failed" : "sample";
 const {reads} = sampleReads();
@@ -47,17 +47,18 @@ const split = computed(() => place.value !== null && place.value.form !== "stack
 const collapsed = shallowRef<readonly string[]>(xingxiaOutline.outline.flatMap((node) => (node.kind === "group" && !node.title.startsWith("第三卷") ? [node.key] : [])));
 const density = shallowRef<"beats" | "digests" | "lines">("beats");
 const nothing = (): void => undefined;
-/** 《星瑕》的场景里能写正文：按钮在，点了不做事；写起来的样子在真实窗口里看。 */
-const idle: ChapterDraft = {
-    state: shallowRef(null), prose: shallowRef({empty: false}), matching: () => null, matched: shallowRef(null), match: async () => undefined,
-    start: async () => undefined, stop: async () => undefined, step: nothing, again: async () => undefined, accept: async () => false, cancelConfirm: nothing, reject: async () => undefined, details: nothing,
-};
-const proseWriting: ChapterWriting | null = approved ? {enabled: shallowRef(true), open: () => shallowRef(idle), addressOf: async () => null, show: async () => true} : null;
+/** 能写正文：`prose-*` 场景从稿子的各种样子开始，点得动；停在半路的两个不往下写，好截图。 */
+const proseKind = props.scene.startsWith("prose-") ? props.scene.slice("prose-".length).replace(/-(?:english|narrow)$/u, "") as ProseSampleKind : "none";
+const prose = createProseSample(proseKind, {tick: ["writing", "polishing"].includes(proseKind) ? 0 : 60});
+const proseWriting: ChapterWriting | null = approved ? {enabled: shallowRef(true), open: () => shallowRef(prose.draft), addressOf: async () => null, show: async () => true, openSettings: nothing} : null;
+const PROSE = ["雨是从傍晚开始大起来的。星瑕赶到旧钟楼下的时候，二层的木窗透着一点手电的光，一晃，又一晃。", "他没有喊她的名字。滤镜已经撑了十一个小时，再多说一句话，都像是从自己身上往外抽线。", "箱盖掀开时，灰里躺着一本账。星瑾蹲在樟木箱前，雨衣还在往下滴水，她把手电咬在嘴里，一页一页往后翻。", "“三年前，东区。”她含混地念，“每个月十五号……哥，这是爸妈的字。”", "空气像被风吹皱的水。星瑕往后退了半步，把脸让进柱子的影子里。"];
+/** 稿纸上画正看着的那一版；真的稿纸在编辑器里画，这里只给个样子。 */
+const paper = computed(() => prose.paper.value?.split("\n\n") ?? PROSE);
 const firstChapter = memoryFirstChapter(props.scene !== "first");
 
 // 停在哪一页、哪一面是组件自己的状态：这几个场景替人点一下，读完之前还没画出来。
 const root = useTemplateRef<HTMLElement>("root");
-const press = {"story-outline": '[data-tab-value="outline"]', "story-two": '[data-tab-value="outline"]', "story-foreshadow": '[data-tab-value="seeds"]', "story-people": '[data-tab-value="people"]', "story-draft": '[data-tab-value="draft"]'}[props.scene];
+const press = {"story-outline": '[data-tab-value="outline"]', "story-two": '[data-tab-value="outline"]', "story-foreshadow": '[data-tab-value="seeds"]', "story-people": '[data-tab-value="people"]', "story-draft": '[data-tab-value="draft"]'}[props.scene] ?? (props.scene.startsWith("prose-") && proseKind !== "none" ? '[data-tab-value="prose"]' : undefined);
 let watcher: MutationObserver | null = null;
 onMounted(() => {
     if (press === undefined || root.value === null) return;
@@ -71,6 +72,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
     watcher?.disconnect();
+    prose.dispose();
     store.dispose();
 });
 </script>
@@ -83,13 +85,9 @@ onUnmounted(() => {
         <article v-if="writing" class="cheat-lab__paper">
             <p class="cheat-lab__volume">第三卷 · 钟楼旧事</p>
             <h1>雨夜钟楼与旧账本</h1>
-            <p>雨是从傍晚开始大起来的。星瑕赶到旧钟楼下的时候，二层的木窗透着一点手电的光，一晃，又一晃。</p>
-            <p>他没有喊她的名字。滤镜已经撑了十一个小时，再多说一句话，都像是从自己身上往外抽线。</p>
-            <p>箱盖掀开时，灰里躺着一本账。星瑾蹲在樟木箱前，雨衣还在往下滴水，她把手电咬在嘴里，一页一页往后翻。</p>
-            <p>“三年前，东区。”她含混地念，“每个月十五号……哥，这是爸妈的字。”</p>
-            <p>空气像被风吹皱的水。星瑕往后退了半步，把脸让进柱子的影子里。</p>
+            <p v-for="(line, at) in paper" :key="at">{{ line }}</p>
         </article>
-        <div class="cheat-lab__island cheat-lab__story">
+        <div class="cheat-lab__island cheat-lab__story" :data-narrow="props.scene.endsWith('-narrow') ? '' : undefined">
             <ChapterCheatView
                 data-lab-subject
                 :reads="reads"
@@ -148,6 +146,11 @@ onUnmounted(() => {
     display: flex;
     width: min(344px, 100%);
     flex-direction: column;
+}
+
+/* 右岛能拖到的最窄。 */
+.cheat-lab__story[data-narrow] {
+    width: 264px;
 }
 
 .cheat-lab__story > * {

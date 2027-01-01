@@ -888,6 +888,34 @@
     vertical-align: -0.18em;
 }
 
+/* 整章的稿是平常的墨色，只有竖线看得出还在写。还没有字时旁边一句灰的。 */
+.nb-markdown .nb-inline-draft-added[data-chapter-ink] .nb-inline-draft-caret {
+    box-shadow: 1px 0 0 1px var(--accent-main);
+    animation: nb-chapter-draft-blink 0.9s steps(2) infinite;
+}
+
+.nb-markdown .nb-inline-draft-added[data-waiting]::after {
+    margin-inline-start: 0.5em;
+    color: var(--text-muted);
+    content: attr(data-waiting);
+}
+
+.nb-markdown .nb-chapter-draft-covered {
+    display: none;
+}
+
+@keyframes nb-chapter-draft-blink {
+    50% {
+        opacity: 0.15;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nb-markdown .nb-inline-draft-added[data-chapter-ink] .nb-inline-draft-caret {
+        animation: none;
+    }
+}
+
 .nb-markdown .nb-inline-draft-fresh[data-age="1"] {
     opacity: 0.45;
 }

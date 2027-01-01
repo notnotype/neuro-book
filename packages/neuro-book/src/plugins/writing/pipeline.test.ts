@@ -1419,7 +1419,7 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
         const realBaselineHash = createHash("sha256").update("旧稿第一句。\n", "utf8").digest("hex");
         const callsBeforeCommit = model.requests.length;
 
-        const committed = await writingRemote.commitDraft({
+        const wanted = {
             project: h.project.id,
             runId: toolStart.value.runId,
             chapterId: "ch1",
@@ -1427,7 +1427,13 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
             snapshotId,
             expectedBaselineHash: realBaselineHash,
             groupTitle: "写作管线采纳初稿",
-        });
+        };
+        // 它换的是整章：开写以后正文没变也先问，点了头才写。
+        const shown = await writingRemote.commitDraft(wanted);
+        expect(shown).toMatchObject({ok: false, code: "draft-edited", detail: {span: {removed: "旧稿第一句。\n", whole: true}}});
+        expect(await readFile(bookPath, "utf8")).toBe("旧稿第一句。\n");
+        if (shown.ok || shown.code !== "draft-edited") throw new Error("expected to be asked");
+        const committed = await writingRemote.commitDraft({...wanted, confirmed: shown.detail.span.fingerprint});
         expect(committed.ok).toBe(true);
         if (!committed.ok) throw new Error(JSON.stringify(committed));
         expect(await readFile(bookPath, "utf8")).toBe(newDraftText);
@@ -1477,14 +1483,19 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
         const head = "---\ntitle: 新雪\nstatus: draft\n---\n\n";
         const hashOf = (value: string): string => createHash("sha256").update(value, "utf8").digest("hex");
         await writeFile(bookPath, `${head}旧稿第一句。\n`);
-        const withHead = await writingRemote.commitDraft({
+        const whole = {
             project: h.project.id,
             runId: toolStart.value.runId,
             chapterId: "ch1",
             chapterPath: "manuscripts.binder/ch1.md",
             snapshotId,
             expectedBaselineHash: hashOf(`${head}旧稿第一句。\n`),
-        });
+        };
+        // 开写以后文件变过：换掉整章先问，要删的原话经远程合同交回来。
+        const asked = await writingRemote.commitDraft(whole);
+        if (asked.ok || asked.code !== "draft-edited") throw new Error(JSON.stringify(asked));
+        expect(asked.detail.span).toMatchObject({removed: "旧稿第一句。\n", authored: ["旧稿第一句。"], whole: true});
+        const withHead = await writingRemote.commitDraft({...whole, confirmed: asked.detail.span.fingerprint});
         if (!withHead.ok) throw new Error(JSON.stringify(withHead));
         const saved = await readFile(bookPath, "utf8");
         expect(saved.startsWith("---\ntitle: 新雪\nstatus: draft\n---\n")).toBe(true);
@@ -1870,8 +1881,18 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect(await w.accept(second)).toMatchObject({ok: true, value: {cut: false}});
         expect(await w.text()).toBe("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见垛口上那盏灯。\n\n卫兵按住了刀。\n");
 
+        // 接起来的那一句也算这一稿写的，前面说完了的不算。
+        expect(await w.pipeline.acceptedText("book", second.run, second.snapshots.at(-1)!.snapshotId)).toBe("旅人停在门洞里，抬头看见垛口上那盏灯。\n\n卫兵按住了刀。");
+        expect(await w.pipeline.acceptedText("book", first.run, first.snapshots.at(-1)!.snapshotId)).toBe("雪落了一夜。\n\n旅人停在门洞里，抬头看见");
+
+        // 撤回以后正文又停回那半句上：再用一次，照样接在同一段里。
+        await w.edit("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见\n");
+        expect(await w.accept(second)).toMatchObject({ok: true});
+        expect(await w.text()).toBe("---\ntitle: 雪夜\n---\n\n雪落了一夜。\n\n旅人停在门洞里，抬头看见垛口上那盏灯。\n\n卫兵按住了刀。\n");
+
         expect(accepted.map(({runId, chapterId, cut, beats}) => ({runId, chapterId, cut, beats}))).toEqual([
             {runId: first.run, chapterId: "1", cut: true, beats: [{id: "beat-1", text: RAW_BEAT}]},
+            {runId: second.run, chapterId: "1", cut: false, beats: [{id: "beat-1", text: RAW_BEAT}]},
             {runId: second.run, chapterId: "1", cut: false, beats: [{id: "beat-1", text: RAW_BEAT}]},
         ]);
         expect(await w.restart().acceptedDrafts("book")).toEqual({ok: true, value: accepted});
@@ -1955,11 +1976,11 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect(await w.text()).toBe(before);
         await w.edit(before.replace("摇起了木橹。", "慢慢摇起了木橹。"));
         const third = await refine("polish-3");
-        expect(await w.accept(third)).toMatchObject({ok: false, code: "baseline-changed"});
+        expect(await w.accept(third)).toMatchObject({ok: false, code: "draft-edited", span: {authored: ["老船夫看了一眼天色，把烟杆别回腰里，慢慢摇起了木橹。"]}});
         expect(await w.text()).toBe(before.replace("摇起了木橹。", "慢慢摇起了木橹。"));
     });
 
-    it("章节删了：不在旧路径上凭空建一份；换掉整章的稿不说清看过哪份正文就不写", async () => {
+    it("章节删了：不在旧路径上凭空建一份；换掉整章的稿，作者没看过会删掉什么就不写", async () => {
         const w = await scene("旧的一段。\n");
         w.model.queue(streamed(["新的一段。"]), streamed(["整章重写。"]));
         const run = await w.write();
@@ -1970,7 +1991,7 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         // 没说放哪、又已经有正文的（对话里的助手起的）：按换掉整章。
         await w.edit("旧的一段。\n");
         const whole = await w.write({placement: undefined});
-        expect(await w.accept(whole)).toMatchObject({ok: false, code: "write-failed"});
+        expect(await w.accept(whole)).toMatchObject({ok: false, code: "draft-edited", span: {removed: "旧的一段。\n", whole: true}});
         expect({writes: w.disk.writes, text: await w.text()}).toEqual({writes: 0, text: "旧的一段。\n"});
     });
 

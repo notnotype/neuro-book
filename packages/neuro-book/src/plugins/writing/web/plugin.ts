@@ -105,7 +105,7 @@ export const writingBrowserPlugin: PluginDefinition = {
                 });
             };
             const matches = createChapterMatches({project: project.id, remote: matching, runs: runsUi.runs, clock: systemClock, newId, nameOf: plainName, undo: undoMatch, report, signal: context.signal});
-            const drafts = createChapterDrafts({session, runsUi, files, matches, now: () => Date.now(), report});
+            const drafts = createChapterDrafts({session, runsUi, files, matches, history: () => (inlineAi.status === "resolved" ? inlineAi.instance.history.value : null), now: () => Date.now(), report});
             if (inlineAi.status === "resolved") context.onStop(inlineAi.instance.registerChapterDrafts(drafts));
             context.onStop(runsUi.contribute(Object.values(WRITING_FLOWS), {
                 artifact: part("WritingDraftArtifact", session, () => import("./components/DraftArtifact.vue")),
@@ -159,7 +159,6 @@ export const writingBrowserPlugin: PluginDefinition = {
                 const found = await matching.result({project: project.id, run: run.run});
                 if (!found.ok) return report(`writing: reading match ${run.run} failed: ${found.code}`);
                 if (found.value === null || context.signal.aborted || !worthSaying(found.value) || drafts.onDock(chapter)) return;
-                if (drafts.onPaper(chapter)) return matches.sayAloud(run.run);
                 const {revision, matched: count, stuck} = found.value;
                 // 不用作者做什么，过一会儿自己收起；回到这一章，底栏里还撤得了。
                 notifications.notify({

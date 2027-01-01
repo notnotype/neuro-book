@@ -28,7 +28,7 @@ import {editorCatalogs} from "nbook/plugins/editor/web/text";
 import {holdSelection, listComments, markdownEditingActions} from "@notnotype/nb-markdown/editor";
 
 import {EDITING_ACTIONS, editorImmersiveKey, editorMenusKey, editorZenKey, markdownEditorOptionsKey, markdownLineCharsWriterKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
-import type {ChapterDraftState, ChapterMatched, ChapterProse, InlineAiService} from "nbook/plugins/inline-ai/shared/contracts";
+import type {ChapterDraftApplied, ChapterDraftState, ChapterProse, InlineAiService} from "nbook/plugins/inline-ai/shared/contracts";
 import {memoryTalk} from "nbook/plugins/inline-ai/web/testing/talk";
 import type {LineChars} from "nbook/shared/line-chars";
 import type {EditorControlHandle, EditorMenus, EditorZen, MarkdownEditorOptions, TextEditorBinding} from "nbook/plugins/editor/shared/contracts";
@@ -1939,45 +1939,41 @@ describe("禅模式的稿纸", () => {
 
 describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () => {
     const DRAFT = "雨停了。\n\n她把卡推回去。";
-    const WRITTEN: ChapterDraftState = {id: "run-1", phase: "ready", text: DRAFT, cut: false, unchecked: false, replaces: false, joinsAfter: null, request: "", version: 1, versions: 1, busy: false, confirming: false, failure: null};
+    const WRITTEN: ChapterDraftState = {id: "run-1", phase: "ready", text: DRAFT, cut: false, unchecked: false, covers: null, joinsAfter: null, request: "", version: 1, busy: false, requestWithheld: false, failure: null};
 
-    /** 写作插件那一侧：状态由用例拨，点了什么记下来；收下时由用例像服务端那样写文件。 */
+    /** 写作插件那一侧：状态由用例拨；用一版时由用例像服务端那样写文件。 */
     function desk(initial: ChapterDraftState | null) {
         const state = shallowRef(initial);
-        const calls: string[] = [];
-        const matched = shallowRef<ChapterMatched | null>(null);
-        const accepting = {run: async (): Promise<boolean> => true};
+        const viewing = shallowRef<string | null>(initial?.id ?? null);
+        const using = shallowRef<string | null>(null);
+        const applied = shallowRef<ChapterDraftApplied | null>(null);
+        const touched: string[] = [];
         const service: InlineAiService = {
             assist: ref("light"), chapterSource: shallowRef(null), registerChapterSource: () => () => undefined, history: shallowRef(null), registerHistory: () => () => undefined,
             registerChapterDrafts: () => () => undefined,
             talk: memoryTalk().window(),
             chapterDraft: (address) => shallowRef({
                 state: computed(() => (address.value === "project://a.md" ? state.value : null)),
-                prose: shallowRef<ChapterProse | null>(null), matching: () => null, matched, match: async () => undefined,
-                start: async () => undefined, step: () => undefined, cancelConfirm: () => undefined,
-                stop: async () => void calls.push("stop"),
-                again: async (instruction) => void calls.push(`again:${instruction}`),
-                accept: async () => {
-                    calls.push("accept");
-                    return accepting.run();
-                },
-                reject: async () => {
-                    calls.push("reject");
-                    state.value = null;
-                },
-                details: () => void calls.push("details"),
+                prose: shallowRef<ChapterProse | null>(null), matching: () => null, matched: shallowRef(null), match: async () => undefined,
+                start: async () => undefined, versions: shallowRef(null), touched: () => void touched.push("touched"), read: async () => null, viewing, view: () => undefined, undecided: computed(() => state.value !== null),
+                stop: async () => undefined, again: async () => undefined, use: async () => ({status: "busy"}), using, applied, asking: shallowRef(null), answer: async () => null,
+                reject: async () => undefined, dismiss: async () => undefined, details: () => undefined,
             }),
         };
-        return {service, state, matched, calls, accepting};
+        /** 右栏点了“用这一版”：`write` 是服务端写文件的那一下。 */
+        const use = async (write: () => void | Promise<void>, done = true): Promise<void> => {
+            const run = state.value!.id;
+            using.value = run;
+            await write();
+            if (done) applied.value = {run, version: 1, undo: null, undoing: false, failure: null};
+            using.value = null;
+            if (done) state.value = null;
+            await flushPromises();
+        };
+        return {service, state, viewing, touched, use};
     }
-    const paper = (editor: Editor): string[] => [...editor.view.dom.querySelectorAll("p")].map((item) => item.textContent ?? "").filter((text) => text !== "");
-    const box = (): HTMLElement | null => document.querySelector("[data-chapter-draft]");
-    const press = async (selector: string): Promise<void> => {
-        const button = box()?.querySelector<HTMLElement>(selector);
-        if (button == null) throw new Error(`框里没有 ${selector}`);
-        button.click();
-        await flushPromises();
-    };
+    /** 稿面上看得见的字；藏起来的那一版不算。 */
+    const paper = (editor: Editor): string[] => [...editor.view.dom.querySelectorAll("p:not(.nb-chapter-draft-covered)")].map((item) => item.textContent ?? "").filter((text) => text !== "");
     const lay = async (text: string, venue: ReturnType<typeof desk>) => {
         const shown = await opened(text, undefined, undefined, {menus: true, inlineAi: venue.service});
         await waitUntil("画上了", () => paper(shown.editor).includes("雨停了。"));
@@ -1990,22 +1986,18 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         return {...shown, file};
     };
 
-    it("画着时正文与文件都不变；收下后文件带着它回来，纸上只有一份，一步撤回、一步重做", async () => {
+    it("画着时正文与文件都不变，稿面上只有稿、没有按钮；用了以后文件带着它回来，纸上只有一份，一步撤回、一步重做", async () => {
         const venue = desk(WRITTEN);
-        const {editor, memory, handle, file} = await lay("甲\n", venue);
+        const {editor, memory, handle, file, wrapper} = await lay("甲\n", venue);
         expect(paper(editor)).toEqual(["甲", "雨停了。", "她把卡推回去。"]);
         expect(editor.state.doc.textContent).toBe("甲");
         expect(await file()).toBe("甲\n");
+        expect(wrapper.element.querySelector(".markdown-float, .markdown-ai-undo")).toBeNull();
 
-        venue.accepting.run = async () => {
-            venue.state.value = null;
-            memory.externalWrite("project://a.md", `甲\n\n${DRAFT}\n`);
-            return true;
-        };
-        await press("[data-inline-ai-accept]");
+        await venue.use(() => void memory.externalWrite("project://a.md", `甲\n\n${DRAFT}\n`));
         await waitUntil("进了正文", () => editor.state.doc.textContent === "甲雨停了。她把卡推回去。");
         expect(paper(editor)).toEqual(["甲", "雨停了。", "她把卡推回去。"]);
-        await waitUntil("撤回条出来", () => document.querySelector(".markdown-ai-chapter__undo") !== null && box() === null);
+        expect(editor.state.selection.from).toBe(editor.state.doc.content.size - 1);
 
         editor.commands.undo();
         expect(editor.state.doc.textContent).toBe("甲");
@@ -2015,19 +2007,37 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         expect(paper(editor)).toEqual(["甲", "雨停了。", "她把卡推回去。"]);
     });
 
-    it("收下之前作者打的字还在，撤回只退掉新稿那一步", async () => {
+    it("换一版：画在在用那一段的位置上，前后的字照常；翻回在用的当即回到正文；换了以后在原处变成正文，光标不挪，一步退回上一版", async () => {
+        const venue = desk({...WRITTEN, covers: {kind: "part", start: 3, text: "旧的一段。\n\n旧的又一段。"}});
+        const {editor, memory, file} = await lay("甲\n\n旧的一段。\n\n旧的又一段。\n\n乙\n", venue);
+        expect(paper(editor)).toEqual(["甲", "雨停了。", "她把卡推回去。", "乙"]);
+        const other = venue.state.value;
+        venue.viewing.value = "in-use";
+        venue.state.value = null;
+        await flushPromises();
+        expect(paper(editor)).toEqual(["甲", "旧的一段。", "旧的又一段。", "乙"]);
+
+        venue.viewing.value = "run-1";
+        venue.state.value = other;
+        await flushPromises();
+        expect(await file()).toBe("甲\n\n旧的一段。\n\n旧的又一段。\n\n乙\n");
+        editor.commands.setTextSelection(2);
+        await venue.use(() => void memory.externalWrite("project://a.md", `甲\n\n${DRAFT}\n\n乙\n`));
+        await waitUntil("进了正文", () => editor.state.doc.textContent === "甲雨停了。她把卡推回去。乙");
+        expect(paper(editor)).toEqual(["甲", "雨停了。", "她把卡推回去。", "乙"]);
+        expect(editor.state.selection.from).toBe(2);
+        editor.commands.undo();
+        expect(paper(editor)).toEqual(["甲", "旧的一段。", "旧的又一段。", "乙"]);
+    });
+
+    it("用之前作者打的字还在，撤回只退掉新稿那一步", async () => {
         const venue = desk(WRITTEN);
         const {editor, memory, binding, area, handle, groupId} = await lay("甲\n", venue);
         editor.commands.insertContentAt(2, "乙");
         await handle.flushPendingChange!();
         expect(binding.text.value).toBe("甲乙\n");
         await area.save(groupId);
-        venue.accepting.run = async () => {
-            venue.state.value = null;
-            memory.externalWrite("project://a.md", `甲乙\n\n${DRAFT}\n`);
-            return true;
-        };
-        await press("[data-inline-ai-accept]");
+        await venue.use(() => void memory.externalWrite("project://a.md", `甲乙\n\n${DRAFT}\n`));
         await waitUntil("进了正文", () => editor.state.doc.textContent === "甲乙雨停了。她把卡推回去。");
         editor.commands.undo();
         expect(paper(editor)).toEqual(["甲乙"]);
@@ -2035,141 +2045,72 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         expect(paper(editor)).toEqual(["甲"]);
     });
 
-    it("画着稿时正文变短（撤回、别处改了文件），稿跟在新的末尾，不报错", async () => {
+    it("画着稿时正文变短（撤回、别处改了文件），稿跟在新的末尾，不报错；作者停手时告诉写作那边重看", async () => {
         const venue = desk(WRITTEN);
         const {editor, memory} = await lay("作者写了很长很长的一段开头。\n", venue);
         memory.externalWrite("project://a.md", "短。\n");
         await waitUntil("换成短的", () => editor.state.doc.textContent === "短。");
         expect(paper(editor)).toEqual(["短。", "雨停了。", "她把卡推回去。"]);
-        await flushPromises();
+        expect(venue.touched).toEqual([]);
         editor.commands.insertContentAt(1, "很");
         await flushPromises();
         expect(paper(editor)[0]).toBe("很短。");
-        expect(box()).not.toBeNull();
+        await waitUntil("说了一声", () => venue.touched.length === 1);
     });
 
-    it("退回当即收掉，正文不动；写时 Escape 是停下，写完以后 Escape 不丢稿", async () => {
+    it("不要了：稿收掉，正文不动；没写成的那一次什么也不画，稿面上还是正文", async () => {
         const venue = desk({...WRITTEN, phase: "writing"});
         const {editor} = await lay("甲\n", venue);
-        const escape = (): void => void box()!.querySelector("[data-inline-ai-review]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
-        escape();
-        expect(venue.calls).toEqual(["stop"]);
-        venue.state.value = {...WRITTEN, cut: true};
-        await waitUntil("写着停在半截", () => box()?.querySelector("[data-inline-ai-cut]") != null);
-        escape();
+        venue.viewing.value = null;
+        venue.state.value = null;
+        await waitUntil("收掉了", () => paper(editor).join() === "甲");
+        venue.state.value = {...WRITTEN, id: "run-2", text: "", failure: {text: {kind: "text", ns: "nbook.markdown", key: "ai.again"}, settings: "providers", copy: false}};
         await flushPromises();
-        expect(venue.calls).toEqual(["stop"]);
-        expect(paper(editor)).toContain("雨停了。");
-        await press("[data-inline-ai-reject]");
-        await waitUntil("收掉了", () => box() === null);
-        expect(venue.calls).toEqual(["stop", "reject"]);
         expect(paper(editor)).toEqual(["甲"]);
     });
 
-    it("没写成时说明原因，能去设置里解决的给入口，主按钮是再试一次；换掉整章的稿不画进正文", async () => {
+    it("刚点下去、还没来字：稿面上说正在起笔，字一来就换成字", async () => {
         const venue = desk(WRITTEN);
         const {editor} = await lay("甲\n", venue);
-        venue.state.value = {...WRITTEN, text: "", failure: {text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.goTo"}, settings: "providers", copy: false}};
-        await waitUntil("原因", () => box()?.querySelector('[role="alert"]')?.textContent?.includes("看新写的") === true);
-        expect(box()!.querySelector('[role="alert"] button')).not.toBeNull();
-        expect(paper(editor)).toEqual(["甲"]);
-        await press("[data-inline-ai-write]");
-        expect(venue.calls).toEqual(["again:"]);
-
-        venue.state.value = {...WRITTEN, id: "run-2", replaces: true};
-        await waitUntil("只写在框里", () => box()?.querySelector("[data-chapter-draft-read]") != null);
-        expect(paper(editor)).toEqual(["甲"]);
+        venue.viewing.value = null;
+        venue.state.value = {...WRITTEN, id: "starting", phase: "writing", text: ""};
+        await flushPromises();
+        const ink = (): HTMLElement | null => editor.view.dom.querySelector("[data-chapter-ink]");
+        expect(ink()?.dataset.waiting).toBe("正在起笔…");
+        venue.state.value = {...WRITTEN, phase: "writing", text: "雨停了。"};
+        await waitUntil("来字了", () => paper(editor).includes("雨停了。"));
+        expect(ink()?.dataset.waiting).toBeUndefined();
     });
 
-    it("点收下以后又打了字：字留在原处、光标不跳到稿的末尾，稿在它后面，撤回只退掉稿", async () => {
+    it("点了“用”以后又打了字：字留在原处、光标不跳到稿的末尾，稿在它后面，撤回只退掉稿", async () => {
         const venue = desk(WRITTEN);
         const {editor, memory, area, handle, groupId} = await lay("甲\n", venue);
-        venue.accepting.run = async () => {
+        editor.commands.setTextSelection(2);
+        await venue.use(async () => {
             editor.commands.insertContentAt(2, "乙");
             await handle.flushPendingChange!();
             await area.save(groupId);
-            venue.state.value = null;
             memory.externalWrite("project://a.md", `甲乙\n\n${DRAFT}\n`);
-            return true;
-        };
-        editor.commands.setTextSelection(2);
-        await press("[data-inline-ai-accept]");
+        });
         await waitUntil("进了正文", () => editor.state.doc.textContent === "甲乙雨停了。她把卡推回去。");
         expect(editor.state.selection.from).toBeLessThanOrEqual(3);
         editor.commands.undo();
         expect(paper(editor)).toEqual(["甲乙"]);
     });
 
-    it("换掉整章的稿收下以后、新正文读进来之前不收键入，读进来以后照常能打；没收成立刻放开", async () => {
-        const venue = desk(WRITTEN);
+    it("换掉整章的：稿面上只剩新稿；用了以后、新正文读进来之前不收键入，读进来照常能打；没用成立刻放开", async () => {
+        const venue = desk({...WRITTEN, covers: {kind: "whole"}});
         const {editor, memory} = await lay("甲\n", venue);
-        venue.state.value = {...WRITTEN, id: "run-2", replaces: true};
-        await waitUntil("只写在框里", () => box()?.querySelector("[data-chapter-draft-read]") != null);
+        expect(paper(editor)).toEqual(["雨停了。", "她把卡推回去。"]);
         const swallowed = (): boolean => !editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", {key: "x", bubbles: true, cancelable: true}));
         const during: boolean[] = [];
-        venue.accepting.run = async () => {
-            during.push(swallowed());
-            return false;
-        };
-        await press("[data-inline-ai-accept]");
-        await flushPromises();
+        await venue.use(() => void during.push(swallowed()), false);
         expect([during, swallowed()]).toEqual([[true], false]);
-        venue.accepting.run = async () => true;
-        await press("[data-inline-ai-accept]");
-        await flushPromises();
+        await venue.use(() => undefined);
         expect(swallowed()).toBe(true);
-        memory.externalWrite("project://a.md", "整章新的。\n");
-        await waitUntil("换好了", () => editor.state.doc.textContent === "整章新的。");
+        memory.externalWrite("project://a.md", `${DRAFT}\n`);
+        await waitUntil("换好了", () => editor.state.doc.textContent === "雨停了。她把卡推回去。");
         expect(swallowed()).toBe(false);
-    });
-
-    it("稿放不进正文时给一个复制它的按钮；没写出字时输入框不说“接着改”", async () => {
-        const venue = desk(WRITTEN);
-        await lay("甲\n", venue);
-        const failure = {text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.goTo"}, settings: null, copy: true} as const;
-        venue.state.value = {...WRITTEN, failure};
-        await waitUntil("复制", () => box()?.querySelector("[data-inline-ai-failure-copy]") != null);
-        await press("[data-inline-ai-failure-copy]");
-        await waitUntil("已复制", () => box()?.querySelector("[data-inline-ai-failure-copy]")?.textContent?.includes("已复制") === true);
-        expect(await navigator.clipboard.readText()).toBe(DRAFT);
-        const placeholder = (): string | null | undefined => box()?.querySelector("textarea")?.getAttribute("placeholder");
-        expect(placeholder()).toBe("再说一句，接着改");
-        venue.state.value = {...WRITTEN, text: "", failure: {...failure, copy: false}};
-        await waitUntil("占位", () => placeholder() === "想补一句要求就写在这里");
-    });
-
-    it("整章写作失败带具体角色时，点“去设置”直达默认模型页对应角色行", async () => {
-        const venue = desk(WRITTEN);
-        const executed: Array<{command: string; args?: unknown}> = [];
-        const shown = await opened("甲\n", undefined, undefined, {
-            menus: true,
-            wrapMenus: (menus) => ({...menus, execute: (command, args) => executed.push({command, ...(args === undefined ? {} : {args})})}),
-            inlineAi: venue.service,
-        });
-        await waitUntil("画上了", () => paper(shown.editor).includes("雨停了。"));
-        venue.state.value = {...WRITTEN, text: "", failure: {text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.goTo"}, settings: "roles", focus: "fast", copy: false}};
-        await waitUntil("去设置", () => box()?.querySelector("[data-inline-ai-settings]") != null);
-        await press("[data-inline-ai-settings]");
-        expect(executed).toEqual([{command: "nbook.settings.open", args: {section: "nbook.models.roles", focus: "fast"}}]);
-    });
-
-    it("行内改稿没定时：底下留一条，说写到哪了、点得到停下，写好了说先定这一处；行内的框往上让，定完那一条收走、整章的框回来", async () => {
-        const venue = desk({...WRITTEN, phase: "writing"});
-        const {editor} = await lay("甲\n", venue);
-        const strip = (): HTMLElement | null => document.querySelector("[data-chapter-draft-strip]");
-        expect(strip()).toBeNull();
-        editor.commands.setTextSelection({from: 1, to: 2});
-        editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", {key: "j", code: "KeyJ", ctrlKey: true, bubbles: true, cancelable: true}));
-        await waitUntil("行内的框开了", () => document.querySelector(".markdown-inline-ai__card") !== null);
-        await waitUntil("那一条", () => strip()?.textContent?.includes("正在写整章") === true);
-        expect(box()).toBeNull();
-        strip()!.querySelector<HTMLElement>("[data-chapter-draft-strip-stop]")!.click();
-        expect(venue.calls).toEqual(["stop"]);
-        venue.state.value = WRITTEN;
-        await waitUntil("写好了", () => strip()?.textContent?.includes("先定好这一处") === true);
-        expect(strip()!.querySelector("button")).toBeNull();
-        document.querySelector(".markdown-inline-ai__card textarea")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
-        await waitUntil("整章的框回来", () => box() !== null && strip() === null);
     });
 
     it("文件在别处删掉或改名：画着的稿从旧稿纸上收掉，不留在那里", async () => {
@@ -2177,61 +2118,6 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         const {editor, wrapper} = await lay("甲\n", venue);
         // 文件没了，编辑器组把这一页改成只读，正文还在。
         await wrapper.setProps({readonly: true});
-        await waitUntil("框没了", () => box() === null);
-        expect(paper(editor)).toEqual(["甲"]);
-    });
-
-    it("右边没开着时，对上几条并进撤回条，两个撤回各管各的；作者接着打字以后只剩对上那句", async () => {
-        const venue = desk(WRITTEN);
-        const {memory, editor} = await lay("甲\n", venue);
-        const bar = (): HTMLElement | null => document.querySelector(".markdown-ai-chapter__undo:not(.markdown-ai-chapter-undo-leave-active) [data-inline-ai-undo]");
-        const labels = (): string[] => [...bar()?.querySelectorAll("button") ?? []].map((button) => button.textContent?.replace("Ctrl+Z", "").trim() ?? "").filter((label) => label !== "");
-        const undone: string[] = [];
-        const result = (aloud: boolean): ChapterMatched => ({run: "m", text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.byOutline"}, stuck: false, aloud, undoing: false, undo: async () => {
-            undone.push("m");
-            venue.matched.value = null;
-        }});
-        venue.accepting.run = async () => {
-            venue.state.value = null;
-            memory.externalWrite("project://a.md", `甲\n\n${DRAFT}\n`);
-            return true;
-        };
-        await press("[data-inline-ai-accept]");
-        await waitUntil("撤回条出来", () => bar() !== null);
-        expect(labels()).toEqual(["撤回正文"]);
-        // 右边的底栏已经说了，这里不重复。
-        venue.matched.value = result(false);
-        await nextTick();
-        expect(labels()).toEqual(["撤回正文"]);
-        venue.matched.value = result(true);
-        await waitUntil("并进来了", () => labels().length === 2);
-        expect([bar()!.textContent!.includes("已写进正文 · 照节拍写"), labels()]).toEqual([true, ["撤回正文", "撤回对上"]]);
-        bar()!.querySelector<HTMLElement>("[data-inline-ai-undo-match]")!.click();
-        await waitUntil("撤回了对上，正文还能撤", () => labels().join() === "撤回正文");
-        expect([undone, editor.state.doc.textContent]).toEqual([["m"], "甲雨停了。她把卡推回去。"]);
-
-        editor.commands.insertContent("又");
-        await waitUntil("条子收起", () => bar() === null);
-        venue.matched.value = {...result(true), run: "n"};
-        await waitUntil("只说对上几条", () => labels().join() === "撤回对上");
-        expect(bar()!.textContent).not.toContain("已写进正文");
-    });
-
-    it("上一稿的撤回条还在时又写了一稿：收掉它，新稿让开、收走以后也不再出来", async () => {
-        const venue = desk(WRITTEN);
-        const {memory, editor} = await lay("甲\n", venue);
-        const undoBar = (): Element | null => document.querySelector(".markdown-ai-chapter__undo");
-        venue.accepting.run = async () => {
-            venue.state.value = null;
-            memory.externalWrite("project://a.md", `甲\n\n${DRAFT}\n`);
-            return true;
-        };
-        await press("[data-inline-ai-accept]");
-        await waitUntil("撤回条出来", () => undoBar() !== null);
-        venue.state.value = {...WRITTEN, id: "run-2", text: "另一稿。"};
-        await waitUntil("新稿画上了", () => paper(editor).includes("另一稿。"));
-        await press("[data-inline-ai-reject]");
-        await waitUntil("收掉了", () => box() === null);
-        expect(undoBar()).toBeNull();
+        await waitUntil("收掉了", () => paper(editor).join() === "甲");
     });
 });

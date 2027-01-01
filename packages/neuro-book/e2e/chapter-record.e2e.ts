@@ -1,5 +1,5 @@
 /**
- * 写作的一整圈（docs/specs/writing/record.md）：从目录里新建一章、写粗纲、记节拍（或从粗纲拆出来，docs/specs/plot/split.md）、看细纲、写正文、收下，节拍自动记成已写，接着写下一章，直到
+ * 写作的一整圈（docs/specs/writing/record.md）：从目录里新建一章、写粗纲、记节拍（或从粗纲拆出来，docs/specs/plot/split.md）、看细纲、写正文、用这一版，节拍自动记成已写，接着写下一章，直到
  * 两章都写完；中间停在半截、撤回、没对成、刷新各来一次。真实 Chrome、生产构建、真实的服务端与磁盘，模型是本机的假端点：它真去读发来的正文，
  * 句子不在就答没写到。每走一步都核对磁盘上的全文，与目录、粗纲、细纲、底栏四处的说法。
  */
@@ -10,7 +10,7 @@ import {join} from "node:path";
 import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 
-import {box, cheat, goChapter, matchButton, pickWay, progress, prose, selectParagraph, showBeats, writeButton, writingVenue} from "./support/chapter-writing";
+import {cheat, goChapter, matchButton, pickWay, progress, prose, ready, selectParagraph, showBeats, showProse, stop, useButton, writeButton, writingVenue} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.use({viewport: {width: 1440, height: 900}});
@@ -65,8 +65,6 @@ test.afterEach(async () => {
     expect(errors).toEqual([]);
 });
 
-const accept = (page: Page) => box(page).locator("[data-inline-ai-accept]");
-const ready = (page: Page) => expect(box(page)).toHaveAttribute("data-phase", "ready");
 const notice = (page: Page, text: string | RegExp) => page.locator("[data-notification-stack] [role='status']").filter({hasText: text});
 const row = (page: Page, plan: Plan) => page.locator(`[data-chapters-view] [data-chapter="${plan.id}"]`);
 const BINDER = "manuscripts.binder";
@@ -117,7 +115,7 @@ async function planChapter(page: Page, after: string, draft: Draft): Promise<Pla
     return plan;
 }
 
-test("从空章写到两章都写完：收下就记成已写，停在半截只记写到的，接着写只给剩下的；一步能撤，撤了不自己记回来，刷新还在", async ({page}) => {
+test("从空章写到两章都写完：用了就记成已写，停在半截只记写到的，接着写只给剩下的；一步能撤，撤了不自己记回来，刷新还在", async ({page}) => {
     await venue.matches(Object.fromEntries([...UMBRELLA.beats, ...DINNER.beats].map((beat) => [beat.text, beat.line])));
     await page.goto(new URL("/?project=book", venue.server.url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online", {timeout: 60_000});
@@ -125,21 +123,21 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     const four = await planChapter(page, "3", UMBRELLA);
     const [first, second, third] = lines(four) as [string, string, string];
 
-    // 写到一半停下，收下半截：写到的那条记上，别的留着。
+    // 写到一半停下，用了半截：写到的那条记上，别的留着。
     await expect(writeButton(page)).toHaveText("写正文");
     await venue.reply({chunks: [first, `\n\n${second.slice(0, 5)}`, "后面没有写出来"], pause: {after: 2, name: "半截"}});
     await writeButton(page).click();
     await expect(prose(page)).toContainText(second.slice(0, 5));
     await expectChapter(page, four, {prose: [], written: [false, false, false], progress: "outline"});
-    await box(page).locator("[data-inline-ai-stop]").click();
+    await stop(page);
     await ready(page);
-    await accept(page).click();
+    await useButton(page).click();
     await expectChapter(page, four, {prose: [first, second.slice(0, 5)], written: [true, false, false], progress: "writing"});
-    // 右边开着：底栏说，不弹通知，也不并进正文底下那一条。
+    // 右边开着：底栏说，不弹通知。
     await expect(progress(page)).toHaveText("对上 1 条节拍");
     await expect(notice(page, "对上")).toHaveCount(0);
 
-    // 接着写：写过的那条不再交给写手，收下以后只补新的。
+    // 接着写：写过的那条不再交给写手，用了以后只补新的。
     await expect(writeButton(page)).toHaveText("继续写正文");
     const before = (await venue.asked()).length;
     await venue.reply(`${second.slice(5)}\n\n${third}`);
@@ -147,12 +145,23 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await ready(page);
     const asked = (await venue.asked())[before]!;
     expect(four.beats.map((beat) => asked.includes(beat.text))).toEqual([false, true, true]);
-    await accept(page).click();
+    await useButton(page).click();
     await expectChapter(page, four, {prose: [first, second, third], written: [true, true, true], progress: "written"});
     await expect(progress(page)).toHaveText("对上 2 条节拍");
     await expect(writeButton(page)).toHaveCount(0);
 
-    // 撤回的是这一次记的两条，正文一字不动，半截那次记的还在。作者接着写别的，它也不自己记回来。
+    // 用了一版以后的撤回，正文和这一次记的两条一起退，半截那次的都还在；稿子还在那一页，再用一次又接上。
+    await cheat(page).locator("[data-cheat-undo-match]").click();
+    await expectChapter(page, four, {prose: [first, second.slice(0, 5)], written: [true, false, false], progress: "writing"});
+    await showProse(page);
+    await cheat(page).locator("[data-prose-version]").last().locator("[data-prose-view]").click();
+    await useButton(page).click();
+    await expectChapter(page, four, {prose: [first, second, third], written: [true, true, true], progress: "written"});
+
+    // 刷新以后只剩对上正文那一步撤得了：撤的是记下的两条，正文一字不动。作者接着写别的，它也不自己记回来。
+    await page.reload();
+    await showBeats(page, four.id);
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
     await cheat(page).locator("[data-cheat-undo-match]").click();
     await expectChapter(page, four, {prose: [first, second, third], written: [true, false, false], progress: "writing"});
     await expect(matchButton(page)).toHaveText("对上正文");
@@ -181,23 +190,20 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await expect(progress(page)).toHaveText("对上 2 条节拍");
     await expect(broke).toHaveCount(0);
 
-    // 下一章：收下以后把右边收起来，对上几条就并进正文底下那一条，两个撤回各管各的。
+    // 下一章：用了以后把右边收起来，没有底栏可说：对上几条弹一条通知，那里撤的只是对上。
     const five = await planChapter(page, four.id, DINNER);
     await expect(writeButton(page)).toHaveText("写正文");
     await venue.reply(lines(five).join("\n\n"));
     await writeButton(page).click();
     await ready(page);
     await venue.control("/holdFor", {text: "<beats>"});
-    await accept(page).click();
+    await useButton(page).click();
+    await expect.poll(() => body(five)).toBe(lines(five).join("\n\n"));
     await page.locator('[data-scene-action="cheat"]').click();
     await expect(cheat(page)).toHaveCount(0);
     await venue.control("/holdFor/release", {text: "<beats>"});
-    const said = page.locator("[data-inline-ai-undo]:visible");
-    await expect(said).toContainText("已写进正文 · 对上 2 条节拍");
-    await said.hover();
-    await expect(said.locator("button").filter({hasText: "撤回"})).toHaveText([/撤回正文/u, "撤回对上"]);
-    await expect(notice(page, "对上")).toHaveCount(0);
-    await said.locator("[data-inline-ai-undo-match]").click();
+    const said = notice(page, "对上 2 条节拍");
+    await said.getByRole("button", {name: "撤回对上"}).click();
     await expect(row(page, five).locator("[data-chapter-beats-mark]")).toContainText("2 条未写");
     await expect.poll(() => body(five)).toBe(lines(five).join("\n\n"));
 
@@ -205,7 +211,7 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await showBeats(page, five.id);
     await venue.control("/holdFor", {text: "<beats>"});
     await matchButton(page).click();
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "matching");
+    await expect(progress(page)).toContainText("正在把节拍对上正文");
     await goChapter(page, four.id);
     await venue.control("/holdFor/release", {text: "<beats>"});
     await expect(notice(page, "对上 2 条节拍").getByRole("button", {name: "撤回对上"})).toBeVisible();
@@ -273,7 +279,7 @@ const STATION: Draft = {
     ],
 };
 
-test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、收下就标成已写；改了粗纲再更新，写过的一字不动，没写的跟着变，接着写完", async ({page}) => {
+test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、用了就标成已写；改了粗纲再更新，写过的一字不动，没写的跟着变，接着写完", async ({page}) => {
     const [went, paid, left, snowed, waited] = STATION.beats.map((beat) => beat.text) as [string, string, string, string, string];
     const people = ["星瑕", "星瑾"];
     const pays = (words: string, amount: number) => ({text: `星瑕把${words}块钱塞给星瑾`, people, pays: {from: "星瑕", to: "星瑾", amount}});
@@ -316,7 +322,7 @@ test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、�
     expect(planned.beats.map((beat) => beat.text)).toEqual([went, paid, left, "夜里下起了雨"]);
     expect(planned.value).toBe(before - 300);
 
-    // 写正文、收下：写到的三条标成已写，注释也交给了写手。
+    // 写正文、用这一版：写到的三条标成已写，注释也交给了写手。
     const [first, second, third, fourth, fifth] = lines(mine) as [string, string, string, string, string];
     await showBeats(page, mine.id);
     await expect(writeButton(page)).toHaveText("写正文");
@@ -324,7 +330,7 @@ test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、�
     await writeButton(page).click();
     await ready(page);
     expect((await venue.asked()).at(-1)).toContain("这里压着写");
-    await accept(page).click();
+    await useButton(page).click();
     await expectChapter(page, mine, {prose: [first, second, third], written: [true, true, true, false], progress: "writing"});
     await expect(progress(page)).toHaveText("对上 3 条节拍，还有 1 条没认出来");
 
@@ -339,7 +345,7 @@ test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、�
     await expect(row(paid).locator("[data-note-body]")).toHaveText(["这里压着写"]);
     await expectChapter(page, mine, {prose: [first, second, third], written: [true, true, true, false, false], progress: "writing"});
 
-    // 接着写：只交给写手剩下的两条，收下以后都写完了。
+    // 接着写：只交给写手剩下的两条，用了以后都写完了。
     await showBeats(page, mine.id);
     await expect(writeButton(page)).toHaveText("继续写正文");
     await venue.reply([fourth, fifth].join("\n\n"));
@@ -347,7 +353,7 @@ test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、�
     await ready(page);
     const asked = (await venue.asked()).at(-1)!;
     expect([went, paid, left, snowed, waited].map((beat) => asked.includes(beat))).toEqual([false, false, false, true, true]);
-    await accept(page).click();
+    await useButton(page).click();
     await expectChapter(page, mine, {prose: lines(mine), written: [true, true, true, true, true], progress: "written"});
     await expect(progress(page)).toHaveText("对上 2 条节拍");
 
