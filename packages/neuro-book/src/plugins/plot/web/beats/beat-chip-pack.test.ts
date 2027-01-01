@@ -11,6 +11,8 @@ describe("packBeatChips", () => {
         expect(packBeatChips({widths: [], available: 240, gap: 5, overflowWidth: OVERFLOW})).toBe(0);
         expect(packBeatChips({widths: [56, 64, 80], available: 0, gap: 5, overflowWidth: OVERFLOW})).toBe(3);
         expect(packBeatChips({widths: [56, 64, 80], available: -10, gap: 5, overflowWidth: OVERFLOW})).toBe(3);
+        expect(packBeatChips({widths: [56, 64, 80], available: Number.NaN, gap: 5, overflowWidth: OVERFLOW})).toBe(3);
+        expect(packBeatChips({widths: [56, 64, 80], available: Number.POSITIVE_INFINITY, gap: 5, overflowWidth: OVERFLOW})).toBe(3);
     });
 
     test("仅 1 枚标签或总宽不超过可用宽时全部显示，不生成 +N", () => {

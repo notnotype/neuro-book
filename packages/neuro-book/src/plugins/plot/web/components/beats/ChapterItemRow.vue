@@ -248,6 +248,7 @@ function measureStrip(): void {
 }
 
 let stripObserver: ResizeObserver | null = null;
+let alive = true;
 onMounted(() => {
     drawn = true;
     if (typeof ResizeObserver === "function") {
@@ -256,22 +257,23 @@ onMounted(() => {
     watch([stripRef, measureRef], ([strip, layer], _previous, onCleanup) => {
         if (strip === null || layer === null) return;
         stripObserver?.observe(strip);
-        stripObserver?.observe(layer);
         onCleanup(() => stripObserver?.disconnect());
         measureStrip();
     }, {immediate: true});
     // 字体加载完毕后再量一次，防止字体替换后芯片变宽而溢出。
     if (typeof document !== "undefined" && document.fonts?.ready) {
-        void document.fonts.ready.then(() => measureStrip());
+        void document.fonts.ready.then(() => {
+            if (alive) measureStrip();
+        });
     }
 });
-onBeforeUnmount(() => stripObserver?.disconnect());
+onBeforeUnmount(() => {
+    alive = false;
+    stripObserver?.disconnect();
+    stripObserver = null;
+});
 
-watch(
-    () => stripChips.value.map((chip) => `${chip.key}:${chip.tooltip}`).join("|"),
-    () => measureStrip(),
-    {flush: "post"},
-);
+watch(stripChips, () => measureStrip(), {flush: "post"});
 
 const hueOf = (id: string): Record<string, string> => {
     const person = props.people.get(id);
@@ -399,11 +401,11 @@ function onRow(event: MouseEvent): void {
                     <template v-for="chip in stripChips" :key="`m:${chip.key}`">
                         <span v-if="chip.kind === 'person'" class="cir-person" data-measure-chip><i class="cir-person__seal cp-seal">{{ props.people.get(chip.person.id)?.seal ?? chip.person.name.slice(-1) }}</i><span>{{ chip.person.name }}</span></span>
                         <span v-else-if="chip.kind === 'patch'" class="cir-delta" data-measure-chip>
-                            <template v-if="chip.patch.chip !== null">{{ chip.patch.chip }}</template>
+                            <template v-if="chip.patch.chip !== null"><span class="cir-delta__text">{{ chip.patch.chip }}</span></template>
                             <template v-else-if="chip.patch.bars !== null">
-                                <i class="cir-spark"><b :style="{height: `${chip.patch.bars[0]}px`}" /><b :style="{height: `${chip.patch.bars[1]}px`}" /></i>{{ chip.patch.field }} <span>{{ chip.patch.before }} {{ chip.patch.trend === "down" ? "↘" : "↗" }} {{ chip.patch.after }}</span>
+                                <i class="cir-spark"><b :style="{height: `${chip.patch.bars[0]}px`}" /><b :style="{height: `${chip.patch.bars[1]}px`}" /></i><span class="cir-delta__text">{{ chip.patch.field }} <span>{{ chip.patch.before }} {{ chip.patch.trend === "down" ? "↘" : "↗" }} {{ chip.patch.after }}</span></span>
                             </template>
-                            <template v-else>{{ chipValue(chip.patch.before) }} → {{ chipValue(chip.patch.after) }}</template>
+                            <template v-else><span class="cir-delta__text">{{ chipValue(chip.patch.before) }} → {{ chipValue(chip.patch.after) }}</span></template>
                         </span>
                         <span v-else-if="chip.kind === 'mark'" class="cir-mark" :data-kind="chip.mark.kind" data-measure-chip><span :class="chip.mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" /><span class="cir-mark__name">{{ chip.label }}</span></span>
                         <span v-else-if="chip.kind === 'cause'" class="cir-away" data-measure-chip>← {{ chip.away.label }}</span>
@@ -678,22 +680,28 @@ function onRow(event: MouseEvent): void {
     align-items: center;
     gap: 5px;
     padding: 4px 2px 0 18px;
-    cursor: default;
 }
 
 .cir-strip__measure {
     position: absolute;
     top: 0;
+    right: 0;
     left: 0;
     display: flex;
+    max-width: 100%;
     height: 0;
     flex-wrap: nowrap;
     align-items: center;
     gap: 5px;
     overflow: hidden;
     pointer-events: none;
+    user-select: none;
     visibility: hidden;
     white-space: nowrap;
+}
+
+.cir-strip__measure > .cir-mark {
+    max-width: none;
 }
 
 .cir-person {
@@ -735,6 +743,7 @@ function onRow(event: MouseEvent): void {
     border-radius: 6px;
     background: var(--bg-subtle);
     color: var(--text-secondary);
+    cursor: default;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     transition: opacity var(--motion-base) var(--ease-layout);
@@ -830,6 +839,7 @@ function onRow(event: MouseEvent): void {
     border-radius: 5px;
     background: color-mix(in srgb, var(--text-main) 5%, transparent);
     color: var(--text-muted);
+    cursor: default;
     font-size: 10.5px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;

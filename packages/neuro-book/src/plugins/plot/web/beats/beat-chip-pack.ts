@@ -31,7 +31,7 @@ export function packBeatChips(input: BeatChipPackInput): number {
     if (count === 0) return 0;
 
     const gap = Math.max(0, input.gap);
-    if (input.available <= 0 || count === 1) return count;
+    if (!Number.isFinite(input.available) || input.available <= 0 || count === 1) return count;
 
     const prefix = new Array<number>(count + 1);
     prefix[0] = 0;
