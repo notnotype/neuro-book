@@ -1,0 +1,50 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "canon-tree-r3",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "“常用”放在哪",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d47aa09369fbe280f4c907f41e41f59417c8ae8f14a8bf0270b8b3ab9ed1e238",
+    "files": [
+        "app/index.html",
+        "b/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t22-tree3-common",
+            "type": "single",
+            "label": "“常用”放在哪？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：图鉴旁边一张小卡（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：顶上一颗星"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T06:57:58.843Z"
+}
