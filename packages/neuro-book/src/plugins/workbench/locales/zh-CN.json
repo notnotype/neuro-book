@@ -898,7 +898,8 @@
             "title": "设定",
             "description": "浏览与编辑世界设定条目，按需展开待处理与改动记录",
             "actions": {
-                "pending": "待处理"
+                "pending": "待处理",
+                "pendingEmpty": "待处理，当前无待处理项"
             }
         },
         "agent": {
@@ -914,7 +915,7 @@
         "floating": "{{title}}，浮窗已打开",
         "withDot": "{{title}}，有新稿子待挑",
         "withCount": "{{title}}，{{count}} 条",
-        "withCountOpen": "{{title}}，{{count}} 条，已打开",
+        "withCountOpen": "{{title}}，{{count}} 条，面板已打开",
         "disabled": "{{title}}，{{reason}}"
     },
     "sceneCommands": {

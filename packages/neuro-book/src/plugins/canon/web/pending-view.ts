@@ -4,7 +4,7 @@
  * 绑定项目挂宿主，并把视图上下文的 `visible` 交给它（不可见时不读，输出 26）。
  */
 
-import {defineComponent, h, shallowRef} from "vue";
+import {defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
 import type {ShallowRef} from "vue";
 
 import type {ViewImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -46,6 +46,8 @@ export interface PendingViewOptions {
     readonly open: (target: PendingTarget) => void;
     /** “打开这一章”：在编辑区打开那一章的正文。 */
     readonly openChapter: (chapter: string) => void;
+    /** 视图可见性变化时回调，供公开状态 `nbook.canon/pendingActive` 跟踪自定义容器内的活动态。 */
+    readonly onVisible?: (visible: boolean) => void;
 }
 
 export function createPendingView(options: PendingViewOptions): ViewImplementation {
@@ -58,6 +60,10 @@ export function createPendingView(options: PendingViewOptions): ViewImplementati
                 setup(props) {
                     const text = useCanonText();
                     const visible = viewVisible(props);
+                    if (options.onVisible !== undefined) {
+                        watch(visible, (now) => options.onVisible!(now), {immediate: true});
+                        onScopeDispose(() => options.onVisible!(false));
+                    }
                     return () => {
                         const world = options.world();
                         if (world === null) return unboundView(text);

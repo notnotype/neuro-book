@@ -74,6 +74,8 @@ const TEST_VIEWS: ViewCatalog = new Map([
     ["nbook.plot.nav", {title: "剧情", icon: "i-lucide-waypoints", location: "sidebar", container: "nbook.story", order: 0, layout: "scroll"}],
     ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book-open", location: "sidebar", container: "nbook.story", order: 10, layout: "fill"}],
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list", location: "sidebar", order: 5, layout: "fill"}],
+    ["nbook.canon.pending", {title: "待处理", icon: "i-lucide-circle-alert", location: "panel", order: 5, layout: "fill", revealRegion: false}],
+    ["nbook.canon.revisions", {title: "改动记录", icon: "i-lucide-history", location: "panel", order: 6, layout: "fill", revealRegion: false}],
     ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
     [AGENT_CONVERSATION_VIEW_ID, {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
     ["nbook.agent.session-groups", {title: "普通会话", icon: "i-lucide-list-tree", location: "auxiliarybar", container: "nbook.agent.sessions-hub", order: 1, layout: "fill", defaultPlaced: false}],
@@ -477,6 +479,41 @@ describe("场景与双维命令与 Storage 持久化", () => {
 
         await commands[SELECT_SCENE_COMMAND].run({sceneId: AGENT_SCENE_ID});
         expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)).toMatchObject({ok: false, code: "unavailable"});
+    });
+
+    it("设定景待处理严格三态：面板关着→打开并切待处理；开在别的页→只切页不收；已在待处理→收起", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes, commands} = await openSceneWindow(world, "w1");
+        const syncProjection = (): void => layout.actions.acceptSceneProjection({scene: scenes.state.activeScene!, ephemeral: scenes.state.ephemeral});
+        const pending = {viewId: "nbook.canon.pending"};
+        const before = JSON.stringify(layout.actions.document());
+
+        await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
+        syncProjection();
+        expect(layout.actions.partVisible("panel")).toBe(false);
+
+        // 1. 面板关着 → 打开并切到待处理
+        expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(pending)).toEqual({ok: true, value: null});
+        syncProjection();
+        expect(layout.actions.partVisible("panel")).toBe(true);
+        expect(scenes.state.ephemeral.panelContainer).toBe("view:nbook.canon.pending");
+
+        // 2. 面板开在别的页（改动记录） → 只切回待处理，不收起面板
+        scenes.actions.setScenePanelContainer("view:nbook.canon.revisions", "nbook.canon.revisions");
+        syncProjection();
+        expect(layout.actions.partVisible("panel")).toBe(true);
+        expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(pending)).toEqual({ok: true, value: null});
+        syncProjection();
+        expect(layout.actions.partVisible("panel")).toBe(true);
+        expect(scenes.state.ephemeral.panelContainer).toBe("view:nbook.canon.pending");
+
+        // 3. 面板开着且已在待处理 → 收起面板，IDE 布局原样不动
+        expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(pending)).toEqual({ok: true, value: null});
+        syncProjection();
+        expect(layout.actions.partVisible("panel")).toBe(false);
+        expect(JSON.stringify(layout.actions.document())).toBe(before);
     });
 
     it("右岛和展开的搭子一起开着，开合一样不动另一样；批注页边要用右缘时两样都让开", async () => {
