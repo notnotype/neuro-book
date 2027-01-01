@@ -20,6 +20,8 @@ type Props = {
     beatText?: (beat: string) => string | null;
     /** 此刻看得见：看不见时不拼。 */
     active?: boolean;
+    /** 渲染模式：card 独立整卡（默认）、bar 一行入口条、drawer 面板内抽屉。 */
+    mode?: "card" | "bar" | "drawer";
 };
 /** v-model:open */
 ```

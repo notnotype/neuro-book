@@ -96,7 +96,7 @@ function onBody(): void {
 </script>
 
 <template>
-    <div ref="root" class="cns" tabindex="-1" :data-editing="editing ? '' : undefined" :data-note="props.card?.id ?? ''">
+    <div ref="root" class="cns" tabindex="-1" :data-editing="editing ? '' : undefined" :data-withheld="props.card?.kept != null ? '' : undefined" :data-note="props.card?.id ?? ''">
         <p class="cns-head">
             <span class="cns-pen i-lucide-pen-line" aria-hidden="true" /><b>{{ text("cheat.note.title") }}</b>
             <span v-if="props.card?.kept != null" class="cns-kept" :title="props.card.kept.why" data-note-kept><span class="i-lucide-eye-off" aria-hidden="true" />{{ text("cheat.note.kept") }}</span>
@@ -138,7 +138,7 @@ function onBody(): void {
 <style scoped>
 .cns {
     padding: 7px 10px 8px;
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     background: var(--cp-note);
     box-shadow: inset 0 0 0 1px var(--cp-note-line);
     font-size: 11px;
@@ -147,28 +147,38 @@ function onBody(): void {
     transition: background-color var(--motion-fast);
 }
 
+.cns[data-withheld] {
+    background: color-mix(in srgb, var(--status-danger) 7%, var(--cp-note));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-danger) 24%, transparent);
+}
+
 .cns:hover {
     background: var(--cp-note-hover);
 }
 
+.cns[data-withheld]:hover {
+    background: color-mix(in srgb, var(--status-danger) 10%, var(--cp-note));
+}
+
 .cns-head {
     display: flex;
-    min-height: 20px;
+    min-height: 18px;
     align-items: center;
     gap: 5px;
-    margin-bottom: 4px;
-    color: var(--status-warning);
+    margin-bottom: 3px;
+    color: var(--text-muted);
 }
 
 .cns-head > b {
     flex: none;
-    font-weight: 600;
+    font-weight: 500;
 }
 
 .cns-pen {
     width: 11px;
     height: 11px;
     flex: none;
+    opacity: 0.75;
 }
 
 .cns-origin {
@@ -232,11 +242,11 @@ function onBody(): void {
     color: var(--status-danger);
 }
 
-/* 作者自己写给写法的话，和原话一样用楷体。 */
+/* 作者自己写给写法的话，用克制 12.5px 楷体，严格小于 13.5px 细纲正文。 */
 .cns-text {
-    color: var(--text-main);
+    color: var(--text-secondary);
     font-family: var(--font-emphasis, "KaiTi", "STKaiti", "Kaiti SC", serif);
-    font-size: 13.5px;
+    font-size: 12.5px;
     line-height: 1.62;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
@@ -255,6 +265,7 @@ p.cns-text {
     border: 0;
     border-radius: 6px;
     background: var(--bg-input);
+    color: var(--text-main);
     outline: 1.4px solid var(--status-warning);
     field-sizing: content;
     overflow: hidden;
@@ -262,15 +273,19 @@ p.cns-text {
 }
 
 .cns-word {
-    border-bottom: 1.4px dotted color-mix(in srgb, var(--status-danger) 68%, transparent);
+    color: var(--text-main);
+    text-decoration: underline wavy var(--status-danger);
+    text-underline-offset: 2px;
 }
 
 .cns-why,
 .cns-failure {
-    margin-top: 3px;
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px dashed color-mix(in srgb, var(--status-danger) 24%, transparent);
     color: var(--status-danger);
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: 11.5px;
+    line-height: 1.45;
 }
 
 .cns-failure {

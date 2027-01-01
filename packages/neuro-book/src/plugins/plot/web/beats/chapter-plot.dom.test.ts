@@ -361,7 +361,7 @@ describe("粗纲", () => {
         await seed(world.other);
         const fromDraft = show(world, "2", undefined, null, null, () => undefined, {pane: "write", leaf: "draft"});
         await waitUntil("按旧存档落到粗纲页", () => fromDraft.wrapper.find("[data-cheat-pane='draft'] [data-cheat-draft-text]").exists(), WAIT);
-        expect(fromDraft.wrapper.findAll("[data-cheat-tabs] [role='tab']").map((tab) => tab.text())).toEqual(["粗纲", "节拍", "细纲", "人物", "伏笔"]);
+        expect(fromDraft.wrapper.findAll("[data-cheat-tabs] [role='tab']").map((tab) => tab.text())).toEqual(["粗纲", "节拍", "细纲", "人物", "设定", "伏笔"]);
 
         cheatSessionOf(world.client).pane.value = null;
         const fromOutline = show(world, "2", undefined, null, null, () => undefined, {pane: "outline"});
@@ -645,7 +645,8 @@ describe("发给写手的内容与体检", () => {
         const shownText = (): string => wrapper.findAll("[data-brief-text] p").map((line) => line.element.textContent).join("\n");
         const whole = made.value.text.split("\n").filter((line) => line.trim() !== "").map((line) => line.replace(/^#{1,6} /u, "")).join("\n");
         expect(whole).toContain("星瑕入狱真相");
-        expect(shownText()).toBe(whole);
+        // 日常收起态为 0px 极简一行入口，不干扰细纲清读（不渲染全文预览块）。
+        expect(wrapper.find("[data-brief-text]").exists()).toBe(false);
         const toggle = () => wrapper.get("[data-brief-toggle]");
         expect([toggle().attributes("aria-expanded"), wrapper.find("[data-brief-adjust]").exists()]).toEqual(["false", false]);
 
@@ -658,20 +659,38 @@ describe("发给写手的内容与体检", () => {
         });
         await toggle().trigger("click");
         expect(toggle().attributes("aria-expanded")).toBe("true");
-        await wrapper.get("[data-brief-copy]").trigger("click");
-        await waitUntil("复制了", () => wrapper.get("[data-brief-copy]").attributes("data-copied") === "copied");
+        await waitUntil("简报抽屉展开", () => wrapper.find("[data-brief-drawer] [data-brief-text]").exists(), {timeoutMs: 12_000});
+        // M5：触发按钮的 aria-controls 精确指向抽屉内面板的 DOM id。
+        expect(toggle().attributes("aria-controls")).toBe(wrapper.get("[data-brief-drawer] [data-chapter-brief]").attributes("id"));
+        expect(shownText()).toBe(whole);
+        await wrapper.get("[data-brief-drawer] [data-brief-copy]").trigger("click");
+        await waitUntil("复制了", () => wrapper.get("[data-brief-drawer] [data-brief-copy]").attributes("data-copied") === "copied");
         expect(copied).toEqual([made.value.text]);
 
         await wrapper.get("[data-cheat-tabs] [data-tab-value='people']").trigger("click");
         await wrapper.get("[data-cheat-tabs] [data-tab-value='outline']").trigger("click");
+        await toggle().trigger("click");
+        await waitUntil("再打开仍读得到", () => wrapper.find("[data-brief-drawer] [data-brief-text]").exists(), {timeoutMs: 12_000});
         expect(shownText()).toBe(whole);
 
         await publish(other.canon, [{ref: {kind: "entry", id: "tmp:new"}, after: drafts.person("tmp:new", "老周")}]);
         await waitUntil("剧情改过", () => state() === "outdated", {timeoutMs: 12_000});
         expect(shownText()).toBe(whole);
-        expect(wrapper.find("[data-brief-outdated]").exists()).toBe(true);
-        await toggle().trigger("click");
+        expect(wrapper.find("[data-brief-drawer] [data-brief-outdated]").exists()).toBe(true);
+        // M5：过期态抽屉内仅渲染 1 个 [data-brief-generate] 按钮，不重复渲染底栏按钮。
+        expect(wrapper.findAll("[data-brief-drawer] [data-brief-generate]")).toHaveLength(1);
+        // M5：中文输入法组字中按 Esc 与已 defaultPrevented 的 Esc 不误关抽屉；普通 Esc 正常关闭。
+        document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", isComposing: true, bubbles: true, cancelable: true}));
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find("[data-brief-drawer]").exists()).toBe(true);
+        const handledEsc = new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true});
+        handledEsc.preventDefault();
+        document.dispatchEvent(handledEsc);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find("[data-brief-drawer]").exists()).toBe(true);
+        document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         await waitUntil("收起来就拼成最新的", () => state() === "ready", {timeoutMs: 12_000});
+        expect(wrapper.find("[data-brief-drawer]").exists()).toBe(false);
 
         await pickMenu(wrapper.get("[data-cheat-more]").element, "章节体检");
         await waitUntil("体检出现", () => wrapper.find("[data-chapter-check]").exists());
@@ -713,21 +732,22 @@ describe("页签图标与宽度响应", () => {
         const world = await setupWorld();
         await seed(world.other);
         const shown = show(world, "2");
-        await waitUntil("页签画出来", () => shown.wrapper.findAll("[data-cheat-tabs] [role='tab']").length === 5, WAIT);
+        await waitUntil("页签画出来", () => shown.wrapper.findAll("[data-cheat-tabs] [role='tab']").length === 6, WAIT);
 
         const tabs = shown.wrapper.get("[data-cheat-tabs]");
         const header = tabs.element.closest("header")!;
         const more = header.querySelector<HTMLElement>(".ccv-more")!;
         const iconOf = (pane: string): string | undefined => [...(tabs.get(`[data-tab-value="${pane}"] .ccv-tab__icon`).element.classList)].find((name) => name.startsWith("i-lucide-"));
-        expect(["draft", "beats", "outline", "people", "seeds"].map(iconOf)).toEqual([
+        expect(["draft", "beats", "outline", "people", "canon", "seeds"].map(iconOf)).toEqual([
             "i-lucide-pen-line",
             "i-lucide-list-checks",
             "i-lucide-list-tree",
             "i-lucide-users",
+            "i-lucide-book-open",
             "i-lucide-flag",
         ]);
         expect(tabs.attributes("data-tab-mode")).toBe("full");
-        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(5);
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(6);
 
         let headWidth = 460;
         const fullWidth = 300;
@@ -751,7 +771,7 @@ describe("页签图标与宽度响应", () => {
         // 宽度充足（available = 460 - 84 - 24 = 352 >= 300 + 10）：图文全显。
         await fireResize();
         expect(tabs.attributes("data-tab-mode")).toBe("full");
-        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(5);
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(6);
         expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
 
         // 缩窄到图文放不下（available = 380 - 84 - 24 = 272 < 308），纯图标宽 150：整体统一隐藏文字只显图标，不收下拉，且微点不挂原生 title 防双提示。
@@ -760,9 +780,10 @@ describe("页签图标与宽度响应", () => {
         await fireResize();
         expect(tabs.attributes("data-tab-mode")).toBe("icon");
         expect(tabs.findAll(".ccv-tab__label")).toHaveLength(0);
-        expect(tabs.findAll("[role='tab']")).toHaveLength(5);
+        expect(tabs.findAll("[role='tab']")).toHaveLength(6);
         expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
         expect(tabs.get('[data-tab-value="draft"]').attributes("aria-label")).toBe("粗纲");
+        expect(tabs.get('[data-tab-value="canon"]').attributes("aria-label")).toBe("设定");
         expect(tabs.get('[data-tab-value="seeds"]').attributes("aria-label")).toContain("伏笔");
         expect(tabs.get('[data-tab-value="seeds"] [data-cheat-dot]').attributes("title")).toBeUndefined();
 
@@ -775,7 +796,7 @@ describe("页签图标与宽度响应", () => {
         headWidth = 440;
         await fireResize();
         expect(tabs.attributes("data-tab-mode")).toBe("full");
-        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(5);
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(6);
         expect(tabs.get('[data-tab-value="draft"]').attributes("aria-label")).toBeUndefined();
         expect(tabs.get('[data-tab-value="seeds"] [data-cheat-dot]').attributes("title")).toBeTruthy();
 
@@ -787,7 +808,7 @@ describe("页签图标与宽度响应", () => {
         expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
     });
 
-    it("5 页↔6 页、稿子 1→12 位数变化、中英文切换与跨断点从 picker 恢复 icon 态", async () => {
+    it("6 页↔7 页、稿子 1→12 位数变化、中英文切换与跨断点从 picker 恢复 icon 态", async () => {
         const observers: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>}[] = [];
         const previousObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
         class ManualResizeObserver implements ResizeObserver {
@@ -858,25 +879,25 @@ describe("页签图标与宽度响应", () => {
             attachTo: document.body,
         });
         cleanups.push(() => wrapper.unmount());
-        await waitUntil("5 页画出来", () => wrapper.findAll("[data-cheat-tabs] [role='tab']").length === 5, WAIT);
+        await waitUntil("6 页画出来", () => wrapper.findAll("[data-cheat-tabs] [role='tab']").length === 6, WAIT);
 
         const tabs = wrapper.get("[data-cheat-tabs]");
         const header = tabs.element.closest("header")!;
         const more = header.querySelector<HTMLElement>(".ccv-more")!;
 
-        let headWidth = 410;
+        let headWidth = 440;
         let endWidth = 80;
         const measuredWidth = (): number => {
             const mode = tabs.element.getAttribute("data-tab-mode");
             const count = versionCount.value;
             const en = engine.port.locale.value === "en-US";
             if (mode === "icon") {
-                const digitsExtra = count >= 10 ? 6 : 0;
-                if (headWidth <= 274) return count > 0 ? 128 + digitsExtra : 100;
-                if (headWidth <= 316) return count > 0 ? 156 + digitsExtra : 124;
-                return count > 0 ? 206 + digitsExtra : 158;
+                const digitsExtra = count >= 10 ? 5 : 0;
+                if (headWidth <= 296) return count > 0 ? 129 + digitsExtra : 108;
+                if (headWidth <= 344) return count > 0 ? 182 + digitsExtra : 148;
+                return count > 0 ? 236 + digitsExtra : 190;
             }
-            const base = en ? 330 : 269;
+            const base = en ? 372 : 304;
             if (count === 0) return base;
             return base + (en ? 88 : 65) + (count >= 10 ? 7 : 0);
         };
@@ -892,22 +913,23 @@ describe("页签图标与宽度响应", () => {
             await wrapper.vm.$nextTick();
         };
 
-        // 1. 410px 中文 5 页（available = 306 >= 269 + 8）：图文全显。
+        // 1. 440px 中文 6 页（available = 336 >= 304 + 8）：图文全显。
         await fireResize();
         expect(tabs.attributes("data-tab-mode")).toBe("full");
 
-        // 2. 切英文文案变长（330 + 8 = 338 > 306）：watch 清缓存并自动切为纯图标态，aria-label 同步变英文。
+        // 2. 切英文文案变长（372 + 8 = 380 > 336）：watch 清缓存并自动切为纯图标态，aria-label 同步变英文。
         engine.setLocale("en-US");
         await waitUntil("切英文后自动转纯图标", () => tabs.attributes("data-tab-mode") === "icon");
         expect(tabs.get('[data-tab-value="draft"]').attributes("aria-label")).toBe("Draft");
+        expect(tabs.get('[data-tab-value="canon"]').attributes("aria-label")).toBe("Canon");
 
         // 切回中文：恢复图文全显。
         engine.setLocale("zh-CN");
         await waitUntil("切回中文恢复图文", () => tabs.attributes("data-tab-mode") === "full");
 
-        // 3. 从 5 页增为 6 页（稿子 1 版）：图文宽涨至 334 > 306，自动切为纯图标态并保留数字 1。
+        // 3. 从 6 页增为 7 页（稿子 1 版）：图文宽涨至 369 > 336，自动切为纯图标态并保留数字 1。
         versionCount.value = 1;
-        await waitUntil("增为 6 页并切纯图标", () => tabs.findAll("[role='tab']").length === 6 && tabs.attributes("data-tab-mode") === "icon");
+        await waitUntil("增为 7 页并切纯图标", () => tabs.findAll("[role='tab']").length === 7 && tabs.attributes("data-tab-mode") === "icon");
         expect(tabs.get('[data-tab-value="prose"]').attributes("aria-label")).toContain("稿子 1");
 
         // 4. 稿子数 1 -> 12：清缓存重测，在 240px 极窄档（available = 136 >= 134 + 2）仍保持纯图标平铺，不退 picker。
@@ -918,8 +940,8 @@ describe("页签图标与宽度响应", () => {
         expect(tabs.attributes("data-tab-mode")).toBe("icon");
         expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
 
-        // 5. 宽档进 picker（360px 宽档 icon 需 206px，右端增宽使 available = 188 < 208）后缩到 240px 极窄档（available = 136 >= 128 + 2）：
-        //    按档位分档缓存不会拿旧宽档 206px 困死，能自动恢复 icon 态。
+        // 5. 宽档进 picker（360px 宽档 icon 需 236px，右端增宽使 available = 188 < 238）后缩到 240px 极窄档（available = 136 >= 129 + 2）：
+        //    按档位分档缓存不会拿旧宽档 236px 困死，能自动恢复 icon 态。
         versionCount.value = 2;
         await waitUntil("稿子切回 2 版", () => tabs.get('[data-tab-value="prose"]').attributes("aria-label")?.includes("稿子 2") === true);
         headWidth = 360;

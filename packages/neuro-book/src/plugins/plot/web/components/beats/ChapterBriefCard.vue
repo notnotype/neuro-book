@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 细纲下面“发给写手的内容”（同名 .md）：画出来就照现在的剧情拼好，开头几行一直露着。拼法与取数在 `beats/chapter-loop.ts`，由外面拿着。 */
+/** 细纲下面“发给写手的内容”（同名 .md）：画出来就照现在的剧情拼好，收起态是一行极简入口，点开平滑展开抽屉。拼法与取数在 `beats/chapter-loop.ts`，由外面拿着。 */
 import {computed, watch} from "vue";
 
 import type {ChapterBriefState} from "../../beats/chapter-loop";
@@ -15,7 +15,11 @@ const props = withDefaults(defineProps<{
     beatText?: (beat: string) => string | null;
     /** 此刻看得见：看不见时不拼。 */
     active?: boolean;
-}>(), {beatText: () => null, active: true});
+    /** `bar` 仅画一行触发条；`drawer` 画抽屉主体；`card` 独立整卡。 */
+    mode?: "card" | "bar" | "drawer";
+    /** 跨实例共享面板 ID（供 `bar` 的 `aria-controls` 关联 `drawer`）。 */
+    panelId?: string;
+}>(), {beatText: () => null, active: true, mode: "card", panelId: undefined});
 const open = defineModel<boolean>("open", {required: true});
 
 const {view, outline, targetWords, outdated, busy, failure, setOutline, setTargetWords, generate, ensure} = props.state;
@@ -29,7 +33,10 @@ const withheldBeats = computed(() => (view.value?.withheldBeats ?? []).map((beat
 <template>
     <ChapterBrief
         v-model:open="open"
-        class="cp-card cp-scope"
+        class="cp-scope"
+        :class="{'cp-card': props.mode === 'card' && open}"
+        :mode="props.mode"
+        :panel-id="props.panelId"
         :view="view"
         :withheld-beats="withheldBeats"
         :outline="outline"

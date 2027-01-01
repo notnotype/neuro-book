@@ -1,13 +1,13 @@
 /**
- * 细纲页（docs/specs/plot/author-ui.md“细纲”）画的几样：组底的汇总、作者注释、重算前后哪几条变了、哪一组还是原来那一组。细纲本身由服务算
- * （`core/outline`），这里只把编号换成名字、把一组里的归拢成几行，不另算分组和次序。
+ * 细纲页（docs/specs/plot/author-ui.md“细纲”）画的几样：组底的汇总、全章去重守密清单、作者注释、重算前后哪几条变了、哪一组还是原来那一组。
+ * 细纲本身由服务算（`core/outline`），这里只把编号换成名字、过滤无变化补丁、归拢汇总行，不另算分组和次序。
  */
 
 import type {WithheldNote} from "../../core/brief/outline";
 import type {ChapterOutline, OutlineBeat, OutlineGroup, OutlineNote, OutlineNoteOrigin, UnplacedNote} from "../../core/outline";
 import type {NoteTarget} from "../../core/outline/note-writes";
 import type {PlotText} from "../text";
-import {patchLook} from "./item-patch";
+import {changesNothing, patchLook} from "./item-patch";
 import type {PatchLook} from "./item-patch";
 
 /** 汇总里的一枚小片。 */
@@ -17,7 +17,7 @@ export interface LedgerPill {
     readonly title: string;
     readonly tone: "warn" | "seed" | "done" | null;
 }
-/** 这一组动到的一件秘密：叫什么、读者知不知道。在场的人各知道多少在“人物”页。 */
+/** 这一组动到的一件秘密，或全章需守住的一件秘密：叫什么、读者知不知道。在场的人各知道多少在“人物”页。 */
 export interface LedgerSecret {
     readonly key: string;
     readonly name: string;
@@ -57,6 +57,8 @@ export function outlineLedger(group: OutlineGroup, source: LedgerSource): Outlin
     const seeds = new Map<string, LedgerPill>();
     for (const beat of group.beats) {
         for (const [at, patch] of beat.patches.entries()) {
+            // 过滤前后值完全相同的无变化补丁（例如“原身 → 原身”），避免污染细纲本场记账。
+            if (changesNothing(patch)) continue;
             const look = patchLook(patch, nameOf, text);
             changes.push({key: `${beat.beat}:p${String(at)}`, ...patchPill(look, text), tone: look.warn ? "warn" : null});
         }
@@ -76,6 +78,25 @@ export function outlineLedger(group: OutlineGroup, source: LedgerSource): Outlin
         secrets: group.knowing.filter((item) => item.secret && item.touched).map((item) => ({key: item.point, name: nameOf(item.point) ?? item.point, reader: text(READER[item.reader])})),
         guarded: group.knowing.filter((item) => item.secret && !item.touched && (item.reader !== "knows" || item.people.some((person) => person.degree !== "knows"))).map((item) => nameOf(item.point) ?? item.point),
     };
+}
+
+/**
+ * 全章统一去重后的“还需守住的秘密”清单：按知识点 id 去重，避免相邻多个分组重复渲染“秘密 · 还要守住 N 件”。
+ * 只要某件秘密在任一分组仍需守住（未动到且读者或任一在场人物还不知情），就在卷首收拢展示一次。
+ */
+export function chapterGuardedSecrets(groups: readonly OutlineGroup[], source: LedgerSource): readonly LedgerSecret[] {
+    const {text, nameOf} = source;
+    const found = new Map<string, LedgerSecret>();
+    for (const group of groups) {
+        for (const item of group.knowing) {
+            if (!item.secret || item.touched) continue;
+            if (item.reader === "knows" && !item.people.some((person) => person.degree !== "knows")) continue;
+            if (!found.has(item.point)) {
+                found.set(item.point, {key: item.point, name: nameOf(item.point) ?? item.point, reader: text(READER[item.reader])});
+            }
+        }
+    }
+    return [...found.values()];
 }
 
 /** 细纲里这一条看得见的样子。前面别的条改了引起的“改前是多少”不算：那一条自己没变。 */

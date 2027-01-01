@@ -235,7 +235,7 @@ describe("粗纲与节拍两页", () => {
         await seed(world.other);
         const shown = show(world, "2");
         await itemsAre(shown, SECOND);
-        expect(shown.wrapper.findAll("[data-cheat-tabs] [role='tab']").map((tab) => tab.text())).toEqual(["粗纲", "节拍", "细纲", "人物", "伏笔"]);
+        expect(shown.wrapper.findAll("[data-cheat-tabs] [role='tab']").map((tab) => tab.text())).toEqual(["粗纲", "节拍", "细纲", "人物", "设定", "伏笔"]);
         expect(shown.wrapper.find("[data-cheat-pane='beats']").exists()).toBe(true);
         expect(shown.wrapper.get("[data-cheat-beats-sheet] [data-cheat-heading]").text()).toBe("节拍");
         expect(shown.wrapper.get("[data-cheat-beats-sheet] [data-cheat-sheet-count]").text()).toBe("3 条 · 已写 0");
@@ -283,9 +283,13 @@ describe("细纲", () => {
         expect(outline().map((line, at) => line.includes(SECOND[at]!))).toEqual([true, true, true]);
         expect(shown.wrapper.get("[data-cheat-outline-sheet] [data-cheat-heading]").text()).toBe("细纲");
         const sheet = (): string => shown.wrapper.get("[data-cheat-outline-sheet]").text();
-        for (const words of ["星瑾", "星瑕", "钟声压过说话", "饭卡是星瑕留下的"]) expect(sheet()).toContain(words);
+        for (const words of ["星瑾", "星瑕", "钟声压过说话"]) expect(sheet()).toContain(words);
+        // 本场记账默认收拢成一行极淡微注，点击展开明细后再核对变化、伏笔与揭示
+        expect(shown.wrapper.find("[data-cheat-ledger='seeds']").exists()).toBe(false);
+        await shown.wrapper.get("[data-cheat-ledger-toggle]").trigger("click");
         for (const row of ["changes", "seeds", "secrets"]) expect(shown.wrapper.find(`[data-cheat-ledger='${row}']`).exists(), row).toBe(true);
         expect(shown.wrapper.get("[data-cheat-ledger='seeds']").text()).toContain("饭卡");
+        expect(shown.wrapper.get("[data-cheat-ledger='secrets']").text()).toContain("饭卡是星瑕留下的");
         expect(shown.wrapper.find("[data-cheat-outline-foot] [data-note-open='chapter']").exists()).toBe(true);
         for (const gone of ["[data-cheat-join]", "[data-cheat-ledger='echoes']"]) expect(shown.wrapper.find(gone).exists(), gone).toBe(false);
         // 整章第一次出现不标。
@@ -304,7 +308,9 @@ describe("细纲", () => {
         await publish(world.other.canon, [{ref: {kind: "change", id: "tmp:late"}, after: drafts.change("tmp:late", {kind: "chapter", chapter: "2", key: 9}, {text: "钟又响了一声", cast: present(ids["tmp:jin"]!), told: [told("2", 9)]})}]);
         await waitUntil("多了一条", () => outline().length === 4 && outline()[3]!.includes("钟又响了一声"), WAIT);
 
-        await shown.wrapper.get(`[data-cheat-outline-beat="${ids["tmp:b3"]!}"] button`).trigger("click");
+        // 细纲正文可划选不再误触跳走，需点击行尾「改拍」按钮才回到节拍页展开它
+        expect(shown.wrapper.get(`[data-cheat-outline-beat="${ids["tmp:b3"]!}"] .cop-beat__text`).element.closest("button")).toBeNull();
+        await shown.wrapper.get(`[data-cheat-outline-beat="${ids["tmp:b3"]!}"] [data-cheat-open-beat]`).trigger("click");
         await waitUntil("回到节拍展开它", () => shown.wrapper.get(`[data-cheat-beat="${ids["tmp:b3"]!}"]`).attributes("data-expanded") === "");
         expect(shown.wrapper.find("[data-cheat-pane='beats']").exists()).toBe(true);
     });

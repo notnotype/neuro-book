@@ -14,19 +14,20 @@ import type {Text, TextRef} from "@notnotype/nb-ui/text";
 import {computed, defineAsyncComponent, defineComponent, effectScope, h, onScopeDispose, provide, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
 
-import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
-import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey, nameSettings, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
+import type {CanonNameRules, EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
 import type {ContributionViewImplementation} from "nbook/plugins/canon/web/contribution-views";
 import type {TagViewImplementation} from "nbook/plugins/canon/web/tag-kit";
 import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {CLOSE_PAGE_COMMAND, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_VISIBLE_DOCUMENT_KEY, EDITOR_VISIBLE_DOCUMENTS_KEY, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {CLOSE_PAGE_COMMAND, documentCoordinatorKey, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_VISIBLE_DOCUMENT_KEY, EDITOR_VISIBLE_DOCUMENTS_KEY, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageDeclaration, EditorTitleItemDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
+import {filesKey} from "nbook/plugins/files/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
 import {modelsSettingsContract, PROVIDERS_SECTION, ROLES_SECTION} from "nbook/plugins/models/shared/contracts";
@@ -104,6 +105,8 @@ import {inlineChapterSource} from "./beats/inline-chapter";
 import type {ProseSpot} from "./beats/chapter-items";
 import type {CardPlaces} from "./beats/card-places";
 import type {ChapterWriting} from "./beats/chapter-write";
+import {DEFAULT_NAME_RULES} from "./beats/use-chapter-canon";
+import type {ChapterCanonSource, ProseTermHit} from "./beats/use-chapter-canon";
 import type {DraftPlace} from "./beats/draft-place";
 import {createChapterNoteProviders} from "./chapter-notes";
 import {entryCautionSource} from "./entry-caution";
@@ -406,7 +409,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: entryCautionsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}, {key: settingsKey, required: false}, {key: workflowRunsUiKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: entryCautionsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: filesKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: diagnosticsKey, required: false}, {key: settingsKey, required: false}, {key: workflowRunsUiKey, required: false}],
         contributions: [
             knowingMarks.contribution,
             foreshadowMarks.contribution,
@@ -525,6 +528,52 @@ export const plotBrowserPlugin: PluginDefinition = {
             };
             const wordCounts = await context.services.resolve(chapterWordCountsKey);
             const chapterWords = wordCounts.status === "resolved" ? wordCounts.instance : null;
+            const resolvedDocuments = await context.services.resolve(documentCoordinatorKey);
+            const documents = resolvedDocuments.status === "resolved" ? resolvedDocuments.instance : null;
+            const resolvedFiles = await context.services.resolve(filesKey);
+            const files = resolvedFiles.status === "resolved" ? resolvedFiles.instance : null;
+
+            const addressOfChapter = async (chapter: string): Promise<string | null> => {
+                const active = activeDocument.value;
+                if (active !== "" && parseBinderChapterId(active) === chapter) return active;
+                const followed = followedChapterDocument.value;
+                if (followed !== "" && parseBinderChapterId(followed) === chapter) return followed;
+                return (await chapterWords?.addressOf(chapter)) ?? null;
+            };
+            const canonSource: ChapterCanonSource = {
+                readProse: async (chapter) => {
+                    const address = await addressOfChapter(chapter);
+                    if (address === null) return null;
+                    const liveSnap = documents?.snapshots?.([address]).find((item) => item.address === address);
+                    if (liveSnap !== undefined) return liveSnap.text;
+                    const disk = await files?.read(address);
+                    return disk?.ok === true ? disk.value.text : null;
+                },
+                nameRules: (): CanonNameRules => {
+                    if (settings.status !== "resolved") return DEFAULT_NAME_RULES;
+                    const s = settings.instance;
+                    const defs = nameSettings.settings;
+                    return {
+                        aliases: s.get(defs["names.aliases"]),
+                        kinds: s.get(defs["names.kinds"]),
+                        skipCommon: s.get(defs["names.skipCommon"]),
+                        always: s.get(defs["names.always"]),
+                        never: s.get(defs["names.never"]),
+                    };
+                },
+            };
+            const locateProse = async (chapter: string, hit: ProseTermHit): Promise<void> => {
+                const address = await addressOfChapter(chapter);
+                if (address !== null) {
+                    const done = await commands?.execute("nbook.editor.open", {
+                        address,
+                        mode: "preview",
+                        revealHit: {rawStart: hit.rawStart, rawEnd: hit.rawEnd, matchedText: hit.matchedText, matchCase: true, glow: true},
+                    });
+                    if (done?.ok === true) return;
+                }
+                execute(CANON_OPEN_CHAPTER_COMMAND, {chapter, spot: {paragraph: hit.paragraph, offset: hit.offset, quote: hit.matchedText}});
+            };
             const storage = await context.services.resolve(storageKey);
             const boundProject = await context.services.resolve(windowProjectKey);
             const diagnostics = await context.services.resolve(diagnosticsKey);
@@ -865,6 +914,9 @@ export const plotBrowserPlugin: PluginDefinition = {
                 onOpenArrangeSplit: (chapterId?: string) => openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
                 onOpenChapter: (chapter: string, spot?: ProseSpot) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter, ...(spot === undefined ? {} : {spot})}),
                 onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
+                onNewEntry: newEntry,
+                onLocateProse: (chapter: string, hit: ProseTermHit) => void locateProse(chapter, hit),
+                canonSource,
                 onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
@@ -1050,6 +1102,9 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 onOpenArrangeSplit: (chapterId?: string) => void openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
                                 onOpenChapter: (chapter: string, spot?: ProseSpot) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter, ...(spot === undefined ? {} : {spot})}),
                                 onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
+                                onNewEntry: newEntry,
+                                onLocateProse: (chapter: string, hit: ProseTermHit) => void locateProse(chapter, hit),
+                                canonSource,
                                 onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
                                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),

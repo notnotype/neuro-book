@@ -31,6 +31,11 @@ export type {TagContribution} from "./tags";
 // 条目种类的贡献点（author-ui.md 输入一节）：别的插件给一个种类追加默认的模块时用。
 export {CANON_ENTRY_KINDS_POINT, ENTRY_KINDS, hiddenEntryKinds} from "./entry-kinds";
 export type {EntryKindDeclaration} from "./entry-kinds";
+// 正文设定词索引与规则设置：本章剧情“设定”页签与正文设定词标记共用同一套匹配口径。
+export {buildNameIndex} from "./name-index";
+export type {NamedEntry as CanonNamedEntry, NameHit as CanonNameHit, NameIndex as CanonNameIndex, NameRules as CanonNameRules} from "./name-index";
+export {NAME_KINDS, nameKindOf, nameSettings} from "./name-marks";
+export type {NameKind as CanonNameKind} from "./name-marks";
 
 /** 打开一个条目的条目页（canon/author-ui.md 的命令表）；别的插件的界面点名字时执行它。 */
 export const OPEN_ENTRY_COMMAND = "nbook.canon.open-entry";
