@@ -2607,6 +2607,8 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
             groups,
             handy: shallowRef({starred: [], recent: []}),
             needsModel,
+            ready: shallowRef(true),
+            roles: shallowRef([]),
             rolesFor: (taskRole) => [{
                 key: `role:${taskRole}`,
                 name: taskRole === "fast" ? "快速" : "主力",
@@ -2628,10 +2630,11 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
                 };
             },
             effortFor: (resolved) => (resolved?.reasoning?.kind === "levels"
-                ? {kind: "levels", levels: ["low", "medium", "high"], canOff: false, verified: true, value: resolved.effort, source: resolved.effortSource, follow: {target: "role", label: "主力的默认"}}
+                ? {kind: "levels", levels: ["low", "medium", "high"], canOff: false, verified: true, value: resolved.effort, source: resolved.effortSource, follow: {source: "role", name: "主力", value: resolved.defaultEffort}}
                 : null),
             effectiveModelName: (key) => models.value.find((m) => m.key === key)?.label ?? key,
             ensure: () => undefined,
+            refresh: async () => undefined,
             used: (key) => void usedKeys.push(key),
             star: (key, flag) => void starred.push({key, starred: flag}),
         };
