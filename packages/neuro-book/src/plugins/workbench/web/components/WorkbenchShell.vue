@@ -2020,17 +2020,17 @@ function scenePlaces(piece: ScenePiece): ReadonlyArray<ScenePlace> {
     const main = scenePieceList.value.find(({viewId}) => viewId === piece.from);
     const box = main === undefined ? null : boundsOf([panelOfView(main.viewId)]);
     const arrange = (form: SceneViewForm) => () => scenes.actions.arrangePart(scene.id, piece.viewId, form);
-    // 只有叠着与浮着两种的：整个主视图都是原处，主视图里自己让出它的地方。
+    // 叠回去的一律不画落点的色块：主视图里自己让出它的地方，色块会盖在手里这张卡上。
     if (!piece.dockable) return box === null ? [] : [{id: "stack", label: "shell.sceneFloat.stack", current: piece.form === "stacked", place: arrange("stacked"), hit: main?.form === "float" && piece.form === "float" ? {...box, bottom: box.top + SHELL_ISLAND_HEAD_HEIGHT} : box, area: null}];
     const stack = {id: "stack", label: "shell.sceneFloat.stack", current: piece.form === "stacked", place: arrange("stacked")} as const;
     const under = {current: piece.form === "island", place: arrange("island")};
     if (main?.form === "island" && island !== null) {
         // 已经上下摆着时按现在的分界，叠着时按对半。
         const seam = piece.form === "island" && box !== null ? box.bottom : (island.top + island.bottom) / 2;
-        return [{...stack, hit: {...island, bottom: seam}, area: island}, {...dock, ...under, label: "shell.sceneFloat.split", hit: {...island, top: seam}, area: {...island, top: seam}}];
+        return [{...stack, hit: {...island, bottom: seam}, area: null}, {...dock, ...under, label: "shell.sceneFloat.split", hit: {...island, top: seam}, area: {...island, top: seam}}];
     }
     // 主视图浮着：叠着时整扇窗都是原处；自己也浮着时只认窗头，不然挪窗经过它就叠回去了。
-    const onto = box === null ? [] : [{...stack, hit: piece.form === "float" ? {...box, bottom: box.top + SHELL_ISLAND_HEAD_HEIGHT} : box, area: box}];
+    const onto = box === null ? [] : [{...stack, hit: piece.form === "float" ? {...box, bottom: box.top + SHELL_ISLAND_HEAD_HEIGHT} : box, area: null}];
     return [...onto, ...(sceneDockable.value ? [{...dock, ...under}] : [])];
 }
 /** 右岛收着时，再打开这个视图有多宽。 */

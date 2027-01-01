@@ -457,7 +457,8 @@
  * 浮窗里的头：拖得动窗，右端给盖在上面的窗口按钮让位。叠着时那里是提手，拿起来的那一刻条数还在原来的地方，再滑到按钮左边；
  * 33 像素就是提手、它左边的空与头的右内边距加起来。
  */
-.cp-scope [data-window-drag] {
+/* 各张头自己的样式写在组件里、后加载，这里多写一遍属性压过它。 */
+.cp-scope [data-window-drag][data-window-drag] {
     padding-inline-end: max(33px, var(--workbench-own-head-inset-end, 0px));
     cursor: grab;
     touch-action: none;
@@ -466,7 +467,7 @@
 }
 
 @starting-style {
-    .cp-scope [data-window-drag] {
+    .cp-scope [data-window-drag][data-window-drag] {
         padding-inline-end: 33px;
     }
 }
