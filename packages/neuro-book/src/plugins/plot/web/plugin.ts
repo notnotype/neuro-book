@@ -11,7 +11,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {Text, TextRef} from "@notnotype/nb-ui/text";
 
-import {computed, defineAsyncComponent, defineComponent, h, onScopeDispose, provide, shallowRef, watch} from "vue";
+import {computed, defineAsyncComponent, defineComponent, effectScope, h, onScopeDispose, provide, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
 
 import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
@@ -183,6 +183,10 @@ const plotState = definePublicState("nbook.plot", {
     cheatShown: {type: "boolean", unready: false},
     /** 因果网图与章节编排此刻都画在屏幕上。 */
     dualViewShown: {type: "boolean", unready: false},
+    /** 当前章有待作者决定的候选正文稿（写作景「本章剧情」安静微点读它）。 */
+    hasPendingDrafts: {type: "boolean", unready: false},
+    /** 当前章待作者决定的候选正文稿版数。 */
+    pendingDraftsCount: {type: "number", unready: 0},
 });
 
 /** 侧栏“故事”容器（canon 声明）里的上面一节，下面一节是 canon 的“设定”。 */
@@ -563,12 +567,24 @@ export const plotBrowserPlugin: PluginDefinition = {
             const canToggleCheat = computed(() => arrangeIsland.hosted.value || parseBinderChapterId(activeDocument.value) !== null || (hostedInSceneAux.value && followedChapterDocument.value !== "") || cheatShown.value);
             // 网图要在前面（因果景里换到别的页签就不算），编排页挂着时才向右岛登记自己。
             const dualViewShown = computed(() => causalHub.front.value === "net" && arrangeIsland.page.value !== null);
+            const draftScope = effectScope(true);
+            const followedChapterDraft = inlineAi.status === "resolved" && !context.signal.aborted
+                ? draftScope.run(() => inlineAi.instance.chapterDraft(computed(() => (inlineAi.instance.assist.value !== "manual" && followedChapterDocument.value !== "" ? followedChapterDocument.value : null)))) ?? null
+                : null;
+            context.signal.addEventListener("abort", () => draftScope.stop(), {once: true});
+            const pendingDraftsCount = computed(() => {
+                const st = followedChapterDraft?.value?.state.value ?? null;
+                return st !== null && st.phase === "ready" && st.text !== "" ? st.versions : 0;
+            });
+            const hasPendingDrafts = computed(() => pendingDraftsCount.value > 0);
             const publishedState = bindingsOf(plotState, {
                 hasProject: computed(() => reads.connection.value !== "no-project"),
                 inIdeMode,
                 canToggleCheat,
                 cheatShown,
                 dualViewShown,
+                hasPendingDrafts,
+                pendingDraftsCount,
             });
 
             const openDualView = async (args?: {readonly beat?: string; readonly chapter?: string}): Promise<CommandResult<unknown>> => {
