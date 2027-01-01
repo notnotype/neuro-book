@@ -203,6 +203,7 @@
         "listRemove": "− {{item}}",
         "goalChip": "目标 · {{status}}",
         "seedChip": "{{role}}·{{name}}",
+        "moreChips": "另有 {{count}} 项标签：{{items}}",
         "dockCount": "{{total}} 条 · 正文里还没有",
         "dockWritten": "{{total}} 条 · 正文已有 {{written}} 条",
         "write": {

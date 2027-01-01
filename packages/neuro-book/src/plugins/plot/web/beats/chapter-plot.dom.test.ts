@@ -935,3 +935,132 @@ describe("页签图标与宽度响应", () => {
         expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
     });
 });
+
+describe("节拍：等高与单行标签收起", () => {
+    it("0/1/多标签条目结构一致；单行标签按容器实测宽溢位收进 +N，Tooltip 完整列出收起标签且拉宽缩窄实时自适应", async () => {
+        const observers: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>}[] = [];
+        const previousObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+        class ManualResizeObserver {
+            private readonly entry: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>};
+            constructor(callback: ResizeObserverCallback) {
+                this.entry = {callback, targets: new Set()};
+                observers.push(this.entry);
+            }
+            observe(target: Element): void {
+                this.entry.targets.add(target);
+            }
+            unobserve(target: Element): void {
+                this.entry.targets.delete(target);
+            }
+            disconnect(): void {
+                this.entry.targets.clear();
+            }
+        }
+        Object.defineProperty(globalThis, "ResizeObserver", {configurable: true, writable: true, value: ManualResizeObserver});
+        const originalClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+        const originalGetRect = HTMLElement.prototype.getBoundingClientRect;
+        let stripAvailable = 360;
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+            configurable: true,
+            get(this: HTMLElement) {
+                if (this.hasAttribute("data-cheat-strip")) return stripAvailable;
+                return originalClientWidth?.get ? originalClientWidth.get.call(this) : 0;
+            },
+        });
+        HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+            if (this.hasAttribute("data-measure-chip")) {
+                const text = this.textContent?.trim() ?? "";
+                const width = text.length > 5 ? 92 : 60;
+                return new DOMRect(0, 0, width, 20);
+            }
+            if (this.hasAttribute("data-measure-overflow")) {
+                const width = this.getAttribute("data-measure-overflow") === "2" ? 32 : 26;
+                return new DOMRect(0, 0, width, 20);
+            }
+            return originalGetRect.call(this);
+        };
+        cleanups.push(() => {
+            if (previousObserver === undefined) Reflect.deleteProperty(globalThis, "ResizeObserver");
+            else Object.defineProperty(globalThis, "ResizeObserver", previousObserver);
+            if (originalClientWidth === undefined) Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+            else Object.defineProperty(HTMLElement.prototype, "clientWidth", originalClientWidth);
+            HTMLElement.prototype.getBoundingClientRect = originalGetRect;
+        });
+
+        const world = await setupWorld();
+        const ids = await seed(world.other);
+        // 第 2 章同时具备：0 标签条、1 标签条、多标签条（5 个标签：2 人 + 伏笔 + 秘密 + 前因）
+        await publish(world.other.canon, [
+            {ref: {kind: "change", id: "tmp:plain"}, after: drafts.change("tmp:plain", {kind: "chapter", chapter: "2", key: 4}, {text: "清晨醒来无事发生", told: [told("2", 4)]})},
+            {ref: {kind: "change", id: "tmp:rich"}, after: drafts.change("tmp:rich", {kind: "chapter", chapter: "2", key: 5}, {
+                text: "钟楼真相大白",
+                cast: present(ids["tmp:jin"]!, ids["tmp:xia"]!),
+                causedBy: [{change: ids["tmp:b1"]!}],
+                marks: [{kind: MARK_IDS.presentLearns, version: 1, point: ids["tmp:secret"]!}],
+                told: [{...told("2", 5), marks: [{kind: MARK_IDS.node, version: 1, foreshadow: ids["tmp:card"]!, role: "echo"}]}],
+            })},
+        ]);
+
+        const shown = show(world, "2");
+        await itemsAre(shown, ["星瑕拆开旧信", "两人在钟楼对峙", "星瑕花光了钱", "清晨醒来无事发生", "钟楼真相大白"]);
+
+        const plainRow = shown.row("清晨醒来无事发生");
+        const richRow = shown.row("钟楼真相大白");
+        // 0 标签与多标签条目均使用统一的 .cir-main 骨架；0 标签不渲染空标签行，点主体区照常展开。
+        expect(plainRow.find(".cir-main").exists()).toBe(true);
+        expect(plainRow.attributes("data-has-strip")).toBeUndefined();
+        expect(plainRow.find("[data-cheat-strip]").exists()).toBe(false);
+        expect(richRow.find(".cir-main").exists()).toBe(true);
+        expect(richRow.attributes("data-has-strip")).toBe("");
+        await plainRow.get(".cir-main").trigger("click");
+        expect(plainRow.attributes("data-expanded")).toBe("");
+        await plainRow.get(".cir-main").trigger("click");
+
+        const richStrip = richRow.get("[data-cheat-strip]").element;
+        const resizeStrip = async (nextWidth: number): Promise<void> => {
+            stripAvailable = nextWidth;
+            for (const item of observers) {
+                if (item.targets.has(richStrip)) item.callback([], {} as ResizeObserver);
+            }
+            await Promise.resolve();
+            await shown.wrapper.vm.$nextTick();
+            await shown.wrapper.vm.$nextTick();
+        };
+
+        // 5 个标签宽：星瑾(60)、星瑕(60)、提·饭卡(60)、星瑕入狱真相(92)、← 第1章(60)，gap=5，+N=26
+        // 宽栏 500px：5 枚总宽 352 <= 500 -> 全显示，无 +N。
+        await resizeStrip(500);
+        expect(richRow.get("[data-cheat-strip]").attributes("data-visible-chips")).toBe("5");
+        expect(richRow.find("[data-cheat-strip-overflow]").exists()).toBe(false);
+
+        // 常规栏 240px（扣除 padding 后 ~220px，happy-dom getComputedStyle padding=0 -> 240px）：
+        // k=3: 60+60+60 + 15 + 26 = 221 <= 240；k=4: 272 + 20 + 26 = 318 > 240 -> 显示前 3 枚 + +2。
+        await resizeStrip(240);
+        expect(richRow.get("[data-cheat-strip]").attributes("data-visible-chips")).toBe("3");
+        expect(richRow.get("[data-cheat-strip]").attributes("data-hidden-chips")).toBe("2");
+        const overflowBtn = richRow.get("[data-cheat-strip-overflow]");
+        expect(overflowBtn.text()).toBe("+2");
+        expect(overflowBtn.element.tagName).toBe("BUTTON");
+        expect(overflowBtn.attributes("aria-label")).toContain("星瑕入狱真相");
+        expect(overflowBtn.attributes("aria-label")).toContain("← 第1章");
+
+        // 键盘聚焦 +N 触发 nb-ui Tooltip：浮层完整列出被收起的标签文字。
+        (overflowBtn.element as HTMLButtonElement).focus();
+        await overflowBtn.trigger("focus");
+        await waitUntil("Tooltip 显示完整收起标签", () => document.body.querySelector("[data-cheat-strip-overflow-tip]") !== null);
+        const tipText = document.body.querySelector("[data-cheat-strip-overflow-tip]")!.textContent ?? "";
+        expect(tipText).toContain("星瑕入狱真相");
+        expect(tipText).toContain("← 第1章");
+
+        // 窄栏 150px：k=2 -> 60+60+10+26 = 156 > 150，k=1 -> 60+5+26 = 91 <= 150 -> 显示 1 枚 + +4。
+        await resizeStrip(150);
+        expect(richRow.get("[data-cheat-strip]").attributes("data-visible-chips")).toBe("1");
+        expect(richRow.get("[data-cheat-strip]").attributes("data-hidden-chips")).toBe("4");
+        expect(richRow.get("[data-cheat-strip-overflow]").text()).toBe("+4");
+
+        // 再次拉宽到 500px：实时恢复全部 5 枚、+N 消失。
+        await resizeStrip(500);
+        expect(richRow.get("[data-cheat-strip]").attributes("data-visible-chips")).toBe("5");
+        expect(richRow.find("[data-cheat-strip-overflow]").exists()).toBe(false);
+    });
+});
