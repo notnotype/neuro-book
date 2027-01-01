@@ -40,12 +40,27 @@ export function useSplitLive(split: ChapterSplitUi, items: Readonly<Ref<readonly
     };
 }
 
+/** 刚没拆成时滚到那块说明：节拍多、正看着末尾时它在视野外。`root` 里画着 `ChapterSplitStrip` 的地方才用得着。 */
+export function useStripReveal(split: ChapterSplitUi, root: Readonly<Ref<HTMLElement | null>>): void {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    watch(() => split.state.value.kind === "failed" && split.state.value.folded !== true, (failed) => {
+        clearTimeout(wait);
+        if (!failed || root.value === null) return;
+        const move = motionMs(root.value, "--motion-move");
+        // 说明从零高长出来，等它长完再滚。
+        wait = setTimeout(() => root.value?.querySelector("[data-cheat-split-strip]")?.scrollIntoView({block: "nearest", behavior: move > 0 ? "smooth" : "auto"}), move);
+    }, {flush: "post"});
+    onBeforeUnmount(() => clearTimeout(wait));
+}
+
 export interface SplitPanelOptions {
     readonly plot: ChapterPlot;
     /** 正看着粗纲页或节拍页；别的页为 null。 */
     readonly front: Readonly<Ref<"items" | "draft" | null>>;
     /** 粗纲单独摆着：拆分的事由它那边说。 */
     readonly detached: Readonly<Ref<boolean>>;
+    /** 节拍卡单独浮着：没拆成由那扇窗说，这边不再报一遍。 */
+    readonly beatsAway: Readonly<Ref<boolean>>;
     readonly root: Readonly<Ref<HTMLElement | null>>;
     readonly scroller: Readonly<Ref<HTMLElement | null>>;
 }
@@ -59,9 +74,10 @@ export interface SplitPanel {
 }
 
 /** 在面板的 `setup` 里调用。 */
-export function useSplitPanel({plot, front, detached, root, scroller}: SplitPanelOptions): SplitPanel {
+export function useSplitPanel({plot, front, detached, beatsAway, root, scroller}: SplitPanelOptions): SplitPanel {
     const {split, live} = plot;
-    const strip = computed(() => (!detached.value && split.state.value.kind === "failed" && split.state.value.folded !== true ? split.state.value.code : null));
+    useStripReveal(split, root);
+    const strip = computed(() => (!detached.value && !beatsAway.value && split.state.value.kind === "failed" && split.state.value.folded !== true ? split.state.value.code : null));
     const outdated = computed(() => !detached.value && split.available && front.value === "items" && split.plan.value.before && split.behind.value);
     // 新节拍按原话插在中间或末尾，多半不在眼前：拆完滚到第一条。翻面时卡的高度还在长（`useHeightFollow`），
     // 先滚会被截在旧的高度上，所以等它走完。

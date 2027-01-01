@@ -522,7 +522,7 @@ watch(() => writeStatus.value?.tone === "busy" || writeStatus.value?.id === "mat
 }, {flush: "sync"});
 useKeepFocus(() => root.value);
 /** 拆的时候什么时候跟着滚在 `use-split-live.ts`；底栏此刻说哪件事在 `use-dock.ts`。 */
-const splitPanel = useSplitPanel({plot, front: computed(() => (pane.value === "draft" ? "draft" : pane.value === "beats" ? "items" : null)), detached, root, scroller});
+const splitPanel = useSplitPanel({plot, front: computed(() => (pane.value === "draft" ? "draft" : pane.value === "beats" ? "items" : null)), detached, beatsAway: computed(() => away("beats")), root, scroller});
 const {strip} = splitPanel;
 const dock = useDock({
     plot, detached, outdated: splitPanel.outdated, status: writeSaid, reply,
@@ -537,6 +537,7 @@ const dockCount = computed(() => {
     return noted === 0 ? count : [count, text("cheat.note.count", {count: noted})].join(text("fmt.dot"));
 });
 const next = computed(() => {
+    if (failedElsewhere.value) return {id: "failure", label: text("cheat.split.look"), run: () => showPane("beats")};
     if (dock.leads.value) return null;
     if (pane.value === "beats") {
         // 拆的时候又改了粗纲：说完拆了几条，接着就能更新；拆失败且已有节拍时（stepless）照常给写正文或对上正文。
@@ -554,7 +555,9 @@ const next = computed(() => {
     return null;
 });
 /** 人物、伏笔两页没有要接着做的，不留一条空底栏；空节拍页既无状态也无按钮时不留空底栏；粗纲单独摆着时粗纲页自己的底栏在那边。 */
-const docked = computed(() => (pane.value === "draft" && (!detached.value || reply.value !== null)) || (pane.value === "beats" && (said.value !== "count" || dockCount.value !== null || next.value !== null)));
+/** 没拆成，而说明在作者此刻看不到的那一页上（人物、伏笔）：底栏说一句，带一条过去的路。 */
+const failedElsewhere = computed(() => strip.value !== null && (pane.value === "people" || pane.value === "seeds"));
+const docked = computed(() => failedElsewhere.value || (pane.value === "draft" && (!detached.value || reply.value !== null)) || (pane.value === "beats" && (said.value !== "count" || dockCount.value !== null || next.value !== null)));
 
 // ── 第一次写一章与空节拍页的指引（都放在卡片下面空白处） ──
 
@@ -825,8 +828,9 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                                     <span class="cp-dock__state" :data-tone="writeSaid.tone" :title="writeSaid.text" :data-cheat-write="writeSaid.id"><i aria-hidden="true" /><span>{{ writeSaid.text }}</span></span>
                                     <button v-if="writeSaid.undo != null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null || writeSaid.undoing" :title="readonlyReason ?? undefined" data-cheat-undo-match @click="writeSaid.undo()">{{ text("cheat.write.undoMatch") }}</button>
                                 </template>
+                                <span v-else-if="failedElsewhere" class="cp-dock__state" data-tone="warn" :title="text('cheat.split.failedElsewhere')" data-cheat-split-elsewhere><i aria-hidden="true" /><span>{{ text("cheat.split.failedElsewhere") }}</span></span>
                                 <ChapterDraftDock v-if="drafted" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :has-beats="items.length > 0" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" :replied="said !== 'draft'" :stepless="stepless" :counted="pane === 'beats'" />
-                                <span v-else-if="said === 'count' && dockCount !== null" class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" :title="dockCount" data-cheat-count><i aria-hidden="true" /><span>{{ dockCount }}</span></span>
+                                <span v-else-if="said === 'count' && dockCount !== null && !failedElsewhere" class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" :title="dockCount" data-cheat-count><i aria-hidden="true" /><span>{{ dockCount }}</span></span>
                             </div>
                         </Transition>
                         <Transition name="cp-fade">

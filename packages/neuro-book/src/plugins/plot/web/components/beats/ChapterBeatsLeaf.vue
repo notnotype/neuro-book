@@ -54,7 +54,7 @@ function writeChapterNote(): void {
 
 <template>
     <Transition name="nb-ui-expand">
-        <div v-if="working" class="nb-ui-expand"><div><ChapterSplitProgress :since="state.kind === 'running' ? state.since : null" :count="count" :update="split.plan.value.before" /></div></div>
+        <div v-if="working" class="nb-ui-expand"><div><ChapterSplitProgress :since="state.kind === 'running' ? state.since : null" :count="count" :update="split.plan.value.before" :held="state.kind === 'running' && state.held === true" /></div></div>
     </Transition>
     <ChapterMetaOf :plot="props.plot" :chapter-id="props.chapterId" />
     <ChapterItemList

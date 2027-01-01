@@ -17,12 +17,18 @@ import ChapterCardView from "../components/beats/ChapterCardView.vue";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import {chapterFile, chapterPlotVenue, cleanups, pickMenu, port, seed, setupWorld, WAIT} from "../testing/chapter-plot";
 import type {CardPlaces} from "./card-places";
+import {splitStandIn} from "../testing/split-flows";
+import type {SplitStandIn} from "../testing/split-flows";
+import {cheatSessionOf} from "./chapter-cheat-session";
+import {chapterDraftsOf} from "./chapter-draft-store";
+import {createChapterSplits, provideChapterSplits} from "./chapter-split";
+import type {ChapterSplits} from "./chapter-split";
 import {createPlotBeatsSharedStore} from "./shared-store";
 
 chapterPlotVenue();
 
 /** 面板与浮着的卡，同工作台那样各画各的；`desk` 是此刻怎么摆。 */
-async function desk(chapter: string, out: readonly PlotCard[] = []) {
+async function desk(chapter: string, out: readonly PlotCard[] = [], stand: SplitStandIn | null = null) {
     const world = await setupWorld();
     await seed(world.other);
     const store = createPlotBeatsSharedStore(world.reads, world.client);
@@ -39,9 +45,19 @@ async function desk(chapter: string, out: readonly PlotCard[] = []) {
     };
     const activeDocument = ref(chapterFile(chapter));
     const nothing = (): void => undefined;
+    const client = stand === null ? world.client : {...world.client, split: stand.split};
+    let splits: ChapterSplits | null = null;
+    if (stand !== null) {
+        splits = createChapterSplits({project: "P", window: "w1", client, flows: stand.flows, drafts: chapterDraftsOf(client), session: cheatSessionOf(client), store, nameOf: () => null, blocked: () => null, text: (key) => key, report: () => undefined});
+        cleanups.push(() => splits!.dispose());
+        provideChapterSplits(client, splits);
+        await chapterDraftsOf(client).open(chapter);
+        chapterDraftsOf(client).edit(chapter, {text: "星瑕把钱都给了星瑾。她转身走了"});
+        await chapterDraftsOf(client).flush(chapter);
+    }
     const shared = {
-        reads: world.reads, client: world.client, beatsStore: store, activeDocument, places, onOpenEntry: (id: string) => opened.push(id),
-        onOpenCausalNet: nothing, onOpenArrange: nothing, onOpenLedger: nothing, onOpenDecisions: nothing,
+        reads: world.reads, client, beatsStore: store, activeDocument, places, onOpenEntry: (id: string) => opened.push(id),
+        onOpenCausalNet: nothing, onOpenArrange: nothing, onOpenLedger: nothing, onOpenDecisions: nothing, onOpenModels: nothing,
     };
     const cards = computed(() => PLOT_CARDS.filter((card) => state.out.has(card)));
     const wrapper = mount(defineComponent(() => () => h(Fragment, [
@@ -52,8 +68,26 @@ async function desk(chapter: string, out: readonly PlotCard[] = []) {
     const card = (name: PlotCard) => wrapper.get(`[data-plot-card="${name}"]`);
     const panel = () => wrapper.get("[data-plot-chapter-cheat]");
     const lines = (where: ReturnType<typeof card>): string[] => where.findAll("[data-cheat-beat] [data-cheat-toggle]").map((item) => item.text());
-    return {wrapper, state, activeDocument, card, panel, lines, opened};
+    return {wrapper, state, activeDocument, card, panel, lines, opened, splits: () => splits!};
 }
+
+it("节拍卡浮着时没拆成：说明与“再试一次”在浮窗里，面板哪一页都不再报一遍", async () => {
+    const stand = splitStandIn();
+    const at = await desk("2", ["beats"], stand);
+    await waitUntil("浮窗读到了", () => at.wrapper.find('[data-plot-card="beats"] [data-cheat-beat]').exists(), WAIT);
+    void at.splits().start("2", "main");
+    await waitUntil("开始了", () => stand.started.length === 1, WAIT);
+    stand.fails("model-network");
+    await waitUntil("浮窗里说没拆成", () => at.card("beats").find("[data-cheat-split-strip]").exists(), WAIT);
+    await at.panel().get('[data-tab-value="draft"]').trigger("click");
+    await waitUntil("面板在粗纲页", () => at.panel().find('[data-cheat-pane="draft"]').exists(), WAIT);
+    expect(at.wrapper.findAll("[data-cheat-split-strip]")).toHaveLength(1);
+    await at.panel().get('[data-tab-value="people"]').trigger("click");
+    await waitUntil("面板在人物页", () => at.panel().find('[data-cheat-pane="people"]').exists(), WAIT);
+    expect(at.panel().find("[data-cheat-split-elsewhere]").exists()).toBe(false);
+    await at.card("beats").get("[data-cheat-split-retry]").trigger("click");
+    await waitUntil("又开了一次", () => stand.started.length === 2, WAIT);
+});
 
 it("节拍拿出去：节拍页里只剩一行，点了收回回到节拍页；两边不会各有一份", async () => {
     const at = await desk("2");

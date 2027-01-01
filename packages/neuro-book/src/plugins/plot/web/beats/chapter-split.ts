@@ -7,6 +7,11 @@
  * 谁来写：开拆的那个窗口；它不在了（刷新、关掉），别的窗口等到作者打开这一章、又过了 `TAKE_OVER_MS` 还没人写才写。两个窗口真撞上时，
  * 写入照最新的世界重算，后到的那个发现原话都有节拍了，什么都不写。写成了才去收掉那次运行，所以写到一半关掉不会丢。
  *
+ * 一次拆分的状态（`SplitState`）：空闲 → 正在开（还没拿到运行号）→ 在跑 → 写进去或没拆成；在跑与正在开时点停下，画面马上是停下了，
+ * 停下请求还在路上（正在停），服务端停不掉就照实回到在跑。开拆没回来以前，清单里这一章的一律不认，清单与回执谁先到都一样。每章只认一次尝试（`Attempt`）：换掉以后，它晚到的回执只收自己的尾。开拆前
+ * 先等前面几次收拾完（`tails`）：那条链只在末尾接、接上的都不回头引用后来的，所以不会自己等自己；服务端的停下有时限
+ * （`nbook.workflow` 中止后的收尾时限），链不会一直挂着，等久了在画面上说“还在停”。
+ *
  * 纸翻到哪一面：开拆翻到节拍，看着一条条冒出来；停下翻回原来那一面。中间作者自己翻过的，照他翻的。冒出来的只是模型写着的字
  * （`SplitState` 的 `lines`），没写进世界以前不算节拍。
  */
@@ -42,6 +47,8 @@ export const TAKE_OVER_MS = 2_000;
 /** 别处同时在写时重算再写，至多试这么多次。 */
 const WRITE_ATTEMPTS = 4;
 const FINISH_RETRY_MS = 2_000;
+/** 开拆等前一次停下超过这么久，说“还在停”。 */
+export const HELD_AFTER_MS = 1_000;
 
 /** 拆完告诉作者的：多了、改了哪几条，与其中改了设定的几处。 */
 export interface SplitDone {
@@ -68,7 +75,7 @@ export interface SplitLines {
 }
 export type SplitState =
     | {readonly kind: "idle"}
-    | ({readonly kind: "running"; /** 从什么时候开始拆的。 */ readonly since: number} & SplitLines)
+    | ({readonly kind: "running"; /** 从什么时候开始拆的。 */ readonly since: number; /** 这次还没开，前一次还在停。 */ readonly held?: boolean} & SplitLines)
     | ({readonly kind: "writing"} & SplitLines)
     /** 只回了一半，等作者定用不用。 */
     | ({readonly kind: "half"; readonly count: number} & SplitLines)
@@ -147,6 +154,15 @@ const NO_MODEL = new Set(["unconfigured", "role-unbound", "no-model", "unknown-m
 export const isNoModel = (code: string): boolean => NO_MODEL.has(code);
 const isEnded = (run: FlowRunSummary): boolean => run.state !== "running" && run.state !== "waiting";
 
+/** 这个窗口点出来的一次拆分。 */
+interface Attempt {
+    readonly since: number;
+    /** 还没拿到运行号（正在开）时为 null。 */
+    run: string | null;
+    /** 作者点过停下。服务端停不掉时整个尝试被换掉，画面照实说还在拆。 */
+    stopped: boolean;
+}
+
 export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplits {
     const {project, client, flows, drafts, session, store, report} = options;
     const clock = options.clock ?? systemClock;
@@ -163,13 +179,12 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
     const closed = new Set<string>();
     /** `closed` 里没拆成、还能接着做的。 */
     const failed = new Set<string>();
-    const startedAt = new Map<string, number>();
-    /** 每章操作序号：防止在途停下或晚到的开拆回执盖掉之后已经发起的新一次拆分。 */
-    const generation = new Map<string, number>();
-    /** 每章还在途的停下收尾（含在途开拆被停下后的收尾）：下一次开拆必须等它们都落停再发 `start`。 */
-    const pendingStops = new Map<string, Set<Promise<void>>>();
-    /** 点了开始、运行号还没回来时的这次尝试。 */
-    const starting = new Map<string, {readonly gen: number; stopped: boolean; readonly done: Promise<void>}>();
+    /** 每章这个窗口最近点出来的那一次；按对象认，晚到的回执只认自己那次。 */
+    const current = new Map<string, Attempt>();
+    /** 每章发出去还没回来的开拆有几个：清单可能比回执先到，这时自己开的新运行还认不出来。 */
+    const unanswered = new Map<string, number>();
+    /** 每章排在前面的尝试与停下都收拾完时 resolve；没有要等的时不在表里。 */
+    const tails = new Map<string, Promise<unknown>>();
     const results = new Map<string, SplitResult>();
     /** 作者去掉的几处：撤回以后重做时照样不写。 */
     const dropped = new Map<string, Set<string>>();
@@ -204,31 +219,34 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         }
     }
 
-    const nextGen = (chapter: string): number => {
-        const next = (generation.get(chapter) ?? 0) + 1;
-        generation.set(chapter, next);
-        return next;
-    };
-    const trackStop = (chapter: string, task: Promise<void>): Promise<void> => {
-        let bucket = pendingStops.get(chapter);
-        if (bucket === undefined) {
-            bucket = new Set();
-            pendingStops.set(chapter, bucket);
-        }
-        const wrapped = task.finally(() => {
-            bucket.delete(wrapped);
-            if (bucket.size === 0) pendingStops.delete(chapter);
+    /** 让下一次开拆也等 `work`。只能接不会反过来等后面尝试的东西。 */
+    const chain = (chapter: string, work: Promise<unknown>): void => {
+        const tail: Promise<unknown> = Promise.allSettled([tails.get(chapter), work]).then(() => {
+            if (tails.get(chapter) === tail) tails.delete(chapter);
         });
-        bucket.add(wrapped);
-        return wrapped;
+        tails.set(chapter, tail);
     };
-    const waitPendingStops = async (chapter: string): Promise<void> => {
-        while (true) {
-            const bucket = pendingStops.get(chapter);
-            if (bucket === undefined || bucket.size === 0) return;
-            await Promise.all([...bucket]);
-        }
-    };
+
+    /** 不要这次运行了：清单再晚到也不理，停下请求发出去。停不掉就照实接着显示。 */
+    function discard(chapter: string, run: string): Promise<void> {
+        closed.add(run);
+        results.delete(run);
+        if (following.value.get(chapter)?.run === run) follow(chapter, null);
+        const sent = call(() => client.split!("stop", {project, run})).then((stopped) => {
+            if (!stopped.ok && !disposed) revive(chapter, run);
+        });
+        chain(chapter, sent);
+        return sent;
+    }
+
+    /** 停不掉的运行还活着。后面已经点了新的一次且没被停下时不用管：它的开始会交回这一次。 */
+    function revive(chapter: string, run: string): void {
+        closed.delete(run);
+        const attempt = current.get(chapter);
+        if (attempt !== undefined && (!attempt.stopped || unanswered.has(chapter))) return;
+        current.delete(chapter);
+        sync();
+    }
 
     function follow(chapter: string, run: string | null): void {
         const now = following.value.get(chapter);
@@ -252,22 +270,29 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
                 closed.delete(run.run);
             }
             if (closed.has(run.run)) continue;
+            const attempt = current.get(chapter);
+            // 正在开，或开拆还没回来就点了停下：清单里这一章的是哪一次还说不准，回执回来再看。
+            if (attempt !== undefined && attempt.run === null && (!attempt.stopped || unanswered.has(chapter))) continue;
             const known = following.value.get(chapter)?.run === run.run || mine.has(run.run);
             if (run.state === "running") {
                 follow(chapter, run.run);
                 if (states.get(chapter)?.kind !== "running") set(chapter, {kind: "running", since: run.createdAt, ...NO_LINES});
             } else if (run.state === "waiting") {
-                if (!known) follow(chapter, run.run);
+                // 自己开的也要跟上：停不掉又认回来的那次，重写与重拆都按跟着的运行找它。
+                if (!known || !following.value.has(chapter)) follow(chapter, run.run);
                 void take(chapter, run.run);
             } else if (known && isEnded(run)) {
                 // 以前留下的失败不翻出来：只说这个窗口看着它拆的那些。
                 closed.add(run.run);
                 if (run.state === "failed" || run.state === "interrupted") failed.add(run.run);
+                // 正跟着别的一次时，更早那次的结局晚到了也不改画面。
+                const now = following.value.get(chapter)?.run;
+                if (now !== undefined && now !== run.run) continue;
                 follow(chapter, null);
                 if (writing.has(run.run)) continue;
-                // 在任务清单里停的：与这里的“停下”做一样的收尾，不留一条能接着跑的，也记进在途停下免得马上再拆撞车。
+                // 在任务清单里停的：与这里的“停下”做一样的收尾，不留一条能接着跑的。收不掉也不重来，它本来就停着。
                 if (run.state === "paused") {
-                    void trackStop(chapter, call(() => client.split!("stop", {project, run: run.run})).then(() => undefined));
+                    chain(chapter, call(() => client.split!("stop", {project, run: run.run})));
                     goBack(chapter);
                 }
                 set(chapter, run.state === "failed" ? {kind: "failed", code: run.error ?? ""} : run.state === "completed" || run.state === "abandoned" ? IDLE : run.state === "paused" ? {kind: "stopped"} : {kind: "failed", code: "interrupted"});
@@ -441,7 +466,8 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
 
     async function begin(chapter: string, line: string, again = false): Promise<void> {
         const now = states.get(chapter)?.kind ?? "idle";
-        if (now === "running" || now === "writing" || starting.has(chapter)) return;
+        // 正在开的也是 "running"：连点两下只开一次。
+        if (now === "running" || now === "writing") return;
         const {pending, gone} = planOf(chapter, line);
         if (pending === 0 && !again && now !== "half") {
             // 只删了几句：不用问模型，当场问节拍留不留。
@@ -450,79 +476,99 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
             return;
         }
         asking.delete(chapter);
-        const gen = nextGen(chapter);
-        let finishStart!: () => void;
-        const done = new Promise<void>((resolve) => (finishStart = resolve));
-        const asked = {gen, stopped: false, done};
-        starting.set(chapter, asked);
-        startedAt.set(chapter, clock.now());
+        const attempt: Attempt = {since: clock.now(), run: null, stopped: false};
+        current.set(chapter, attempt);
         const old = following.value.get(chapter)?.run;
-        set(chapter, {kind: "running", since: clock.now(), ...NO_LINES});
-        try {
-            // 只回了一半的那份不要了，重新拆。
-            if (old !== undefined) {
-                closed.add(old);
-                results.delete(old);
-                follow(chapter, null);
-                await trackStop(chapter, call(() => client.split!("stop", {project, run: old})).then(() => undefined));
-            }
-            // 等这一章还在途的停下收尾落停后再发 start，免得服务端还没放弃旧运行就把它交回来。
-            await waitPendingStops(chapter);
-            if (disposed || asked.stopped) return;
-            await drafts.flush(chapter);
-            if (disposed || asked.stopped) return;
-            const draft = drafts.slot(chapter)?.draft;
-            if (draft === undefined || draft.text.trim() === "") {
-                if (generation.get(chapter) === gen) set(chapter, IDLE);
-                return;
-            }
-            const name = options.nameOf(chapter);
-            const started = await call(() => client.split!("start", {project, requestId: crypto.randomUUID(), window: options.window, ...(name === null ? {} : {name: name.slice(0, 200)}), chapter, line, text: draft.text, passed: [...(draft.passed ?? [])], again}));
-            if (disposed) return;
-            if (!started.ok) {
-                if (!asked.stopped && generation.get(chapter) === gen) set(chapter, {kind: "failed", code: started.code});
-                return;
-            }
-            const {run} = started.value;
-            mine.add(run);
-            if (asked.stopped) {
-                // 停下时已切回状态与页签，这里只把服务端刚建出的运行收掉，不覆盖之后可能已发起的新拆分。
-                closed.add(run);
-                results.delete(run);
-                await call(() => client.split!("stop", {project, run}));
-            } else if (generation.get(chapter) === gen) {
-                closed.delete(run);
-                follow(chapter, run);
-                // 真开始了、且当前正看着这一章才换到节拍页：没接模型时停在粗纲，换到别的章时不抢新章当前页。
-                if (session !== undefined && showing(chapter)) {
-                    const view = viewOf(line);
-                    const from: CheatPane = session.pane.value ?? (view !== null && chapterTellingsView(view, chapter).length > 0 ? "beats" : "draft");
-                    // 没拆成以后在节拍页点的重试：停下时还是回最初那一页。
-                    if (from === "draft" || !cameFrom.has(chapter)) cameFrom.set(chapter, from);
-                    if (session.pane.value !== "beats") session.pane.value = "beats";
-                }
-            }
-        } finally {
-            if (starting.get(chapter) === asked) starting.delete(chapter);
-            finishStart();
-            // 运行可能在运行号回来以前就已经失败、拆好：清单那时还认不出是这个窗口的。
-            sync();
-        }
+        set(chapter, {kind: "running", since: attempt.since, ...NO_LINES});
+        // 只回了一半的那份不要了，重新拆。
+        if (old !== undefined) void discard(chapter, old);
+        const before = tails.get(chapter);
+        const opening = open(chapter, line, again, attempt, before);
+        chain(chapter, opening);
+        await opening;
     }
 
-    async function end(chapter: string, run: string): Promise<void> {
-        const gen = nextGen(chapter);
-        closed.add(run);
-        results.delete(run);
-        follow(chapter, null);
+    /** 这次尝试还是作者要的那一次。 */
+    const wanted = (chapter: string, attempt: Attempt): boolean => !disposed && !attempt.stopped && current.get(chapter) === attempt;
+
+    async function open(chapter: string, line: string, again: boolean, attempt: Attempt, before: Promise<unknown> | undefined): Promise<void> {
+        const giveUp = (state: SplitState): void => {
+            if (!wanted(chapter, attempt)) return;
+            current.delete(chapter);
+            set(chapter, state);
+        };
+        if (before !== undefined) {
+            let waiting = true;
+            const held = (on: boolean): void => {
+                const state = states.get(chapter);
+                if (wanted(chapter, attempt) && state?.kind === "running") set(chapter, {...state, held: on});
+            };
+            later(HELD_AFTER_MS, () => {
+                if (waiting) held(true);
+            });
+            await before;
+            waiting = false;
+            held(false);
+        }
+        if (!wanted(chapter, attempt)) return;
+        await drafts.flush(chapter);
+        if (!wanted(chapter, attempt)) return;
+        const draft = drafts.slot(chapter)?.draft;
+        if (draft === undefined || draft.text.trim() === "") {
+            giveUp(IDLE);
+            return;
+        }
+        const name = options.nameOf(chapter);
+        unanswered.set(chapter, (unanswered.get(chapter) ?? 0) + 1);
+        const started = await call(() => client.split!("start", {project, requestId: crypto.randomUUID(), window: options.window, ...(name === null ? {} : {name: name.slice(0, 200)}), chapter, line, text: draft.text, passed: [...(draft.passed ?? [])], again}));
+        const left = unanswered.get(chapter)! - 1;
+        if (left === 0) unanswered.delete(chapter);
+        else unanswered.set(chapter, left);
+        if (disposed) return;
+        if (!started.ok) {
+            giveUp({kind: "failed", code: started.code});
+        } else {
+            const {run} = started.value;
+            mine.add(run);
+            // 运行号回来以前就点了停下：现在才停得了。
+            if (attempt.stopped) {
+                // 这期间若因为别的停下没停成，画面又回到了“正在拆”：这里收掉它，话也要跟着改回停下了。
+                const now = current.get(chapter);
+                if (now === undefined || now === attempt) set(chapter, {kind: "stopped"});
+                await discard(chapter, run);
+            }
+            else if (current.get(chapter) === attempt) {
+                attempt.run = run;
+                closed.delete(run);
+                follow(chapter, run);
+                turnToBeats(chapter, line);
+            }
+        }
+        // 运行可能在运行号回来以前就已经失败、拆好：清单那时还认不出是这个窗口的。
+        sync();
+    }
+
+    /** 真开始了、且当前正看着这一章才换到节拍页：没接模型时停在粗纲，换到别的章时不抢新章当前页。 */
+    function turnToBeats(chapter: string, line: string): void {
+        if (session === undefined || !showing(chapter)) return;
+        const view = viewOf(line);
+        const from: CheatPane = session.pane.value ?? (view !== null && chapterTellingsView(view, chapter).length > 0 ? "beats" : "draft");
+        // 没拆成以后在节拍页点的重试：停下时还是回最初那一页。
+        if (from === "draft" || !cameFrom.has(chapter)) cameFrom.set(chapter, from);
+        if (session.pane.value !== "beats") session.pane.value = "beats";
+    }
+
+    /** 停下：画面马上就是停下了。运行号还没回来的，等回执回来再停（`open`）。 */
+    async function stop(chapter: string): Promise<void> {
+        const attempt = current.get(chapter);
+        if (attempt !== undefined && clock.now() - attempt.since < STOP_GUARD_MS) return;
+        const run = following.value.get(chapter)?.run;
+        const opening = attempt !== undefined && attempt.run === null && !attempt.stopped;
+        if (run === undefined && !opening) return;
+        if (attempt !== undefined) attempt.stopped = true;
         set(chapter, {kind: "stopped"});
         goBack(chapter);
-        await trackStop(chapter, call(() => client.split!("stop", {project, run})).then((stopped) => {
-            if (stopped.ok || disposed) return;
-            // 没停下来就解除忽略；若没有更新的拆分接手，照实接着显示它还在拆。
-            closed.delete(run);
-            if (generation.get(chapter) === gen) sync();
-        }));
+        if (run !== undefined) await discard(chapter, run);
     }
 
     const viewOf = (line: string) => {
@@ -545,21 +591,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         plan: planOf,
         gone: (chapter, line) => (asking.has(chapter) ? planOf(chapter, line).gone : []),
         start: begin,
-        stop: async (chapter) => {
-            if (clock.now() - (startedAt.get(chapter) ?? Number.NEGATIVE_INFINITY) < STOP_GUARD_MS) return;
-            const run = following.value.get(chapter)?.run;
-            const asked = starting.get(chapter);
-            if (run !== undefined) await end(chapter, run);
-            else if (asked !== undefined) {
-                nextGen(chapter);
-                asked.stopped = true;
-                starting.delete(chapter);
-                // 让随后紧跟着的再次开拆等这次在途 start 把刚建的 run 也停掉再起新一次。
-                trackStop(chapter, asked.done);
-                set(chapter, {kind: "stopped"});
-                goBack(chapter);
-            }
-        },
+        stop,
         useHalf: (chapter) => {
             const run = following.value.get(chapter)?.run;
             if (run !== undefined) void write(chapter, run);

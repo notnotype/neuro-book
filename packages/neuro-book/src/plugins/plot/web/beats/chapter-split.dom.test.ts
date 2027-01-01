@@ -668,6 +668,53 @@ describe("停下与连点竞态", () => {
         await itemsAre(reopened, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
     });
 
+    it("停下、拆、停下、再拆连着点：不会自己等自己，放行旧停下以后总能再拆成", async () => {
+        const {shown, stand, ids, clock, click, step} = await open();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("第一次开始了", () => stand.started.length === 1);
+        clock.advance(STOP_GUARD_MS);
+        const stopGate = stand.holdStop();
+        await click('[data-cheat-split="stop"]');
+        await stopGate.arrived;
+        await click('[data-cheat-split="split"]');
+        clock.advance(STOP_GUARD_MS);
+        await click('[data-cheat-split="stop"]');
+        stopGate.release();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("第二次运行开始了", () => stand.started.length === 2, WAIT);
+        await waitUntil("在拆", () => step("stop").exists(), WAIT);
+        stand.ready(pay(ids));
+        await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
+    });
+
+    it("运行号没回来时停下：马上说停下了，清单先到、回执后到都不变回“正在拆”", async () => {
+        const {shown, stand, clock, click, dockSays, step} = await open();
+        const startGate = stand.holdStart();
+        await click('[data-cheat-split="split"]');
+        await startGate.arrived;
+        clock.advance(STOP_GUARD_MS);
+        await click('[data-cheat-split="stop"]');
+        await dockSays("停下了");
+        startGate.release();
+        await waitUntil("那次运行收掉了", () => stand.state() === "abandoned", WAIT);
+        await dockSays("停下了");
+        expect(step("stop").exists()).toBe(false);
+        expect([shown.items(), lines(shown)]).toEqual([[], []]);
+    });
+
+    it("没拆成而作者在人物页：底栏说一句并带回节拍页，那一页上只报一遍", async () => {
+        const {shown, stand, click} = await open();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("开始了", () => stand.started.length === 1);
+        await shown.go("people");
+        stand.fails("model-network");
+        await waitUntil("底栏说没拆成", () => shown.wrapper.find("[data-cheat-split-elsewhere]").exists(), WAIT);
+        expect(shown.wrapper.get("[data-cheat-dock]").text()).toBe("节拍没拆成");
+        await click('[data-cheat-next="failure"]');
+        await waitUntil("回到节拍页看到说明", () => paneOf(shown) === "beats" && strip(shown).exists(), WAIT);
+        expect(shown.wrapper.find("[data-cheat-split-elsewhere]").exists()).toBe(false);
+    });
+
     it("失败后马上连点两次再拆：只发一次新运行，照常拆完", async () => {
         const {shown, stand, ids, click, splits} = await open();
         await click('[data-cheat-split="split"]');

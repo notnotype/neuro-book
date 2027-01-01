@@ -68,6 +68,7 @@ const trouble = computed<Said | null>(() => {
 const said = computed<Said>(() => {
     if (trouble.value !== null) return trouble.value;
     const now = props.split.state.value;
+    if (now.kind === "running" && now.held === true) return {id: "held", text: text("cheat.split.held"), tone: "busy"};
     if (now.kind === "running") return {id: "running", text: props.counted || now.lines.length === 0 ? text("cheat.split.running") : text("cheat.split.counted", {count: now.lines.length}), tone: "busy"};
     if (now.kind === "writing") return {id: "writing", text: text("cheat.split.writing"), tone: "busy"};
     if (now.kind === "half") return {id: "half", text: text("cheat.split.half", {count: now.count}), tone: "warn"};

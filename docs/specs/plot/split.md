@@ -69,9 +69,9 @@ owners:
 9. **只回了一半**时先不写，已经写出来的几条仍摆在节拍下面，底栏说认得出几条，作者选“先用这几条”或“再拆一遍”。
 10. **在节拍页上看着它拆。**
     - 开拆就自动切到“节拍”页。标题下面一行写在做什么、拆出几条、过了几秒；已有的节拍下面，模型写出一条就冒出一条，末尾是占位。这几条没写进世界以前不算数：字淡一档，不能点、不能拖，也不进细纲。节拍多到一屏放不下时跟着往下滚，正在冒的那条总在眼前；作者自己往上滚了就不再跟，拆完也不替他滚，滚回末尾才接着跟。粗纲单独摆着时，节拍页照样这样画。
-    - 停下，回到开拆时的那一页，冒出来的都不留。中间作者自己换过页的，停下、拆完都不替他换。
+    - 点停下，画面马上是停下了，回到开拆时的那一页，冒出来的都不留，之后清单与回执晚到也不变回“正在拆”；运行号还没回来时点的也一样。停不掉时照实接着说正在拆。中间作者自己换过页的，停下、拆完都不替他换。
     - 拆完那几条换成真的节拍，滚到第一条新的。
-    - 没拆成、没接模型，在标题下面画一块说明：出了什么事、粗纲动没动、接着能做什么，并能直接收起。没接模型时不切页，给“去设置”与“自己记节拍”；“收起提示”以后底栏留“接模型来拆节拍”。没拆成的在节拍页并排给“回到粗纲修改”和次按钮“再试一次”，底栏不重复报失败，回到正常状态与唯一主按钮（有节拍时照常给“写正文 / 对上正文 / 更新节拍”，空节拍页且粗纲已写好时给“拆出节拍”）。粗纲页底栏回到正常的保存状态与“拆出节拍 / 更新节拍”。作者接着写粗纲也会收起说明。
+    - 没拆成、没接模型，在标题下面画一块说明：出了什么事、粗纲动没动、接着能做什么，并能直接收起。没接模型时不切页，给“去设置”与“自己记节拍”；“收起提示”以后底栏留“接模型来拆节拍”。没拆成的在节拍页并排给“回到粗纲修改”和次按钮“再试一次”，失败刚出现时滚到这块说明。节拍卡单独浮着时说明与“再试一次”在那扇浮窗里，面板不再画；粗纲与节拍两张都单独摆着时归粗纲那扇。面板停在人物页或伏笔页、说明不在眼前时，底栏写“节拍没拆成”和“查看”。除此以外底栏不重复报失败，回到正常状态与唯一主按钮（有节拍时照常给“写正文 / 对上正文 / 更新节拍”，空节拍页且粗纲已写好时给“拆出节拍”）。粗纲页底栏回到正常的保存状态与“拆出节拍 / 更新节拍”。作者接着写粗纲也会收起说明。
 11. **底栏只说一句，没事可说就收起。** 和对上正文、刚改了什么撞在一起时先说哪件，见 [`plot.author-ui`](author-ui.md) 输出 33。
     - 拆的时候写“正在拆”，右边是“停下”；眼前是粗纲页时写“已拆出 N 条”。停下以后写“停下了，什么都没改”。开拆 0.7 秒以内、双击的第二下都不算停下。
     - 拆完在节拍页底栏写“拆出 N 条 · 改了 N 条 · N 条改设定”与“撤回”，右边按节拍与正文状态给唯一主按钮（如“写正文”或“更新节拍”），没有的不写；作者动过、没跟着改的，在别的章、没跟着改的，与拆的途中改过、没写的有几条也写。窄的时候折行，不截掉。点开看清单，每处设定变化能单独去掉。8 秒没人理、作者接着写粗纲、或又做了别的一步（含开始写正文）时收起。
@@ -88,15 +88,18 @@ owners:
 | 底栏的状态 | 怎样进入 | 接着能做 |
 |---|---|---|
 | 没在拆 | 开始时；写完收起；作者接着写 | 拆出节拍、更新节拍、再拆一遍 |
-| 正在拆 | 开始；打开正在拆的那一章 | 停下 |
+| 正在开（画面写正在拆） | 开始，运行号还没回来。前一次的停下超过 1 秒没回来时写“上一次还在停，停好接着拆” | 停下 |
+| 正在拆 | 运行号回来了；打开正在拆的那一章 | 停下 |
 | 正在写进节拍 | 拆好了、能写 | 无 |
-| 停下了 | 在底栏或后台任务里停 | 拆出节拍 |
+| 停下了 | 在底栏或后台任务里停；停下请求可能还在路上 | 拆出节拍；停不掉时回到正在拆 |
 | 只回了一半 | 输出 9 | 先用这几条、再拆一遍 |
 | 没写进去 | 只读、断线、写入被拒 | 再写一次（不再问模型）；恢复能写时自动再写 |
 | 没拆成 | 见失败与恢复 | 上方说明卡可点“再试一次”（节拍页，次按钮）、“回到粗纲修改”与收起，底栏回到正常状态与主按钮；没接模型时去设置、自己记节拍、收起提示 |
 
 时序与寿命：
 
+- 连着点停下与开始时，后一次开拆等前面几次的开拆与停下收拾完才发出，停下从不反过来等开拆，不会互相等住。每章只认最近点出来的那一次，更早的回执只收掉它自己的运行。
+- 停下一次运行最多等工作流中止后的收尾时限（10 秒，见 [`workflow.host`](../workflow/host.md)）：过了时限那次运行照样放弃，它晚到的回答不写进节拍。
 - 写入撞上别处同时的写入时重算再写，至多 4 次，仍不成按“没写进去”。
 - 应用在拆的时候退出：重启后不自己接着跑，说“拆到一半断了”只在看着它拆的窗口里；作者再点就重新拆。拆好还没写就退出：重启后仍在等，按输出 2 写入。
 - 运行收不掉时过 2 秒再试，不影响已写进去的节拍。
@@ -144,6 +147,7 @@ owners:
 Smoke：真实 Chrome 与真实服务端，模型是本机的假端点。
 
 5. 从“更多”进“拆节拍设置”，选一个模型、写一句额外要求，拆一次：用的是选的那个，“模型请求”里看得到那句要求与完整的往来；要求里写“打算的也算发生”，没发生的仍不进设定。
+6. 随便连点开始、停下、换章，开拆与停下的回执、运行清单按任意先后到达：停下以后画面不自己变回“正在拆”，停掉的那次从不写进节拍，之后总能再拆成。
 
 ## 实现合同
 
@@ -157,5 +161,5 @@ Smoke：真实 Chrome 与真实服务端，模型是本机的假端点。
 
 - 批准依据：开发者决定（2027-01-01，经协调方转达：拆节拍要能选模型、写额外要求、看得到完整提示词；2026-12-31，经协调方转达：写作闭环的第一段；拆的时候不拦设定核对；运行收进工作流与后台任务；再拆只有一条规则、设定变化从严、界面照定稿）。“去设置”停到该改的那一处、认不出来时提额外要求，是审查后由协调方定的（2027-01-01）。
 - 实现入口：[`core/split/`](../../../packages/neuro-book/src/plugins/plot/core/split/compose.ts)、[`split-flow.ts`](../../../packages/neuro-book/src/plugins/plot/backend/split-flow.ts)、[`chapter-split.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-split.ts)、[`split-settings.ts`](../../../packages/neuro-book/src/plugins/plot/shared/split-settings.ts)、[`SplitSettingsPage.vue`](../../../packages/neuro-book/src/plugins/plot/web/components/settings/SplitSettingsPage.vue)
-- 合同测试：[`split.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/split.test.ts)、[`resplit.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/resplit.test.ts)、[`resplit-random.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/resplit-random.test.ts)、[`grounds.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/grounds.test.ts)、[`backend/split.test.ts`](../../../packages/neuro-book/src/plugins/plot/backend/split.test.ts)、[`chapter-split.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-split.dom.test.ts)、[`SplitSettingsPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/components/settings/SplitSettingsPage.dom.test.ts)、[`ChapterSplitStrip.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/components/beats/ChapterSplitStrip.dom.test.ts)（“去设置”的去处）
+- 合同测试：[`split.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/split.test.ts)、[`resplit.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/resplit.test.ts)、[`resplit-random.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/resplit-random.test.ts)、[`grounds.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/split/grounds.test.ts)、[`backend/split.test.ts`](../../../packages/neuro-book/src/plugins/plot/backend/split.test.ts)、[`chapter-split.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-split.dom.test.ts)、[`chapter-split.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-split.test.ts)（验收 6 的乱序随机测试）、[`chapter-cards.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/chapter-cards.dom.test.ts)（浮窗里的没拆成）、[`SplitSettingsPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/components/settings/SplitSettingsPage.dom.test.ts)、[`ChapterSplitStrip.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/components/beats/ChapterSplitStrip.dom.test.ts)（“去设置”的去处）
 - Smoke：[`plot-split-beats.e2e.ts`](../../../packages/neuro-book/e2e/plot-split-beats.e2e.ts)、[`chapter-model-requests.e2e.ts`](../../../packages/neuro-book/e2e/chapter-model-requests.e2e.ts)（输出 13）
