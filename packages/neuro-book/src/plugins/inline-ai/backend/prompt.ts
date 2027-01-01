@@ -34,7 +34,7 @@ export function messagePrompt(request: InlineRequest): string {
     }).join("\n");
     const back = `交回：${places.map(({key}) => empty(key)).join("")}`;
     const told = section("上一次的稿", list(request.outcomes.map(({quote, kept}) => `“${quote}”那一处${KEPT[kept]}`)));
-    if (again) return [told, section("还是这几处，在刚写的稿上再改一版", list(places.map(({key, quote}) => `${key}：“${quote}”`))), section("要求", request.instruction), back].filter((part) => part !== "").join("\n\n");
+    if (again) return [told, section("还是这几处，在刚写的稿上再改一版", list(places.map(({key, quote, selection}) => (selection === "" ? `${key}：“${quote}”` : `${key}：原文是“${selection}”`)))), section("要求", request.instruction), back].filter((part) => part !== "").join("\n\n");
     return [
         told,
         section("本章的拍", list(request.beats)),

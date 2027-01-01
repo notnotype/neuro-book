@@ -39,7 +39,7 @@ const PlaceSchema = Type.Object({
     key: Type.String({pattern: INLINE_KEY_PATTERN}),
     /** 原文开头几个字，往回看时认它。 */
     quote: Type.String({maxLength: 60}),
-    /** 说的是这场对话里正在写的同一处：原文不重发，`selection` 与 `before` 为空。 */
+    /** 说的是这场对话里正在写的同一处：前后文不重发。补充说明在同一轮里答，`selection` 也为空；稍后发送到了下一轮，带上原文。 */
     again: Type.Optional(Type.Literal(true)),
     /** 要改的原文（批注只标几个字时带上了所在的整句）；写新稿时为空。 */
     selection: Type.String({maxLength: INLINE_SELECTION_MAX}),
@@ -74,10 +74,10 @@ export const InlineRequestSchema = Type.Object({
 export type InlineRequest = Static<typeof InlineRequestSchema>;
 
 /**
- * 没写成的几类原因：`unconfigured` 是还没有能用的模型（没选、没密钥、角色没绑），界面引导去设置；`auth`、`quota`、`rate-limit`、`network` 各自有
- * 不同的下一步；其余归 `provider`。
+ * 没写成的几类原因：`unconfigured` 是主力还没选模型，别的角色没单独选时都跟着它；`unusable` 是选了、但那个模型停用了或没了；`auth` 是密钥没填或
+ * 不对；`quota`、`rate-limit`、`network` 各自有不同的下一步；其余归 `provider`。
  */
-const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("auth"), Type.Literal("quota"), Type.Literal("rate-limit"), Type.Literal("network"), Type.Literal("provider")]);
+const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("unusable"), Type.Literal("auth"), Type.Literal("quota"), Type.Literal("rate-limit"), Type.Literal("network"), Type.Literal("provider")]);
 export type InlineFailure = Static<typeof FailureSchema>;
 
 export type InlineDelivery = "prompt" | "steer" | "followup";

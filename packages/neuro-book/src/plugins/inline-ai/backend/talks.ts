@@ -14,7 +14,7 @@ import {defineRecord} from "nbook/shared/storage";
 import type {RecordHandle, StorageService} from "nbook/shared/storage";
 
 import {INLINE_PROFILE} from "../shared/contracts";
-import type {InlineDelivery, InlinePayload, InlineRequest, InlineSayResult, InlineTalkState} from "../shared/contracts";
+import type {InlineFailure, InlineDelivery, InlinePayload, InlineRequest, InlineSayResult, InlineTalkState} from "../shared/contracts";
 import {TalkLog} from "./talk-log";
 
 const TALKS_RECORD = defineRecord({key: "inline-ai-talks", scope: "user", locality: "shared", version: 1, maxBytes: 256 * 1024, schema: Type.Object({talks: Type.Record(Type.String(), Type.String())})});
@@ -24,8 +24,8 @@ const UNBOUND = "_none";
 const PAGE = 1000;
 
 const SETTINGS: CoreSettings = {model: null, effort: null, approvalMode: "ask", readOnly: true};
-/** 改写等得起的时间短，先用快的；写新稿文笔要紧，先用主力。没绑的用另一个。 */
-const ROLES = {rewrite: ["fast", "main"], continue: ["main", "fast"], beat: ["main", "fast"]} as const;
+/** 改写等得起的时间短，用快的；写新稿文笔要紧，用主力。 */
+const ROLES = {rewrite: "fast", continue: "main", beat: "main"} as const;
 
 /** 会话不收空话，作者可以只圈字、不写要求：空着时放一句占位的，给人看、给模型看的都从 `payload` 读。 */
 const inputOf = (payload: InlinePayload) => ({text: payload.request.instruction.trim() === "" ? "（没有另写要求）" : payload.request.instruction, payload});
@@ -100,7 +100,7 @@ export class Talk {
     say(payload: InlinePayload, delivery: InlineDelivery): Promise<InlineSayResult> {
         return this.#in(async () => {
             const model = this.#model(payload.request.task);
-            if (model === null) return {ok: false, reason: "unconfigured"};
+            if (typeof model !== "string") return {ok: false, reason: model.failure};
             const opened = (await this.#resume()) ?? (await this.#create());
             if (opened === null) return {ok: false, reason: "provider"};
             const {session, log} = opened;
@@ -133,7 +133,7 @@ export class Talk {
             if (opened === null || opened.log.running) return false;
             const first = opened.log.said().find((item) => item.state === "held");
             const model = first === undefined ? null : this.#model(first.task);
-            if (model !== null) await this.#use(opened, model);
+            if (typeof model === "string") await this.#use(opened, model);
             return (await opened.session.resume({commandId: randomUUID()})).ok;
         });
     }
@@ -168,10 +168,16 @@ export class Talk {
         this.#revision += 1;
         this.options.changed(this.project, this.#now());
     }
-    #model(task: InlineRequest["task"]): string | null {
+    /** 这件事用哪个角色的模型。快的没单独选时跟主力；选了却用不了的照实说，不悄悄换成别的。 */
+    #model(task: InlineRequest["task"]): string | {readonly failure: InlineFailure} {
         const port = this.options.models();
-        const role = ROLES[task].find((item) => port?.resolve({settings: SETTINGS, purpose: "turn", profile: INLINE_PROFILE, role: item}).ok === true);
-        return role === undefined ? null : `role:${role}`;
+        if (port === null) return {failure: "unconfigured"};
+        for (const role of new Set([ROLES[task], "main"])) {
+            const found = port.resolve({settings: SETTINGS, purpose: "turn", profile: INLINE_PROFILE, role});
+            if (found.ok) return `role:${role}`;
+            if (found.code !== "role-unbound") return {failure: found.code === "no-credentials" ? "auth" : "unusable"};
+        }
+        return {failure: "unconfigured"};
     }
 
     /** 接上记着的那个会话；没有、打不开（文件没了、坏了）时为 null，下一句话另建。 */
@@ -240,7 +246,7 @@ export class Talk {
     #prepare(opened: Opened): void {
         const {next} = opened.log;
         const model = next === null ? null : this.#model(next);
-        if (model !== null) void this.#use(opened, model);
+        if (typeof model === "string") void this.#use(opened, model);
     }
     async #use(opened: Opened, model: string): Promise<void> {
         if (opened.model === model) return;

@@ -128,7 +128,7 @@ describe("说一句话", () => {
         expect(history).not.toContain("很长的前文一号。");
     });
 
-    test("改字用快的模型，写新的用主力；没绑的用另一个；都没有时当场说没接模型，不建会话", async () => {
+    test("改字用快的模型，没单独选时跟主力；写新的用主力；主力没选、选的用不了都当场照实说，不建会话，也不换成别的", async () => {
         const both = await opened();
         endpoint.script(edit(["a1", "好。"]), edit(["b2", "好。"]));
         const one = message(ask("", [place("a1", "坏。")]));
@@ -151,6 +151,14 @@ describe("说一句话", () => {
         const none = await opened({settings: roles({})});
         expect(await none.talk.say(message(ask("", [place("a1", "坏。")])), "prompt")).toEqual({ok: false, reason: "unconfigured"});
         expect(none.talk.said.value).toEqual([]);
+        await none.close();
+
+        const quick = await opened({settings: roles({fast: "local/quick"})});
+        expect(await quick.talk.say(message(ask("", [place("b2", "")], {task: "continue"})), "prompt")).toEqual({ok: false, reason: "unconfigured"});
+        await quick.close();
+
+        const broken = await opened({settings: roles({fast: "local/gone", main: "local/big"})});
+        expect(await broken.talk.say(message(ask("", [place("a1", "坏。")])), "prompt")).toEqual({ok: false, reason: "unusable"});
     });
 
     test("会话不出现在会话列表里，没有工具，提示词里没有人设与记忆", async () => {
@@ -226,6 +234,9 @@ describe("补充与排队", () => {
         expect([one, c, d, again].map((item) => texts(talk, item.id))).toEqual([["甲甲。"], ["丙丙。"], ["丁丁。"], ["甲甲甲。"]]);
         const last = endpoint.requests[asked + 1]!.messages.at(-1)!;
         expect(JSON.stringify(last)).not.toContain("独一无二的原文");
+        // 同一轮里前面那句还在，模型看得到原文与自己刚写的稿。
+        const before = JSON.stringify(endpoint.requests[asked + 1]!.messages.slice(0, -1));
+        expect([before.includes("独一无二的原文"), before.includes("甲甲。")]).toEqual([true, true]);
     });
 
     test("稍后发送：排到下一轮，一次一条；轮到写新稿的换成主力模型", async () => {
