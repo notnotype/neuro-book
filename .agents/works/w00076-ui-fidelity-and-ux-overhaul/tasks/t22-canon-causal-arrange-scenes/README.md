@@ -19,6 +19,8 @@ updated: 2027-01-01
 
 - **设定目录**：设计完成。定稿是 artifacts/canon-tree-r3/app/（默认放法，“常用”是图鉴旁边一张小卡）。底部的定位、紧凑、全收保留。新建表单和右键菜单实装时用现成的改。
 - **中间编辑区**：整体重做，操作清单在 [operations.md](operations.md)，体验报告在 [walk-canon.md](walk-canon.md)。三席自由设计在 artifacts/entry-edit-r1/。分屏卡、切换闪动另查原因。
+- **右上角的场景按钮**：位置已定（feedback 第 9 条），定稿在 artifacts/scene-actions-r2/app/（补细节中）。写作和顶栏由 Home 做。
+- **因果场景**：图的画法锁住，只重做周围控件；操作清单在 operations-causal.md，体验走查进行中。
 - 每份稿子都要说清和别的场景怎么连：从哪来、做完去哪、回不回得去。
 
 ## 下一步
