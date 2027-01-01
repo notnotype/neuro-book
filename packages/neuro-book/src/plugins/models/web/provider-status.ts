@@ -98,7 +98,8 @@ export function providerNeedsConnectionAttention(
 }
 
 /**
- * “默认模型”入口是否需要显示提醒点：任一用途没选模型或不可用，或所选服务商处于连接/凭据异常态。
+ * “默认模型”入口是否需要显示提醒点：主力还没选模型，或某个显式选了模型的用途所选模型/服务商不可用。
+ * 非主力用途未单独选模型时自动跟随主力，不算故障。
  */
 export function hasRoleAttention(
     snapshot: ModelsSnapshot,
@@ -106,8 +107,11 @@ export function hasRoleAttention(
 ): boolean {
     const byId = new Map(snapshot.providers.map((provider) => [provider.id, provider] as const));
     for (const role of snapshot.roles) {
+        if (role.model === null) {
+            if (role.id === "main") return true;
+            continue;
+        }
         if (role.status !== "ok") return true;
-        if (role.model === null) return true;
         const providerId = splitReference(role.model)?.provider;
         const provider = providerId === undefined ? undefined : byId.get(providerId);
         if (provider === undefined || providerNeedsConnectionAttention(provider, "", checks)) return true;

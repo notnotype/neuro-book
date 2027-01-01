@@ -23,7 +23,7 @@ import {startupEnvKey, stateRootKey} from "nbook/shared/host";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import {descriptor} from "../plugin";
-import {modelsKey, modelsSettingsContract} from "../shared/contracts";
+import {modelsKey, modelsSettingsContract, NBOOK_BUILTIN_ROLES} from "../shared/contracts";
 import {modelsSettings} from "../shared/settings";
 import {openRouterHeaderAdjuster} from "./attribution";
 import {loadHostId} from "./host-id";
@@ -61,7 +61,7 @@ export const modelsBackendPlugin: PluginDefinition = {
             const adjustHeaders = openRouterHeaderAdjuster(() => settings.get(modelsSettings.settings.openRouterAttribution), PRODUCT_VERSION);
             // 用 ChatGPT 登录（docs/specs/models/service.md 输出 33）：主机 id 首次登录时才生成。
             const chatgpt = {appName: "NeuroBook", hostId: () => loadHostId(join(agentRoot, "chatgpt-host-id"))};
-            const core = createModelsCore({config: settingsModelsConfig(settings), credentials, env, ...catalogUrl, routeFor, adjustHeaders, chatgpt, secret: await loadInstallSecret(join(agentRoot, "identity.key")), icons: fileIconStore(context.services.require(stateRootKey).path), sources: fileSourceStore(context.services.require(stateRootKey).path), record});
+            const core = createModelsCore({config: settingsModelsConfig(settings), credentials, env, ...catalogUrl, routeFor, adjustHeaders, chatgpt, builtinRoles: NBOOK_BUILTIN_ROLES, secret: await loadInstallSecret(join(agentRoot, "identity.key")), icons: fileIconStore(context.services.require(stateRootKey).path), sources: fileSourceStore(context.services.require(stateRootKey).path), record});
             // 后登记的先释放：核心先停（取消在途的列表请求、等写入走完），凭据库后关。
             context.scope.register({kind: "models-core", label: `${descriptor.id} core`, value: core, release: (value) => value.close()});
             // 读完来源缓存与在线目录再交出服务：会话一开始解析的引用就能看到列表里的模型。后台拉取不等。

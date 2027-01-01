@@ -168,12 +168,27 @@ describe("AgentRoleModelPicker", () => {
         picker.unmount();
     });
 
-    it("选角色不关面板，没绑定的也能选；选模型关面板，用不了的不能选", async () => {
-        const picker = await open();
+    it("选角色不关面板，没绑定的也能选；跟随主力时标“跟主力”与主力模型而不是报错；选模型关面板，用不了的不能选", async () => {
+        const picker = await open({
+            roles: [
+                ...roles,
+                {key: "role:prose", name: "写正文", axis: "specialist" as const, modelLabel: "DeepSeek V4", followingMain: true, tag: "内置"},
+                {key: "role:custom-1", name: "写正文", axis: "specialist" as const, modelLabel: "GPT", tag: "自建"},
+            ],
+        });
         inside("[data-model-picker-role='role:deep']").click();
         expect(picker.emitted("select-model")).toEqual([["role:deep"]]);
         expect(panel()).not.toBeNull();
         expect(inside("[data-model-picker-role='role:deep']").textContent).toContain("还没选模型");
+
+        const proseRow = inside("[data-model-picker-role='role:prose']");
+        expect(proseRow.textContent).toContain("跟主力");
+        expect(proseRow.textContent).toContain("DeepSeek V4");
+        expect(proseRow.textContent).not.toContain("还没选模型");
+        expect(proseRow.querySelector("[data-model-picker-role-tag]")?.textContent?.trim()).toBe("内置");
+        expect(inside("[data-model-picker-role='role:custom-1']").querySelector("[data-model-picker-role-tag]")?.textContent?.trim()).toBe("自建");
+        proseRow.click();
+        expect(picker.emitted("select-model")).toEqual([["role:deep"], ["role:prose"]]);
 
         inside("[data-model-picker-pages] button:last-child").click();
         await nextTick();
@@ -181,7 +196,7 @@ describe("AgentRoleModelPicker", () => {
         // 原因直接写在行里，不靠悬停。
         expect(inside("[data-model-picker-model='o/x']").textContent).toContain("没有密钥");
         inside("[data-model-picker-model='d/v4']").click();
-        expect(picker.emitted("select-model")).toEqual([["role:deep"], ["d/v4"]]);
+        expect(picker.emitted("select-model")).toEqual([["role:deep"], ["role:prose"], ["d/v4"]]);
         await closed();
         picker.unmount();
     });

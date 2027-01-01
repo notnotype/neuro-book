@@ -4,11 +4,12 @@
  * 项目层改，configuration.md 的作者规则），只由本插件的服务端写（service.md 输出 6）。
  */
 
-import {CompactionSettingSchema, DEFAULT_COMPACTION, DEFAULT_ROLES, ProvidersSchema, RolesSchema} from "@notnotype/nb-models/config";
+import {CompactionSettingSchema, DEFAULT_COMPACTION, ProvidersSchema, RolesSchema} from "@notnotype/nb-models/config";
 import {Type} from "typebox";
 
 import {defineSettings} from "nbook/shared/settings";
 
+import {NBOOK_DEFAULT_ROLES} from "./roles";
 import {modelsText} from "./text";
 
 /** 三个 page 分区的 id（界面在浏览器入口交付）。 */
@@ -38,7 +39,7 @@ export const modelsSettings = defineSettings("nbook.models", {
     },
     roles: {
         schema: RolesSchema,
-        default: DEFAULT_ROLES,
+        default: NBOOK_DEFAULT_ROLES,
         title: modelsText("settings.roles.title"),
         description: modelsText("settings.roles.description"),
         layers: ["user"],

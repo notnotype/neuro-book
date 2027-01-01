@@ -235,4 +235,26 @@ describe("SearchSelect", () => {
         await wrapper.setProps({readonly: false, disabled: true});
         expect(wrapper.find("button[aria-label='清除选择']").exists()).toBe(false);
     });
+
+    it("列表关闭时长选项名带省略号与完整悬停提示；带浅色补充聚焦时标 data-focused 并高亮主标签", async () => {
+        const longName = "Claude Sonnet 4.6 Extended Thinking Super Long Model Name";
+        const wrapper = await mountSelect({
+            modelValue: "long",
+            options: [{value: "long", label: longName}, {value: "follow", label: "跟主力"}],
+        });
+        expect(input(wrapper).classes()).toContain("truncate");
+        expect(input(wrapper).attributes("title")).toBe(longName);
+
+        await wrapper.setProps({modelValue: "follow", selectedHint: longName, selectedMuted: true});
+        const frame = wrapper.get("[data-nb-search-select]");
+        expect(frame.attributes("data-focused")).toBeUndefined();
+        expect(wrapper.find("[data-nb-search-select-overlay]").exists()).toBe(true);
+
+        await input(wrapper).trigger("focus");
+        expect(frame.attributes("data-focused")).toBe("");
+        expect(wrapper.get("[data-nb-search-select-overlay] span").classes()).toContain("text-[var(--text-main)]");
+
+        await input(wrapper).trigger("blur");
+        expect(frame.attributes("data-focused")).toBeUndefined();
+    });
 });

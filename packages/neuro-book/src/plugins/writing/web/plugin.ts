@@ -198,7 +198,7 @@ export const writingBrowserPlugin: PluginDefinition = {
                         tone: "warning", title: writingText("match.failed", {chapter: run.note ?? ""}), message: failure.text, background: true,
                         action: next === "again" || commands.status !== "resolved"
                             ? {label: writingText("match.again"), run: () => void again(run.run)}
-                            : {label: writingText("match.settings"), run: () => void commands.instance.execute(OPEN_SETTINGS_COMMAND, {section: next === "roles" ? ROLES_SECTION : PROVIDERS_SECTION}, {source: "user"})},
+                            : {label: writingText("match.settings"), run: () => void commands.instance.execute(OPEN_SETTINGS_COMMAND, next === "roles" ? {section: ROLES_SECTION, ...(failure.focus ? {focus: failure.focus} : {})} : {section: PROVIDERS_SECTION}, {source: "user"})},
                     }));
                 },
             }));

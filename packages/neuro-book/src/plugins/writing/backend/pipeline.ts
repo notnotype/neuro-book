@@ -198,8 +198,10 @@ export function normalizeChapterRelativePath(rawPath: string): string | null {
     return normalized;
 }
 
-function failWriting<T>(code: WritingFailureCode, detail: string, run?: string): WritingOutcome<T> {
-    return {ok: false, code, detail, ...(run === undefined ? {} : {run})};
+function failWriting<T>(code: WritingFailureCode, detail: string, extra?: string | {readonly run?: string; readonly role?: string}): WritingOutcome<T> {
+    const run = typeof extra === "string" ? extra : extra?.run;
+    const role = typeof extra === "string" ? undefined : extra?.role;
+    return {ok: false, code, detail, ...(run === undefined ? {} : {run}), ...(role === undefined ? {} : {role})};
 }
 
 function okWriting<T>(value: T): WritingOutcome<T> {
@@ -872,7 +874,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         const reviewerRoles =
             input.explicitReviewerRole !== undefined && input.explicitReviewerRole !== null
                 ? [input.explicitReviewerRole]
-                : ["fast", "main"];
+                : ["fast"];
 
         return {
             runId,
@@ -944,7 +946,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             stageId: "draft",
             run: async (_rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
                 const prepared = await this.#ensurePreparedInStep(ctx);
-                const writerRole = ctx.resolveRole(["main"]);
+                const writerRole = ctx.resolveRole(["prose"]);
                 if (!writerRole.ok) throw new FlowError(writerRole.code);
 
                 const compiled = compileWriterPrompt({
@@ -1011,7 +1013,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                 };
 
                 const reply = await ctx.generate({
-                    role: "main",
+                    role: "prose",
                     cacheScope: "writer",
                     system: compiled.system,
                     user: compiled.user,
@@ -1965,7 +1967,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                 missingKeepQuotesOnRetry: missingOnRetry,
             });
             const reply = await ctx.generate({
-                role: "main",
+                role: "prose",
                 cacheScope: "tune",
                 system: compiled.system,
                 user: compiled.user,
@@ -2018,23 +2020,24 @@ export class WritingPipelineCore implements WritingPipelineService {
         if (port === null) return failWriting("no-model", "models service is not available");
 
         const settings = {model: null, effort: null, approvalMode: "ask" as const, readOnly: true};
-        const writerRes = port.resolve({settings, purpose: "background", profile: QUALITY_WRITING_FLOW_ID, role: "main"});
+        const writerRes = port.resolve({settings, purpose: "background", profile: QUALITY_WRITING_FLOW_ID, role: "prose"});
         if (!writerRes.ok) {
-            return failWriting(writerRes.code as WritingFailureCode, `writer role "main" unavailable: ${writerRes.code}`);
+            return failWriting(writerRes.code as WritingFailureCode, `writer role "prose" unavailable: ${writerRes.code}`, {role: writerRes.role ?? "prose"});
         }
         try {
             computeWriterModelBudget(writerRes.info, 4000 + outlineLength, targetWords ?? 3000);
         } catch (error) {
             if (error instanceof FlowError) {
-                return failWriting(error.code as WritingFailureCode, error.detail);
+                return failWriting(error.code as WritingFailureCode, error.detail, {role: "prose"});
             }
             throw error;
         }
 
         if (preset === "quality_review" && maxRounds > 0) {
-            const reviewerChain = explicitReviewerRole !== undefined ? [explicitReviewerRole] : ["fast", "main"];
+            const reviewerChain = explicitReviewerRole !== undefined ? [explicitReviewerRole] : ["fast"];
             let reviewerOk = false;
             let lastCode: WritingFailureCode = "role-unbound";
+            let lastRole: string = reviewerChain[0]!;
             for (const role of reviewerChain) {
                 const res = port.resolve({settings, purpose: "background", profile: QUALITY_WRITING_FLOW_ID, role});
                 if (res.ok) {
@@ -2042,9 +2045,10 @@ export class WritingPipelineCore implements WritingPipelineService {
                     break;
                 }
                 lastCode = res.code as WritingFailureCode;
+                lastRole = res.role ?? role;
             }
             if (!reviewerOk) {
-                return failWriting(lastCode, `reviewer role (${reviewerChain.join(" -> ")}) unavailable: ${lastCode}`);
+                return failWriting(lastCode, `reviewer role (${reviewerChain.join(" -> ")}) unavailable: ${lastCode}`, {role: lastRole});
             }
         }
 

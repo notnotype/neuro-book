@@ -59,33 +59,40 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     await page.getByRole("menuitem", {name: "拆节拍设置…"}).click();
     const section = page.locator("[data-split-settings]");
     await expect(section).toBeInViewport({ratio: 0.9});
-    const model = section.locator("input[role='combobox']");
-    await expect(model).toHaveValue("跟随默认");
-    await model.click();
-    await page.getByRole("option", {name: /^m\b/u}).click();
-    await expect(model).toHaveValue("m");
+    const modelLink = section.locator("[data-split-model-link]");
+    await expect(modelLink).toContainText("剧情整理");
+    await expect(modelLink).toContainText("跟主力");
+    await expect(modelLink).toContainText("m");
     await section.locator("textarea").fill(EXTRA);
     await section.locator("textarea").blur();
     await section.locator("[data-split-prompt-toggle]").click();
     await expect(section.locator('[data-split-prompt-part="user"]')).toContainText(EXTRA);
+    await modelLink.click();
+    await expect(page.locator("[data-role-row='plot']")).toBeVisible();
+    await expect(page.locator("[data-role-row='plot'] [data-role-model] input[role='combobox']")).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(section).toHaveCount(0);
+    await expect(page.locator("[data-role-row='plot']")).toHaveCount(0);
 
     // 拆：第一次停下，第二次拆完。
-    await page.locator('[data-tab-value="write"]:visible').click();
-    if (await cheat(page).locator('[data-cheat-turn="draft"]').count() > 0) await cheat(page).locator('[data-cheat-turn="draft"]').click();
+    await page.locator('[data-tab-value="draft"]:visible').click();
     await cheat(page).locator("[data-cheat-draft-text]").fill(ROUGH);
-    // 单独选了模型、写了要求：没额度、回话认不出来时，“去设置”都停在“拆节拍”那一处。
+    // 没额度时“去设置”跳到默认模型页的“剧情整理”行；写了额外要求后回话认不出来，“去设置”停在“拆节拍”那一处。
     const strip = cheat(page).locator("[data-cheat-split-strip]");
-    for (const [failed, words] of [[{status: 402}, "额度用完了"], ["好的，这一章写得很有张力。", "可能是额外要求"]] as const) {
-        await venue.control("/scriptFor", {text: "<draft>", replies: [failed]});
-        await cheat(page).locator('[data-cheat-split="split"]').click();
-        await expect(strip).toContainText(words);
-        await strip.locator("[data-cheat-split-models]").click();
-        await expect(section).toBeInViewport({ratio: 0.9});
-        await page.keyboard.press("Escape");
-        await expect(section).toHaveCount(0);
-    }
+    await venue.control("/scriptFor", {text: "<draft>", replies: [{status: 402}]});
+    await cheat(page).locator('[data-cheat-split="split"]').click();
+    await expect(strip).toContainText("额度用完了");
+    await strip.locator("[data-cheat-split-models]").click();
+    await expect(page.locator("[data-role-row='plot'] [data-role-model] input[role='combobox']")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-role-row='plot']")).toHaveCount(0);
+
+    await venue.control("/scriptFor", {text: "<draft>", replies: ["好的，这一章写得很有张力。"]});
+    await cheat(page).locator('[data-cheat-split="split"]').click();
+    await expect(strip).toContainText("可能是额外要求");
+    await strip.locator("[data-cheat-split-models]").click();
+    await expect(section).toBeInViewport({ratio: 0.9});
+    await page.keyboard.press("Escape");
+    await expect(section).toHaveCount(0);
     await venue.splits({车站: {text: "星瑕在车站等星瑾", people: ["星瑕"]}});
     await venue.control("/hold");
     await cheat(page).locator('[data-cheat-split="split"]').click();
@@ -98,7 +105,7 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     await expect(cheat(page).locator("[data-cheat-split-done]")).toBeVisible();
 
     // 写正文：收下以后自动去对，头一次没额度。
-    await page.locator('[data-tab-value="outline"]:visible').click();
+    await page.locator('[data-tab-value="beats"]:visible').click();
     await venue.reply(PROSE);
     await venue.control("/scriptFor", {text: "<beats>", replies: [{status: 402}]});
     await writeButton(page).click();

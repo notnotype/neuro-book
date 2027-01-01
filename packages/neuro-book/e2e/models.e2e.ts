@@ -217,6 +217,10 @@ test("验收 1：接上一家中转站、换密钥与 Esc 不关窗、env:、重
     await expect(page.locator("[data-connect-leave]")).toHaveCount(0);
     await switchTab(page, "默认模型");
     await expect(page.locator("[data-role-row='main']")).toBeVisible();
+    await expect(page.locator("[data-role-row='main'] [data-role-unbound]")).toHaveCount(1);
+    await expect(page.locator("[data-role-row] [data-role-unbound]")).toHaveCount(1);
+    await expect(page.locator("[data-role-row='prose']")).toBeVisible();
+    await expect(page.locator("[data-role-row='plot']")).toBeVisible();
     await switchTab(page, "服务商");
     await connectTo(page, "relay", "sk-e2e-not-real-0001");
     await finishWithWindow(page);
@@ -607,6 +611,7 @@ test("验收 6：接上这台电脑上的模型：没说一次能读多少的当
 
     await switchTab(page, "默认模型");
     await expect(page.locator("[data-role-row='main'] [data-role-unbound]")).toHaveCount(0);
-    const roleRows = page.locator("[data-role-row]");
-    await expect(page.locator("[data-role-row] [data-role-unbound]")).toHaveCount(await roleRows.count() - 1);
+    await expect(page.locator("[data-role-row] [data-role-unbound]")).toHaveCount(0);
+    await expect(page.locator("[data-role-row='prose']")).toContainText("跟主力");
+    await expect(page.locator("[data-role-row='plot']")).toContainText("跟主力");
 });

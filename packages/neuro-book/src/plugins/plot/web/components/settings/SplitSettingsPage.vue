@@ -1,10 +1,11 @@
 <script setup lang="ts">
-/** 设置“写作与编辑”里的“拆节拍”一组（同名 .md）：用哪个模型、额外要求、完整的提示词。 */
-import {Button, SearchSelect} from "@notnotype/nb-ui/components";
+/** 设置“写作与编辑”里的“拆节拍”一组（同名 .md）：当前使用的“剧情整理”模型（点过去改）、额外要求、完整的提示词。 */
+import {Button} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref, watch} from "vue";
 
-import {FOLLOW_MODEL, modelChoiceField} from "nbook/plugins/models/shared/contracts";
+import {builtinRoleNameKey, modelsText} from "nbook/plugins/models/shared/contracts";
+import type {SnapshotRole} from "nbook/plugins/models/shared/contracts";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingsService} from "nbook/shared/settings";
 import SettingsDisclosureRow from "nbook/ui/settings/SettingsDisclosureRow.vue";
@@ -18,20 +19,54 @@ import {usePlotText} from "../../text";
 
 defineOptions({name: "SplitSettingsPage"});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     context: SettingsPageContext;
     settings: SettingsService;
     models: SplitModels;
-}>();
+    /** 打开“默认模型”页并停在“剧情整理”那一行。 */
+    openRole?: () => void;
+}>(), {openRole: () => undefined});
 
 const text = usePlotText();
 const port = useText();
-const {"split.model": modelSetting, "split.extra": extraSetting} = splitSettings.settings;
+const {"split.extra": extraSetting} = splitSettings.settings;
 
 props.models.start();
-watch(() => props.settings.get(modelSetting), (value) => props.models.want(value), {immediate: true});
-const fieldOf = (value: string) => modelChoiceField({value, role: SPLIT_ROLE, snapshot: props.models.snapshot.value, models: props.models.rows.value, failed: props.models.failed.value, text: port});
-const model = computed(() => fieldOf(props.settings.get(modelSetting)));
+
+function roleLabel(role: SnapshotRole | undefined, fallback: string): string {
+    if (role === undefined) return fallback;
+    const key = builtinRoleNameKey(role);
+    if (key !== null) return port.t(modelsText(key));
+    return role.name === "" ? role.id : role.name;
+}
+
+const modelSummary = computed((): {readonly text: string; readonly warning: boolean} => {
+    const snapshot = props.models.snapshot.value;
+    if (snapshot === null) {
+        return props.models.failed.value
+            ? {text: text("splitSettings.model.serviceUnavailable"), warning: true}
+            : {text: text("splitSettings.model.loading"), warning: false};
+    }
+    const lookup = props.models.rows.value.lookup;
+    const nameOf = (reference: string): string => lookup.get(reference)?.name ?? reference;
+    const plotRole = snapshot.roles.find((role) => role.id === SPLIT_ROLE);
+    const mainRole = snapshot.roles.find((role) => role.id === "main");
+    const role = roleLabel(plotRole, text("splitSettings.model.fallbackRole"));
+
+    if (plotRole !== undefined && plotRole.model !== null) {
+        const model = nameOf(plotRole.model);
+        return plotRole.status === "ok"
+            ? {text: text("splitSettings.model.bound", {role, model}), warning: false}
+            : {text: text("splitSettings.model.boundBroken", {role, model}), warning: true};
+    }
+    if (mainRole !== undefined && mainRole.model !== null) {
+        const model = nameOf(mainRole.model);
+        return (plotRole?.status ?? mainRole.status) === "ok"
+            ? {text: text("splitSettings.model.followMain", {role, model}), warning: false}
+            : {text: text("splitSettings.model.followMainBroken", {role, model}), warning: true};
+    }
+    return {text: text("splitSettings.model.unbound", {role}), warning: true};
+});
 
 /** 和真正发出去的同一份写法，只是材料换成写着“这里放什么”的占位。 */
 const user = computed(() => withExtra(splitUser({
@@ -57,22 +92,25 @@ async function copy(): Promise<void> {
 
 <template>
     <SettingsGroup :title="text('settingsPages.split.title')" data-split-settings>
-        <SettingsFieldRow v-slot="field" :context="context" :settings="settings" :setting="modelSetting">
-            <div class="split-settings__model">
-                <SearchSelect
-                    :id="field.id"
-                    size="sm"
-                    :model-value="fieldOf(field.value).value"
-                    :options="fieldOf(field.value).options"
-                    :disabled="field.disabled || model.disabled"
-                    :aria-describedby="field.describedby"
-                    data-split-model
-                    @update:model-value="(value: string) => field.write(value)"
-                />
-                <small v-if="model.warning" class="split-settings__note split-settings__note--warning" role="status" data-split-model-warning><span class="i-lucide-triangle-alert" aria-hidden="true" />{{ model.hint }}</small>
-                <small v-else-if="model.value === FOLLOW_MODEL && model.hint !== ''" class="split-settings__note" data-split-model-follow>{{ model.hint }}</small>
-            </div>
-        </SettingsFieldRow>
+        <div class="split-settings__role-wrap">
+            <button type="button" class="split-settings__role-row nb-ui-focus-ring-inset" data-split-model-link @click="props.openRole()">
+                <span class="split-settings__role-text">
+                    <span class="split-settings__role-title">{{ text("splitSettings.model.title") }}</span>
+                    <span
+                        class="split-settings__role-summary"
+                        :class="{'split-settings__role-summary--warning': modelSummary.warning}"
+                        data-split-model-summary
+                    >
+                        <span v-if="modelSummary.warning" class="i-lucide-triangle-alert split-settings__warn-icon" aria-hidden="true" />
+                        <span>{{ modelSummary.text }}</span>
+                    </span>
+                </span>
+                <span class="split-settings__role-action">
+                    <span>{{ text("splitSettings.model.change") }}</span>
+                    <span class="i-lucide-chevron-right split-settings__chevron" aria-hidden="true" />
+                </span>
+            </button>
+        </div>
         <SettingsFieldRow :context="context" :settings="settings" :setting="extraSetting" data-split-extra />
         <SettingsDisclosureRow :title="text('splitSettings.prompt.title')" :open="open" :toggle-attrs="{'data-split-prompt-toggle': ''}" @toggle="open = !open">
             <template #actions>
@@ -89,25 +127,83 @@ async function copy(): Promise<void> {
 </template>
 
 <style scoped>
-.split-settings__model {
-    display: grid;
-    width: 260px;
-    max-width: 100%;
-    gap: var(--space-2);
+.split-settings__role-wrap {
+    margin-inline: calc(-1 * var(--space-6));
 }
 
-.split-settings__note {
+.split-settings__role-row {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: 14px var(--space-6);
+    border: 0;
+    background: transparent;
+    color: var(--text-main);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.split-settings__role-row:hover {
+    background: color-mix(in srgb, var(--text-main) 3.5%, transparent);
+}
+
+.split-settings__role-text {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.split-settings__role-title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 20px;
+    color: var(--text-main);
+}
+
+.split-settings__role-summary {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
     color: var(--text-muted);
     font-size: var(--text-xs);
     line-height: 18px;
 }
 
-.split-settings__note--warning {
+.split-settings__role-summary--warning {
     color: var(--status-warning);
+}
+
+.split-settings__warn-icon {
+    width: 13px;
+    height: 13px;
+    flex: none;
+}
+
+.split-settings__role-action {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.split-settings__role-row:hover .split-settings__role-action {
+    color: var(--text-main);
+}
+
+.split-settings__chevron {
+    width: 14px;
+    height: 14px;
 }
 
 /* 提示词有几十行：在自己的框里滚，不把下面的设置推到几屏以外。 */

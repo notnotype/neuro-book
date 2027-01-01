@@ -48,11 +48,19 @@ const state = (box: string, value: string) => ({op: "set" as const, at: {entry: 
 describe("收下一稿以后", () => {
     test("写到的标成已写，没写到的留着；说得出对上几条、还差几条", async () => {
         const [a, b] = [book.beat("1", "星瑾摔碎盒子", 1), book.beat("1", "星瑾离家", 2)];
+        app.model.boundRoles.add("plot");
         app.model.queue(reply([1, SMASH]));
         const run = await app.accept("1", SMASH);
         expect(run).toMatchObject({state: "completed", flow: "nbook.writing.record", note: "第 1 章"});
+        expect(app.model.resolvedRoles).toEqual(["plot"]);
+        expect(app.model.requests[0]?.model).toBe("fake/plot");
         expect(book.written()).toEqual([a]);
         expect(app.recorder.result(run.run)).toMatchObject({matched: 1, missing: 1, stuck: [], cut: false, undone: false});
+
+        // plot 绑定了不可用模型时，手动对上正文当场返回 unknown-model 并带出 role: "plot"。
+        app.model.brokenRoles.set("plot", "unknown-model");
+        expect(await app.recorder.match({project: PROJECT, requestId: "broken-plot", chapterId: "1", chapterPath: "manuscripts.binder/00001-.md"})).toMatchObject({ok: false, code: "unknown-model", role: "plot"});
+        app.model.brokenRoles.delete("plot");
         expect(app.recorder.latest(PROJECT, "1")).toMatchObject({beats: [a], seen: sentenceKeys(SMASH), undone: false});
         expect(app.matches.map((match) => match.run)).toEqual([run.run]);
         expect(book.change(b).told[0]!.source).toBe("outline");

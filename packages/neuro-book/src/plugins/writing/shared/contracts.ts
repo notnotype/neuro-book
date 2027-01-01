@@ -450,6 +450,7 @@ export type PostVerifyInput = Static<typeof PostVerifyInputSchema>;
 
 export type WritingFailureCode =
     | "role-unbound"
+    | "unknown-model"
     | "no-model"
     | "no-credentials"
     | "context-insufficient"
@@ -473,7 +474,7 @@ export type WritingFailureCode =
 
 export type WritingOutcome<T> =
     | {readonly ok: true; readonly value: T}
-    | {readonly ok: false; readonly code: WritingFailureCode; readonly detail: string; readonly run?: string};
+    | {readonly ok: false; readonly code: WritingFailureCode; readonly detail: string; readonly run?: string; readonly role?: string};
 
 export interface WritingToolReceipt {
     readonly action: "start" | "status" | "stop";
@@ -525,10 +526,11 @@ export interface WritingPipelineService {
 
 export const writingPipelineKey: ServiceKey<WritingPipelineService> = defineServiceKey<WritingPipelineService>("nbook.writing/pipeline");
 
-const Detail = Type.Object({detail: Type.String(), run: Type.Optional(Type.String())}, {additionalProperties: false});
+const Detail = Type.Object({detail: Type.String(), run: Type.Optional(Type.String()), role: Type.Optional(Type.String())}, {additionalProperties: false});
 
 const startErrors = {
     "role-unbound": Detail,
+    "unknown-model": Detail,
     "no-model": Detail,
     "no-credentials": Detail,
     "context-insufficient": Detail,
@@ -603,6 +605,7 @@ export const writingPipelineContract = defineRemoteService({
                 "commit-stale": Detail,
                 "no-model": Detail,
                 "role-unbound": Detail,
+                "unknown-model": Detail,
                 "no-credentials": Detail,
                 "project-unavailable": Detail,
             },

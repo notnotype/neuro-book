@@ -80,20 +80,27 @@ function roleDescriptionOf(role: ModelsSnapshot["roles"][number]): RoleOption["d
 
 export function roleOptions(snapshot: ModelsSnapshot, lookup: ReadonlyMap<string, {readonly name: string} | null>): RoleOption[] {
     const providers = new Map(snapshot.providers.map((provider) => [provider.id, provider] as const));
+    const mainRole = snapshot.roles.find((role) => role.id === "main") ?? null;
+    const mainBound = mainRole === null || mainRole.model === null ? null : splitReference(mainRole.model);
+    const mainProvider = mainBound === null ? undefined : providers.get(mainBound.provider);
+    const mainModelLabel = mainRole === null || mainRole.model === null ? null : lookup.get(mainRole.model)?.name ?? mainRole.model;
     return snapshot.roles.map((role) => {
+        const followingMain = role.id !== "main" && role.model === null;
         const bound = role.model === null ? null : splitReference(role.model);
-        const provider = bound === null ? undefined : providers.get(bound.provider);
+        const provider = followingMain ? mainProvider : bound === null ? undefined : providers.get(bound.provider);
         const description = roleDescriptionOf(role);
         return {
             key: roleReference(role.id),
             id: role.id,
             name: roleNameOf(role),
             axis: role.axis,
-            modelLabel: role.model === null ? null : lookup.get(role.model)?.name ?? role.model,
+            builtin: role.builtin,
+            modelLabel: followingMain ? mainModelLabel : role.model === null ? null : lookup.get(role.model)?.name ?? role.model,
+            ...(followingMain ? {followingMain: true} : {}),
             status: role.status,
             icon: {kind: "class", name: roleIconClass(role.id, role.icon)},
             ...(provider === undefined ? {} : {modelIcon: providerIconRef(provider)}),
-            effort: role.effort,
+            effort: followingMain ? (mainRole?.effort ?? null) : role.effort,
             ...(description === undefined ? {} : {description}),
         };
     });

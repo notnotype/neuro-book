@@ -29,7 +29,7 @@ import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
-import {modelsSettingsContract, PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
+import {modelsSettingsContract, PROVIDERS_SECTION, ROLES_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
@@ -80,7 +80,7 @@ import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
 import {chapterOfSplit, SPLIT_FLOW} from "../shared/split";
-import {SPLIT_SECTION, SPLIT_SECTION_DECLARATION, splitSettings} from "../shared/split-settings";
+import {SPLIT_ROLE, SPLIT_SECTION, SPLIT_SECTION_DECLARATION, splitSettings} from "../shared/split-settings";
 import {createSplitModels} from "./split-models";
 import {createAuditStats} from "./audit-stats";
 import {arrangeSketch} from "./nav-items";
@@ -440,6 +440,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const newEntry = (): void => execute("nbook.canon.new-entry", {});
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
             const openModels = (): void => execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, layer: "user"});
+            const openPlotRole = (): void => execute(OPEN_SETTINGS_COMMAND, {section: ROLES_SECTION, focus: SPLIT_ROLE, layer: "user"});
             const openSplitSettings = (): void => execute(OPEN_SETTINGS_COMMAND, {section: SPLIT_SECTION, layer: "user"});
             // 先交翻译端口：拍商店读进来的章名、卷名就按界面语言写。没有窗口引擎的测试场地按源语言取字
             const windowText = await context.services.resolve(windowTextKey);
@@ -845,11 +846,12 @@ export const plotBrowserPlugin: PluginDefinition = {
             };
             const splitPlace: SplitPlace = {
                 choices: () => {
-                    if (settings.status !== "resolved") return {model: "", extra: ""};
-                    const {"split.model": model, "split.extra": extra} = splitSettings.settings;
-                    return {model: settings.instance.get(model), extra: settings.instance.get(extra)};
+                    if (settings.status !== "resolved") return {extra: ""};
+                    const {"split.extra": extra} = splitSettings.settings;
+                    return {extra: settings.instance.get(extra)};
                 },
                 open: openSplitSettings,
+                openRole: openPlotRole,
             };
             const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
@@ -992,6 +994,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         inheritAttrs: false,
                         props: {context: {type: Object as PropType<EditorPageContext<Record<string, unknown>>>, required: true}},
                         setup(props) {
+                            provide(SPLIT_PLACE, splitPlace);
                             cheatPagesMounted += 1;
                             cheatPageMounted.value = true;
                             onScopeDispose(() => {
@@ -1030,7 +1033,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const splitModels = createSplitModels(context.remote.use(modelsSettingsContract));
             context.signal.addEventListener("abort", () => splitModels.dispose(), {once: true});
             /** “拆节拍”设置的那一页：没有设置服务的测试场地没有设置窗口，也就没有这一页。 */
-            const splitSettingsPage = settingsPage(() => import("./components/settings/SplitSettingsPage.vue"), () => ({settings: settings.status === "resolved" ? settings.instance : null, models: splitModels}));
+            const splitSettingsPage = settingsPage(() => import("./components/settings/SplitSettingsPage.vue"), () => ({settings: settings.status === "resolved" ? settings.instance : null, models: splitModels, openRole: openPlotRole}));
             return {
                 contributions: {
                     [SETTINGS_PAGES_POINT]: {[SPLIT_SECTION]: splitSettingsPage},

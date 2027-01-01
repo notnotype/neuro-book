@@ -53,19 +53,26 @@ function makeSnapshot(providers: SnapshotProvider[], roles: SnapshotRole[]): Mod
 }
 
 describe("hasRoleAttention", () => {
-    it("全部角色已绑定且所属服务商健康时返回 false", () => {
+    it("仅绑定主力且所属服务商健康、其余非主力角色未绑定（跟随主力）时返回 false", () => {
         const snapshot = makeSnapshot(
             [makeProvider()],
-            [makeRole({id: "main"}), makeRole({id: "fast"}), makeRole({id: "compaction", axis: "specialist"})],
+            [
+                makeRole({id: "main"}),
+                makeRole({id: "fast", model: null, status: "ok"}),
+                makeRole({id: "compaction", axis: "specialist", model: null, status: "ok"}),
+                makeRole({id: "prose", axis: "specialist", model: null, status: "ok"}),
+                makeRole({id: "plot", axis: "specialist", model: null, status: "ok"}),
+            ],
         );
         expect(hasRoleAttention(snapshot, new Map())).toBe(false);
     });
 
-    it("任一角色未绑定、模型不可用或无凭据时返回 true", () => {
+    it("主力未绑定，或显式绑定了模型的角色模型不可用或无凭据时返回 true", () => {
         const provider = makeProvider();
-        expect(hasRoleAttention(makeSnapshot([provider], [makeRole({model: null, status: "unbound"})]), new Map())).toBe(true);
+        expect(hasRoleAttention(makeSnapshot([provider], [makeRole({id: "main", model: null, status: "unbound"})]), new Map())).toBe(true);
         expect(hasRoleAttention(makeSnapshot([provider], [makeRole({status: "unknown-model"})]), new Map())).toBe(true);
         expect(hasRoleAttention(makeSnapshot([provider], [makeRole({status: "no-credentials"})]), new Map())).toBe(true);
+        expect(hasRoleAttention(makeSnapshot([provider], [makeRole({id: "main"}), makeRole({id: "deep", model: "deepseek/gone", status: "unknown-model"})]), new Map())).toBe(true);
     });
 
     it("角色绑定的服务商拉取报错、额度用完或测出鉴权失败时返回 true；无关服务商出错不影响", () => {

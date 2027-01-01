@@ -255,6 +255,7 @@ export default {
             title: "Choose a model",
             sessionOnly: "Applies to this session only",
             unbound: "No model chosen",
+            followMain: "Follow Main",
             specialist: "Specialized tasks",
             search: "Search models or providers",
             noMatch: "No matching models",

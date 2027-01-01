@@ -141,8 +141,10 @@ export interface InlineChapterSource {
 /** 没写成、没收下的原因，写在稿纸底部的框里。 */
 export interface ChapterDraftFailure {
     readonly text: TextRef;
-    /** 要去设置里才解决得了的：选模型，或填密钥、看额度。 */
+    /** 要去设置里才解决得了的：选模型，或填密钥。 */
     readonly settings: "roles" | "providers" | null;
+    /** `settings === "roles"` 时要定位到的角色 id（例如 `prose`、`fast`、`plot`、`main`）。 */
+    readonly focus?: string | null;
     /** 这一稿放不进正文了，给作者一个复制它的按钮。 */
     readonly copy: boolean;
 }

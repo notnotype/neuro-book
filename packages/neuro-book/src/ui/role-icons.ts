@@ -6,7 +6,7 @@
  */
 
 /** 角色图标的键，顺序就是选图标菜单里的顺序；每个键在语言目录里要有 `roles.icons.<键>` 的名字（模型设置页）。 */
-export const ROLE_ICON_KEYS = ["feather", "bolt", "star", "telescope", "fold-vertical", "library", "pen", "brain", "book-open", "search", "wand", "scale", "shield", "languages", "palette", "flask"] as const;
+export const ROLE_ICON_KEYS = ["feather", "bolt", "star", "telescope", "fold-vertical", "list-tree", "library", "pen", "brain", "book-open", "search", "wand", "scale", "shield", "languages", "palette", "flask"] as const;
 export type RoleIconKey = (typeof ROLE_ICON_KEYS)[number];
 
 export const ROLE_ICONS: Readonly<Record<RoleIconKey, string>> = {
@@ -15,6 +15,7 @@ export const ROLE_ICONS: Readonly<Record<RoleIconKey, string>> = {
     star: "i-lucide-star",
     telescope: "i-lucide-telescope",
     "fold-vertical": "i-lucide-fold-vertical",
+    "list-tree": "i-lucide-list-tree",
     library: "i-lucide-library",
     pen: "i-lucide-pen-line",
     brain: "i-lucide-brain",
@@ -35,6 +36,8 @@ export const BUILTIN_ROLE_ICONS: Readonly<Record<string, string>> = {
     main: "star",
     deep: "telescope",
     compaction: "fold-vertical",
+    prose: "pen",
+    plot: "list-tree",
 };
 
 export const DEFAULT_ROLE_ICON = "i-lucide-sparkles";

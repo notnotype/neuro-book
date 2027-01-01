@@ -35,6 +35,7 @@ function toRemoteResult<T>(result: WritingOutcome<T>) {
     return fail(result.code as never, {
         detail: result.detail,
         ...(result.run === undefined ? {} : {run: result.run}),
+        ...(result.role === undefined ? {} : {role: result.role}),
     });
 }
 
@@ -86,7 +87,7 @@ function createMatchRemote(core: WritingPipelineCore, recorder: ChapterRecorder,
                 const resolved = await core.projectIdOf(input.project);
                 if (!resolved.ok) return fail("project-unavailable", {detail: resolved.detail});
                 const started = await recorder.match({...input, project: resolved.value});
-                return started.ok ? ok({run: started.run}) : fail(started.code, {detail: started.detail});
+                return started.ok ? ok({run: started.run}) : fail(started.code, {detail: started.detail, ...(started.role === undefined ? {} : {role: started.role})});
             },
             latest: async ({project, chapterId}) => {
                 const resolved = await core.projectIdOf(project);

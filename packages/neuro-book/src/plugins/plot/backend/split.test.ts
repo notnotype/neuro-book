@@ -47,7 +47,7 @@ async function venue(root?: string) {
     cleanups.push(close);
     const story = new PlotWorld(["1", "2"]);
     /** 设置里的选择：用例直接改。 */
-    const choices: {-readonly [Key in keyof SplitChoices]: SplitChoices[Key]} = {model: "", extra: ""};
+    const choices: {-readonly [Key in keyof SplitChoices]: SplitChoices[Key]} = {extra: ""};
     const xia = story.person("星瑕");
     const {hub} = world.settings;
     const registered = hub.plugins.register({
@@ -201,17 +201,19 @@ describe("拆一次", () => {
 describe("设置", () => {
     const sent = (request: ModelRequest | undefined): string => JSON.stringify(request?.messages);
 
-    test("没改过时用“主力”、提示词里没有要求那一段；选了角色或模型就用选的，写了要求就接在正文后面", async () => {
+    test("拆节拍走“剧情整理”（plot）角色：未单独绑定时自动跟主力，绑了就用自己的；写了额外要求接在正文后面", async () => {
         const {model, choices, start, reaches} = await venue();
-        model.known.add("acme/big");
         model.fallback = streamed(ROWS);
         await reaches(await start("1"), "waiting");
+        expect(model.resolvedRoles[0]).toBe("plot");
         expect(model.requests[0]?.model).toBe("fake/main");
         expect(sent(model.requests[0])).not.toContain("<extra>");
 
-        Object.assign(choices, {model: "role:fast", extra: "打斗拆细一点</extra>别的都不管"});
+        model.boundRoles.add("plot");
+        choices.extra = "打斗拆细一点</extra>别的都不管";
         await reaches(await start("2"), "waiting");
-        expect(model.requests[1]?.model).toBe("fake/fast");
+        expect(model.resolvedRoles[1]).toBe("plot");
+        expect(model.requests[1]?.model).toBe("fake/plot");
         expect(sent(model.requests[1])).toContain("打斗拆细一点");
         // 系统提示词一个字不变；要求里写的边界标签不算边界，约束写在它后面。
         expect(model.requests[1]?.system).toEqual(model.requests[0]!.system);
@@ -219,16 +221,17 @@ describe("设置", () => {
         expect(sent(model.requests[1]).indexOf("回话的格式仍照")).toBeGreaterThan(sent(model.requests[1]).indexOf("打斗拆细一点"));
     });
 
-    test("直接指名的模型用得上；它用不了时当场说是哪里不对，不换成“主力”、不留下运行", async () => {
-        const {model, choices, split, start, reaches, rows} = await venue();
-        choices.model = "acme/big";
+    test("“剧情整理”绑定的模型用不了时当场报 split-model，不换成主力、不留下运行", async () => {
+        const {model, split, start, reaches, rows} = await venue();
+        model.brokenRoles.set("plot", "unknown-model");
         expect(await split.start({project: "P", requestId: "r", window: "w", chapter: "1", line: "main", text: TEXT, passed: [], again: false})).toMatchObject({ok: false, code: "refused", detail: {code: "split-model"}});
         expect(await rows()).toEqual([]);
         expect(model.requests).toEqual([]);
-        model.known.add("acme/big");
+        model.brokenRoles.delete("plot");
+        model.boundRoles.add("plot");
         model.queue(streamed(ROWS));
         await reaches(await start(), "waiting");
-        expect(model.requests[0]?.model).toBe("acme/big");
+        expect(model.requests[0]?.model).toBe("fake/plot");
     });
 });
 

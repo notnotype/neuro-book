@@ -8,12 +8,13 @@ import type {FlowRunSummary} from "nbook/plugins/workflow/shared/contracts";
 import {RECORD_FAILURES} from "../shared/match";
 import {writingText} from "../shared/text";
 
-type Known = "unbound" | "auth" | "quota" | "rate-limit" | "network" | "length" | "gate" | "context" | "style" | "limit" | "interrupted" | "lost" | "outline" | "active" | "changed" | "moved" | "partly" | "blocked" | "unreadable" | "world" | "cut-off" | "unmatched" | "other";
+type Known = "unbound" | "unavailable" | "auth" | "quota" | "rate-limit" | "network" | "length" | "gate" | "context" | "style" | "limit" | "interrupted" | "lost" | "outline" | "active" | "changed" | "moved" | "partly" | "blocked" | "unreadable" | "world" | "cut-off" | "unmatched" | "other";
 
 /** 服务端与运行上的错误码归到几句话里；运行上的模型错误码是 `model-` 加模型服务交回的类别。 */
 const REASONS: Readonly<Record<string, Known>> = {
     "role-unbound": "unbound",
     "no-model": "unbound",
+    "unknown-model": "unavailable",
     "no-credentials": "auth",
     "model-auth": "auth",
     "model-quota": "quota",
@@ -33,15 +34,31 @@ const REASONS: Readonly<Record<string, Known>> = {
     [RECORD_FAILURES.refused]: "world",
     "partly-there": "partly",
 };
-const SETTINGS: Partial<Record<Known, NonNullable<ChapterDraftFailure["settings"]>>> = {unbound: "roles", auth: "providers", quota: "providers"};
+const SETTINGS: Partial<Record<Known, NonNullable<ChapterDraftFailure["settings"]>>> = {unbound: "roles", unavailable: "roles", quota: "roles", context: "roles", auth: "providers"};
 
-export const say = (reason: Known): ChapterDraftFailure => ({text: writingText(`errors.${reason}`), settings: SETTINGS[reason] ?? null, copy: reason === "moved" || reason === "partly"});
-export const failureOf = (code: string): ChapterDraftFailure => say(REASONS[code] ?? "other");
+/** 从远程失败细节里取出出问题的模型角色 id（服务端启动前预检带上）。 */
+export function failureRoleOf(detail: unknown): string | null {
+    if (typeof detail !== "object" || detail === null) return null;
+    const role = (detail as {readonly role?: unknown}).role;
+    return typeof role === "string" && role !== "" ? role : null;
+}
+
+export const say = (reason: Known, focus?: string | null): ChapterDraftFailure => ({
+    text: writingText(`errors.${reason}`),
+    settings: SETTINGS[reason] ?? null,
+    ...(SETTINGS[reason] === "roles" && focus ? {focus} : {}),
+    copy: reason === "moved" || reason === "partly",
+});
+export const failureOf = (code: string, role?: string | null): ChapterDraftFailure => say(REASONS[code] ?? "other", role);
 export const reasonText = (reason: Known): TextRef => say(reason).text;
 
 /** 停下的运行为什么没做完；做完了，或作者自己停的，为 null。`written`：有没有留下能收的稿。 */
 export function runFailure(run: FlowRunSummary, written: boolean): ChapterDraftFailure | null {
-    if (run.state === "failed") return failureOf(run.error ?? "");
+    if (run.state === "failed") {
+        const error = run.error ?? "";
+        const role = error === "role-unbound" || error === "no-model" ? "main" : run.phase === "review" || run.phase === "reverify" ? "fast" : "prose";
+        return failureOf(error, role);
+    }
     if (run.state === "interrupted") return say(written ? "interrupted" : "lost");
     if (run.state === "completed") return written ? null : say("gate");
     return run.state === "paused" ? (written ? null : say("other")) : run.state === "incompatible" ? say("other") : null;
@@ -50,5 +67,8 @@ export function runFailure(run: FlowRunSummary, written: boolean): ChapterDraftF
 /** 没对上正文的原因；作者自己停的、对完了的为 null。 */
 export function matchFailure(run: FlowRunSummary): ChapterDraftFailure | null {
     if (run.state === "interrupted") return say("cut-off");
-    return run.state === "failed" || run.state === "incompatible" ? say(REASONS[run.error ?? ""] ?? "unmatched") : null;
+    if (run.state !== "failed" && run.state !== "incompatible") return null;
+    const error = run.error ?? "";
+    const role = error === "role-unbound" || error === "no-model" ? "main" : "plot";
+    return say(REASONS[error] ?? "unmatched", role);
 }
