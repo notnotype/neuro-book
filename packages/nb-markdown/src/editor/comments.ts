@@ -618,8 +618,15 @@ export function removeComment(editor: Editor, ref: CommentRef): boolean {
         if (node === null) return false;
         const $at = state.doc.resolve(at);
         if (!$at.parent.canReplace($at.index(), $at.index() + 1, node.content)) return false;
-        tr.replaceWith(at, at + node.nodeSize, node.content);
-        // 整个容器换成它的内容，原来落在里面的光标会被映射到被替换范围的一端；容器的开标记没有了，里面的位置各减 1，后面的各减 2（输出 34：删后光标留在原处）。
+        // 优先用 `tr.lift` 只解开 `commentBlock` 壳：内部文字不整体替换，光标、装饰与行内草稿位置都按 -1 精确映射，
+        // 既不误触发行内草稿的“正文被改”拦截，又让上层会话感知到块批注已被删除并走作废可找回提示。
+        const inner = node.childCount > 0 ? state.doc.resolve(at + 1).blockRange(state.doc.resolve(at + node.nodeSize - 1)) : null;
+        if (inner !== null && inner.parent === node && inner.depth === $at.depth + 1) {
+            tr.lift(inner, $at.depth);
+        } else {
+            tr.replaceWith(at, at + node.nodeSize, node.content);
+        }
+        // 整个容器换成它的内容，容器的开标记没有了，里面的位置各减 1，后面的各减 2（输出 34：删后光标留在原处）。
         const {anchor, head} = state.selection;
         const end = at + node.nodeSize;
         const shift = (pos: number): number => (pos <= at ? pos : pos < end ? pos - 1 : pos - 2);

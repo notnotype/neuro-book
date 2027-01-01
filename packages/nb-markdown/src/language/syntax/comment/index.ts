@@ -230,14 +230,14 @@ function inheritComments(transactions: ReadonlyArray<Transaction>, before: Edito
             for (const mark of effective) {
                 if (addCommentMarkIfAbsent(targetTr, start, end, mark)) addedAny = true;
             }
-            if (addedAny) {
-                appended = targetTr;
-                const active = effective.filter((mark) => mark.attrs.done !== true);
-                if (active.length > 0) continuation = {marks: active, end};
-            }
+            if (addedAny) appended = targetTr;
+            // 只要本次替换落在未处理批注里（即便换进来的字本身已带着同一标记而无需补加），就记下续写末尾，免得紧接着插字掉出批注。
+            const active = effective.filter((mark) => mark.attrs.done !== true);
+            if (active.length > 0) continuation = {marks: active, end};
         });
     });
-    return appended === null ? null : (appended as Transaction).setMeta(inheritKey, continuation);
+    if (appended === null && continuation === null) return null;
+    return (appended ?? state.tr).setMeta(inheritKey, continuation);
 }
 
 export const Comment = Mark.create({
