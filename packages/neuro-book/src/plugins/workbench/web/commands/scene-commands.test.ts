@@ -323,6 +323,22 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(scenes.state.ephemeral.arrangement[WRITING_SCENE_ID]!.parts![draft]).toMatchObject({form: "stacked", position: {x: 500, y: 90}});
     });
 
+    it("单独摆着的卡只拉了高：宽不记，接着挪它也不把宽定下来，别的窗口读得到", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {scenes} = await openSceneWindow(world, "w1");
+        const beats = "nbook.plot.chapter-beats";
+        const part = (store: SceneStore) => store.state.ephemeral.arrangement[WRITING_SCENE_ID]?.parts?.[beats];
+        scenes.actions.setPartRect(WRITING_SCENE_ID, beats, {x: 100, y: 90, width: 365, height: 500}, true);
+        scenes.actions.movePart(WRITING_SCENE_ID, beats, {position: {x: 110, y: 90}});
+        const tall = {form: "float", position: {x: 110, y: 90}, size: {height: 500}};
+        expect(part(scenes)).toEqual(tall);
+        const second = await openSceneWindow(world, "w2");
+        await waitUntil("读到摆法", () => part(second.scenes) !== undefined);
+        expect(part(second.scenes)).toEqual(tall);
+    });
+
     it("收起视图：场景按需打开的右岛收回，浮着时也一样，布局文档不动（views.md 输出 14）", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);

@@ -9,7 +9,7 @@
 
 ## 布局与交互
 
-- 最上面一行接上一章停在哪；再是每一组：组头、几条节拍、组底的汇总（变化、伏笔、秘密、呼应）。超过五条的一组把秘密放到组头下面，不用滚到底才看见要守什么。
+- 最上面写不能说破的；再是每一组：组头（出场的人、地点、时间）、几条节拍、组底的汇总（变化、伏笔、秘密）。上一章停在哪、呼应哪一章不写。超过五条的一组把秘密放到组头下面，不用滚到底才看见要守什么。
 - 作者定的一场戏写“第 N 场”与场名；没归场的几条临时归在一起，组头只写在场的人与地点，不编名字。
 - 秘密（[`ChapterOutlineSecrets`](ChapterOutlineSecrets.md)）只写这一组动到的几件的名字和读者知不知道；没动到、在场的人又还没都知道的收成“还要守住 N 件”。
 - 没归场、没写人物与地点的一组没有组头；这是常态，字色照常。只有一组时不写条数，卡头已经写了。补叙、预叙只写在组头。
@@ -25,19 +25,17 @@ type Props = {
     outline: ChapterOutline;
     nameOf: (id: string) => string | null;
     people: ReadonlyMap<string, PlotPerson>;
-    /** 这一章的节拍：标没标重点、引出了哪几章的事从这里取。 */
+    /** 这一章的节拍：标没标重点从这里取。 */
     items: readonly ChapterItem[];
     /** 作者写的“不能说破”。 */
-    avoid: readonly string[];
+    avoid?: readonly string[];
     /** `useOutlineNotes` 的结果。 */
     notes: OutlineNotes;
     /** 这一章的每条注释怎么画（`noteCards`），按注释的 id。 */
     cards: ReadonlyMap<string, NoteCard>;
-    blocked: string | null;
+    blocked?: string | null;
     /** 正亮着的几条。 */
-    lit: ReadonlySet<string>;
-    chapterNo: (chapter: string) => string;
-    chapterLabel: (chapter: string) => string;
+    lit?: ReadonlySet<string>;
 };
 type Emits = {"open-beat": [beat: string]};
 ```

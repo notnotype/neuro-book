@@ -6,7 +6,7 @@
 
 # ChapterOutlineLeaf
 
-细纲这张纸里写的（[`ChapterOutlinePane`](ChapterOutlinePane.md)）：换章时上一章的变淡、不可点，读到以后整份换上，纸的高跟着走；没有节拍、读不出来各一句话。
+细纲这张纸里写的（[`ChapterOutlinePane`](ChapterOutlinePane.md)）：换章时上一章的变淡、不可点，读到以后整份换上，纸的高跟着走；没有节拍写一句，读不出来写一句、给“重试”。
 
 ## 数据
 

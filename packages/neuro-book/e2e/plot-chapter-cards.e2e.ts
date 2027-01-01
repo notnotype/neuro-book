@@ -103,9 +103,10 @@ test("节拍拖出来单独摆：稿纸不变窄，关面板、换章、刷新�
     await expect(panel(page).locator("[data-cheat-beat]").first()).toBeVisible();
 });
 
-test("从菜单逐张浮出七张：每张的头都露着、拖得动", async ({page}) => {
+test("从菜单逐张浮出八张：每张的头都露着、拖得动，和栏里的卡一样宽", async ({page}) => {
     await openChapterTwo(page);
-    const names = ["beats", "relations", "knowing", "present", "wants", "seeds", "due"];
+    const column = await page.locator('[data-scene-card="nbook.plot.chapter-beats"]').evaluate((element) => (element as HTMLElement).offsetWidth);
+    const names = ["beats", "outline", "relations", "knowing", "present", "wants", "seeds", "due"];
     await openPlaces(page);
     for (const at of names.keys()) {
         await page.getByRole("menuitemcheckbox").nth(at).click();
@@ -116,6 +117,7 @@ test("从菜单逐张浮出七张：每张的头都露着、拖得动", async ({
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(page.locator("[data-plot-card]")).toHaveCount(names.length);
+    expect(await page.locator("[data-plot-card]").evaluateAll((cards) => cards.map((element) => (element as HTMLElement).offsetWidth))).toEqual(names.map(() => column));
     // 拖一下就提到最上面，会压住别的：从后浮出来的往前拖。
     for (const name of [...names].reverse()) {
         const from = await boxOf(card(page, name));
@@ -209,7 +211,7 @@ test("粗纲和节拍可以同时拖出来浮着，刷新后不报错、不丢�
     page.on("pageerror", (error) => errors.push(`${error.name}: ${error.message}`));
     await openChapterTwo(page);
     await expect(panel(page).locator('[data-cheat-pane="beats"]')).toBeVisible();
-    await expect(panel(page).locator("[data-cheat-heading]")).toHaveText("节拍");
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-heading]")).toHaveText("节拍");
 
     // 先把节拍卡拖出来浮着。
     const beatsHead = page.locator('[data-scene-detach="nbook.plot.chapter-beats"]').first();
@@ -258,33 +260,35 @@ test("粗纲和节拍可以同时拖出来浮着，刷新后不报错、不丢�
     expect(errors).toEqual([]);
 });
 
-test("四页卡顶同高同基线，右栏最窄时四页仍同高且底栏严格单行", async ({page}) => {
+test("五页卡顶同高同基线、卡片同宽，右栏最窄时仍同高且底栏严格单行", async ({page}) => {
     await openChapterTwo(page);
-    const measureHeads = async (): Promise<Record<string, {height: number; top: number; headingTop: number}>> => {
-        const result: Record<string, {height: number; top: number; headingTop: number}> = {};
-        for (const tabValue of ["draft", "beats", "people", "seeds"] as const) {
+    const PAGES = ["draft", "beats", "outline", "people", "seeds"] as const;
+    const spread = (heads: Awaited<ReturnType<typeof measureHeads>>, key: "top" | "headingTop" | "width"): number => Math.max(...PAGES.map((name) => heads[name]![key])) - Math.min(...PAGES.map((name) => heads[name]![key]));
+    const measureHeads = async (): Promise<Record<string, {height: number; top: number; headingTop: number; width: number}>> => {
+        const result: Record<string, {height: number; top: number; headingTop: number; width: number}> = {};
+        for (const tabValue of PAGES) {
             const tabBtn = page.locator(`[data-tab-value="${tabValue}"]:visible`);
             if (await tabBtn.count() > 0 && await tabBtn.getAttribute("role") === "tab") {
                 await tabBtn.click();
             } else {
                 await page.locator("[data-cheat-tab-picker]:visible").click();
-                const labels = {draft: "粗纲", beats: "节拍", people: "人物", seeds: "伏笔"} as const;
+                const labels = {draft: "粗纲", beats: "节拍", outline: "细纲", people: "人物", seeds: "伏笔"} as const;
                 await page.getByRole("menuitemradio", {name: labels[tabValue]}).click();
             }
             await expect(panel(page).locator("[data-cheat-pane]")).toHaveAttribute("data-cheat-pane", tabValue);
             // 等待该页第一张卡的卡头可读（非占位态）。
             const headSelector = tabValue === "draft"
                 ? "[data-cheat-draft-sheet] [data-cheat-head]"
-                : tabValue === "beats"
-                    ? "[data-cheat-beats-sheet] [data-cheat-head]"
+                : tabValue === "beats" || tabValue === "outline"
+                    ? `[data-cheat-${tabValue}-sheet] [data-cheat-head]`
                     : `[data-cheat-${tabValue}] .cp-head`;
             const head = panel(page).locator(headSelector).first();
             await expect(head).toBeVisible();
             const info = await head.evaluate((el) => {
                 const r = el.getBoundingClientRect();
-                const title = el.querySelector("h2, [data-cheat-heading], [data-cheat-label], span") ?? el;
+                const title = el.querySelector("h2, [data-cheat-heading], span") ?? el;
                 const tr = title.getBoundingClientRect();
-                return {height: Math.round(r.height), top: Math.round(r.top), headingTop: Math.round(tr.top + tr.height / 2)};
+                return {height: Math.round(r.height), top: Math.round(r.top), headingTop: Math.round(tr.top + tr.height / 2), width: Math.round(r.width)};
             });
             result[tabValue] = info;
         }
@@ -292,14 +296,16 @@ test("四页卡顶同高同基线，右栏最窄时四页仍同高且底栏严�
     };
 
     const wide = await measureHeads();
-    expect([wide.draft!.height, wide.beats!.height, wide.people!.height, wide.seeds!.height]).toEqual([44, 44, 44, 44]);
-    expect(Math.max(wide.draft!.top, wide.beats!.top, wide.people!.top, wide.seeds!.top) - Math.min(wide.draft!.top, wide.beats!.top, wide.people!.top, wide.seeds!.top)).toBeLessThanOrEqual(1);
-    expect(Math.max(wide.draft!.headingTop, wide.beats!.headingTop, wide.people!.headingTop, wide.seeds!.headingTop) - Math.min(wide.draft!.headingTop, wide.beats!.headingTop, wide.people!.headingTop, wide.seeds!.headingTop)).toBeLessThanOrEqual(2);
+    expect(PAGES.map((name) => wide[name]!.height)).toEqual([44, 44, 44, 44, 44]);
+    expect(spread(wide, "width")).toBe(0);
+    expect(spread(wide, "top")).toBeLessThanOrEqual(1);
+    expect(spread(wide, "headingTop")).toBeLessThanOrEqual(2);
 
-    // 节拍页卡顶单行同时有“节拍”、章名下拉与条数。
+    // 卡头只有页名和条数；只开着一章时不写是哪一章，也没有换章的下拉。
     await page.locator('[data-tab-value="beats"]:visible').click();
     await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-heading]")).toHaveText("节拍");
-    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-pick]")).toBeVisible();
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-head-chapter]")).toHaveCount(0);
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-head] button[aria-haspopup]")).toHaveCount(0);
     await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-sheet-count]")).toContainText("条");
 
     // 把右栏缩到最窄（240px）。
@@ -311,7 +317,8 @@ test("四页卡顶同高同基线，右栏最窄时四页仍同高且底栏严�
     await expect(page.locator("[data-cheat-tab-picker]:visible")).toBeVisible();
 
     const narrow = await measureHeads();
-    expect([narrow.draft!.height, narrow.beats!.height, narrow.people!.height, narrow.seeds!.height]).toEqual([44, 44, 44, 44]);
+    expect(PAGES.map((name) => narrow[name]!.height)).toEqual([44, 44, 44, 44, 44]);
+    expect(spread(narrow, "width")).toBe(0);
 
     // 切回节拍页，核对最窄右栏下底栏严格单行、按钮完整可见不折行。
     await page.locator("[data-cheat-tab-picker]:visible").click();
@@ -325,6 +332,141 @@ test("四页卡顶同高同基线，右栏最窄时四页仍同高且底栏严�
     if (await state.count() > 0 && await state.isVisible()) {
         const stateBox = await boxOf(state);
         expect(stateBox.height).toBeLessThanOrEqual(28);
+    }
+});
+
+test("细纲页：出场的人、逐条节拍、秘密与还要守住的、变化都在；在这里写的注释，节拍页上是同一条", async ({page}) => {
+    await openChapterTwo(page);
+    const rows = await panel(page).locator("[data-cheat-beat]").count();
+    await page.locator('[data-tab-value="outline"]:visible').click();
+    const sheet = panel(page).locator("[data-cheat-outline-sheet]");
+    await expect(sheet.locator("[data-cheat-outline-beat]")).toHaveCount(rows);
+    await expect(sheet.locator("[data-cheat-outline-group]").first()).toContainText("星瑕");
+    await expect(sheet.locator("[data-cheat-secrets]").first()).toContainText("哥哥就是星瑕");
+    await expect(sheet.locator("[data-cheat-guarded]").first()).toHaveText(/还要守住 \d+ 件/u);
+    await expect(sheet.locator('[data-cheat-ledger="changes"]').first()).toContainText("存款");
+    // 发给写手的内容紧跟在细纲卡下面，自成一张，同一个滚动区里。
+    await expect(panel(page).locator("[data-chapter-brief]")).toBeVisible();
+    const [above, below] = [await boxOf(sheet), await boxOf(panel(page).locator("[data-chapter-brief]"))];
+    expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+    expect(Math.round(below.width)).toBe(Math.round(above.width));
+    await expect(panel(page).locator('[data-cheat-next="prose"]')).toBeVisible();
+
+    const beat = sheet.locator("[data-cheat-outline-beat]").first();
+    await beat.hover();
+    await beat.locator('[data-note-open="beat"]').click();
+    await beat.locator("[data-note-text]").fill("从细纲里写的一句");
+    await page.keyboard.press("Control+Enter");
+    await expect(beat.locator("[data-note-body]")).toHaveText(["从细纲里写的一句"]);
+    const id = await beat.getAttribute("data-cheat-outline-beat");
+    await page.locator('[data-tab-value="beats"]:visible').click();
+    const row = panel(page).locator(`[data-cheat-beat="${id!}"]`);
+    await expect(row.locator("[data-note-body]")).toHaveText(["从细纲里写的一句"]);
+    await panel(page).locator("[data-cheat-undo]").click();
+    await expect(row.locator("[data-note-body]")).toHaveCount(0);
+});
+
+test("面板跟着正文走：切标签、点到分屏的另一栏都换章；开着两章才在页名后写章名；正文全关了留着刚看的那一章", async ({page}) => {
+    await openChapterTwo(page);
+    const head = panel(page).locator("[data-cheat-beats-sheet] [data-cheat-head]");
+    const named = panel(page).locator("[data-cheat-beats-sheet] [data-cheat-head-chapter]");
+    await page.locator('[data-tab-value="beats"]:visible').click();
+    await expect(named).toHaveCount(0);
+    await page.locator("[data-editor-group-head-active] [data-title-action-key=\"own:split-right\"]").click();
+    await expect(page.locator("[data-editor-group]")).toHaveCount(2);
+    // 两栏都是第 2 章：还是一章，不写。
+    await expect(named).toHaveCount(0);
+    await page.locator('[data-chapter="1"]').first().click();
+    await expect(panel(page)).toHaveAttribute("data-cheat-chapter", "1");
+    await expect(named).toBeVisible();
+    await expect(head.locator("button")).toHaveCount(0);
+    const first = await named.innerText();
+    await page.locator("[data-editor-group]:not([data-editor-group-active]) [data-editor-prose] p").first().click();
+    await expect(panel(page)).toHaveAttribute("data-cheat-chapter", "2");
+    await expect(named).not.toHaveText(first);
+
+    for (let guard = 0; guard < 10 && await page.locator("[data-editor-tab-close]").count() > 0; guard += 1) await page.locator("[data-editor-tab-close]").first().click();
+    await expect(page.locator("[data-editor-prose]")).toHaveCount(0);
+    await expect(panel(page)).toHaveAttribute("data-cheat-chapter", /^[12]$/u);
+    await expect(panel(page).locator("[data-cheat-beat]").first()).toBeVisible();
+});
+
+test("卡头点一下不动；拿起来从原处接着走、抓住的那一点回到手下，放回去落在原处：大小、圆角、字的位置都不跳", async ({page}) => {
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    await openChapterTwo(page);
+    await page.locator('[data-tab-value="beats"]:visible').click();
+    const head = panel(page).locator('[data-scene-detach="nbook.plot.chapter-beats"]');
+    await expect(head).toBeVisible();
+    const from = await boxOf(head);
+    interface Frame {readonly held: boolean; readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly radius: string; readonly scale: number; readonly row: readonly [number, number, number, number]}
+    /** 逐帧记下此刻画着的那张卡：面板里的或手里的。 */
+    const record = (): Promise<void> => page.evaluate(() => {
+        const store = window as unknown as {frames: unknown[]; recording: boolean};
+        store.frames = [];
+        store.recording = true;
+        const step = (): void => {
+            if (!store.recording) return;
+            const float = document.querySelector<HTMLElement>('.nb-grid-frame[data-leaf="scene-float:nbook.plot.chapter-beats"]');
+            const shown = float ?? document.querySelector<HTMLElement>('[data-scene-card="nbook.plot.chapter-beats"]');
+            const body = float === null ? shown : document.querySelector('[data-content-leaf="scene-float:nbook.plot.chapter-beats"]');
+            const row = body?.querySelector("[data-cheat-beat]")?.getBoundingClientRect();
+            if (shown !== null && shown !== undefined) {
+                const box = shown.getBoundingClientRect();
+                const {borderTopLeftRadius, scale} = getComputedStyle(shown);
+                store.frames.push({held: float !== null, x: box.x, y: box.y, width: box.width, height: box.height, radius: borderTopLeftRadius, scale: scale === "none" ? 1 : Number(scale), row: row === undefined ? [0, 0, 0, 0] : [row.x - box.x, row.y - box.y, row.width, row.height]});
+            }
+            requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    });
+    const frames = (): Promise<Frame[]> => page.evaluate(() => {
+        const store = window as unknown as {frames: Frame[]; recording: boolean};
+        store.recording = false;
+        return store.frames;
+    });
+    /** 换了画法的那一帧前后：位置、大小、圆角、第一条节拍的位置都接得上（取整差不到一个像素）。 */
+    const joined = (before: Frame, after: Frame): void => {
+        for (const key of ["x", "y", "width", "height"] as const) expect(Math.abs(after[key] - before[key]), key).toBeLessThan(1);
+        expect(after.radius).toBe(before.radius);
+        for (const [i, value] of after.row.entries()) expect(Math.abs(value - before.row[i]!), `节拍的第 ${String(i)} 个量`).toBeLessThan(1);
+    };
+
+    for (const at of [{x: from.x + 40, y: from.y + 20}, {x: from.x + from.width - 20, y: from.y + 30}]) {
+        await page.mouse.move(at.x, at.y);
+        await record();
+        await page.mouse.down();
+        await page.mouse.move(at.x + 1, at.y + 1);
+        await page.mouse.up();
+        // 过了起步距离才算拖：这一下里没有一帧挪过。
+        await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+        const still = await frames();
+        expect(new Set(still.map(({held, x, y, width, height}) => JSON.stringify([held, x, y, width, height]))).size).toBe(1);
+
+        await record();
+        await page.mouse.down();
+        await page.mouse.move(at.x - 120, at.y + 50, {steps: 40});
+        const target = {x: at.x - 120, y: at.y + 50};
+        const held = page.locator('.nb-grid-frame[data-leaf="scene-float:nbook.plot.chapter-beats"]');
+        // 补完起步那一段以后，抓住的那一点就在手下。
+        await expect.poll(async () => {
+            const box = await held.boundingBox();
+            const scale = await held.evaluate((element) => Number(getComputedStyle(element).scale));
+            return box === null ? null : [Math.round(box.x + (at.x - from.x) * scale - target.x), Math.round(box.y + (at.y - from.y) * scale - target.y), scale];
+        }).toEqual([0, 0, 1.018]);
+        const lift = await frames();
+        const first = lift.findIndex((frame) => frame.held);
+        joined(lift[first - 1]!, lift[first]!);
+
+        // 拖回面板上面松手：滑进原处才换回面板里的那张。
+        await page.mouse.move(at.x + 6, at.y + 40, {steps: 8});
+        await expect(panel(page).locator("[data-scene-slot][data-returning]")).toBeVisible();
+        await record();
+        await page.mouse.up();
+        await expect(page.locator("[data-plot-card]")).toHaveCount(0);
+        const landed = await frames();
+        const last = landed.findLastIndex((frame) => frame.held);
+        joined(landed[last]!, landed[last + 1]!);
+        expect(Math.round(landed[last + 1]!.y)).toBe(Math.round(from.y));
     }
 });
 

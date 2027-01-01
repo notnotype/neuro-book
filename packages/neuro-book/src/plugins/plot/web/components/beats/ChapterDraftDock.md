@@ -23,6 +23,7 @@ type Props = {
     reason: (failure: CanonFailure) => string;
     split: ChapterSplitUi; // useChapterSplit() 的返回值
     blocked?: string | null; // 此刻不能写的原因：不能开拆
+    outline?: boolean; // 节拍跟上以后右边给“去看细纲”，点了报 `outline`
     counted?: boolean; // 拆到第几条已经画在纸卡里，这里不再数
     replied?: boolean; // 左边那句由宿主画（“已撤销”），这里只画右边那一步
     stepless?: boolean; // 反过来：只画左边那句，右边由宿主给
