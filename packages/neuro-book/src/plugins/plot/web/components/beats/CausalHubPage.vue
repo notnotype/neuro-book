@@ -514,9 +514,9 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
     gap: 5px;
     height: 27px;
     padding: 0 9px;
-    border: var(--border-w) solid transparent;
+    border-width: var(--border-w);
+    border-style: solid;
     border-radius: var(--radius-button-md);
-    background: transparent;
     color: var(--text-secondary);
     font-family: var(--font-ui);
     font-size: 12.5px;
@@ -530,7 +530,11 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
         color var(--motion-fast) var(--ease-layout),
         box-shadow var(--motion-fast) var(--ease-layout);
 }
-.chp-tab:hover {
+.chp-tab:not(.is-selected) {
+    border-color: transparent;
+    background: transparent;
+}
+.chp-tab:not(.is-selected):hover {
     background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-main);
 }

@@ -33,7 +33,7 @@ import {modelsSettingsContract, PROVIDERS_SECTION, ROLES_SECTION} from "nbook/pl
 import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {ARRANGE_SCENE_VIEW_COMMAND, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, SCENE_RETURNING_STATE, sceneFormOf, STACK_SCENE_VIEWS_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, VIEW_OWN_HEAD, VIEW_SURFACE, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID, ZEN_STATE} from "nbook/plugins/workbench/shared/contracts";
+import {ARRANGE_SCENE_VIEW_COMMAND, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, SCENE_RETURNING_STATE, sceneFormOf, SELECT_SCENE_COMMAND, STACK_SCENE_VIEWS_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, VIEW_OWN_HEAD, VIEW_SURFACE, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID, ZEN_STATE} from "nbook/plugins/workbench/shared/contracts";
 import type {SceneViewForm, ViewCollapsedHeadOptIn, ViewDeclaration, ViewHeadOptIn, ViewOwnHeadOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
@@ -110,7 +110,7 @@ import {entryCautionSource} from "./entry-caution";
 import {entryForeshadowSource} from "./entry-foreshadows";
 import {provideBeatText} from "./beats/beat-text";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
-import {createCausalHub} from "./beats/causal-hub";
+import {createCausalHub, openCausalDecisions} from "./beats/causal-hub";
 import {newDecisionsState, newGoalsState, newLedgerState, newSecretsState, newTimelineState} from "./pages";
 import type {CausalHubTab, CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState, TimelinePageState} from "./pages";
 import {guardCalendarDraft, newCalendarDraftSlot} from "./timeline/calendar-keep";
@@ -703,7 +703,16 @@ export const plotBrowserPlugin: PluginDefinition = {
                 },
                 [OPEN_SECRETS_COMMAND]: {run: async () => openTable("secrets", SECRETS_PAGE)},
                 [OPEN_LEDGER_COMMAND]: {run: async () => openTable("ledger", LEDGER_PAGE)},
-                [OPEN_DECISIONS_COMMAND]: {run: async () => openTable("decisions", DECISIONS_PAGE)},
+                [OPEN_DECISIONS_COMMAND]: {
+                    run: async () => {
+                        if (commands === null) return missing;
+                        return openCausalDecisions({
+                            inArrangeScene: () => arrangeIsland.hosted.value,
+                            selectCausalScene: () => commands.execute(SELECT_SCENE_COMMAND, {sceneId: CAUSAL_SCENE_ID}),
+                            openTable: () => openTable("decisions", DECISIONS_PAGE),
+                        });
+                    },
+                },
                 [OPEN_GOALS_COMMAND]: {run: async () => openTable("goals", GOALS_PAGE)},
             };
 

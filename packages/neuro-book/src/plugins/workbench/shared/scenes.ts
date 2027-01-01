@@ -81,6 +81,7 @@ const CHAPTER_CARD_VIEWS = [
 ] as const;
 
 /** 场景动作用到的工作台命令；实现在 `web/commands/`。 */
+export const SELECT_SCENE_COMMAND = "nbook.view.select-scene";
 export const TOGGLE_SCENE_VIEW_COMMAND = "nbook.view.toggle-scene-view";
 /** 右侧按需打开的视图在右岛与浮窗之间切换。 */
 export const TOGGLE_SCENE_VIEW_FLOAT_COMMAND = "nbook.view.toggle-scene-view-float";
