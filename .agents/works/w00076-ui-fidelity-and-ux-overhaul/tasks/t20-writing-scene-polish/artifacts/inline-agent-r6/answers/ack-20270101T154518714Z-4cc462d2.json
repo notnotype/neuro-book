@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r6",
+    "ackId": "20270101T154518714Z-4cc462d2",
+    "answers": [
+        "20270101T154337991Z-05978fea"
+    ],
+    "through": "20270101T154337991Z-05978fea",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/README.md"
+    ],
+    "ackedAt": "2027-01-01T15:45:18.714Z"
+}
