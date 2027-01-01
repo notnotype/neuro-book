@@ -1,0 +1,78 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "canon-tree-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "设定目录与筛选",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "36d15e7b51b856cf6047b86cc93efb1638579553783ed688c0d6b842d0bb7d8a",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t22-tree-filter",
+            "type": "single",
+            "label": "筛选，用哪一种？",
+            "options": [
+                {
+                    "value": "side",
+                    "label": "甲：在目录旁边开一张卡（推荐）"
+                },
+                {
+                    "value": "inline",
+                    "label": "乙：在目录里面展开"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "side"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t22-tree-look",
+            "type": "single",
+            "label": "目录本身，用哪一稿？",
+            "options": [
+                {
+                    "value": "side",
+                    "label": "甲的目录（推荐）"
+                },
+                {
+                    "value": "inline",
+                    "label": "乙的目录"
+                },
+                {
+                    "value": "no",
+                    "label": "还要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "side"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T06:17:06.606Z"
+}
