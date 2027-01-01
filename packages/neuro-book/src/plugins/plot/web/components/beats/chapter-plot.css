@@ -345,6 +345,14 @@
     margin-inline-start: auto;
 }
 
+/* 交代的浮层开着时主按钮在那里，这一枚退成普通的，宽窄不变。 */
+.cp-dock__go--icon {
+    gap: 6px;
+    margin-inline-start: 0;
+    padding: 0 13px 0 11px;
+    font-weight: 600;
+}
+
 .cp-dock__go--main {
     gap: 6px;
     margin-inline-start: 0;
@@ -360,9 +368,41 @@
 }
 
 .cp-dock__go--main > span,
+.cp-dock__go--icon > span,
 .cp-dock__ways > span {
     width: 13px;
     height: 13px;
+}
+
+/* 主按钮旁边的次要动作：只有字，指着才有底。 */
+.cp-dock__quiet {
+    position: relative;
+    display: inline-flex;
+    height: 30px;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 0 9px;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cp-dock__quiet > span:empty {
+    width: 13px;
+    height: 13px;
+}
+
+.cp-dock__quiet:is(:hover:not(:disabled), [aria-expanded="true"]) {
+    background: var(--cp-wash);
+    color: var(--text-main);
+}
+
+.cp-dock__quiet:disabled {
+    opacity: 0.5;
 }
 
 .cp-dock__ways {
@@ -433,6 +473,34 @@
 
 .cp-dock__act:hover:not(:disabled) {
     background: color-mix(in srgb, var(--bg-panel) 94%, var(--text-main));
+}
+
+/* 刚用了一版：左边要说对上了哪些、还带两条后路，都只留字，旁边的小箭头让开。 */
+.cp-dock__act--link {
+    padding: 0 5px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--accent-text);
+    font-weight: 400;
+}
+
+.cp-dock__act--link:hover:not(:disabled) {
+    background: var(--accent-bg);
+}
+
+.cp-dock[data-said="used"] .cp-dock__line {
+    gap: 2px;
+}
+
+.cp-dock[data-said="used"] .cp-dock__ways {
+    display: none;
+}
+
+/* 最窄时先保住对上了几条与撤回：换版点页签就到，交代等这句话过去再说。 */
+@container chapter-plot (max-width: 320px) {
+    .cp-dock[data-said="used"] :is([data-cheat-swap], [data-cheat-prewrite]) {
+        display: none;
+    }
 }
 
 /* 正在写粗纲的那张纸描一圈。平时就有一圈透明的：翻过去那一下才加的话，会从文字的颜色淡下来，闪出一道黑边。 */

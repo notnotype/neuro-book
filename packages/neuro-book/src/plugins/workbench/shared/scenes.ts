@@ -285,6 +285,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                     icon: "i-lucide-scroll-text",
                     command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
                     toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
+                    dot: "nbook.plot/draftWaiting",
                 },
                 {
                     id: "zen",

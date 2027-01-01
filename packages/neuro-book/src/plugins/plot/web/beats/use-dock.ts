@@ -10,10 +10,10 @@ import type {WriteStatus} from "./chapter-write";
 import {isNoModel} from "./chapter-split";
 import type {ChapterPlot} from "./use-chapter-plot";
 
-/** 有底栏的三张：粗纲、节拍、细纲；别的页为 null。 */
-export type DockPage = "draft" | "items" | "outline" | null;
-/** 由谁来说：粗纲与拆分（`ChapterDraftDock`）、拆完那句、写正文与对上正文、刚改了什么、没拆成而说明在节拍页、节拍写了几条。 */
-export type DockTurn = "draft" | "split" | "write" | "reply" | "elsewhere" | "count";
+/** 有底栏的四张：粗纲、节拍、细纲、稿子；别的页为 null。 */
+export type DockPage = "draft" | "items" | "outline" | "prose" | null;
+/** 由谁来说：粗纲与拆分（`ChapterDraftDock`）、拆完那句、写正文与对上正文、刚改了什么、没拆成而说明在节拍页、节拍写了几条；“稿子”页整条归 `ChapterProseDock`。 */
+export type DockTurn = "prose" | "draft" | "split" | "write" | "reply" | "elsewhere" | "count";
 
 export interface DockInput {
     readonly page: DockPage;
@@ -33,6 +33,7 @@ export interface DockInput {
 
 /** 正在做的、出错的、刚做完能撤回的、平常状态，依次先说。 */
 export function dockTurn({page, unsaved, split, write, reply, outdated, elsewhere}: DockInput): DockTurn {
+    if (page === "prose") return "prose";
     if (split === "busy") return "draft";
     if (write === "busy") return "write";
     if (unsaved && page !== null) return "draft";
@@ -48,8 +49,8 @@ export function dockTurn({page, unsaved, split, write, reply, outdated, elsewher
     return settled === null ? "count" : "write";
 }
 
-const FAILED: ReadonlySet<string> = new Set(["failed", "match-failed", "no-file"]);
-const stageOf = (status: WriteStatus | null): DockInput["write"] => (status === null ? null : status.tone === "busy" ? "busy" : FAILED.has(status.id) ? "failed" : status.id === "matched" ? "done" : "plain");
+const FAILED: ReadonlySet<string> = new Set(["failed", "match-failed", "no-file", "undo-failed"]);
+const stageOf = (status: WriteStatus | null): DockInput["write"] => (status === null ? null : status.tone === "busy" ? "busy" : FAILED.has(status.id) ? "failed" : status.id === "matched" || status.id === "used" ? "done" : "plain");
 
 export interface Dock {
     readonly turn: ComputedRef<DockTurn>;

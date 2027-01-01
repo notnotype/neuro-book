@@ -44,6 +44,8 @@ export interface CheatSession {
     readonly fresh: Ref<string | null>;
     /** 面板此刻停在哪一页；null 表示还没由作者或流程指定过，首次读完后按本章有没有节拍定。 */
     readonly pane: Ref<CheatPane | null>;
+    /** 写完顺手润一遍：勾上以后一直照它，关掉窗口才忘。 */
+    readonly polish: Ref<boolean>;
 }
 
 /** 改一格写到一半的字；`words` 为 null 是拿掉。 */
@@ -58,7 +60,7 @@ const sessions = new WeakMap<PlotAuthorClient, CheatSession>();
 export function cheatSessionOf(client: PlotAuthorClient): CheatSession {
     const known = sessions.get(client);
     if (known !== undefined) return known;
-    const made: CheatSession = {pinned: ref(null), quote: shallowRef(null), openName: shallowRef(null), adding: shallowRef({}), editing: shallowRef({}), typing: shallowRef({}), notes: shallowRef({}), fresh: ref(null), pane: ref(null)};
+    const made: CheatSession = {pinned: ref(null), quote: shallowRef(null), openName: shallowRef(null), adding: shallowRef({}), editing: shallowRef({}), typing: shallowRef({}), notes: shallowRef({}), fresh: ref(null), pane: ref(null), polish: ref(false)};
     sessions.set(client, made);
     return made;
 }

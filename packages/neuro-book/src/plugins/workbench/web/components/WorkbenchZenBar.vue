@@ -172,7 +172,7 @@ const tones = computed(() => [
 <template>
     <!-- 比抽屉、剧情浮窗与写作助手高一档：它们拖到顶上时退出按钮仍点得到。 -->
     <div class="zen-bar-layer" :style="{'--zen-bar-z': NB_Z_INDEX.sidePanel + 1}" data-zen-bar-layer>
-        <span class="zen-bar-tick" :data-hidden="shown || typing ? '' : undefined" aria-hidden="true"></span>
+        <span class="zen-bar-tick" :data-hidden="shown || typing ? '' : undefined" :data-notice="actions.some((action) => action.dot) ? '' : undefined" aria-hidden="true"></span>
         <div
             ref="bar"
             class="zen-bar"
@@ -221,6 +221,7 @@ const tones = computed(() => [
             <button v-for="action in actions" :key="action.id" type="button" class="zen-bar__button nb-ui-focus-ring" :aria-pressed="action.pressed ?? undefined" :disabled="action.disabledReason !== null" :title="action.disabledReason ?? action.title" :aria-label="action.title" :data-zen-action="action.id" @click="emit('run-action', action.id)">
                 <span class="zen-bar__icon" :class="action.icon" aria-hidden="true"></span>
                 <span class="zen-bar__label">{{ action.title }}</span>
+                <span v-if="action.dot" class="zen-bar__dot zen-bar__dot--notice" data-zen-action-dot aria-hidden="true"></span>
             </button>
             <button v-if="companion !== null" type="button" class="zen-bar__button nb-ui-focus-ring" :aria-pressed="companion" :title="text('shell.zen.companion')" :aria-label="text('shell.zen.companion')" data-zen-companion @click="emit('toggle-companion')">
                 <span class="i-lucide-message-square zen-bar__icon" aria-hidden="true"></span>
@@ -390,6 +391,11 @@ const tones = computed(() => [
     margin-left: -1px;
     border-radius: 50%;
     background: var(--status-warning);
+}
+
+/* 提醒，不是警告：同顶栏动作上的那个点。 */
+.zen-bar__dot--notice {
+    background: var(--accent-main);
 }
 
 /* 顶边那道暗标：说明上面有东西。 */
