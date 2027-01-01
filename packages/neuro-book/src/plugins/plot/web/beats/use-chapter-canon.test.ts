@@ -11,7 +11,7 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {PlotAuthorClient} from "../author";
 import type {PlotText} from "../text";
-import type {PlotBeatsSharedStore} from "./beats-store";
+import type {PlotBeatsSharedStore} from "./shared-store";
 import {buildChapterCanonView, DEFAULT_NAME_RULES, scanProseCanonHits, useChapterCanon} from "./use-chapter-canon";
 
 const text: PlotText = ((key: string, params?: Readonly<Record<string, unknown>>) => (
@@ -19,19 +19,20 @@ const text: PlotText = ((key: string, params?: Readonly<Record<string, unknown>>
 )) as PlotText;
 
 const field = (value: unknown) => ({value, source: "initial" as const});
+const ns = (type: string, fields: Record<string, ReturnType<typeof field>>) => ({type, version: 1, fields});
 
 /** 真实《星瑕》条目样本：含 13 条世界观设定 + 人物/身份/知识点/伏笔/目标/剧情线用于排除校验。 */
 const XINGXIA_ENTRIES: readonly EntriesItem[] = [
     {
         id: "e1", name: "星瑕", kind: "人物", parent: null, aliases: [], summary: "退隐的最强魔法少女", appeared: true,
         namespaces: {
-            character: {type: "nbook.canon.character", fields: {"现在在哪": field({ref: "e12"}), "所属": field({ref: "e8"})}},
-            rel: {type: "nbook.canon.rel", fields: {"关系": field([{id: "e8", 关系: "前成员"}])}},
+            character: ns("nbook.canon.character", {"现在在哪": field({ref: "e12"}), "所属": field({ref: "e8"})}),
+            rel: ns("nbook.canon.rel", {"关系": field([{id: "e8", 关系: "前成员"}])}),
         },
     },
     {
         id: "e2", name: "星瑾", kind: "人物", parent: null, aliases: [], summary: "妹妹", appeared: true,
-        namespaces: {character: {type: "nbook.canon.character", fields: {"现在在哪": field({ref: "e12"})}}},
+        namespaces: {character: ns("nbook.canon.character", {"现在在哪": field({ref: "e12"})})},
     },
     {id: "e30", name: "哥哥", kind: "身份", parent: "e1", sameAs: "e1", aliases: [], summary: "星瑕的伪装身份", appeared: true},
     {id: "e31", name: "父母没有死", kind: "知识点", parent: null, aliases: [], summary: "绝密", appeared: true},
@@ -41,28 +42,28 @@ const XINGXIA_ENTRIES: readonly EntriesItem[] = [
 
     {
         id: "e12", name: "星家", kind: "地点", parent: null, aliases: [], summary: "兄妹现在住的地方", appeared: true,
-        namespaces: {place: {type: "nbook.canon.place", fields: {"性质": field("建筑"), "风貌": field("老小区里的两室一厅，阳台堆着妹妹的盆栽"), "归属": field({ref: "e1"})}}},
+        namespaces: {place: ns("nbook.canon.place", {"性质": field("建筑"), "风貌": field("老小区里的两室一厅，阳台堆着妹妹的盆栽"), "归属": field({ref: "e1"})})},
     },
     {id: "e27", name: "蛋糕店", kind: "地点", parent: null, aliases: [], summary: "街角那家，星瑾小时候最喜欢", appeared: true},
     {
         id: "e11", name: "蓝星", kind: "地点", parent: null, aliases: [], summary: "超凡启蒙早期；表层是联邦社会，里层是超凡世界", appeared: true,
-        namespaces: {place: {type: "nbook.canon.place", fields: {"性质": field("星球或设施"), "归属": field({ref: "e10"})}}},
+        namespaces: {place: ns("nbook.canon.place", {"性质": field("星球或设施"), "归属": field({ref: "e10"})})},
     },
     {
         id: "e21", name: "《如何做个好哥哥》", kind: "物品", parent: null, aliases: [], summary: "星瑕在读的书", appeared: true,
-        namespaces: {item: {type: "nbook.canon.item", fields: {"性质": field("文书"), "作用": field("星瑕拿来学怎么当哥哥")}}},
+        namespaces: {item: ns("nbook.canon.item", {"性质": field("文书"), "作用": field("星瑕拿来学怎么当哥哥")})},
     },
     {
         id: "e20", name: "魔偶", kind: "物品", parent: null, aliases: [], summary: "彗做的替身，星瑕靠它逃出软禁", appeared: true,
-        namespaces: {item: {type: "nbook.canon.item", fields: {"性质": field("法宝"), "作用": field("替身：做成某人的样子留在原地")}}},
+        namespaces: {item: ns("nbook.canon.item", {"性质": field("法宝"), "作用": field("替身：做成某人的样子留在原地")})},
     },
     {
         id: "e8", name: "魔法少女部（暂名）", kind: "组织", parent: null, aliases: [], summary: "对策委员会下的魔法少女部，其实是官方的外包组织", appeared: true,
-        namespaces: {org: {type: "nbook.canon.org", fields: {"性质": field("秘密结社"), "存续": field("活跃"), "成员": field([{id: "e1", 角色: "前成员"}])}}},
+        namespaces: {org: ns("nbook.canon.org", {"性质": field("秘密结社"), "存续": field("活跃"), "成员": field([{id: "e1", 角色: "前成员"}])})},
     },
     {id: "e9", name: "对策委员会", kind: "组织", parent: null, aliases: [], summary: "官方部门", appeared: true},
     {id: "e10", name: "联邦", kind: "组织", parent: null, aliases: [], summary: "蓝星的统一政府，社会的表层", appeared: true},
-    {id: "e39", name: "精灵（物种）", kind: "物种", parent: null, aliases: [], summary: "", appeared: true, namespaces: {species: {type: "nbook.canon.species", fields: {"类别": field("智慧种族")}}}},
+    {id: "e39", name: "精灵（物种）", kind: "物种", parent: null, aliases: [], summary: "", appeared: true, namespaces: {species: ns("nbook.canon.species", {"类别": field("智慧种族")})}},
     {id: "e13", name: "认知滤镜", kind: "概念", parent: null, aliases: ["滤镜"], summary: "认知改变魔法，不能改变生理结构", appeared: true},
     {id: "e14", name: "超凡者的种类", kind: "概念", parent: null, aliases: [], summary: "魔法少女、魔女、异能者、天使……", appeared: true},
     {
