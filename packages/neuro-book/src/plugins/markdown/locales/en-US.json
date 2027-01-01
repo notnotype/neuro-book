@@ -51,9 +51,18 @@
             }
         },
         "handoff": "Hand to companion",
+        "handoffShort": "Companion",
+        "handoffHint": "Send selection and prompt to writing companion",
+        "handoffContext": "About these passages: {{quotes}}",
         "placeholder": "How should this change? Enter to send; select more text to include it",
         "placeholderInsert": "What happens next? Enter to start, or select text to rewrite",
         "placeholderBeat": "Anything to add for this beat? Enter to write",
+        "placeholderChat": "Ask about plot, character motives or foreshadowing without editing the text…",
+        "placeholderBridge": "Describe how to bridge the two paragraphs, Enter to write…",
+        "placeholderEmpty": "Tell the assistant what to do, type @ for references or $ for skills…",
+        "placeholderExpanded": "Expanded editor: Enter for newline, Ctrl+Enter to send. Type @ or $…",
+        "placeholderReviewAt": "Say what to refine, or pick a preset for place {{number}}…",
+        "presetsHint": "Quick rewrite presets (fills input without sending)",
         "cancel": "Cancel",
         "stop": "Stop",
         "caution": "Keep in mind: {{text}}",
@@ -65,6 +74,7 @@
         "same": "Same as the original",
         "cut": "Stopped partway; the rest is unchanged",
         "accept": "Accept",
+        "acceptPlace": "Accept #{{number}}",
         "acceptSome": "Accept {{count}}",
         "reject": "Revert",
         "again": "Try again",
@@ -79,6 +89,150 @@
         "appliedInsert": "Draft added to the text",
         "undo": "Undo",
         "dismiss": "Dismiss",
+        "mode": {
+            "chat": {
+                "label": "Chat",
+                "desc": "Discuss and brainstorm without editing prose"
+            },
+            "rewrite": {
+                "label": "Rewrite",
+                "desc": "Rewrite selected passages in place"
+            },
+            "polish": {
+                "label": "Polish",
+                "desc": "Keep meaning, refine rhythm and phrasing"
+            },
+            "expand": {
+                "label": "Expand",
+                "desc": "Add concrete action, sensory detail and beats"
+            },
+            "shorten": {
+                "label": "Shorten",
+                "desc": "Cut filler and tighten sentences"
+            },
+            "continue": {
+                "label": "Continue",
+                "desc": "Continue writing from the cursor"
+            },
+            "bridge": {
+                "label": "Bridge",
+                "desc": "Write a smooth transition between paragraphs"
+            }
+        },
+        "send": {
+            "chat": "Ask",
+            "rewrite": "Rewrite",
+            "polish": "Polish",
+            "expand": "Expand",
+            "shorten": "Shorten",
+            "continue": "Continue",
+            "bridge": "Bridge",
+            "comments": "Rewrite {{count}} comments"
+        },
+        "dock": {
+            "title": "Writing Assistant",
+            "hintIdle": "Ready anytime",
+            "hintAnnotations": "Load comment queue",
+            "hintGenerating": "Keep reading, expand anytime",
+            "hintDiff": "Return to pending edits",
+            "generating": "Writing…",
+            "generatingAt": "Editing {{current}}/{{total}}…",
+            "queued": "Queue {{count}}",
+            "pendingDiff": "{{count}} edits pending",
+            "pendingAnnotations": "{{count}} comments",
+            "stopHint": "Stop generation and keep written text",
+            "ariaGenerating": "Expand assistant to inspect progress"
+        },
+        "rail": {
+            "generatingAt": "Editing {{current}}/{{total}}",
+            "pendingDiff": "{{count}} edits to review",
+            "loadedComments": "{{count}} comments loaded",
+            "selectedPlaces": "{{count}} passages selected",
+            "overview": "Overview",
+            "notes": "Notes",
+            "tuneNotes": "Edit notes",
+            "thinkingSeconds": "Thinking {{seconds}}s",
+            "queue": "Queue {{count}}",
+            "rush": "Finish now",
+            "rushHint": "Skip typing animation and show full result",
+            "reply": "Reply",
+            "history": "History {{count}}",
+            "openRight": "Open in panel",
+            "openRightHint": "Continue this session in the right conversation panel",
+            "newTopic": "New topic",
+            "collapseHint": "Collapse to dock bar (Esc)"
+        },
+        "session": {
+            "current": "Current inline session",
+            "untitled": "Untitled session",
+            "newHint": "New inline session",
+            "turns": "{{count}} turns"
+        },
+        "drawer": {
+            "collapse": "Hide",
+            "placesCommentsTitle": "Inline comment notes (does not alter text comments)",
+            "placesOverviewTitle": "Passages overview · hover to highlight, click to jump",
+            "thinkingTitle": "Thinking & notes",
+            "thinkingWaiting": "Model is thinking through this edit…",
+            "thinkingEmpty": "No separate thinking or summary notes returned for this turn.",
+            "queueTitle": "Queued instructions ({{count}})",
+            "queuePausedTitle": "Queued instructions (paused · {{count}})",
+            "replyTitle": "Assistant reply",
+            "replyStreaming": "Writing reply…",
+            "replyEmpty": "No reply yet."
+        },
+        "history": {
+            "titleWithSession": "History · {{title}}",
+            "switchSession": "Switch",
+            "empty": "No messages in this session yet.",
+            "copy": "Copy",
+            "statusDone": "Done",
+            "statusStopped": "Stopped",
+            "statusFailed": "Failed"
+        },
+        "noModel": {
+            "railTitle": "No model connected yet",
+            "title": "No active model configured",
+            "desc": "Enable at least one model to use inline editing and chat. Keys are stored locally.",
+            "retry": "Check again",
+            "setup": "Configure models"
+        },
+        "guide": {
+            "ask": "Ask about chapter",
+            "audit": "Review chapter",
+            "continue": "Continue here",
+            "comments": "Load {{count}} comments",
+            "askPrompt": "Do the pacing and character reactions in this chapter feel natural?",
+            "auditPrompt": "Read this chapter and polish sentences that drag or spell out emotion too plainly",
+            "continuePrompt": "Continue writing the next paragraph from the cursor"
+        },
+        "editor": {
+            "expand": "Expand multiline editor",
+            "collapse": "Collapse editor"
+        },
+        "mention": {
+            "triggerHint": "Type @ for files/settings or $ for skills",
+            "title": "Reference work files or writing skills",
+            "filesGroup": "Settings & chapters",
+            "skillsGroup": "Writing skills",
+            "empty": "No matching files or skills",
+            "skillsTitle": "Writing skills",
+            "skillsEmpty": "No skills available"
+        },
+        "footer": {
+            "queueWhisper": "↵ Steer · ⌃↵ Later",
+            "expandedSendWhisper": "⌃↵ Send",
+            "enqueue": "Queue ↵",
+            "resumeQueue": "Resume ↵",
+            "batchHint": "Accept all or revert all"
+        },
+        "float": {
+            "dock": "Dock",
+            "dockHint": "Dock to bottom cabin for multi-place editing and drawers",
+            "saveComment": "Save comment",
+            "saveCommentHint": "Save selection and note as an inline comment",
+            "rewriteThis": "Rewrite"
+        },
         "away": {
             "prompt": "A rewrite request is unfinished",
             "streaming": "Rewriting a passage",
@@ -148,6 +302,7 @@
         "byPlanInsert": "Continuing the text",
         "refineLabel": "Further changes",
         "showPlain": "Clean",
+        "showPlainShort": "Clean",
         "placeholderMany": "How should these change?",
         "placeholderComments": "Anything to add? Enter rewrites each passage by its comment",
         "missing": "This place was not written",
@@ -164,7 +319,13 @@
             "drop": "Leave this passage out",
             "next": "Next place",
             "acceptAll": "Accept all",
+            "acceptAllCount": "Accept all ({{count}})",
             "rejectAll": "Revert all",
+            "rejectAllCount": "Revert all ({{count}})",
+            "statusWriting": "Writing…",
+            "statusWaiting": "Queued",
+            "statusReady": "Ready",
+            "statusMissing": "Missing",
             "full": "A message can cover at most {{count}} passages, counting the ones still being written",
             "tooMany": "A message can cover at most {{count}} passages; leave some out before sending",
             "overflow": "Up to {{limit}} places at once — rewriting the first {{limit}} comments; {{rest}} more waiting after this batch",

@@ -1,36 +1,44 @@
 <script setup lang="ts">
-/** 选区菜单与改写框那一块浮层，连同刚收下后的撤回条、滚开后的提醒（同名 .md）。 */
+/** 选区菜单、呼吸式 Agent 轻舱与松烟墨收起条、8s 撤回条的统一宿主层（同名 .md）。 */
+import {provideAgentView} from "@notnotype/nb-agent-ui/vue";
+import type {AgentViewRenderers} from "@notnotype/nb-agent-ui/vue";
 import {listComments} from "@notnotype/nb-markdown/editor";
 import type {CommentInfo} from "@notnotype/nb-markdown/editor";
+import {provideMarkdownHost} from "@notnotype/nb-markdown/host";
 import {codecFor, defaultMarkdownLanguage} from "@notnotype/nb-markdown/language";
 import type {SourceMap} from "@notnotype/nb-markdown/language";
 import type {Editor} from "@tiptap/core";
 import type {Node as PMNode, Schema} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
-import {computed, nextTick, onBeforeUnmount, ref, shallowRef, toRef, useTemplateRef, watch} from "vue";
+import {computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, toRef, useTemplateRef, watch} from "vue";
 
 import type {EditorMenus} from "nbook/plugins/editor/shared/contracts";
-import type {InlineAiService, InlineChapter, InlineFailure} from "nbook/plugins/inline-ai/shared/contracts";
+import type {InlineAiService, InlineChapter, InlineFailure, InlineSessionSummary} from "nbook/plugins/inline-ai/shared/contracts";
 import {PROVIDERS_SECTION, ROLES_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {usePluginText} from "nbook/shared/use-plugin-text";
+import {providerIcon} from "nbook/ui/provider-icons";
 
 import type zhCN from "../../../../locales/zh-CN.json";
+import {nbookMarkdownHost} from "../../../host";
+import {markdownReportKey} from "../../../parts/report";
+import {markdownStickerPickerKey, markdownStickersKey} from "../../../parts/stickers";
 import {catchUpSelection} from "../dom-selection";
 import MarkdownFloat from "../float/MarkdownFloat.vue";
 import {dockSpan} from "../float/place";
-import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./entries";
-import type {InlineAiAction} from "./entries";
+import {FOCUS_SESSION_COMMAND, HANDOFF_COMMAND, INLINE_AI_KEY, isEditTask} from "./entries";
+import type {InlineAiAction, InlineSelectableTask} from "./entries";
 import {stepToCaret} from "./follow-caret";
 import MarkdownAiAway from "./MarkdownAiAway.vue";
 import MarkdownAiBox from "./MarkdownAiBox.vue";
+import type {InlineDrawer} from "./MarkdownAiBox.vue";
 import MarkdownAiCircle from "./MarkdownAiCircle.vue";
-import MarkdownAiHandle from "./MarkdownAiHandle.vue";
+import MarkdownAiDock from "./MarkdownAiDock.vue";
 import MarkdownAiLost from "./MarkdownAiLost.vue";
 import MarkdownAiUndo from "./MarkdownAiUndo.vue";
 import {isInlinePreset} from "./presets";
 import {createInlineAiSession} from "./session";
-import type {OpenInline} from "./session";
+import type {InlineSendExtra, OpenInline} from "./session";
 
 const props = defineProps<{
     editor: Editor | null;
@@ -47,7 +55,7 @@ const props = defineProps<{
     address: string | null;
     /** 选区菜单该不该在。改写框开着时它让位，关上后接着看这一条。 */
     menuOpen: boolean;
-    /** 整章的稿正占着稿纸（正在写或翻看别版）：平时的小拉手先让开。 */
+    /** 整章的稿正占着稿纸（正在写或翻看别版）：平时底条先让开。 */
     chapterActive?: boolean;
     /** 收下改稿前试写一遍 Markdown 的校验器（由控件结合当前文档 SourceMap 提供）；缺省按标准方言校验。 */
     validate?: (doc: PMNode) => boolean;
@@ -64,6 +72,16 @@ const emit = defineEmits<{
 defineSlots<{menu?: (props: {room: number}) => unknown}>();
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
+
+// 为嵌套的 `AgentRoleModelPicker` 与 `PromptEditor` 注入全站图标解析端口与 Markdown 宿主。
+const agentIcons: NonNullable<AgentViewRenderers["icons"]> = (icon) =>
+    icon.kind === "key" && icon.set === "provider" ? providerIcon(icon.key) : null;
+provideAgentView({renderers: () => ({icons: agentIcons})});
+provideMarkdownHost(nbookMarkdownHost({
+    report: inject(markdownReportKey, () => undefined),
+    stickers: inject(markdownStickersKey, null),
+    stickerKnown: inject(markdownStickerPickerKey, null)?.known ?? null,
+}));
 
 const fallbackLanguage = defaultMarkdownLanguage();
 const fallbackMaps = new WeakMap<Schema, SourceMap>();
@@ -87,16 +105,60 @@ const session = createInlineAiSession({
     onBlocked: () => float.value?.nudge(),
     validate: validateMarkdown,
 });
-const {phase, task, beat, instruction, asking, failure, acceptBlocked, tooLong, tooMany, full, overflow, overlapDeferred, docked, spots, views, view, currentId, applied, dropped, lost, current, opened, resumed, version, versions, talk} = session;
+const {
+    phase,
+    task,
+    beat,
+    instruction,
+    asking,
+    failure,
+    acceptBlocked,
+    tooLong,
+    tooMany,
+    full,
+    overflow,
+    overlapDeferred,
+    docked,
+    spots,
+    views,
+    view,
+    currentId,
+    applied,
+    dropped,
+    lost,
+    current,
+    opened,
+    resumed,
+    version,
+    versions,
+    talk,
+    activeChat,
+    activeThinking,
+    runStartedAt,
+} = session;
+
 /** 对话里说过的、正不正在写：同一部作品别处的也算。 */
 const said = computed(() => talk?.said.value ?? []);
 const running = computed(() => phase.value === "streaming" || talk?.running.value === true);
-/** 框里的预设清单、前面说过的话开着没有。 */
+const override = computed(() => talk?.override.value ?? {model: null, effort: null});
+const resolvedModel = computed(() => talk?.resolved.value ?? null);
+const sessionId = computed(() => talk?.sessionId.value ?? null);
+const sessionTitle = computed(() => talk?.title.value ?? "");
+const sessions = shallowRef<readonly InlineSessionSummary[]>([]);
+
+async function refreshSessions(): Promise<void> {
+    if (talk === null) return;
+    sessions.value = await talk.sessions();
+}
+
+/** 轻舱里的预设下拉、互斥抽屉与大编辑框展开态。 */
 const presetsOpen = ref(false);
-const saidOpen = ref(false);
-/** 正在写或对照时点底边拉手先把停在底部的框收下去，草稿照样留着，再点拉手升回来。 */
+const activeDrawer = ref<InlineDrawer | null>(null);
+const expanded = ref(false);
+/** 收起为松烟墨底条：草稿与后台流式生成继续保留，再点或 Ctrl+J 升回来。 */
 const minimized = ref(false);
-/** 本章还没处理的批注：文档改动或换绑定时重算，拉手据此显示条数，点拉手时直接载入。 */
+
+/** 本章还没处理的批注：文档改动或换绑定时重算，收起条据此显示条数，点收起条或空态引导时直接载入。 */
 const unresolvedComments = shallowRef<readonly CommentInfo[]>([]);
 function refreshComments(): void {
     const editor = props.editor;
@@ -111,42 +173,56 @@ watch(() => [props.editor, props.binding, props.enabled] as const, ([editor], _b
     editor.on("transaction", onCommentTx);
     onCleanup(() => void editor.off("transaction", onCommentTx));
 }, {immediate: true});
-/** 停在底部的框此刻量出的位置，供底边拉手紧贴框顶正中；收起或浮在字旁时为 null。 */
-const dockBox = shallowRef<{readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly areaHeight: number} | null>(null);
-/** 底部框里的输入框此刻是否聚焦：同步给小拉手，让它与底框高亮外圈保持同一描边色。 */
-const dockInputFocused = ref(false);
-function onCardFocusIn(event: FocusEvent): void {
-    dockInputFocused.value = event.target instanceof HTMLTextAreaElement;
-}
-function onCardFocusOut(event: FocusEvent): void {
-    const next = event.relatedTarget;
-    dockInputFocused.value = next instanceof HTMLTextAreaElement && event.currentTarget instanceof Element && event.currentTarget.contains(next);
-}
-/** 稿面可见区域的几何与底边拉手的水平中心。 */
-const handleBox = shallowRef<{readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly center: number}>({left: 0, top: 0, width: 0, height: 0, center: 0});
 
-/**
- * 上下都放不下、稿面被滚开了时，滚之前停在哪：不要了就滚回去；作者自己滚过（滚轮、触摸、拖滚动条、翻页键）就留在他看的地方。
- * 只认这些输入，不比较滚动值：正文变了时浏览器自己也会挪 `scrollTop`。
- */
+/** 停在底部的框此刻量出的位置与高度，用于动态底留白与撤回条避让。 */
+const dockBox = shallowRef<{readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly areaHeight: number} | null>(null);
+/** 稿面可见区域的几何与松烟墨收起条的水平中心。 */
+const dockArea = shallowRef<{readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly center: number}>({left: 0, top: 0, width: 0, height: 0, center: 0});
+
 let origin: number | null = null;
-/** 正在把稿写进正文，或把它存起来换到别的文档：草稿随之收掉，收尾时靠它分辨是不是不要了。 */
 let keeping = false;
-/** 贴着的那一段滚出了视野。 */
 const away = ref(false);
 const active = computed(() => phase.value !== "idle");
+
 watch(active, (now) => {
     presetsOpen.value = false;
-    saidOpen.value = false;
+    expanded.value = false;
     minimized.value = false;
     origin = null;
+    if (now) {
+        props.service?.picker?.ensure();
+        void refreshSessions();
+        // 停底载入批注或多处圈选时默认展开多处总览/意见抽屉；其余保持紧凑三行。
+        if (docked.value && phase.value === "prompt" && spots.value.some((spot) => spot.state === "cited" && spot.quote !== "")) {
+            activeDrawer.value = "places";
+        } else {
+            activeDrawer.value = null;
+        }
+    } else {
+        activeDrawer.value = null;
+    }
     emit("active", now);
     if (!now) emit("done", keeping);
 }, {flush: "sync"});
-watch(phase, (now) => {
-    if (now === "idle" || now === "prompt") minimized.value = false;
+
+watch(phase, (now, before) => {
+    if (now === "idle") {
+        minimized.value = false;
+        activeDrawer.value = null;
+    } else if (now === "prompt") {
+        minimized.value = false;
+    } else if ((now === "streaming" || now === "review") && before === "prompt" && activeDrawer.value === "places") {
+        // 开始流式生成或进入对照态时自动收起微调抽屉，把稿纸视野还给作者（随时可点“总览”重开）。
+        activeDrawer.value = null;
+    }
 }, {flush: "sync"});
+
+watch(minimized, (now) => {
+    if (now) session.hover(null);
+});
+
 watch(() => applied.value !== null || dropped.value !== null, (now) => emit("undoable", now), {flush: "sync"});
+
 const PAGING_KEYS = new Set(["PageUp", "PageDown", "Home", "End"]);
 watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanup) => {
     if (scroller === null) return;
@@ -154,14 +230,12 @@ watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanu
         origin = null;
         chasing = false;
     };
-    // 点在内容上不算；点在滚动容器自己身上只有滚动条那一条算。
     const onPointerDown = (event: PointerEvent): void => {
         if (event.target === scroller && event.offsetX >= scroller.clientWidth) keep();
     };
     const onKeyDown = (event: KeyboardEvent): void => {
         if (PAGING_KEYS.has(event.key) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) keep();
-        // 焦点被点回正文时，Escape 先回到改写框：这一下多半不是要丢掉稿子。
-        else if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
+        else if (event.key === "Escape" && !minimized.value && !event.isComposing && event.keyCode !== 229) {
             event.preventDefault();
             event.stopPropagation();
             if (phase.value === "streaming" && !away.value) session.stop();
@@ -185,36 +259,39 @@ watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanu
         scroller.removeEventListener("keydown", onKeyDown);
     });
 }, {flush: "sync"});
-/** 框此刻说的是改字还是写新的：有稿看稿，没有看这句话要做的事。 */
-const kind = computed(() => view.value?.kind ?? (task.value === "rewrite" ? "rewrite" as const : "insert" as const));
+
+const kind = computed(() => view.value?.kind ?? (isEditTask(task.value) ? "rewrite" as const : "insert" as const));
 const accepted = computed(() => view.value?.hunks.filter((hunk) => hunk.accepted).length ?? 0);
 const length = computed(() => [...(current.value?.text ?? "").replace(/\s+/gu, "")].length);
 
-/** 正看着的那一处的稿，收得了、退得了时才有。 */
 const draft = computed(() => {
     const spot = spots.value.find((item) => item.id === currentId.value);
     if (spot === undefined || phase.value === "prompt" || (spot.state !== "ready" && spot.state !== "missing")) return null;
     return {
-        place: spot.id, kind: view.value?.kind ?? "rewrite", missing: spot.state === "missing", version: version.value, versions: versions.value,
-        accepted: accepted.value, total: view.value?.hunks.length ?? 0, length: length.value, plain: view.value?.plain ?? false, cut: current.value?.cut ?? false,
+        place: spot.id,
+        kind: view.value?.kind ?? "rewrite",
+        missing: spot.state === "missing",
+        version: version.value,
+        versions: versions.value,
+        accepted: accepted.value,
+        total: view.value?.hunks.length ?? 0,
+        length: length.value,
+        plain: view.value?.plain ?? false,
+        cut: current.value?.cut ?? false,
     };
 });
-/** 剩下的几处里还有留着的改动。 */
+
 const acceptable = computed(() => views.value.some((item) => item.hunks.some((hunk) => hunk.accepted) || (item.kind === "insert" && item.text !== "")));
-/** 停在底部、手头的几处都是正文里的字：框跟着正看着的那一处露出来。 */
 const listed = computed(() => docked.value && kind.value === "rewrite");
 
-/** 改稿画在正文里的一处改动；不在对照时没有取舍可改。 */
 const hunkOf = (event: Event): HTMLElement | null => (phase.value !== "prompt" && event.target instanceof Element ? event.target.closest<HTMLElement>("[data-draft-hunk]") : null);
 function toggle(element: HTMLElement): void {
     session.decide(Number(element.dataset.draftPlace), Number(element.dataset.draftHunk), element.dataset.accepted !== "true");
 }
-/** 按在一处改动上是在改取舍，不挪光标、不夺改写框的焦点。 */
 function onPaperPress(event: MouseEvent): void {
     if (event.button === 0 && hunkOf(event) !== null) event.preventDefault();
 }
 function onPaperClick(event: MouseEvent): void {
-    // 稿正在打字：点一下就不等了。
     if (phase.value === "streaming") session.rush();
     const element = hunkOf(event);
     if (element !== null) {
@@ -228,30 +305,24 @@ function onHunkKeydown(event: KeyboardEvent): void {
     event.preventDefault();
     event.stopPropagation();
     toggle(element);
-    // 改了取舍这一处会重画一遍，焦点还给它。
     props.editor?.view.dom.querySelector<HTMLElement>(`[role="checkbox"][data-draft-place="${element.dataset.draftPlace!}"][data-draft-hunk="${element.dataset.draftHunk!}"]`)?.focus({preventScroll: true});
 }
 
-/** 编辑器里此刻这份文档的地址。换文档时几个属性不是同时变的，等都换完了才更新。 */
 let here = props.address;
 watch(() => [props.binding, props.address] as const, () => void (here = props.address), {flush: "post"});
-/** 换到别的文档之前存下没定的一份，回来再接上。要在编辑器还是这份文档时调。 */
 function park(): void {
     if (here === null) return;
     keeping = true;
     session.park(here);
     keeping = false;
 }
-// 换文档：控件换编辑状态之前已经调过 `park`；只是藏起来时没有，在这里补。变只读、改成纯手搓：这一次作废。
-// 切去别的视图时控件藏起来，绑定与“能不能用”在同一轮更新里先后没了：等属性都换完再看（`pre`），按离开之前能不能用来定存不存。
 watch(() => [props.binding, props.enabled] as const, ([binding], [before, enabled]) => {
     if (binding !== before && enabled) park();
     session.close();
     session.dismissUndo();
 }, {flush: "pre"});
-/** 作废的那一份是哪份文档的：换到别的文档就收掉那一条，切去别的视图再回来还在。 */
+
 let lostAt = props.address;
-// 等这一轮的属性都换完再接：编辑器、滚动容器与绑定不是同时到的。
 watch(() => [props.binding, props.address, props.enabled, props.editor, props.scroller] as const, ([binding, address, enabled, editor, scroller]) => {
     if (binding === null || address === null || !enabled || editor === null || scroller === null) return;
     if (address !== lostAt) session.dismissLost();
@@ -262,37 +333,37 @@ onBeforeUnmount(() => session.detach());
 
 const float = useTemplateRef<InstanceType<typeof MarkdownFloat>>("float");
 const box = useTemplateRef<InstanceType<typeof MarkdownAiBox>>("box");
-/** 回到改写框：滚开了就滚回来，焦点放进去。 */
+
 function toCard(): void {
     if (minimized.value) {
         minimized.value = false;
         void nextTick(toCard);
         return;
     }
-    // 停在底部、还在写要求时框一直看得见，用不着滚。
     if (!docked.value || phase.value !== "prompt") float.value?.reveal();
     box.value?.focus();
 }
 
-/** 稿子快写到框、底缘那里了：稿面跟着往下走（`stepToCaret`）。作者自己滚过就不跟（`keep`），这一版写完也不再动。 */
 let chasing = true;
 let chase: number | null = null;
 watch(phase, async (now, before) => {
     if (now === "streaming") chasing = true;
-    // 接着写的稿写完了：框多出一行小字，别把刚写的末尾压住。
     if (now !== "review" || before !== "streaming" || kind.value !== "insert" || !chasing) return;
     await nextTick();
     float.value?.follow(true);
 }, {flush: "sync"});
 watch(() => (phase.value === "streaming" ? view.value : null), (now) => {
-    // 接着写的一开始就露出光标：等字的那一会儿也看得见会写在哪儿。
-    // 与刚画上去的字在同一帧里先走一步：等到下一帧，新的一行会先在框后面露一下。
     if (now !== null && (now.text !== "" || now.kind === "insert") && chasing && chase === null) follow();
 }, {flush: "post"});
-// 又圈了一处、打开批注清单或窗口缩窄（如 480px）导致底框长高：把圈住的当前处滚到框上方露出来，别被框盖住。
-// 几处一起写：写到下一处就跟过去看，作者自己滚开了就不跟。写完从头一处看起，之后每换一处都露出来。
+
+// 圈选变化、抽屉开合、大编辑框切换或窗口宽度变化导致轻舱高度变化时，始终确保被改段落末行距轻舱上缘留足安全距（≥34px，0px 遮挡）。
 watch(
-    [() => (listed.value && !minimized.value ? currentId.value : null), () => (listed.value && !minimized.value ? dockBox.value?.height ?? 0 : 0)],
+    [
+        () => (listed.value && !minimized.value ? currentId.value : null),
+        () => (listed.value && !minimized.value ? dockBox.value?.height ?? 0 : 0),
+        activeDrawer,
+        expanded,
+    ],
     async ([id]) => {
         if (id === null || (phase.value === "streaming" && !chasing)) return;
         origin = null;
@@ -301,6 +372,7 @@ watch(
     },
     {flush: "post"},
 );
+
 function follow(): void {
     chase = null;
     if (!chasing) return;
@@ -315,142 +387,168 @@ onBeforeUnmount(() => {
 
 const mode = computed(() => (active.value ? (minimized.value ? null : "card" as const) : props.menuOpen ? "menu" as const : null));
 const dockOpen = computed(() => active.value && docked.value && !minimized.value);
-watch(dockOpen, (now) => {
-    if (!now) dockInputFocused.value = false;
-}, {flush: "sync"});
-// 停在底部的框打开或长高时，给稿纸底下临时垫出足够高度，让章末最后一段也能滚到框上方，不被 480px 窄窗下的底框全盖住。
+
+// 动态稿纸底留白：下限 220px，随轻舱/抽屉/大框高度实时抬高（height + 128px），章末最后一段也绝不贴底被遮。
 watch(
     [() => props.scroller, () => (dockOpen.value ? dockBox.value?.height ?? 0 : 0)],
     ([scroller, height], _before, onCleanup) => {
         if (scroller === null) return;
-        if (height > 0) scroller.style.setProperty("--markdown-dock-tail", `${String(Math.round(height + 36))}px`);
+        if (height > 0) scroller.style.setProperty("--markdown-dock-tail", `${String(Math.max(220, Math.round(height + 128)))}px`);
         else scroller.style.removeProperty("--markdown-dock-tail");
         onCleanup(() => void scroller.style.removeProperty("--markdown-dock-tail"));
     },
     {immediate: true, flush: "sync"},
 );
-const handleVisible = computed(() => {
+
+// 松烟墨收起条仅在“未打开停底轻舱”时显现（待命 / 批注待改 / 生成中收起 / 绿笔待收 4 活态）；展开后由轻舱顶栏最右独立收起钮收回。
+const dockVisible = computed(() => {
     if (!props.enabled || props.editor === null || props.scroller === null) return false;
-    if (active.value && !docked.value) return false;
+    if (active.value && !minimized.value) return false;
     if (!active.value && (applied.value !== null || dropped.value !== null || lost.value !== null || props.chapterActive === true)) return false;
     return true;
 });
-function measureHandle(): void {
+
+function measureDockArea(): void {
     const {editor, scroller} = props;
     if (editor === null || scroller === null) return;
     const width = scroller.clientWidth;
     const height = Math.max(0, scroller.clientHeight);
     if (width === 0) {
-        handleBox.value = {left: scroller.offsetLeft, top: scroller.offsetTop, width: 0, height, center: 0};
+        dockArea.value = {left: scroller.offsetLeft, top: scroller.offsetTop, width: 0, height, center: 0};
         return;
     }
     const prose = editor.view.dom.getBoundingClientRect();
-    const origin = scroller.getBoundingClientRect();
-    const span = dockSpan({left: prose.left - origin.left, width: prose.width}, {width, height});
-    handleBox.value = {left: scroller.offsetLeft, top: scroller.offsetTop, width, height, center: Math.round(span.left + span.width / 2)};
+    const scrollerRect = scroller.getBoundingClientRect();
+    const span = dockSpan({left: prose.left - scrollerRect.left, width: prose.width}, {width, height});
+    dockArea.value = {left: scroller.offsetLeft, top: scroller.offsetTop, width, height, center: Math.round(span.left + span.width / 2)};
 }
-const handleObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => measureHandle()) : null;
-watch([() => props.scroller, () => props.editor, handleVisible], ([scroller, editor, visible]) => {
-    handleObserver?.disconnect();
+
+const dockObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => measureDockArea()) : null;
+watch([() => props.scroller, () => props.editor, dockVisible], ([scroller, editor, visible]) => {
+    dockObserver?.disconnect();
     if (!visible || scroller === null || editor === null) return;
-    measureHandle();
-    handleObserver?.observe(scroller);
-    handleObserver?.observe(editor.view.dom);
+    measureDockArea();
+    dockObserver?.observe(scroller);
+    dockObserver?.observe(editor.view.dom);
 }, {immediate: true, flush: "post"});
-onBeforeUnmount(() => handleObserver?.disconnect());
-const handleClipStyle = computed(() => {
-    const area = handleBox.value;
+onBeforeUnmount(() => dockObserver?.disconnect());
+
+const dockClipStyle = computed(() => {
+    const area = dockArea.value;
     return area.width > 0
         ? {left: `${String(area.left)}px`, top: `${String(area.top)}px`, width: `${String(area.width)}px`, height: `${String(area.height)}px`}
         : {left: "0", right: "0", top: "0", bottom: "0"};
 });
-const handleTrackStyle = computed(() => {
-    const dock = dockOpen.value ? dockBox.value : null;
-    const center = dock !== null ? Math.round(dock.left + dock.width / 2) : handleBox.value.center;
-    const lift = dock !== null ? Math.max(0, dock.areaHeight - dock.top) : 0;
+
+const dockTrackStyle = computed(() => {
+    const center = dockArea.value.center;
     return {
         left: center > 0 ? `${String(center)}px` : "50%",
-        transform: `translateX(-50%) translateY(${String(-lift)}px)`,
     };
 });
-/** 点底边半圆小拉手：平时升起底部行内编辑器（选着字就是第一处；没选字但有未处理批注则载入批注；否则可接着写或再去选字）；打开后点它收起。 */
-function toggleHandle(): void {
+
+const dockBusy = computed(() => minimized.value && (phase.value === "streaming" || activeChat.value?.state === "writing"));
+const dockPending = computed(() => (minimized.value ? spots.value.filter((spot) => spot.state === "ready" || spot.state === "missing").length : 0));
+
+const dockActiveIndex = computed(() => {
+    const index = spots.value.findIndex((spot) => spot.state === "writing");
+    return index >= 0 ? index + 1 : Math.max(1, spots.value.length);
+});
+
+const undoBottomStyle = computed(() => {
+    const offset = dockOpen.value && dockBox.value !== null ? Math.round(dockBox.value.height + 24) : 16;
+    return {bottom: `${String(offset)}px`};
+});
+
+/** 点击松烟墨收起条展开轻舱。 */
+function openFromDock(): void {
     const editor = props.editor;
     if (!props.enabled || editor === null) return;
     if (phase.value === "idle") {
         catchUpSelection(editor);
         const {from, to, empty} = editor.state.selection;
         const hasText = !empty && editor.state.doc.textBetween(from, to).trim() !== "";
-        // 刚标完批注按回车存下时，选区仍停在这条批注上；此时点显示着条数的拉手应载入所有未处理批注，不丢意见。
         const onComment = hasText && unresolvedComments.value.some((info) => {
             const first = info.segments[0];
             const last = info.segments.at(-1);
             return first !== undefined && last !== undefined && first.from === from && last.to === to;
         });
-        if (hasText && !onComment) session.open({task: "rewrite", docked: true});
-        else if (unresolvedComments.value.length > 0 && session.openComments(unresolvedComments.value)) return;
-        else if (hasText) session.open({task: "rewrite", docked: true});
-        else session.open({task: "continue", docked: true});
+        if (hasText && !onComment) {
+            if (session.open({task: "rewrite", docked: true})) activeDrawer.value = "places";
+        } else if (unresolvedComments.value.length > 0 && session.openComments(unresolvedComments.value)) {
+            activeDrawer.value = "places";
+            return;
+        } else if (hasText) {
+            if (session.open({task: "rewrite", docked: true})) activeDrawer.value = "places";
+        } else {
+            session.open({task: "continue", docked: true});
+        }
         return;
     }
-    if (!docked.value) return;
     if (minimized.value) {
         minimized.value = false;
         void nextTick(toCard);
+    }
+}
+
+/** 从停底轻舱收起为松烟墨底条：有生成中或待收草稿时保留并最小化；空提示态直接收回待命底条。 */
+function collapseToDock(): void {
+    if (!docked.value) {
+        cancel();
         return;
     }
-    if (phase.value === "prompt") cancel();
-    else {
+    activeDrawer.value = null;
+    expanded.value = false;
+    presetsOpen.value = false;
+    if (phase.value === "prompt" && waiting.value === 0 && activeChat.value?.state !== "writing") {
+        quit();
+    } else {
         minimized.value = true;
         focusBody();
     }
 }
-/** 有未处理批注打开了批注清单时，允许一键切回“接着写”，不卡在批注清单里；保留已敲下的提示词。 */
+
+function stopFromDock(): void {
+    session.stop();
+}
+
 function switchToContinue(): void {
     const editor = props.editor;
     if (!props.enabled || editor === null) return;
+    activeDrawer.value = null;
     session.open({task: "continue", docked: true, instruction: instruction.value});
     void nextTick(toCard);
 }
-/** 底部“接着写”且本章有未处理批注时，允许一键切回批注清单。 */
+
 function switchToComments(): void {
     if (!props.enabled || unresolvedComments.value.length === 0) return;
     const saved = instruction.value;
     if (session.openComments(unresolvedComments.value)) {
         if (saved !== "") instruction.value = saved;
+        activeDrawer.value = "places";
         void nextTick(toCard);
     }
 }
-const target = computed(() => (view.value === null ? null : {id: view.value.id, from: view.value.from, to: view.value.to}));
-/** 排着、留着的话有几句。 */
-const waiting = computed(() => said.value.filter((item) => item.state === "queued" || item.state === "held").length);
-/** 框此刻是哪一副样子：变了就从现在的大小变形过去。边写边长、打字折行不在里面，当即到位。 */
-const face = computed(() => [phase.value, presetsOpen.value, saidOpen.value, failure.value, version.value, versions.value, spots.value.length, waiting.value, lost.value !== null].join());
 
-/**
- * 同步聚焦：退回选区菜单的那一刻菜单要认得出焦点已在正文，两块才是同一块在变形。编辑器自带的 `focus` 命令晚一帧，中间会先收起再出现。
- */
+const target = computed(() => (view.value === null ? null : {id: view.value.id, from: view.value.from, to: view.value.to}));
+const waiting = computed(() => said.value.filter((item) => item.state === "queued" || item.state === "held").length);
+const face = computed(() => [phase.value, presetsOpen.value, activeDrawer.value, expanded.value, failure.value, version.value, versions.value, spots.value.length, waiting.value, lost.value !== null, props.service?.picker?.needsModel.value === true].join());
+
 function focusBody(): void {
     props.editor?.view.focus();
 }
 function onReveal(from: number): void {
-    // 几处之间跳着看的，退回以后没有“原来的地方”可回。
     if (!listed.value) origin = from;
 }
-/** 不要这份草稿了：正文与滚动位置都回到打开之前。 */
 function discard(): void {
     const back = origin;
     session.close();
     if (back !== null && props.scroller !== null) props.scroller.scrollTop = back;
 }
-/** 圈了几处时没有哪一处是“刚才选着的”：选区收成光标，选区菜单不跟着冒出来。 */
 function collapse(): void {
     const {editor} = props;
     if (editor !== null && !editor.state.selection.empty) editor.commands.setTextSelection(editor.state.selection.to);
 }
-/**
- * 从框里退出来。手头还有等着收的、排着的话时只去掉刚引用的几处，再按一次把框收下去：那些话还要用。只有一处时变回选区菜单。
- */
 function cancel(): void {
     const fresh = spots.value.filter((spot) => spot.state === "cited");
     if (fresh.length < spots.value.length) {
@@ -462,15 +560,13 @@ function cancel(): void {
     }
     quit();
 }
-/** 整轮都不要了。只有一处时变回选区菜单。 */
 function quit(): void {
-    const back = task.value === "rewrite" && !docked.value;
+    const back = isEditTask(task.value) && !docked.value;
     if (listed.value) collapse();
     focusBody();
     if (back) emit("resume");
     discard();
 }
-/** 剩下的几处全退回：点一下就都没了，撤回条留着时还能找回来。 */
 function rejectAll(): void {
     collapse();
     focusBody();
@@ -480,18 +576,17 @@ function restore(): void {
     session.restore();
     void nextTick(toCard);
 }
-/** 把刚选的字也圈上，接着写要求。 */
 function circle(): void {
-    session.circle();
+    if (session.circle() && docked.value && phase.value === "prompt") {
+        activeDrawer.value = "places";
+    }
     void nextTick(toCard);
 }
-/** 要收、要退的字此刻一行都没露着：不收也不退，这一下只滚回去。 */
 function unseen(): boolean {
     if (phase.value === "prompt" || float.value?.reveal() !== true) return false;
     box.value?.focus();
     return true;
 }
-/** 退回正看着的这一处；还有别的几处没定就换到下一处。 */
 function reject(): void {
     if (unseen()) return;
     if ((spots.value.length > 1 || waiting.value > 0) && currentId.value !== null) session.drop(currentId.value);
@@ -511,95 +606,229 @@ function accept(all = false): void {
     keeping = true;
     const wrote = session.accept(all);
     keeping = false;
-    // 还有没定的几处：框还在，焦点留在框里。
     if (!wrote || active.value) return;
     focusBody();
-    // 新稿的末尾可能在视野外：露出来，已经看得见时不动。
     if (inserted && props.editor !== null) props.editor.view.dispatch(props.editor.state.tr.scrollIntoView());
 }
 function undo(): void {
     session.undo();
     focusBody();
 }
-/** 只把这一章作为引用放进写作搭子的输入框，说什么、发不发由作者决定。 */
-function toCompanion(): void {
-    if (props.address !== null) props.menus.execute(HANDOFF_COMMAND, {addresses: [props.address]});
+
+function handleSend(next: boolean, extra?: InlineSendExtra): void {
+    const isChat = task.value === "chat";
+    if (session.send(next, extra) && isChat) {
+        activeDrawer.value = "reply";
+    }
 }
+
+function handleStop(): void {
+    session.stop();
+    if (waiting.value > 0 && docked.value) activeDrawer.value = "queue";
+}
+
+function handleSelectTask(nextTask: InlineSelectableTask): void {
+    session.setTask(nextTask);
+    if (nextTask === "chat" && activeChat.value !== null) {
+        activeDrawer.value = "reply";
+    }
+}
+
+function handleDockDown(): void {
+    session.setDocked(true);
+    if (phase.value === "prompt" && spots.value.some((spot) => spot.quote !== "")) {
+        activeDrawer.value = "places";
+    }
+    void nextTick(toCard);
+}
+
+function handleSaveComment(): void {
+    if (!session.saveAsComment()) return;
+    refreshComments();
+    if (unresolvedComments.value.length > 0 && session.openComments(unresolvedComments.value)) {
+        activeDrawer.value = "places";
+        void nextTick(toCard);
+    }
+}
+
+async function handleRenew(): Promise<void> {
+    if (talk === null) return;
+    if (await talk.renew()) {
+        session.clearChat();
+        activeDrawer.value = null;
+        await refreshSessions();
+    }
+}
+
+async function handleSwitchSession(id: string): Promise<void> {
+    if (talk === null) return;
+    if (await talk.switch(id)) {
+        session.clearChat();
+        activeDrawer.value = null;
+        await refreshSessions();
+    }
+}
+
+let promoting = false;
+async function handlePromote(): Promise<void> {
+    if (talk === null || promoting) return;
+    promoting = true;
+    try {
+        const result = await talk.promote();
+        if (result.ok) {
+            props.menus.execute(FOCUS_SESSION_COMMAND, {sessionId: result.sessionId});
+        } else {
+            failure.value = result.reason;
+        }
+    } finally {
+        promoting = false;
+    }
+}
+
+/** 转交写作搭子：把当前选区摘录与输入框已写要求拼入 `text` 参数一并带过去（无选区且无输入时仅传文件地址）。 */
+function toCompanion(includeContext = true): void {
+    if (props.address === null) return;
+    if (!includeContext) {
+        props.menus.execute(HANDOFF_COMMAND, {addresses: [props.address]});
+        return;
+    }
+    const quotes = spots.value
+        .filter((spot) => spot.quote !== "")
+        .map((spot) => `“${spot.quote}”`);
+    const prompt = instruction.value.trim();
+    const parts: string[] = [];
+    if (quotes.length > 0) parts.push(text("ai.handoffContext", {quotes: quotes.join("、")}));
+    if (prompt !== "") parts.push(prompt);
+    const carried = parts.join("\n");
+    props.menus.execute(HANDOFF_COMMAND, carried === "" ? {addresses: [props.address]} : {addresses: [props.address], text: carried});
+}
+
 function openSettings(reason: InlineFailure): void {
-    // 没选模型：停在“主力”那一行。
-    props.menus.execute(OPEN_SETTINGS_COMMAND, reason === "unconfigured" ? {section: ROLES_SECTION, focus: "main", layer: "user"} : {section: reason === "unusable" ? ROLES_SECTION : PROVIDERS_SECTION, layer: "user"});
+    props.menus.execute(
+        OPEN_SETTINGS_COMMAND,
+        reason === "unconfigured"
+            ? {section: ROLES_SECTION, focus: "main", layer: "user"}
+            : {section: reason === "unusable" ? ROLES_SECTION : PROVIDERS_SECTION, layer: "user"},
+    );
 }
-/** 框随那一段滚出视野、藏着时，焦点还在里面：看不见的时候不收下、不丢掉，这一下只滚回去。框还露着时由 `unseen` 管。 */
+
 function onHiddenKeydown(event: KeyboardEvent): void {
-    if (docked.value || !away.value || event.isComposing || !(event.key === "Enter" || event.key === "Escape" || (event.key === " " && event.target instanceof HTMLButtonElement))) return;
+    if (docked.value || !away.value || event.isComposing || event.keyCode === 229 || !(event.key === "Enter" || event.key === "Escape" || (event.key === " " && event.target instanceof HTMLButtonElement))) return;
     event.preventDefault();
     event.stopPropagation();
     toCard();
 }
-/** 改写框里的按键：Esc 退一步（正在写时停下，否则不要了），再按一次 Ctrl+J 回到输入框，不让浏览器拿它去开下载记录。 */
-function onCardKeydown(event: KeyboardEvent): void {
-    if (event.isComposing) return;
-    if (event.key === "Escape") {
-        if (presetsOpen.value || saidOpen.value) {
-            presetsOpen.value = false;
-            saidOpen.value = false;
-            box.value?.focus();
-        } else if (spots.value.some((spot) => spot.state === "cited")) cancel();
-        else if (phase.value === "streaming") session.stop();
+
+/** 逐层优雅收口（菜单已由原语先拦截）：互斥抽屉 → 大编辑框 → 松烟墨底条（或单处浮条退回/停下）。 */
+function handleEscape(): void {
+    if (presetsOpen.value) {
+        presetsOpen.value = false;
+        box.value?.focus();
+        return;
+    }
+    if (activeDrawer.value !== null) {
+        activeDrawer.value = null;
+        box.value?.focus();
+        return;
+    }
+    if (expanded.value) {
+        expanded.value = false;
+        box.value?.focus();
+        return;
+    }
+    if (!docked.value) {
+        if (spots.value.some((spot) => spot.state === "cited")) cancel();
+        else if (phase.value === "streaming") handleStop();
         else if (phase.value === "review") reject();
         else cancel();
-    } else if (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp") && phase.value !== "prompt" && spots.value.length > 1) session.move(event.key === "ArrowDown" ? 1 : -1);
-    else if (props.menus.keyMatches(INLINE_AI_KEY, event)) toCard();
-    else return;
+        return;
+    }
+    if (phase.value === "streaming") {
+        handleStop();
+        return;
+    }
+    if (phase.value === "review" && unseen()) return;
+    collapseToDock();
+}
+
+function onCardKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape") {
+        if (!event.defaultPrevented) handleEscape();
+        // 无论由 PromptEditor 先消费还是此处收口，都阻断 Esc 冒泡到外层工作台，避免误退禅模式。
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+    } else if (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp") && phase.value !== "prompt" && spots.value.length > 1) {
+        session.move(event.key === "ArrowDown" ? 1 : -1);
+    } else if (props.menus.keyMatches(INLINE_AI_KEY, event)) {
+        if (docked.value && !minimized.value) collapseToDock();
+        else toCard();
+    } else {
+        return;
+    }
     event.preventDefault();
     event.stopPropagation();
 }
 
 defineExpose({
-    /**
-     * 开一轮。已经有一轮时不另开，回到它的框里：作者接着打的字不能落进正文。又选了别的字时，那几个字也引用进来，盖着刚引用的就换掉它；写新稿的要求
-     * 还没发时换成改这几个字，写了一半的话带着走。开不了返回 false。
-     */
     open: (request: OpenInline): boolean => {
         if (!props.enabled) return false;
         if (phase.value === "idle") return session.open(request);
+        if (minimized.value) {
+            minimized.value = false;
+            void nextTick(toCard);
+            return true;
+        }
         const selection = props.editor?.state.selection;
-        // 正好是圈着的那几个字时只是回到框里；圈着的字里再选一小段是要圈小一点。
         const elsewhere = selection !== undefined && !selection.empty && !views.value.some((item) => item.kind === "rewrite" && item.from === selection.from && selection.to === item.to);
-        if (request.task === "rewrite" && elsewhere) {
-            // 正在写、等着收、有话排着时也一样：新选的字是下一句话要说的。
-            if (kind.value === "rewrite" || phase.value !== "prompt" || waiting.value > 0) session.circle();
-            else if (!session.open({...request, instruction: request.instruction ?? instruction.value})) return false;
+        if (isEditTask(request.task) && elsewhere) {
+            if (kind.value === "rewrite" || phase.value !== "prompt" || waiting.value > 0) {
+                if (session.circle() && docked.value && phase.value === "prompt") activeDrawer.value = "places";
+            } else if (!session.open({...request, instruction: request.instruction ?? instruction.value})) {
+                return false;
+            }
         }
         void nextTick(toCard);
         return true;
     },
-    /** 见 `park`。 */
     park: () => {
         if (props.enabled) park();
     },
-    /** 选区菜单里点了一项。 */
     act: (action: InlineAiAction): void => {
-        if (action === "handoff") toCompanion();
+        if (action === "handoff") toCompanion(false);
         else if (!props.enabled) return;
-        // 预设只填字：打开改写框后由它自己写进去，Ctrl+Z 才退得回。
         else if (session.open({task: "rewrite"}) && isInlinePreset(action)) void nextTick(() => box.value?.fill(action));
     },
 });
 </script>
 
 <template>
-    <MarkdownFloat ref="float" :editor="props.editor" :scroller="props.scroller" :mode="mode" :target="target" :docked="docked" :reviewing="phase === 'review'" :face="face" :opened="opened" @reveal="onReveal" @away="(now) => { away = now; }" @dock="(box) => { dockBox = box; }">
+    <MarkdownFloat
+        ref="float"
+        :editor="props.editor"
+        :scroller="props.scroller"
+        :mode="mode"
+        :target="target"
+        :docked="docked"
+        :reviewing="phase === 'review'"
+        :face="face"
+        :opened="opened"
+        @reveal="onReveal"
+        @away="(now) => { away = now; }"
+        @dock="(measured) => { dockBox = measured; }"
+    >
         <template #menu="{room}"><slot name="menu" :room="room" /></template>
         <template #card>
-            <div class="markdown-inline-ai__card" @keydown.capture="onHiddenKeydown" @keydown="onCardKeydown" @focusin="onCardFocusIn" @focusout="onCardFocusOut">
+            <div class="markdown-inline-ai__card" @keydown.capture="onHiddenKeydown" @keydown="onCardKeydown">
                 <MarkdownAiLost v-if="lost !== null" inside :lost="lost" @close="session.dismissLost()" />
                 <MarkdownAiBox
                     v-if="phase !== 'idle' && talk !== null"
                     ref="box"
                     v-model:input="instruction"
                     v-model:presets-open="presetsOpen"
-                    v-model:said-open="saidOpen"
+                    v-model:active-drawer="activeDrawer"
+                    v-model:expanded="expanded"
                     :phase="phase"
                     :task="task"
                     :beat="beat?.text ?? null"
@@ -610,6 +839,9 @@ defineExpose({
                     :asking="asking"
                     :running="running"
                     :said="said"
+                    :active-chat="activeChat"
+                    :active-thinking="activeThinking"
+                    :run-started-at="runStartedAt"
                     :window="talk.window"
                     :numbers-of="session.numbersOf"
                     :acceptable="acceptable"
@@ -620,11 +852,21 @@ defineExpose({
                     :too-many="tooMany"
                     :overflow="overflow"
                     :overlap-deferred="overlapDeferred"
-                    :comments="docked && spots.length <= 1 && task === 'continue' ? unresolvedComments.length : 0"
+                    :comments="unresolvedComments.length"
                     :quiet="resumed"
-                    @send="session.send"
+                    :picker="props.service?.picker ?? null"
+                    :override="override"
+                    :resolved-model="resolvedModel"
+                    :session-id="sessionId"
+                    :session-title="sessionTitle"
+                    :sessions="sessions"
+                    :can-handoff="props.menus.has(HANDOFF_COMMAND)"
+                    :can-promote="props.menus.has(FOCUS_SESSION_COMMAND)"
+                    :address="props.address"
+                    @send="handleSend"
                     @cancel="cancel"
-                    @stop="session.stop()"
+                    @collapse="collapseToDock"
+                    @stop="handleStop"
                     @rush="session.rush()"
                     @accept="accept()"
                     @reject="reject"
@@ -636,31 +878,48 @@ defineExpose({
                     @plain="session.setPlain"
                     @pick="pick"
                     @drop="drop"
+                    @hover="session.hover"
                     @note="session.setNote"
                     @take-back="(id) => void session.takeBack(id).then(toCard)"
                     @discard="(id) => void session.discard(id)"
                     @resume="() => void talk?.resume()"
-                    @renew="() => void talk?.renew()"
+                    @renew="() => void handleRenew()"
+                    @switch-session="(id) => void handleSwitchSession(id)"
+                    @refresh-sessions="() => void refreshSessions()"
+                    @promote="() => void handlePromote()"
+                    @select-task="handleSelectTask"
+                    @configure-model="(patch) => void talk?.configure(patch)"
                     @comments="switchToComments"
                     @continue="switchToContinue"
+                    @handoff="toCompanion(true)"
+                    @dock="handleDockDown"
+                    @save-comment="handleSaveComment"
+                    @retry-models="() => void props.service?.picker?.refresh()"
                     @settings="openSettings"
+                    @escape="handleEscape"
                 />
             </div>
         </template>
     </MarkdownFloat>
-    <div v-if="handleVisible" class="markdown-inline-ai__handle-clip" :style="handleClipStyle">
-        <div class="markdown-inline-ai__handle-track" :style="handleTrackStyle">
-            <MarkdownAiHandle
-                :open="dockOpen"
-                :focused="dockInputFocused"
-                :comments="unresolvedComments.length"
-                :pending="minimized ? spots.length : 0"
-                :busy="minimized && phase === 'streaming'"
-                :shortcut="props.menus.keyLabel(INLINE_AI_KEY)"
-                @toggle="toggleHandle"
-            />
-        </div>
+
+    <div class="markdown-inline-ai__dock-clip" :style="dockClipStyle">
+        <Transition name="markdown-inline-ai-dock">
+            <div v-if="dockVisible" class="markdown-inline-ai__dock-track" :style="dockTrackStyle">
+                <MarkdownAiDock
+                    :comments="unresolvedComments.length"
+                    :pending="dockPending"
+                    :busy="dockBusy"
+                    :active-index="dockActiveIndex"
+                    :total-places="spots.length"
+                    :queued="waiting"
+                    :shortcut="props.menus.keyLabel(INLINE_AI_KEY)"
+                    @open="openFromDock"
+                    @stop="stopFromDock"
+                />
+            </div>
+        </Transition>
     </div>
+
     <MarkdownAiCircle
         v-if="phase !== 'idle' && task !== 'beat' && props.editor !== null && props.scroller !== null"
         :editor="props.editor"
@@ -670,9 +929,20 @@ defineExpose({
         :shortcut="props.menus.keyLabel(INLINE_AI_KEY)"
         @circle="circle"
     />
+
     <Transition name="markdown-inline-ai-float">
-        <div v-if="applied !== null || dropped !== null" class="markdown-inline-ai__undo" style="bottom: 16px">
-            <MarkdownAiUndo :kind="applied?.kind ?? 'rewrite'" :places="applied?.places ?? 0" :dropped="dropped?.places ?? 0" :untouched-comments="applied?.untouchedComments ?? 0" :shortcut="props.menus.keyLabel('Mod+Z')" @undo="undo" @restore="restore" @close="session.dismissUndo()" @hold="session.holdUndo" />
+        <div v-if="applied !== null || dropped !== null" class="markdown-inline-ai__undo" :style="undoBottomStyle">
+            <MarkdownAiUndo
+                :kind="applied?.kind ?? 'rewrite'"
+                :places="applied?.places ?? 0"
+                :dropped="dropped?.places ?? 0"
+                :untouched-comments="applied?.untouchedComments ?? 0"
+                :shortcut="props.menus.keyLabel('Mod+Z')"
+                @undo="undo"
+                @restore="restore"
+                @close="session.dismissUndo()"
+                @hold="session.holdUndo"
+            />
         </div>
         <div v-else-if="lost !== null && phase === 'idle'" class="markdown-inline-ai__undo" style="bottom: 16px">
             <MarkdownAiLost :lost="lost" @close="session.dismissLost()" />
@@ -690,31 +960,46 @@ defineExpose({
     flex-direction: column;
 }
 
-.markdown-inline-ai__handle-clip {
+.markdown-inline-ai__dock-clip {
     position: absolute;
     z-index: 4;
     overflow: clip;
     pointer-events: none;
+    container-type: inline-size;
 }
 
-.markdown-inline-ai__handle-track {
+.markdown-inline-ai__dock-track {
     position: absolute;
-    bottom: 0;
+    bottom: 14px;
+    max-width: calc(100% - 136px);
+    transform: translateX(-50%);
     pointer-events: auto;
-    transition: transform var(--motion-move) var(--ease-layout);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .markdown-inline-ai__handle-track {
-        transition: none;
-    }
+.markdown-inline-ai-dock-enter-active {
+    transition:
+        opacity var(--motion-base) var(--ease-layout),
+        transform var(--motion-move) var(--ease-layout);
+}
+
+.markdown-inline-ai-dock-leave-active {
+    pointer-events: none;
+    transition:
+        opacity var(--motion-fast) var(--ease-dialog-leave),
+        transform var(--motion-base) var(--ease-dialog-leave);
+}
+
+.markdown-inline-ai-dock-enter-from,
+.markdown-inline-ai-dock-leave-to {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px) scale(0.96);
 }
 
 .markdown-inline-ai__undo {
     position: absolute;
     right: 0;
     left: 0;
-    z-index: 2;
+    z-index: 5;
     display: flex;
     justify-content: center;
     padding-inline: 12px;
@@ -734,5 +1019,19 @@ defineExpose({
 .markdown-inline-ai-float-leave-to {
     opacity: 0;
     transform: translateY(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .markdown-inline-ai-dock-enter-from,
+    .markdown-inline-ai-dock-leave-to,
+    .markdown-inline-ai-float-enter-from,
+    .markdown-inline-ai-float-leave-to {
+        transform: translateX(-50%);
+    }
+
+    .markdown-inline-ai-float-enter-from,
+    .markdown-inline-ai-float-leave-to {
+        transform: none;
+    }
 }
 </style>

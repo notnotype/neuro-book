@@ -1,7 +1,11 @@
+import {provideAgentView} from "@notnotype/nb-agent-ui/vue";
+import {provideMarkdownHost} from "@notnotype/nb-markdown/host";
 import {defineComponent, h, onBeforeUnmount} from "vue";
 import type {Component} from "vue";
 
 import {provideEditorText} from "nbook/plugins/editor/web/lab/editor-text";
+import {nbookMarkdownHost} from "nbook/plugins/markdown/web/host";
+import {providerIcon} from "nbook/ui/provider-icons";
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type AnnotationCard from "nbook/plugins/markdown/web/components/annotations/AnnotationCard.vue";
 import type AnnotationsMenu from "nbook/plugins/markdown/web/components/annotations/AnnotationsMenu.vue";
@@ -20,18 +24,20 @@ import type {InlineSpot} from "nbook/plugins/markdown/web/components/menus/inlin
 import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
 import type {SettingDefinition} from "nbook/shared/settings";
 import type MarkdownAiContinue from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue";
+import type MarkdownAiDock from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiDock.vue";
 import type MarkdownAiFailure from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiFailure.vue";
-import type MarkdownAiHandle from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiHandle.vue";
 import type MarkdownAiLost from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue";
 import type MarkdownAiSafety from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiSafety.vue";
 import type MarkdownAiUndo from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue";
 import type MarkdownImageCard from "nbook/plugins/markdown/web/components/menus/MarkdownImageCard.vue";
 
-/** 给夹具补上翻译端口与缺省的标记颜色：`english` 场景用英文界面。 */
+/** 给夹具补上翻译端口、模型选择器与 PromptEditor 宿主、以及缺省的标记颜色：`english` 场景用英文界面。 */
 const withText = (fixture: Component): Component => defineComponent({
     inheritAttrs: false,
     setup: (_props, {attrs}) => {
         provideEditorText(String(attrs.scene));
+        provideAgentView({renderers: () => ({icons: (icon) => (icon.kind === "key" && icon.set === "provider" ? providerIcon(icon.key) : null)})});
+        provideMarkdownHost(nbookMarkdownHost({report: () => undefined, stickers: null, stickerKnown: null}));
         onBeforeUnmount(installMarkStyle(() => DEFAULT_LOOK));
         return () => h(fixture, attrs);
     },
@@ -45,11 +51,11 @@ const BOX = {
     phase: "prompt", task: "rewrite", beat: null, docked: true, spots: SPOTS, current: 1, draft: null, asking: null, running: false, said: [], window: "lab", numbersOf: (id: string) => (id === "s2" ? [3] : [1, 2]),
     acceptable: true, failure: null, acceptBlocked: null, full: false, tooLong: false, tooMany: false, overflow: 0, overlapDeferred: 0, comments: 0, quiet: true,
 } as const;
-const EMPTY = {input: "", presetsOpen: false, saidOpen: false};
+const EMPTY = {input: "", presetsOpen: false, activeDrawer: null, expanded: false};
 const DRAFT = {place: 1, kind: "rewrite", missing: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, plain: false, cut: false} as const;
 const WRITING = {...BOX, phase: "streaming", running: true, current: 2, asking: INSTRUCTION, spots: SPOTS.map((spot, at): InlineSpot => ({...spot, state: at === 0 ? "ready" : at === 1 ? "writing" : "waiting"}))} as const;
 const REVIEW = {...BOX, phase: "review", draft: DRAFT, spots: SPOTS.map((spot): InlineSpot => ({...spot, state: "ready"}))} as const;
-const saidOf = (id: string, delivery: InlineSaid["delivery"], state: InlineSaid["state"], text: string, written: string | null = null): InlineSaid => ({id, window: "lab", address: null, text, task: "rewrite", delivery, state, failure: null, places: [{key: "aa", quote: "他掏出一叠零钱", text: written, cut: false}]});
+const saidOf = (id: string, delivery: InlineSaid["delivery"], state: InlineSaid["state"], text: string, written: string | null = null): InlineSaid => ({id, window: "lab", address: null, text, task: "rewrite", delivery, state, failure: null, places: [{key: "aa", quote: "他掏出一叠零钱", text: written, cut: false}], reply: null, thinking: null, thinkingMs: null, createdAt: 0});
 const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, caution: "星瑾还不知道哥哥就是魔法少女"} as const;
 const SAFETY = {change: {title: "加强掏钱买单的僵硬感", at: "2026-12-23T14:22:00", others: 0}, reverted: false, busy: false, problem: null} as const;
 
@@ -182,22 +188,22 @@ export const fixtures: LabFixture[] = [
             {id: "versions", label: "第二版，共三版；有一处改动不要；停在半截", input: {props: {...REVIEW, draft: {...DRAFT, version: 2, versions: 3, accepted: 1, cut: true}}, model: EMPTY}},
             {id: "insert", label: "接着写的稿：多少字", input: {props: {...REVIEW, spots: [{...SPOTS[0]!, number: 0, quote: "", state: "ready"}], draft: {...DRAFT, kind: "insert", accepted: 0, total: 0, length: 214}}, model: EMPTY}},
             {id: "missing", label: "几处一起改时，这一处没写出来", input: {props: {...REVIEW, draft: {...DRAFT, missing: true, accepted: 0, total: 0}}, model: EMPTY}},
-            {id: "history", label: "往回看前面说过的", input: {props: {...BOX, spots: [], task: "continue", said: [saidOf("s0", "followup", "done", INSTRUCTION, "他慌忙掏出一叠零钱，硬币滚了一地。"), saidOf("s1", "followup", "stopped", "再短一点")]}, model: {...EMPTY, saidOpen: true}}},
+            {id: "history", label: "往回看前面说过的", input: {props: {...BOX, spots: [], task: "continue", said: [saidOf("s0", "followup", "done", INSTRUCTION, "他慌忙掏出一叠零钱，硬币滚了一地。"), saidOf("s1", "followup", "stopped", "再短一点")]}, model: {...EMPTY, activeDrawer: "history"}}},
             {id: "unconfigured", label: "还没选好模型：能去设置", input: {props: {...BOX, failure: "unconfigured"}, model: {...EMPTY, input: INSTRUCTION}}},
             {id: "english", label: "英文界面", input: {props: {...REVIEW, draft: {...DRAFT, version: 2, versions: 2}}, model: EMPTY}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiBox>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBox.vue")).default, {events: ["send", "cancel", "stop", "rush", "accept", "reject", "acceptAll", "rejectAll", "again", "step", "move", "plain", "pick", "drop", "takeBack", "discard", "resume", "renew", "comments", "continue", "settings"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiBox>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBox.vue")).default, {events: ["send", "cancel", "collapse", "dock", "stop", "rush", "accept", "reject", "acceptAll", "rejectAll", "again", "step", "move", "plain", "pick", "hover", "drop", "note", "takeBack", "discard", "resume", "renew", "switchSession", "refreshSessions", "promote", "configureModel", "retryModels", "comments", "continue", "handoff", "saveComment", "settings", "selectTask", "escape"], frame: PAPER})),
     }),
-    defineLabFixture<typeof MarkdownAiHandle>({
-        component: "MarkdownAiHandle",
+    defineLabFixture<typeof MarkdownAiDock>({
+        component: "MarkdownAiDock",
         scenes: [
-            {id: "closed", label: "平时收在底边", input: {props: {open: false, shortcut: "Ctrl+J"}}},
-            {id: "comments", label: "有三条没处理的批注", input: {props: {open: false, comments: 3, shortcut: "Ctrl+J"}}},
-            {id: "open", label: "已展开贴在框顶", input: {props: {open: true, shortcut: "Ctrl+J"}}},
-            {id: "pending", label: "收起的待定改稿", input: {props: {open: false, pending: 2, shortcut: "Ctrl+J"}}},
-            {id: "english", label: "英文界面", input: {props: {open: false, comments: 3, shortcut: "⌘J"}}},
+            {id: "idle", label: "待命态松烟墨条", input: {props: {shortcut: "Ctrl+J"}}},
+            {id: "annotations", label: "有三条待改批注", input: {props: {comments: 3, shortcut: "Ctrl+J"}}},
+            {id: "generating", label: "生成中收起活态带微型停下钮", input: {props: {busy: true, activeIndex: 2, totalPlaces: 3, queued: 1, shortcut: "Ctrl+J"}}},
+            {id: "diff", label: "有两处绿笔待收", input: {props: {pending: 2, shortcut: "Ctrl+J"}}},
+            {id: "english", label: "英文界面", input: {props: {comments: 3, shortcut: "⌘J"}}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiHandle>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiHandle.vue")).default, {events: ["toggle"], frame: "flex items-end justify-center pt-6"})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiDock>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiDock.vue")).default, {events: ["open", "stop"], frame: "flex items-end justify-center pt-6"})),
     }),
     defineLabFixture<typeof MarkdownAiAway>({
         component: "MarkdownAiAway",

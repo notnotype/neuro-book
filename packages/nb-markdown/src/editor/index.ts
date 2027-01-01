@@ -21,7 +21,7 @@ export {holdBlock, holdCaret, holdSelection, releaseSelection} from "./held-sele
 export {draftPlain} from "./draft-voice";
 export {chapterDraftCovers, chapterDraftLands, chapterDraftShown, landChapterDraft, MarkdownChapterDraft, paintChapterDraft} from "./chapter-draft";
 export type {ChapterDraftCovers, ChapterDraftPaint} from "./chapter-draft";
-export {applyInlineDraft, closeInlineDraft, decideInlineDraft, DRAFT_ATOM, findInlineDraftPlace, inlineDraftPlace, inlineDrafts, inlineDraftSource, markInlineDrafts, openInlineDraft, plainInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
+export {applyInlineDraft, closeInlineDraft, decideInlineDraft, DRAFT_ATOM, findInlineDraftPlace, hoverInlineDraft, inlineDraftPlace, inlineDrafts, inlineDraftSource, markInlineDrafts, openInlineDraft, plainInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
 export type {ApplyInlineDraftOptions, InlineDraftApplied, InlineDraftKind, InlineDraftLabels, InlineDraftPlace, InlineDraftRejectReason, InlineDraftSource, InlineDraftView} from "./inline-draft";
 export {selectRubyAt, selectedRubyText} from "./ruby-text";
 export {createMarkdownEditorExtensions} from "./markdown-editor-extensions";

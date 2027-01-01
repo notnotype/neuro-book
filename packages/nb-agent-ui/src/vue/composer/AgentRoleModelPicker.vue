@@ -28,8 +28,10 @@ const props = withDefaults(defineProps<{
     thinkingStyle?: ComposerThinkingStyle;
     /** 高、极高与最高档的星辉漫过整张浮层；缺省关着，列表文字更清楚。 */
     thinkingLush?: boolean;
-    /** 面板的锚点：输入框，右缘对齐；比面板窄时面板跟着收窄。没有时贴着触发器。 */
+    /** 面板的锚点：输入框，按 `align` 对齐；比面板窄时面板跟着收窄。没有时贴着触发器。 */
     anchor?: Element | null;
+    /** 浮层相对锚点的水平对齐方向；缺省 `"end"`（右缘对齐），工具栏偏左嵌入时可传 `"start"`。 */
+    align?: "start" | "center" | "end";
     disabled?: boolean;
     showImageSupport?: boolean;
     canManage?: boolean;
@@ -45,6 +47,7 @@ const props = withDefaults(defineProps<{
     thinkingStyle: "armillary",
     thinkingLush: false,
     anchor: null,
+    align: "end",
     disabled: false,
     showImageSupport: true,
     canManage: false,
@@ -652,7 +655,7 @@ onBeforeUnmount(() => {
         </template>
         <span class="i-lucide-chevron-down acv-role-picker__chevron" aria-hidden="true" />
     </button>
-    <AnchoredPopover ref="popoverRef" :open="open" :anchor="props.anchor ?? triggerRef" side="top" align="end" :side-offset="6" solid>
+    <AnchoredPopover ref="popoverRef" :open="open" :anchor="props.anchor ?? triggerRef" side="top" :align="props.align" :side-offset="6" solid>
         <div
             ref="panelRef"
             class="acv-role-picker"

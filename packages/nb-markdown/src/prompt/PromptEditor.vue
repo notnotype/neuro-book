@@ -27,6 +27,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, 
 import type {Editor} from "@tiptap/core";
 import {EditorContent} from "@tiptap/vue-3";
 import {SuggestionMenu, suggestionMenuOptions, suggestionOptionId, type SuggestionMenuGroup, type SuggestionMenuItem} from "@notnotype/nb-ui/components";
+import {closeHistory as closeUndoHistory} from "@tiptap/pm/history";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {EditorState as PMEditorState, TextSelection} from "@tiptap/pm/state";
 import type {EditorView} from "@tiptap/pm/view";
@@ -1025,6 +1026,8 @@ defineExpose({
     insertText(text: string): void {
         const current = editor.value;
         if (current && !props.readonly) {
+            // 外部动作（预设、表情、引用等）单独成一步撤销，不和刚刚手动键入的字合并成同一组。
+            current.view.dispatch(closeUndoHistory(current.state.tr));
             // 表情写法（选择器插入的）会和前文的 `:词` 连成别的写法时先补空格（docs/specs/agent/stickers.md 输出 44）。
             const {from, to} = current.state.selection;
             const insert = parseSticker(text) === null ? normalizePastedText(text) : stickerInsertionText(insertionContext(current.state.doc, from, to).before, text);

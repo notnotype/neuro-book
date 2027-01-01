@@ -4,6 +4,7 @@
  * `inlineAiKey` 给正文编辑器用，剧情插件把“这一章的拍、知情与伏笔”登记进来，两边互不认识。两端共用，不碰 DOM、Bun 与 Node API。
  */
 
+import type {ComposerEffortView, ComposerGroupView, ComposerModelView, ComposerRoleView} from "@notnotype/nb-agent-ui";
 import type {Ref} from "@vue/reactivity";
 import {Type} from "typebox";
 import type {Static} from "typebox";
@@ -29,6 +30,11 @@ export const INLINE_AFTER_CHARS = 800;
 export const INLINE_PLACES_MAX = 10;
 export const INLINE_BETWEEN_CHARS = 600;
 export const INLINE_INSTRUCTION_MAX = 1000;
+/** 前端随请求注入的 `@` 引用与技能上限：保持后端不读作品文件、无工具低延迟不变量。 */
+export const INLINE_REFERENCES_MAX = 8;
+export const INLINE_REFERENCE_EXCERPT_MAX = 6000;
+export const INLINE_SKILLS_MAX = 8;
+export const INLINE_SKILL_INSTRUCTIONS_MAX = 6000;
 /** 会话用的岗位（Profile）：不给人选，没有工具。 */
 export const INLINE_PROFILE = "nbook.inline-ai.writer";
 /** 一处的号：窗口取，同一场对话里不重复。模型照抄它，所以短、只有小写字母与数字。 */
@@ -54,13 +60,39 @@ const PlaceSchema = Type.Object({
     /** 批注实际标出的局部字词（`selection` 扩成了整句时告诉模型重点改哪里）；与 `selection` 相同时省略。 */
     focus: Type.Optional(Type.String({maxLength: INLINE_SELECTION_MAX})),
 }, {additionalProperties: false});
+const ReferenceSchema = Type.Object({
+    label: Type.String({minLength: 1, maxLength: 160}),
+    address: Type.Optional(Type.String({maxLength: 2000})),
+    excerpt: Type.String({maxLength: INLINE_REFERENCE_EXCERPT_MAX}),
+}, {additionalProperties: false});
+export type InlineReference = Static<typeof ReferenceSchema>;
+
+const SkillRefSchema = Type.Object({
+    id: Type.String({minLength: 1, maxLength: 160}),
+    name: Type.String({minLength: 1, maxLength: 160}),
+    instructions: Type.String({maxLength: INLINE_SKILL_INSTRUCTIONS_MAX}),
+}, {additionalProperties: false});
+export type InlineSkillRef = Static<typeof SkillRefSchema>;
+
+export const InlineTaskSchema = Type.Union([
+    Type.Literal("chat"),
+    Type.Literal("rewrite"),
+    Type.Literal("polish"),
+    Type.Literal("expand"),
+    Type.Literal("shorten"),
+    Type.Literal("continue"),
+    Type.Literal("bridge"),
+    Type.Literal("beat"),
+]);
+export type InlineTaskKind = Static<typeof InlineTaskSchema>;
+
 export const InlineRequestSchema = Type.Object({
-    /** `rewrite` 改写各处的 `selection`；`continue` 接在 `before` 后面写一段；`beat` 按 `beat` 这一拍写。 */
-    task: Type.Union([Type.Literal("rewrite"), Type.Literal("continue"), Type.Literal("beat")]),
+    /** `chat` 舱内纯问答；`rewrite`/`polish`/`expand`/`shorten` 改写各处；`continue` 续写；`bridge` 两段承接过渡；`beat` 按拍起稿。 */
+    task: InlineTaskSchema,
     /** 作者写的要求；可以为空。 */
     instruction: Type.String({maxLength: INLINE_INSTRUCTION_MAX}),
-    /** 一句要求管的几处，按正文里的先后。写新稿、换一版与接着改时只有一处。 */
-    places: Type.Array(PlaceSchema, {minItems: 1, maxItems: INLINE_PLACES_MAX}),
+    /** 一句要求管的几处，按正文里的先后；`chat` 与无选区审改可为空数组。 */
+    places: Type.Array(PlaceSchema, {minItems: 0, maxItems: INLINE_PLACES_MAX}),
     /** 最后一处后面的正文。 */
     after: Type.String({maxLength: INLINE_AFTER_CHARS}),
     beat: Type.String({maxLength: 1000}),
@@ -68,6 +100,10 @@ export const InlineRequestSchema = Type.Object({
     beats: Type.Array(Type.String({maxLength: 400}), NOTES),
     knowing: Type.Array(Type.String({maxLength: 400}), NOTES),
     foreshadows: Type.Array(Type.String({maxLength: 400}), NOTES),
+    /** 前端按需读取并限长传入的 `@` 引用片段（设定/人物/章节）；服务端不读作品文件。 */
+    references: Type.Optional(Type.Array(ReferenceSchema, {maxItems: INLINE_REFERENCES_MAX})),
+    /** 前端按需传入的本轮技能约束。 */
+    skills: Type.Optional(Type.Array(SkillRefSchema, {maxItems: INLINE_SKILLS_MAX})),
     /** 这一处的上一版；第一次写、几处一起写时为空。 */
     previous: Type.String({maxLength: INLINE_SELECTION_MAX * 3}),
     /** 为真是在上一版上按 `instruction` 接着改（“继续微调”），为假是照原来的要求另写一版。 */
@@ -107,7 +143,7 @@ const SAY_PLACES_MAX = INLINE_PLACES_MAX * 10;
  */
 const SayPayloadSchema = Type.Object({
     ...InlinePayloadSchema.properties,
-    request: Type.Object({...InlineRequestSchema.properties, places: Type.Array(PlaceSchema, {minItems: 1, maxItems: SAY_PLACES_MAX})}, {additionalProperties: false}),
+    request: Type.Object({...InlineRequestSchema.properties, places: Type.Array(PlaceSchema, {minItems: 0, maxItems: SAY_PLACES_MAX})}, {additionalProperties: false}),
 }, {additionalProperties: false});
 
 const SaidPlaceSchema = Type.Object({
@@ -124,14 +160,53 @@ const SaidSchema = Type.Object({
     window: Type.String(),
     address: Type.Union([Type.String(), Type.Null()]),
     text: Type.String(),
-    task: InlineRequestSchema.properties.task,
+    task: InlineTaskSchema,
     delivery: Type.Union([Type.Literal("steer"), Type.Literal("followup")]),
     state: Type.Union([Type.Literal("queued"), Type.Literal("held"), Type.Literal("writing"), Type.Literal("done"), Type.Literal("failed"), Type.Literal("stopped")]),
     failure: Type.Union([FailureSchema, Type.Null()]),
     places: Type.Array(SaidPlaceSchema),
+    /** `chat` 模式的舱内回复正文，或改写类回复里可选 `<summary>` 剥离出的修改说明；没有时为 null。 */
+    reply: Type.Union([Type.String(), Type.Null()]),
+    /** 模型思考过程（`thinking` 块与思考流）；无思考输出时为 null。 */
+    thinking: Type.Union([Type.String(), Type.Null()]),
+    /** 本次思考耗时（毫秒）；无思考输出时为 null。 */
+    thinkingMs: Type.Union([Type.Integer({minimum: 0}), Type.Null()]),
+    /** 这句话发出的时刻（毫秒时间戳）。 */
+    createdAt: Type.Integer({minimum: 0}),
 }, {additionalProperties: false});
 export type InlineSaid = Static<typeof SaidSchema>;
 export type InlineSaidPlace = Static<typeof SaidPlaceSchema>;
+
+const OverrideSchema = Type.Object({
+    /** 显式覆写的模型键（`role:xxx` 或 `<provider>/<model>`）；null 表示跟随任务默认角色。 */
+    model: Type.Union([Type.String(), Type.Null()]),
+    /** 显式覆写的思考档（如 `low`/`medium`/`high`/`off`）；null 表示跟随角色/模型默认。 */
+    effort: Type.Union([Type.String(), Type.Null()]),
+}, {additionalProperties: false});
+export type InlineModelOverride = Static<typeof OverrideSchema>;
+
+const ReasoningSchema = Type.Union([
+    Type.Object({kind: Type.Literal("none")}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("fixed")}, {additionalProperties: false}),
+    Type.Object({
+        kind: Type.Literal("levels"),
+        levels: Type.Array(Type.String()),
+        off: Type.Union([Type.Literal("disable"), Type.Literal("lowest"), Type.Literal("none")]),
+        unset: Type.Union([Type.String(), Type.Null()]),
+        verified: Type.Boolean(),
+    }, {additionalProperties: false}),
+]);
+const EffortSourceSchema = Type.Union([Type.Literal("session"), Type.Literal("role"), Type.Literal("model")]);
+
+const ResolvedModelSchema = Type.Object({
+    model: Type.Union([Type.String(), Type.Null()]),
+    role: Type.Union([Type.String(), Type.Null()]),
+    effort: Type.Union([Type.String(), Type.Null()]),
+    effortSource: Type.Union([EffortSourceSchema, Type.Null()]),
+    defaultEffort: Type.Union([Type.String(), Type.Null()]),
+    reasoning: Type.Union([ReasoningSchema, Type.Null()]),
+}, {additionalProperties: false});
+export type InlineResolvedModel = Static<typeof ResolvedModelSchema>;
 
 /** 一场对话此刻的样子：说过的话按先后，排着的在最后。 */
 const TalkSchema = Type.Object({
@@ -139,8 +214,25 @@ const TalkSchema = Type.Object({
     revision: Type.Integer({minimum: 0}),
     running: Type.Boolean(),
     said: Type.Array(SaidSchema),
+    /** 当前激活的行内会话 id；尚未建会话时为 null。 */
+    sessionId: Type.Union([Type.String(), Type.Null()]),
+    /** 当前行内会话标题。 */
+    title: Type.String(),
+    /** 行内模型与思考档覆写。 */
+    override: OverrideSchema,
+    /** 当前实际解析到的模型与思考能力，供 `AgentRoleModelPicker` 显示。 */
+    resolved: Type.Union([ResolvedModelSchema, Type.Null()]),
 }, {additionalProperties: false});
 export type InlineTalkState = Static<typeof TalkSchema>;
+
+const SessionSummarySchema = Type.Object({
+    id: Type.String(),
+    title: Type.String(),
+    updatedAt: Type.Integer({minimum: 0}),
+    turns: Type.Integer({minimum: 0}),
+    preview: Type.String(),
+}, {additionalProperties: false});
+export type InlineSessionSummary = Static<typeof SessionSummarySchema>;
 
 /** 作品 id；没有绑定作品的窗口为 null。 */
 const Project = Type.Union([Type.String({minLength: 1, maxLength: 128}), Type.Null()]);
@@ -153,9 +245,25 @@ const SayResult = Type.Union([
 ]);
 export type InlineSayResult = Static<typeof SayResult>;
 
+const PromoteResult = Type.Union([
+    Type.Object({ok: Type.Literal(true), sessionId: Type.String()}, {additionalProperties: false}),
+    Type.Object({ok: Type.Literal(false), reason: FailureSchema}, {additionalProperties: false}),
+]);
+export type InlinePromoteResult = Static<typeof PromoteResult>;
+
+const DeltaPayloadSchema = Type.Object({
+    project: Project,
+    kind: Type.Union([Type.Literal("place"), Type.Literal("thinking"), Type.Literal("reply")]),
+    id: Type.String(),
+    key: Type.Optional(Type.String()),
+    at: Type.Integer({minimum: 0}),
+    text: Type.String(),
+}, {additionalProperties: false});
+export type InlineDeltaPayload = Static<typeof DeltaPayloadSchema>;
+
 export const inlineAiContract = defineRemoteService({
     id: "nbook.inline-ai/writer",
-    version: 3,
+    version: 4,
     provider: "server",
     callers: ["browser"],
     methods: {
@@ -170,13 +278,31 @@ export const inlineAiContract = defineRemoteService({
         stop: {input: InProject, output: Done, effect: "write"},
         /** 放行留着的。 */
         resume: {input: InProject, output: Done, effect: "write"},
-        /** 换个话题；正在写、有话排着时为 `ok: false`。 */
+        /** 新建并切入一条行内会话，保留旧会话在历史列表里可切回；正在写、有话排着时为 `ok: false`。 */
         renew: {input: InProject, output: Done, effect: "write"},
+        /** 设置或恢复默认的行内模型与思考档覆写。 */
+        configure: {
+            input: Type.Object({
+                project: Project,
+                patch: Type.Object({
+                    model: Type.Optional(Type.Union([Type.String({maxLength: 256}), Type.Null()])),
+                    effort: Type.Optional(Type.Union([Type.String({maxLength: 64}), Type.Null()])),
+                }, {additionalProperties: false}),
+            }, {additionalProperties: false}),
+            output: TalkSchema,
+            effect: "write",
+        },
+        /** 列出这部作品保留的行内会话列表（按最近更新倒序）。 */
+        sessions: {input: InProject, output: Type.Array(SessionSummarySchema), effect: "read"},
+        /** 切回指定保留的行内会话；正在写、有话排着或目标不在本书列表里时为 `ok: false`。 */
+        switch: {input: Type.Object({project: Project, sessionId: Type.String({minLength: 1, maxLength: 128})}, {additionalProperties: false}), output: Done, effect: "write"},
+        /** 用 `MAIN_PROFILE` 新建标准前台会话并迁入当前行内对话历史，供打开到右侧对话面板（绝不暴露隐藏的 writer 会话）。 */
+        promote: {input: Type.Object({project: Project, sessionId: Type.Optional(Type.String({minLength: 1, maxLength: 128}))}, {additionalProperties: false}), output: PromoteResult, effect: "write"},
     },
     events: {
         changed: {filter: InProject, payload: Type.Object({project: Project, talk: TalkSchema}, {additionalProperties: false})},
-        /** 新来的一截：第 `id` 句话的 `key` 那一处，从第 `at` 个字符起；对不上的（漏过一截）丢掉，等 `changed` 带来全文。 */
-        delta: {filter: InProject, payload: Type.Object({project: Project, id: Type.String(), key: Type.String(), at: Type.Integer({minimum: 0}), text: Type.String()}, {additionalProperties: false})},
+        /** 新来的一截：`place` 是第 `id` 句话的 `key` 那一处；`thinking` 是思考流；`reply` 是对话回复流。对不上的丢掉，等 `changed` 带来全文。 */
+        delta: {filter: InProject, payload: DeltaPayloadSchema},
     },
 });
 
@@ -419,6 +545,38 @@ export interface ChapterDraftSource {
     open(address: Readonly<Ref<string | null>>, options?: ChapterDraftOptions): ChapterDraft;
 }
 
+/** 浏览器侧响应式模型选择器视图：供轻舱嵌入共用 `AgentRoleModelPicker`，避免跨插件导入 `nbook.agent`。 */
+export interface InlineModelPicker {
+    /** 尚未配置任何可用模型时为 true，供空舱前置引导卡片展示。 */
+    readonly needsModel: Readonly<Ref<boolean>>;
+    /** 模型快照与启用模型行是否已就绪。 */
+    readonly ready: Readonly<Ref<boolean>>;
+    /** 全部模型角色（按当前语言翻译）。 */
+    readonly roles: Readonly<Ref<readonly ComposerRoleView[]>>;
+    /** 按当前任务默认角色（例如 `"fast"` / `"main"`）标记 `isDefault: true` 的角色列表。 */
+    rolesFor(defaultRole: string): readonly ComposerRoleView[];
+    /** 全部可选与不可用模型（首项含 `key: ""` 跟随默认项）。 */
+    readonly models: Readonly<Ref<readonly ComposerModelView[]>>;
+    /** 服务商分组（含图标与不可用原因）。 */
+    readonly groups: Readonly<Ref<readonly ComposerGroupView[]>>;
+    /** 本插件独立存储的标星与最近用过模型（`inline-ai.model-picks`）。 */
+    readonly handy: Readonly<Ref<{readonly starred: readonly string[]; readonly recent: readonly string[]}>>;
+    /** 按当前任务默认角色与覆写实时算出有效模型与思考能力（响应式，随模型设置与任务切换即时更新）。 */
+    resolveFor(options: {readonly taskRole: string; readonly override: InlineModelOverride}): InlineResolvedModel | null;
+    /** 按模型全名（`<provider>/<id>`）取界面显示名；查不到时原样交回或返回 null。 */
+    effectiveModelName(modelId: string | null): string | null;
+    /** 按解析结果算出供 `AgentRoleModelPicker` 消费的思考档视图。 */
+    effortFor(resolved: InlineResolvedModel | null): ComposerEffortView | null;
+    /** 标星或取消标星某个模型。 */
+    star(key: string, starred: boolean): void;
+    /** 记下最近用过的模型。 */
+    used(key: string): void;
+    /** 懒加载模型快照与选用数据；多次调用幂等。 */
+    ensure(): void;
+    /** 主动重拉模型快照（用于报错引导卡“重新检测”）。 */
+    refresh(): Promise<void>;
+}
+
 export interface InlineAiService {
     /** 作者选的 AI 辅助程度；没装引导插件时是缺省的“轻量协作”。 */
     readonly assist: Readonly<Ref<AiAssist>>;
@@ -435,6 +593,8 @@ export interface InlineAiService {
     registerHistory(history: HistoryRevert): () => void;
     /** 这部作品的那场对话，整个窗口共用一份。 */
     readonly talk: InlineTalk;
+    /** 响应式模型选择器数据，供嵌入共用 `AgentRoleModelPicker`；未装配模型服务的替身可省略。 */
+    readonly picker?: InlineModelPicker;
 }
 
 /** 正文里的那场对话。话说给服务端，稿从 `said` 里读；断线重连后以服务端的为准。 */
@@ -444,6 +604,14 @@ export interface InlineTalk {
     /** 按先后，排着的在最后；写着的几处边写边长。 */
     readonly said: Readonly<Ref<readonly InlineSaid[]>>;
     readonly running: Readonly<Ref<boolean>>;
+    /** 当前激活的行内会话 id；尚未建会话时为 null。 */
+    readonly sessionId: Readonly<Ref<string | null>>;
+    /** 当前行内会话标题。 */
+    readonly title: Readonly<Ref<string>>;
+    /** 行内模型与思考档覆写。 */
+    readonly override: Readonly<Ref<InlineModelOverride>>;
+    /** 当前实际解析到的模型与思考能力。 */
+    readonly resolved: Readonly<Ref<InlineResolvedModel | null>>;
     /** 连不上服务端时算 `network`；管的处数超了是 `too-many`；没装或关掉 Agent 插件是 `no-agent`。 */
     say(message: {readonly id: string; readonly address: string | null; readonly request: InlineRequest}, delivery: InlineDelivery): Promise<InlineSayResult>;
     take(id: string): Promise<boolean>;
@@ -451,6 +619,10 @@ export interface InlineTalk {
     stop(): Promise<boolean>;
     resume(): Promise<boolean>;
     renew(): Promise<boolean>;
+    configure(patch: {readonly model?: string | null; readonly effort?: string | null}): Promise<boolean>;
+    sessions(): Promise<readonly InlineSessionSummary[]>;
+    switch(sessionId: string): Promise<boolean>;
+    promote(sessionId?: string): Promise<InlinePromoteResult>;
 }
 
 export const inlineAiKey: ServiceKey<InlineAiService> = defineServiceKey<InlineAiService>("nbook.inline-ai/inline-ai");

@@ -396,7 +396,7 @@ function onMousedown(event: MouseEvent): void {
 
 .markdown-float {
     position: absolute;
-    overflow: hidden;
+    overflow: clip;
     border-radius: var(--radius-menu);
     /* 比一般浮层实一点：它直接压在正文的字上，透出来的笔画会和自己的字混在一起。 */
     background-color: color-mix(in srgb, var(--bg-panel) 91%, transparent);
@@ -419,14 +419,18 @@ function onMousedown(event: MouseEvent): void {
 }
 
 .markdown-float[data-mode="card"] {
-    border-radius: var(--radius-panel);
-    background-color: color-mix(in srgb, var(--bg-panel) 96%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), var(--shadow-float);
+    border: 1px solid color-mix(in srgb, var(--text-main) 12%, transparent);
+    border-radius: var(--radius-dialog);
+    background-color: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-rim), var(--shadow-float);
 }
 
 .markdown-float[data-mode="card"][data-side="docked"] {
-    background-color: var(--bg-panel);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent), var(--shadow-float);
+    border-color: color-mix(in srgb, var(--text-main) 12%, transparent);
+    background-color: var(--glass-bg);
+    box-shadow: var(--glass-rim), var(--shadow-float);
 }
 
 /* 那一段滚出去了：框藏着，焦点还留在里面，接着打字就滚回来。 */
@@ -435,8 +439,12 @@ function onMousedown(event: MouseEvent): void {
     pointer-events: none;
 }
 
-.markdown-float[data-mode="card"]:has(textarea:focus) {
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 46%, var(--border-strong)), var(--shadow-float);
+.markdown-float[data-mode="card"]:focus-within {
+    border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
+}
+
+.markdown-float[data-mode="card"]:has(.is-streaming) {
+    border-color: color-mix(in srgb, var(--status-info) 36%, var(--border-color));
 }
 
 /* 减弱动效时动画时长是零，只剩描边亮着。 */

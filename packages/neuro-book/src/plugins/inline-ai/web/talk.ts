@@ -1,4 +1,4 @@
-/** 稿纸上那场对话在窗口里的样子：订阅服务端的，边写边来的字接在它上面（docs/specs/workbench/inline-ai.md“一句话怎么从发出到画成草稿”）。 */
+/** 稿纸上那场对话在窗口里的样子：订阅服务端的，边写边来的改稿、思考流与对话回复接在它上面（docs/specs/workbench/inline-ai.md）。 */
 
 import type {ActivationContext} from "@notnotype/nb-runtime/plugins";
 import {computed, shallowRef} from "vue";
@@ -9,7 +9,15 @@ import type {InlineTalk, InlineTalkState} from "../shared/contracts";
 const useTalk = (context: ActivationContext) => context.remote.use(inlineAiContract);
 export type TalkRemote = ReturnType<typeof useTalk>;
 
-const NOTHING: InlineTalkState = {revision: -1, running: false, said: []};
+const NOTHING: InlineTalkState = {
+    revision: -1,
+    running: false,
+    said: [],
+    sessionId: null,
+    title: "",
+    override: {model: null, effort: null},
+    resolved: null,
+};
 
 /** `window` 是这个标签页的号（`window.ts`）。 */
 export function openTalk(remote: TalkRemote, project: string | null, signal: AbortSignal, window: string): InlineTalk {
@@ -26,13 +34,34 @@ export function openTalk(remote: TalkRemote, project: string | null, signal: Abo
     const ready = (async () => {
         await Promise.all([
             remote.events.changed.subscribe({project}, ({talk}) => take(talk), {onResync: () => void reload()}),
-            remote.events.delta.subscribe({project}, ({id, key, at, text}) => {
+            remote.events.delta.subscribe({project}, ({kind, id, key, at, text}) => {
                 const {said} = state.value;
                 const index = said.findIndex((item) => item.id === id);
-                const place = said[index]?.places.find((item) => item.key === key);
+                if (index < 0) return;
+                const current = said[index]!;
+                if (kind === "thinking") {
+                    const before = current.thinking ?? "";
+                    if (before.length !== at) return;
+                    state.value = {...state.value, said: said.with(index, {...current, thinking: before + text})};
+                    return;
+                }
+                if (kind === "reply") {
+                    const before = current.reply ?? "";
+                    if (before.length !== at) return;
+                    state.value = {...state.value, said: said.with(index, {...current, reply: before + text})};
+                    return;
+                }
+                if (key === undefined) return;
+                const place = current.places.find((item) => item.key === key);
                 // 漏过一截：不硬接，写完时 `changed` 带全文来。
                 if (place === undefined || (place.text ?? "").length !== at) return;
-                state.value = {...state.value, said: said.with(index, {...said[index]!, places: said[index]!.places.map((item) => (item === place ? {...item, text: (item.text ?? "") + text} : item))})};
+                state.value = {
+                    ...state.value,
+                    said: said.with(index, {
+                        ...current,
+                        places: current.places.map((item) => (item === place ? {...item, text: (item.text ?? "") + text} : item)),
+                    }),
+                };
             }),
         ]);
         await reload();
@@ -46,6 +75,10 @@ export function openTalk(remote: TalkRemote, project: string | null, signal: Abo
         window,
         said: computed(() => state.value.said),
         running: computed(() => state.value.running),
+        sessionId: computed(() => state.value.sessionId),
+        title: computed(() => state.value.title),
+        override: computed(() => state.value.override),
+        resolved: computed(() => state.value.resolved),
         say: async ({id, address, request}, delivery) => {
             await ready.catch(() => undefined);
             const result = await remote.say({project, delivery, payload: {id, window, address, request}});
@@ -57,5 +90,27 @@ export function openTalk(remote: TalkRemote, project: string | null, signal: Abo
         stop: () => done(remote.stop({project})),
         resume: () => done(remote.resume({project})),
         renew: () => done(remote.renew({project})),
+        configure: async (patch) => {
+            await ready.catch(() => undefined);
+            const result = await remote.configure({project, patch});
+            if (!result.ok) return false;
+            // 同 revision 的 changed 若已到达并叠加了流式 delta，不以滞后的 RPC 返回覆写。
+            if (result.value.revision > state.value.revision) state.value = result.value;
+            return true;
+        },
+        sessions: async () => {
+            await ready.catch(() => undefined);
+            const result = await remote.sessions({project});
+            return result.ok ? result.value : [];
+        },
+        switch: async (sessionId) => {
+            await ready.catch(() => undefined);
+            return done(remote.switch({project, sessionId}));
+        },
+        promote: async (sessionId) => {
+            await ready.catch(() => undefined);
+            const result = await remote.promote({project, ...(sessionId === undefined ? {} : {sessionId})});
+            return result.ok ? result.value : {ok: false, reason: result.code === "invalid-input" ? "provider" : "network"};
+        },
     };
 }

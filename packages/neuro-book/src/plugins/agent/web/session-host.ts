@@ -172,32 +172,16 @@ const PHASE_KEYS = {
     compacting: "conversation.phase.compacting",
 } as const;
 
+import {effortViewFor, followOf} from "nbook/ui/model-picker/options";
+import type {RoleOption} from "nbook/ui/model-picker/options";
+
+export type {RoleOption};
+
 const MODE_OPTIONS: readonly {readonly key: AgentMode; readonly icon: string}[] = [
     {key: "normal", icon: "i-lucide-feather"},
     {key: "discuss", icon: "i-lucide-messages-square"},
     {key: "plan", icon: "i-lucide-clipboard-list"},
 ];
-
-/** 选择器里思考档的状态：能力、夹取后的有效档与来源由内核按这次解析算好（`effectiveEffort`、`effortSource`），这里只翻成视图。 */
-function effortViewFor(reasoning: ModelReasoning, effective: string | null, source: EffortSource | null, follow: ComposerEffortView["follow"]): ComposerEffortView {
-    if (reasoning.kind !== "levels") return {kind: reasoning.kind, levels: [], canOff: false, verified: true, value: null, source: null, follow: null};
-    return {kind: "levels", levels: [...reasoning.levels], canOff: reasoning.off === "disable", verified: reasoning.verified, value: effective, source, follow};
-}
-
-/**
- * “用默认”会回到哪里：内核这次解析走的角色设了默认档时是它，否则是模型自己的默认（线上不指定档时模型决定，
- * 不一定知道具体是哪一档）。会话钉了档之后总能回到跟随，所以只要模型能调档就有去处。
- * 角色与它的默认档来自内核的解析（Profile 声明的角色、会话选的角色、设置覆盖都已经算进去），这里不再自己推。
- */
-function followOf(model: {readonly role?: string; readonly defaultEffort?: string}, roles: readonly ComposerRoleView[]): ComposerEffortView["follow"] {
-    if (model.role !== undefined && model.defaultEffort !== undefined) {
-        const matched = roles.find((item) => item.key === roleReference(model.role!));
-        // 非主力角色未绑定、实际跟随主力时，思考档来源于主力。
-        const effective = matched?.followingMain ? roles.find((item) => item.key === roleReference("main")) ?? matched : matched;
-        return {source: "role", name: effective?.name ?? model.role};
-    }
-    return {source: "model"};
-}
 
 /** 上方向键翻的内容：当前路径上用户说的话，最新在前，去重。补充说明与命令不算；回退掉的分支不在路径上，也不算（输出 29）。 */
 function recallOf(messages: readonly MessageView[]): string[] {
@@ -359,28 +343,6 @@ export interface UploadedAttachment {
     readonly mime?: string;
     readonly width?: number;
     readonly height?: number;
-}
-
-/** 宿主从模型服务的快照映射来，界面文字在这里按 `status` 取。 */
-export interface RoleOption {
-    readonly key: string;
-    /** 角色 id（`key` 去掉 `role:` 前缀）。 */
-    readonly id: string;
-    /** 内置角色的名字是文字引用，按界面语言显示。 */
-    readonly name: string | TextRef;
-    readonly axis: "gradient" | "specialist";
-    /** 是否内置角色：自建用途与内置重名时用于标出区分标签。 */
-    readonly builtin?: boolean;
-    readonly modelLabel: string | null;
-    /** 非主力角色未单独选模型、自动跟随主力时为 true。 */
-    readonly followingMain?: boolean;
-    readonly status: "ok" | "unbound" | "unknown-model" | "no-credentials";
-    readonly icon?: ComposerIcon;
-    readonly modelIcon?: ComposerIcon;
-    /** 角色的默认思考档（`off` 或档位）；没设为 null。 */
-    readonly effort: string | null;
-    /** 干什么用，一句话。 */
-    readonly description?: string | TextRef;
 }
 
 export interface SessionHost {

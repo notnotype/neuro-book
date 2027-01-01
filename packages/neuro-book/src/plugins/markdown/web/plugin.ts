@@ -16,6 +16,7 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {StickerResolver} from "@notnotype/nb-markdown";
 
+import {agentSessionsContract} from "nbook/plugins/agent/shared/contracts";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting, imageLocationSetting} from "nbook/plugins/editor/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
@@ -54,6 +55,8 @@ import {createAssetUrls, markdownAssetsKey} from "./parts/asset-urls";
 import type {AssetUrls} from "./parts/asset-urls";
 import {forwardExpose, PROMPT_EDITOR_METHODS} from "./parts/forward-expose";
 import {markdownInlineAiKey} from "./parts/inline-ai";
+import {markdownReferencesKey} from "./parts/references";
+import type {MarkdownReferencesHost, MarkdownSkillCandidate} from "./parts/references";
 import {markdownReportKey} from "./parts/report";
 import type {MarkdownReport} from "./parts/report";
 import {markdownStickerPickerKey, markdownStickersKey} from "./parts/stickers";
@@ -73,6 +76,8 @@ interface Host {
     readonly picker: StickerPicker | null;
     /** 正文里的 AI（`nbook.inline-ai` 没装时为 null：没有任何 AI 入口）。 */
     readonly inlineAi: InlineAiService | null;
+    /** 行内轻舱的 `@` 引用检索与 `$` 技能读取端口。 */
+    readonly references: MarkdownReferencesHost;
     /** 正文标记：交来的种类与设置（没有设置服务时按缺省，改不了）。 */
     readonly annotations: AnnotationHost;
 }
@@ -103,6 +108,7 @@ function withHost(host: Host, name: string, load: () => Promise<Component>, fall
             if (host.stickers !== null) provideToChildren(markdownStickersKey, host.stickers);
             if (host.picker !== null) provideToChildren(markdownStickerPickerKey, host.picker);
             if (host.inlineAi !== null) provideToChildren(markdownInlineAiKey, host.inlineAi);
+            provideToChildren(markdownReferencesKey, host.references);
             const exposed = forwardExpose(expose, deferred);
             return () => (failed.value && fallback !== undefined ? fallback(attrs) : h(inner, {...attrs, ...props, ref: exposed}, slots));
         },
@@ -138,8 +144,9 @@ export const markdownBrowserPlugin: PluginDefinition = {
             // 插图的存放与列出（`media.ts`）：设置服务没有装时用缺省的存放位置；没有绑定作品时能力在，但上传不可用、列表为空。
             const settings = await context.services.resolve(settingsKey);
             const projectFiles = bound ? context.remote.use(projectFilesContract) : null;
+            const files = context.services.require(filesKey);
             const media = createMarkdownMedia({
-                files: context.services.require(filesKey),
+                files,
                 find: projectFiles === null ? null : async (input, options) => {
                     const found = await projectFiles.find({query: input.query, limit: input.limit, extensions: [...input.extensions]}, options);
                     // 远程失败的 `detail` 是任意结构：不是字符串时没有原文可记。
@@ -151,6 +158,41 @@ export const markdownBrowserPlugin: PluginDefinition = {
                     ? {location: () => settings.instance.get(imageLocationSetting), folder: () => settings.instance.get(imageFolderSetting)}
                     : {location: () => "folder", folder: () => IMAGE_FOLDER_DEFAULT},
             });
+            const agentRemote = context.remote.use(agentSessionsContract);
+            let skillsCache: readonly MarkdownSkillCandidate[] | null = null;
+            const references: MarkdownReferencesHost = {
+                bound,
+                find: async (query, limit = 20) => {
+                    if (projectFiles === null) return [];
+                    const found = await projectFiles.find({query, limit});
+                    return found.ok ? found.value.items : [];
+                },
+                read: async (address) => {
+                    const readResult = await files.read(address);
+                    return readResult.ok ? readResult.value.text : null;
+                },
+                skills: async () => {
+                    if (skillsCache !== null && skillsCache.length > 0) return skillsCache;
+                    try {
+                        const listed = await agentRemote.skills({});
+                        if (!listed.ok) return [];
+                        const next: MarkdownSkillCandidate[] = [];
+                        for (const entry of listed.value) {
+                            if (entry.status === "invalid") continue;
+                            next.push({
+                                id: entry.id,
+                                name: entry.name,
+                                description: entry.description,
+                                address: entry.source === "user" ? `user://skills/${entry.name}/SKILL.md` : entry.location,
+                            });
+                        }
+                        if (next.length > 0) skillsCache = next;
+                        return next;
+                    } catch {
+                        return [];
+                    }
+                },
+            };
             // 属性的图标、显示名与类型（`properties-catalog.ts`）：声明现查，显示名经窗口的翻译端口解析。
             const text = await windowTextPort(context.services, () => (settings.status === "resolved" ? displayLocale(settings.instance) : "zh-CN"));
             const describeProperty = createPropertyDescriptions({
@@ -217,7 +259,7 @@ export const markdownBrowserPlugin: PluginDefinition = {
                     if (keys.has(straight.key)) listener();
                 })),
             });
-            const host: Host = {annotations, catalog, assets, report, colors, propertiesOpen, media, describeProperty, stickers: stickers.status === "resolved" ? stickers.instance : null, picker: picker.status === "resolved" ? picker.instance : null, inlineAi: inlineAi.status === "resolved" ? inlineAi.instance : null};
+            const host: Host = {annotations, catalog, assets, report, colors, propertiesOpen, media, describeProperty, stickers: stickers.status === "resolved" ? stickers.instance : null, picker: picker.status === "resolved" ? picker.instance : null, inlineAi: inlineAi.status === "resolved" ? inlineAi.instance : null, references};
             // nb-markdown 的组件都经 `MarkdownHosted.vue` 挂上，拿到 nbook 的宿主（目标分类、文件图标、语言与诊断）。
             const hosted = (component: string, fallback?: (attrs: Record<string, unknown>) => ReturnType<typeof h>, deferred: readonly string[] = []): Component =>
                 withHost(host, `${component}Host`, async () => (await import("./components/MarkdownHosted.vue")).default, fallback, {component}, deferred);

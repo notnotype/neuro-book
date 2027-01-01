@@ -6,11 +6,20 @@
 import {computed, shallowRef} from "vue";
 
 import {INLINE_PLACES_MAX} from "../../shared/contracts";
-import type {InlineDelivery, InlineFailure, InlineRequest, InlineSaid, InlineTalk} from "../../shared/contracts";
+import type {
+    InlineDelivery,
+    InlineFailure,
+    InlineModelOverride,
+    InlineRequest,
+    InlineResolvedModel,
+    InlineSaid,
+    InlineSessionSummary,
+    InlineTalk,
+} from "../../shared/contracts";
 
 export type ScriptedResult =
     /** 与请求里的几处一一对应；漏掉的一处为 null。 */
-    | {readonly outcome: "text"; readonly texts: ReadonlyArray<{readonly text: string; readonly cut: boolean} | null>}
+    | {readonly outcome: "text"; readonly texts: ReadonlyArray<{readonly text: string; readonly cut: boolean} | null>; readonly reply?: string | null; readonly thinking?: string | null; readonly thinkingMs?: number | null}
     | {readonly outcome: "failed"; readonly reason: InlineFailure};
 
 /** 模型的一次请求：空闲时说的一句，或一次答几条补充说明。 */
@@ -22,6 +31,10 @@ export interface Generation {
     readonly signal: AbortSignal;
     /** 第 `place` 处（从 0 起，几句话的连着数）来到此刻的全文。 */
     text(value: string, place?: number): void;
+    /** 思考流来到此刻的全文。 */
+    thinking(value: string): void;
+    /** 对话回复流来到此刻的全文。 */
+    reply(value: string): void;
     finish(result: ScriptedResult): void;
 }
 interface Message {
@@ -34,11 +47,16 @@ interface Message {
 export function memoryTalk(): {readonly generations: Generation[]; readonly deliveries: InlineDelivery[]; readonly window: (id?: string) => InlineTalk; refuse(reason: InlineFailure | null): void} {
     const said = shallowRef<readonly InlineSaid[]>([]);
     const running = shallowRef(false);
+    const sessionId = shallowRef<string | null>("mem-session-1");
+    const override = shallowRef<InlineModelOverride>({model: null, effort: null});
+    const resolved = shallowRef<InlineResolvedModel | null>(null);
+    const archived = new Map<string, readonly InlineSaid[]>();
     const requests = new Map<string, InlineRequest>();
     const generations: Generation[] = [];
     const deliveries: InlineDelivery[] = [];
     let refusal: InlineFailure | null = null;
     let current: {readonly ids: readonly string[]; readonly stop: AbortController} | null = null;
+    let seq = 1;
     /** 这次请求里最后写到的是第几处：停下时只有它是半截，别的都写完了（收尾标签到了），哪怕模型不按先后写。 */
     let writing = -1;
 
@@ -90,6 +108,14 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
                 put(ids, place, value);
                 writing = place;
             },
+            thinking: (value) => {
+                if (!live()) return;
+                patch(ids, (item) => ({...item, thinking: value}));
+            },
+            reply: (value) => {
+                if (!live()) return;
+                patch(ids, (item) => ({...item, reply: value}));
+            },
             finish: (result) => {
                 if (!live()) return;
                 if (result.outcome === "failed") {
@@ -98,7 +124,14 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
                 }
                 const total = asked.reduce((sum, {places}) => sum + places.length, 0);
                 for (let place = 0; place < total; place += 1) put(ids, place, result.texts[place]?.text ?? null, result.texts[place]?.cut ?? false);
-                patch(ids, (item) => (item.places.every(({text}) => text === null) ? {...item, state: "failed", failure: "provider"} : {...item, state: "done"}));
+                patch(ids, (item) => {
+                    const reply = result.reply !== undefined ? result.reply : item.reply;
+                    const thinking = result.thinking !== undefined ? result.thinking : item.thinking;
+                    const thinkingMs = result.thinkingMs !== undefined ? result.thinkingMs : (thinking === null ? null : 100);
+                    const isChat = item.task === "chat" || item.places.length === 0;
+                    const empty = isChat ? (reply === null || reply.trim() === "") : item.places.every(({text}) => text === null);
+                    return {...item, reply, thinking, thinkingMs, state: empty ? "failed" : "done", failure: empty ? "provider" : null};
+                });
                 begin();
             },
         });
@@ -116,18 +149,37 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
     };
     const placesOf = (request: InlineRequest): InlineSaid["places"] => request.places.map(({key, quote}) => ({key, quote, text: null, cut: false}));
     const waiting = (id: string): boolean => said.value.some((item) => item.id === id && (item.state === "queued" || item.state === "held"));
+    const titleOf = (items: readonly InlineSaid[]): string => items.find((item) => item.text.trim() !== "")?.text.trim().slice(0, 24) ?? "";
 
     const window = (id = "window-a"): InlineTalk => ({
         window: id,
         said: computed(() => said.value),
         running: computed(() => running.value),
+        sessionId: computed(() => sessionId.value),
+        title: computed(() => titleOf(said.value)),
+        override: computed(() => override.value),
+        resolved: computed(() => resolved.value),
         say: ({id: message, address, request}: Message, delivery) => {
             if (refusal !== null) return Promise.resolve({ok: false, reason: refusal});
             // 与真的服务端一样：处数超了照实说，不进会话。
             if (request.places.length > INLINE_PLACES_MAX) return Promise.resolve({ok: false, reason: "too-many"});
             deliveries.push(delivery);
             requests.set(message, request);
-            said.value = [...said.value, {id: message, window: id, address, text: request.instruction, task: request.task, delivery: delivery === "steer" ? "steer" : "followup", state: "queued", failure: null, places: placesOf(request)}];
+            said.value = [...said.value, {
+                id: message,
+                window: id,
+                address,
+                text: request.instruction,
+                task: request.task,
+                delivery: delivery === "steer" ? "steer" : "followup",
+                state: "queued",
+                failure: null,
+                places: placesOf(request),
+                reply: null,
+                thinking: null,
+                thinkingMs: null,
+                createdAt: Date.now(),
+            }];
             if (current === null) begin();
             return Promise.resolve({ok: true});
         },
@@ -139,7 +191,7 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
         revise: ({id: message, request}) => {
             if (!waiting(message)) return Promise.resolve(false);
             requests.set(message, request);
-            patch([message], (item) => ({...item, text: request.instruction, places: placesOf(request)}));
+            patch([message], (item) => ({...item, text: request.instruction, task: request.task, places: placesOf(request)}));
             return Promise.resolve(true);
         },
         stop: async () => {
@@ -156,9 +208,41 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
         },
         renew: () => {
             if (current !== null || said.value.some((item) => waiting(item.id))) return Promise.resolve(false);
+            if (sessionId.value !== null && said.value.length > 0) archived.set(sessionId.value, said.value);
+            seq += 1;
+            sessionId.value = `mem-session-${String(seq)}`;
             said.value = [];
             return Promise.resolve(true);
         },
+        configure: (patch) => {
+            override.value = {
+                model: "model" in patch ? (patch.model === "" ? null : (patch.model ?? null)) : override.value.model,
+                effort: "effort" in patch ? (patch.effort === "" ? null : (patch.effort ?? null)) : override.value.effort,
+            };
+            return Promise.resolve(true);
+        },
+        sessions: () => {
+            const list: InlineSessionSummary[] = [];
+            if (sessionId.value !== null) {
+                list.push({id: sessionId.value, title: titleOf(said.value), updatedAt: Date.now(), turns: said.value.length, preview: ""});
+            }
+            for (const [sid, items] of archived) {
+                if (sid === sessionId.value) continue;
+                list.push({id: sid, title: titleOf(items), updatedAt: items.at(-1)?.createdAt ?? 0, turns: items.length, preview: ""});
+            }
+            return Promise.resolve(list);
+        },
+        switch: (targetId) => {
+            if (current !== null || said.value.some((item) => waiting(item.id))) return Promise.resolve(false);
+            if (targetId === sessionId.value) return Promise.resolve(true);
+            const found = archived.get(targetId);
+            if (found === undefined) return Promise.resolve(false);
+            if (sessionId.value !== null && said.value.length > 0) archived.set(sessionId.value, said.value);
+            sessionId.value = targetId;
+            said.value = found;
+            return Promise.resolve(true);
+        },
+        promote: () => Promise.resolve({ok: true, sessionId: `promoted-${String(seq += 1)}`}),
     });
     return {generations, deliveries, window, refuse: (reason) => { refusal = reason; }};
 }

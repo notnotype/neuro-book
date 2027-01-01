@@ -1,4 +1,4 @@
-/** `nbook.inline-ai` 的服务端入口：把稿纸上的话送进自己的 Agent 会话，再把回复按号分回几处，边写边推。 */
+/** `nbook.inline-ai` 的服务端入口：把稿纸上的话送进自己的 Agent 会话，再把回复、思考流与对话分回窗口，边写边推。 */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -11,7 +11,7 @@ import {storageKey} from "nbook/plugins/storage/shared/contracts";
 
 import {descriptor} from "../plugin";
 import {INLINE_PROFILE, inlineAiContract} from "../shared/contracts";
-import type {InlineTalkState} from "../shared/contracts";
+import type {InlineDeltaPayload, InlineTalkState} from "../shared/contracts";
 import {INLINE_PROFILE_DECLARATION, inlineProfile} from "./profile";
 import {Talks} from "./talks";
 
@@ -35,7 +35,7 @@ export const inlineAiBackendPlugin: PluginDefinition = {
             // 同一部作品的几个窗口看的是同一场对话，所以事件源所有调用方共用一份，按作品过滤。
             const match = (filter: Scope, payload: Scope): boolean => filter.project === payload.project;
             const changed = eventSource<Scope & {readonly talk: InlineTalkState}, Scope>({match});
-            const delta = eventSource<Scope & {readonly id: string; readonly key: string; readonly at: number; readonly text: string}, Scope>({match});
+            const delta = eventSource<InlineDeltaPayload, Scope>({match});
             const talks = new Talks({
                 agent: () => (agent.status === "resolved" ? agent.instance : null),
                 models: () => (models.status === "resolved" ? models.instance.port() : null),
@@ -57,6 +57,10 @@ export const inlineAiBackendPlugin: PluginDefinition = {
                         stop: ({project}) => done(talks.of(project).stop()),
                         resume: ({project}) => done(talks.of(project).resume()),
                         renew: ({project}) => done(talks.of(project).renew()),
+                        configure: async ({project, patch}) => ({ok: true, value: await talks.of(project).configure(patch)}),
+                        sessions: async ({project}) => ({ok: true, value: await talks.of(project).sessions()}),
+                        switch: ({project, sessionId}) => done(talks.of(project).switch(sessionId)),
+                        promote: async ({project, sessionId}) => ({ok: true, value: await talks.of(project).promote(sessionId)}),
                     },
                     events: {changed, delta},
                 }))],
