@@ -110,7 +110,7 @@ type InputSlots = {
 - **聚焦**：边框转 `--focus-outline`，外加 `--focus-ring` 光晕；悬停时边框换成主题的 `--control-outline-hover`（缺省与常态相同，nbook 加深）。只读和禁用时聚焦也不画这圈高亮。`bare` 聚焦时只有光标。`inline` 悬停铺淡底、聚焦才有边框与光晕，只读和禁用时两样都没有。
 - **禁用**：原生 input 不可编辑，视觉降低不透明度，清空入口隐藏。
 - **只读**：原生 input 保留值但不接受编辑，清空入口隐藏。
-- **错误**：从 Field 收到 `invalid` 时控制器使用错误样式并向 input 设置 `aria-invalid`、`aria-describedby`。`bare` 没有边框可以变红，只设 `aria-invalid`，出错外观由容器给。`inline` 出错时平时也描红边。
+- **错误**：从 Field 收到 `invalid` 时控制器使用 `.nb-ui-control-invalid` 柔和出错外观（`--status-danger` 调和边框、极浅玫瑰底、0.5px 柔和内衬与 2px 平滑外环，悬停略深、聚焦扩至 3px 光晕，任意缩放下四边等粗、圆角连贯）并向 input 设置 `aria-invalid`、`aria-describedby`。`bare` 没有边框可以描红，只设 `aria-invalid`，出错外观由容器给。`inline` 出错时平时也带同款柔和红边与浅环。
 - **加载中、空数据**：没有专用状态；加载/业务校验由宿主表达。
 
 ## 不支持

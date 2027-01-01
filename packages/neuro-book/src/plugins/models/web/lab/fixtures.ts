@@ -41,8 +41,8 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof RolesPage>({
         component: "RolesPage",
         scenes: [
-            {id: "roles", label: "没选模型、没有密钥、自建用途", input: {props: {writable: true}}},
-            {id: "roles-empty", label: "一家服务商都没有：照常画出 5 个内置项与没选模型状态", input: {props: {writable: true}}},
+            {id: "roles", label: "跟主力、没有密钥、模型不可用、自建用途（各行同高）", input: {props: {writable: true}}},
+            {id: "roles-empty", label: "一家服务商都没有：照常画出 7 个内置项与仅主力提示未选", input: {props: {writable: true}}},
             {id: "roles-readonly", label: "模型服务没有运行（只读）", input: {props: {writable: true}}},
             {id: "roles-english", label: "英文界面", input: {props: {writable: true}}},
             {id: "roles-focus", label: "从对话的“去选模型”打开：滚到“润色”、焦点在它的模型下拉", input: {props: {writable: true}}},

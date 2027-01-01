@@ -252,4 +252,42 @@ describe("空服务商与规则说明", () => {
         expect(document.querySelector("[data-role-row='plot'] [data-role-origin]")).toBeNull();
         expect(document.querySelector("[data-role-row='polish'] [data-role-origin]")).toBeNull();
     });
+
+    it("各内置行严格同高：出错短原因原地替换说明行，不向下多撑行，完整原因给悬停与读屏", async () => {
+        await render();
+        const builtinIds = ["tiny", "fast", "main", "deep", "compaction", "prose", "plot"];
+        for (const id of builtinIds) {
+            const label = document.querySelector(`[data-role-row='${id}'] .roles-page__label`)!;
+            // 每条内置行的文字区永远只有恰好两行（名称 + 单行副文），出错时不额外叠加第三行。
+            expect(label.children).toHaveLength(2);
+            expect(label.querySelectorAll(".roles-page__sub")).toHaveLength(1);
+        }
+
+        // 出错行（deep：unknown-model，main：no-credentials）原地显示短原因，完整含模型 id 的原因在 sr-only 且关联 aria-describedby。
+        const deepProblem = document.querySelector<HTMLElement>("[data-role-row='deep'] [data-role-problem]")!;
+        const deepInput = document.querySelector<HTMLInputElement>("[data-role-row='deep'] [data-role-model] input")!;
+        expect(deepProblem.classList.contains("roles-page__sub")).toBe(true);
+        expect(deepProblem.getAttribute("role")).toBe("alert");
+        expect(deepProblem.textContent).toContain("模型已停用或不存在");
+        expect(deepProblem.querySelector(".sr-only")?.textContent).toContain("deepseek/deepseek-legacy");
+        expect(deepInput.getAttribute("aria-describedby")).toBe(deepProblem.id);
+
+        // 正常与跟主力行不带错误关联。
+        expect(document.querySelector("[data-role-row='tiny'] [data-role-problem]")).toBeNull();
+        expect(document.querySelector<HTMLInputElement>("[data-role-row='tiny'] [data-role-model] input")?.getAttribute("aria-describedby")).toBeNull();
+
+        // 自建行出错时短标留在名字同行，不在输入框下面再撑一行。
+        const brokenCustom = {
+            ...SAMPLE_SNAPSHOT,
+            roles: SAMPLE_SNAPSHOT.roles.map((role) => (role.id === "polish" ? {...role, model: "local/gone", status: "unknown-model" as const} : role)),
+        };
+        const {wrapper: customWrapper} = await render(brokenCustom);
+        const polishLabel = customWrapper.element.querySelector("[data-role-row='polish'] .roles-page__label")!;
+        expect(polishLabel.children).toHaveLength(2);
+        expect(polishLabel.querySelector(".roles-page__name [data-role-problem]")).not.toBeNull();
+
+        // 样式合同：内置名称与副文均为固定单行高度且防折行，确保宽窄视口各行一致。
+        expect(rolesPageSource).toMatch(/\.roles-page__sub\s*\{[^}]*height:\s*18px;[^}]*white-space:\s*nowrap;/su);
+        expect(rolesPageSource).toMatch(/\.roles-page__name\s*\{[^}]*height:\s*20px;[^}]*white-space:\s*nowrap;/su);
+    });
 });

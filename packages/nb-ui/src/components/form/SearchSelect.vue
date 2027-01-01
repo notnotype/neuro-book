@@ -93,8 +93,13 @@ const emit = defineEmits<{
 defineOptions({inheritAttrs: false});
 const attrs = useAttrs();
 const inputAttrs = computed(() => {
-    const {class: _class, style: _style, ...rest} = attrs;
+    const {class: _class, style: _style, "aria-describedby": _describedby, ...rest} = attrs;
     return rest;
+});
+const describedBy = computed(() => {
+    const extra = typeof attrs["aria-describedby"] === "string" ? attrs["aria-describedby"] : undefined;
+    const ids = [field?.ariaDescribedby.value, extra].filter((value): value is string => Boolean(value && value.trim()));
+    return ids.length > 0 ? ids.join(" ") : undefined;
 });
 
 const field = useFieldContext();
@@ -272,7 +277,7 @@ const controlSizeClass = computed(() => isSmall.value
                 :aria-expanded="open ? 'true' : 'false'"
                 :aria-controls="open ? menuId : undefined"
                 :aria-activedescendant="activeDescendant"
-                :aria-describedby="field?.ariaDescribedby.value"
+                :aria-describedby="describedBy"
                 :aria-invalid="isInvalid || undefined"
                 :aria-readonly="props.readonly || undefined"
                 class="nb-ui-native-input h-full min-w-0 flex-1 bg-transparent font-medium outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed"
