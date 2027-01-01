@@ -73,7 +73,7 @@ async function onDisk(chapter: string): Promise<{readonly beats: readonly {reado
     return JSON.parse(stdout) as Awaited<ReturnType<typeof onDisk>>;
 }
 
-const tab = (page: Page, name: "draft" | "beats" | "people" | "seeds"): Locator => page.locator(`[data-tab-value="${name}"]:visible`);
+const tab = (page: Page, name: "draft" | "beats" | "outline" | "people" | "seeds"): Locator => page.locator(`[data-tab-value="${name}"]:visible`);
 
 /** 开着一章和它的“本章剧情”，翻到粗纲页。 */
 async function openDraft(page: Page, {id, name} = {id: "2", name: "用钱说话"}): Promise<Locator> {
@@ -119,7 +119,8 @@ async function splitDraft(page: Page, cheat: Locator, draft: string, rows: Param
     await control("/hold/release");
     const done = cheat.locator("[data-cheat-split-done]");
     await expect(done).toBeVisible();
-    await expect(cheat.locator('[data-cheat-next="outline"]')).toHaveCount(0);
+    // 拆完了，旁边有一步去看细纲。
+    await expect(cheat.locator("[data-cheat-split-outline]")).toBeVisible();
     return done;
 }
 
@@ -150,8 +151,11 @@ test("拆到一半刷新：接着拆、写进去，说清改了什么；去掉�
     await control("/hold/release");
     const done = cheat.locator("[data-cheat-split-done]");
     await expect(done).toContainText("拆出 3 条 · 1 条改设定");
+    // 粗纲页上节拍已经对得上：下一步是去看细纲，刚拆出来的几条在里面。
+    await cheat.locator('[data-cheat-next="outline"]').click();
+    await expect(cheat.locator('[data-cheat-pane="outline"]')).toBeVisible();
+    await expect(cheat.locator("[data-cheat-outline-beat]")).toContainText([GONE, PAID, DOUBT]);
     await tab(page, "beats").click();
-    await expect(cheat.locator('[data-cheat-next="outline"]')).toHaveCount(0);
     await expect(beats(cheat)).toHaveText([...before, GONE, PAID, DOUBT]);
 
     await done.click();

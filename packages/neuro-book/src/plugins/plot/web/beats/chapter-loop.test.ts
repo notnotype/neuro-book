@@ -5,9 +5,9 @@ import {ref} from "vue";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
-import type {BriefOutput, PlotAuthorClient} from "../author";
+import type {PlotAuthorClient} from "../author";
 import {sampleLoop} from "../lab/loop-sample";
-import {briefView, useChapterBrief} from "./chapter-loop";
+import {useChapterBrief} from "./chapter-loop";
 
 function panel() {
     const sent: (string | undefined)[] = [];
@@ -43,11 +43,32 @@ test("改成别的、清空，都照作者的给", async () => {
     expect(sent).toEqual(["", "进门"]);
 });
 
-test("几件秘密要守同一句：只在最后说一遍；不是每件都要守就说清是哪几件", () => {
-    const view = (rules: ReadonlyArray<readonly string[]>) => briefView({
-        text: "", hints: [], record: {omitted: []}, parts: [],
-        common: [{key: "secrets", items: rules.map((more, index) => ({name: `秘密${String(index)}`, text: "", told: {kind: "secret", point: String(index), name: `秘密${String(index)}`, truth: `秘密${String(index)}`, knowing: [], more}}))}],
-    } as unknown as BriefOutput, () => null).blocks[0]!.items.map((row) => (row.kind === "secret" ? [row.name, ...row.lines] : row.kind === "text" ? row.text : row.kind));
-    expect(view([["别点破"], ["别点破", "只写到暗示"]])).toEqual([["秘密0"], ["秘密1", "只写到暗示"], "别点破"]);
-    expect(view([["别点破"], ["别点破"], []])).toEqual([["秘密0"], ["秘密1"], ["秘密2"], "秘密0、秘密1：别点破"]);
+test("自己拼：没拼过、剧情变了各拼一次；没拼成、或拼出来就已经旧了，不来回重试", async () => {
+    const version = ref<number | null>(1);
+    let fails = false;
+    let calls = 0;
+    const client = {brief: (input: Parameters<NonNullable<PlotAuthorClient["brief"]>>[0]) => {
+        calls += 1;
+        return fails ? Promise.resolve({ok: false, failure: {code: "external-failed", detail: "断了"}}) : sampleLoop("none").brief(input);
+    }} as unknown as PlotAuthorClient;
+    const brief = useChapterBrief({reads: {version} as unknown as CanonReads, client, chapterId: ref("1"), derivedOutline: ref(""), nameOf: () => null});
+    const settle = async (): Promise<void> => {
+        brief.ensure();
+        for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+        brief.ensure();
+    };
+    await settle();
+    expect([calls, brief.outdated.value]).toEqual([1, false]);
+    // 样本总说自己是第 1 版：剧情走到第 2 版，拼出来仍是旧的，也只试一次。
+    version.value = 2;
+    await settle();
+    expect([calls, brief.outdated.value]).toEqual([2, true]);
+    fails = true;
+    version.value = 3;
+    await settle();
+    expect([calls, brief.failure.value?.code]).toEqual([3, "external-failed"]);
+    fails = false;
+    version.value = 4;
+    await settle();
+    expect([calls, brief.failure.value]).toEqual([4, null]);
 });

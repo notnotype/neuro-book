@@ -1,5 +1,5 @@
 /**
- * 细纲页并进节拍页以后，程序算细纲、拼简报与发给写手模型的内容一个字都不能变（w76 item 245）。
+ * 本章剧情怎么分页、怎么画都不碰这里：程序算细纲、拼简报与发给写手模型的内容一个字都不能变（w76 item 245）。
  * 用真实的 PlotWorld、chapterOutline、composeBrief 与 composePipelineBrief 核对同一章在含节拍注释、整章注释、
  * 历史组注释与保密红线下的完整模型输入，确保界面合并前后发给模型的内容逐字相同。
  */
@@ -55,7 +55,7 @@ function buildSampleChapter() {
     return {w, b1, b2, instruction};
 }
 
-describe("细纲并入节拍页后发给模型的内容逐字不变", () => {
+describe("界面怎么改，发给模型的内容逐字不变", () => {
     test("同一章的 chapterOutline、composeBrief 与 composePipelineBrief 逐字保持原样", () => {
         const {w, b1, b2, instruction} = buildSampleChapter();
         const view = w.view();

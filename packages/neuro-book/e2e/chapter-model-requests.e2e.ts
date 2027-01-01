@@ -11,7 +11,7 @@ import {gunzipSync} from "node:zlib";
 import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 
-import {box, cheat, matchButton, openOutline, progress, writeButton, writingVenue} from "./support/chapter-writing";
+import {box, cheat, matchButton, openBeats, progress, writeButton, writingVenue} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.use({viewport: {width: 1440, height: 900}});
@@ -53,7 +53,7 @@ async function recorded(directory = join(venue.stateRoot, "agent", "requests")):
 }
 
 test("在设置里选模型、写要求，拆、写、对正文各一次：记录里都点得开、看得全；停下的、没额度的写得清，密钥不在里面", async ({page}) => {
-    await openOutline(page, venue);
+    await openBeats(page, venue);
 
     await page.locator("[data-cheat-more]:visible").click();
     await page.getByRole("menuitem", {name: "拆节拍设置…"}).click();

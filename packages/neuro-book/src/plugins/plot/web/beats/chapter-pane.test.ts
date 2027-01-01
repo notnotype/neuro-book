@@ -6,20 +6,16 @@ import {PLOT_CARDS, PLOT_CARD_VIEWS} from "../../shared/sidebar";
 import {CHEAT_PANES, migrateCheatPane} from "./chapter-pane";
 
 describe("migrateCheatPane", () => {
-    test("四页按写作先后排列，细纲卡不再单独登记", () => {
-        expect(CHEAT_PANES).toEqual(["draft", "beats", "people", "seeds"]);
-        expect(PLOT_CARDS).not.toContain("outline");
-        expect("outline" in PLOT_CARD_VIEWS).toBe(false);
+    test("五页按写作先后排列，细纲卡能再单独摆", () => {
+        expect(CHEAT_PANES).toEqual(["draft", "beats", "outline", "people", "seeds"]);
         const writing = BUILTIN_SCENE_CONTRIBUTIONS.find((item) => item.id === WRITING_SCENE_ID)!;
         const views = (writing.declaration.detachableViews ?? []).map((item) => item.view);
-        expect(views).not.toContain("nbook.plot.chapter-outline");
-        expect(views).toContain("nbook.plot.chapter-draft");
-        expect(views).toContain("nbook.plot.chapter-beats");
+        for (const card of PLOT_CARDS) expect(views).toContain(PLOT_CARD_VIEWS[card]);
+        expect(PLOT_CARD_VIEWS.outline).toBe("nbook.plot.chapter-outline");
     });
 
-    test("旧四页叠放与已并入的细纲页稳当地换成新四页", () => {
-        expect(migrateCheatPane({pane: "outline"}, false)).toBe("beats");
-        expect(migrateCheatPane({pane: "outline"}, true)).toBe("beats");
+    test("停在哪一版的哪一页都打得开：旧版叠放的两面、四页版、没有细纲的时候存下的", () => {
+        expect(migrateCheatPane({pane: "outline"}, false)).toBe("outline");
         expect(migrateCheatPane({pane: "write", leaf: "draft"}, true)).toBe("draft");
         expect(migrateCheatPane({pane: "write", leaf: "items"}, false)).toBe("beats");
         expect(migrateCheatPane({pane: "write", leaf: "beats"}, false)).toBe("beats");

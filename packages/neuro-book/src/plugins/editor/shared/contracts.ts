@@ -169,6 +169,8 @@ export const EDITOR_ACTIVE_PAGE_TYPE_KEY = "nbook.editor/activePageType";
 export const EDITOR_ACTIVE_DOCUMENT_KEY = "nbook.editor/activeDocument";
 /** 公开状态键：当前活动组的文件地址；活动组是页面或空组时回退到最近或相邻可见编辑组的活动文件地址（没有时为空串）。 */
 export const EDITOR_VISIBLE_DOCUMENT_KEY = "nbook.editor/visibleDocument";
+/** 公开状态键：各编辑组此刻画着的文件地址，按从左到右，一行一个、不重复（没有时为空串）。 */
+export const EDITOR_VISIBLE_DOCUMENTS_KEY = "nbook.editor/visibleDocuments";
 
 /**
  * 编辑区标题的菜单位置（docs/specs/workbench/editor.md 输出 34，菜单项的共同规则见 docs/specs/workbench/menus.md）：活动编辑组

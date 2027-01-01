@@ -115,6 +115,27 @@ describe("从主视图里分出来的几面（输出 46 的“拆出来的卡”
         expect([short.height < 400, tall.height]).toEqual([true, 520]);
     });
 
+    it("没拉过宽的都和叠着时一样宽：几张同时浮着也同宽，旧记录里各自的卡宽不算；作者拉过的以他的为准，只拉过高的宽仍跟着栏", () => {
+        const card = (viewId: string, placement: SceneFloatInput["placement"]) => ({...part(viewId, placement), inset: 10});
+        const windows = [
+            card("menu", at(20, 20)),
+            card("old-wide", {...at(60, 80), card: {width: 420, height: 300}}),
+            card("old-narrow", {...at(100, 140), card: {width: 348, height: 300}}),
+            card("tall", {...at(140, 200), size: {height: 500}}),
+            card("pulled", at(180, 260, {width: 440, height: 300})),
+        ];
+        const widths = (room: Partial<SceneFloatInput>, main: ReadonlyArray<Parameters<typeof layoutSceneFloats>[0][number]> = []) => {
+            const {rects} = layoutSceneFloats([...main, ...windows], input(room));
+            return windows.map(({viewId}) => rects[viewId]!.width);
+        };
+        expect(widths({column: 385})).toEqual([365, 365, 365, 365, 440]);
+        // 栏拉宽了跟着变。
+        expect(widths({column: 500})).toEqual([480, 480, 480, 480, 440]);
+        // 主视图自己浮着：那一栏就是它那扇窗。
+        expect(widths({column: 385}, [{...main, placement: at(700, 56, {width: 400, height: 600})}])).toEqual([380, 380, 380, 380, 440]);
+        expect(layoutSceneFloats(windows, input({column: 385})).rects.tall!.height).toBe(500);
+    });
+
     it("右岛开着时也能拖到岛上面", () => {
         const room = input({area: {width: 1060, height: 856}});
         expect(layoutSceneFloats([part("a", at(1080, 100))], room, {width: 1440, height: 856}).rects.a).toMatchObject({x: 1072, y: 100});

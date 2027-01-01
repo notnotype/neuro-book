@@ -91,10 +91,12 @@ const SceneFloatFields = {
 /** 从右侧视图里分出来的一面怎么摆。叠回去也留着位置与比例，再拿出来时还在原处。 */
 const ScenePartSchema = Type.Object({
     form: Type.Union([Type.Literal("stacked"), Type.Literal("island"), Type.Literal("float")]),
-    ...SceneFloatFields,
+    position: SceneFloatFields.position,
+    /** 作者缩放过的大小。只拉过高时没有 `width`：宽照旧跟着它叠着时的那一栏。 */
+    size: Type.Optional(Type.Object({width: Type.Optional(Type.Number()), height: Type.Number()}, {additionalProperties: false})),
     /** 上下摆时占右岛多高（0 到 1）；没拖过分隔线时没有。 */
     ratio: Type.Optional(Type.Number({minimum: 0, maximum: 1})),
-    /** 用手从主视图里拿出来时那张卡多大：没缩放过时窗和它一样宽，跟着内容长、至少能长到它那么高。 */
+    /** 用手从主视图里拿出来时那张卡多大：没缩放过时窗跟着内容长、至少能长到它那么高。宽只给没声明 `inset` 的用，别的一律照那一栏此刻的宽。 */
     card: Type.Optional(Type.Object({width: Type.Number(), height: Type.Number()}, {additionalProperties: false})),
 }, {additionalProperties: false});
 export type ScenePartPlacement = Static<typeof ScenePartSchema>;

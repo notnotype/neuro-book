@@ -94,6 +94,8 @@ export interface LiftedPart {
     readonly peek?: boolean;
     /** 此刻停在主视图上面，松手就叠回去。 */
     readonly returning: boolean;
+    /** 已经松手，正滑进原处：第几次。滑到位时只清自己这一次的，中途又拿起来的不动。 */
+    readonly landing?: number;
 }
 
 /** 场景内的临时交互覆写，除了 `arrangement` 都只在内存里；都不改写用户 IDE 布局记录。 */
@@ -197,6 +199,8 @@ export interface ScenePiece {
     readonly form: SceneViewForm;
     /** 能停进右岛（主视图总能）。 */
     readonly dockable: boolean;
+    /** 叠着时左右各缩进多少（场景声明的）；主视图与没声明的没有。 */
+    readonly inset?: number | undefined;
     readonly placement: Omit<ScenePartPlacement, "form">;
 }
 
@@ -211,10 +215,10 @@ export function scenePieces(scene: SceneEntry, ephemeral: SceneEphemeralState, w
     const {lifted} = ephemeral;
     return [
         ...(main === null ? [] : [{viewId: main, from: null, form: sceneAuxFloat(scene, ephemeral, width) === null ? "island" : "float", dockable: true, placement: sceneAuxPlacement(scene, ephemeral)} satisfies ScenePiece]),
-        ...(narrow ? [] : (scene.declaration.detachableViews ?? [])).flatMap(({view, from, dockable = true}): ScenePiece[] => {
+        ...(narrow ? [] : (scene.declaration.detachableViews ?? [])).flatMap(({view, from, dockable = true, inset}): ScenePiece[] => {
             const placement = lifted?.viewId === view && lifted.rect !== null ? {form: "float" as const, ...placementOf(lifted.rect), ...(lifted.peek === true ? {size: undefined, card: {width: lifted.rect.width, height: lifted.rect.height}} : {})} : (parts[view] ?? DEFAULT_PART);
             const form = placement.form === "island" && (ephemeral.zen !== null || !dockable) ? "stacked" : placement.form;
-            return from === main || (main === null && form === "float") ? [{viewId: view, from, form, dockable, placement}] : [];
+            return from === main || (main === null && form === "float") ? [{viewId: view, from, form, dockable, inset, placement}] : [];
         }),
     ];
 }
@@ -515,9 +519,10 @@ function defineSceneStore(bound: boolean) {
                     if (form === "island" && zen.value !== null) return;
                     commitPart(sceneId, viewId, {form});
                 },
-                /** 分出来的一面浮在这个地方、这么大（缩放落账）。 */
-                setPartRect(sceneId: string, viewId: string, rect: LayoutFloatRect): void {
-                    commitPart(sceneId, viewId, {form: "float", ...placementOf(rect)});
+                /** 分出来的一面浮在这个地方、这么大（缩放落账）。`widthFollows`：作者只拉了高，宽不记，照旧跟着它叠着时的那一栏。 */
+                setPartRect(sceneId: string, viewId: string, rect: LayoutFloatRect, widthFollows = false): void {
+                    const {position, size} = placementOf(rect);
+                    commitPart(sceneId, viewId, {form: "float", position, size: widthFollows ? {height: rect.height} : size});
                 },
                 /** 分出来的一面浮在这个地方。没缩放过的不记大小：它跟着内容长。用手拿出来的带上那张卡多大（`card`），早先缩放过的就不算了：手里多大，放下就多大。 */
                 movePart(sceneId: string, viewId: string, placement: Pick<ScenePartPlacement, "position" | "size" | "card">): void {

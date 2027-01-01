@@ -39,6 +39,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{"update:typed": [words: string | null]; "open-ledger": []; "open-decisions": []}>();
 
 const text = usePlotText();
+/** 分屏时写在最上面那张的头上；有 `ChapterCard` 的由它画，这里只管没有的那两张空卡。 */
+const {chapter: chapterName} = inject(CARD_FRAME, NO_FRAME);
 const {places} = inject(CARD_FRAME, NO_FRAME);
 /** 单独摆着的几张：面板里各留一行。 */
 const away = computed(() => (places === null ? [] : (["wants", "seeds", "due"] as const).filter((card) => places.available && places.floating(card))));
@@ -104,7 +106,7 @@ const bare = computed(() => props.only === null && props.data !== null && props.
 <template>
     <div ref="root" class="csp cp-stack cp-scope" :data-only="props.only ?? undefined" data-cheat-seeds>
         <section v-if="bare" class="cp-card">
-            <h3 class="cp-head"><span>{{ text("cheat.seedsEmptyTitle") }}</span><button v-if="props.wants !== null" type="button" class="cp-head__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? text('cheat.wants')" data-cheat-wants-edit @click="edit">{{ text("cheat.wantsWrite") }}</button></h3>
+            <h3 class="cp-head"><span>{{ text("cheat.seedsEmptyTitle") }}</span><button v-if="props.wants !== null" type="button" class="cp-head__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? text('cheat.wants')" data-cheat-wants-edit @click="edit">{{ text("cheat.wantsWrite") }}</button><span v-if="chapterName?.() != null" class="cp-head__chapter" :title="chapterName() ?? undefined" data-cheat-card-chapter>{{ chapterName() }}</span></h3>
             <p class="cp-blank" data-cheat-no-foreshadow>{{ text("cheat.noForeshadow") }}</p>
         </section>
         <template v-else-if="shows('wants', props.wants !== null)">

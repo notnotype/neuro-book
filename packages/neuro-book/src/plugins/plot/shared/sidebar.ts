@@ -26,6 +26,7 @@ export const CHAPTER_DRAFT_VIEW = "nbook.plot.chapter-draft";
 /** “本章剧情”里能从面板里拿出来、各自浮一扇的几张卡。写作景的场景声明（`workbench/shared/scenes.ts`）列着同样几个 id。 */
 export const PLOT_CARD_VIEWS = {
     beats: "nbook.plot.chapter-beats",
+    outline: "nbook.plot.chapter-outline",
     relations: "nbook.plot.chapter-relations",
     knowing: "nbook.plot.chapter-knowing",
     present: "nbook.plot.chapter-present",

@@ -10,7 +10,7 @@ import {join} from "node:path";
 import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 
-import {box, cheat, goChapter, matchButton, pickWay, progress, prose, selectParagraph, showOutline, writeButton, writingVenue} from "./support/chapter-writing";
+import {box, cheat, goChapter, matchButton, pickWay, progress, prose, selectParagraph, showBeats, writeButton, writingVenue} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.use({viewport: {width: 1440, height: 900}});
@@ -99,7 +99,7 @@ async function newChapter<T extends Draft>(page: Page, after: string, draft: T):
     return plan;
 }
 
-/** 新建一章，写粗纲、自己记节拍，停在细纲页。 */
+/** 新建一章，写粗纲、自己记节拍，停在节拍页。 */
 async function planChapter(page: Page, after: string, draft: Draft): Promise<Plan> {
     const plan = await newChapter(page, after, draft);
     await cheat(page).locator("[data-cheat-draft-text]").fill(plan.rough);
@@ -164,7 +164,7 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await expectChapter(page, four, {prose: [first, second, third, EXTRA], written: [true, false, false], progress: "writing"});
     await page.reload();
     await expect(prose(page)).toContainText(EXTRA);
-    await showOutline(page, four.id);
+    await showBeats(page, four.id);
     await expectChapter(page, four, {prose: [first, second, third, EXTRA], written: [true, false, false], progress: "writing"});
 
     // 作者点“对上正文”：头一次模型没额度，说一句、正文与节拍都不动；再对一次就好。
@@ -202,7 +202,7 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await expect.poll(() => body(five)).toBe(lines(five).join("\n\n"));
 
     // 去别的章等着：这一章对完了弹一条通知，通知里也撤得了。
-    await showOutline(page, five.id);
+    await showBeats(page, five.id);
     await venue.control("/holdFor", {text: "<beats>"});
     await matchButton(page).click();
     await expect(progress(page)).toHaveAttribute("data-cheat-write", "matching");
@@ -210,14 +210,14 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await venue.control("/holdFor/release", {text: "<beats>"});
     await expect(notice(page, "对上 2 条节拍").getByRole("button", {name: "撤回对上"})).toBeVisible();
     await goChapter(page, five.id);
-    await showOutline(page, five.id);
+    await showBeats(page, five.id);
     await expectChapter(page, five, {prose: lines(five), written: [true, true], progress: "written"});
     await expect(progress(page)).toHaveText("对上 2 条节拍");
 
     // 每次对都是后台任务里的一条，写着是哪一章；上一章没有跟着变。
     await page.reload();
     await goChapter(page, four.id);
-    await showOutline(page, four.id);
+    await showBeats(page, four.id);
     await expectChapter(page, four, {prose: [first, second, third, EXTRA], written: [true, true, true], progress: "written"});
     await expect(row(page, five)).toHaveAttribute("data-progress", "written");
 });
@@ -318,7 +318,7 @@ test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、�
 
     // 写正文、收下：写到的三条标成已写，注释也交给了写手。
     const [first, second, third, fourth, fifth] = lines(mine) as [string, string, string, string, string];
-    await showOutline(page, mine.id);
+    await showBeats(page, mine.id);
     await expect(writeButton(page)).toHaveText("写正文");
     await venue.reply([first, second, third].join("\n\n"));
     await writeButton(page).click();
@@ -340,7 +340,7 @@ test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、�
     await expectChapter(page, mine, {prose: [first, second, third], written: [true, true, true, false, false], progress: "writing"});
 
     // 接着写：只交给写手剩下的两条，收下以后都写完了。
-    await showOutline(page, mine.id);
+    await showBeats(page, mine.id);
     await expect(writeButton(page)).toHaveText("继续写正文");
     await venue.reply([fourth, fifth].join("\n\n"));
     await writeButton(page).click();
@@ -357,6 +357,6 @@ test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、�
     expect(await venue.plot(mine.id)).toEqual(expect.objectContaining({value: before - 300, beats: updated.beats.map((beat) => expect.objectContaining({id: beat.id, text: beat.text}))}));
     await page.reload();
     await goChapter(page, mine.id);
-    await showOutline(page, mine.id);
+    await showBeats(page, mine.id);
     await expectChapter(page, mine, {prose: lines(mine), written: [true, true, true, true, true], progress: "written"});
 });

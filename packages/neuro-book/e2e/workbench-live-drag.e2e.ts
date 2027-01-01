@@ -842,10 +842,11 @@ test.describe("实时布局", () => {
     test("活动栏里慢慢经过邻居入口：停在它上面它高亮、就在指针下，入口不动、来源不收起；松手并进那个容器（输出 38、45）", async ({page}) => {
         await open(page);
         const entries = page.locator("[data-rail=sidebar] [data-tool-band] [data-tool-entry]");
-        expect(await entries.count()).toBeGreaterThan(2);
+        const count = await entries.count();
+        expect(count).toBeGreaterThan(2);
         const firstId = (await entries.nth(0).getAttribute("data-tool-entry")) ?? "";
         const secondId = (await entries.nth(1).getAttribute("data-tool-entry")) ?? "";
-        const before = await Promise.all([0, 1, 2].map((index) => entries.nth(index).boundingBox()));
+        const before = await Promise.all(Array.from({length: count}, (_, index) => entries.nth(index).boundingBox()));
         const second = before[1];
         if (second === null || second === undefined) throw new Error("没有第二个入口");
         const writes = await writesOf(page);
@@ -856,7 +857,7 @@ test.describe("实时布局", () => {
         const merged = page.locator(`[data-rail=sidebar] [data-tool-band] [data-tool-entry="${secondId}"][data-tool-merge]`);
         await expect(merged).toHaveCount(1);
         // 来源没收起：它的入口还在，入口都没挪，高亮的就是指针下面那个。
-        await expect(entries).toHaveCount(before.length);
+        await expect(entries).toHaveCount(count);
         for (const [index, box] of before.entries()) expect((await entries.nth(index).boundingBox())?.y).toBe(box?.y);
         const box = await merged.boundingBox();
         expect(box !== null && box.y <= over.y && over.y <= box.y + box.height).toBe(true);

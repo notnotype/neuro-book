@@ -5,7 +5,7 @@
 
 import {mount} from "@vue/test-utils";
 import {expect, it} from "vitest";
-import {computed, defineComponent, Fragment, h, reactive, ref} from "vue";
+import {computed, defineComponent, Fragment, h, reactive, ref, shallowRef} from "vue";
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -44,6 +44,7 @@ async function desk(chapter: string, out: readonly PlotCard[] = [], stand: Split
         showPanel: () => void (state.panel = true),
     };
     const activeDocument = ref(chapterFile(chapter));
+    const visibleChapters = shallowRef<readonly string[]>([]);
     const nothing = (): void => undefined;
     const client = stand === null ? world.client : {...world.client, split: stand.split};
     let splits: ChapterSplits | null = null;
@@ -56,7 +57,7 @@ async function desk(chapter: string, out: readonly PlotCard[] = [], stand: Split
         await chapterDraftsOf(client).flush(chapter);
     }
     const shared = {
-        reads: world.reads, client, beatsStore: store, activeDocument, places, onOpenEntry: (id: string) => opened.push(id),
+        reads: world.reads, client, beatsStore: store, activeDocument, visibleChapters, places, onOpenEntry: (id: string) => opened.push(id),
         onOpenCausalNet: nothing, onOpenArrange: nothing, onOpenLedger: nothing, onOpenDecisions: nothing, onOpenModels: nothing,
     };
     const cards = computed(() => PLOT_CARDS.filter((card) => state.out.has(card)));
@@ -68,7 +69,7 @@ async function desk(chapter: string, out: readonly PlotCard[] = [], stand: Split
     const card = (name: PlotCard) => wrapper.get(`[data-plot-card="${name}"]`);
     const panel = () => wrapper.get("[data-plot-chapter-cheat]");
     const lines = (where: ReturnType<typeof card>): string[] => where.findAll("[data-cheat-beat] [data-cheat-toggle]").map((item) => item.text());
-    return {wrapper, state, activeDocument, card, panel, lines, opened, splits: () => splits!};
+    return {wrapper, state, activeDocument, visibleChapters, card, panel, lines, opened, splits: () => splits!};
 }
 
 it("节拍卡浮着时没拆成：说明与“再试一次”在浮窗里，面板哪一页都不再报一遍", async () => {
@@ -96,7 +97,6 @@ it("节拍拿出去：节拍页里只剩一行，点了收回回到节拍页；�
     await waitUntil("浮着的那扇有三条", () => at.wrapper.find('[data-plot-card="beats"]').exists() && at.lines(at.card("beats")).length === 3, WAIT);
     expect(at.lines(at.panel())).toEqual([]);
     expect(at.card("beats").get("[data-cheat-heading]").text()).toBe("节拍");
-    expect(at.card("beats").get("[data-cheat-label]").text()).toContain("旧信浮现");
     await at.panel().get('[data-cheat-away="beats"]').trigger("click");
     await waitUntil("回来了", () => at.lines(at.panel()).length === 3, WAIT);
     expect(at.wrapper.find('[data-plot-card="beats"]').exists()).toBe(false);
@@ -105,7 +105,6 @@ it("节拍拿出去：节拍页里只剩一行，点了收回回到节拍页；�
 it("人物、伏笔里的卡各留一行；没东西可画的一扇写明没有，不是一扇空窗", async () => {
     const at = await desk("1", ["relations", "knowing", "seeds", "due"]);
     await waitUntil("窗里有字", () => at.card("relations").text().includes("没有关系可画") && at.card("due").text().includes("没有到期"), WAIT);
-    expect(at.card("relations").get("[data-cheat-card-chapter]").text()).toBe("第 1 章");
     await at.panel().get('[data-tab-value="people"]').trigger("click");
     await waitUntil("人物页两行", () => at.panel().find('[data-cheat-away="relations"]').exists() && at.panel().find('[data-cheat-away="knowing"]').exists(), WAIT);
     expect(at.panel().find('[data-cheat-card="present"]').exists()).toBe(true);
@@ -113,7 +112,7 @@ it("人物、伏笔里的卡各留一行；没东西可画的一扇写明没有�
     expect(at.state.out.has("relations")).toBe(false);
 });
 
-it("换章一起换，窗头写的是内容那一章；关了面板还在，写到一半的字也在", async () => {
+it("换章一起换，分屏时窗头写着内容是哪一章；关了面板还在，写到一半的字也在", async () => {
     const at = await desk("2", ["beats", "relations"]);
     await waitUntil("读到了", () => at.lines(at.card("beats")).length === 3 && at.card("relations").text().includes("2 人"), WAIT);
     await at.card("beats").get("[data-cheat-add-text]").setValue("写到一半");
@@ -121,6 +120,8 @@ it("换章一起换，窗头写的是内容那一章；关了面板还在，写�
     await waitUntil("面板关了", () => !at.wrapper.find("[data-plot-chapter-cheat]").exists());
     expect((at.card("beats").get("[data-cheat-add-text]").element as HTMLTextAreaElement).value).toBe("写到一半");
 
+    expect(at.wrapper.find("[data-cheat-card-chapter]").exists()).toBe(false);
+    at.visibleChapters.value = ["1", "2"];
     at.activeDocument.value = chapterFile("1");
     await waitUntil("都换到第 1 章", () => at.lines(at.card("beats")).join() === "星瑾枯等多年" && at.card("relations").get("[data-cheat-card-chapter]").text() === "第 1 章", WAIT);
     at.activeDocument.value = chapterFile("2");

@@ -10,7 +10,7 @@ export interface CardFrame {
     readonly places: CardPlaces | null;
     /** 这扇浮窗装的是哪一张；面板里是 null。 */
     readonly floating: PlotCard | null;
-    /** 窗头上写的是哪一章。 */
+    /** 分屏开着两章时卡头上写的是哪一章；平时是 null。 */
     readonly chapter?: () => string | null;
     /** 这张卡自己多高，浮窗没拉过大小时跟着它长。 */
     readonly fit?: (height: number) => void;

@@ -165,7 +165,7 @@ Smoke：`e2e/inline-ai.e2e.ts`；整章的稿（21 到 24）在 `e2e/chapter-wri
 
 - 公开入口：`inline-ai/shared/contracts.ts`（`inlineAiContract`、`inlineAiKey`、`InlineChapterSource`）；`@notnotype/nb-markdown/editor` 的行内草稿操作。
 - 依赖方向：`nbook.markdown` 依赖 `nbook.inline-ai`；`nbook.plot` 与 `nbook.history` 向它登记本章参考与撤回，它与 `nbook.markdown` 都不依赖这两个插件的服务，少了哪一个只少对应的几样。
-- 整章的稿：写作插件经 `registerChapterDrafts` 登记，稿纸与节拍页经 `chapterDraft` 拿同一份；画法是 `@notnotype/nb-markdown/editor` 的 `chapter-draft`。
+- 整章的稿：写作插件经 `registerChapterDrafts` 登记，稿纸与“本章剧情”经 `chapterDraft` 拿同一份；画法是 `@notnotype/nb-markdown/editor` 的 `chapter-draft`。
 - 不变量：草稿只以装饰画在正文里，不进文档，写进文档的只有收下那一个事务（整章的稿是带着它重新读入正文的那一个事务）；服务商的错误原文不出服务端。
 
 ## 证据

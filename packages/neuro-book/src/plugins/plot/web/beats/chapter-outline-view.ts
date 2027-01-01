@@ -29,16 +29,12 @@ export interface OutlineLedger {
     readonly secrets: readonly LedgerSecret[];
     /** 没动到、但在场的人身上带着、写的时候要守住的几件，只有名字。 */
     readonly guarded: readonly string[];
-    readonly echoes: readonly LedgerPill[];
 }
 
 export interface LedgerSource {
     readonly text: PlotText;
     /** 条目的名字；认不出为 null。 */
     readonly nameOf: (id: string) => string | null;
-    readonly chapterLabel: (chapter: string) => string;
-    /** 这一拍引出了哪几章的事：前因在细纲里，后果在条目里。 */
-    readonly effectsOf: (beat: string) => readonly {readonly chapter: string | null; readonly text: string}[];
 }
 
 const SEED = {plant: "cheat.seed.plant", echo: "cheat.seed.echo", mislead: "cheat.seed.mislead", partial: "cheat.seed.partial", payoff: "cheat.seed.payoff"} as const;
@@ -59,12 +55,6 @@ export function outlineLedger(group: OutlineGroup, source: LedgerSource): Outlin
     const {text, nameOf} = source;
     const changes: LedgerPill[] = [];
     const seeds = new Map<string, LedgerPill>();
-    const echoes = new Map<string, {readonly label: string; readonly lines: string[]}>();
-    const echo = (label: string, line: string): void => {
-        const known = echoes.get(label);
-        if (known === undefined) echoes.set(label, {label, lines: [line]});
-        else if (!known.lines.includes(line)) known.lines.push(line);
-    };
     for (const beat of group.beats) {
         for (const [at, patch] of beat.patches.entries()) {
             const look = patchLook(patch, nameOf, text);
@@ -78,8 +68,6 @@ export function outlineLedger(group: OutlineGroup, source: LedgerSource): Outlin
             const label = text("cheat.seedChip", {role: text(SEED[seed.role]), name: nameOf(seed.foreshadow) ?? seed.foreshadow});
             seeds.set(`${seed.foreshadow}:${seed.role}`, {key: `${seed.foreshadow}:${seed.role}`, label, title: seed.note ?? label, tone: seed.role === "payoff" && beat.state === "written" ? "done" : "seed"});
         }
-        for (const cause of beat.causes) echo(`← ${cause.chapter === null ? text("cheat.causeUntold") : source.chapterLabel(cause.chapter)}`, cause.text);
-        for (const effect of source.effectsOf(beat.beat)) echo(`→ ${effect.chapter === null ? text("cheat.effectUntold") : source.chapterLabel(effect.chapter)}`, effect.text);
     }
     // 读者和在场的人都已经知道的，不用守。
     return {
@@ -87,7 +75,6 @@ export function outlineLedger(group: OutlineGroup, source: LedgerSource): Outlin
         seeds: [...seeds.values()],
         secrets: group.knowing.filter((item) => item.secret && item.touched).map((item) => ({key: item.point, name: nameOf(item.point) ?? item.point, reader: text(READER[item.reader])})),
         guarded: group.knowing.filter((item) => item.secret && !item.touched && (item.reader !== "knows" || item.people.some((person) => person.degree !== "knows"))).map((item) => nameOf(item.point) ?? item.point),
-        echoes: [...echoes.values()].map(({label, lines}) => ({key: label, label, title: lines.join("\n"), tone: null})),
     };
 }
 

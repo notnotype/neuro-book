@@ -10,6 +10,8 @@ export interface DraftPlace {
     readonly mainDocked: boolean;
     /** 有右岛可停；禅模式里没有。 */
     readonly dockable: boolean;
+    /** 正拿着它停在面板上面，松手就叠回去。 */
+    readonly returning?: boolean;
     arrange(form: SceneViewForm): void;
 }
 

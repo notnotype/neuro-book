@@ -812,6 +812,21 @@ describe("呈现事实", () => {
         expect(store.actions.document()).toBe(before);
     });
 
+    it("场景里拖左岛的宽度：宽度记进布局，底部面板这一刻的高是场景给的、不记；没有收起或拉开任何区域", async () => {
+        const {store, storage} = await open();
+        store.actions.acceptExtent({width: 1440, height: 900});
+        store.actions.acceptSceneProjection({scene: DOCKED_SCENE, ephemeral: {...NO_EPHEMERAL, sidebarHidden: {[DOCKED_SCENE.id]: false}}});
+        const [side, panel] = [presentedRegion(store, "sidebar"), presentedRegion(store, "panel")];
+        const panelSize = regionSize(store.actions.document(), "panel");
+        const before = {...store.state.presented, [side]: {width: 300, height: 640}, [panel]: {width: 800, height: 333}};
+        const result = store.actions.commitGesture(before, {...before, [side]: {width: 222, height: 640}}, {});
+        expect(result).toEqual({sidebar: null, panel: null, panelHeight: null});
+        await settled(store);
+        const saved = await savedDoc(storage, USER);
+        expect(regionSize(saved, "sidebar").width).toBe(222);
+        expect(regionSize(saved, "panel")).toEqual(panelSize);
+    });
+
     it("结构操作之前把呈现尺寸写回意图；手势落账立刻存，区域拖到零记在锚上", async () => {
         const {store, storage} = await open();
         const [side, aux] = [sectionOf(store, "test.side"), sectionOf(store, "test.aux")];

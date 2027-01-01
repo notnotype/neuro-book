@@ -23,6 +23,7 @@ export interface CardPlaces {
 
 export const CARD_NAMES = {
     beats: "cheat.items",
+    outline: "cheat.tabOutline",
     relations: "cheat.relations",
     knowing: "cheat.whoKnows",
     present: "cheat.peoplePresent",

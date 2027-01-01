@@ -3,40 +3,43 @@
 import {computed} from "vue";
 
 import {usePlotText} from "../../text";
+import type {PlotText} from "../../text";
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterFirstGuide"});
 
-/** 停在哪儿：粗纲还空着、粗纲写了字、节拍空着（粗纲空或已写）、以及另外两页。 */
-export type GuideAt = "rough" | "drafted" | "beats" | "beats-drafted" | "people" | "seeds";
+/** 停在哪儿：粗纲还空着、粗纲写了字、节拍空着（粗纲空或已写）、以及另外三页。 */
+export type GuideAt = "rough" | "drafted" | "beats" | "beats-drafted" | "outline" | "people" | "seeds";
 
 const props = withDefaults(defineProps<{
     at: GuideAt;
     /** 这个窗口拆得了粗纲：拆不了时不提“拆出节拍”，说自己记。 */
     split?: boolean;
-    /** 是否画出顶部“粗纲 → 节拍 → 正文”先后条；首次写章时开，空节拍页常规提示时关。 */
+    /** 是否画出顶部“粗纲 → 节拍 → 细纲 → 正文”先后条；首次写章时开，空节拍页常规提示时关。 */
     flow?: boolean;
 }>(), {split: false, flow: true});
 const emit = defineEmits<{go: [to: "draft" | "beats" | "note"]}>();
 
 const text = usePlotText();
-const STEPS = ["rough", "beats", "prose"] as const;
+const STEPS = ["rough", "beats", "outline", "prose"] as const;
 type Step = (typeof STEPS)[number];
-const STEP = {rough: "cheat.guide.rough", beats: "cheat.guide.beats", prose: "cheat.guide.prose"} as const satisfies Readonly<Record<Step, string>>;
+const STEP = {rough: "cheat.guide.rough", beats: "cheat.guide.beats", outline: "cheat.guide.outline", prose: "cheat.guide.prose"} as const satisfies Readonly<Record<Step, string>>;
+type TextKey = Parameters<PlotText>[0];
 interface GuideCopy {
     readonly now: Step;
     readonly done: Step | null;
-    readonly lead: string;
-    readonly sub: string;
+    readonly lead: TextKey;
+    readonly sub: TextKey;
     readonly go: "draft" | "beats" | null;
-    readonly link: string | null;
-    readonly alt?: {readonly go: "note"; readonly link: string};
+    readonly link: TextKey | null;
+    readonly alt?: {readonly go: "note"; readonly link: TextKey};
 }
 const COPY: Readonly<Record<GuideAt, GuideCopy>> = {
     rough: {now: "rough", done: null, lead: "cheat.guide.roughLead", sub: "cheat.guide.roughSub", go: null, link: null},
     drafted: {now: "beats", done: "rough", lead: "cheat.guide.draftedLead", sub: "cheat.guide.draftedSub", go: "beats", link: "cheat.guide.goBeats"},
     beats: {now: "beats", done: null, lead: "cheat.beatsEmptyLead", sub: "cheat.beatsEmptySub", go: "draft", link: "cheat.beatsGoDraft", alt: {go: "note", link: "cheat.beatsNoteFirst"}},
     "beats-drafted": {now: "beats", done: "rough", lead: "cheat.beatsDraftedLead", sub: "cheat.beatsDraftedSub", go: "draft", link: "cheat.beatsBackDraft", alt: {go: "note", link: "cheat.beatsNoteFirst"}},
+    outline: {now: "outline", done: null, lead: "cheat.guide.outlineLead", sub: "cheat.guide.outlineSub", go: "draft", link: "cheat.guide.goRough"},
     people: {now: "beats", done: null, lead: "cheat.guide.peopleLead", sub: "cheat.guide.peopleSub", go: "draft", link: "cheat.guide.goRough"},
     seeds: {now: "beats", done: null, lead: "cheat.guide.seedsLead", sub: "cheat.guide.seedsSub", go: "draft", link: "cheat.guide.goRough"},
 };

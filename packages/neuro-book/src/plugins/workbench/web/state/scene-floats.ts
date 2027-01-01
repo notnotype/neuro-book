@@ -47,6 +47,8 @@ export const isSceneFloatPanel = (panel: string): boolean => panel.startsWith(SC
 export const sceneFloatViewOf = (panel: string): string | null => (isSceneFloatPanel(panel) ? panel.slice(SCENE_FLOAT_PREFIX.length) : null);
 
 type FloatPlacement = Pick<ScenePartPlacement, "position" | "size" | "card">;
+/** 一栏至少按这么宽算卡片，右岛还没量到时不会得出零宽的窗。 */
+const COLUMN_MIN_WIDTH = 200;
 
 export interface SceneFloatRoom {
     /** 画布（布局树的区域），不算右岛占的。 */
@@ -59,6 +61,8 @@ export interface SceneFloatRoom {
     readonly companion: boolean;
     /** 禅模式：稿纸在窗口正中，不为浮窗让位，所以不并排。 */
     readonly zen: boolean;
+    /** 主视图停在右岛时里面多宽（收着时按再打开的宽）；没有右栏时没有。主视图自己浮着时不看它，看那扇窗。 */
+    readonly column?: number | null;
     /** 底部面板开着时不往左侧目录上挪：放不下就留在右侧叠在面板上面。 */
     readonly avoidSidebar?: boolean;
 }
@@ -82,7 +86,7 @@ export function layoutSceneFloat(input: SceneFloatInput): SceneFloatLayout {
     const width = narrow ? Math.max(0, area.width - NARROW_MARGIN * 2) : FLOAT_WIDTH;
     const height = (bottom: number): number => Math.max(0, Math.min(FLOAT_MAX_HEIGHT, area.height - FLOAT_TOP - bottom));
     if (placement.position !== null) {
-        const size = placement.size ?? {width, height: height(FLOAT_BOTTOM)};
+        const size = {width: placement.size?.width ?? width, height: placement.size?.height ?? height(FLOAT_BOTTOM)};
         return {rect: {...placement.position, ...size}, companionSize: null, reserve: 0};
     }
     const end = narrow ? NARROW_MARGIN : FLOAT_END;
@@ -128,6 +132,8 @@ export interface ScenePartSpotInput {
     /** 一点都不压的窗：浮着的主视图、展开的搭子。 */
     readonly avoid: ReadonlyArray<LayoutFloatRect>;
     readonly clear: SceneClearBand | null;
+    /** 它叠着时多宽；不知道时没有。 */
+    readonly width?: number | null;
 }
 
 /** 没拉过大小的一面多高：跟着内容，不高过上限，也不长到 `room` 外面。`card` 是用手拿出来的那张卡多高，窗照它来。 */
@@ -148,8 +154,8 @@ const PART_SQUEEZED_HEIGHT = 200;
  * 和别的几面错开，每一扇的头都露着；这一列错开不下了就到左边另起一列。不盖住正在写的那一行。哪里都放不下整扇窗时停到最宽裕的一段、
  * 收矮，那时 `size` 才有值。
  */
-export function spotForPart({area, fit, taken, avoid, clear}: ScenePartSpotInput): Pick<ScenePartPlacement, "position" | "size"> {
-    const width = Math.min(FLOAT_WIDTH, Math.max(0, area.width - NARROW_MARGIN * 2));
+export function spotForPart({area, fit, taken, avoid, clear, width: wanted}: ScenePartSpotInput): Pick<ScenePartPlacement, "position" | "size"> {
+    const width = Math.min(wanted ?? FLOAT_WIDTH, Math.max(0, area.width - NARROW_MARGIN * 2));
     const [top, bottom] = [FLOAT_TOP, area.height - FLOAT_BOTTOM];
     const height = partHeight(fit, Math.max(0, bottom - top));
     /** 已经排着的那一摞的左边：另起的一列。 */
@@ -196,7 +202,7 @@ export function spotForPart({area, fit, taken, avoid, clear}: ScenePartSpotInput
         ?? roomy.find((at) => covered(at).every((part) => part <= PART_HEAD_LAP))
         ?? roomy.reduce<LayoutFloatRect | undefined>((best, at) => (best === undefined || total(at) < total(best) ? at : best), undefined)
         ?? starts.at(-1)!;
-    return {position: {x: spot.x, y: spot.y}, ...(spot.height === height ? {} : {size: {width, height: spot.height}})};
+    return {position: {x: spot.x, y: spot.y}, ...(spot.height === height ? {} : {size: {height: spot.height}})};
 }
 
 export interface SceneFloatLayouts extends Pick<SceneFloatLayout, "companionSize" | "reserve"> {
@@ -211,6 +217,13 @@ export interface SceneFloatWindow {
     readonly placement: FloatPlacement;
     /** 内容自己多高（含窗头）；视图没说时为 null。 */
     readonly fit?: number | null;
+    /** 叠在主视图里时左右各缩进多少；没声明时没有。 */
+    readonly inset?: number | undefined;
+}
+
+/** 分出来的一面叠着时多宽：浮窗没拉过宽时就是这么宽，几扇一起浮着也一样。不知道那一栏多宽、或没声明缩进时为 null。 */
+export function stackedWidth(inset: number | undefined, column: number | null | undefined): number | null {
+    return inset === undefined || column == null ? null : Math.max(COLUMN_MIN_WIDTH, column - inset * 2);
 }
 
 /**
@@ -226,13 +239,15 @@ export function layoutSceneFloats(windows: ReadonlyArray<SceneFloatWindow>, room
         shared = rest;
     }
     const avoid = Object.values(rects);
+    const column = avoid[0]?.width ?? room.column;
     const parts = windows.filter(({from}) => from !== null);
-    for (const {viewId, placement, fit = null} of [...parts].sort((left, right) => Number(left.placement.position === null) - Number(right.placement.position === null))) {
-        const {position, size} = placement.position === null ? spotForPart({area: room.area, fit, taken: Object.values(rects), avoid, clear: null}) : placement;
+    for (const {viewId, placement, fit = null, inset} of [...parts].sort((left, right) => Number(left.placement.position === null) - Number(right.placement.position === null))) {
         const {card} = placement;
+        const natural = stackedWidth(inset, column) ?? card?.width ?? FLOAT_WIDTH;
+        const {position, size} = placement.position === null ? spotForPart({area: room.area, fit, taken: Object.values(rects), avoid, clear: null, width: natural}) : placement;
         // 照卡片大小开的窗常常顶到画布底，留一条边。
         const edge = card !== undefined && size === undefined ? NARROW_MARGIN : 0;
-        const [width, height] = [Math.min(size?.width ?? card?.width ?? FLOAT_WIDTH, canvas.width), size === undefined ? partHeight(fit, heldCardSize({width: 0, height: canvas.height}, canvas).height, card?.height) : Math.min(size.height, canvas.height)];
+        const [width, height] = [Math.min(size?.width ?? natural, canvas.width), size === undefined ? partHeight(fit, heldCardSize({width: 0, height: canvas.height}, canvas).height, card?.height) : Math.min(size.height, canvas.height)];
         rects[viewId] = {x: Math.max(0, Math.min(position!.x, canvas.width - width)), y: Math.max(0, Math.min(position!.y, canvas.height - height - edge)), width, height};
     }
     return {rects, ...shared};

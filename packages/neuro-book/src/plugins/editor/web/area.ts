@@ -189,6 +189,8 @@ export interface EditorArea {
     readonly activeDocument: ComputedRef<TextDocument | null>;
     /** 活动组的文件地址；活动组是页面或空组时回退到最近或相邻可见编辑组的活动文件地址（没有时为空串）。 */
     readonly visibleFileAddress: ComputedRef<string>;
+    /** 各编辑组此刻画着的文件地址，按树序、不重复。 */
+    readonly visibleFileAddresses: ComputedRef<readonly string[]>;
     /** 本窗口打开着的文档，按文档去重：同一文件在几个组里打开只算一份。 */
     readonly openDocuments: ComputedRef<ReadonlyArray<TextDocument>>;
     readonly activeHandle: ComputedRef<EditorControlHandle | null>;
@@ -664,6 +666,11 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         }
         return "";
     });
+    /** 每个编辑组此刻画着的文件，按树序；同一份并排开着两次只算一次。 */
+    const visibleFileAddresses = computed(() => [...new Set(groups.groups.value.flatMap(({id}) => {
+        const tab = groups.activeTabOf(id);
+        return tab !== null && tab.kind === "file" ? [tab.address] : [];
+    }))]);
     // 文档在标签打开时同步取得（`acquire`），所以跟着组与标签的变化重算就够了。
     const openDocuments = computed(() => {
         const open = new Set<TextDocument>();
@@ -1205,6 +1212,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         progress: (groupId) => progress.value.has(groupId),
         activeDocument,
         visibleFileAddress,
+        visibleFileAddresses,
         openDocuments,
         activeHandle,
         handleOf,

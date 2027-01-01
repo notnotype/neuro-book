@@ -66,9 +66,12 @@ const CANON_REVISIONS_VIEW = "nbook.canon.revisions";
 const AGENT_CONVERSATION_VIEW = "nbook.agent.conversation";
 const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
 const CHAPTER_DRAFT_VIEW = "nbook.plot.chapter-draft";
+/** “本章剧情”的纸卡离它两边各这么远，同 `ChapterCheatView.vue` 里 `.ccv-content` 的左右内边距。 */
+const CHAPTER_CARD_INSET = 10;
 /** “本章剧情”里能单独摆出来的几张卡；视图登记在剧情插件里（`plot/shared/sidebar.ts`）。 */
 const CHAPTER_CARD_VIEWS = [
     "nbook.plot.chapter-beats",
+    "nbook.plot.chapter-outline",
     "nbook.plot.chapter-relations",
     "nbook.plot.chapter-knowing",
     "nbook.plot.chapter-present",
@@ -191,6 +194,8 @@ export const SceneDeclarationSchema = Type.Object({
         from: Name,
         /** 能不能停进右岛、和主视图上下摆；缺省能。不能的只有叠着与浮着两种。 */
         dockable: Type.Optional(Type.Boolean()),
+        /** 它叠在 `from` 里时左右各缩进多少（CSS 像素）。给了，没拉过宽的浮窗就和它叠着时一样宽。 */
+        inset: Type.Optional(Type.Number({minimum: 0, maximum: 64})),
     }, {additionalProperties: false}), {maxItems: 12})),
     /** 左岛可以换着看的侧栏视图；第一个是缺省的那个，应当在 `sidebarContainer` 里。 */
     sidebarTabs: Type.Optional(Type.Array(Name, {maxItems: 8})),
@@ -269,8 +274,8 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             sidebarTabs: [CANON_CHAPTERS_VIEW, CANON_ENTRIES_VIEW],
             onDemandAuxViews: [CHAPTER_CHEAT_VIEW],
             detachableViews: [
-                {view: CHAPTER_DRAFT_VIEW, from: CHAPTER_CHEAT_VIEW},
-                ...CHAPTER_CARD_VIEWS.map((view) => ({view, from: CHAPTER_CHEAT_VIEW, dockable: false})),
+                {view: CHAPTER_DRAFT_VIEW, from: CHAPTER_CHEAT_VIEW, inset: CHAPTER_CARD_INSET},
+                ...CHAPTER_CARD_VIEWS.map((view) => ({view, from: CHAPTER_CHEAT_VIEW, dockable: false, inset: CHAPTER_CARD_INSET})),
             ],
             titlebarActions: [
                 {

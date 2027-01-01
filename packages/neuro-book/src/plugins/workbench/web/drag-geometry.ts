@@ -49,6 +49,34 @@ export interface FrozenGeometry {
     readonly strips: ReadonlyMap<string, TabStripSnapshot>;
     /** 被拖的标签拿起时的宽度与按下的点占它的比例：在标签条里跟手时判定按它的前缘（输出 38“标签条上”）。量不到（键盘、没有按下的点）是 null，按指针判。 */
     readonly heldTab: TabStripHeld | null;
+    /** 不接收的按钮区（`data-no-drag`）。和面板同一时刻量：预览会把别的按钮推到静止的指针下面，那时再问指针下是谁，问到的是预览自己。 */
+    readonly buttons: ReadonlyArray<PanelButtons>;
+}
+
+/** 一块面板里的一片按钮区。`panel` 是它所在的叶。 */
+export interface PanelButtons {
+    readonly panel: string;
+    readonly rect: GridDropRect;
+}
+
+/** 这个点在不在按钮区上：点在浮动窗里只认那扇窗自己的，被窗盖着的不算。 */
+export function buttonsAt({geometry, buttons}: FrozenGeometry, point: GridDropPoint): boolean {
+    const window = geometry.floats.find((item) => rectContains(item.frame ?? item.body, point))?.id;
+    const floats = new Set(geometry.floats.map((item) => item.id));
+    return buttons.some(({panel, rect}) => (window === undefined ? !floats.has(panel) : panel === window) && rectContains(rect, point));
+}
+
+/** 收起以后按钮区跟着它那块面板的头走：靠哪一端就跟着哪一端，大小不变。面板不在了就没有了；不在几何里的叶（入口条）照旧。 */
+function buttonsAfterCollapse(kept: FrozenGeometry, panels: ReadonlyArray<LayoutDropPanelGeometry>): ReadonlyArray<PanelButtons> {
+    return kept.buttons.flatMap((item) => {
+        const before = kept.geometry.panels.find(({id}) => id === item.panel);
+        if (before === undefined) return [item];
+        const after = panels.find(({id}) => id === item.panel);
+        if (after === undefined) return [];
+        const [from, to] = [before.strip ?? before.body, after.strip ?? after.body];
+        const atEnd = from.right - item.rect.right < item.rect.left - from.left;
+        return [{...item, rect: offset(item.rect, {x: atEnd ? to.right - from.right : to.left - from.left, y: to.top - from.top})}];
+    });
 }
 
 /** 整窗拖动：抓住的点相对窗的偏移；窗拿起时呈现的位置与大小（夹位置用）；记录里的大小（提交用：夹取不写回）。 */
@@ -125,7 +153,7 @@ export function collapsedGeometry(
         return [[id, translateTabStrip(snapshot, {x: move.left, y: move.top}, move.right - move.left)] as const];
     }));
     const floats = kept.geometry.floats.filter((item) => base.floats.some((float) => float.panel === item.id));
-    return {geometry: {...kept.geometry, panels, floats, bands}, strips, heldTab: kept.heldTab};
+    return {geometry: {...kept.geometry, panels, floats, bands}, strips, heldTab: kept.heldTab, buttons: buttonsAfterCollapse(kept, panels)};
 }
 
 /**

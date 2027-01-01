@@ -95,7 +95,6 @@ describe("拆出节拍", () => {
         await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
         await waitUntil("说拆了几条", () => shown.wrapper.find("[data-cheat-split-done]").exists());
         expect(said(shown)).toBe("拆出 2 条 · 1 条改设定");
-        expect(shown.wrapper.find('[data-cheat-next="outline"]').exists()).toBe(false);
         expect([lines(shown), shown.wrapper.find("[data-cheat-split-progress]").exists()]).toEqual([[], false]);
         await waitUntil("运行收掉了", () => stand.finished.length === 1);
 
@@ -106,6 +105,9 @@ describe("拆出节拍", () => {
         await waitUntil("不再说会改设定", () => said(shown) === "拆出 2 条", WAIT);
         expect(shown.wrapper.find("[data-cheat-split-setting]").exists()).toBe(false);
 
+        await click("[data-cheat-split-outline]");
+        await waitUntil("到细纲看汇总", () => paneOf(shown) === "outline" && shown.wrapper.findAll("[data-cheat-outline-beat]").length === 2, WAIT);
+        await shown.go("beats");
         await click("[data-cheat-split-undo]");
         await waitUntil("一步全撤回", () => shown.items().length === 0, WAIT);
         expect(drafts.slot(CHAPTER)!.draft.text).toBe(DRAFT);
@@ -702,7 +704,7 @@ describe("停下与连点竞态", () => {
         expect([shown.items(), lines(shown)]).toEqual([[], []]);
     });
 
-    it("没拆成而作者在人物页：底栏说一句并带回节拍页，那一页上只报一遍", async () => {
+    it("没拆成而作者在人物页、细纲页：底栏说一句并带回节拍页，那一页上只报一遍", async () => {
         const {shown, stand, click} = await open();
         await click('[data-cheat-split="split"]');
         await waitUntil("开始了", () => stand.started.length === 1);
@@ -710,6 +712,9 @@ describe("停下与连点竞态", () => {
         stand.fails("model-network");
         await waitUntil("底栏说没拆成", () => shown.wrapper.find("[data-cheat-split-elsewhere]").exists(), WAIT);
         expect(shown.wrapper.get("[data-cheat-dock]").text()).toBe("节拍没拆成");
+        await shown.go("outline");
+        await waitUntil("细纲页也说", () => shown.wrapper.get("[data-cheat-dock]").text() === "节拍没拆成查看", WAIT);
+        await shown.go("people");
         await click('[data-cheat-next="failure"]');
         await waitUntil("回到节拍页看到说明", () => paneOf(shown) === "beats" && strip(shown).exists(), WAIT);
         expect(shown.wrapper.find("[data-cheat-split-elsewhere]").exists()).toBe(false);
