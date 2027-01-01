@@ -521,6 +521,7 @@ defineExpose({
         :address="props.address"
         :menu-open="menuOpen"
         :inset="chapterInset"
+        :chapter-active="chapterActive"
         @active="(active) => { aiActive = active; }"
         @undoable="(undoable) => { aiUndoable = undoable; }"
         @done="(wrote) => { if (wrote) blankBlock = null; else removeBlank(); }"

@@ -52,7 +52,7 @@
         },
         "handoff": "转交写作搭子",
         "placeholder": "想怎么改，回车生成；再选一段能一起改",
-        "placeholderInsert": "接下来写什么，回车开始",
+        "placeholderInsert": "接下来写什么，回车开始；也可去正文选字一起改",
         "placeholderBeat": "这条节拍有什么要求，回车开始",
         "generate": "生成",
         "generateInsert": "开始写",
@@ -161,6 +161,12 @@
             }
         },
         "moreWays": "更多改写方式",
+        "handle": {
+            "open": "打开行内编辑器",
+            "close": "收起行内编辑器",
+            "openComments": "打开行内编辑器，{{count}} 条待处理批注",
+            "resume": "展开待定改稿（{{count}} 处）"
+        },
         "byPlan": "按本章安排改写",
         "byPlanInsert": "接着往下写",
         "refineLabel": "接着改的要求",

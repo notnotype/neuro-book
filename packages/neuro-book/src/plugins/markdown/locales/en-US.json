@@ -52,7 +52,7 @@
         },
         "handoff": "Hand to companion",
         "placeholder": "What should change? Enter to write; select more to add it",
-        "placeholderInsert": "What happens next? Enter to write",
+        "placeholderInsert": "What happens next? Enter to write, or select text to rewrite",
         "placeholderBeat": "Anything to add for this beat? Enter to write",
         "generate": "Write",
         "generateInsert": "Write",
@@ -161,6 +161,12 @@
             }
         },
         "moreWays": "More ways to rewrite",
+        "handle": {
+            "open": "Open inline editor",
+            "close": "Collapse inline editor",
+            "openComments": "Open inline editor, {{count}} unresolved comments",
+            "resume": "Expand pending changes ({{count}})"
+        },
         "byPlan": "Following the chapter plan",
         "byPlanInsert": "Continuing the text",
         "refineLabel": "Further changes",

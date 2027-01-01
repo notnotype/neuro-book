@@ -34,6 +34,8 @@ const emit = defineEmits<{
     (event: "reveal", from: number): void;
     /** 改写框贴着的那一段滚出了视野（框随之藏起来），或滚回来了。 */
     (event: "away", away: boolean): void;
+    /** 停在底部的框此刻的位置与可用高；没停在底部或收起时为 null，供底边拉手紧贴框顶。 */
+    (event: "dock", box: {readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly areaHeight: number} | null): void;
 }>();
 defineSlots<{
     menu?: (props: {room: number}) => unknown;
@@ -169,6 +171,7 @@ function place(opened = false, shifted = false): void {
         side.value = spot.side;
         placed = null;
         setAway(false);
+        emit("dock", null);
         put({...spot, ...size});
         return;
     }
@@ -181,14 +184,17 @@ function place(opened = false, shifted = false): void {
         layer.style.width = `${String(span.width)}px`;
         layer.style.maxHeight = `${String(dockRoom(area))}px`;
         const height = layer.offsetHeight;
+        const top = dockTop(area, height);
         placed = {anchor, area, height, scrollTop: scroller.scrollTop};
         setAway(outOfSight(anchor.text, dockClear(area, height)));
         if (opened && props.calm !== true) bringIn();
         // 高度变了时底边不动、往上长；底下多出、少了一条时滑过去。
         frame.value.toggleAttribute("data-gliding", shifted);
-        put({...span, top: dockTop(area, height), height});
+        emit("dock", {...span, top, height, areaHeight: area.height});
+        put({...span, top, height});
         return;
     }
+    emit("dock", null);
     if (opened) {
         const by = scrollForCard(anchor, area);
         if (by !== 0) {
@@ -322,11 +328,12 @@ watch(() => [props.mode, `${props.face}:${String(props.docked)}`, props.opened] 
         cancelMorph();
         placed = null;
         setAway(false);
+        emit("dock", null);
         return;
     }
     const was = before?.[0] ?? null;
-    // 从没有到有是出现，不从别处滑过来。
-    if (was !== null && frame.value !== null) startMorph(frame.value);
+    // 从没有到有、或从选区菜单点底边拉手直接落到底部时，不从选区那头滑过来。
+    if (was !== null && (was === "card" || !props.docked) && frame.value !== null) startMorph(frame.value);
     else cancelMorph();
     place(mode === "card" && (was !== "card" || before?.[2] !== opened));
 }, {immediate: true, flush: "post"});
@@ -482,6 +489,21 @@ function onMousedown(event: MouseEvent): void {
 .markdown-float-leave-to {
     opacity: 0;
     transform: scale(0.96);
+}
+
+.markdown-float[data-side="docked"].markdown-float-enter-active {
+    transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-move) var(--ease-layout);
+}
+
+.markdown-float[data-side="docked"].markdown-float-leave-active {
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-dialog-leave), transform var(--motion-base) var(--ease-dialog-leave);
+}
+
+.markdown-float[data-side="docked"].markdown-float-enter-from,
+.markdown-float[data-side="docked"].markdown-float-leave-to {
+    opacity: 0;
+    transform: translateY(18px);
 }
 
 .markdown-float__menu,

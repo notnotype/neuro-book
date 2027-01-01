@@ -127,6 +127,8 @@ export interface OpenInline {
     readonly beat?: InlineBeat;
     /** 不等作者写要求，直接开始写（起稿菜单、底部的续写）。 */
     readonly start?: boolean;
+    /** 从底边小拉手打开时直接停在编辑区底部。 */
+    readonly docked?: boolean;
 }
 
 export function createInlineAiSession(options: {
@@ -330,7 +332,7 @@ export function createInlineAiSession(options: {
         task.value = request.task;
         beat.value = request.beat ?? null;
         instruction.value = request.instruction ?? "";
-        docked.value = kind === "insert";
+        docked.value = request.docked === true || kind === "insert";
         currentId.value = id;
         arrange(editor);
         opened.value += 1;
@@ -338,10 +340,11 @@ export function createInlineAiSession(options: {
         return true;
     }
 
-    /** 写要求时再圈一处：这一句话也管它。盖着同一个字的换成这一处。圈满了、选区里没有字时返回 false。 */
+    /** 写要求时再圈一处：这一句话也管它。盖着同一个字的换成这一处；原本在“接着写”时换成改写并保留写了一半的话。圈满了、选区里没有字时返回 false。 */
     function circle(): boolean {
         const editor = options.editor();
-        if (editor === null || phase.value !== "prompt" || task.value !== "rewrite") return false;
+        if (editor === null || phase.value !== "prompt" || (task.value !== "rewrite" && task.value !== "continue")) return false;
+        if (task.value === "continue") return open({task: "rewrite", instruction: instruction.value, docked: true});
         const {from, to} = editor.state.selection;
         // 盖着的几处会被换掉，不占数。
         full.value = views.value.filter((item) => item.to <= from || item.from >= to).length >= INLINE_PLACES_MAX;

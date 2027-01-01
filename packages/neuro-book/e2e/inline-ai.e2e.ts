@@ -677,3 +677,80 @@ test("分屏的另一栏改到那一句：这一次作废，能拿回文字", as
     await page.keyboard.press("Control+s");
     await expect.poll(disk).toBe(before);
 });
+
+test("底边半圆小拉手：贴底正中开合、没选字可接着写或再去圈字、选着字为第一处、分屏独立、禅模式与 480px 窄区可用、非正文页不出现", async ({page}) => {
+    await setAssist("light");
+    await page.goto(new URL("/?project=book", server.url).href);
+    // 欢迎页（没有正文）不出现底边拉手
+    await expect(page.locator("[data-inline-ai-handle]")).toHaveCount(0);
+
+    // 打开无批注的第一章
+    await page.locator("[data-workbench-shell]").getByText("好哥哥真难当").first().click();
+    await expect(prose(page)).toContainText("煎蛋");
+    const handle = page.locator("[data-inline-ai-handle]").first();
+    await expect(handle).toBeVisible();
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await expect(handle).toHaveAccessibleName(/打开行内编辑器/u);
+
+    // 没选字点拉手：底框升起，拉手移到框顶正中、水平对齐；再点收回原处
+    const restBox = (await handle.boundingBox())!;
+    await handle.click();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator('[data-markdown-float][data-side="docked"]')).toBeVisible();
+    const openBox = (await handle.boundingBox())!;
+    const cardBox = (await page.locator('[data-markdown-float][data-side="docked"]').boundingBox())!;
+    expect(openBox.y + openBox.height).toBeLessThanOrEqual(cardBox.y + 3);
+    expect(Math.abs((openBox.x + openBox.width / 2) - (cardBox.x + cardBox.width / 2))).toBeLessThanOrEqual(2);
+    expect(Math.abs((restBox.x + restBox.width / 2) - (openBox.x + openBox.width / 2))).toBeLessThanOrEqual(2);
+
+    // 没选字打开后也能再去正文选字圈上改写
+    const sampleLine = await prose(page).locator("p").first().textContent();
+    const snippet = sampleLine!.trim().slice(0, 8);
+    await select(page, snippet);
+    await expect(page.locator("[data-inline-ai-circle]")).toBeVisible();
+    await page.locator("[data-inline-ai-circle]").click();
+    await expect(page.locator("[data-inline-ai-place]")).toHaveCount(1);
+    // 点拉手收回
+    await handle.click();
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("[data-inline-ai-prompt]")).toHaveCount(0);
+
+    // 选着字点拉手：那几个字就是第一处；按 Esc 收回
+    await select(page, snippet);
+    await handle.click();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("[data-inline-ai-place]")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+
+    // 键盘可达：聚焦拉手按回车打开，再按 Esc 收起
+    await handle.focus();
+    await expect(handle).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+
+    // 分屏各管各的
+    await page.locator('[data-editor-group-head-active] [data-title-action-key="own:split-right"]').click();
+    const handles = page.locator("[data-inline-ai-handle]:visible");
+    await expect(handles).toHaveCount(2);
+    await handles.nth(0).click();
+    await expect(handles.nth(0)).toHaveAttribute("aria-expanded", "true");
+    await expect(handles.nth(1)).toHaveAttribute("aria-expanded", "false");
+    await handles.nth(0).click();
+    await expect(handles.nth(0)).toHaveAttribute("aria-expanded", "false");
+    // 关掉右侧分屏
+    await page.locator('[data-editor-group-head-active] [data-editor-tab-close]').first().click();
+    await expect(handles).toHaveCount(1);
+
+    // 480px 窄编辑区可用
+    await page.setViewportSize({width: 480, height: 800});
+    await expect(handle).toBeVisible();
+    await handle.click();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("[data-inline-ai-submit]")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await page.setViewportSize({width: 1440, height: 900});
+});

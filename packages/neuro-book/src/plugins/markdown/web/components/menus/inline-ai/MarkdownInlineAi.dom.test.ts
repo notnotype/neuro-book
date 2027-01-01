@@ -1473,3 +1473,111 @@ describe("纸顶的撤回标记（输出 15）", () => {
         }
     });
 });
+
+describe("底边的小拉手（输出 3）", () => {
+    it("平时在底边有可访问名称；没选字点开停在底部，能直接接着写，也能再去选字圈上改写；再点或 Esc 收回", async () => {
+        const {editor, generations} = harness("雨停了。\n\n他站在门口。\n");
+        const handle = () => document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]");
+        expect(handle()?.getAttribute("aria-expanded")).toBe("false");
+        expect(handle()?.getAttribute("aria-label")).toBe("打开行内编辑器");
+
+        // 没选字点开：停在底部，进入接着写，同一个拉手变成已展开
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("true");
+        expect(handle()?.getAttribute("aria-label")).toBe("收起行内编辑器");
+        expect(document.querySelector('[data-markdown-float][data-side="docked"]')).not.toBeNull();
+        expect(document.querySelector("[data-inline-ai-prompt]")).not.toBeNull();
+
+        // 在“接着写”时去正文选字：出现“圈上一起改”，点它转成改写第一处并保留写了一半的话
+        const box = document.querySelector<HTMLTextAreaElement>("[data-inline-ai-prompt] textarea")!;
+        box.value = "冷一点";
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        select(editor, "他站在门口。");
+        editor.view.focus();
+        await flushPromises();
+        await waitUntil("出现圈上一起改", () => document.querySelector("[data-inline-ai-circle]") !== null);
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-circle]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        expect(document.querySelector<HTMLTextAreaElement>("[data-inline-ai-prompt] textarea")!.value).toBe("冷一点");
+
+        // 再点拉手收起
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("false");
+        expect(document.querySelector("[data-inline-ai-prompt]")).toBeNull();
+
+        // 选着字点拉手：那几个字直接作为第一处停底打开；按 Esc 收起
+        select(editor, "雨停了。");
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("true");
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        expect(document.querySelector("[data-inline-ai-place]")?.textContent).toContain("雨停了");
+        key(document.querySelector("[data-inline-ai-prompt] textarea")!, {key: "Escape"});
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("false");
+        expect(document.querySelector("[data-inline-ai-prompt]")).toBeNull();
+        expect(generations).toHaveLength(0);
+    });
+
+    it("写完待收时点拉手先收下去、不丢草稿，再点升回来；收下后撤回条占着底边时拉手让位", async () => {
+        const {editor, generations} = harness("雨停了。\n");
+        const handle = () => document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]");
+        select(editor, "雨停了。");
+        handle()!.click();
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+        await flushPromises();
+        generations[0]!.finish(written("雨刚停。"));
+        await flushPromises();
+        expect(document.querySelector('[data-inline-ai-review="ready"]')).not.toBeNull();
+
+        // 点拉手收起待定稿：草稿仍在正文，拉手回到收起态并带待定标记
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("false");
+        expect(handle()?.hasAttribute("data-pending")).toBe(true);
+        expect(document.querySelector('[data-inline-ai-review="ready"]')).toBeNull();
+        expect(editor.view.dom.querySelector("ins")?.textContent).toContain("刚停");
+
+        // 再点拉手升回对照
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("true");
+        expect(document.querySelector('[data-inline-ai-review="ready"]')).not.toBeNull();
+
+        // 收下后撤回条在底边时拉手让位，关掉撤回条后拉手回来
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-accept]")!.click();
+        await flushPromises();
+        expect(document.querySelector("[data-inline-ai-undo]")).not.toBeNull();
+        expect(handle()).toBeNull();
+        document.querySelector<HTMLButtonElement>('[data-inline-ai-undo] button[aria-label="关闭提示"]')!.click();
+        await flushPromises();
+        expect(handle()).not.toBeNull();
+    });
+
+    it("只读文档、纯手搓、浮在字旁改写时不显示底边拉手", async () => {
+        const {editor, wrapper} = harness("雨停了。\n");
+        const handle = () => document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]");
+        expect(handle()).not.toBeNull();
+        // 选中字按 Ctrl+J：浮在字旁，底边拉手隐藏
+        select(editor, "雨停了。");
+        await pressJ(editor);
+        expect(document.querySelector('[data-markdown-float][data-side="below"], [data-markdown-float][data-side="above"]')).not.toBeNull();
+        expect(handle()).toBeNull();
+        key(document.querySelector("[data-inline-ai-prompt] textarea")!, {key: "Escape"});
+        await flushPromises();
+        expect(handle()).not.toBeNull();
+        // 只读不显示
+        await wrapper.setProps({readonly: true});
+        await flushPromises();
+        expect(handle()).toBeNull();
+        // 纯手搓不显示
+        const manual = harness("雨停了。\n", {assist: "manual"});
+        await flushPromises();
+        expect(manual.wrapper.find("[data-inline-ai-handle]").exists()).toBe(false);
+    });
+});

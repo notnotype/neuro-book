@@ -19,6 +19,7 @@ import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixt
 import type {SettingDefinition} from "nbook/shared/settings";
 import type MarkdownAiContinue from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue";
 import type MarkdownAiFailure from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiFailure.vue";
+import type MarkdownAiHandle from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiHandle.vue";
 import type MarkdownAiLost from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue";
 import type MarkdownAiPlaces from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPlaces.vue";
 import type MarkdownAiPrompt from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue";
@@ -197,6 +198,17 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面", input: {props: {...BAR, version: 2, versions: 2}, model: {refinement: ""}}},
         ],
         load: async () => withText(createSubjectFixture<typeof MarkdownAiBar>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBar.vue")).default, {events: ["stop", "rush", "accept", "reject", "again", "refine", "step", "plain", "settings"], frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiHandle>({
+        component: "MarkdownAiHandle",
+        scenes: [
+            {id: "closed", label: "平时收在底边", input: {props: {open: false, shortcut: "Ctrl+J"}}},
+            {id: "comments", label: "有三条没处理的批注", input: {props: {open: false, comments: 3, shortcut: "Ctrl+J"}}},
+            {id: "open", label: "已展开贴在框顶", input: {props: {open: true, shortcut: "Ctrl+J"}}},
+            {id: "pending", label: "收起的待定改稿", input: {props: {open: false, pending: 2, shortcut: "Ctrl+J"}}},
+            {id: "english", label: "英文界面", input: {props: {open: false, comments: 3, shortcut: "⌘J"}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiHandle>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiHandle.vue")).default, {events: ["toggle"], frame: "flex items-end justify-center pt-6"})),
     }),
     defineLabFixture<typeof MarkdownAiAway>({
         component: "MarkdownAiAway",
