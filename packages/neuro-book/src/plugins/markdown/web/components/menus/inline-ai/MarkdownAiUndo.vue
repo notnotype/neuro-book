@@ -69,10 +69,7 @@ const progressStyle = computed(() => ({
         <div
             v-if="props.places > 0 || props.dropped > 0"
             class="markdown-ai-undo__progress"
-            role="progressbar"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            :aria-label="said"
+            aria-hidden="true"
             data-inline-ai-undo-progress
         >
             <div :key="cycle" class="markdown-ai-undo__progress-fill" :data-dropped="props.places === 0 && props.dropped > 0 ? '' : undefined" :style="progressStyle" />

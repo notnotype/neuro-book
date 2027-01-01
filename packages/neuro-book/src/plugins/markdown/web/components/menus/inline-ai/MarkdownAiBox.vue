@@ -494,7 +494,12 @@ async function copyReply(): Promise<void> {
     }, 1200);
 }
 
+let unmounted = false;
+let sending = false;
+
 onBeforeUnmount(() => {
+    unmounted = true;
+    emit("hover", null);
     stopThinkingClock();
     if (queueFlashTimer !== null) clearTimeout(queueFlashTimer);
     if (replyCopyTimer !== null) clearTimeout(replyCopyTimer);
@@ -676,6 +681,7 @@ function collectPromptTokens(node: PromptNodeJSON, out: {refs: Array<{label: str
 
 /** 发送前按预算读取 `@` 引用文件与 `$` 技能说明；无引用/技能时同步发出以保持零延迟。 */
 function dispatchSend(next: boolean): void {
+    if (sending) return;
     const parsed = parsePromptText(input.value, {commands: []});
     const tokens = {refs: [] as Array<{label: string; target: string}>, skills: [] as string[]};
     collectPromptTokens(parsed, tokens);
@@ -683,46 +689,52 @@ function dispatchSend(next: boolean): void {
         emit("send", next);
         return;
     }
+    sending = true;
     void (async () => {
-        const refs: InlineReference[] = [];
-        const seenRef = new Set<string>();
-        for (const item of tokens.refs) {
-            if (refs.length >= INLINE_REFERENCES_MAX) break;
-            const classified = classifyTarget(item.target, props.address);
-            if (!isFileTarget(classified.kind) || classified.address === null || seenRef.has(classified.address)) continue;
-            seenRef.add(classified.address);
-            const content = await referencesHost.read(classified.address).catch(() => null);
-            if (content !== null && content.trim() !== "") {
-                refs.push({
-                    label: item.label || classified.name,
-                    address: classified.address,
-                    excerpt: content.slice(0, INLINE_REFERENCE_EXCERPT_MAX),
-                });
-            }
-        }
-        const skills: InlineSkillRef[] = [];
-        if (tokens.skills.length > 0) {
-            const catalog = await referencesHost.skills().catch(() => []);
-            const seenSkill = new Set<string>();
-            for (const name of tokens.skills) {
-                if (skills.length >= INLINE_SKILLS_MAX) break;
-                const matched = catalog.find((entry) => entry.name === name || entry.id === name);
-                if (matched === undefined || seenSkill.has(matched.id)) continue;
-                seenSkill.add(matched.id);
-                const content = await referencesHost.read(matched.address).catch(() => null);
+        try {
+            const refs: InlineReference[] = [];
+            const seenRef = new Set<string>();
+            for (const item of tokens.refs) {
+                if (refs.length >= INLINE_REFERENCES_MAX) break;
+                const classified = classifyTarget(item.target, props.address);
+                if (!isFileTarget(classified.kind) || classified.address === null || seenRef.has(classified.address)) continue;
+                seenRef.add(classified.address);
+                const content = await referencesHost.read(classified.address).catch(() => null);
                 if (content !== null && content.trim() !== "") {
-                    skills.push({
-                        id: matched.id,
-                        name: matched.name,
-                        instructions: content.slice(0, INLINE_SKILL_INSTRUCTIONS_MAX),
+                    refs.push({
+                        label: item.label || classified.name,
+                        address: classified.address,
+                        excerpt: content.slice(0, INLINE_REFERENCE_EXCERPT_MAX),
                     });
                 }
             }
+            const skills: InlineSkillRef[] = [];
+            if (tokens.skills.length > 0) {
+                const catalog = await referencesHost.skills().catch(() => []);
+                const seenSkill = new Set<string>();
+                for (const name of tokens.skills) {
+                    if (skills.length >= INLINE_SKILLS_MAX) break;
+                    const matched = catalog.find((entry) => entry.name === name || entry.id === name);
+                    if (matched === undefined || seenSkill.has(matched.id)) continue;
+                    seenSkill.add(matched.id);
+                    const content = await referencesHost.read(matched.address).catch(() => null);
+                    if (content !== null && content.trim() !== "") {
+                        skills.push({
+                            id: matched.id,
+                            name: matched.name,
+                            instructions: content.slice(0, INLINE_SKILL_INSTRUCTIONS_MAX),
+                        });
+                    }
+                }
+            }
+            if (unmounted) return;
+            emit("send", next, {
+                ...(refs.length > 0 ? {references: refs} : {}),
+                ...(skills.length > 0 ? {skills} : {}),
+            });
+        } finally {
+            sending = false;
         }
-        emit("send", next, {
-            ...(refs.length > 0 ? {references: refs} : {}),
-            ...(skills.length > 0 ? {skills} : {}),
-        });
     })();
 }
 
@@ -734,7 +746,26 @@ function toggleDrawer(name: InlineDrawer): void {
     activeDrawer.value = activeDrawer.value === name ? null : name;
 }
 
+/** 抽屉开始收起时立刻设为 inert 与 aria-hidden，避免过渡期间内部输入框仍可聚焦或暴露给无障碍树。 */
+function onDrawerBeforeLeave(el: Element): void {
+    if (el instanceof HTMLElement) {
+        el.inert = true;
+        el.setAttribute("aria-hidden", "true");
+    }
+}
+
+function onDrawerBeforeEnter(el: Element): void {
+    if (el instanceof HTMLElement) {
+        el.inert = false;
+        el.removeAttribute("aria-hidden");
+    }
+}
+
 watch(activeDrawer, async (now, before) => {
+    if (now === null || (before === "places" && now !== "places")) {
+        // 抽屉关闭或离开多处总览时清理悬停高亮，避免元素卸载不触发 mouseleave 导致正文残留高亮。
+        emit("hover", null);
+    }
     if (now === null) return;
     presetsOpen.value = false;
     if (before !== null && before !== now) {
@@ -1287,7 +1318,7 @@ function spotStatusLabel(spot: InlineSpot): string {
         </header>
 
         <!-- ==================== 严格互斥抽屉区（.nb-ui-expand 平滑展开，最高 214px） ==================== -->
-        <Transition name="nb-ui-expand">
+        <Transition name="nb-ui-expand" @before-enter="onDrawerBeforeEnter" @before-leave="onDrawerBeforeLeave">
             <div v-if="drawerOpen" class="nb-ui-expand markdown-ai-box__drawer-shell" :data-inline-ai-drawer="activeDrawer">
                 <div class="markdown-ai-box__drawer-scroll">
                     <div ref="drawerBody" class="markdown-ai-box__drawer-inner">
@@ -1776,14 +1807,16 @@ function spotStatusLabel(spot: InlineSpot): string {
                                 menu-class="min-w-[168px]"
                                 @select="onBatchSelect"
                             >
-                                <button
-                                    type="button"
-                                    class="markdown-ai-box__split-more nb-ui-focus-ring"
-                                    :aria-label="text('ai.footer.batchHint')"
-                                    data-inline-ai-batch
-                                >
-                                    <span class="i-lucide-chevron-down" aria-hidden="true" />
-                                </button>
+                                <Tooltip :text="text('ai.footer.batchHint')" side="top">
+                                    <button
+                                        type="button"
+                                        class="markdown-ai-box__split-caret nb-ui-focus-ring"
+                                        :aria-label="text('ai.footer.batchHint')"
+                                        data-inline-ai-batch
+                                    >
+                                        <span class="i-lucide-chevron-down" aria-hidden="true" />
+                                    </button>
+                                </Tooltip>
                             </DropdownMenu>
                         </div>
                         <Button
@@ -2443,9 +2476,9 @@ function spotStatusLabel(spot: InlineSpot): string {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 4px;
     min-height: 40px;
-    padding: 5px 10px 7px;
+    padding: 5px 8px 7px;
     border-top: 1px solid color-mix(in srgb, var(--divider) 70%, transparent);
 }
 
@@ -2453,14 +2486,14 @@ function spotStatusLabel(spot: InlineSpot): string {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
 }
 
 .markdown-ai-box__footer-right {
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 5px;
+    gap: 3px;
     margin-inline-start: auto;
 }
 
@@ -2468,10 +2501,10 @@ function spotStatusLabel(spot: InlineSpot): string {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     min-width: var(--control-h-sm);
     height: var(--control-h-sm);
-    padding: 0 7px;
+    padding: 0 5px;
     border: 1px solid transparent;
     border-radius: var(--radius-button-sm);
     color: var(--text-secondary);
@@ -2507,7 +2540,8 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__tool-btn.is-icon {
-    width: var(--control-h-sm);
+    min-width: 24px;
+    width: 24px;
     padding: 0;
 }
 
@@ -2536,6 +2570,12 @@ function spotStatusLabel(spot: InlineSpot): string {
     font-size: var(--text-xs);
 }
 
+.markdown-ai-box__pager :deep(button) {
+    width: 20px;
+    min-width: 20px;
+    padding: 0;
+}
+
 .markdown-ai-box__action-btn {
     height: var(--control-h-sm);
     font-size: var(--text-xs);
@@ -2561,7 +2601,7 @@ function spotStatusLabel(spot: InlineSpot): string {
     align-items: center;
     gap: 4px;
     height: var(--control-h-sm);
-    padding: 0 9px 0 10px;
+    padding: 0 7px 0 8px;
     border-radius: var(--radius-button-md) 0 0 var(--radius-button-md);
     color: inherit;
     font-size: var(--text-xs);
@@ -2572,7 +2612,7 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__split-main:hover:not(:disabled) {
-    background: rgb(255 255 255 / 0.1);
+    background: color-mix(in srgb, var(--text-inverse) 10%, transparent);
 }
 
 .markdown-ai-box__split-main:disabled {
@@ -2588,13 +2628,13 @@ function spotStatusLabel(spot: InlineSpot): string {
     border-left: 1px solid color-mix(in srgb, var(--text-inverse) 22%, transparent);
     border-radius: 0 var(--radius-button-md) var(--radius-button-md) 0;
     color: inherit;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .markdown-ai-box__split-caret:hover {
-    background: rgb(255 255 255 / 0.14);
+    background: color-mix(in srgb, var(--text-inverse) 14%, transparent);
 }
 
 /* ── 状态与错误提示 ── */
@@ -2638,7 +2678,7 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 /* ── 容器响应式（900px / 520px 零溢出） ── */
-@container (max-width: 620px) {
+@container (max-width: 580px) {
     .markdown-ai-box__hide-medium {
         display: none;
     }

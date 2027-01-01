@@ -2806,4 +2806,61 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         await waitUntil("执行右栏聚焦命令", () => executed.some((item) => item.command === "nbook.agent.focus-session"));
         expect(executed.at(-1)).toEqual({command: "nbook.agent.focus-session", args: {sessionId: expect.any(String)}});
     });
+
+    it("P1 回归：抽屉切换/收起清理悬停高亮、收起态正文 Esc 透传不误弹、对话流式收起显生成中带停下钮、missing 拆分按钮类名正确", async () => {
+        const {editor, generations} = harness("雨停了。\n\n他掏钱。\n");
+        select(editor, "雨停了。");
+        await pressJ(editor);
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        // 第 1 处漏写（missing）、第 2 处成功：核对 split-caret 类名正确
+        generations[0]!.finish({outcome: "text", texts: [null, {text: "他慌忙掏钱。", cut: false}]});
+        await flushPromises();
+        const missingBatch = find<HTMLButtonElement>("[data-inline-ai-batch]");
+        expect(missingBatch.classList.contains("markdown-ai-box__split-caret")).toBe(true);
+
+        // 悬停总览行挂上高亮后，切到思考抽屉立刻清理高亮（不残留 .nb-inline-draft-hover）
+        await click("[data-inline-ai-drawer-places]");
+        const placeRow2 = find<HTMLElement>('[data-inline-ai-place="2"]');
+        placeRow2.dispatchEvent(new MouseEvent("mouseenter", {bubbles: true}));
+        await flushPromises();
+        expect(editor.view.dom.querySelector(".nb-inline-draft-hover")).not.toBeNull();
+        await click("[data-inline-ai-drawer-thinking]");
+        expect(editor.view.dom.querySelector(".nb-inline-draft-hover")).toBeNull();
+
+        // 悬停进度珠挂上高亮后，点收起为松烟墨底条同样清理高亮
+        const bead2 = find<HTMLButtonElement>('[data-inline-ai-bead="2"]');
+        bead2.dispatchEvent(new MouseEvent("mouseenter", {bubbles: true}));
+        await flushPromises();
+        expect(editor.view.dom.querySelector(".nb-inline-draft-hover")).not.toBeNull();
+        await click("[data-inline-ai-collapse]");
+        expect(editor.view.dom.querySelector(".nb-inline-draft-hover")).toBeNull();
+
+        // 收起态（minimized = true）下正文按 Esc：不误弹轻舱、不调用 preventDefault/stopPropagation，正常透传给外层工作台/禅模式
+        const scroller = document.querySelector<HTMLElement>("body > div")!;
+        const escEvent = key(scroller, {key: "Escape"});
+        await flushPromises();
+        expect(escEvent.defaultPrevented).toBe(false);
+        expect(document.querySelector("[data-inline-ai-dock]")).not.toBeNull();
+        expect(document.querySelector("[data-inline-ai-review]")).toBeNull();
+
+        // 退回改稿，切到对话模式发起流式回复并立即收起：底条应为 generating 态且带微型停下钮，不误显绿笔待收
+        await click("[data-inline-ai-dock]");
+        await clickBatch("全部退回");
+        // 退回后会短暂亮起 8s 撤回条，先关掉撤回条再从松烟墨底条重新展开轻舱
+        await click("[data-inline-ai-undo] button[aria-label='关闭提示']");
+        await click("[data-inline-ai-dock]");
+        await openDropdown("[data-inline-ai-task]");
+        await clickMenuItem("对话");
+        await write(input(), "这章伏笔是什么？");
+        key(input(), {key: "Enter"});
+        await flushPromises();
+        await click("[data-inline-ai-collapse]");
+        const chatDock = find("[data-inline-ai-dock]");
+        expect(chatDock.getAttribute("data-kind")).toBe("generating");
+        expect(document.querySelector("[data-inline-ai-dock-stop]")).not.toBeNull();
+        await click("[data-inline-ai-dock-stop]");
+        expect(generations.at(-1)!.signal.aborted).toBe(true);
+    });
 });

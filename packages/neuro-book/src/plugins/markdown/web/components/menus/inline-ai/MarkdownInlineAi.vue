@@ -217,6 +217,10 @@ watch(phase, (now, before) => {
     }
 }, {flush: "sync"});
 
+watch(minimized, (now) => {
+    if (now) session.hover(null);
+});
+
 watch(() => applied.value !== null || dropped.value !== null, (now) => emit("undoable", now), {flush: "sync"});
 
 const PAGING_KEYS = new Set(["PageUp", "PageDown", "Home", "End"]);
@@ -231,7 +235,7 @@ watch(() => (active.value ? props.scroller : null), (scroller, _before, onCleanu
     };
     const onKeyDown = (event: KeyboardEvent): void => {
         if (PAGING_KEYS.has(event.key) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) keep();
-        else if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
+        else if (event.key === "Escape" && !minimized.value && !event.isComposing && event.keyCode !== 229) {
             event.preventDefault();
             event.stopPropagation();
             if (phase.value === "streaming" && !away.value) session.stop();
@@ -442,6 +446,9 @@ const dockTrackStyle = computed(() => {
         left: center > 0 ? `${String(center)}px` : "50%",
     };
 });
+
+const dockBusy = computed(() => minimized.value && (phase.value === "streaming" || activeChat.value?.state === "writing"));
+const dockPending = computed(() => (minimized.value ? spots.value.filter((spot) => spot.state === "ready" || spot.state === "missing").length : 0));
 
 const dockActiveIndex = computed(() => {
     const index = spots.value.findIndex((spot) => spot.state === "writing");
@@ -662,11 +669,19 @@ async function handleSwitchSession(id: string): Promise<void> {
     }
 }
 
+let promoting = false;
 async function handlePromote(): Promise<void> {
-    if (talk === null) return;
-    const result = await talk.promote();
-    if (result.ok) {
-        props.menus.execute(FOCUS_SESSION_COMMAND, {sessionId: result.sessionId});
+    if (talk === null || promoting) return;
+    promoting = true;
+    try {
+        const result = await talk.promote();
+        if (result.ok) {
+            props.menus.execute(FOCUS_SESSION_COMMAND, {sessionId: result.sessionId});
+        } else {
+            failure.value = result.reason;
+        }
+    } finally {
+        promoting = false;
     }
 }
 
@@ -698,7 +713,7 @@ function openSettings(reason: InlineFailure): void {
 }
 
 function onHiddenKeydown(event: KeyboardEvent): void {
-    if (docked.value || !away.value || event.isComposing || !(event.key === "Enter" || event.key === "Escape" || (event.key === " " && event.target instanceof HTMLButtonElement))) return;
+    if (docked.value || !away.value || event.isComposing || event.keyCode === 229 || !(event.key === "Enter" || event.key === "Escape" || (event.key === " " && event.target instanceof HTMLButtonElement))) return;
     event.preventDefault();
     event.stopPropagation();
     toCard();
@@ -737,7 +752,7 @@ function handleEscape(): void {
 }
 
 function onCardKeydown(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape") {
         if (!event.defaultPrevented) handleEscape();
         // 无论由 PromptEditor 先消费还是此处收口，都阻断 Esc 冒泡到外层工作台，避免误退禅模式。
@@ -892,8 +907,8 @@ defineExpose({
             <div v-if="dockVisible" class="markdown-inline-ai__dock-track" :style="dockTrackStyle">
                 <MarkdownAiDock
                     :comments="unresolvedComments.length"
-                    :pending="minimized ? spots.length : 0"
-                    :busy="minimized && phase === 'streaming'"
+                    :pending="dockPending"
+                    :busy="dockBusy"
                     :active-index="dockActiveIndex"
                     :total-places="spots.length"
                     :queued="waiting"

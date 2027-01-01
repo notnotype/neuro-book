@@ -823,8 +823,8 @@ export function createInlineAiSession(options: {
             const drafts = inlineDrafts(editor.state);
             const hasRewrites = cited.value.some((item) => rewriting(item, drafts));
             if (isEditTask(task.value) && !hasRewrites && text.trim() !== "") {
-                // 无选区审改全章：自动把光标附近的非空段落圈成候选改写处，再按指定改写任务发给模型。
-                selectNearbyParagraphsForAudit(editor);
+                // 无选区审改全章：自动把光标附近的非空段落圈成候选改写处，空文档无段落可改时直接中止，不误落续写。
+                if (!selectNearbyParagraphsForAudit(editor)) return false;
             }
             const [first, ...rest] = plan(editor, cited.value, text);
             if (first === undefined || !say(first.ids, first.asked, {next, refine: false, extra})) return false;

@@ -172,7 +172,7 @@ export const markdownBrowserPlugin: PluginDefinition = {
                     return readResult.ok ? readResult.value.text : null;
                 },
                 skills: async () => {
-                    if (skillsCache !== null) return skillsCache;
+                    if (skillsCache !== null && skillsCache.length > 0) return skillsCache;
                     try {
                         const listed = await agentRemote.skills({});
                         if (!listed.ok) return [];
@@ -186,7 +186,7 @@ export const markdownBrowserPlugin: PluginDefinition = {
                                 address: entry.source === "user" ? `user://skills/${entry.name}/SKILL.md` : entry.location,
                             });
                         }
-                        skillsCache = next;
+                        if (next.length > 0) skillsCache = next;
                         return next;
                     } catch {
                         return [];

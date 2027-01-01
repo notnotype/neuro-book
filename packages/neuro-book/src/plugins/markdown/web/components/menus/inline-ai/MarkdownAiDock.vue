@@ -156,11 +156,15 @@ const ariaLabel = computed(() => {
     --dock-fg: var(--text-inverse);
     --dock-muted: color-mix(in srgb, var(--text-inverse) 70%, transparent);
     --dock-divider: color-mix(in srgb, var(--text-inverse) 18%, transparent);
+    --dock-bevel-top: color-mix(in srgb, var(--text-inverse) 20%, transparent);
+    --dock-bevel-top-hover: color-mix(in srgb, var(--text-inverse) 26%, transparent);
+    --dock-bevel-bottom: color-mix(in srgb, var(--shadow-color) 36%, transparent);
+    --dock-signet-bevel: color-mix(in srgb, var(--text-inverse) 34%, transparent);
     --dock-keycap-bg: color-mix(in srgb, var(--text-inverse) 10%, transparent);
     --dock-keycap-fg: color-mix(in srgb, var(--text-inverse) 82%, transparent);
     --dock-keycap-shadow:
         inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 14%, transparent),
-        inset 0 -1px 0 rgb(0 0 0 / 0.3);
+        inset 0 -1px 0 color-mix(in srgb, var(--shadow-color) 30%, transparent);
     --dock-signet-fg: var(--text-inverse);
     --dock-chip-diff-bg: color-mix(in srgb, var(--status-success) 28%, transparent);
     --dock-chip-diff-fg: color-mix(in srgb, var(--status-success) 42%, var(--text-inverse));
@@ -172,14 +176,14 @@ const ariaLabel = computed(() => {
     --dock-stop-fg: color-mix(in srgb, var(--status-danger) 38%, var(--text-inverse));
     --dock-shadow:
         0 0 0 1px color-mix(in srgb, var(--text-main) 26%, transparent),
-        inset 0 1px 0 rgb(255 255 255 / 0.2),
-        inset 0 -1px 0 rgb(0 0 0 / 0.36),
+        inset 0 1px 0 var(--dock-bevel-top),
+        inset 0 -1px 0 var(--dock-bevel-bottom),
         0 6px 16px -3px color-mix(in srgb, var(--shadow-color) 24%, transparent),
         0 18px 38px -8px color-mix(in srgb, var(--shadow-color) 28%, transparent);
     --dock-shadow-hover:
         0 0 0 1px color-mix(in srgb, var(--accent-main) 68%, var(--text-main)),
-        inset 0 1px 0 rgb(255 255 255 / 0.26),
-        inset 0 -1px 0 rgb(0 0 0 / 0.36),
+        inset 0 1px 0 var(--dock-bevel-top-hover),
+        inset 0 -1px 0 var(--dock-bevel-bottom),
         0 8px 20px -3px color-mix(in srgb, var(--accent-main) 28%, color-mix(in srgb, var(--shadow-color) 24%, transparent)),
         0 22px 44px -8px color-mix(in srgb, var(--shadow-color) 32%, transparent);
 
@@ -211,11 +215,15 @@ const ariaLabel = computed(() => {
     --dock-fg: var(--text-main);
     --dock-muted: var(--text-secondary);
     --dock-divider: color-mix(in srgb, var(--text-main) 18%, transparent);
+    --dock-bevel-top: color-mix(in srgb, var(--text-main) 18%, transparent);
+    --dock-bevel-top-hover: color-mix(in srgb, var(--text-main) 24%, transparent);
+    --dock-bevel-bottom: color-mix(in srgb, var(--shadow-color) 48%, transparent);
+    --dock-signet-bevel: color-mix(in srgb, var(--text-main) 30%, transparent);
     --dock-keycap-bg: color-mix(in srgb, var(--bg-main) 54%, var(--bg-input));
     --dock-keycap-fg: var(--text-main);
     --dock-keycap-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.12),
-        inset 0 -1px 0 rgb(0 0 0 / 0.44);
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 12%, transparent),
+        inset 0 -1px 0 color-mix(in srgb, var(--shadow-color) 44%, transparent);
     --dock-signet-fg: var(--text-inverse);
     --dock-chip-diff-bg: color-mix(in srgb, var(--status-success) 18%, transparent);
     --dock-chip-diff-fg: color-mix(in srgb, var(--status-success) 76%, var(--text-main));
@@ -227,14 +235,14 @@ const ariaLabel = computed(() => {
     --dock-stop-fg: color-mix(in srgb, var(--status-danger) 76%, var(--text-main));
     --dock-shadow:
         0 0 0 1px color-mix(in srgb, var(--text-main) 24%, var(--border-strong)),
-        inset 0 1px 0 rgb(255 255 255 / 0.2),
-        inset 0 -1px 0 rgb(0 0 0 / 0.48),
+        inset 0 1px 0 var(--dock-bevel-top),
+        inset 0 -1px 0 var(--dock-bevel-bottom),
         0 8px 22px -4px color-mix(in srgb, var(--shadow-color) 56%, transparent),
         0 20px 44px -10px color-mix(in srgb, var(--shadow-color) 66%, transparent);
     --dock-shadow-hover:
         0 0 0 1px color-mix(in srgb, var(--accent-main) 64%, var(--text-main)),
-        inset 0 1px 0 rgb(255 255 255 / 0.26),
-        inset 0 -1px 0 rgb(0 0 0 / 0.48),
+        inset 0 1px 0 var(--dock-bevel-top-hover),
+        inset 0 -1px 0 var(--dock-bevel-bottom),
         0 10px 26px -4px color-mix(in srgb, var(--accent-main) 24%, color-mix(in srgb, var(--shadow-color) 58%, transparent)),
         0 24px 48px -10px color-mix(in srgb, var(--shadow-color) 70%, transparent);
 }
@@ -272,7 +280,7 @@ const ariaLabel = computed(() => {
     border-radius: var(--radius-button-md);
     background: linear-gradient(155deg, color-mix(in srgb, var(--accent-main) 78%, var(--text-inverse)), var(--accent-main));
     box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.34),
+        inset 0 1px 0 var(--dock-signet-bevel),
         0 2px 6px color-mix(in srgb, var(--accent-main) 34%, transparent);
     color: var(--dock-signet-fg);
 }
@@ -291,7 +299,7 @@ const ariaLabel = computed(() => {
 .markdown-ai-dock__signet[data-kind="diff"] {
     background: linear-gradient(155deg, color-mix(in srgb, var(--status-success) 76%, var(--text-inverse)), var(--status-success));
     box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.34),
+        inset 0 1px 0 var(--dock-signet-bevel),
         0 2px 6px color-mix(in srgb, var(--status-success) 38%, transparent);
 }
 
@@ -302,7 +310,7 @@ const ariaLabel = computed(() => {
 .markdown-ai-dock__signet[data-kind="annotations"] {
     background: linear-gradient(155deg, color-mix(in srgb, var(--status-warning-accent) 78%, var(--text-inverse)), var(--status-warning));
     box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.34),
+        inset 0 1px 0 var(--dock-signet-bevel),
         0 2px 6px color-mix(in srgb, var(--status-warning) 36%, transparent);
 }
 
@@ -313,7 +321,7 @@ const ariaLabel = computed(() => {
 .markdown-ai-dock__signet[data-kind="generating"] {
     background: linear-gradient(155deg, color-mix(in srgb, var(--status-info) 78%, var(--text-inverse)), var(--status-info));
     box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.36),
+        inset 0 1px 0 var(--dock-signet-bevel),
         0 2px 8px color-mix(in srgb, var(--status-info) 44%, transparent);
 }
 
@@ -469,7 +477,7 @@ const ariaLabel = computed(() => {
     height: 22px;
     border-radius: var(--radius-tag);
     color: var(--dock-muted);
-    font-size: 13px;
+    font-size: var(--text-sm);
     transition:
         transform var(--motion-fast) var(--ease-layout),
         color var(--motion-fast) var(--ease-layout),

@@ -128,13 +128,18 @@ export function scrollForCaret(bottom: number, area: Area, side: Side | "docked"
 const DOCK_GAP = 14;
 /** 停在底部轻舱上缘与目标改稿末行之间的安全余量（≥30px，确保 0px 遮挡改稿末行）。 */
 const DOCK_CLEAR_GAP = 34;
-/** 停在底部时两边至少各让出这么宽：右下角是收起来的写作搭子（头像 48、离边 12），窄窗口里不压住轻舱操作。左边一样让，框还在版心正中。 */
+/** 停在底部时右侧至少让出这么宽：右下角是收起来的写作搭子（头像 48、离边 12），窄稿面里不压住轻舱操作。 */
 const DOCK_ASIDE = 68;
 
-/** 停在底部时放在版心正中；宽度同浮在旁边时，稿面窄时再收一点。 */
+/**
+ * 停在底部时放在版心正中；稿面宽裕时对齐 R7 轻舱宽度延展至 CARD_MAX_WIDTH（680px），窄稿面仅右侧给星璃让位、左侧回归 EDGE 紧凑留白。
+ */
 export function dockSpan(column: {readonly left: number; readonly width: number}, area: Area): {readonly left: number; readonly width: number} {
-    const width = Math.min(cardSpan({left: column.left, top: 0, bottom: 0}, column, area).width, area.width - DOCK_ASIDE * 2);
-    return {left: inset(column.left + (column.width - width) / 2, width, area), width};
+    const maxWidth = Math.max(0, area.width - EDGE - DOCK_ASIDE);
+    const width = Math.round(Math.min(CARD_MAX_WIDTH, maxWidth));
+    const centered = column.left + (column.width - width) / 2;
+    const left = Math.round(clamp(centered, EDGE, Math.max(EDGE, area.width - DOCK_ASIDE - width)));
+    return {left, width};
 }
 export const dockTop = (area: Area, height: number): number => Math.round(area.height - DOCK_GAP - height);
 /** 抽屉或大编辑框展开时也留出上面一截正文。 */
