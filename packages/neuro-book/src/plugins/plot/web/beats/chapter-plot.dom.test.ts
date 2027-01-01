@@ -5,19 +5,24 @@
 
 import {mount} from "@vue/test-utils";
 import {describe, expect, it} from "vitest";
-import {ref} from "vue";
+import {computed, ref, shallowRef} from "vue";
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {publish} from "nbook/plugins/canon/testing/world-fixtures";
+import {canonCatalogs} from "nbook/plugins/canon/web/text";
 import {provideText} from "nbook/shared/testing/text-port";
+import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import {drafts} from "../../testing/world";
 import type {PlotAuthorClient} from "../author";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
+import {createProseSample, PROSE_SAMPLE_NS, PROSE_SAMPLE_WORDS} from "../lab/prose-sample";
+import {plotCatalogs} from "../text";
 import {chapterFile, chapterPlotVenue, cleanups, itemsAre, lineMenu, person, pickMenu, port, present, seed, setupWorld, show, told, WAIT} from "../testing/chapter-plot";
 import type {Shown} from "../testing/chapter-plot";
+import type {ChapterWriting} from "./chapter-write";
 import {cheatSessionOf} from "./chapter-cheat-session";
 import {chapterDigestSource} from "./chapter-digest";
 import {chapterDraftsOf} from "./chapter-draft-store";
@@ -676,4 +681,257 @@ describe("发给写手的内容与体检", () => {
         // 场地里第 1 章没有正文：服务拒绝，不调模型。
         await waitUntil("写明原因", () => check.attributes("data-check-failure") === "chapter-empty", {timeoutMs: 12_000});
         expect(wrapper.get("[data-chapter-check] [data-loop-status]").text()).toBe("这一章还没有正文，写完再体检");
-    });});
+    });
+});
+
+describe("页签图标与宽度响应", () => {
+    it("5 页与 6 页带各自 Lucide 图标：宽时图标与文字全显，窄时整体藏字只显图标并带滞回与可访问标签", async () => {
+        const observers: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>}[] = [];
+        const previousObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+        class ManualResizeObserver implements ResizeObserver {
+            private readonly entry: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>};
+            constructor(callback: ResizeObserverCallback) {
+                this.entry = {callback, targets: new Set()};
+                observers.push(this.entry);
+            }
+            observe(target: Element): void {
+                this.entry.targets.add(target);
+            }
+            unobserve(target: Element): void {
+                this.entry.targets.delete(target);
+            }
+            disconnect(): void {
+                this.entry.targets.clear();
+            }
+        }
+        Object.defineProperty(globalThis, "ResizeObserver", {configurable: true, writable: true, value: ManualResizeObserver});
+        cleanups.push(() => {
+            if (previousObserver === undefined) Reflect.deleteProperty(globalThis, "ResizeObserver");
+            else Object.defineProperty(globalThis, "ResizeObserver", previousObserver);
+        });
+
+        const world = await setupWorld();
+        await seed(world.other);
+        const shown = show(world, "2");
+        await waitUntil("页签画出来", () => shown.wrapper.findAll("[data-cheat-tabs] [role='tab']").length === 5, WAIT);
+
+        const tabs = shown.wrapper.get("[data-cheat-tabs]");
+        const header = tabs.element.closest("header")!;
+        const more = header.querySelector<HTMLElement>(".ccv-more")!;
+        const iconOf = (pane: string): string | undefined => [...(tabs.get(`[data-tab-value="${pane}"] .ccv-tab__icon`).element.classList)].find((name) => name.startsWith("i-lucide-"));
+        expect(["draft", "beats", "outline", "people", "seeds"].map(iconOf)).toEqual([
+            "i-lucide-pen-line",
+            "i-lucide-list-checks",
+            "i-lucide-list-tree",
+            "i-lucide-users",
+            "i-lucide-flag",
+        ]);
+        expect(tabs.attributes("data-tab-mode")).toBe("full");
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(5);
+
+        let headWidth = 460;
+        const fullWidth = 300;
+        let iconWidth = 150;
+        const endWidth = 84;
+        Object.defineProperty(header, "clientWidth", {configurable: true, get: () => headWidth});
+        Object.defineProperty(more, "offsetWidth", {configurable: true, get: () => endWidth});
+        Object.defineProperty(tabs.element, "scrollWidth", {
+            configurable: true,
+            get: () => (tabs.element.getAttribute("data-tab-mode") === "icon" ? iconWidth : fullWidth),
+        });
+        const fireResize = async (): Promise<void> => {
+            for (const item of observers) {
+                if (item.targets.has(header)) item.callback([], {} as ResizeObserver);
+            }
+            await Promise.resolve();
+            await shown.wrapper.vm.$nextTick();
+            await shown.wrapper.vm.$nextTick();
+        };
+
+        // 宽度充足（available = 460 - 84 - 24 = 352 >= 300 + 10）：图文全显。
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("full");
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(5);
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
+
+        // 缩窄到图文放不下（available = 380 - 84 - 24 = 272 < 308），纯图标宽 150：整体统一隐藏文字只显图标，不收下拉，且微点不挂原生 title 防双提示。
+        expect(tabs.get('[data-tab-value="seeds"] [data-cheat-dot]').attributes("title")).toBeTruthy();
+        headWidth = 380;
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("icon");
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(0);
+        expect(tabs.findAll("[role='tab']")).toHaveLength(5);
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
+        expect(tabs.get('[data-tab-value="draft"]').attributes("aria-label")).toBe("粗纲");
+        expect(tabs.get('[data-tab-value="seeds"]').attributes("aria-label")).toContain("伏笔");
+        expect(tabs.get('[data-tab-value="seeds"] [data-cheat-dot]').attributes("title")).toBeUndefined();
+
+        // 滞回区间内（available = 420 - 84 - 24 = 312，位于 308..325 之间）：保持纯图标态不抖动。
+        headWidth = 420;
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("icon");
+
+        // 放宽超过滞回（available = 440 - 84 - 24 = 332 >= 300 + 8 + 18）：统一恢复图文态，微点恢复原生 title。
+        headWidth = 440;
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("full");
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(5);
+        expect(tabs.get('[data-tab-value="draft"]').attributes("aria-label")).toBeUndefined();
+        expect(tabs.get('[data-tab-value="seeds"] [data-cheat-dot]').attributes("title")).toBeTruthy();
+
+        // 最窄 240px 下纯图标收紧为 124（available = 240 - 84 - 24 = 132 >= 124 + 2）：仍保持纯图标平铺，不进下拉。
+        iconWidth = 124;
+        headWidth = 240;
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("icon");
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
+    });
+
+    it("5 页↔6 页、稿子 1→12 位数变化、中英文切换与跨断点从 picker 恢复 icon 态", async () => {
+        const observers: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>}[] = [];
+        const previousObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+        class ManualResizeObserver implements ResizeObserver {
+            private readonly entry: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>};
+            constructor(callback: ResizeObserverCallback) {
+                this.entry = {callback, targets: new Set()};
+                observers.push(this.entry);
+            }
+            observe(target: Element): void {
+                this.entry.targets.add(target);
+            }
+            unobserve(target: Element): void {
+                this.entry.targets.delete(target);
+            }
+            disconnect(): void {
+                this.entry.targets.clear();
+            }
+        }
+        Object.defineProperty(globalThis, "ResizeObserver", {configurable: true, writable: true, value: ManualResizeObserver});
+        cleanups.push(() => {
+            if (previousObserver === undefined) Reflect.deleteProperty(globalThis, "ResizeObserver");
+            else Object.defineProperty(globalThis, "ResizeObserver", previousObserver);
+        });
+
+        const engine = createHostTextEngine({locale: "zh-CN", strict: true});
+        engine.register("nbook.canon", canonCatalogs.catalogs, canonCatalogs.source);
+        engine.register("nbook.plot", plotCatalogs.catalogs, plotCatalogs.source);
+        engine.register(PROSE_SAMPLE_NS, PROSE_SAMPLE_WORDS, "zh-CN");
+
+        const none = createProseSample("none");
+        const many = createProseSample("many");
+        cleanups.push(none.dispose, many.dispose);
+        const versionCount = shallowRef(0);
+        const baseVersions = many.draft.versions.value!;
+        const versions = computed(() => Array.from({length: versionCount.value}, (_, index) => {
+            const template = baseVersions[index % baseVersions.length]!;
+            return {...template, run: `run-${String(index + 1)}`, version: index + 1};
+        }));
+        const draftRef = computed(() => (versionCount.value === 0 ? none.draft : {...many.draft, state: none.draft.state, versions}));
+        const writing: ChapterWriting = {
+            enabled: shallowRef(true),
+            open: () => draftRef,
+            addressOf: async (chapter) => chapterFile(chapter),
+            show: async () => true,
+            openSettings: () => undefined,
+        };
+
+        const world = await setupWorld();
+        await seed(world.other);
+        const store = createPlotBeatsSharedStore(world.reads, world.client);
+        cleanups.push(() => store.dispose());
+        const activeDocument = ref(chapterFile("2"));
+        const wrapper = mount(ChapterCheatView, {
+            props: {
+                reads: world.reads,
+                client: world.client,
+                beatsStore: store,
+                activeDocument,
+                writing,
+                onOpenCausalNet: () => undefined,
+                onOpenArrange: () => undefined,
+                onOpenArrangeSplit: () => undefined,
+                onOpenLedger: () => undefined,
+                onOpenDecisions: () => undefined,
+                onOpenModels: () => undefined,
+            },
+            global: {provide: provideText(engine.port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+        await waitUntil("5 页画出来", () => wrapper.findAll("[data-cheat-tabs] [role='tab']").length === 5, WAIT);
+
+        const tabs = wrapper.get("[data-cheat-tabs]");
+        const header = tabs.element.closest("header")!;
+        const more = header.querySelector<HTMLElement>(".ccv-more")!;
+
+        let headWidth = 410;
+        let endWidth = 80;
+        const measuredWidth = (): number => {
+            const mode = tabs.element.getAttribute("data-tab-mode");
+            const count = versionCount.value;
+            const en = engine.port.locale.value === "en-US";
+            if (mode === "icon") {
+                const digitsExtra = count >= 10 ? 6 : 0;
+                if (headWidth <= 274) return count > 0 ? 128 + digitsExtra : 100;
+                if (headWidth <= 316) return count > 0 ? 156 + digitsExtra : 124;
+                return count > 0 ? 206 + digitsExtra : 158;
+            }
+            const base = en ? 330 : 269;
+            if (count === 0) return base;
+            return base + (en ? 88 : 65) + (count >= 10 ? 7 : 0);
+        };
+        Object.defineProperty(header, "clientWidth", {configurable: true, get: () => headWidth});
+        Object.defineProperty(more, "offsetWidth", {configurable: true, get: () => endWidth});
+        Object.defineProperty(tabs.element, "scrollWidth", {configurable: true, get: measuredWidth});
+        const fireResize = async (): Promise<void> => {
+            for (const item of observers) {
+                if (item.targets.has(header)) item.callback([], {} as ResizeObserver);
+            }
+            await Promise.resolve();
+            await wrapper.vm.$nextTick();
+            await wrapper.vm.$nextTick();
+        };
+
+        // 1. 410px 中文 5 页（available = 306 >= 269 + 8）：图文全显。
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("full");
+
+        // 2. 切英文文案变长（330 + 8 = 338 > 306）：watch 清缓存并自动切为纯图标态，aria-label 同步变英文。
+        engine.setLocale("en-US");
+        await waitUntil("切英文后自动转纯图标", () => tabs.attributes("data-tab-mode") === "icon");
+        expect(tabs.get('[data-tab-value="draft"]').attributes("aria-label")).toBe("Draft");
+
+        // 切回中文：恢复图文全显。
+        engine.setLocale("zh-CN");
+        await waitUntil("切回中文恢复图文", () => tabs.attributes("data-tab-mode") === "full");
+
+        // 3. 从 5 页增为 6 页（稿子 1 版）：图文宽涨至 334 > 306，自动切为纯图标态并保留数字 1。
+        versionCount.value = 1;
+        await waitUntil("增为 6 页并切纯图标", () => tabs.findAll("[role='tab']").length === 6 && tabs.attributes("data-tab-mode") === "icon");
+        expect(tabs.get('[data-tab-value="prose"]').attributes("aria-label")).toContain("稿子 1");
+
+        // 4. 稿子数 1 -> 12：清缓存重测，在 240px 极窄档（available = 136 >= 134 + 2）仍保持纯图标平铺，不退 picker。
+        headWidth = 240;
+        versionCount.value = 12;
+        await waitUntil("稿子 12 在 240px 保持纯图标", () => tabs.get('[data-tab-value="prose"]').attributes("aria-label")?.includes("稿子 12") === true && tabs.attributes("data-tab-mode") === "icon");
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("icon");
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
+
+        // 5. 宽档进 picker（360px 宽档 icon 需 206px，右端增宽使 available = 188 < 208）后缩到 240px 极窄档（available = 136 >= 128 + 2）：
+        //    按档位分档缓存不会拿旧宽档 206px 困死，能自动恢复 icon 态。
+        versionCount.value = 2;
+        await waitUntil("稿子切回 2 版", () => tabs.get('[data-tab-value="prose"]').attributes("aria-label")?.includes("稿子 2") === true);
+        headWidth = 360;
+        endWidth = 148;
+        await fireResize();
+        await waitUntil("宽档空间不足退入 picker", () => tabs.attributes("data-tab-mode") === "picker");
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(true);
+
+        headWidth = 240;
+        endWidth = 80;
+        await fireResize();
+        await waitUntil("缩至 240px 极窄档恢复 icon 态", () => tabs.attributes("data-tab-mode") === "icon");
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
+    });
+});

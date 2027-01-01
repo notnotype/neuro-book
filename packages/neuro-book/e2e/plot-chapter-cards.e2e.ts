@@ -312,21 +312,24 @@ test("五页卡顶同高同基线、卡片同宽，右栏最窄时仍同高且�
     await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-head] button[aria-haspopup]")).toHaveCount(0);
     await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-sheet-count]")).toContainText("条");
 
-    // 把右栏缩到最窄（240px）。
+    // 把右栏缩到最窄（240px）：页签自动藏字只显图标，完整平铺不收进下拉菜单。
     const sash = page.locator('[role="separator"][aria-label*="chapter-cheat"]:visible').first();
     await expect(sash).toBeVisible();
     await sash.focus();
     await page.keyboard.press("End");
     await expect.poll(async () => (await boxOf(panel(page))).width).toBeLessThanOrEqual(245);
-    await expect(page.locator("[data-cheat-tab-picker]:visible")).toBeVisible();
+    const tabs = page.locator("[data-cheat-tabs]:visible");
+    await expect(tabs).toHaveAttribute("data-tab-mode", "icon");
+    await expect(page.locator("[data-cheat-tab-picker]:visible")).toHaveCount(0);
+    await expect(tabs.locator('[role="tab"]')).toHaveCount(5);
+    await expect(tabs.locator('[data-tab-value="beats"]')).toHaveAttribute("aria-label", /节拍/u);
 
     const narrow = await measureHeads();
     expect(PAGES.map((name) => narrow[name]!.height)).toEqual([44, 44, 44, 44, 44]);
     expect(spread(narrow, "width")).toBe(0);
 
     // 切回节拍页，核对最窄右栏下底栏严格单行、按钮完整可见不折行。
-    await page.locator("[data-cheat-tab-picker]:visible").click();
-    await page.getByRole("menuitemradio", {name: "节拍"}).click();
+    await tabs.locator('[data-tab-value="beats"]').click();
     await expect(panel(page).locator("[data-cheat-pane]")).toHaveAttribute("data-cheat-pane", "beats");
     const dock = panel(page).locator(".cp-dock");
     await expect(dock).toBeVisible();

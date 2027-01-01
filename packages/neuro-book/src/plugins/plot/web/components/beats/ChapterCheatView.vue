@@ -6,7 +6,7 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, useTemplateRef, watch} from "vue";
 import type {Ref, WritableComputedRef} from "vue";
 
-import {DropdownMenu, OverlayScrollbar} from "@notnotype/nb-ui/components";
+import {DropdownMenu, OverlayScrollbar, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {motionMs, playContentEnter, useActiveSlide, useHoverSlide} from "@notnotype/nb-ui/composables";
 
@@ -173,29 +173,43 @@ const seedsDot = computed<boolean>((before) => (seeds.held.value ? before ?? fal
 interface Tab {
     readonly value: CheatPane;
     readonly label: string;
+    readonly icon: string;
     /** 跟在页名后面的数，比页名轻一档。 */
     readonly count?: number;
     readonly dot: string | null;
     readonly dotKind: string;
 }
+/** 6 页统一用轮廓互异的 Lucide 图标：窄栏藏字只显图标时一眼可辨，且与 plot 卡片图标体系保持一致。 */
+const TAB_ICON = {
+    draft: "i-lucide-pen-line",
+    beats: "i-lucide-list-checks",
+    outline: "i-lucide-list-tree",
+    people: "i-lucide-users",
+    seeds: "i-lucide-flag",
+    prose: "i-lucide-file-text",
+} as const satisfies Readonly<Record<CheatPane, string>>;
 /** 稿子排在最后，这一章写过才有；正在写时数还没定，先不写。 */
 const proseTab = computed<readonly Tab[]>(() => {
     if (!prose.available.value) return [];
     const writing = prose.live.value !== null;
     return [{
-        value: "prose", label: text("cheat.prose.tab"), dotKind: writing ? "live" : "updated",
+        value: "prose", label: text("cheat.prose.tab"), icon: TAB_ICON.prose, dotKind: writing ? "live" : "updated",
         ...(writing || prose.count.value === 0 ? {} : {count: prose.count.value}),
         dot: writing ? text("cheat.prose.tabWriting") : pane.value !== "prose" && prose.undecided.value ? text("cheat.prose.tabWaiting") : null,
     }];
 });
 const tabs = computed<readonly Tab[]>(() => [
-    {value: "draft" as const, label: text("cheat.tabWrite"), dot: null, dotKind: "draft"},
-    {value: "beats" as const, label: text("cheat.tabBeats"), dot: pane.value !== "beats" ? (draftBehind.value ? text("cheat.split.beatsOutdated") : beatsChanged.value ? text("cheat.beatsChanged") : null) : null, dotKind: draftBehind.value ? "beats" : "updated"},
-    {value: "outline" as const, label: text("cheat.tabOutline"), dot: pane.value !== "outline" && outlineChanged.value ? text("cheat.outlineChanged") : null, dotKind: "updated"},
-    {value: "people" as const, label: text("cheat.tabPeople"), dot: null, dotKind: "people"},
-    {value: "seeds" as const, label: text("cheat.tabSeeds"), dot: pane.value !== "seeds" && seedsDot.value ? text("cheat.seedsWaiting") : null, dotKind: "seeds"},
+    {value: "draft" as const, label: text("cheat.tabWrite"), icon: TAB_ICON.draft, dot: null, dotKind: "draft"},
+    {value: "beats" as const, label: text("cheat.tabBeats"), icon: TAB_ICON.beats, dot: pane.value !== "beats" ? (draftBehind.value ? text("cheat.split.beatsOutdated") : beatsChanged.value ? text("cheat.beatsChanged") : null) : null, dotKind: draftBehind.value ? "beats" : "updated"},
+    {value: "outline" as const, label: text("cheat.tabOutline"), icon: TAB_ICON.outline, dot: pane.value !== "outline" && outlineChanged.value ? text("cheat.outlineChanged") : null, dotKind: "updated"},
+    {value: "people" as const, label: text("cheat.tabPeople"), icon: TAB_ICON.people, dot: null, dotKind: "people"},
+    {value: "seeds" as const, label: text("cheat.tabSeeds"), icon: TAB_ICON.seeds, dot: pane.value !== "seeds" && seedsDot.value ? text("cheat.seedsWaiting") : null, dotKind: "seeds"},
     ...proseTab.value,
 ]);
+const tabHint = (tab: Tab): string => {
+    const base = tab.count === undefined ? tab.label : `${tab.label} ${String(tab.count)}`;
+    return tab.dot === null ? base : [base, tab.dot].join(text("fmt.dot"));
+};
 const activeTab = computed<Tab>(() => tabs.value.find((tab) => tab.value === pane.value) ?? tabs.value[0]!);
 const hiddenAlertDot = computed(() => tabs.value.find((tab) => tab.value !== pane.value && tab.dot !== null) ?? null);
 const compactTabItems = computed<DropdownMenuItemData[]>(() => tabs.value.map((tab) => ({
@@ -203,6 +217,7 @@ const compactTabItems = computed<DropdownMenuItemData[]>(() => tabs.value.map((t
     type: "radio",
     group: "cheat-pane",
     label: tab.count === undefined ? tab.label : `${tab.label} ${String(tab.count)}`,
+    iconClass: tab.icon,
     checked: pane.value === tab.value,
     ...(tab.dot === null ? {} : {description: tab.dot}),
 })));
@@ -277,38 +292,105 @@ function warm(tab: CheatPane): void {
     if (tab === "people") eager.value = chapterId.value;
 }
 
-// ── 窄宽下字签自动收成「当前页 ▾」下拉，不换行、不裁半、不挤右边三个按钮 ──
+// ── 按容器实测宽度响应式切态：宽时图标 + 文字，宽度不够整体隐藏文字只显图标；仅连纯图标都塞不下的极端场景才退回下拉 ──
 
+type TabMode = "full" | "icon" | "picker";
+type IconTier = "wide" | "mid" | "tight";
 const tabStrip = useTemplateRef<HTMLElement>("tabStrip");
 const tabHover = useTemplateRef<HTMLElement>("tabHover");
-const compactTabs = ref(false);
+const tabMode = ref<TabMode>("full");
+const compactTabs = computed(() => tabMode.value === "picker");
 let fullTabsWidth = 0;
+/** 按 `@container` 断点分档缓存纯图标自然宽，避免宽档进 picker 后在窄档被旧宽档缓存困死。 */
+const ICON_MID_MAX_PX = 316;
+const ICON_TIGHT_MAX_PX = 274;
+const iconTierOf = (headWidth: number): IconTier => (headWidth <= ICON_TIGHT_MAX_PX ? "tight" : headWidth <= ICON_MID_MAX_PX ? "mid" : "wide");
+const iconTabsWidth: Record<IconTier, number> = {wide: 0, mid: 0, tight: 0};
+let lastIconTier: IconTier | null = null;
+/** 记录从哪一档掉进 picker：同档位恢复需走滞回防抖，跨到另一档（如缩进极窄档）则按新档位真实容量直接恢复。 */
+let pickerFromTier: IconTier | null = null;
 let headObserver: ResizeObserver | null = null;
-/** 平铺时离右端按钮至少空这么多。 */
-const TAB_BUFFER_PX = 14;
-const TAB_HYSTERESIS_PX = 10;
+/** 平铺图文时离右端按钮至少留出的空当。 */
+const TAB_BUFFER_PX = 8;
+/** 纯图标态留出最小安全空当，保证 240px 下 6 页（含两位数稿子数）完整平铺不收下拉。 */
+const ICON_BUFFER_PX = 2;
+/** 切回上一档的滞回（18px），防止在临界宽度拖动时来回抖动。 */
+const TAB_HYSTERESIS_PX = 18;
 const FALLBACK_END_PX = 96;
+
+function availableTabWidth(header: HTMLElement, strip: HTMLElement): number {
+    const headWidth = header.clientWidth;
+    if (headWidth <= 0) return -1;
+    const endEl = header.querySelector<HTMLElement>(".workbench-panel-head__end, .ccv-more");
+    const endWidth = endEl !== null && endEl.offsetWidth > 0 ? Math.ceil(endEl.offsetWidth) : FALLBACK_END_PX;
+    const headerRect = header.getBoundingClientRect();
+    const stripRect = strip.getBoundingClientRect();
+    const padRight = Number.parseFloat(getComputedStyle(header).paddingRight) || 8;
+    // 真实浏览器里直接量页签栏左缘与头右内边距；无布局引擎（如 happy-dom）时退回 12 + 12 估算。
+    const leftUsed = headerRect.width > 0 ? Math.max(0, Math.ceil(stripRect.left - headerRect.left)) : 12;
+    const rightUsed = headerRect.width > 0 ? Math.ceil(padRight) : 12;
+    return headWidth - leftUsed - endWidth - rightUsed;
+}
+
+function resetIconWidthCache(): void {
+    iconTabsWidth.wide = 0;
+    iconTabsWidth.mid = 0;
+    iconTabsWidth.tight = 0;
+    pickerFromTier = null;
+}
 
 function measureTabs(): void {
     const strip = tabStrip.value;
     if (strip === null) return;
     const header = strip.closest("header");
     if (header === null) return;
-    const headWidth = header.clientWidth;
-    if (headWidth <= 0) {
-        compactTabs.value = false;
+    const available = availableTabWidth(header, strip);
+    if (available < 0) {
+        tabMode.value = "full";
         return;
     }
-    if (!compactTabs.value) {
-        const measured = Math.ceil(strip.scrollWidth);
-        if (measured > 0) fullTabsWidth = measured;
+    const tier = iconTierOf(header.clientWidth);
+    if (tabMode.value === "icon" && lastIconTier !== null && lastIconTier !== tier) {
+        tabHover.value?.removeAttribute("data-on");
     }
-    if (fullTabsWidth <= 0) return;
-    const endEl = header.querySelector<HTMLElement>(".workbench-panel-head__end, .ccv-more");
-    const endWidth = endEl !== null && endEl.offsetWidth > 0 ? Math.ceil(endEl.offsetWidth) : FALLBACK_END_PX;
-    const available = headWidth - endWidth - 24;
-    if (!compactTabs.value && available < fullTabsWidth + TAB_BUFFER_PX) compactTabs.value = true;
-    else if (compactTabs.value && available >= fullTabsWidth + TAB_BUFFER_PX + TAB_HYSTERESIS_PX) compactTabs.value = false;
+    lastIconTier = tier;
+
+    const measured = Math.ceil(strip.scrollWidth);
+    if (tabMode.value === "full" && measured > 0) fullTabsWidth = measured;
+    else if (tabMode.value === "icon" && measured > 0) iconTabsWidth[tier] = measured;
+
+    if (tabMode.value === "full") {
+        if (fullTabsWidth > 0 && available < fullTabsWidth + TAB_BUFFER_PX) {
+            tabMode.value = "icon";
+            void nextTick(measureTabs);
+        }
+        return;
+    }
+    if (tabMode.value === "icon") {
+        if (fullTabsWidth > 0 && available >= fullTabsWidth + TAB_BUFFER_PX + TAB_HYSTERESIS_PX) {
+            tabMode.value = "full";
+            return;
+        }
+        const tierWidth = iconTabsWidth[tier];
+        if (tierWidth > 0 && available < tierWidth + ICON_BUFFER_PX) {
+            pickerFromTier = tier;
+            tabMode.value = "picker";
+        }
+        return;
+    }
+    if (fullTabsWidth > 0 && available >= fullTabsWidth + TAB_BUFFER_PX + TAB_HYSTERESIS_PX) {
+        pickerFromTier = null;
+        tabMode.value = "full";
+    } else {
+        // 同档位恢复走滞回防抖；跨到另一档位时直接按新档位实测宽（或先探测）决定是否恢复 icon 态。
+        const tierWidth = iconTabsWidth[tier];
+        const hysteresis = pickerFromTier === tier ? TAB_HYSTERESIS_PX : 0;
+        if (tierWidth === 0 || available >= tierWidth + ICON_BUFFER_PX + hysteresis) {
+            pickerFromTier = null;
+            tabMode.value = "icon";
+            void nextTick(measureTabs);
+        }
+    }
 }
 function attachHeadObserver(): void {
     headObserver?.disconnect();
@@ -330,11 +412,15 @@ const headAt = computed(() => {
 onMounted(() => void nextTick(attachHeadObserver));
 onBeforeUnmount(() => headObserver?.disconnect());
 watch(() => [headAt.value?.tabs ?? null, chapter.value !== null] as const, () => void nextTick(attachHeadObserver));
-// 换语言、多出一页时字签总宽变化：重测一次完整宽。
+// 换语言、多出或收掉稿子页、稿子数字位数变化时页签总宽变化：清掉全部档位缓存并重测。
 watch(() => tabs.value.map((tab) => `${tab.label}${String(tab.count ?? "")}`).join("|"), () => {
     fullTabsWidth = 0;
-    compactTabs.value = false;
+    resetIconWidthCache();
+    tabMode.value = "full";
     void nextTick(measureTabs);
+});
+watch(tabMode, () => {
+    tabHover.value?.removeAttribute("data-on");
 });
 
 useActiveSlide({active: computed(() => (compactTabs.value ? "" : pane.value)), marker: () => tabStrip.value?.querySelector<HTMLElement>("[data-cheat-tab-plate]") ?? null});
@@ -700,12 +786,13 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     <div ref="root" class="ccv-root cp-scope" tabindex="-1" data-plot-chapter-cheat :data-cheat-chapter="chapterId ?? ''" @keydown="plot.onHistoryKey($event, root)">
         <!-- 面板头给了位置就送进去；没有（几个视图叠成标签、编排景的右岛）时画在自己顶上。 -->
         <header v-show="headAt === null && chapter !== null" class="ccv-head">
-            <Teleport v-if="headAt !== null" :to="headAt.title"><span :class="chapter === null ? undefined : 'sr-only'">{{ text("cheat.title") }}</span></Teleport>
+            <Teleport v-if="headAt !== null" :to="headAt.title"><span :class="chapter === null ? undefined : 'sr-only'" :data-panel-title-sr="chapter === null ? undefined : ''">{{ text("cheat.title") }}</span></Teleport>
             <Teleport :to="headAt?.tabs ?? 'body'" :disabled="headAt === null">
-                <div v-if="chapter !== null" ref="tabStrip" class="ccv-tabs cp-scope" :role="compactTabs ? undefined : 'tablist'" :aria-label="text('cheat.title')" :data-compact="compactTabs ? '' : undefined" data-cheat-tabs>
+                <div v-if="chapter !== null" ref="tabStrip" class="ccv-tabs cp-scope" :role="compactTabs ? undefined : 'tablist'" :aria-label="text('cheat.title')" :data-tab-mode="tabMode" :data-compact="compactTabs ? '' : undefined" data-cheat-tabs>
                     <DropdownMenu v-if="compactTabs" :items="compactTabItems" align="start" @select="(id: string) => pickTab(id as CheatPane)">
                         <button type="button" class="ccv-tab ccv-tab--picker nb-ui-focus-ring" :aria-label="text('cheat.tabPicker')" data-cheat-tab-picker :data-tab-value="activeTab.value">
                             <span class="ccv-tab__plate nb-ui-plate" aria-hidden="true" />
+                            <span class="ccv-tab__icon" :class="activeTab.icon" aria-hidden="true" />
                             <span>{{ activeTab.label }}</span>
                             <span v-if="activeTab.count !== undefined" class="ccv-tab__count">{{ activeTab.count }}</span>
                             <Transition name="cp-pop"><i v-if="hiddenAlertDot !== null" class="ccv-tab__dot" :data-kind="hiddenAlertDot.dotKind" role="img" :aria-label="hiddenAlertDot.dot!" :title="hiddenAlertDot.dot!" data-cheat-dot /></Transition>
@@ -713,7 +800,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                         </button>
                     </DropdownMenu>
                     <template v-else>
-                        <template v-for="tab in tabs" :key="tab.value"><i v-if="tab.value === 'prose'" class="ccv-tab-sep" aria-hidden="true" /><button type="button" role="tab" class="ccv-tab nb-ui-focus-ring" :aria-selected="pane === tab.value" :tabindex="pane === tab.value ? 0 : -1" :data-tab-value="tab.value" @click="pickTab(tab.value)" @pointerenter="warm(tab.value)" @focus="warm(tab.value)" @keydown="onTabKey"><span v-if="pane === tab.value" class="ccv-tab__plate nb-ui-plate" aria-hidden="true" data-cheat-tab-plate /><span class="nb-ui-bold-stable" :data-label="tab.label"><span>{{ tab.label }}</span></span><span v-if="tab.count !== undefined" class="ccv-tab__count">{{ tab.count }}</span><Transition name="cp-pop"><i v-if="tab.dot !== null" class="ccv-tab__dot" :data-kind="tab.dotKind" role="img" :aria-label="tab.dot" :title="tab.dot" data-cheat-dot /></Transition></button></template>
+                        <template v-for="tab in tabs" :key="tab.value"><i v-if="tab.value === 'prose'" class="ccv-tab-sep" aria-hidden="true" /><Tooltip :text="tabHint(tab)" side="bottom" :delay="220" :disabled="tabMode !== 'icon'"><button type="button" role="tab" class="ccv-tab nb-ui-focus-ring" :aria-selected="pane === tab.value" :aria-label="tabMode === 'icon' ? tabHint(tab) : undefined" :tabindex="pane === tab.value ? 0 : -1" :data-tab-value="tab.value" @click="pickTab(tab.value)" @pointerenter="warm(tab.value)" @focus="warm(tab.value)" @keydown="onTabKey"><span v-if="pane === tab.value" class="ccv-tab__plate nb-ui-plate" aria-hidden="true" data-cheat-tab-plate /><span class="ccv-tab__icon" :class="tab.icon" aria-hidden="true" /><span v-if="tabMode === 'full'" class="ccv-tab__label nb-ui-bold-stable" :data-label="tab.label"><span>{{ tab.label }}</span></span><span v-if="tab.count !== undefined" class="ccv-tab__count">{{ tab.count }}</span><Transition name="cp-pop"><i v-if="tab.dot !== null" class="ccv-tab__dot" :data-kind="tab.dotKind" role="img" :aria-label="tab.dot" :title="tabMode === 'icon' ? undefined : tab.dot" data-cheat-dot /></Transition></button></Tooltip></template>
                         <span ref="tabHover" class="nb-ui-hover-slide" aria-hidden="true" />
                     </template>
                 </div>
@@ -955,23 +1042,32 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     height: 32px;
     flex: none;
     align-items: center;
-    gap: 4px;
-    padding: 0 8px;
+    gap: 3px;
+    padding: 0 6px;
     border-radius: 9px;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 12.5px;
     /* 加粗占位那层会裁掉溢出，行高给够，字的底边才不被削掉。 */
     line-height: 20px;
     white-space: nowrap;
     transition: color var(--motion-fast);
 }
 
-/* 六页时收紧一点：右岛平常那么宽也平铺得下，还留得出两位数的版数；五页照旧。 */
-.ccv-tabs:has(> .ccv-tab:nth-of-type(6)) > .ccv-tab {
-    padding: 0 6.5px;
+/* 六页图文态保持均衡间距。 */
+.ccv-tabs[data-tab-mode="full"]:has(> .ccv-tab:nth-of-type(6)) > .ccv-tab {
+    padding: 0 5.5px;
 }
 
-.ccv-tab:hover {
+.ccv-tab__icon {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    color: var(--text-muted);
+    transition: color var(--motion-fast);
+}
+
+.ccv-tab:hover,
+.ccv-tab:hover > .ccv-tab__icon {
     color: var(--text-main);
 }
 
@@ -981,9 +1077,37 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     font-weight: var(--weight-strong);
 }
 
+.ccv-tab[aria-selected="true"] > .ccv-tab__icon,
+.ccv-tab--picker > .ccv-tab__icon {
+    color: var(--text-main);
+}
+
+/* 宽度不足时整体切为纯图标态：同高浮纸、清晰图标、保留稿子数与状态微点，绝不参差。 */
+.ccv-tabs[data-tab-mode="icon"] {
+    gap: 2px;
+}
+
+.ccv-tabs[data-tab-mode="icon"] > .ccv-tab {
+    min-width: 30px;
+    justify-content: center;
+    gap: 2.5px;
+    padding: 0 7px;
+}
+
+.ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__icon {
+    width: 14.5px;
+    height: 14.5px;
+    color: currentColor;
+}
+
+.ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__count {
+    font-size: 10.5px;
+    line-height: 1;
+}
+
 .ccv-tab--picker {
     gap: 5px;
-    padding: 0 8px 0 10px;
+    padding: 0 8px 0 9px;
 }
 
 .ccv-tab__chevron {
@@ -1031,11 +1155,16 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     background: var(--status-warning);
 }
 
-/* 压在字的右上角，不占宽：点亮、熄掉时页签不挪，六页也平铺得下。收成下拉时还跟在字后面。 */
+/* 压在页签右上角，不占宽：点亮、熄掉时页签不挪。收成下拉时还跟在字后面。 */
 .ccv-tab:not(.ccv-tab--picker) > .ccv-tab__dot {
     position: absolute;
-    top: 6px;
-    right: 1px;
+    top: 5px;
+    right: 2px;
+}
+
+.ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__dot {
+    top: 4px;
+    right: 3px;
 }
 
 /* 节拍在别处刚更新过，不是要处理的告警。 */
@@ -1225,19 +1354,54 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     cursor: default;
 }
 
-/* 字签在常规右栏（~344px）完整平铺；再收窄一点先收紧内边距，放不下时由 measureTabs 收进「当前页 ▾」。 */
-@container (max-width: 348px) {
-    .ccv-tabs .ccv-tab:not(.ccv-tab--picker) {
-        gap: 3px;
-        padding: 0 6.5px;
-        font-size: 12.5px;
+/* 纯图标态按容器宽度渐进收紧间距，保证 240px 至宽屏每一像素下 5 页与 6 页（含稿子数字与竖线）都完整平铺且不挤右端按钮。 */
+@container (max-width: 316px) {
+    .ccv-tabs[data-tab-mode="icon"] {
+        gap: 1px;
+    }
+
+    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab {
+        min-width: 24px;
+        gap: 2px;
+        padding: 0 4.5px;
+    }
+
+    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab-sep {
+        margin: 0 2px;
     }
 }
 
-@container chapter-plot (max-width: 336px) {
-    .ccv-tab:not(.ccv-tab--picker) {
-        padding: 0 6.5px;
-        font-size: 12.5px;
+@container (max-width: 274px) {
+    .ccv-tabs[data-tab-mode="icon"] {
+        gap: 0;
+    }
+
+    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab {
+        min-width: 20px;
+        height: 30px;
+        gap: 1px;
+        padding: 0 2.5px;
+        border-radius: 7px;
+    }
+
+    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__icon {
+        width: 13.5px;
+        height: 13.5px;
+    }
+
+    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__count {
+        font-size: 10px;
+    }
+
+    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__dot {
+        top: 3px;
+        right: 1px;
+        width: 4.5px;
+        height: 4.5px;
+    }
+
+    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab-sep {
+        margin: 0 1px;
     }
 }
 </style>
