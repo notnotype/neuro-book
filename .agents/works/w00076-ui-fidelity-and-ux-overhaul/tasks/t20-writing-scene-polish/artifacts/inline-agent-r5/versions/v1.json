@@ -1,0 +1,57 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r5",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "底部行内编辑器全功能重构 R5（补齐 1–12 项）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6331a1af1c3a18e6b09c89007485cb075c293b4bc2827d82e78029f96e883fe6",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "c/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-ia5-pick",
+            "type": "single",
+            "label": "底部行内编辑器全功能重构（R5），选哪一套骨架？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：纸墨悬浮舱（最安静轻盈）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：双层创作驾驶舱（上层会话+多处总览，下层输入）"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：自然融纸底座（纸缘磁吸握条，最贴合稿纸）"
+                },
+                {
+                    "value": "mix",
+                    "label": "各挑一块融合（附言里写挑哪块）"
+                },
+                {
+                    "value": "no",
+                    "label": "都不满意（附言里写）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T13:02:32.025Z"
+}

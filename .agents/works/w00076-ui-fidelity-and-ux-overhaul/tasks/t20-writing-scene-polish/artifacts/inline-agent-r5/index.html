@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>底部行内编辑器重构 R5（补齐 1–12 项旧版功能）</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:20px}
+section{display:flex;flex-direction:column;gap:10px}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h2{margin:0;font-size:17px;font-weight:600}
+p[data-nbdev-desc]{margin:0;font-size:13px;color:var(--text-secondary)}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(840px,calc(100vh - 180px));border-radius:12px;overflow:hidden;background:var(--bg-panel);box-shadow:0 1px 4px rgb(0 0 0/.08)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-ia5-pick" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:甲：纸墨悬浮舱（最安静轻盈）|b:乙：双层创作驾驶舱（上层会话+多处总览，下层输入）|c:丙：自然融纸底座（纸缘磁吸握条，最贴合稿纸）|mix:各挑一块融合（附言里写挑哪块）|no:都不满意（附言里写）">
+  <div class="head">
+    <h2>底部行内编辑器全功能重构（R5），选哪一套骨架？</h2>
+    <p data-nbdev-desc>三稿均已补齐旧版 1–12 项与现版全部能力，且去掉了硬凸半圆帽。画布内可点各状态、切换日夜与宽/中/窄屏直接试用，0ms 秒切对比。</p>
+  </div>
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab" role="tab" aria-selected="true">甲 · 纸墨悬浮舱</button>
+    <button type="button" class="tab" role="tab" aria-selected="false">乙 · 双层创作驾驶舱</button>
+    <button type="button" class="tab" role="tab" aria-selected="false">丙 · 自然融纸底座</button>
+  </div>
+  <div class="stage">
+    <div class="pane" data-on="true"><div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 · 纸墨悬浮舱"></div></div>
+    <div class="pane" data-on="false"><div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 · 双层创作驾驶舱"></div></div>
+    <div class="pane" data-on="false"><div data-nbdev-embed="c/index.html" data-height="900" data-title="丙 · 自然融纸底座"></div></div>
+  </div>
+</section>
+</main><script>
+const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));
+</script></body></html>

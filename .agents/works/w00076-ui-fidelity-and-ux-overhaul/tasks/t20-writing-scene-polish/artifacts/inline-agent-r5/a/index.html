@@ -1,0 +1,4481 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook · 底部行内编辑器 R5 · 席位 A（纸墨悬浮舱）</title>
+<style>
+/* ==========================================================================
+ * 1. 真实 nbook 语义令牌（直接取自 packages/nb-ui/src/tokens.css 与
+ *    packages/nb-ui/themes/nbook/colorways.ts & vars.css，零发明新色板）
+ * ========================================================================== */
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", serif;
+  --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", var(--font-ui);
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+
+  --leading-tight: 1.3;
+  --leading-ui: 1.48;
+  --leading-reading: 1.92;
+
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 24px;
+  --space-8: 32px;
+
+  --radius-inline: 3px;
+  --radius-tag: 6px;
+  --radius-control: 7px;
+  --radius-button-sm: 7px;
+  --radius-button-md: 8px;
+  --radius-button-lg: 10px;
+  --radius-menu: 10px;
+  --radius-panel: 12px;
+  --radius-dialog: 14px;
+  --radius-capsule: 16px;
+  --radius-pill: 999px;
+
+  --motion-fast: 100ms;
+  --motion-base: 160ms;
+  --motion-move: 260ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --shell-gap: 8px;
+  --shell-card-radius: 12px;
+  --reading-size: 16.5px;
+  --reading-measure: 36em;
+
+  --scrollbar-thumb-mix: 20%;
+  --scrollbar-thumb-hover-mix: 34%;
+}
+
+/* 昼（宣纸白）—— nbook-light 真实 33 色契约 */
+:root[data-nb-appearance="light"] {
+  color-scheme: light;
+  --bg-main: #edeae2;
+  --bg-panel: #fdfbf7;
+  --bg-sidebar: #f5f2eb;
+  --bg-subtle: #f1ede4;
+  --bg-input: #ffffff;
+  --bg-hover: #e6e1d7;
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #605b52;
+  --text-inverse: #fdfbf7;
+  --border-color: #dcd6ca;
+  --border-strong: #c3bcb0;
+  --border-accent: color-mix(in srgb, #2b5f7e 46%, #dcd6ca);
+  --accent-main: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.11);
+  --accent-text: #235370;
+  --selection-bg: rgba(43, 95, 126, 0.22);
+  --status-info: #1d637d;
+  --status-info-bg: rgba(29, 99, 125, 0.11);
+  --status-info-border: rgba(29, 99, 125, 0.26);
+  --status-success: #256d3d;
+  --status-success-bg: rgba(37, 109, 61, 0.11);
+  --status-success-border: rgba(37, 109, 61, 0.26);
+  --status-warning: #a84e10;
+  --status-warning-accent: #cf631c;
+  --status-warning-bg: rgba(168, 78, 16, 0.11);
+  --status-warning-border: rgba(168, 78, 16, 0.28);
+  --status-danger: #b4372d;
+  --status-danger-bg: rgba(180, 55, 45, 0.10);
+  --status-danger-border: rgba(180, 55, 45, 0.26);
+  --shadow-color: #352f27;
+
+  --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --surface-elevated: #ffffff;
+  --surface-subtle-on-paper: color-mix(in srgb, var(--bg-subtle) 68%, var(--bg-panel));
+
+  --diff-del-bg: color-mix(in srgb, var(--status-danger) 8%, transparent);
+  --diff-del-mark: color-mix(in srgb, var(--status-danger) 15%, transparent);
+  --diff-add-bg: color-mix(in srgb, var(--status-success) 10%, transparent);
+  --diff-add-mark: color-mix(in srgb, var(--status-success) 18%, transparent);
+
+  --canon-ink: #b85636;
+  --dialogue-bg: color-mix(in srgb, var(--bg-subtle) 78%, transparent);
+
+  --shell-island-shadow:
+    0 0 0 1px var(--border-color),
+    0 1px 3px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+
+  /* 纸墨悬浮舱专用材质（完全由 nbook 令牌派生） */
+  --capsule-bg: color-mix(in srgb, var(--bg-panel) 94%, #ffffff);
+  --capsule-shelf-bg: color-mix(in srgb, var(--bg-subtle) 58%, var(--bg-panel));
+  --capsule-border: color-mix(in srgb, var(--text-main) 11%, transparent);
+  --capsule-border-focus: color-mix(in srgb, var(--accent-main) 44%, var(--border-color));
+  --capsule-rim: inset 0 1px 0 rgb(255 255 255 / 0.90);
+  --capsule-shadow:
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+    0 10px 26px -6px color-mix(in srgb, var(--shadow-color) 12%, transparent),
+    0 24px 52px -14px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+  --capsule-focus-halo: 0 0 0 3px color-mix(in srgb, var(--accent-main) 11%, transparent);
+  --capsule-row-active: color-mix(in srgb, var(--bg-panel) 86%, #ffffff);
+
+  --popover-bg: color-mix(in srgb, var(--bg-panel) 94%, #ffffff);
+  --popover-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+    0 4px 12px -2px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+    0 16px 36px -8px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+}
+
+/* 夜（纸墨夜）—— nbook-dark 真实 33 色契约 */
+:root[data-nb-appearance="dark"] {
+  color-scheme: dark;
+  --bg-main: #181614;
+  --bg-panel: #26231f;
+  --bg-sidebar: #201d1a;
+  --bg-subtle: #221f1c;
+  --bg-input: #302c27;
+  --bg-hover: #332f2a;
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #a49c91;
+  --text-inverse: #181614;
+  --border-color: #38332d;
+  --border-strong: #4b453e;
+  --border-accent: color-mix(in srgb, #6da4c4 46%, #38332d);
+  --accent-main: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --accent-text: #7eb5d6;
+  --selection-bg: rgba(109, 164, 196, 0.30);
+  --status-info: #6bc4d8;
+  --status-info-bg: rgba(107, 196, 216, 0.14);
+  --status-info-border: rgba(107, 196, 216, 0.30);
+  --status-success: #52bd77;
+  --status-success-bg: rgba(82, 189, 119, 0.14);
+  --status-success-border: rgba(82, 189, 119, 0.30);
+  --status-warning: #e3a247;
+  --status-warning-accent: #e3a247;
+  --status-warning-bg: rgba(227, 162, 71, 0.14);
+  --status-warning-border: rgba(227, 162, 71, 0.30);
+  --status-danger: #ed877c;
+  --status-danger-bg: rgba(237, 135, 124, 0.14);
+  --status-danger-border: rgba(237, 135, 124, 0.30);
+  --shadow-color: #000000;
+
+  --divider: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --surface-elevated: color-mix(in srgb, var(--bg-hover) 62%, var(--bg-panel));
+  --surface-subtle-on-paper: color-mix(in srgb, var(--bg-hover) 32%, var(--bg-panel));
+
+  --diff-del-bg: color-mix(in srgb, var(--status-danger) 12%, transparent);
+  --diff-del-mark: color-mix(in srgb, var(--status-danger) 22%, transparent);
+  --diff-add-bg: color-mix(in srgb, var(--status-success) 13%, transparent);
+  --diff-add-mark: color-mix(in srgb, var(--status-success) 24%, transparent);
+
+  --canon-ink: #de8a68;
+  --dialogue-bg: color-mix(in srgb, var(--bg-hover) 52%, transparent);
+
+  --shell-island-shadow:
+    0 0 0 1px var(--border-color),
+    0 1px 3px color-mix(in srgb, var(--shadow-color) 42%, transparent);
+
+  --capsule-bg: color-mix(in srgb, var(--bg-input) 88%, var(--bg-panel));
+  --capsule-shelf-bg: color-mix(in srgb, var(--bg-sidebar) 70%, var(--bg-panel));
+  --capsule-border: color-mix(in srgb, var(--text-main) 12%, transparent);
+  --capsule-border-focus: color-mix(in srgb, var(--accent-main) 50%, var(--border-strong));
+  --capsule-rim: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --capsule-shadow:
+    0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 45%, transparent),
+    0 16px 34px -8px color-mix(in srgb, var(--shadow-color) 55%, transparent),
+    0 34px 68px -16px color-mix(in srgb, var(--shadow-color) 62%, transparent);
+  --capsule-focus-halo: 0 0 0 3px color-mix(in srgb, var(--accent-main) 18%, transparent);
+  --capsule-row-active: color-mix(in srgb, var(--bg-hover) 75%, var(--bg-panel));
+
+  --popover-bg: color-mix(in srgb, var(--bg-input) 92%, var(--bg-panel));
+  --popover-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent),
+    0 8px 20px -4px color-mix(in srgb, var(--shadow-color) 48%, transparent),
+    0 24px 52px -8px color-mix(in srgb, var(--shadow-color) 58%, transparent);
+}
+
+/* ==========================================================================
+ * 2. 基础重置与全局排版
+ * ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%; width: 100%;
+  overflow: hidden;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button, input, textarea {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+button { cursor: pointer; user-select: none; }
+button:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-main) 78%, transparent);
+  outline-offset: 1px;
+}
+
+/* 细滚动条 */
+.nb-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-mix), transparent) transparent;
+}
+.nb-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+.nb-scroll::-webkit-scrollbar-track { background: transparent; }
+.nb-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-mix), transparent);
+  border-radius: 999px;
+}
+.nb-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-hover-mix), transparent);
+}
+
+.icon {
+  width: 14px; height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon-sm { width: 13px; height: 13px; }
+.icon-md { width: 15px; height: 15px; }
+.icon-lg { width: 18px; height: 18px; }
+
+/* ==========================================================================
+ * 3. 工作台外壳（完整真实写作场景大画布）
+ * ========================================================================== */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  background: var(--bg-main);
+  padding: 0 var(--shell-gap);
+}
+
+/* 顶栏：左书名、中 6 场景无底槽 ViewSwitch、右 场景/IDE + 日夜 + 设置 + 头像（无旧版场景按钮） */
+.topbar {
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px; height: 28px;
+  border-radius: var(--radius-button-sm);
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.icon-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.book-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 8px;
+  border-radius: var(--radius-button-sm);
+  color: var(--text-main);
+}
+.book-badge:hover { background: color-mix(in srgb, var(--bg-hover) 65%, transparent); }
+.book-cover-mini {
+  width: 18px; height: 18px;
+  border-radius: 5px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--accent-text);
+}
+.book-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.01em;
+}
+
+/* ViewSwitch：严格无灰底槽，仅当前项轻浮起 */
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.view-switch-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 11px;
+  border-radius: var(--radius-button-md);
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+  white-space: nowrap;
+}
+.view-switch-item:hover {
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--bg-hover) 55%, transparent);
+}
+.view-switch-item.is-active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent), 0 0 0 0.5px var(--border-color);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.mode-switch-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+}
+.mode-switch-btn {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: var(--radius-button-sm);
+  font-size: 12.5px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.mode-switch-btn:hover { color: var(--text-main); }
+.mode-switch-btn.is-active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent), 0 0 0 0.5px var(--border-color);
+}
+.topbar-sep {
+  width: 1px; height: 14px;
+  background: var(--divider);
+  margin: 0 2px;
+}
+.user-avatar-btn {
+  width: 28px; height: 28px;
+  border-radius: 999px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-secondary);
+}
+.user-avatar-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+
+/* 主工作区：左侧目录岛 + 中间编辑区岛（支持自由拖宽）+ 可选右侧聊天面板岛 */
+.workspace-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  position: relative;
+}
+
+/* 左侧目录栏（可收起） */
+.sidebar-island {
+  width: 232px;
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-radius: var(--shell-card-radius);
+  box-shadow: var(--shell-island-shadow);
+  display: flex;
+  flex-direction: column;
+  margin-right: var(--shell-gap);
+  overflow: hidden;
+  transition: width var(--motion-move) var(--ease-layout), margin-right var(--motion-move) var(--ease-layout), opacity var(--motion-base);
+}
+.sidebar-island.is-collapsed {
+  width: 0;
+  margin-right: 0;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: none;
+}
+.sidebar-head {
+  height: 40px;
+  padding: 0 10px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.sidebar-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.sidebar-title {
+  font-size: 13.5px;
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+}
+.sidebar-count {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.sidebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.sidebar-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+}
+.chapter-item {
+  border-radius: 9px;
+  padding: 9px 10px;
+  margin-bottom: 4px;
+  transition: background var(--motion-fast);
+  cursor: pointer;
+}
+.chapter-item:hover { background: color-mix(in srgb, var(--bg-hover) 55%, transparent); }
+.chapter-item.is-active {
+  background: var(--bg-panel);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent), 0 0 0 0.5px var(--border-color);
+}
+.chapter-row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.chapter-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.chapter-name {
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chapter-item.is-active .chapter-name { font-weight: var(--weight-strong); }
+.chapter-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  padding-left: 22px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.beat-list {
+  margin: 8px 0 2px;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--divider);
+  list-style: none;
+}
+.beat-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 3.5px 4px;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+.beat-dot {
+  width: 5px; height: 5px;
+  border-radius: 999px;
+  background: var(--accent-main);
+  margin-top: 6px;
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+.beat-dot.is-todo {
+  background: transparent;
+  border: 1.2px solid var(--text-muted);
+}
+.beat-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-foot {
+  height: 34px;
+  padding: 0 14px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* 中间编辑器容器（可自由拖动宽度，也可一键切换 1440 / 900 / 520） */
+.editor-stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  position: relative;
+}
+.editor-pane-wrap {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  width: 100%;
+  max-width: 100%;
+  position: relative;
+  transition: width var(--motion-move) var(--ease-layout);
+}
+.editor-pane-wrap.is-dragging { transition: none; }
+
+.editor-island {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-panel);
+  border-radius: var(--shell-card-radius);
+  box-shadow: var(--shell-island-shadow);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 拖宽把手 */
+.width-sash {
+  width: 10px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  margin-left: 2px;
+}
+.width-sash::after {
+  content: "";
+  width: 3px;
+  height: 38px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 26%, transparent);
+  transition: background var(--motion-fast), height var(--motion-fast);
+}
+.width-sash:hover::after, .width-sash.is-dragging::after {
+  background: var(--accent-main);
+  height: 64px;
+}
+.editor-pane-wrap[data-width-mode="wide"] .width-sash {
+  width: 8px;
+}
+
+/* 编辑区标签栏：最右端放「本章剧情」按钮（无 Tab 上边框！） */
+.editor-tabbar {
+  height: 40px;
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--divider);
+  padding: 0 10px 0 8px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.editor-tabs-left {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+.editor-tab {
+  height: 33px;
+  padding: 0 10px 0 12px;
+  border-radius: 8px 8px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  background: transparent;
+  position: relative;
+  bottom: -1px;
+  white-space: nowrap;
+}
+.editor-tab.is-active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+  border: 1px solid var(--divider);
+  border-bottom-color: var(--bg-panel);
+}
+.tab-close {
+  width: 16px; height: 16px;
+  border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-muted);
+}
+.tab-close:hover { background: var(--bg-hover); color: var(--text-main); }
+
+.editor-tabbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  flex-shrink: 0;
+}
+.tabbar-ghost-btn {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: var(--radius-button-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast);
+  white-space: nowrap;
+}
+.tabbar-ghost-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.tabbar-plot-btn {
+  background: color-mix(in srgb, var(--bg-panel) 75%, transparent);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  padding: 0 10px;
+}
+.tabbar-plot-btn:hover { background: var(--bg-panel); border-color: var(--border-strong); }
+
+/* 稿纸滚动主区 */
+.manuscript-viewport {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-panel);
+}
+.manuscript-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 42px 28px 320px;
+  scroll-behavior: smooth;
+}
+.editor-pane-wrap.is-narrow .manuscript-scroll {
+  padding: 46px 18px 340px;
+}
+/* 纸底柔和渐隐，避免被悬浮舱压住的最底半行文字露出生硬切边 */
+.manuscript-viewport::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 36px;
+  background: linear-gradient(to top, var(--bg-panel) 32%, transparent);
+  pointer-events: none;
+  z-index: 20;
+}
+.manuscript-paper {
+  max-width: min(632px, 100%);
+  margin: 0 auto;
+  font-family: var(--font-prose);
+  font-size: var(--reading-size);
+  line-height: var(--leading-reading);
+  color: var(--text-main);
+  letter-spacing: 0.012em;
+}
+.manuscript-paper p {
+  margin: 0 0 1.05em;
+  text-indent: 2em;
+  position: relative;
+}
+.manuscript-paper p.is-dialogue {
+  text-indent: 1.5em;
+}
+
+/* 真实《星瑕》稿面语义：设定词、对话浅底、行下伏笔小注、脚注式上标小数字、原位绿笔对照 */
+.canon-word {
+  color: var(--canon-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--canon-ink) 38%, transparent);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+}
+.dialogue-span {
+  background: var(--dialogue-bg);
+  border-radius: 3px;
+  padding: 1px 2px;
+}
+.foreshadow-wrap {
+  position: relative;
+  display: inline;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-muted) 42%, transparent);
+  padding-bottom: 1px;
+}
+.foreshadow-note {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 2px);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  white-space: nowrap;
+  pointer-events: none;
+  text-indent: 0;
+  letter-spacing: 0;
+  opacity: 0.86;
+}
+.p-has-note {
+  line-height: 2.28 !important;
+  margin-bottom: 1.35em !important;
+}
+
+/* 选区 / 多处定位高亮（悬停引用芯片时柔和联动亮起） */
+.target-passage {
+  position: relative;
+  border-radius: 4px;
+  padding: 1px 2px;
+  transition: background var(--motion-base), box-shadow var(--motion-base);
+  cursor: pointer;
+}
+.target-passage.is-cited {
+  background: color-mix(in srgb, var(--accent-main) 10%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent-main) 32%, transparent);
+}
+.target-passage.is-hovered {
+  background: color-mix(in srgb, var(--accent-main) 22%, transparent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 22%, transparent);
+}
+.target-passage.is-active-place {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 36%, transparent);
+}
+.target-passage.is-pulse {
+  animation: passagePulse 900ms var(--ease-layout);
+}
+@keyframes passagePulse {
+  0% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent-main) 28%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+/* 脚注式上标小数字（¹ ² ³） */
+.fn-sup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  color: var(--accent-text);
+  vertical-align: super;
+  margin-right: 1px;
+  padding: 0 2px;
+  text-indent: 0;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.fn-sup.is-done { color: var(--status-success); }
+.fn-sup.is-writing { color: var(--status-info); }
+.fn-sup.is-rejected { color: var(--text-muted); opacity: 0.6; }
+
+/* 原位绿笔对照（Diff） */
+.diff-add {
+  background: var(--diff-add-bg);
+  color: color-mix(in srgb, var(--status-success) 72%, var(--text-main));
+  border-radius: 3px;
+  padding: 1px 2px;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+.diff-add:hover { background: var(--diff-add-mark); }
+.diff-del {
+  background: var(--diff-del-bg);
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--status-danger) 65%, transparent);
+  border-radius: 3px;
+  padding: 0 2px;
+  margin-left: 2px;
+  cursor: pointer;
+}
+.diff-clean-new {
+  background: color-mix(in srgb, var(--status-success) 6%, transparent);
+  border-radius: 3px;
+  padding: 1px 2px;
+}
+.stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  background: var(--accent-main);
+  vertical-align: -0.16em;
+  margin-left: 2px;
+  border-radius: 1px;
+  animation: caretBlink 0.9s infinite;
+}
+@keyframes caretBlink { 0%, 48% { opacity: 1; } 50%, 100% { opacity: 0.15; } }
+
+/* 续写落点光标 */
+.cursor-anchor {
+  display: inline-block;
+  width: 2px;
+  height: 1.08em;
+  background: var(--accent-main);
+  vertical-align: -0.16em;
+  margin-left: 3px;
+  border-radius: 1px;
+  animation: caretBlink 1.15s infinite;
+}
+.cont-draft-span {
+  background: var(--diff-add-bg);
+  color: color-mix(in srgb, var(--status-success) 72%, var(--text-main));
+  border-radius: 3px;
+  padding: 1px 3px;
+}
+
+/* ==========================================================================
+ * 4. 极小不抢镜的演示态切换器（折叠抽屉，位于稿纸左上角边缘）
+ * ========================================================================== */
+.demo-corner {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.demo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--bg-sidebar) 84%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--divider);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+  transition: color var(--motion-fast), border-color var(--motion-fast), background var(--motion-fast);
+}
+.demo-pill:hover, .demo-pill.is-open {
+  color: var(--text-main);
+  border-color: var(--border-strong);
+  background: var(--popover-bg);
+}
+.demo-pill-dot {
+  width: 6px; height: 6px;
+  border-radius: 999px;
+  background: var(--accent-main);
+}
+.demo-drawer {
+  width: 280px;
+  background: var(--popover-bg);
+  backdrop-filter: blur(14px);
+  border-radius: 12px;
+  box-shadow: var(--popover-shadow);
+  padding: 8px;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+}
+.demo-drawer.is-open { display: flex; }
+.demo-section-label {
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  padding: 2px 6px 0;
+}
+.demo-state-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.demo-state-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.demo-state-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.demo-state-btn.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-weight: var(--weight-medium);
+}
+.demo-state-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  width: 16px;
+  text-align: center;
+  opacity: 0.85;
+}
+.demo-width-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 2px;
+  border-top: 1px solid var(--divider);
+}
+.demo-chip-btn {
+  flex: 1;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+.demo-chip-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.demo-chip-btn.is-active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  border-color: var(--border-strong);
+  font-weight: var(--weight-medium);
+}
+
+/* ==========================================================================
+ * 5. 核心主角：克制极简的纸墨悬浮舱（Editorial Floating Capsule）
+ * ========================================================================== */
+.capsule-dock-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  padding: 0 18px;
+}
+/* 窄栏自动给右下角星璃写作搭子留出安全距，确保零碰撞（解 D8） */
+.editor-pane-wrap.is-narrow .capsule-dock-layer {
+  align-items: flex-start;
+  padding: 0 70px 0 14px;
+}
+
+/* 8 秒撤回条 / 提示条（位于悬浮舱上方，安静浮起） */
+.undo-banner {
+  pointer-events: auto;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 12px 0 14px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--capsule-bg);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--capsule-border);
+  box-shadow: var(--popover-shadow);
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+.undo-banner.is-visible { display: inline-flex; }
+.undo-dot {
+  width: 7px; height: 7px;
+  border-radius: 999px;
+  background: var(--status-success);
+}
+.undo-action {
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  color: var(--accent-text);
+  background: var(--accent-bg);
+}
+.undo-action:hover { background: color-mix(in srgb, var(--accent-main) 20%, transparent); }
+
+/* ① 收起态：独立轻盈的纸墨浮签（彻底解耦 D1，无半圆硬顶帽、零遮挡正文） */
+.capsule-collapsed-pill {
+  pointer-events: auto;
+  display: none;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 14px 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--capsule-bg);
+  backdrop-filter: blur(18px) saturate(1.24);
+  border: 1px solid var(--capsule-border);
+  box-shadow: var(--capsule-rim), var(--capsule-shadow);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  transition: transform var(--motion-base) var(--ease-spring), border-color var(--motion-fast), color var(--motion-fast);
+}
+.capsule-collapsed-pill.is-visible { display: inline-flex; }
+.capsule-collapsed-pill:hover {
+  transform: translateY(-1.5px);
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+.pill-status-dot {
+  width: 6px; height: 6px;
+  border-radius: 999px;
+  background: var(--status-warning-accent);
+  flex-shrink: 0;
+}
+.pill-status-dot.is-green { background: var(--status-success); }
+.pill-kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+
+/* 展开态纸墨悬浮舱主体 */
+.capsule {
+  pointer-events: auto;
+  width: min(656px, 100%);
+  background: var(--capsule-bg);
+  backdrop-filter: blur(20px) saturate(1.25);
+  border: 1px solid var(--capsule-border);
+  border-radius: var(--radius-capsule);
+  box-shadow: var(--capsule-rim), var(--capsule-shadow);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-base), width var(--motion-move) var(--ease-layout);
+}
+.capsule.is-hidden { display: none; }
+.capsule:focus-within {
+  border-color: var(--capsule-border-focus);
+  box-shadow: var(--capsule-rim), var(--capsule-focus-halo), var(--capsule-shadow);
+}
+
+/* 顶缘内嵌极简微握条（解 D1：与圆角外框融为一体，零凸出半圆，零割裂接缝） */
+.capsule-crown {
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  border-radius: var(--radius-capsule) var(--radius-capsule) 0 0;
+  background: transparent;
+  position: relative;
+}
+.capsule.has-shelf .capsule-crown {
+  background: var(--capsule-shelf-bg);
+}
+.capsule-grip {
+  width: 28px;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-main) 16%, transparent);
+  transition: width var(--motion-fast), background var(--motion-fast);
+}
+.capsule-crown:hover .capsule-grip {
+  width: 40px;
+  background: color-mix(in srgb, var(--text-main) 34%, transparent);
+}
+
+/* 层一：上部语境与智能工作架（微暖浅槽，解 D2 内部无层次问题） */
+.capsule-shelf {
+  background: var(--capsule-shelf-bg);
+  display: none;
+  flex-direction: column;
+  position: relative;
+}
+.capsule-shelf.is-visible { display: flex; }
+/* 内缩发丝分隔线（两头不顶边，符合 house-style） */
+.capsule-shelf::after {
+  content: "";
+  display: block;
+  height: 1px;
+  margin: 0 14px;
+  background: var(--divider);
+}
+
+.shelf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 12px 8px 14px;
+  min-height: 30px;
+}
+.shelf-title-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.shelf-dot {
+  width: 6px; height: 6px;
+  border-radius: 999px;
+  background: var(--accent-main);
+  flex-shrink: 0;
+}
+.shelf-dot.is-writing {
+  background: var(--status-info);
+  animation: softPulse 1.4s ease-in-out infinite;
+}
+.shelf-dot.is-review { background: var(--status-success); }
+.shelf-dot.is-paused { background: var(--status-warning-accent); }
+@keyframes softPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.82); } }
+
+.shelf-title-strong {
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+  white-space: nowrap;
+}
+.shelf-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shelf-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.quiet-link-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast);
+  white-space: nowrap;
+}
+.quiet-link-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.quiet-link-btn.is-accent { color: var(--accent-text); }
+.quiet-link-btn.is-accent:hover { background: var(--accent-bg); }
+.quiet-link-btn.is-success { color: var(--status-success); }
+.quiet-link-btn.is-success:hover { background: var(--status-success-bg); }
+.quiet-link-btn.is-danger { color: var(--status-danger); }
+.quiet-link-btn.is-danger:hover { background: var(--status-danger-bg); }
+
+/* 空态语境轻量条（解 D5 单薄感） */
+.empty-context-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 12px 9px 14px;
+  flex-wrap: wrap;
+}
+.scope-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.scope-pill-btn {
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+  white-space: nowrap;
+}
+.scope-pill-btn:hover { color: var(--text-main); background: color-mix(in srgb, var(--bg-hover) 60%, transparent); }
+.scope-pill-btn.is-active {
+  background: var(--capsule-row-active);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 0 0 0.5px var(--border-color);
+}
+
+/* 多处引用 & 批注意见表（解 D6 可编辑暗示 + B9 悬停正文高亮 + B11 总览常驻） */
+.places-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 10px 8px;
+  max-height: 156px;
+  overflow-y: auto;
+}
+.place-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  transition: background var(--motion-fast), box-shadow var(--motion-fast);
+}
+.place-row:hover {
+  background: color-mix(in srgb, var(--bg-hover) 48%, transparent);
+}
+.place-row.is-active {
+  background: var(--capsule-row-active);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent), 0 0 0 0.5px var(--divider);
+}
+.place-row.is-overview-mode {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto;
+  cursor: pointer;
+}
+.place-quote-btn {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+.place-idx {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: var(--weight-strong);
+  color: var(--accent-text);
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.place-quote-text {
+  font-family: var(--font-prose);
+  font-size: 12.5px;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place-source-tag {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+/* 批注意见行内编辑框（解 D6：清晰的柔底虚线框 + 轻铅笔暗示） */
+.note-edit-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-input) 72%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--border-strong) 85%, transparent);
+  transition: border-color var(--motion-fast), background var(--motion-fast), border-style var(--motion-fast);
+}
+.note-edit-wrap:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-input);
+}
+.note-edit-wrap:focus-within {
+  border-style: solid;
+  border-color: var(--accent-main);
+  background: var(--bg-input);
+}
+.note-edit-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-main);
+}
+.note-edit-input::placeholder { color: var(--text-muted); }
+.note-edit-icon {
+  color: var(--text-muted);
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.note-edit-wrap:focus-within .note-edit-icon { color: var(--accent-text); opacity: 1; }
+
+.place-note-readonly {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place-status-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+.status-label.is-queued { color: var(--text-muted); background: color-mix(in srgb, var(--text-main) 5%, transparent); }
+.status-label.is-writing { color: var(--status-info); background: var(--status-info-bg); }
+.status-label.is-ready { color: var(--status-warning); background: var(--status-warning-bg); }
+.status-label.is-accepted { color: var(--status-success); background: var(--status-success-bg); }
+.status-label.is-rejected { color: var(--text-muted); background: color-mix(in srgb, var(--text-main) 5%, transparent); text-decoration: line-through; }
+
+.mini-icon-btn {
+  width: 22px; height: 22px;
+  border-radius: 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-muted);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.mini-icon-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.mini-icon-btn.is-ok:hover { background: var(--status-success-bg); color: var(--status-success); }
+.mini-icon-btn.is-no:hover { background: var(--status-danger-bg); color: var(--status-danger); }
+
+.shelf-footnote {
+  padding: 0 14px 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* AI 思考过程 & 文字说明面板（B8：零左竖色条，柔和折叠排版） */
+.ai-insight-block {
+  margin: 0 10px 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--capsule-row-active);
+  border: 1px solid var(--divider);
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+}
+.ai-insight-block.is-visible { display: flex; }
+.thinking-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.thinking-toggle:hover { color: var(--text-main); }
+.thinking-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.thinking-body {
+  font-size: 12px;
+  line-height: 1.56;
+  color: var(--text-muted);
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg-subtle) 70%, transparent);
+  display: none;
+}
+.thinking-body.is-open { display: block; }
+.ai-explanation {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-main);
+}
+.ai-explanation .kai-quote {
+  font-family: var(--font-emphasis);
+  color: var(--text-secondary);
+}
+.ai-reply-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* 排队列表（C2 补充说明 & 稍后发送 + C3 暂停保留） */
+.queue-strip {
+  padding: 0 10px 10px;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+}
+.queue-strip.is-visible { display: flex; }
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--capsule-row-active);
+  border: 1px solid var(--divider);
+  font-size: 12px;
+}
+.queue-kind {
+  font-size: 10.5px;
+  font-weight: var(--weight-medium);
+  padding: 1px 6px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.queue-kind.is-followup { color: var(--accent-text); background: var(--accent-bg); }
+.queue-kind.is-later { color: var(--text-secondary); background: color-mix(in srgb, var(--text-main) 7%, transparent); }
+.queue-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 多会话 & 前面说过的抽屉（解 D7 + B5 + C6） */
+.history-drawer {
+  display: none;
+  flex-direction: column;
+  padding: 2px 10px 10px;
+  gap: 8px;
+}
+.history-drawer.is-visible { display: flex; }
+.history-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 4px;
+  flex-wrap: wrap;
+}
+.session-select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--capsule-row-active);
+  border: 1px solid var(--border-color);
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+  max-width: 240px;
+}
+.session-select-btn span {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.session-select-btn:hover { border-color: var(--border-strong); }
+.history-turns {
+  display: flex;
+  flex-direction: column;
+  max-height: 190px;
+  overflow-y: auto;
+  border-radius: 9px;
+  background: var(--capsule-row-active);
+  border: 1px solid var(--divider);
+}
+.history-turn {
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+}
+.history-turn + .history-turn::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 11px; right: 11px;
+  height: 1px;
+  background: var(--divider);
+}
+.turn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.turn-prompt {
+  font-size: 12.5px;
+  color: var(--text-main);
+  line-height: 1.48;
+}
+.turn-summary {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.48;
+}
+.turn-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+/* 层二：主输入写字区（干净纯纸面 + @引用芯片 + 可一键拉大） */
+.capsule-stage {
+  padding: 10px 14px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  position: relative;
+}
+.capsule-stage.is-hidden { display: none; }
+
+.ref-chips-bar {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.ref-chips-bar.is-visible { display: flex; }
+.ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 7px;
+  border-radius: var(--radius-tag);
+  font-size: 11.5px;
+  background: color-mix(in srgb, var(--accent-main) 10%, var(--bg-subtle));
+  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, var(--accent-main) 18%, transparent);
+  max-width: 240px;
+}
+.ref-chip.is-skill {
+  background: color-mix(in srgb, var(--status-info) 11%, var(--bg-subtle));
+  color: var(--status-info);
+  border-color: color-mix(in srgb, var(--status-info) 22%, transparent);
+}
+.ref-chip.is-cross {
+  background: color-mix(in srgb, var(--bg-subtle) 85%, var(--bg-panel));
+  color: var(--text-secondary);
+  border-color: var(--border-color);
+}
+.ref-chip-text {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ref-chip-x {
+  width: 14px; height: 14px;
+  border-radius: 3px;
+  display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0.65;
+}
+.ref-chip-x:hover { opacity: 1; background: color-mix(in srgb, var(--text-main) 10%, transparent); }
+
+.composer-textarea {
+  width: 100%;
+  resize: none;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.54;
+  color: var(--text-main);
+  min-height: 28px;
+  max-height: 110px;
+  overflow-y: auto;
+  outline: none !important;
+  transition: min-height var(--motion-move) var(--ease-layout), max-height var(--motion-move) var(--ease-layout);
+}
+.composer-textarea::placeholder { color: var(--text-muted); }
+.capsule.is-expanded-editor .composer-textarea {
+  min-height: 204px;
+  max-height: 280px;
+}
+.expanded-editor-hint {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding-top: 2px;
+}
+.capsule.is-expanded-editor .expanded-editor-hint { display: flex; }
+
+/* ⑦ 没接模型 / 额度用完报错态（遵循 ide-nomodel：克制、一句标题、一句说明、一枚主按钮） */
+.error-stage {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+}
+.error-stage.is-visible { display: flex; }
+.error-top-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.error-glyph {
+  width: 36px; height: 36px;
+  border-radius: 10px;
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.error-glyph.is-danger {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+}
+.error-copy {
+  flex: 1;
+  min-width: 0;
+}
+.error-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+  margin-bottom: 3px;
+}
+.error-desc {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.error-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.error-kind-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 层三：统一器物工具与动作栏（解 D3 混排打架 & D8 窄窗失衡） */
+.capsule-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 9px;
+  min-height: 42px;
+  flex-wrap: nowrap;
+}
+.capsule-dock.is-hidden { display: none; }
+.dock-left, .dock-right {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.dock-right { flex-shrink: 0; gap: 5px; }
+
+/* 窄窗（≤560px）双行均衡紧凑布局：左下放次要入口，右下放主操作，绝不留左下空洞 */
+.editor-pane-wrap.is-narrow .capsule-dock {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.editor-pane-wrap.is-narrow .dock-left {
+  width: 100%;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.editor-pane-wrap.is-narrow .dock-right {
+  width: 100%;
+  justify-content: space-between;
+  padding-top: 5px;
+  border-top: 1px solid var(--divider);
+}
+.editor-pane-wrap.is-narrow .dock-right > .dock-sep {
+  display: none;
+}
+.editor-pane-wrap.is-narrow .shelf-sub {
+  display: none;
+}
+.editor-pane-wrap.is-narrow .place-note-readonly {
+  display: none;
+}
+.editor-pane-wrap.is-narrow .place-row.is-overview-mode {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.dock-right-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.dock-right-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dock-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-button-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast);
+  white-space: nowrap;
+}
+.dock-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.dock-btn.is-active { background: var(--accent-bg); color: var(--accent-text); }
+.dock-btn.is-icon-only { width: 28px; padding: 0; justify-content: center; }
+
+.dock-sep {
+  width: 1px;
+  height: 13px;
+  background: var(--divider);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+/* 思考深度迷你刻度指示器（紧贴模型名旁） */
+.think-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 10px;
+  margin-left: 1px;
+}
+.think-bar {
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--text-muted) 32%, transparent);
+}
+.think-bar:nth-child(1) { height: 4px; }
+.think-bar:nth-child(2) { height: 7px; }
+.think-bar:nth-child(3) { height: 10px; }
+.think-bar.is-lit { background: var(--accent-text); }
+
+/* 翻版器（固定数字宽，零跳动） */
+.pager-group {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: var(--radius-button-sm);
+  background: color-mix(in srgb, var(--bg-subtle) 75%, transparent);
+  padding: 0 2px;
+}
+.pager-btn {
+  width: 22px; height: 22px;
+  border-radius: 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-secondary);
+}
+.pager-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-main); }
+.pager-btn:disabled { opacity: 0.35; cursor: default; }
+.pager-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  width: 30px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 动作按钮：全区至多 1 枚实底主按钮 */
+.btn-secondary {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-button-md);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--bg-panel) 80%, transparent);
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+  white-space: nowrap;
+}
+.btn-secondary:hover { background: var(--bg-hover); color: var(--text-main); border-color: var(--border-strong); }
+.btn-secondary.is-stop {
+  color: var(--status-danger);
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-bg);
+}
+
+.btn-primary {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-button-md);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 28%, transparent);
+  transition: filter var(--motion-fast), transform var(--motion-fast);
+  white-space: nowrap;
+}
+.btn-primary:hover { filter: brightness(1.06); }
+.btn-primary:active { transform: scale(0.985); }
+.btn-primary.is-round { width: 28px; padding: 0; justify-content: center; border-radius: 8px; }
+.btn-kbd-hint {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  opacity: 0.72;
+}
+
+/* ==========================================================================
+ * 6. 锚定弹出菜单（模式 / 模型与思考档 / 预设 / @引用与/技能 / 会话列表）
+ *    遵循 house-style：选项排最前、两层行信息、30px 舒适行高、刻度思考轨
+ * ========================================================================== */
+.nb-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  min-width: 230px;
+  max-width: 310px;
+  background: var(--popover-bg);
+  backdrop-filter: blur(14px) saturate(1.25);
+  border-radius: var(--radius-menu);
+  box-shadow: var(--popover-shadow);
+  padding: 5px;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.nb-popover.is-open { display: flex; }
+.nb-popover.align-left { left: 8px; }
+.nb-popover.align-right { right: 8px; }
+
+.pop-header {
+  padding: 5px 8px 4px;
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pop-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+  transition: background var(--motion-fast);
+}
+.pop-item:hover { background: var(--bg-hover); }
+.pop-item.is-selected { background: var(--accent-bg); }
+.pop-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pop-item-title {
+  font-size: 12.5px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pop-item.is-selected .pop-item-title { color: var(--accent-text); }
+.pop-item-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pop-check {
+  width: 14px; height: 14px;
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+.pop-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--divider);
+}
+
+/* 思考深度刻度轨（参照 house-style switch-review 乙） */
+.thinking-rail-box {
+  padding: 7px 9px 6px;
+}
+.thinking-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+.thinking-rail-val { color: var(--accent-text); font-weight: var(--weight-medium); }
+.thinking-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: center;
+  padding: 0 4px;
+}
+.thinking-track::before {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 7px;
+  height: 2px;
+  background: var(--border-color);
+  border-radius: 999px;
+}
+.think-stop {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.think-stop:hover { color: var(--text-main); }
+.think-dot {
+  width: 14px; height: 14px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  border: 2px solid var(--border-strong);
+  transition: border-color var(--motion-fast), background var(--motion-fast), transform var(--motion-fast);
+}
+.think-stop.is-active .think-dot {
+  background: var(--accent-main);
+  border-color: var(--accent-main);
+  transform: scale(1.08);
+}
+.think-stop.is-active { color: var(--accent-text); font-weight: var(--weight-medium); }
+
+/* 单处选区浮框（C8 & B16：单处浮在字旁同样支持历史与换话题） */
+.selection-float {
+  position: absolute;
+  top: 190px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, calc(100% - 32px));
+  z-index: 35;
+  background: var(--capsule-bg);
+  backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid var(--capsule-border);
+  border-radius: 14px;
+  box-shadow: var(--capsule-rim), var(--capsule-shadow);
+  display: none;
+  flex-direction: column;
+  overflow: visible;
+}
+.selection-float.is-visible { display: flex; }
+.sel-float-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+  background: var(--capsule-shelf-bg);
+  border-radius: 14px 14px 0 0;
+  border-bottom: 1px solid var(--divider);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.sel-float-quote {
+  font-family: var(--font-prose);
+  color: var(--text-main);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sel-float-body {
+  padding: 8px 12px 6px;
+}
+.sel-float-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 8px;
+}
+.sel-float-hist {
+  display: none;
+  padding: 8px 12px;
+  background: var(--capsule-shelf-bg);
+  border-bottom: 1px solid var(--divider);
+  font-size: 12px;
+  color: var(--text-secondary);
+  flex-direction: column;
+  gap: 6px;
+}
+.sel-float-hist.is-open { display: flex; }
+
+/* ==========================================================================
+ * 7. 右下角星璃写作搭子头像 & 转交气泡 & 右侧可展开聊天面板
+ * ========================================================================== */
+.xingli-anchor {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 34;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.xingli-bubble {
+  width: 268px;
+  background: var(--popover-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--capsule-border);
+  border-radius: 13px;
+  box-shadow: var(--popover-shadow);
+  padding: 10px 12px;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-main);
+}
+.xingli-bubble.is-open { display: flex; }
+.xingli-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+.xingli-bubble-excerpt {
+  font-family: var(--font-emphasis);
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--capsule-shelf-bg);
+}
+.xingli-avatar-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  box-shadow:
+    0 2px 6px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    0 10px 22px -6px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+  position: relative;
+  transition: transform var(--motion-base) var(--ease-spring), border-color var(--motion-fast);
+}
+.xingli-avatar-btn:hover { transform: translateY(-2px) scale(1.03); border-color: var(--accent-main); }
+.xingli-avatar-btn img {
+  width: 100%; height: 100%;
+  border-radius: 999px;
+  object-fit: cover;
+  display: block;
+}
+.xingli-online-dot {
+  position: absolute;
+  right: 1px; bottom: 1px;
+  width: 10px; height: 10px;
+  border-radius: 999px;
+  background: var(--status-success);
+  border: 2px solid var(--bg-panel);
+}
+
+/* 可展开的右侧聊天面板（点击“打开到右侧聊天面板”实机演示） */
+.right-chat-island {
+  width: 0;
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-radius: var(--shell-card-radius);
+  box-shadow: none;
+  margin-left: 0;
+  opacity: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width var(--motion-move) var(--ease-layout), margin-left var(--motion-move) var(--ease-layout), opacity var(--motion-base);
+}
+.right-chat-island.is-open {
+  width: 316px;
+  margin-left: var(--shell-gap);
+  opacity: 1;
+  pointer-events: auto;
+  box-shadow: var(--shell-island-shadow);
+}
+.right-chat-head {
+  height: 40px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.right-chat-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-msg {
+  padding: 9px 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.chat-msg.is-user {
+  background: var(--accent-bg);
+  color: var(--text-main);
+  align-self: flex-end;
+  max-width: 90%;
+}
+.chat-msg.is-ai {
+  background: var(--bg-panel);
+  border: 1px solid var(--divider);
+  color: var(--text-main);
+}
+.chat-msg-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+/* ==========================================================================
+ * 8. 最底细栏（右端：禅模式 / 统计 / 面板）
+ * ========================================================================== */
+.statusbar {
+  height: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.statusbar-left, .statusbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.status-item-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.status-item-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+
+/* 轻提示 Toast */
+.app-toast {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  z-index: 90;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--popover-bg);
+  border: 1px solid var(--capsule-border);
+  box-shadow: var(--popover-shadow);
+  font-size: 12.5px;
+  color: var(--text-main);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-base), transform var(--motion-base) var(--ease-layout);
+}
+.app-toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- 顶栏：左书名《星瑕》、中 6 场景无底槽切换、右 场景/IDE + 日夜 + 设置 + 头像（无旧版场景按钮） -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="icon-btn" id="btnToggleSidebar" title="收起/展开目录栏" aria-label="切换目录栏">
+        <svg class="icon icon-md" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+      </button>
+      <button class="book-badge" type="button" title="当前作品">
+        <span class="book-cover-mini">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        </span>
+        <span class="book-title">星瑕</span>
+      </button>
+    </div>
+
+    <nav class="view-switch" aria-label="工作区场景">
+      <button class="view-switch-item is-active" type="button">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span>写作</span>
+      </button>
+      <button class="view-switch-item" type="button">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>设定</span>
+      </button>
+      <button class="view-switch-item" type="button">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 7.5 15.5 16.5"/><circle cx="18" cy="6" r="3"/><path d="M15.5 7.5 12 12"/></svg>
+        <span>因果</span>
+      </button>
+      <button class="view-switch-item" type="button">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>
+        <span>编排</span>
+      </button>
+      <button class="view-switch-item" type="button">
+        <svg class="icon" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+        <span>Agent</span>
+      </button>
+      <button class="view-switch-item" type="button">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>扮演</span>
+      </button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="mode-switch-group" aria-label="布局模式">
+        <button class="mode-switch-btn is-active" type="button">场景</button>
+        <button class="mode-switch-btn" type="button">IDE</button>
+      </div>
+      <span class="topbar-sep"></span>
+      <button class="icon-btn" id="btnToggleTheme" title="切换亮/暗色模式" aria-label="切换明暗主题">
+        <svg class="icon icon-md" id="themeIconSun" style="display:none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon icon-md" id="themeIconMoon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+      <button class="icon-btn" title="设置" aria-label="设置" onclick="showToast('打开模型与外观设置')">
+        <svg class="icon icon-md" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </button>
+      <button class="user-avatar-btn" title="作者账号" aria-label="作者账号">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主体三岛区 -->
+  <div class="workspace-body">
+    <!-- 左侧目录栏（可收起） -->
+    <aside class="sidebar-island" id="sidebarIsland" aria-label="章节目录">
+      <div class="sidebar-head">
+        <div class="sidebar-title-wrap">
+          <span class="sidebar-title">目录</span>
+          <span class="sidebar-count">3 章</span>
+        </div>
+        <div class="sidebar-actions">
+          <button class="icon-btn" title="筛选" aria-label="筛选"><svg class="icon icon-sm" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></button>
+          <button class="icon-btn" title="搜索章节" aria-label="搜索"><svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+          <button class="icon-btn" title="新建章节" aria-label="新建章节"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+      </div>
+
+      <div class="sidebar-list nb-scroll">
+        <div class="chapter-item" onclick="showToast('当前演示固定在《第 2 章 · 用钱说话》，可用 @第1章 跨章引用')">
+          <div class="chapter-row-top">
+            <span class="chapter-num">01</span>
+            <span class="chapter-name">好哥哥真难当</span>
+          </div>
+          <div class="chapter-meta">
+            <span>501 字</span>
+            <span>4 条未写</span>
+          </div>
+        </div>
+
+        <div class="chapter-item is-active">
+          <div class="chapter-row-top">
+            <span class="chapter-num">02</span>
+            <span class="chapter-name">用钱说话</span>
+          </div>
+          <div class="chapter-meta">
+            <span>335 字</span>
+            <span>1 条未写</span>
+          </div>
+          <ul class="beat-list">
+            <li class="beat-item"><span class="beat-dot is-todo"></span><span class="beat-text">用钱说话：给星瑾两万零花钱、订她…</span></li>
+            <li class="beat-item"><span class="beat-dot"></span><span class="beat-text">办了一张卡，存进两万给星瑾当零花钱</span></li>
+            <li class="beat-item"><span class="beat-dot"></span><span class="beat-text">订了星瑾小时候最喜欢的那家店的草…</span></li>
+            <li class="beat-item"><span class="beat-dot"></span><span class="beat-text">回家前变回哥哥的样子</span></li>
+            <li class="beat-item"><span class="beat-dot"></span><span class="beat-text">星瑾没碰那张卡，说「你走的那几年…」</span></li>
+            <li class="beat-item"><span class="beat-dot"></span><span class="beat-text">那张卡与淡金色的头发</span></li>
+            <li class="beat-item"><span class="beat-dot"></span><span class="beat-text">星瑾以为哥哥那几年是不想回家</span></li>
+            <li class="beat-item"><span class="beat-dot"></span><span class="beat-text">星瑾问不出来，回了房间</span></li>
+          </ul>
+        </div>
+
+        <div class="chapter-item" onclick="showToast('第 3 章尚在细纲阶段')">
+          <div class="chapter-row-top">
+            <span class="chapter-num">03</span>
+            <span class="chapter-name">第 3 章</span>
+          </div>
+          <div class="chapter-meta">
+            <span>有节拍</span>
+            <span>3 条未写</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-foot">
+        <span>全书 836 字 · 今日 0 字</span>
+        <span style="display:inline-flex;gap:6px;align-items:center">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+        </span>
+      </div>
+    </aside>
+
+    <!-- 中间编辑区（支持直接拖动调节宽度 + 宽/中/窄快捷切换） -->
+    <main class="editor-stage" id="editorStage">
+      <div class="editor-pane-wrap" id="editorPaneWrap" data-width-mode="wide">
+        <section class="editor-island" aria-label="正文编辑器">
+          <!-- 编辑区标签栏：最右端放置「本章剧情」按钮 -->
+          <div class="editor-tabbar">
+            <div class="editor-tabs-left">
+              <div class="editor-tab is-active">
+                <svg class="icon icon-sm" style="color:var(--accent-text)" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span>用钱说话</span>
+                <button class="tab-close" type="button" aria-label="关闭标签">
+                  <svg class="icon" style="width:11px;height:11px" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="editor-tabbar-right">
+              <button class="icon-btn" title="排版设置" aria-label="排版设置" onclick="showToast('正文字号 16.5px · 行距 1.92')">
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="m6 16 6-12 6 12"/><path d="M8 12h8"/></svg>
+              </button>
+              <button class="icon-btn" title="批注（3 条待处理）" aria-label="批注" onclick="applyDemoState('notes')">
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              </button>
+              <button class="tabbar-ghost-btn tabbar-plot-btn" type="button" onclick="showToast('展开右侧「本章剧情」面板')">
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                <span>本章剧情</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 稿纸与悬浮舱主舞台 -->
+          <div class="manuscript-viewport" id="manuscriptViewport">
+            <!-- 左上角极小不抢镜演示态折叠抽屉 -->
+            <div class="demo-corner" id="demoCorner">
+              <button class="demo-pill" id="btnDemoDrawer" type="button" aria-expanded="false">
+                <span class="demo-pill-dot"></span>
+                <span id="demoPillLabel">⑤ 对照态</span>
+                <span id="demoWidthBadge" style="opacity:0.7">1440</span>
+                <svg class="icon" style="width:11px;height:11px" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="demo-drawer" id="demoDrawer" role="menu">
+                <div class="demo-section-label">演示状态（也可直接点开试玩）</div>
+                <div class="demo-state-list" id="demoStateList">
+                  <button class="demo-state-btn" data-state="collapsed"><span class="demo-state-num">①</span>收起态（轻盈纸墨浮签）</button>
+                  <button class="demo-state-btn" data-state="empty"><span class="demo-state-num">②</span>空态 / 光标续写与全章审改</button>
+                  <button class="demo-state-btn" data-state="notes"><span class="demo-state-num">③</span>多处引用 + 批注意见编辑</button>
+                  <button class="demo-state-btn" data-state="generating"><span class="demo-state-num">④</span>生成中（思考 + 多处总览 + 排队）</button>
+                  <button class="demo-state-btn is-active" data-state="review"><span class="demo-state-num">⑤</span>对照态（多处总览 + 预设 + 翻版）</button>
+                  <button class="demo-state-btn" data-state="dialogue"><span class="demo-state-num">⑥</span>对话问答 + @引用 + 放大编辑区</button>
+                  <button class="demo-state-btn" data-state="error"><span class="demo-state-num">⑦</span>没接模型 / 额度用完报错态</button>
+                </div>
+                <div class="demo-section-label" style="margin-top:2px">编辑区宽度（或拖右侧竖条）</div>
+                <div class="demo-width-row">
+                  <button class="demo-chip-btn is-active" data-width="wide">常规 1440</button>
+                  <button class="demo-chip-btn" data-width="medium">分屏 900</button>
+                  <button class="demo-chip-btn" data-width="narrow">窄栏 520</button>
+                </div>
+                <div class="demo-width-row" style="border-top:none;padding-top:0">
+                  <button class="demo-chip-btn" id="btnToggleSingleFloat">切换：单处选区浮框（含历史）</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 《星瑕》第 2 章《用钱说话》真实正文稿纸 -->
+            <div class="manuscript-scroll nb-scroll" id="manuscriptScroll">
+              <article class="manuscript-paper" id="manuscriptPaper"></article>
+            </div>
+
+            <!-- 单处选区浮框（演示 C8 + B16：单处浮在字旁也可看历史与换话题） -->
+            <div class="selection-float" id="selectionFloat" aria-label="单处选区改写浮框">
+              <div class="sel-float-head">
+                <span class="sel-float-quote">“星瑾没去碰那张卡。”</span>
+                <div style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0">
+                  <button class="quiet-link-btn" id="btnFloatHistory" type="button" title="前面说过的与换话题">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span>前面说过的</span>
+                  </button>
+                  <button class="mini-icon-btn" id="btnCloseFloat" type="button" title="关闭浮框">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="sel-float-hist" id="selFloatHist">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <span style="font-size:11px;color:var(--text-muted)">本话题 · 第 2 章细化星瑾情绪（2 轮）</span>
+                  <button class="quiet-link-btn is-accent" type="button" onclick="showToast('已开启新话题，历史会话仍保留在列表')">换个话题</button>
+                </div>
+                <div style="padding:6px 8px;border-radius:7px;background:var(--capsule-row-active);border:1px solid var(--divider)">
+                  <div style="color:var(--text-main)">让星瑾的反应更克制一点，不要一上来就大声质问。</div>
+                  <div style="font-size:11px;color:var(--text-muted);margin-top:2px">已收下 · 补出了手指停顿与低声反问</div>
+                </div>
+              </div>
+              <div class="sel-float-body">
+                <textarea class="composer-textarea" id="floatInput" rows="1" placeholder="说说想怎么改这一句…（输入 @ 引用设定）"></textarea>
+              </div>
+              <div class="sel-float-dock">
+                <div style="display:inline-flex;align-items:center;gap:3px">
+                  <button class="dock-btn" type="button" onclick="fillFloatPreset('动作更克制一点，留出犹豫的停顿')">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+                    <span>预设</span>
+                  </button>
+                  <button class="dock-btn" type="button" onclick="closeSingleFloatAndDock()">沉到底部多处改</button>
+                </div>
+                <button class="btn-primary" type="button" onclick="runFloatRewrite()">改写 ↵</button>
+              </div>
+            </div>
+
+            <!-- 底部纸墨悬浮舱锚定层 -->
+            <div class="capsule-dock-layer" id="capsuleDockLayer">
+              <!-- 8 秒撤回条 -->
+              <div class="undo-banner" id="undoBanner" role="status">
+                <span class="undo-dot"></span>
+                <span id="undoBannerText">已收下 3 处修改，并标记对应批注已处理</span>
+                <button class="undo-action" id="btnUndoAccept" type="button">撤回 Ctrl+Z</button>
+              </div>
+
+              <!-- ① 收起态：独立纸墨浮签 -->
+              <button class="capsule-collapsed-pill" id="collapsedPill" type="button" aria-label="展开底部行内编辑器">
+                <svg class="icon icon-sm" style="color:var(--accent-text)" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+                <span id="collapsedPillLabel">行内改写与续写</span>
+                <span class="pill-status-dot" id="collapsedPillDot"></span>
+                <span id="collapsedPillMeta" style="font-size:11.5px;color:var(--text-muted)">3 条待改批注</span>
+                <span class="pill-kbd">Ctrl+J</span>
+              </button>
+
+              <!-- ②–⑦ 展开态：纸墨悬浮舱 -->
+              <div class="capsule" id="capsule" role="region" aria-label="行内编辑器悬浮舱">
+                <!-- 锚定弹出菜单（挂在悬浮舱顶缘上方，零布局抖动） -->
+                <!-- 1. 任务模式菜单（7 种模式） -->
+                <div class="nb-popover align-left" id="popMode" role="menu">
+                  <div class="pop-header">任务类型</div>
+                  <div id="popModeList"></div>
+                </div>
+
+                <!-- 2. 模型与思考档位菜单 -->
+                <div class="nb-popover align-left" id="popModel" style="min-width:268px" role="menu">
+                  <div class="pop-header">
+                    <span>选择模型</span>
+                    <button class="quiet-link-btn" type="button" onclick="resetModelDefault()">恢复默认</button>
+                  </div>
+                  <div id="popModelList"></div>
+                  <div class="pop-divider"></div>
+                  <div class="thinking-rail-box">
+                    <div class="thinking-rail-head">
+                      <span>思考深度</span>
+                      <span class="thinking-rail-val" id="thinkValLabel">中</span>
+                    </div>
+                    <div class="thinking-track" id="thinkTrack"></div>
+                  </div>
+                </div>
+
+                <!-- 3. 预设指令菜单（改写 & 对照微调态均可用） -->
+                <div class="nb-popover align-left" id="popPresets" role="menu">
+                  <div class="pop-header">常用改写预设（点选填字，不直接发送）</div>
+                  <div id="popPresetList"></div>
+                </div>
+
+                <!-- 4. @ 引用作品文件 & / 技能菜单 -->
+                <div class="nb-popover align-left" id="popMention" style="min-width:264px" role="menu">
+                  <div class="pop-header">
+                    <span id="popMentionTitle">引用设定、别章与技能</span>
+                    <span style="font-family:var(--font-mono);font-size:10px">@ /</span>
+                  </div>
+                  <div id="popMentionList"></div>
+                </div>
+
+                <!-- 5. 会话切换下拉菜单 -->
+                <div class="nb-popover align-right" id="popSessions" style="min-width:268px" role="menu">
+                  <div class="pop-header">
+                    <span>本书行内会话</span>
+                    <button class="quiet-link-btn is-accent" type="button" onclick="createNewSession()">+ 新建</button>
+                  </div>
+                  <div id="popSessionList"></div>
+                </div>
+
+                <!-- 顶缘内嵌微握条（点按收起，零凸出半圆） -->
+                <div class="capsule-crown" id="capsuleCrown" title="收起悬浮舱 (Esc)">
+                  <span class="capsule-grip"></span>
+                </div>
+
+                <!-- 层一：上部语境与智能工作架 -->
+                <div class="capsule-shelf" id="capsuleShelf"></div>
+
+                <!-- 层二：主写字舞台 -->
+                <div class="capsule-stage" id="capsuleStage">
+                  <div class="ref-chips-bar" id="refChipsBar"></div>
+                  <textarea class="composer-textarea nb-scroll" id="composerInput" rows="1" placeholder="说说想怎么改写或续写…（输入 @ 引用设定或别章，/ 调用技能）"></textarea>
+                  <div class="expanded-editor-hint">
+                    <span>大编辑区模式 · 支持多段细致要求</span>
+                    <span>回车换行 · Ctrl+回车发送</span>
+                  </div>
+                </div>
+
+                <!-- ⑦ 报错 / 没接模型态 -->
+                <div class="error-stage" id="errorStage"></div>
+
+                <!-- 层三：统一器物工具与动作栏 -->
+                <div class="capsule-dock" id="capsuleDock"></div>
+              </div>
+            </div>
+
+            <!-- 右下角星璃写作搭子头像与转交气泡 -->
+            <div class="xingli-anchor" id="xingliAnchor">
+              <div class="xingli-bubble" id="xingliBubble">
+                <div class="xingli-bubble-head">
+                  <span>星璃 · 写作搭子</span>
+                  <button class="mini-icon-btn" type="button" onclick="closeXingliBubble()" aria-label="关闭气泡">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>
+                <div id="xingliBubbleBody" style="color:var(--text-secondary);line-height:1.5">
+                  我在呢。可以把选中的段落和要求一起转给我，我们慢慢聊透再落笔。
+                </div>
+                <div class="xingli-bubble-excerpt" id="xingliBubbleExcerpt" style="display:none"></div>
+              </div>
+              <button class="xingli-avatar-btn" id="btnXingli" type="button" title="星璃 · 写作搭子">
+                <img src="data:image/webp;base64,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" alt="星璃写作搭子" />
+                <span class="xingli-online-dot"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 可拖动调节中间编辑区宽度的竖条 -->
+        <div class="width-sash" id="widthSash" title="左右拖动调节编辑区宽度"></div>
+      </div>
+
+      <!-- 右侧可展开聊天面板（响应“打开到右侧聊天面板”） -->
+      <aside class="right-chat-island" id="rightChatIsland" aria-label="右侧聊天面板">
+        <div class="right-chat-head">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0">
+            <svg class="icon icon-sm" style="color:var(--accent-text)" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="rightChatTitle">第 2 章 · 细化星瑾情绪</span>
+          </div>
+          <button class="icon-btn" type="button" onclick="toggleRightChat(false)" title="收起右侧聊天面板">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="right-chat-body nb-scroll" id="rightChatBody"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 最底细栏：右端 禅模式 / 统计 / 面板 -->
+  <footer class="statusbar">
+    <div class="statusbar-left">
+      <span>第 2 章 · 用钱说话</span>
+      <span>335 字</span>
+      <span id="statusWidthReadout">编辑区 1440px</span>
+    </div>
+    <div class="statusbar-right">
+      <button class="status-item-btn" type="button" onclick="toggleZenMode()">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        <span>禅模式</span>
+      </button>
+      <button class="status-item-btn" type="button" onclick="showToast('本章 335 字 · 预计阅读 1 分钟 · 3 条批注')">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>统计</span>
+      </button>
+      <button class="status-item-btn" type="button" onclick="toggleRightChat()">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
+        <span>面板</span>
+      </button>
+    </div>
+  </footer>
+</div>
+
+<div class="app-toast" id="appToast" role="status" aria-live="polite"></div>
+
+<script>
+/* ==========================================================================
+ * 真实《星瑕》第 2 章《用钱说话》数据与全功能交互引擎
+ * ========================================================================== */
+const ICONS = {
+  sparkle: '<svg class="icon" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
+  chat: '<svg class="icon" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  pen: '<svg class="icon" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
+  wand: '<svg class="icon" viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/><path d="m14 7 3 3"/></svg>',
+  expandText: '<svg class="icon" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
+  shrinkText: '<svg class="icon" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>',
+  continuePen: '<svg class="icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  bridge: '<svg class="icon" viewBox="0 0 24 24"><path d="M6 17a5 5 0 0 1 10 0"/><path d="M2 17h20"/><path d="M6 7h12"/></svg>',
+  chevronDown: '<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  chevronUp: '<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg>',
+  chevronLeft: '<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+  chevronRight: '<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+  at: '<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>',
+  bookmark: '<svg class="icon" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>',
+  clock: '<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  buddy: '<svg class="icon" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M9.5 10h.01M14.5 10h.01"/><path d="M9.5 14a3.5 3.5 0 0 0 5 0"/></svg>',
+  eye: '<svg class="icon" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg class="icon" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
+  refresh: '<svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>',
+  arrowUp: '<svg class="icon" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>',
+  stop: '<svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>',
+  play: '<svg class="icon icon-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>',
+  check: '<svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+  x: '<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  copy: '<svg class="icon icon-sm" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+  panelRight: '<svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>',
+  alert: '<svg class="icon icon-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+  sliders: '<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3"/></svg>',
+  zap: '<svg class="icon icon-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+};
+
+const MODES = [
+  { id: 'rewrite',  label: '改写', icon: 'pen',         desc: '按要求重写圈选段落，或审改全章' },
+  { id: 'dialogue', label: '对话', icon: 'chat',        desc: '只讨论情节、人物与写法，不改正文' },
+  { id: 'polish',   label: '润色', icon: 'wand',        desc: '保留原意，打磨节奏与字句质感' },
+  { id: 'expand',   label: '扩写', icon: 'expandText',  desc: '补出动作、环境与情绪潜台词' },
+  { id: 'shorten',  label: '缩写', icon: 'shrinkText',  desc: '收紧冗余句，加快场景推进' },
+  { id: 'continue', label: '续写', icon: 'continuePen', desc: '顺着当前光标位置继续往下写' },
+  { id: 'bridge',   label: '承接', icon: 'bridge',      desc: '补出两处选区之间的自然过渡段' },
+];
+
+const MODELS = [
+  { id: 'fast-ds',   short: '快速 · DeepSeek', name: '快速 · DeepSeek V4',    desc: '响应极快，适合局部顺句与批注微调' },
+  { id: 'main-neon', short: '主力 · Neon',     name: '主力 · Gemini Neon',    desc: '兼顾文风与人物潜台词，推荐写作默认' },
+  { id: 'deep-pro',  short: '深度 · Opus',     name: '深度 · Claude Opus',    desc: '长篇语境把握深，适合关键情绪戏' },
+  { id: 'write-r',   short: '写作 · 墨韵',     name: '写作 · 墨韵 Pro',       desc: '中文叙事语感克制，减少翻译腔' },
+];
+
+const THINK_LEVELS = [
+  { id: 'off',  label: '关', bars: 0 },
+  { id: 'low',  label: '低', bars: 1 },
+  { id: 'med',  label: '中', bars: 2 },
+  { id: 'high', label: '高', bars: 3 },
+];
+
+const PRESETS = [
+  { label: '扩写',   desc: '补出微动作与停顿，拉开情绪层次', text: '把这里稍微写开一点，补出星瑾的动作停顿和没说出口的情绪。' },
+  { label: '短一点', desc: '压紧句式，去掉重复解释',         text: '再压短一点，删掉多余解释，让对话更干脆。' },
+  { label: '去 AI 味', desc: '去掉工整排比和抽象总结词',      text: '去掉工整的总结腔和抽象情绪词，改用具体可感的动作来带。' },
+  { label: '冷一点', desc: '收住抒情，用克制白描拉开距离感', text: '语气更冷、更克制一点，不要直接点破星瑾的委屈。' },
+  { label: '换语气', desc: '换成带一点防备和试探的口吻',     text: '换一种带点防备、欲言又止的口吻重写这句。' },
+];
+
+const MENTIONS = [
+  { kind: 'canon', label: '@星瑾',             desc: '人物卡 · 青春期妹妹，对哥哥失联心怀芥蒂' },
+  { kind: 'canon', label: '@星瑕',             desc: '人物卡 · 维持认知滤镜假扮哥哥' },
+  { kind: 'canon', label: '@那张卡',           desc: '物件 · 存进两万联邦币，第 3 章回收' },
+  { kind: 'canon', label: '@认知滤镜',         desc: '设定 · 掩盖银白长发与身形，消耗魔力' },
+  { kind: 'chapter', label: '@第1章 好哥哥真难当', desc: '前章正文 · 《如何做个好哥哥》与五条清单' },
+  { kind: 'cross', label: '第1章选区 · “书桌上放着一本《如何做个好哥哥》”', desc: '跨文件选区引用 · 自动带入原文上下文' },
+  { kind: 'skill', label: '/情绪潜台词',        desc: '技能 · 用物件与停顿写潜台词，不直白说破' },
+  { kind: 'skill', label: '/去AI味',           desc: '技能 · 清除套话、排比与总结尾句' },
+];
+
+/* 3 处真实《星瑕》第 2 章改写目标（含两版对照稿，支持翻版 < 1/2 >） */
+const INITIAL_PLACES = [
+  {
+    id: 'p1',
+    num: '1',
+    sup: '¹',
+    orig: '星瑾没去碰那张卡。',
+    note: '手上要有个动作，别只说没碰',
+    versions: [
+      '星瑾没去碰那张卡，指尖在桌沿上停了一下。',
+      '星瑾扫了一眼那张卡，手指搭在椅背上没动。',
+    ],
+    versionIdx: 0,
+    status: 'ready', // queued | writing | ready | accepted | rejected
+  },
+  {
+    id: 'p2',
+    num: '2',
+    sup: '²',
+    orig: '她看着蛋糕上的字，看了很久。',
+    note: '单独写意见',
+    customNote: '',
+    versions: [
+      '她盯着奶油上那三个字，盯到蜡油似的红边都化开了。',
+      '她的目光落在奶油写的“给星瑾”上，半晌没移开。',
+    ],
+    versionIdx: 0,
+    status: 'ready',
+  },
+  {
+    id: 'p3',
+    num: '3',
+    sup: '³',
+    orig: '蛋糕在桌上放到半夜，奶油塌了一角。',
+    note: '奶油塌掉的那一角，正好塌在她名字上',
+    versions: [
+      '蛋糕在桌上放到半夜，奶油塌了一角，“瑾”字少了半边。',
+      '蛋糕在桌上放到半夜，奶油沿着边塌下来，把“瑾”字压糊了一角。',
+    ],
+    versionIdx: 0,
+    status: 'ready',
+  },
+];
+
+const SESSIONS = [
+  {
+    id: 's1',
+    title: '第 2 章 · 细化星瑾情绪',
+    updated: '刚刚',
+    turns: [
+      {
+        round: '第 2 轮',
+        time: '12:41',
+        status: 'ready',
+        statusLabel: '等你收',
+        prompt: '三处连起来读，语气要一致。把星瑾没碰卡的停顿、奶油字迹和最后塌掉的“瑾”字扣成一条线。',
+        summary: '已为 3 处生成克制白描版改稿：补出指尖停在桌沿、红边化开与“瑾”字少半边的呼应。',
+        copyText: '星瑾没去碰那张卡，指尖在桌沿上停了一下。她盯着奶油上那三个字，盯到蜡油似的红边都化开了。',
+      },
+      {
+        round: '第 1 轮',
+        time: '12:28',
+        status: 'accepted',
+        statusLabel: '已收下',
+        prompt: '把开头去银行和蛋糕店那段节奏收紧一点，突出招牌没换但橱窗换了。',
+        summary: '删去两处多余过场句，保留“橱窗换过了，招牌还是原来那块”的时光落差。',
+        copyText: '那是星瑾小时候最喜欢的店，橱窗换过了，招牌还是原来那块。',
+      },
+    ],
+  },
+  {
+    id: 's2',
+    title: '第 1 章 · 滤镜描写润色',
+    updated: '昨天',
+    turns: [
+      {
+        round: '第 1 轮',
+        time: '昨天 21:14',
+        status: 'accepted',
+        statusLabel: '已收下',
+        prompt: '松开认知滤镜那段，镜子里的变化要像水面散开一样安静。',
+        summary: '已收下 1 处润色：用“像水面一样晃了晃，散开了”替代原本的魔力光效描写。',
+        copyText: '镜子里那个瘦高的少年像水面一样晃了晃，散开了。',
+      },
+    ],
+  },
+  {
+    id: 's3',
+    title: '对话 · 核对两万块时间线',
+    updated: '前天',
+    turns: [
+      {
+        round: '第 1 轮',
+        time: '前天 19:03',
+        status: 'dialogue',
+        statusLabel: '纯对话',
+        prompt: '第 1 章写余额 41,800，第 2 章存两万后提醒余额 19,800，差额 2,000 是蛋糕钱吗？',
+        summary: '41,800 - 20,000 = 21,800，而消费后剩 19,800，说明蛋糕花了 2,000 联邦币——刚好呼应末尾“价目表她根本没看”的荒诞感。',
+        copyText: '41,800 减去存进卡里的 20,000 后剩 21,800，买完蛋糕余额 19,800，差额 2,000 联邦币正好呼应她没看价目表。',
+      },
+    ],
+  },
+];
+
+/* 全局状态 */
+const state = {
+  theme: 'light',
+  widthMode: 'wide', // wide | medium | narrow
+  customWidthPx: null,
+  sidebarCollapsed: false,
+  zenMode: false,
+
+  /* 核心状态：collapsed | empty | notes | generating | review | dialogue | error */
+  view: 'review',
+  emptyScope: 'continue', // continue | wholeChapter
+  mode: 'rewrite',
+  modelId: 'main-neon',
+  thinkLevel: 'med',
+  expandedEditor: false,
+  showHistory: false,
+  activeSessionId: 's1',
+  rightChatOpen: false,
+
+  places: JSON.parse(JSON.stringify(INITIAL_PLACES)),
+  activePlaceId: 'p1',
+  hoveredPlaceId: null,
+  cleanPreview: false, // 只看新稿（眼睛）
+
+  refs: [], // { kind, label }
+
+  /* 思考 & 说明 */
+  showInsight: true,
+  thinkingOpen: false,
+  thinkingText: '先核对本章上下文：第 1 章里星瑕刚把彗给的清单第二条「用钱说话」提上日程，星瑾真正介意的是几年音讯全无而非零花钱。三处改写需保持同一股克制笔调：① 用“指尖在桌沿上停了一下”写出克制与抗拒；② 用奶油红边化开暗示时间流逝；③ 结尾让塌掉的“瑾”字呼应名字与隔阂。',
+  explanationText: '已按三处批注收紧细节，保持全章克制白描：补出星瑾指尖的短暂停顿，把盯看蛋糕具象成奶油红边化开，并在半夜让塌掉的<span class="kai-quote">“瑾”</span>字呼应她没说出口的失落。',
+
+  /* 流式生成与双模式排队 */
+  streaming: false,
+  paused: false,
+  streamTimer: null,
+  streamTextP2: '',
+  queue: [
+    { id: 'q1', kind: 'followup', text: '把“蜡油似的红边”换个更自然的比喻，别太像惊悚片' },
+    { id: 'q2', kind: 'later', text: '等三处改完后，再顺一下结尾消费提醒那句的节奏' },
+  ],
+
+  /* 续写草稿 */
+  continuedDraft: '',
+
+  /* 报错子态 */
+  errorKind: 'nomodel', // nomodel | quota
+
+  /* 单处浮框 */
+  singleFloatOpen: false,
+  singleFloatHistoryOpen: false,
+
+  /* 打开的弹出菜单 id */
+  openPopover: null,
+
+  /* 撤回条定时器 */
+  undoTimer: null,
+  snapshotBeforeAccept: null,
+};
+
+/* ==========================================================================
+ * 工具函数与 Toast
+ * ========================================================================== */
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('appToast');
+  el.textContent = msg;
+  el.classList.add('is-visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2400);
+}
+
+function getPlaceText(p) {
+  return p.versions[p.versionIdx] || p.versions[0];
+}
+
+function getActiveSession() {
+  return SESSIONS.find(s => s.id === state.activeSessionId) || SESSIONS[0];
+}
+
+function closeAllPopovers() {
+  state.openPopover = null;
+  document.querySelectorAll('.nb-popover').forEach(p => p.classList.remove('is-open'));
+}
+
+function togglePopover(id, e) {
+  if (e) e.stopPropagation();
+  const next = state.openPopover === id ? null : id;
+  closeAllPopovers();
+  if (next) {
+    state.openPopover = next;
+    renderPopovers();
+    const el = document.getElementById(next);
+    if (el) el.classList.add('is-open');
+  }
+}
+
+/* ==========================================================================
+ * 渲染真实《星瑕》第 2 章正文稿纸（含设定词、对话浅底、伏笔小注、原位绿笔对照）
+ * ========================================================================== */
+function renderPlaceSpan(placeId) {
+  const p = state.places.find(x => x.id === placeId);
+  if (!p) return '';
+  const isHovered = state.hoveredPlaceId === placeId;
+  const isActive = state.activePlaceId === placeId && (state.view === 'review' || state.view === 'generating' || state.view === 'notes');
+  const classes = ['target-passage'];
+  if (isHovered) classes.push('is-hovered');
+  if (isActive) classes.push('is-active-place');
+
+  const showCitations = state.view === 'notes';
+  const showGenerating = state.view === 'generating';
+  const showReview = state.view === 'review';
+
+  if (showCitations) {
+    classes.push('is-cited');
+    return `<span class="${classes.join(' ')}" data-place="${placeId}"><sup class="fn-sup">${p.sup}</sup>${formatOrigWithCanon(p.orig)}</span>`;
+  }
+
+  if (showGenerating) {
+    if (p.status === 'ready' || p.status === 'accepted') {
+      return `<span class="${classes.join(' ')}" data-place="${placeId}"><sup class="fn-sup is-done">${p.sup}</sup><span class="diff-add">${formatOrigWithCanon(getPlaceText(p))}</span><span class="diff-del">${p.orig}</span></span>`;
+    }
+    if (p.status === 'writing') {
+      const partial = state.streamTextP2 || '她盯着奶油上那三个字，';
+      return `<span class="${classes.join(' ')}" data-place="${placeId}"><sup class="fn-sup is-writing">${p.sup}</sup><span class="diff-add">${partial}<span class="stream-caret"></span></span><span class="diff-del">${p.orig}</span></span>`;
+    }
+    classes.push('is-cited');
+    return `<span class="${classes.join(' ')}" data-place="${placeId}"><sup class="fn-sup">${p.sup}</sup>${formatOrigWithCanon(p.orig)}</span>`;
+  }
+
+  if (showReview) {
+    if (p.status === 'accepted') {
+      return `<span class="${classes.join(' ')}" data-place="${placeId}"><sup class="fn-sup is-done">${p.sup}</sup>${formatOrigWithCanon(getPlaceText(p))}</span>`;
+    }
+    if (p.status === 'rejected') {
+      return `<span class="${classes.join(' ')}" data-place="${placeId}"><sup class="fn-sup is-rejected">${p.sup}</sup>${formatOrigWithCanon(p.orig)}</span>`;
+    }
+    const newText = getPlaceText(p);
+    if (state.cleanPreview) {
+      return `<span class="${classes.join(' ')}" data-place="${placeId}"><sup class="fn-sup">${p.sup}</sup><span class="diff-clean-new">${formatOrigWithCanon(newText)}</span></span>`;
+    }
+    return `<span class="${classes.join(' ')}" data-place="${placeId}"><sup class="fn-sup">${p.sup}</sup><span class="diff-add" title="点击切换该处取舍">${formatOrigWithCanon(newText)}</span><span class="diff-del">${p.orig}</span></span>`;
+  }
+
+  return `<span class="${classes.join(' ')}" data-place="${placeId}">${formatOrigWithCanon(p.orig)}</span>`;
+}
+
+function formatOrigWithCanon(text) {
+  return text
+    .replace(/星瑕/g, '<span class="canon-word">星瑕</span>')
+    .replace(/星瑾/g, '<span class="canon-word">星瑾</span>')
+    .replace(/那张卡/g, '<span class="canon-word">那张卡</span>')
+    .replace(/蛋糕店/g, '<span class="canon-word">蛋糕店</span>')
+    .replace(/滤镜/g, '<span class="canon-word">滤镜</span>');
+}
+
+function renderManuscript() {
+  const paper = document.getElementById('manuscriptPaper');
+  const p1Html = renderPlaceSpan('p1');
+  const p2Html = renderPlaceSpan('p2');
+  const p3Html = renderPlaceSpan('p3');
+
+  const cursorHtml = (state.view === 'empty' && state.emptyScope === 'continue')
+    ? `<span class="cursor-anchor" title="续写光标位置"></span>`
+    : (state.continuedDraft ? `<span class="cont-draft-span">${state.continuedDraft}</span>` : '');
+
+  paper.innerHTML = `
+    <p><span class="canon-word">星瑕</span>决定从第二条开始。用钱说话，这条最简单。</p>
+    <p>下午她出了一趟门。先去银行办了一张卡，存进两万联邦币，又绕到街角那家<span class="canon-word">蛋糕店</span>。那是<span class="canon-word">星瑾</span>小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给<span class="canon-word">星瑾</span>”。</p>
+    <p class="p-has-note">回家前，她在楼道的镜子里把<span class="foreshadow-wrap">淡金色的长发<span class="foreshadow-note">埋下：淡金色的头发</span></span>拢进帽子，重新罩上<span class="canon-word">滤镜</span>。哥哥的样子回来了。</p>
+    <p class="p-has-note">晚上七点，<span class="canon-word">星瑾</span>进门，看见桌上的蛋糕，和<span class="foreshadow-wrap">压在蛋糕旁边的<span class="canon-word">那张卡</span><span class="foreshadow-note">埋下，第 3 章回收</span></span>。</p>
+    <p class="is-dialogue"><span class="dialogue-span">“这是什么？”</span></p>
+    <p class="is-dialogue"><span class="dialogue-span">“零花钱。”</span><span class="canon-word">星瑕</span>说，<span class="dialogue-span">“以后想买什么就买，不够再跟我说。”</span></p>
+    <p class="p-has-note"><span class="foreshadow-wrap">${p1Html}<span class="foreshadow-note">提到，第 3 章回收</span></span>${p2Html}</p>
+    <p class="is-dialogue"><span class="dialogue-span">“你以为钱能买到什么？”</span></p>
+    <p class="is-dialogue"><span class="dialogue-span">“我不是——”</span></p>
+    <p class="is-dialogue p-has-note"><span class="foreshadow-wrap"><span class="dialogue-span">“你走的那几年，一个电话都没有。”</span><span class="foreshadow-note">星瑾以为哥哥那几年不想回家，也不想管她</span></span>她的声音很平，<span class="dialogue-span">“现在回来了，给我两万块，就当什么都没发生过？”</span></p>
+    <p>她回了房间，门又关上了。${p3Html}</p>
+    <p><span class="canon-word">星瑕</span>坐在餐桌边，手机亮了一下，是消费提醒：余额 19,800。</p>
+    <p>她这才想起来，<span class="canon-word">蛋糕店</span>的价目表，她根本没看。</p>
+    <p>第二条，好像也不太对。${cursorHtml}</p>
+  `;
+
+  // 绑定正文段落点击（选中跳转或单处切换）
+  paper.querySelectorAll('.target-passage').forEach(el => {
+    const pid = el.dataset.place;
+    el.addEventListener('mouseenter', () => {
+      state.hoveredPlaceId = pid;
+      updateHoverSync();
+    });
+    el.addEventListener('mouseleave', () => {
+      state.hoveredPlaceId = null;
+      updateHoverSync();
+    });
+    el.addEventListener('click', () => {
+      state.activePlaceId = pid;
+      if (state.view === 'review') {
+        renderCapsule();
+        renderManuscript();
+      } else if (state.view === 'empty' || state.view === 'collapsed') {
+        state.singleFloatOpen = true;
+        renderSingleFloat();
+      }
+    });
+  });
+}
+
+function updateHoverSync() {
+  document.querySelectorAll('.target-passage').forEach(el => {
+    el.classList.toggle('is-hovered', el.dataset.place === state.hoveredPlaceId);
+  });
+  document.querySelectorAll('.place-row[data-place]').forEach(el => {
+    el.classList.toggle('is-active', el.dataset.place === (state.hoveredPlaceId || state.activePlaceId));
+  });
+}
+
+function scrollToPlace(pid) {
+  state.activePlaceId = pid;
+  renderCapsule();
+  renderManuscript();
+  const el = document.querySelector(`.target-passage[data-place="${pid}"]`);
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('is-pulse');
+    void el.offsetWidth;
+    el.classList.add('is-pulse');
+  }
+}
+
+/* ==========================================================================
+ * 渲染悬浮舱（三层清晰分区：层一语境架 / 层二主写字台 / 层三统一器物栏）
+ * ========================================================================== */
+function renderCapsule() {
+  const pill = document.getElementById('collapsedPill');
+  const capsule = document.getElementById('capsule');
+  const shelf = document.getElementById('capsuleShelf');
+  const stage = document.getElementById('capsuleStage');
+  const errorStage = document.getElementById('errorStage');
+  const dock = document.getElementById('capsuleDock');
+  const input = document.getElementById('composerInput');
+
+  // ① 收起态
+  if (state.view === 'collapsed') {
+    capsule.classList.add('is-hidden');
+    pill.classList.add('is-visible');
+    const pendingReviews = state.places.filter(p => p.status === 'ready').length;
+    const dot = document.getElementById('collapsedPillDot');
+    const meta = document.getElementById('collapsedPillMeta');
+    if (pendingReviews > 0) {
+      dot.className = 'pill-status-dot is-green';
+      meta.textContent = `${pendingReviews} 处绿笔待收`;
+    } else {
+      dot.className = 'pill-status-dot';
+      meta.textContent = '3 条待改批注';
+    }
+    updateDemoBadge();
+    return;
+  }
+
+  pill.classList.remove('is-visible');
+  capsule.classList.remove('is-hidden');
+  capsule.classList.toggle('is-expanded-editor', state.expandedEditor);
+
+  // ⑦ 报错态
+  if (state.view === 'error') {
+    capsule.classList.remove('has-shelf');
+    shelf.classList.remove('is-visible');
+    shelf.innerHTML = '';
+    stage.classList.add('is-hidden');
+    dock.classList.add('is-hidden');
+    errorStage.classList.add('is-visible');
+    renderErrorStage(errorStage);
+    updateDemoBadge();
+    return;
+  }
+
+  errorStage.classList.remove('is-visible');
+  stage.classList.remove('is-hidden');
+  dock.classList.remove('is-hidden');
+
+  // 层一：上部语境架
+  let shelfHtml = '';
+
+  // 1) 如果展开了多会话/历史抽屉，优先置于层一顶部
+  if (state.showHistory) {
+    shelfHtml += buildHistoryDrawerHtml();
+  } else if (state.view === 'empty') {
+    shelfHtml += buildEmptyShelfHtml();
+  } else if (state.view === 'notes') {
+    shelfHtml += buildNotesShelfHtml();
+  } else if (state.view === 'generating') {
+    shelfHtml += buildGeneratingShelfHtml();
+  } else if (state.view === 'review') {
+    shelfHtml += buildReviewShelfHtml();
+  } else if (state.view === 'dialogue') {
+    shelfHtml += buildDialogueShelfHtml();
+  }
+
+  if (shelfHtml) {
+    shelf.innerHTML = shelfHtml;
+    shelf.classList.add('is-visible');
+    capsule.classList.add('has-shelf');
+    bindShelfEvents();
+  } else {
+    shelf.innerHTML = '';
+    shelf.classList.remove('is-visible');
+    capsule.classList.remove('has-shelf');
+  }
+
+  // 层二：引用芯片 + 输入框占位符
+  renderRefChips();
+  updatePlaceholder(input);
+
+  // 层三：统一器物工具与动作栏
+  dock.innerHTML = buildDockHtml();
+  bindDockEvents();
+
+  renderPopovers();
+  updateDemoBadge();
+}
+
+function buildEmptyShelfHtml() {
+  const isCont = state.emptyScope === 'continue';
+  return `
+    <div class="empty-context-row">
+      <div class="scope-pills">
+        <button class="scope-pill-btn ${isCont ? 'is-active' : ''}" type="button" data-action="set-scope" data-val="continue">
+          ${ICONS.continuePen}<span>光标处续写</span>
+        </button>
+        <button class="scope-pill-btn ${!isCont ? 'is-active' : ''}" type="button" data-action="set-scope" data-val="wholeChapter">
+          ${ICONS.wand}<span>不圈字审改全章</span>
+        </button>
+      </div>
+      <div class="shelf-actions">
+        <button class="quiet-link-btn is-accent" type="button" data-action="load-annotations">
+          ${ICONS.bookmark}<span>载入 3 条待改批注</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function buildNotesShelfHtml() {
+  const rows = state.places.map(p => {
+    const noteVal = p.customNote !== undefined ? p.customNote : p.note;
+    return `
+      <div class="place-row ${state.activePlaceId === p.id ? 'is-active' : ''}" data-place="${p.id}">
+        <button class="place-quote-btn" type="button" data-action="jump-place" data-id="${p.id}" title="点击跳到正文位置，悬停高亮">
+          <span class="place-idx">${p.num}</span>
+          <span class="place-quote-text">${p.orig}</span>
+        </button>
+        <label class="note-edit-wrap" title="点击直接改这处意见，不改动正文原始批注">
+          <input class="note-edit-input" type="text" data-note-id="${p.id}" value="${escapeAttr(noteVal)}" placeholder="点此为这处单独写意见…" />
+          <span class="note-edit-icon">${ICONS.pen}</span>
+        </label>
+        <button class="mini-icon-btn" type="button" data-action="remove-place" data-id="${p.id}" title="移出这一处">${ICONS.x}</button>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="shelf-header">
+      <div class="shelf-title-group">
+        <span class="shelf-dot"></span>
+        <span class="shelf-title-strong">已圈选 ${state.places.length} 处</span>
+        <span class="shelf-sub">先标后改批注已载入 · 悬停高亮正文</span>
+      </div>
+      <div class="shelf-actions">
+        <button class="quiet-link-btn" type="button" data-action="switch-continue">改为接着写</button>
+        <button class="quiet-link-btn" type="button" data-action="clear-places">清空</button>
+      </div>
+    </div>
+    <div class="places-list nb-scroll">${rows}</div>
+    <div class="shelf-footnote">
+      <span>右侧虚线框可直接微调各处意见，仅本次生效，不改动正文原批注</span>
+      <span>最多 10 处</span>
+    </div>
+  `;
+}
+
+function buildGeneratingShelfHtml() {
+  const doneCount = state.places.filter(p => p.status === 'ready' || p.status === 'accepted').length;
+  const writingPlace = state.places.find(p => p.status === 'writing');
+  const titleText = state.paused
+    ? `已暂停 · 已写完 ${doneCount}/${state.places.length} 处`
+    : (writingPlace ? `正在改第 ${writingPlace.num}/${state.places.length} 处` : `已完成 ${doneCount}/${state.places.length} 处`);
+
+  const rows = state.places.map(p => {
+    const noteText = (p.customNote !== undefined ? p.customNote : p.note) || '按总要求改写';
+    const stMap = {
+      queued:   ['is-queued', '排队中'],
+      writing:  ['is-writing', '正在写'],
+      ready:    ['is-ready', '等你收'],
+      accepted: ['is-accepted', '已收下'],
+      rejected: ['is-rejected', '已退回'],
+    };
+    const [stCls, stLabel] = stMap[p.status] || stMap.queued;
+    return `
+      <div class="place-row is-overview-mode ${state.activePlaceId === p.id ? 'is-active' : ''}" data-place="${p.id}" data-action="jump-place" data-id="${p.id}">
+        <div class="place-quote-btn">
+          <span class="place-idx">${p.num}</span>
+          <span class="place-quote-text">${p.orig}</span>
+        </div>
+        <div class="place-note-readonly">${noteText}</div>
+        <div class="place-status-group">
+          <span class="status-label ${stCls}">${stLabel}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const queueHtml = state.queue.length ? `
+    <div class="queue-strip is-visible">
+      ${state.queue.map(q => `
+        <div class="queue-item">
+          <span class="queue-kind ${q.kind === 'followup' ? 'is-followup' : 'is-later'}">${q.kind === 'followup' ? '补充说明' : '稍后发送'}</span>
+          <span class="queue-text">${escapeHtml(q.text)}</span>
+          <button class="mini-icon-btn" type="button" data-action="edit-queue" data-id="${q.id}" title="取回输入框重新编辑">${ICONS.pen}</button>
+          <button class="mini-icon-btn" type="button" data-action="del-queue" data-id="${q.id}" title="删除排队">${ICONS.x}</button>
+        </div>
+      `).join('')}
+    </div>
+  ` : '';
+
+  return `
+    <div class="shelf-header">
+      <div class="shelf-title-group">
+        <span class="shelf-dot ${state.paused ? 'is-paused' : 'is-writing'}"></span>
+        <span class="shelf-title-strong">${titleText}</span>
+        <span class="shelf-sub">${state.paused ? '已写完部分保留，排队待续' : '回车发补充说明 · Ctrl+回车稍后发送'}</span>
+      </div>
+      <div class="shelf-actions">
+        ${state.paused
+          ? `<button class="quiet-link-btn is-accent" type="button" data-action="resume-stream">${ICONS.play}<span>继续</span></button>`
+          : `<button class="quiet-link-btn is-accent" type="button" data-action="finish-now">${ICONS.zap}<span>一键出完</span></button>`}
+      </div>
+    </div>
+    <div class="places-list nb-scroll">${rows}</div>
+    <div class="ai-insight-block is-visible">
+      <button class="thinking-toggle" type="button" data-action="toggle-thinking">
+        <span class="thinking-left">
+          ${ICONS.sparkle}
+          <span>${state.paused ? '思考过程 · 已暂停' : '思考过程 · 正在推演第 2 处奶油意象…'}</span>
+        </span>
+        ${state.thinkingOpen ? ICONS.chevronUp : ICONS.chevronDown}
+      </button>
+      <div class="thinking-body ${state.thinkingOpen ? 'is-open' : ''}">${state.thinkingText}</div>
+    </div>
+    ${queueHtml}
+  `;
+}
+
+function buildReviewShelfHtml() {
+  const readyCount = state.places.filter(p => p.status === 'ready').length;
+  const rows = state.places.map(p => {
+    const noteText = (p.customNote !== undefined ? p.customNote : p.note) || '按总要求改写';
+    const stMap = {
+      ready:    ['is-ready', '等你收'],
+      accepted: ['is-accepted', '已收下'],
+      rejected: ['is-rejected', '已退回'],
+    };
+    const [stCls, stLabel] = stMap[p.status] || stMap.ready;
+    return `
+      <div class="place-row is-overview-mode ${state.activePlaceId === p.id ? 'is-active' : ''}" data-place="${p.id}" data-action="jump-place" data-id="${p.id}">
+        <div class="place-quote-btn">
+          <span class="place-idx">${p.num}</span>
+          <span class="place-quote-text">${p.orig}</span>
+        </div>
+        <div class="place-note-readonly">${noteText}</div>
+        <div class="place-status-group">
+          <span class="status-label ${stCls}">${stLabel}</span>
+          ${p.status === 'ready' ? `
+            <button class="mini-icon-btn is-ok" type="button" data-action="accept-one" data-id="${p.id}" title="收下第 ${p.num} 处">${ICONS.check}</button>
+            <button class="mini-icon-btn is-no" type="button" data-action="reject-one" data-id="${p.id}" title="退回第 ${p.num} 处">${ICONS.x}</button>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="shelf-header">
+      <div class="shelf-title-group">
+        <span class="shelf-dot is-review"></span>
+        <span class="shelf-title-strong">${readyCount > 0 ? `${readyCount} 处等你收` : '全部已处理'}</span>
+        <span class="shelf-sub">点任意编号直跳正文 · 悬停联动亮起</span>
+      </div>
+      <div class="shelf-actions">
+        <button class="quiet-link-btn" type="button" data-action="reject-all">全部退回</button>
+        <button class="quiet-link-btn is-success" type="button" data-action="accept-all">全部收下</button>
+      </div>
+    </div>
+    <div class="places-list nb-scroll">${rows}</div>
+    <div class="ai-insight-block is-visible">
+      <button class="thinking-toggle" type="button" data-action="toggle-thinking">
+        <span class="thinking-left">
+          ${ICONS.sparkle}
+          <span>AI 修改说明 · 思考 1.8s</span>
+        </span>
+        ${state.thinkingOpen ? ICONS.chevronUp : ICONS.chevronDown}
+      </button>
+      <div class="thinking-body ${state.thinkingOpen ? 'is-open' : ''}">${state.thinkingText}</div>
+      <div class="ai-explanation">${state.explanationText}</div>
+    </div>
+  `;
+}
+
+function buildDialogueShelfHtml() {
+  return `
+    <div class="shelf-header">
+      <div class="shelf-title-group">
+        <span class="shelf-dot"></span>
+        <span class="shelf-title-strong">纯对话问答</span>
+        <span class="shelf-sub">不改动正文 · 已带入设定与跨章选区上下文</span>
+      </div>
+      <div class="shelf-actions">
+        <button class="quiet-link-btn is-accent" type="button" data-action="open-right-chat">${ICONS.panelRight}<span>打开到右侧聊天面板</span></button>
+      </div>
+    </div>
+    <div class="ai-insight-block is-visible">
+      <button class="thinking-toggle" type="button" data-action="toggle-thinking">
+        <span class="thinking-left">
+          ${ICONS.sparkle}
+          <span>思考过程 · 已对照第 1 章余额与星瑾人物卡（1.4s）</span>
+        </span>
+        ${state.thinkingOpen ? ICONS.chevronUp : ICONS.chevronDown}
+      </button>
+      <div class="thinking-body ${state.thinkingOpen ? 'is-open' : ''}">
+        对照 @第1章 好哥哥真难当：星瑕原余额 41,800 联邦币，本章存进 @那张卡 20,000 后应余 21,800，而消费提醒显示 19,800——说明那个草莓蛋糕实际花了 2,000 联邦币。再对照 @星瑾 人物卡，她不是嫌钱少，而是被“用钱抵消失联”刺痛了。
+      </div>
+      <div class="ai-explanation">
+        这段情绪成立的关键在于<strong>错位</strong>：星瑕照着《如何做个好哥哥》第二条认真照做，连两千块的蛋糕价目表都没看；但星瑾听见的不是大方，而是<span class="kai-quote">“拿钱把那几年一笔勾销”</span>。建议保留结尾余额 19,800 的冷幽默落点，不必再多加内心独白解释。
+      </div>
+      <div class="ai-reply-actions">
+        <button class="quiet-link-btn" type="button" data-action="copy-dialogue">${ICONS.copy}<span>复制回复</span></button>
+        <button class="quiet-link-btn is-accent" type="button" data-action="dialogue-to-rewrite">${ICONS.pen}<span>据此转为改写要求</span></button>
+      </div>
+    </div>
+  `;
+}
+
+function buildHistoryDrawerHtml() {
+  const sess = getActiveSession();
+  const turnsHtml = sess.turns.map(t => {
+    const stCls = t.status === 'accepted' ? 'is-accepted' : (t.status === 'ready' ? 'is-ready' : 'is-queued');
+    return `
+      <div class="history-turn">
+        <div class="turn-head">
+          <span>${t.round} · ${t.time}</span>
+          <span class="status-label ${stCls}">${t.statusLabel}</span>
+        </div>
+        <div class="turn-prompt">${escapeHtml(t.prompt)}</div>
+        <div class="turn-summary">${escapeHtml(t.summary)}</div>
+        <div class="turn-foot">
+          <span style="font-size:11px;color:var(--text-muted)">隐藏对话记忆 · 保留最近 6 轮</span>
+          <div style="display:inline-flex;gap:4px">
+            <button class="quiet-link-btn" type="button" data-action="copy-turn" data-text="${escapeAttr(t.copyText)}">${ICONS.copy}<span>复制</span></button>
+            <button class="quiet-link-btn is-accent" type="button" data-action="reuse-prompt" data-text="${escapeAttr(t.prompt)}">复用要求</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="history-drawer is-visible">
+      <div class="history-topbar">
+        <div style="display:inline-flex;align-items:center;gap:6px;min-width:0">
+          <button class="session-select-btn" type="button" data-action="open-sessions-pop">
+            ${ICONS.clock}
+            <span>${escapeHtml(sess.title)}</span>
+            ${ICONS.chevronDown}
+          </button>
+          <button class="quiet-link-btn" type="button" data-action="new-session">+ 新建</button>
+        </div>
+        <div style="display:inline-flex;align-items:center;gap:4px">
+          <button class="quiet-link-btn is-accent" type="button" data-action="open-right-chat">${ICONS.panelRight}<span>打开到右侧聊天面板</span></button>
+          <button class="mini-icon-btn" type="button" data-action="close-history" title="关闭历史">${ICONS.x}</button>
+        </div>
+      </div>
+      <div class="history-turns nb-scroll">${turnsHtml}</div>
+    </div>
+  `;
+}
+
+function renderErrorStage(container) {
+  const isNoModel = state.errorKind === 'nomodel';
+  container.innerHTML = `
+    <div class="error-top-row">
+      <div class="error-glyph ${isNoModel ? '' : 'is-danger'}">${ICONS.alert}</div>
+      <div class="error-copy">
+        <div class="error-title">${isNoModel ? '还没有接上可用的写作模型' : '当前模型额度已用完'}</div>
+        <div class="error-desc">${isNoModel
+          ? '配置任意一家模型密钥后，就能在稿纸上直接改写、续写与对话；已有选区和批注意见会替你保留。'
+          : '主力 · Gemini Neon 返回额度不足（429），已保留你刚才输入的修改要求，可一键切到其他可用模型继续。'
+        }</div>
+      </div>
+      <button class="mini-icon-btn" type="button" onclick="applyDemoState('collapsed')" title="收起">${ICONS.x}</button>
+    </div>
+    <div class="error-footer">
+      <div class="error-kind-tabs">
+        <button class="scope-pill-btn ${isNoModel ? 'is-active' : ''}" type="button" onclick="setErrorKind('nomodel')">未接模型态</button>
+        <button class="scope-pill-btn ${!isNoModel ? 'is-active' : ''}" type="button" onclick="setErrorKind('quota')">额度用完态</button>
+      </div>
+      <div style="display:inline-flex;align-items:center;gap:6px">
+        <button class="btn-secondary" type="button" onclick="recoverFromError()">切换可用模型</button>
+        <button class="btn-primary" type="button" onclick="showToast('已跳转至「模型与接口设置」')">${isNoModel ? '去设置模型' : '查看额度设置'}</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderRefChips() {
+  const bar = document.getElementById('refChipsBar');
+  if (!state.refs.length) {
+    bar.classList.remove('is-visible');
+    bar.innerHTML = '';
+    return;
+  }
+  bar.classList.add('is-visible');
+  bar.innerHTML = state.refs.map((r, i) => `
+    <span class="ref-chip ${r.kind === 'skill' ? 'is-skill' : (r.kind === 'cross' ? 'is-cross' : '')}" title="${escapeAttr(r.label)}">
+      <span class="ref-chip-text">${escapeHtml(r.label)}</span>
+      <button class="ref-chip-x" type="button" onclick="removeRef(${i})" aria-label="移除引用">${ICONS.x}</button>
+    </span>
+  `).join('');
+}
+
+function updatePlaceholder(input) {
+  if (state.view === 'review') {
+    input.placeholder = '不满意可接着微调，或点「预设」快速填字…';
+  } else if (state.view === 'generating') {
+    input.placeholder = '正在生成中：回车发「补充说明」，Ctrl+回车「稍后发送」…';
+  } else if (state.mode === 'dialogue') {
+    input.placeholder = '直接提问这一章的人物、伏笔或节奏（不改动正文）…';
+  } else if (state.mode === 'bridge') {
+    input.placeholder = '说明两处选区之间需要怎样的自然承接过渡…';
+  } else if (state.view === 'empty' && state.emptyScope === 'wholeChapter') {
+    input.placeholder = '不圈字直接审改全章，例如：压短偏啰嗦的对话，保留冷淡感…';
+  } else if (state.view === 'empty') {
+    input.placeholder = '说说接下来想怎么续写，或输入 @ 引用设定与别章…';
+  } else {
+    input.placeholder = '三处连起来读，说说整体语气或要求…（输入 @ 引用，/ 技能）';
+  }
+}
+
+function buildDockHtml() {
+  const curMode = MODES.find(m => m.id === state.mode) || MODES[0];
+  const curModel = MODELS.find(m => m.id === state.modelId) || MODELS[1];
+  const curThink = THINK_LEVELS.find(t => t.id === state.thinkLevel) || THINK_LEVELS[2];
+  const thinkBarsHtml = `<span class="think-bars" title="思考深度：${curThink.label}">${[1,2,3].map(n => `<span class="think-bar ${n <= curThink.bars ? 'is-lit' : ''}"></span>`).join('')}</span>`;
+
+  const activeP = state.places.find(p => p.id === state.activePlaceId) || state.places[0];
+  const verIdx = activeP ? activeP.versionIdx + 1 : 1;
+  const verTotal = activeP ? activeP.versions.length : 2;
+
+  let leftTools = `
+    <button class="dock-btn ${state.openPopover === 'popMode' ? 'is-active' : ''}" type="button" data-pop="popMode" title="切换任务类型">
+      ${ICONS[curMode.icon]}
+      <span>${curMode.label}</span>
+      ${ICONS.chevronDown}
+    </button>
+    <button class="dock-btn ${state.openPopover === 'popModel' ? 'is-active' : ''}" type="button" data-pop="popModel" title="切换模型与思考深度">
+      <span>${curModel.short}</span>
+      ${thinkBarsHtml}
+    </button>
+    <span class="dock-sep"></span>
+    <button class="dock-btn is-icon-only ${state.openPopover === 'popMention' ? 'is-active' : ''}" type="button" data-pop="popMention" title="@ 引用设定/别章 或 / 技能">${ICONS.at}</button>
+    <button class="dock-btn ${state.openPopover === 'popPresets' ? 'is-active' : ''}" type="button" data-pop="popPresets" title="常用改写预设（改写与对照微调均可用）">
+      ${ICONS.bookmark}<span>预设</span>
+    </button>
+    <button class="dock-btn is-icon-only ${state.expandedEditor ? 'is-active' : ''}" type="button" data-dock-action="toggle-expand" title="${state.expandedEditor ? '收起大编辑区' : '展开大编辑区'}">
+      ${state.expandedEditor ? ICONS.shrinkText : ICONS.expandText}
+    </button>
+  `;
+
+  if (state.view === 'review') {
+    leftTools = `
+      <div class="pager-group" title="翻看多版本">
+        <button class="pager-btn" type="button" data-dock-action="prev-ver" ${verIdx <= 1 ? 'disabled' : ''}>${ICONS.chevronLeft}</button>
+        <span class="pager-label">${verIdx}/${verTotal}</span>
+        <button class="pager-btn" type="button" data-dock-action="next-ver" ${verIdx >= verTotal ? 'disabled' : ''}>${ICONS.chevronRight}</button>
+      </div>
+      <button class="dock-btn is-icon-only ${state.cleanPreview ? 'is-active' : ''}" type="button" data-dock-action="toggle-clean" title="${state.cleanPreview ? '显示原位绿笔对照' : '只看新稿'}">
+        ${state.cleanPreview ? ICONS.eyeOff : ICONS.eye}
+      </button>
+      <button class="dock-btn is-icon-only" type="button" data-dock-action="regen-ver" title="换一版">${ICONS.refresh}</button>
+      <span class="dock-sep"></span>
+      <button class="dock-btn ${state.openPopover === 'popPresets' ? 'is-active' : ''}" type="button" data-pop="popPresets" title="对照微调预设">
+        ${ICONS.bookmark}<span>预设</span>
+      </button>
+      <button class="dock-btn ${state.openPopover === 'popModel' ? 'is-active' : ''}" type="button" data-pop="popModel" title="切换模型与思考深度">
+        <span>${curModel.short}</span>${thinkBarsHtml}
+      </button>
+      <button class="dock-btn is-icon-only ${state.expandedEditor ? 'is-active' : ''}" type="button" data-dock-action="toggle-expand" title="展开/收起大编辑区">
+        ${state.expandedEditor ? ICONS.shrinkText : ICONS.expandText}
+      </button>
+    `;
+  }
+
+  let primaryActions = '';
+  if (state.view === 'review') {
+    primaryActions = `
+      <button class="btn-secondary" type="button" data-dock-action="reject-active">退回 <span class="btn-kbd-hint">Esc</span></button>
+      <button class="btn-primary" type="button" data-dock-action="accept-active">收下 <span class="btn-kbd-hint">↵</span></button>
+    `;
+  } else if (state.view === 'generating') {
+    primaryActions = `
+      <button class="btn-secondary ${state.paused ? '' : 'is-stop'}" type="button" data-dock-action="toggle-pause">
+        ${state.paused ? ICONS.play : ICONS.stop}<span>${state.paused ? '继续' : '停下'}</span>
+      </button>
+      <button class="btn-primary" type="button" data-dock-action="submit-input" title="回车发送补充说明，Ctrl+回车稍后发送">
+        <span>补充</span>${ICONS.arrowUp}
+      </button>
+    `;
+  } else {
+    const sendLabel = state.mode === 'dialogue' ? '提问' : (state.view === 'empty' && state.emptyScope === 'continue' ? '续写' : '发送');
+    primaryActions = `
+      <button class="btn-primary" type="button" data-dock-action="submit-input">
+        <span>${sendLabel}</span>${ICONS.arrowUp}
+      </button>
+    `;
+  }
+
+  return `
+    <div class="dock-left">${leftTools}</div>
+    <div class="dock-right">
+      <div class="dock-right-sub">
+        <button class="dock-btn is-icon-only ${state.showHistory ? 'is-active' : ''}" type="button" data-dock-action="toggle-history" title="多会话与前面说过的">${ICONS.clock}</button>
+        <button class="dock-btn is-icon-only" type="button" data-dock-action="handoff-buddy" title="带着选区与要求转交写作搭子星璃">${ICONS.buddy}</button>
+      </div>
+      <span class="dock-sep"></span>
+      <div class="dock-right-main">${primaryActions}</div>
+    </div>
+  `;
+}
+
+function renderPopovers() {
+  // 1. 模式菜单
+  document.getElementById('popModeList').innerHTML = MODES.map(m => `
+    <button class="pop-item ${state.mode === m.id ? 'is-selected' : ''}" type="button" onclick="selectMode('${m.id}')">
+      ${ICONS[m.icon]}
+      <span class="pop-item-main">
+        <span class="pop-item-title">${m.label}</span>
+        <span class="pop-item-desc">${m.desc}</span>
+      </span>
+      ${state.mode === m.id ? `<span class="pop-check">${ICONS.check}</span>` : ''}
+    </button>
+  `).join('');
+
+  // 2. 模型与思考菜单
+  document.getElementById('popModelList').innerHTML = MODELS.map(m => `
+    <button class="pop-item ${state.modelId === m.id ? 'is-selected' : ''}" type="button" onclick="selectModel('${m.id}')">
+      <span class="pop-item-main">
+        <span class="pop-item-title">${m.name}</span>
+        <span class="pop-item-desc">${m.desc}</span>
+      </span>
+      ${state.modelId === m.id ? `<span class="pop-check">${ICONS.check}</span>` : ''}
+    </button>
+  `).join('');
+  const curT = THINK_LEVELS.find(t => t.id === state.thinkLevel) || THINK_LEVELS[2];
+  document.getElementById('thinkValLabel').textContent = curT.label;
+  document.getElementById('thinkTrack').innerHTML = THINK_LEVELS.map(t => `
+    <button class="think-stop ${state.thinkLevel === t.id ? 'is-active' : ''}" type="button" onclick="selectThink('${t.id}')">
+      <span class="think-dot"></span>
+      <span>${t.label}</span>
+    </button>
+  `).join('');
+
+  // 3. 预设菜单
+  document.getElementById('popPresetList').innerHTML = PRESETS.map((p, idx) => `
+    <button class="pop-item" type="button" onclick="applyPreset(${idx})">
+      <span class="pop-item-main">
+        <span class="pop-item-title">${p.label}</span>
+        <span class="pop-item-desc">${p.desc}</span>
+      </span>
+    </button>
+  `).join('');
+
+  // 4. @ 引用与 / 技能菜单
+  document.getElementById('popMentionList').innerHTML = MENTIONS.map((m, idx) => `
+    <button class="pop-item" type="button" onclick="addMention(${idx})">
+      <span class="pop-item-main">
+        <span class="pop-item-title">${escapeHtml(m.label)}</span>
+        <span class="pop-item-desc">${escapeHtml(m.desc)}</span>
+      </span>
+    </button>
+  `).join('');
+
+  // 5. 会话菜单
+  document.getElementById('popSessionList').innerHTML = SESSIONS.map(s => `
+    <button class="pop-item ${state.activeSessionId === s.id ? 'is-selected' : ''}" type="button" onclick="switchSession('${s.id}')">
+      <span class="pop-item-main">
+        <span class="pop-item-title">${escapeHtml(s.title)}</span>
+        <span class="pop-item-desc">${s.updated} · ${s.turns.length} 轮记录</span>
+      </span>
+      ${state.activeSessionId === s.id ? `<span class="pop-check">${ICONS.check}</span>` : ''}
+    </button>
+  `).join('');
+}
+
+/* ==========================================================================
+ * 事件绑定与交互逻辑
+ * ========================================================================== */
+function bindShelfEvents() {
+  const shelf = document.getElementById('capsuleShelf');
+
+  shelf.querySelectorAll('.place-row[data-place]').forEach(row => {
+    const pid = row.dataset.place;
+    row.addEventListener('mouseenter', () => {
+      state.hoveredPlaceId = pid;
+      updateHoverSync();
+    });
+    row.addEventListener('mouseleave', () => {
+      state.hoveredPlaceId = null;
+      updateHoverSync();
+    });
+  });
+
+  shelf.querySelectorAll('input[data-note-id]').forEach(inp => {
+    inp.addEventListener('input', e => {
+      const p = state.places.find(x => x.id === inp.dataset.noteId);
+      if (p) p.customNote = e.target.value;
+    });
+    inp.addEventListener('click', e => e.stopPropagation());
+  });
+
+  shelf.querySelectorAll('[data-action]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const act = btn.dataset.action;
+      const id = btn.dataset.id;
+      if (act === 'set-scope') {
+        state.emptyScope = btn.dataset.val;
+        state.mode = state.emptyScope === 'continue' ? 'continue' : 'rewrite';
+        renderCapsule(); renderManuscript();
+      } else if (act === 'load-annotations') {
+        state.places = JSON.parse(JSON.stringify(INITIAL_PLACES));
+        state.view = 'notes';
+        state.mode = 'rewrite';
+        renderCapsule(); renderManuscript();
+        showToast('已载入本章 3 条待处理批注，点右侧虚线框可直接微调意见');
+      } else if (act === 'switch-continue') {
+        state.view = 'empty';
+        state.emptyScope = 'continue';
+        state.mode = 'continue';
+        renderCapsule(); renderManuscript();
+      } else if (act === 'clear-places') {
+        state.view = 'empty';
+        state.emptyScope = 'wholeChapter';
+        renderCapsule(); renderManuscript();
+      } else if (act === 'jump-place') {
+        scrollToPlace(id);
+      } else if (act === 'remove-place') {
+        state.places = state.places.filter(x => x.id !== id);
+        if (!state.places.length) state.view = 'empty';
+        renderCapsule(); renderManuscript();
+      } else if (act === 'toggle-thinking') {
+        state.thinkingOpen = !state.thinkingOpen;
+        renderCapsule();
+      } else if (act === 'finish-now') {
+        finishStreamingImmediately();
+      } else if (act === 'resume-stream') {
+        state.paused = false;
+        startSimulatedStream();
+        renderCapsule();
+      } else if (act === 'edit-queue') {
+        const q = state.queue.find(x => x.id === id);
+        if (q) {
+          document.getElementById('composerInput').value = q.text;
+          document.getElementById('composerInput').focus();
+          state.queue = state.queue.filter(x => x.id !== id);
+          renderCapsule();
+          showToast('已取回输入框重新编辑');
+        }
+      } else if (act === 'del-queue') {
+        state.queue = state.queue.filter(x => x.id !== id);
+        renderCapsule();
+      } else if (act === 'accept-one') {
+        acceptPlace(id);
+      } else if (act === 'reject-one') {
+        rejectPlace(id);
+      } else if (act === 'accept-all') {
+        acceptAllPlaces();
+      } else if (act === 'reject-all') {
+        rejectAllPlaces();
+      } else if (act === 'copy-dialogue') {
+        showToast('已复制 AI 对话分析');
+      } else if (act === 'dialogue-to-rewrite') {
+        state.mode = 'rewrite';
+        state.view = 'notes';
+        document.getElementById('composerInput').value = '突出星瑕照本宣科与星瑾心理防线的错位感，保留结尾余额 19,800 的冷幽默落点。';
+        renderCapsule(); renderManuscript();
+      } else if (act === 'open-right-chat') {
+        toggleRightChat(true);
+      } else if (act === 'open-sessions-pop') {
+        togglePopover('popSessions', e);
+      } else if (act === 'new-session') {
+        createNewSession();
+      } else if (act === 'close-history') {
+        state.showHistory = false;
+        renderCapsule();
+      } else if (act === 'copy-turn') {
+        showToast('已复制该轮产出片段');
+      } else if (act === 'reuse-prompt') {
+        document.getElementById('composerInput').value = btn.dataset.text || '';
+        state.showHistory = false;
+        renderCapsule();
+        document.getElementById('composerInput').focus();
+      }
+    });
+  });
+}
+
+function bindDockEvents() {
+  const dock = document.getElementById('capsuleDock');
+  dock.querySelectorAll('[data-pop]').forEach(btn => {
+    btn.addEventListener('click', e => togglePopover(btn.dataset.pop, e));
+  });
+  dock.querySelectorAll('[data-dock-action]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      closeAllPopovers();
+      const act = btn.dataset.dockAction;
+      if (act === 'toggle-expand') {
+        state.expandedEditor = !state.expandedEditor;
+        renderCapsule();
+        document.getElementById('composerInput').focus();
+      } else if (act === 'toggle-history') {
+        state.showHistory = !state.showHistory;
+        renderCapsule();
+      } else if (act === 'handoff-buddy') {
+        handoffToXingli();
+      } else if (act === 'toggle-clean') {
+        state.cleanPreview = !state.cleanPreview;
+        renderCapsule(); renderManuscript();
+      } else if (act === 'prev-ver') {
+        stepVersion(-1);
+      } else if (act === 'next-ver') {
+        stepVersion(1);
+      } else if (act === 'regen-ver') {
+        regenerateActivePlace();
+      } else if (act === 'accept-active') {
+        const inpVal = document.getElementById('composerInput').value.trim();
+        if (inpVal) {
+          submitFromComposer(false);
+        } else {
+          acceptPlace(state.activePlaceId);
+        }
+      } else if (act === 'reject-active') {
+        rejectPlace(state.activePlaceId);
+      } else if (act === 'toggle-pause') {
+        togglePauseStream();
+      } else if (act === 'submit-input') {
+        submitFromComposer(false);
+      }
+    });
+  });
+}
+
+/* 菜单动作 */
+function selectMode(id) {
+  state.mode = id;
+  closeAllPopovers();
+  if (id === 'dialogue') {
+    state.view = 'dialogue';
+  } else if (id === 'continue') {
+    state.view = 'empty';
+    state.emptyScope = 'continue';
+  } else if (state.view === 'dialogue') {
+    state.view = state.places.length ? 'notes' : 'empty';
+    state.emptyScope = 'wholeChapter';
+  }
+  renderCapsule(); renderManuscript();
+}
+
+function selectModel(id) {
+  state.modelId = id;
+  closeAllPopovers();
+  renderCapsule();
+  const m = MODELS.find(x => x.id === id);
+  showToast(`已切换至 ${m.name}`);
+}
+
+function selectThink(id) {
+  state.thinkLevel = id;
+  renderCapsule();
+  renderPopovers();
+}
+
+function resetModelDefault() {
+  state.modelId = 'main-neon';
+  state.thinkLevel = 'med';
+  closeAllPopovers();
+  renderCapsule();
+  showToast('已恢复默认模型与思考档位');
+}
+
+function applyPreset(idx) {
+  const p = PRESETS[idx];
+  const inp = document.getElementById('composerInput');
+  inp.value = p.text;
+  closeAllPopovers();
+  inp.focus();
+  showToast(`已填入预设「${p.label}」，可先微调再发送`);
+}
+
+function addMention(idx) {
+  const m = MENTIONS[idx];
+  if (!state.refs.some(r => r.label === m.label)) {
+    state.refs.push({ kind: m.kind, label: m.label });
+  }
+  closeAllPopovers();
+  renderRefChips();
+  document.getElementById('composerInput').focus();
+}
+
+function removeRef(idx) {
+  state.refs.splice(idx, 1);
+  renderRefChips();
+}
+
+function switchSession(sid) {
+  state.activeSessionId = sid;
+  closeAllPopovers();
+  renderCapsule();
+  renderRightChatBody();
+}
+
+function createNewSession() {
+  const nextIdx = SESSIONS.length + 1;
+  const newSess = {
+    id: `s${nextIdx}`,
+    title: `第 2 章 · 新行内会话 #${nextIdx}`,
+    updated: '刚刚',
+    turns: [
+      {
+        round: '第 1 轮',
+        time: '刚刚',
+        status: 'dialogue',
+        statusLabel: '新话题',
+        prompt: '（新会话已建立，前序会话保留在下拉列表随时可切回）',
+        summary: '可直接输入修改要求、@引用设定或切换纯对话模式。',
+        copyText: '',
+      },
+    ],
+  };
+  SESSIONS.unshift(newSess);
+  state.activeSessionId = newSess.id;
+  closeAllPopovers();
+  renderCapsule();
+  renderRightChatBody();
+  showToast('已新建行内会话');
+}
+
+/* 对照操作：翻版、换一版、收下、退回、8秒撤回 */
+function stepVersion(delta) {
+  const p = state.places.find(x => x.id === state.activePlaceId);
+  if (!p) return;
+  p.versionIdx = Math.max(0, Math.min(p.versions.length - 1, p.versionIdx + delta));
+  renderCapsule(); renderManuscript();
+}
+
+function regenerateActivePlace() {
+  const p = state.places.find(x => x.id === state.activePlaceId);
+  if (!p) return;
+  const alt = p.id === 'p1'
+    ? '星瑾没有去碰那张卡，只把刚放下的书包带往肩上又拢了拢。'
+    : (p.id === 'p2'
+      ? '她的视线落在草莓蛋糕上歪斜的三个字上，良久没有出声。'
+      : '蛋糕在餐桌上放到半夜，奶油微微塌了半角，恰好盖住半个“瑾”字。');
+  if (!p.versions.includes(alt)) p.versions.push(alt);
+  p.versionIdx = p.versions.length - 1;
+  p.status = 'ready';
+  renderCapsule(); renderManuscript();
+  showToast(`已为第 ${p.num} 处生成第 ${p.versions.length} 版`);
+}
+
+function acceptPlace(pid) {
+  const p = state.places.find(x => x.id === pid);
+  if (!p) return;
+  state.snapshotBeforeAccept = JSON.parse(JSON.stringify(state.places));
+  p.status = 'accepted';
+  const nextReady = state.places.find(x => x.status === 'ready');
+  if (nextReady) state.activePlaceId = nextReady.id;
+  renderCapsule(); renderManuscript();
+  showUndoBanner(`已收下第 ${p.num} 处修改，对应批注已标记处理`);
+}
+
+function rejectPlace(pid) {
+  const p = state.places.find(x => x.id === pid);
+  if (!p) return;
+  p.status = 'rejected';
+  const nextReady = state.places.find(x => x.status === 'ready');
+  if (nextReady) state.activePlaceId = nextReady.id;
+  renderCapsule(); renderManuscript();
+  showToast(`已退回第 ${p.num} 处`);
+}
+
+function acceptAllPlaces() {
+  state.snapshotBeforeAccept = JSON.parse(JSON.stringify(state.places));
+  state.places.forEach(p => { if (p.status === 'ready') p.status = 'accepted'; });
+  renderCapsule(); renderManuscript();
+  showUndoBanner('已收下全部 3 处修改，并同一步标记对应批注已处理');
+}
+
+function rejectAllPlaces() {
+  state.places.forEach(p => { if (p.status === 'ready') p.status = 'rejected'; });
+  renderCapsule(); renderManuscript();
+  showToast('已全部退回，正文恢复原样');
+}
+
+function showUndoBanner(text) {
+  const banner = document.getElementById('undoBanner');
+  document.getElementById('undoBannerText').textContent = text;
+  banner.classList.add('is-visible');
+  clearTimeout(state.undoTimer);
+  state.undoTimer = setTimeout(() => banner.classList.remove('is-visible'), 8000);
+}
+
+/* 模拟流式 AI 引擎 */
+function stopStreamTimer() {
+  if (state.streamTimer) {
+    clearInterval(state.streamTimer);
+    state.streamTimer = null;
+  }
+}
+
+function startSimulatedStream() {
+  stopStreamTimer();
+  state.streaming = true;
+  state.paused = false;
+  const fullP2 = state.places[1].versions[0];
+  let idx = Math.max(6, state.streamTextP2.length);
+  if (idx >= fullP2.length) idx = 4;
+
+  state.streamTimer = setInterval(() => {
+    if (state.paused || state.view !== 'generating') {
+      stopStreamTimer();
+      return;
+    }
+    idx += 2;
+    state.streamTextP2 = fullP2.slice(0, idx);
+    renderManuscript();
+    if (idx >= fullP2.length) {
+      stopStreamTimer();
+      state.places.forEach(p => { p.status = 'ready'; });
+      state.streaming = false;
+      state.view = 'review';
+      renderCapsule(); renderManuscript();
+      showToast('3 处改写已完成，可在多处总览里逐一或全部收下');
+    }
+  }, 150);
+}
+
+function finishStreamingImmediately() {
+  stopStreamTimer();
+  state.streaming = false;
+  state.paused = false;
+  state.places.forEach(p => { p.status = 'ready'; });
+  state.view = 'review';
+  renderCapsule(); renderManuscript();
+  showToast('已一键出完 3 处草稿');
+}
+
+function togglePauseStream() {
+  if (state.paused) {
+    state.paused = false;
+    startSimulatedStream();
+    renderCapsule();
+  } else {
+    state.paused = true;
+    stopStreamTimer();
+    renderCapsule();
+    showToast('已暂停生成，已完成处与排队指令均已保留');
+  }
+}
+
+function submitFromComposer(isLaterQueue) {
+  const inp = document.getElementById('composerInput');
+  const val = inp.value.trim();
+
+  if (state.view === 'generating') {
+    if (!val) return showToast('请输入要补充或排队的要求');
+    state.queue.push({
+      id: 'q' + Date.now(),
+      kind: isLaterQueue ? 'later' : 'followup',
+      text: val,
+    });
+    inp.value = '';
+    renderCapsule();
+    showToast(isLaterQueue ? '已加入「稍后发送」队列' : '已作为「补充说明」追加到本轮');
+    return;
+  }
+
+  if (state.mode === 'dialogue') {
+    if (val) {
+      state.explanationText = `关于「${escapeHtml(val)}」：本章节奏已经很稳，星瑕的“照条办事”与星瑾的“不被理解”刚好形成对照；如果想让张力再沉半格，只需在关门声后多留半拍停顿。`;
+      inp.value = '';
+    }
+    state.view = 'dialogue';
+    renderCapsule();
+    showToast('已回答你的问题（未改动正文）');
+    return;
+  }
+
+  if (state.view === 'empty' && state.emptyScope === 'continue') {
+    state.continuedDraft = '桌上的草莓蛋糕还亮着一点淡红的边，她起身把盒盖重新合上，动作轻得像怕惊动紧闭的房门。';
+    inp.value = '';
+    renderManuscript();
+    showToast('已在光标处续写下一句');
+    return;
+  }
+
+  // 进入模拟流式改写
+  inp.value = '';
+  state.places[0].status = 'ready';
+  state.places[1].status = 'writing';
+  state.places[2].status = 'queued';
+  state.streamTextP2 = '她盯着奶油上';
+  state.view = 'generating';
+  renderCapsule(); renderManuscript();
+  startSimulatedStream();
+}
+
+/* 转交写作搭子星璃 */
+function handoffToXingli() {
+  const inpVal = document.getElementById('composerInput').value.trim();
+  const bubble = document.getElementById('xingliBubble');
+  const body = document.getElementById('xingliBubbleBody');
+  const exc = document.getElementById('xingliBubbleExcerpt');
+  const count = state.places.length;
+  body.textContent = `已接过《用钱说话》的 ${count} 处选区${inpVal ? '和你刚写的要求' : ''}，我们可以在这边先聊透星瑾的心理再改回稿纸。`;
+  exc.style.display = 'block';
+  exc.textContent = inpVal
+    ? `要求：“${inpVal}”`
+    : `首处选区：“${state.places[0]?.orig || '星瑾没去碰那张卡。'}”`;
+  bubble.classList.add('is-open');
+}
+function closeXingliBubble() {
+  document.getElementById('xingliBubble').classList.remove('is-open');
+}
+
+/* 右侧聊天面板 */
+function renderRightChatBody() {
+  const sess = getActiveSession();
+  document.getElementById('rightChatTitle').textContent = sess.title;
+  document.getElementById('rightChatBody').innerHTML = sess.turns.slice().reverse().map(t => `
+    <div class="chat-msg is-user">
+      <div class="chat-msg-meta">作者 · ${t.time}</div>
+      <div>${escapeHtml(t.prompt)}</div>
+    </div>
+    <div class="chat-msg is-ai">
+      <div class="chat-msg-meta">行内助手 · ${t.statusLabel}</div>
+      <div>${escapeHtml(t.summary)}</div>
+    </div>
+  `).join('');
+}
+
+function toggleRightChat(forceOpen) {
+  state.rightChatOpen = typeof forceOpen === 'boolean' ? forceOpen : !state.rightChatOpen;
+  const el = document.getElementById('rightChatIsland');
+  el.classList.toggle('is-open', state.rightChatOpen);
+  if (state.rightChatOpen) {
+    renderRightChatBody();
+    state.showHistory = false;
+    renderCapsule();
+  }
+}
+
+/* 单处选区浮框 */
+function renderSingleFloat() {
+  document.getElementById('selectionFloat').classList.toggle('is-visible', state.singleFloatOpen);
+  document.getElementById('selFloatHist').classList.toggle('is-open', state.singleFloatHistoryOpen);
+}
+function fillFloatPreset(t) {
+  const el = document.getElementById('floatInput');
+  el.value = t;
+  el.focus();
+}
+function closeSingleFloatAndDock() {
+  state.singleFloatOpen = false;
+  renderSingleFloat();
+  applyDemoState('notes');
+}
+function runFloatRewrite() {
+  state.singleFloatOpen = false;
+  renderSingleFloat();
+  applyDemoState('review');
+  showToast('单处改写已落笔并进入原位绿笔对照');
+}
+
+/* 报错态切换 */
+function setErrorKind(k) {
+  state.errorKind = k;
+  renderCapsule();
+}
+function recoverFromError() {
+  state.modelId = 'fast-ds';
+  state.view = 'notes';
+  renderCapsule(); renderManuscript();
+  showToast('已切至 快速 · DeepSeek V4 并恢复你的选区');
+}
+
+/* ==========================================================================
+ * 7 大演示状态一键切换（同时支持 URL 参数便于 Playwright 精确截图）
+ * ========================================================================== */
+const STATE_LABELS = {
+  collapsed:  '① 收起态',
+  empty:      '② 空态/续写',
+  notes:      '③ 多处引用+批注',
+  generating: '④ 生成中+排队',
+  review:     '⑤ 对照态',
+  dialogue:   '⑥ 对话+@+大编辑区',
+  error:      '⑦ 没接模型报错',
+};
+
+function applyDemoState(st, opts = {}) {
+  stopStreamTimer();
+  closeAllPopovers();
+  state.showHistory = false;
+  state.singleFloatOpen = false;
+  renderSingleFloat();
+
+  const inp = document.getElementById('composerInput');
+  state.view = st;
+
+  if (st === 'collapsed') {
+    state.places = JSON.parse(JSON.stringify(INITIAL_PLACES));
+    state.expandedEditor = false;
+  } else if (st === 'empty') {
+    state.emptyScope = 'continue';
+    state.mode = 'continue';
+    state.refs = [];
+    state.expandedEditor = false;
+    inp.value = '';
+  } else if (st === 'notes') {
+    state.places = JSON.parse(JSON.stringify(INITIAL_PLACES));
+    state.activePlaceId = 'p1';
+    state.mode = 'rewrite';
+    state.refs = [];
+    state.expandedEditor = false;
+    inp.value = '三处连起来读，语气要一致';
+  } else if (st === 'generating') {
+    state.places = JSON.parse(JSON.stringify(INITIAL_PLACES));
+    state.places[0].status = 'ready';
+    state.places[1].status = 'writing';
+    state.places[2].status = 'queued';
+    state.activePlaceId = 'p2';
+    state.mode = 'rewrite';
+    state.refs = [];
+    state.thinkingOpen = true;
+    state.paused = false;
+    state.expandedEditor = false;
+    state.streamTextP2 = '她盯着奶油上那三个字，盯到蜡油似的';
+    inp.value = '';
+    if (!opts.staticShot) startSimulatedStream();
+  } else if (st === 'review') {
+    state.places = JSON.parse(JSON.stringify(INITIAL_PLACES));
+    state.places.forEach(p => { p.status = 'ready'; p.versionIdx = 0; });
+    state.activePlaceId = 'p1';
+    state.mode = 'rewrite';
+    state.refs = [];
+    state.cleanPreview = false;
+    state.thinkingOpen = false;
+    state.expandedEditor = false;
+    inp.value = '';
+  } else if (st === 'dialogue') {
+    state.mode = 'dialogue';
+    state.refs = [
+      { kind: 'canon', label: '@星瑾' },
+      { kind: 'canon', label: '@那张卡' },
+      { kind: 'cross', label: '第1章选区 · “书桌上放着一本《如何做个好哥哥》”' },
+      { kind: 'skill', label: '/情绪潜台词' },
+    ];
+    state.thinkingOpen = false;
+    state.expandedEditor = true;
+    inp.value = '请帮我核对这一章的情绪转折：星瑕按照第 1 章的清单存了两万块又买了草莓蛋糕，但星瑾反而更冷了。\n\n1. 这种“好心办错事”的错位感够不够自然？\n2. 结尾余额 19,800 留白会不会太轻，需要再补一句星瑕的反应吗？';
+  } else if (st === 'error') {
+    state.errorKind = opts.errorKind || 'nomodel';
+    state.expandedEditor = false;
+  }
+
+  renderManuscript();
+  renderCapsule();
+
+  // 智能滚动稿纸，让对应绿笔对照/高亮段落自然呈现在悬浮舱上方视野内
+  const scrollEl = document.getElementById('manuscriptScroll');
+  if (scrollEl) {
+    if (st === 'review' || st === 'generating') {
+      scrollEl.scrollTo({ top: 195, behavior: opts.staticShot ? 'auto' : 'smooth' });
+    } else if (st === 'notes') {
+      scrollEl.scrollTo({ top: 140, behavior: opts.staticShot ? 'auto' : 'smooth' });
+    } else if (st === 'empty') {
+      scrollEl.scrollTo({ top: 260, behavior: opts.staticShot ? 'auto' : 'smooth' });
+    } else {
+      scrollEl.scrollTo({ top: 0, behavior: opts.staticShot ? 'auto' : 'smooth' });
+    }
+  }
+
+  // 更新演示菜单高亮
+  document.querySelectorAll('.demo-state-btn').forEach(b => {
+    b.classList.toggle('is-active', b.dataset.state === st);
+  });
+}
+
+function updateDemoBadge() {
+  document.getElementById('demoPillLabel').textContent = STATE_LABELS[state.view] || state.view;
+}
+
+/* 宽度切换与实时拖动 */
+function setWidthMode(mode) {
+  state.widthMode = mode;
+  state.customWidthPx = null;
+  const wrap = document.getElementById('editorPaneWrap');
+  wrap.dataset.widthMode = mode;
+
+  if (mode === 'wide') {
+    wrap.style.width = '100%';
+    wrap.classList.remove('is-narrow');
+    document.getElementById('demoWidthBadge').textContent = '1440';
+    document.getElementById('statusWidthReadout').textContent = '编辑区 常规宽';
+  } else if (mode === 'medium') {
+    wrap.style.width = '900px';
+    wrap.classList.remove('is-narrow');
+    document.getElementById('demoWidthBadge').textContent = '900';
+    document.getElementById('statusWidthReadout').textContent = '编辑区 900px';
+  } else {
+    wrap.style.width = '520px';
+    wrap.classList.add('is-narrow');
+    document.getElementById('demoWidthBadge').textContent = '520';
+    document.getElementById('statusWidthReadout').textContent = '编辑区 520px';
+  }
+  document.querySelectorAll('.demo-chip-btn[data-width]').forEach(b => {
+    b.classList.toggle('is-active', b.dataset.width === mode);
+  });
+}
+
+/* 明暗主题切换 */
+function setTheme(theme) {
+  state.theme = theme;
+  document.documentElement.setAttribute('data-nb-appearance', theme);
+  document.getElementById('themeIconSun').style.display = theme === 'dark' ? 'block' : 'none';
+  document.getElementById('themeIconMoon').style.display = theme === 'light' ? 'block' : 'none';
+}
+
+function toggleZenMode() {
+  state.zenMode = !state.zenMode;
+  state.sidebarCollapsed = state.zenMode;
+  document.getElementById('sidebarIsland').classList.toggle('is-collapsed', state.sidebarCollapsed);
+  showToast(state.zenMode ? '已进入专注写作视图' : '已退出专注写作视图');
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function escapeAttr(str) {
+  return escapeHtml(str);
+}
+
+/* ==========================================================================
+ * 初始化与全局事件
+ * ========================================================================== */
+function init() {
+  // 顶栏按钮
+  document.getElementById('btnToggleSidebar').addEventListener('click', () => {
+    state.sidebarCollapsed = !state.sidebarCollapsed;
+    document.getElementById('sidebarIsland').classList.toggle('is-collapsed', state.sidebarCollapsed);
+  });
+  document.getElementById('btnToggleTheme').addEventListener('click', () => {
+    setTheme(state.theme === 'light' ? 'dark' : 'light');
+  });
+
+  // 收起/展开悬浮舱
+  document.getElementById('collapsedPill').addEventListener('click', () => {
+    applyDemoState(state.places.some(p => p.status === 'ready') ? 'review' : 'empty');
+  });
+  document.getElementById('capsuleCrown').addEventListener('click', () => {
+    applyDemoState('collapsed');
+  });
+
+  // 撤回按钮
+  document.getElementById('btnUndoAccept').addEventListener('click', () => {
+    if (state.snapshotBeforeAccept) {
+      state.places = state.snapshotBeforeAccept;
+      state.snapshotBeforeAccept = null;
+      document.getElementById('undoBanner').classList.remove('is-visible');
+      renderCapsule(); renderManuscript();
+      showToast('已一步撤销刚收下的修改');
+    }
+  });
+
+  // 演示抽屉
+  const demoBtn = document.getElementById('btnDemoDrawer');
+  const demoDrawer = document.getElementById('demoDrawer');
+  demoBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = demoDrawer.classList.toggle('is-open');
+    demoBtn.classList.toggle('is-open', open);
+    demoBtn.setAttribute('aria-expanded', String(open));
+  });
+  document.querySelectorAll('.demo-state-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      applyDemoState(b.dataset.state);
+      demoDrawer.classList.remove('is-open');
+      demoBtn.classList.remove('is-open');
+    });
+  });
+  document.querySelectorAll('.demo-chip-btn[data-width]').forEach(b => {
+    b.addEventListener('click', () => {
+      setWidthMode(b.dataset.width);
+      demoDrawer.classList.remove('is-open');
+      demoBtn.classList.remove('is-open');
+    });
+  });
+  document.getElementById('btnToggleSingleFloat').addEventListener('click', () => {
+    state.singleFloatOpen = !state.singleFloatOpen;
+    state.singleFloatHistoryOpen = true;
+    renderSingleFloat();
+    demoDrawer.classList.remove('is-open');
+    demoBtn.classList.remove('is-open');
+  });
+
+  // 单处浮框按钮
+  document.getElementById('btnCloseFloat').addEventListener('click', () => {
+    state.singleFloatOpen = false;
+    renderSingleFloat();
+  });
+  document.getElementById('btnFloatHistory').addEventListener('click', () => {
+    state.singleFloatHistoryOpen = !state.singleFloatHistoryOpen;
+    renderSingleFloat();
+  });
+
+  // 星璃搭子点击
+  document.getElementById('btnXingli').addEventListener('click', () => {
+    document.getElementById('xingliBubble').classList.toggle('is-open');
+  });
+
+  // 输入框快捷键（@ / 触发、大编辑区回车换行、生成中回车补充/Ctrl+回车稍后发送）
+  const compInput = document.getElementById('composerInput');
+  compInput.addEventListener('input', () => {
+    const v = compInput.value;
+    if (v.endsWith('@') || v.endsWith('/')) {
+      state.openPopover = 'popMention';
+      renderPopovers();
+      document.getElementById('popMention').classList.add('is-open');
+    }
+  });
+  compInput.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (state.openPopover) { closeAllPopovers(); return; }
+      applyDemoState('collapsed');
+      return;
+    }
+    if (e.key === 'Enter') {
+      if (state.view === 'generating') {
+        e.preventDefault();
+        submitFromComposer(e.ctrlKey || e.metaKey);
+        return;
+      }
+      if (state.expandedEditor) {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          submitFromComposer(false);
+        }
+        return;
+      }
+      if (!e.shiftKey) {
+        e.preventDefault();
+        submitFromComposer(false);
+      }
+    }
+  });
+
+  // 拖动调节编辑区宽度
+  const sash = document.getElementById('widthSash');
+  const wrap = document.getElementById('editorPaneWrap');
+  let dragging = false, startX = 0, startW = 0;
+  sash.addEventListener('mousedown', e => {
+    dragging = true;
+    startX = e.clientX;
+    startW = wrap.getBoundingClientRect().width;
+    sash.classList.add('is-dragging');
+    wrap.classList.add('is-dragging');
+    document.body.style.cursor = 'col-resize';
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const maxW = document.getElementById('editorStage').getBoundingClientRect().width - 12;
+    const nextW = Math.max(460, Math.min(maxW, startW + (e.clientX - startX) * 1.4));
+    wrap.style.width = `${Math.round(nextW)}px`;
+    wrap.classList.toggle('is-narrow', nextW <= 600);
+    document.getElementById('demoWidthBadge').textContent = `${Math.round(nextW)}`;
+    document.getElementById('statusWidthReadout').textContent = `编辑区 ${Math.round(nextW)}px`;
+  });
+  window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    sash.classList.remove('is-dragging');
+    wrap.classList.remove('is-dragging');
+    document.body.style.cursor = '';
+  });
+
+  // 全局点击关闭浮层
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.nb-popover') && !e.target.closest('[data-pop]')) {
+      closeAllPopovers();
+    }
+    if (!e.target.closest('.demo-corner')) {
+      demoDrawer.classList.remove('is-open');
+      demoBtn.classList.remove('is-open');
+    }
+  });
+
+  // 全局 Ctrl+J 呼出/收起
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+      e.preventDefault();
+      if (state.view === 'collapsed') applyDemoState('empty');
+      else applyDemoState('collapsed');
+    }
+  });
+
+  // 读取 URL 参数便于 Playwright 精准验收各个状态与明暗/宽度
+  const params = new URLSearchParams(location.search);
+  const initTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
+  const initWidth = params.get('width') || 'wide';
+  const initState = params.get('state') || 'review';
+  const staticShot = params.get('static') === '1';
+
+  setTheme(initTheme);
+  setWidthMode(initWidth);
+  applyDemoState(initState, { staticShot });
+
+  if (params.get('history') === '1') {
+    state.showHistory = true;
+    renderCapsule();
+  }
+  if (params.get('pop') && document.getElementById(params.get('pop'))) {
+    togglePopover(params.get('pop'));
+  }
+  if (params.get('float') === '1') {
+    state.singleFloatOpen = true;
+    state.singleFloatHistoryOpen = true;
+    renderSingleFloat();
+  }
+}
+
+init();
+</script>
+</body>
+</html>
