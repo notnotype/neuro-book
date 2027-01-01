@@ -20,6 +20,7 @@ const WORDS = {
     [SPLIT_FAILURES.unreadable]: "cheat.split.failed.unreadable",
     [SPLIT_FAILURES.empty]: "cheat.split.failed.empty",
     [SPLIT_FAILURES.world]: "cheat.split.failed.world",
+    [SPLIT_FAILURES.model]: "cheat.split.failed.model",
 } as const;
 
 /** 光说出了什么事还不知道怎么办的，另有一句；其余的说粗纲没有动、能再试。 */
@@ -30,9 +31,10 @@ const HINTS = {
     "cheat.split.failed.tooLong": "cheat.split.hint.tooLong",
     "cheat.split.failed.unreadable": "cheat.split.hint.unreadable",
     "cheat.split.failed.empty": "cheat.split.hint.empty",
+    "cheat.split.failed.model": "cheat.split.hint.model",
 } as const;
 /** 要去设置里换模型、换密钥的。 */
-const IN_SETTINGS = new Set<string>(["cheat.split.failed.auth", "cheat.split.failed.quota", "cheat.split.failed.tooLong"]);
+const IN_SETTINGS = new Set<string>(["cheat.split.failed.auth", "cheat.split.failed.quota", "cheat.split.failed.tooLong", "cheat.split.failed.model"]);
 
 export interface SplitFailureWords {
     readonly title: string;

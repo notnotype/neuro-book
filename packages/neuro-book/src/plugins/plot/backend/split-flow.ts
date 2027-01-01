@@ -13,10 +13,12 @@ import {Value} from "typebox/value";
 import {FlowError} from "nbook/plugins/workflow/shared/contracts";
 import type {FlowDefinition, FlowOutcome, FlowRun, JsonValue, WorkflowHost} from "nbook/plugins/workflow/shared/contracts";
 
+import {withExtra} from "../core/split/prompt";
 import {SPLIT_ASK, SPLIT_FAILURES, SPLIT_FLOW, splitKey, SplitResultSchema} from "../shared/split";
 import type {plotSplitContract, SplitInput, SplitPrompt, SplitResult} from "../shared/split";
+import {SPLIT_ROLE} from "../shared/split-settings";
+import type {SplitChoices} from "../shared/split-settings";
 
-const ROLE = "main";
 const CHECK = "check";
 /** 一次请求加宿主的两次重发。 */
 const MAX_CALLS = 3;
@@ -28,6 +30,9 @@ export interface SplitWork {
     check(project: string, input: SplitInput & {readonly refs: SplitPrompt["refs"]; readonly reply: string; readonly cut: boolean}): Promise<Reply<Pick<SplitResult, "beats" | "half" | "passed" | "seen" | "rows"> & {readonly readable: boolean}>>;
 }
 
+/** 读设置里的选择（`split-settings.ts`）；设置服务不在时是缺省的。 */
+export type ReadSplitChoices = () => SplitChoices;
+
 /** 合同里的值都是可序列化的 JSON；只是类型上没有索引签名。 */
 const json = (value: unknown): JsonValue => value as JsonValue;
 
@@ -37,7 +42,7 @@ function worldRead<T>(reply: Reply<T>): T {
     throw new FlowError(SPLIT_FAILURES.world, typeof detail?.code === "string" ? detail.code : reply.code);
 }
 
-export function splitFlow(work: SplitWork): FlowDefinition {
+export function splitFlow(work: SplitWork, choices: ReadSplitChoices): FlowDefinition {
     return {
         id: SPLIT_FLOW,
         version: 1,
@@ -59,15 +64,17 @@ export function splitFlow(work: SplitWork): FlowDefinition {
                 run: (input, context) => context.withBook(async (project) => {
                     const prompt = worldRead(await work.prompt(project, input as unknown as SplitInput));
                     if (prompt === null) throw new FlowError(SPLIT_FAILURES.empty, "nothing left to split");
-                    return json(prompt);
+                    // 设置在这一步读一次、随结果记下：这次拆分里后面的重发都照它，中途改设置从下一次起算。
+                    const {model, extra} = choices();
+                    return json({...prompt, user: withExtra(prompt.user, extra), model});
                 }),
             },
             split: {
                 kind: "model",
                 label: "拆成节拍",
                 run: async (input, context) => {
-                    const {system, user, maxTokens} = input as unknown as SplitPrompt;
-                    const reply = await context.generate({role: ROLE, system, user, maxTokens, stream: {channel: "main"}, returnOnLength: true});
+                    const {system, user, maxTokens, model} = input as unknown as SplitPrompt & {readonly model: string};
+                    const reply = await context.generate({...(model === "" ? {role: SPLIT_ROLE} : {model}), system, user, maxTokens, stream: {channel: "main"}, returnOnLength: true});
                     return {text: reply.text, cut: reply.stopReason === "length"};
                 },
             },
@@ -101,7 +108,7 @@ export function splitFlow(work: SplitWork): FlowDefinition {
 const isLive = (run: {readonly state: string}): boolean => run.state === "running" || run.state === "waiting";
 const refused = (code: string) => ({ok: false as const, code: "refused" as const, detail: {code}});
 
-export function remoteSplit(flows: WorkflowHost, models: ModelPort | null): RemoteImplementation<typeof plotSplitContract> {
+export function remoteSplit(flows: WorkflowHost, models: ModelPort | null, choices: ReadSplitChoices): RemoteImplementation<typeof plotSplitContract> {
     const find = async (project: string, run: string): Promise<FlowOutcome<FlowRun>> => {
         const found = await flows.get(run);
         return found.ok && found.value.summary.project !== project ? {ok: false, code: "unknown-run", detail: run} : found;
@@ -109,7 +116,10 @@ export function remoteSplit(flows: WorkflowHost, models: ModelPort | null): Remo
     return {
         methods: {
             start: async ({project, requestId, window, name, ...input}) => {
-                const model = models?.resolve({settings: {model: null, effort: null, approvalMode: "ask", readOnly: true}, purpose: "background", profile: SPLIT_FLOW, role: ROLE}) ?? {ok: false as const, code: "no-model"};
+                const chosen = choices().model;
+                const model = models?.resolve({settings: {model: chosen === "" ? null : chosen, effort: null, approvalMode: "ask", readOnly: true}, purpose: "background", profile: SPLIT_FLOW, ...(chosen === "" ? {role: SPLIT_ROLE} : {})}) ?? {ok: false as const, code: "no-model"};
+                // 单独给拆节拍选的用不了，不是没接模型：说清是哪一个，也不悄悄换成“主力”。
+                if (!model.ok && chosen !== "" && models !== null) return refused(model.code === "no-credentials" ? model.code : SPLIT_FAILURES.model);
                 if (!model.ok) return {ok: false, code: "unconfigured", detail: {code: model.code}};
                 const listed = await flows.list(project);
                 if (!listed.ok) return refused(listed.code);

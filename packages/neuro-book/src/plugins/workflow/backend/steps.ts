@@ -560,7 +560,7 @@ export class Execution {
         const candidateRoles = request.roles !== undefined && request.roles.length > 0
             ? request.roles
             : [request.role ?? "main"];
-        const resolved = resolveRolesWithPort(services.models, this.flow.id, candidateRoles);
+        const resolved = request.model === undefined ? resolveRolesWithPort(services.models, this.flow.id, candidateRoles) : resolveChosen(services.models, this.flow.id, request.model);
         if (!resolved.ok) throw new FlowError(resolved.code);
 
         const {role: resolvedRole, resolution} = resolved;
@@ -780,6 +780,13 @@ function resolveRolesWithPort(
         lastCode = resolution.code;
     }
     return {ok: false, code: lastCode};
+}
+
+/** 作者选的模型：不点名角色，按会话里选模型那样解析。 */
+function resolveChosen(port: ModelPort | null, profile: string, model: string): ReturnType<typeof resolveRolesWithPort> {
+    if (port === null) return {ok: false, code: "no-model"};
+    const resolution = port.resolve({settings: {...SETTINGS, model}, purpose: "background", profile});
+    return resolution.ok ? {ok: true, role: model, resolution} : {ok: false, code: resolution.code};
 }
 
 function resolveRoles(

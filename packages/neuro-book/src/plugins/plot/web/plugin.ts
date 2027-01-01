@@ -29,8 +29,8 @@ import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
-import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
-import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {modelsSettingsContract, PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
+import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {ARRANGE_SCENE_VIEW_COMMAND, HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, SCENE_RETURNING_STATE, sceneFormOf, STACK_SCENE_VIEWS_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, VIEW_HEAD_COLLAPSED, VIEW_OWN_HEAD, VIEW_SURFACE, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID, ZEN_STATE} from "nbook/plugins/workbench/shared/contracts";
@@ -43,6 +43,7 @@ import {windowCloseKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 import {boundText} from "nbook/shared/use-plugin-text";
+import {settingsPage} from "nbook/ui/settings/settings-page";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 
 import {descriptor} from "../plugin";
@@ -79,6 +80,8 @@ import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
 import {chapterOfSplit, SPLIT_FLOW} from "../shared/split";
+import {SPLIT_SECTION, SPLIT_SECTION_DECLARATION} from "../shared/split-settings";
+import {createSplitModels} from "./split-models";
 import {createAuditStats} from "./audit-stats";
 import {arrangeSketch} from "./nav-items";
 import {createPlotAuthorClient} from "./author";
@@ -403,6 +406,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         contributions: [
             knowingMarks.contribution,
             foreshadowMarks.contribution,
+            {capability: SETTINGS_PAGES_POINT, id: SPLIT_SECTION, declaration: SPLIT_SECTION_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: TIMELINE_PAGE, declaration: TIMELINE_PAGE_DECLARATION},
@@ -435,6 +439,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const newEntry = (): void => execute("nbook.canon.new-entry", {});
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
             const openModels = (): void => execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, layer: "user"});
+            const openSplitSettings = (): void => execute(OPEN_SETTINGS_COMMAND, {section: SPLIT_SECTION, layer: "user"});
             // 先交翻译端口：拍商店读进来的章名、卷名就按界面语言写。没有窗口引擎的测试场地按源语言取字
             const windowText = await context.services.resolve(windowTextKey);
             if (windowText.status === "resolved" && !context.signal.aborted) {
@@ -851,11 +856,12 @@ export const plotBrowserPlugin: PluginDefinition = {
                             });
                             return () => {
                                 const headSlots = viewHeadOf(props.context)?.slots.value ?? null;
-                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, draftPlace: draftPlace.value, places: cardPlaces, firstChapter, writing, ...actions});
+                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, draftPlace: draftPlace.value, places: cardPlaces, firstChapter, writing, onOpenSplitSettings: openSplitSettings, ...actions});
                                 // 编排景：这个视图的位置是三页签的右岛，“本章剧情”是其中一页，跟着编排页当前的章。
                                 const page = arrangeIsland.page.value;
                                 return h(Island, {island: arrangeIsland, headSlots}, () => h(View, {
                                     ...actions,
+                                    onOpenSplitSettings: openSplitSettings,
                                     firstChapter,
                                     writing,
                                     follow: () => page?.chapter() ?? null,
@@ -996,6 +1002,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
                                 onOpenModels: openModels,
+                                onOpenSplitSettings: openSplitSettings,
                             });
                         },
                     });
@@ -1003,8 +1010,13 @@ export const plotBrowserPlugin: PluginDefinition = {
                 initialState: () => ({}),
             };
 
+            const splitModels = createSplitModels(context.remote.use(modelsSettingsContract));
+            context.signal.addEventListener("abort", () => splitModels.dispose(), {once: true});
+            /** “拆节拍”设置的那一页：没有设置服务的测试场地没有设置窗口，也就没有这一页。 */
+            const splitSettingsPage = settingsPage(() => import("./components/settings/SplitSettingsPage.vue"), () => ({settings: settings.status === "resolved" ? settings.instance : null, models: splitModels}));
             return {
                 contributions: {
+                    [SETTINGS_PAGES_POINT]: {[SPLIT_SECTION]: splitSettingsPage},
                     [EDITOR_PAGES_POINT]: {
                         [CHAPTER_CHEAT_PAGE]: chapterCheatPage,
                         [CAUSAL_NET_PAGE]: tablePage<CausalNetPageState>("causalNet", () => import("./components/beats/CausalHubPage.vue"), () => ({worldId: "", direction: "auto"}), {

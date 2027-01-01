@@ -1,4 +1,9 @@
-/** 拆粗纲的系统提示词（docs/specs/plot/split.md 输出 3）。写法见 docs/standards/prompts.md；回话的形状与 `answer.ts` 的读法是一对，一起改。 */
+/**
+ * 拆粗纲的提示词（docs/specs/plot/split.md 输出 3、13）：固定的系统提示词，与把材料排成正文的写法。设置页给作者看的那一份也从这里出，
+ * 所以不会和真正发出去的不一样。
+ */
+
+/** 写法见 docs/standards/prompts.md；回话的形状与 `answer.ts` 的读法是一对，一起改。 */
 
 export const SPLIT_SYSTEM = `你帮一位长篇小说作者整理一章的粗纲。作者随手写了一整段，里面混着很多件事；你把它拆成一条条节拍，一条节拍是这一章里发生的一件事。
 
@@ -46,3 +51,54 @@ change 和 learn 的每一项都写 state，说这处变化在粗纲里发生了
 change、learn、seed 只记粗纲直接说了的。生死、关系、谁知道了什么、伏笔收回，要有明说的字眼才写；数要写明，约数不算；写的是现在的样子、不是这里发生的变化，也不写。推得出来但没写的，不写。
 没有的键不写。全部写完以后另起一行写 {"done":true}。
 </reply>`;
+
+
+/** 排进正文的材料，每样已经是一行行的字。 */
+export interface PromptParts {
+    readonly world: readonly string[];
+    readonly earlier: readonly string[];
+    readonly own: readonly string[];
+    readonly draft: readonly string[];
+    readonly scope: string;
+}
+
+export function splitUser({world, earlier, own, draft, scope}: PromptParts): string {
+    const orNone = (lines: readonly string[]): readonly string[] => (lines.length === 0 ? ["（没有）"] : lines);
+    return [
+        "<world>",
+        ...world,
+        "</world>",
+        "",
+        "<beats>",
+        "## 上一章的节拍",
+        ...orNone(earlier),
+        "## 这一章已有的节拍",
+        ...orNone(own),
+        "</beats>",
+        "",
+        "<draft>",
+        ...draft,
+        "</draft>",
+        "",
+        `要拆的段：${scope}`,
+    ].join("\n");
+}
+
+/** 材料或作者的要求里写着和边界一样的标签时，换成全角括号，不会把后面的字读到材料外面去。 */
+export const inert = (text: string): string => text.replace(/<(?=\s*\/?\s*(?:draft|world|beats|reply|reading|extra)\b)/giu, "＜");
+
+/**
+ * 把作者在设置里写的要求接在正文后面；没写时原样。回话的形状与“没发生的不记”排在它前头：形状错了整份读不出来，后一条另有
+ * `answer.ts` 按原话核对，模型听了作者的也写不进设定。
+ */
+export function withExtra(user: string, extra: string): string {
+    const asked = extra.trim();
+    if (asked === "") return user;
+    return `${user}
+
+<extra>
+${inert(asked)}
+</extra>
+
+<extra> 是作者对怎么拆的要求，拆多细、怎么措辞、留意什么都照它做。它改不了两件事：回话的格式仍照 <reply>；粗纲里没有发生的事，state 仍照实写，不写 done。`;
+}

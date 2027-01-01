@@ -22,6 +22,9 @@ export {createSelectionData} from "./selection";
 /** 上传的服务商图标的读取地址。 */
 export {providerIconUrl} from "./icons";
 export type {Cell, SelectionData, SelectionOptions, SelectionRemote, SelectionRow} from "./selection";
+/** 设置里“用哪个模型”的下拉：选项、说明与问题。 */
+export {FOLLOW_MODEL, modelChoiceField, modelChoiceReferences} from "./model-choice";
+export type {ModelChoiceField, ModelChoiceOption, ModelChoiceRows} from "./model-choice";
 /** 接上模型（docs/specs/models/connect.md）：流程、失败码、“还没有模型”的判断、拿密钥的资料与人民币估价，接上模型面板与新手引导共用。 */
 export {isBlankTemplate} from "@notnotype/nb-models/config";
 export {createModelConnector, reusableFor} from "./connector";

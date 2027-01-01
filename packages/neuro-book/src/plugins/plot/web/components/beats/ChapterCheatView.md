@@ -12,7 +12,7 @@
 - **头**：四个页签（粗纲、细纲、人物、伏笔）与“更多”，合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 33 到 38。面板头给了位置（`headSlots`）时，标题送进 `title`（只给读屏念）、页签进 `afterTitle`、“更多”进 `end`；没有时画在自己顶上。
 - **版面**：四页都是一摞纸卡，标题写在卡里，头、底栏与内容之间不画线，滚动时两头淡出。第一张卡在同一个高度起，左缘和选中页签的浮纸对齐，卡里的字和页签、底栏的字对齐；换页时头与底栏不动。纸卡只有一种边与投影（`chapter-plot.css` 的 `.cp-card`，投影取 nb-ui 的 `--elevation-paper`，边在投影里），单独摆着的粗纲与粗纲冲突的两块也用它；选中的页签是 `nb-ui-plate`。
 - **粗纲**：两张叠着的纸，粗纲（[`ChapterDraftLeaf`](ChapterDraftLeaf.md)）与节拍（[`ChapterMetaStrip`](ChapterMetaStrip.md)、[`ChapterItemList`](ChapterItemList.md)）。后面那张从上边露出一截（[`ChapterSheetBack`](ChapterSheetBack.md)），点它、或停在这一页时再点一次页签，就换到前面，按住能直接拖出去单独摆。一条节拍都没有时粗纲后面没有东西。卡头是 [`ChapterSheetHead`](ChapterSheetHead.md)。粗纲能单独摆（`draftPlace`）时，“更多”里有“粗纲的摆法”，卡头能拖出去；拿出去以后（[`ChapterDraftView`](ChapterDraftView.md)）前面只有节拍，点露出来的那一截收回来。下面是章节体检（[`ChapterLoop`](ChapterLoop.md)），从“更多”打开，收起时只藏着。
-- **更多**：先是写的时候用的（记一条节拍、记一句作者注释、看发给写手的内容、本章作用与字数、章节体检），再是粗纲的摆法、单独摆，去编排、因果网、伏笔账本、谁知道什么收在“去别处看”里。章名的菜单里每章写这条线讲到几条，看着的写“当前”。
+- **更多**：先是写的时候用的（记一条节拍、记一句作者注释、看发给写手的内容、本章作用与字数、章节体检），再是粗纲的摆法、单独摆、“拆节拍设置…”（给了 `onOpenSplitSettings` 才有），去编排、因果网、伏笔账本、谁知道什么收在“去别处看”里。章名的菜单里每章写这条线讲到几条，看着的写“当前”。
 - **细纲**（[`ChapterOutlinePane`](ChapterOutlinePane.md)）跟着节拍变：不在这一页时改了节拍，页签上有一个点；改到的几条亮一下就算看过，整章第一次出现不标（`web/beats/use-touched-beats.ts`）。卡下面是“发给写手的内容”（[`ChapterBriefCard`](ChapterBriefCard.md)），一条节拍都没有时没有。
 - **人物**（[`ChapterPeoplePane`](ChapterPeoplePane.md)）、**伏笔**（[`ChapterSeedsPane`](ChapterSeedsPane.md)）。
 - **单独摆**（`places`，写作景里才有）：节拍、细纲、人物关系、谁知道什么、在场人物、读者惦记、本章伏笔、到期与待定这八张卡（[`ChapterCard`](ChapterCard.md)）按住头能拿出去各自浮着（[`ChapterCardView`](ChapterCardView.md)），也能从“更多”的“单独摆”里勾，最后一项全部收回。原处留一行，点了收回。节拍拿出去以后粗纲在前；粗纲也单独摆着时两行都在。
@@ -57,6 +57,8 @@ type Props = {
     onOpenLedger: () => void;
     onOpenDecisions: () => void;
     onOpenSecrets?: () => void;
+    /** 打开设置里“拆节拍”那一处；拆不了的地方不给，菜单里没有这一项。 */
+    onOpenSplitSettings?: () => void;
     /** 去设置里配模型（章节体检没有可用的模型时）。 */
     onOpenModels: () => void;
     headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;

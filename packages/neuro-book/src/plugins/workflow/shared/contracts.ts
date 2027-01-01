@@ -138,6 +138,10 @@ export interface FlowModelRequest {
     /** 单个角色（如 `"main"`）；或使用 `roles` 提供按序回退链（如 `["fast", "main"]`）。 */
     readonly role?: string;
     readonly roles?: readonly string[];
+    /**
+     * 作者给这一步选的模型：`<服务商>/<模型>` 或 `role:<角色>`。给了就不看 `role`、`roles`；它用不了时这一步失败，不悄悄换成别的。
+     */
+    readonly model?: string;
     /** 固定提示词缓存分片后缀（缺省取实际解析出的角色名）。 */
     readonly cacheScope?: string;
     readonly cacheRetention?: "none" | "short" | "long";

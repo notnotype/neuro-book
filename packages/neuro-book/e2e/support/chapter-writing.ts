@@ -34,6 +34,7 @@ export interface SplitRow {
 export interface WritingVenue {
     readonly server: ProductServer;
     readonly book: string;
+    readonly stateRoot: string;
     control(path: string, body?: unknown): Promise<unknown>;
     /** 写手的下一次回复。 */
     reply(...replies: unknown[]): Promise<unknown>;
@@ -50,7 +51,8 @@ export interface WritingVenue {
     close(): Promise<void>;
 }
 
-export async function writingVenue(name: string): Promise<WritingVenue> {
+/** `settings` 盖在场地的设置上；`headers` 是给假服务商的每次请求带的头。 */
+export async function writingVenue(name: string, options: {readonly settings?: Readonly<Record<string, unknown>>; readonly headers?: Readonly<Record<string, string>>} = {}): Promise<WritingVenue> {
     const tmp = await createTestTmpRoot("neuro-book-e2e", name);
     const book = join(tmp, "Book");
     const stateRoot = join(tmp, "state");
@@ -59,14 +61,16 @@ export async function writingVenue(name: string): Promise<WritingVenue> {
     const child = spawn("bun", [join("e2e", "support", "agent-endpoint.ts")], {cwd: PACKAGE_ROOT, stdio: ["pipe", "pipe", "pipe"]});
     const endpoint = track(child);
     const [, baseUrl, controlUrl] = await endpoint.waitFor(/READY (\S+) (\S+)/u);
+    const models = localModelSettings(baseUrl!);
+    if (options.headers !== undefined) models["nbook.models/providers"] = (models["nbook.models/providers"] as readonly object[]).map((provider) => ({...provider, headers: options.headers}));
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: book}]}));
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!), "nbook.onboarding/aiAssist": "light"}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...models, "nbook.onboarding/aiAssist": "light", ...options.settings}));
     const server = await startProductServer(stateRoot);
     const control = async (path: string, body: unknown = {}): Promise<unknown> => (await fetch(`${controlUrl!}${path}`, {method: "POST", body: JSON.stringify(body)})).json();
     let copies = 0;
     return {
-        server, book, control,
+        server, book, stateRoot, control,
         splits: (rows) => control("/splits", {rows}),
         plot: async (chapter) => {
             copies += 1;

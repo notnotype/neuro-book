@@ -70,7 +70,7 @@ export const SplitInputSchema = Type.Object({chapter: Id, line: Id, text: Type.S
 export type SplitInput = Static<typeof SplitInputSchema>;
 
 /** 流程自己的失败码；模型那边的照搬 `nbook.workflow` 的（`model-network`、`role-unbound` 等）。 */
-export const SPLIT_FAILURES = {unreadable: "split-unreadable", empty: "split-empty", world: "split-world"} as const;
+export const SPLIT_FAILURES = {unreadable: "split-unreadable", empty: "split-empty", world: "split-world", model: "split-model"} as const;
 
 const Project = Type.String({minLength: 1});
 const Run = {project: Project, run: Id};

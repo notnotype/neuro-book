@@ -430,6 +430,17 @@
         "capabilities": "Capabilities",
         "collapsed": "{{count}} models"
     },
+    "choice": {
+        "follow": "Use default",
+        "followHint": "Default uses “{{role}}”",
+        "unbound": "No model chosen",
+        "unavailable": "Unavailable",
+        "serviceUnavailable": "The model service is unavailable",
+        "modelGone": "This model can't be used right now",
+        "roleGone": "This task no longer exists",
+        "roleUnbound": "No model chosen for “{{role}}”",
+        "roleBroken": "The model chosen for “{{role}}” can't be used right now"
+    },
     "roles": {
         "title": "Default Models",
         "rule": "Which model to use by default for each kind of task. Chats without a chosen model use Main. Tasks without a model chosen fail when used instead of switching silently.",

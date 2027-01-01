@@ -13,7 +13,7 @@ import {chapterTellingsView, explicitBeatPlaceOf} from "../beats/read";
 import {isPositionFailure} from "../change-index";
 import {alignDraft, draftBeats} from "./align";
 import {plainText, readDraft} from "./clauses";
-import {SPLIT_SYSTEM} from "./prompt";
+import {inert, SPLIT_SYSTEM, splitUser} from "./prompt";
 
 /** 条目与前文太多时先舍远的：点到名字的、这两章出现过的总在。 */
 const ENTRIES_MAX = 160;
@@ -105,9 +105,6 @@ function nearBeats(view: CanonReadView, chapter: string): StoryChange[] {
     return [...(before === null ? [] : beatsIn(view, before)), ...beatsIn(view, chapter)];
 }
 
-/** 粗纲里写着和材料边界一样的标签时，换成全角括号，不会把后面的字读到材料外面去。 */
-const inert = (text: string): string => text.replace(/<(?=\s*\/?\s*(?:draft|world|beats|reply|reading)\b)/giu, "＜");
-
 const clip = (text: string, max: number): string => {
     const line = text.replace(/\s+/gu, " ").trim();
     return [...line].length <= max ? line : `${[...line].slice(0, max).join("")}…`;
@@ -153,24 +150,13 @@ export function splitPrompt(view: CanonReadView, input: SplitInput): SplitPrompt
     const beats = [...new Set([...earlier, ...own].map((change) => change.id))];
     const beatLine = (change: StoryChange): string => `b${String(beats.indexOf(change.id) + 1)} ${clip(change.text, 200)}`;
 
-    const user = [
-        "<world>",
-        ...kinds.flatMap((kind) => [`## ${titles[kind] ?? kind}`, ...groups.get(kind)!]),
-        "</world>",
-        "",
-        "<beats>",
-        "## 上一章的节拍",
-        ...(earlier.length === 0 ? ["（没有）"] : earlier.map(beatLine)),
-        "## 这一章已有的节拍",
-        ...(own.length === 0 ? ["（没有）"] : own.map(beatLine)),
-        "</beats>",
-        "",
-        "<draft>",
-        ...draft.clauses.map((_clause, index) => `[${String(index + 1)}] ${inert(draft.quote(index, index).replace(/\s+/gu, " "))}`),
-        "</draft>",
-        "",
-        `要拆的段：${rangesOf(sent)}${sent.length === draft.clauses.length ? "（全部）" : "。别的段已经有节拍了，只供你读懂上下文。"}`,
-    ].join("\n");
+    const user = splitUser({
+        world: kinds.flatMap((kind) => [`## ${titles[kind] ?? kind}`, ...groups.get(kind)!]),
+        earlier: earlier.map(beatLine),
+        own: own.map(beatLine),
+        draft: draft.clauses.map((_clause, index) => `[${String(index + 1)}] ${inert(draft.quote(index, index).replace(/\s+/gu, " "))}`),
+        scope: `${rangesOf(sent)}${sent.length === draft.clauses.length ? "（全部）" : "。别的段已经有节拍了，只供你读懂上下文。"}`,
+    });
     const chars = sent.reduce((sum, index) => sum + draft.quote(index, index).length, 0);
     return {system: SPLIT_SYSTEM, user, maxTokens: Math.min(OUTPUT_MAX, OUTPUT_MIN + chars * OUTPUT_PER_CHAR), refs: {entries, beats, sent: [...sent]}};
 }
