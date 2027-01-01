@@ -956,6 +956,64 @@ describe("页签图标与宽度响应", () => {
         await waitUntil("缩至 240px 极窄档恢复 icon 态", () => tabs.attributes("data-tab-mode") === "icon");
         expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
     });
+
+    it("385px 默认宽栏同帧连续触发 ResizeObserver 时不误把旧 full 宽度写进 icon 缓存而锁死 picker", async () => {
+        const observers: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>}[] = [];
+        const previousObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+        class ManualResizeObserver implements ResizeObserver {
+            private readonly entry: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>};
+            constructor(callback: ResizeObserverCallback) {
+                this.entry = {callback, targets: new Set()};
+                observers.push(this.entry);
+            }
+            observe(target: Element): void {
+                this.entry.targets.add(target);
+            }
+            unobserve(target: Element): void {
+                this.entry.targets.delete(target);
+            }
+            disconnect(): void {
+                this.entry.targets.clear();
+            }
+        }
+        Object.defineProperty(globalThis, "ResizeObserver", {configurable: true, writable: true, value: ManualResizeObserver});
+        cleanups.push(() => {
+            if (previousObserver === undefined) Reflect.deleteProperty(globalThis, "ResizeObserver");
+            else Object.defineProperty(globalThis, "ResizeObserver", previousObserver);
+        });
+
+        const world = await setupWorld();
+        await seed(world.other);
+        const shown = show(world, "2");
+        await waitUntil("页签画出来", () => shown.wrapper.findAll("[data-cheat-tabs] [role='tab']").length === 6, WAIT);
+
+        const tabs = shown.wrapper.get("[data-cheat-tabs]");
+        const header = tabs.element.closest("header")!;
+        const more = header.querySelector<HTMLElement>(".ccv-more")!;
+        // 复现 385px 宽栏（available = 385 - 80 - 24 = 281）：full 宽 299 放不下，icon 宽 190 绰绰有余。
+        Object.defineProperty(header, "clientWidth", {configurable: true, get: () => 385});
+        Object.defineProperty(more, "offsetWidth", {configurable: true, get: () => 80});
+        Object.defineProperty(tabs.element, "scrollWidth", {
+            configurable: true,
+            get: () => (tabs.element.getAttribute("data-tab-mode") === "icon" ? 190 : 299),
+        });
+
+        // 模拟 ResizeObserver 与 attachHeadObserver 在 DOM flush 之前连续同步触发两次 measureTabs()。
+        const targetObservers = observers.filter((item) => item.targets.has(header));
+        expect(targetObservers.length).toBeGreaterThan(0);
+        for (const item of targetObservers) {
+            item.callback([], {} as ResizeObserver);
+            item.callback([], {} as ResizeObserver);
+        }
+        await Promise.resolve();
+        await shown.wrapper.vm.$nextTick();
+        await shown.wrapper.vm.$nextTick();
+
+        expect(tabs.attributes("data-tab-mode")).toBe("icon");
+        expect(tabs.attributes("data-icon-tier")).toBe("wide");
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
+        expect(tabs.findAll("[role='tab']")).toHaveLength(6);
+    });
 });
 
 describe("节拍：等高与单行标签收起", () => {

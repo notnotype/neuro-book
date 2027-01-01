@@ -442,6 +442,15 @@ function measureTabs(): void {
     }
     lastIconTier = tier;
 
+    // 并发触发（如 ResizeObserver 与 attachHeadObserver 同帧连调）时，DOM 可能尚未 flush 最新的 tabMode 或 iconTier；
+    // 必须等 data-tab-mode 与 data-icon-tier 对齐后再采样宽度与决定降级，否则会把旧态宽度误写进 iconTabsWidth 并锁死 picker。
+    const domMode = strip.getAttribute("data-tab-mode");
+    const domTier = strip.getAttribute("data-icon-tier");
+    if (domMode !== tabMode.value || (tabMode.value === "icon" && domTier !== tier)) {
+        void nextTick(measureTabs);
+        return;
+    }
+
     const measured = naturalStripWidth(strip);
     if (tabMode.value === "full" && measured > 0) fullTabsWidth = measured;
     else if (tabMode.value === "icon" && measured > 0) iconTabsWidth[tier] = measured;
