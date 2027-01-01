@@ -12,12 +12,14 @@ defineOptions({name: "ChapterSplitStrip"});
 
 const props = defineProps<{
     code: string;
-    /** 眼前就是粗纲：不给“回到粗纲修改”。 */
+    /** 眼前就是粗纲：不给“回到粗纲修改”与卡片内重试（底栏本身就是拆出/更新节拍）。 */
     onDraft: boolean;
     /** 这里没有节拍可记（粗纲单独摆着）：不给“自己记节拍”。 */
     noteless?: boolean;
+    /** 只读或断线时停用“再试一次”。 */
+    retryDisabled?: boolean;
 }>();
-const emit = defineEmits<{back: []; note: []; /** 去服务商页接模型、换密钥；要改的是“拆节拍”设置时不发，直接打开那一处。 */ models: []; /** 收起这次失败说明。 */ dismiss: []}>();
+const emit = defineEmits<{back: []; retry: []; note: []; /** 去服务商页接模型、换密钥；要改的是“拆节拍”设置时不发，直接打开那一处。 */ models: []; /** 收起这次失败说明。 */ dismiss: []}>();
 
 const text = usePlotText();
 const place = inject(SPLIT_PLACE, null);
@@ -39,6 +41,7 @@ function toSettings(): void {
             <button v-if="words.settings !== null" type="button" class="css-act nb-ui-focus-ring" :data-primary="noModel && props.onDraft ? '' : undefined" data-cheat-split-models @click="toSettings">{{ text("cheat.split.toModels") }}</button>
             <button v-if="noModel && !props.noteless" type="button" class="css-act nb-ui-focus-ring" data-cheat-split-note-self @click="emit('note')">{{ text("cheat.split.noModelNote") }}</button>
             <button v-if="!noModel && !props.onDraft" type="button" class="css-act nb-ui-focus-ring" data-cheat-split-back @click="emit('back')">{{ text("cheat.split.backToDraft") }}</button>
+            <button v-if="!noModel && !props.onDraft" type="button" class="css-act nb-ui-focus-ring" :disabled="props.retryDisabled" data-cheat-split-retry @click="emit('retry')">{{ text("cheat.split.retryAgain") }}</button>
         </p>
     </div>
 </template>
@@ -128,8 +131,14 @@ function toSettings(): void {
     transition: background-color var(--motion-fast);
 }
 
-.css-act:hover {
+.css-act:hover:not(:disabled) {
     background: color-mix(in srgb, var(--bg-panel) 94%, var(--text-main));
+}
+
+.css-act:disabled {
+    color: var(--text-muted);
+    cursor: default;
+    opacity: 0.65;
 }
 
 .css-act[data-primary] {

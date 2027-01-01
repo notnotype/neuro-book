@@ -46,7 +46,7 @@ interface Said {
     /** 换一件事才淡一下；同一件事里数字变了直接改。 */
     readonly id: string;
     readonly text: string;
-    readonly tone: "ok" | "warn" | "danger" | "busy" | undefined;
+    readonly tone: "ok" | "warn" | "busy" | undefined;
 }
 interface Step {
     readonly id: string;
@@ -68,12 +68,13 @@ const trouble = computed<Said | null>(() => {
 const said = computed<Said>(() => {
     if (trouble.value !== null) return trouble.value;
     const now = props.split.state.value;
+    if (now.kind === "running" && now.held === true) return {id: "held", text: text("cheat.split.held"), tone: "busy"};
     if (now.kind === "running") return {id: "running", text: props.counted || now.lines.length === 0 ? text("cheat.split.running") : text("cheat.split.counted", {count: now.lines.length}), tone: "busy"};
     if (now.kind === "writing") return {id: "writing", text: text("cheat.split.writing"), tone: "busy"};
     if (now.kind === "half") return {id: "half", text: text("cheat.split.half", {count: now.count}), tone: "warn"};
     if (now.kind === "unwritten") return {id: "unwritten", text: text("cheat.split.unwritten", {reason: now.reason}), tone: "warn"};
-    // 出了什么事、怎么办写在纸卡里那块说明上（`ChapterSplitStrip`）。
-    if (now.kind === "failed") return isNoModel(now.code) ? {id: "no-model", text: text("cheat.split.noModelDock"), tone: undefined} : {id: "failed", text: text("cheat.split.failedDock"), tone: "danger"};
+    // 普通拆失败只在纸卡里的 `ChapterSplitStrip` 说，底栏回到正常状态与主按钮；仅“还没接模型”留一句提示与入口。
+    if (now.kind === "failed" && isNoModel(now.code)) return {id: "no-model", text: text("cheat.split.noModelDock"), tone: undefined};
     if (now.kind === "stopped") return {id: "stopped", text: text("cheat.split.stopped"), tone: undefined};
     if (busyShown.value) return {id: "saving", text: text("cheat.draftSaving"), tone: "busy"};
     if (resting.value === "empty" && props.split.plan.value.gone.length === 0) return {id: "empty", text: text(props.hasBeats ? "cheat.roughEmpty" : "cheat.draftEmpty"), tone: undefined};
@@ -96,8 +97,7 @@ const next = computed<Step | null>(() => {
     if (now.kind === "unwritten") return {id: "write", label: text("cheat.split.writeAgain"), primary: true, run: () => split.retryWrite()};
     // 收起说明以后还留着入口。接没接上只有再试一次才知道：没接上时说明又出来。
     if (now.kind === "failed" && isNoModel(now.code)) return {id: "connect", label: text(now.folded ? "cheat.split.noModelOpen" : "cheat.split.retry"), primary: now.folded, run: () => split.start()};
-    const {pending, before} = split.plan.value;
-    if (now.kind === "failed") return {id: "split", label: text("cheat.split.retry"), primary: true, run: () => split.start(pending === 0)};
+    const {before} = split.plan.value;
     if (split.behind.value) return {id: "split", label: text(before ? "cheat.split.update" : "cheat.split.start"), primary: true, run: () => split.start()};
     if (empty.value) return null;
     if (!before) return {id: "again", label: text("cheat.split.again"), run: () => split.start(true)};
@@ -117,7 +117,6 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
     <button v-else-if="slot?.phase === 'unreadable'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-reread @click="props.drafts.open(props.chapterId)">{{ text("page.retry") }}</button>
     <button v-else-if="trouble === null && (props.split.state.value.kind === 'half' || said.id === 'passed' && next?.id !== 'again')" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" data-cheat-split-again @click="props.split.start(true)">{{ text("cheat.split.again") }}</button>
     <button v-else-if="trouble === null && said.id === 'no-model' && next?.primary !== true" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-split-fold @click="props.split.fold()">{{ text("cheat.split.noModelFold") }}</button>
-    <button v-else-if="trouble === null && said.id === 'failed'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-split-fold @click="props.split.fold()">{{ text("cheat.split.dismiss") }}</button>
     <Transition name="cp-fade">
         <button v-if="next !== null" ref="go" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cdd-go': next.primary, 'cdd-stop': next.stop}" :disabled="inert" :title="inert ? props.blocked ?? undefined : undefined" :data-cheat-split="next.id" @click="(event) => event.detail <= 1 && next?.run()"><i v-if="next.stop" class="cdd-square" aria-hidden="true" />{{ next.label }}</button>
     </Transition>
@@ -133,15 +132,6 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-/* 和卡片里那块说明（`ChapterSplitStrip`）同一种红。 */
-.cp-dock__state[data-tone="danger"] {
-    color: var(--status-danger);
-}
-
-.cp-dock__state[data-tone="danger"] i {
-    background: var(--status-danger);
 }
 
 .cdd-go {

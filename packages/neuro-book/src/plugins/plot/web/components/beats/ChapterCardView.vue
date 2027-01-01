@@ -20,6 +20,7 @@ import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {useSharedChapterPlot, viewKey} from "../../beats/use-chapter-plot";
 import type {ReadPane} from "../../beats/use-chapter-plot";
 import {useKeepFocus} from "../../beats/keep-focus";
+import {useStripReveal} from "../../beats/use-split-live";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
 import ChapterBeatEditor from "./ChapterBeatEditor.vue";
@@ -28,6 +29,7 @@ import ChapterCard from "./ChapterCard.vue";
 import ChapterPeoplePane from "./ChapterPeoplePane.vue";
 import ChapterSeedsPane from "./ChapterSeedsPane.vue";
 import ChapterSheetHead from "./ChapterSheetHead.vue";
+import ChapterSplitStrip from "./ChapterSplitStrip.vue";
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterCardView"});
@@ -45,6 +47,7 @@ const props = withDefaults(defineProps<{
     onOpenEntry?: (entryId: string) => void;
     onOpenLedger: () => void;
     onOpenDecisions: () => void;
+    onOpenModels: () => void;
     firstChapter?: FirstChapter | null;
     /** 这张卡自己多高：窗没拉过大小时跟着它长。 */
     onFit?: (height: number) => void;
@@ -69,6 +72,14 @@ const held = computed(() => pane !== null && stale[pane].value);
 
 const root = useTemplateRef<HTMLElement>("root");
 useKeepFocus(() => root.value);
+const {split} = plot;
+useStripReveal(split, root);
+/** 节拍卡浮着时没拆成由这里说；粗纲也单独摆着时归它那扇说，不报两遍。 */
+const strip = computed(() => (props.card === "beats" && split.state.value.kind === "failed" && split.state.value.folded !== true && !props.places.floating("draft") ? split.state.value.code : null));
+function noteSelf(): void {
+    split.fold();
+    plot.callToAdd();
+}
 // 别处点到这张卡里的东西：滚到那一处，焦点过来，窗跟着到最上面。
 watch(called, (now) => {
     if (now?.card !== props.card) return;
@@ -104,6 +115,9 @@ const dy = computed<{readonly at: number; readonly by: number}>((before) => {
             <template #sheet="{attrs}">
                 <ChapterSheetHead v-bind="{...headProps, ...attrs}" :heading="text('cheat.items')" :count="beatsCount" @pick="pickChapter" />
             </template>
+            <Transition name="nb-ui-expand">
+                <div v-if="strip !== null" class="nb-ui-expand"><div><ChapterSplitStrip :code="strip" :on-draft="false" :retry-disabled="readonlyReason !== null" @back="plot.go({to: 'draft', quote: null})" @retry="split.start(split.plan.value.pending === 0)" @note="noteSelf()" @models="props.onOpenModels()" @dismiss="split.fold()" /></div></div>
+            </Transition>
             <div class="ccw__swap"><Transition name="cp-swap"><div :key="chapter.id"><ChapterBeatsLeaf v-for="id in [chapter.id]" :key="id" :plot="plot" :chapter-id="id" /></div></Transition></div>
             <template #foot>
                 <Transition name="nb-ui-expand"><div v-if="reply !== null" class="ccw__dock nb-ui-expand"><div><p class="cp-dock" role="status" data-cheat-card-dock><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text">{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="plot.stepHistory('undo', root)">{{ text("cheat.takeBack") }}</button></p></div></div></Transition>

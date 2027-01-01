@@ -109,6 +109,8 @@ const isLive = (run: {readonly state: string}): boolean => run.state === "runnin
 const refused = (code: string) => ({ok: false as const, code: "refused" as const, detail: {code}});
 
 export function remoteSplit(flows: WorkflowHost, models: ModelPort | null, choices: ReadSplitChoices): RemoteImplementation<typeof plotSplitContract> {
+    /** 还在途的停下收尾（按运行号）：同章马上再开拆时必须等它落停，不能把正被放弃的旧运行当成活的交回去。 */
+    const stopping = new Map<string, Promise<FlowOutcome<unknown>>>();
     const find = async (project: string, run: string): Promise<FlowOutcome<FlowRun>> => {
         const found = await flows.get(run);
         return found.ok && found.value.summary.project !== project ? {ok: false, code: "unknown-run", detail: run} : found;
@@ -126,20 +128,45 @@ export function remoteSplit(flows: WorkflowHost, models: ModelPort | null, choic
                 const key = splitKey(input.chapter);
                 for (const run of listed.value) {
                     if (run.concurrencyKey !== key || run.endedAt !== null) continue;
+                    const pendingStop = stopping.get(run.run);
+                    if (pendingStop !== undefined) {
+                        const dropped = await pendingStop;
+                        if (!dropped.ok && dropped.code !== "ended" && dropped.code !== "unknown-run") return refused(dropped.code);
+                        continue;
+                    }
                     if (isLive(run)) return {ok: true, value: {run: run.run}};
                     const dropped = await flows.abandon(run.run);
                     if (!dropped.ok && dropped.code !== "ended") return refused(dropped.code);
                 }
-                const started = await flows.start({flow: SPLIT_FLOW, project, requestId, concurrencyKey: key, origin: window, note: name ?? `第 ${input.chapter} 章`, input: json(input)});
+                const startOnce = () => flows.start({flow: SPLIT_FLOW, project, requestId, concurrencyKey: key, origin: window, note: name ?? `第 ${input.chapter} 章`, input: json(input)});
+                let started = await startOnce();
+                if (!started.ok && started.code === "already-active" && started.run !== undefined) {
+                    const pendingStop = stopping.get(started.run);
+                    if (pendingStop !== undefined) {
+                        await pendingStop;
+                        started = await startOnce();
+                    }
+                }
                 if (started.ok) return {ok: true, value: {run: started.value.run}};
                 // 另一个窗口抢先开始了：看它的。
                 return started.code === "already-active" && started.run !== undefined ? {ok: true, value: {run: started.run}} : refused(started.code);
             },
             stop: async ({project, run}) => {
-                const found = await find(project, run);
-                if (!found.ok) return refused(found.code);
-                if (found.value.summary.state === "running") await flows.stop(run);
-                const dropped = await flows.abandon(run);
+                const existing = stopping.get(run);
+                if (existing !== undefined) {
+                    const dropped = await existing;
+                    return dropped.ok || dropped.code === "ended" ? {ok: true, value: null} : refused(dropped.code);
+                }
+                const task = (async (): Promise<FlowOutcome<unknown>> => {
+                    const found = await find(project, run);
+                    if (!found.ok) return found;
+                    if (found.value.summary.state === "running") await flows.stop(run);
+                    return flows.abandon(run);
+                })().finally(() => {
+                    if (stopping.get(run) === task) stopping.delete(run);
+                });
+                stopping.set(run, task);
+                const dropped = await task;
                 return dropped.ok || dropped.code === "ended" ? {ok: true, value: null} : refused(dropped.code);
             },
             result: async ({project, run}) => {

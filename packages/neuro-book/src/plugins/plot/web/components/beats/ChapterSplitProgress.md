@@ -14,6 +14,7 @@ type Props = {
     since: number | null; // 开始的时刻；正在写进节拍时为 null，不再数秒
     count: number;
     update: boolean; // 这一章拆过，写“正在比对”
+    held?: boolean; // 这次还没开，前一次还在停
 };
 ```
 
