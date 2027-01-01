@@ -43,9 +43,11 @@ const withNotes = computed(() => props.spots.some((spot) => spot.note !== undefi
                     <span class="i-lucide-layers" aria-hidden="true" />
                     <span>{{ text("ai.places.overflow", {limit: INLINE_PLACES_MAX, rest: props.overflow}) }}</span>
                 </span>
-                <div v-if="several" class="markdown-ai-places__head-actions">
+                <div v-if="several" class="markdown-ai-places__head-summary">
                     <span class="markdown-ai-places__left" role="status" data-inline-ai-left>{{ text("ai.places.left", {count: props.spots.length}) }}</span>
                     <IconButton size="xs" icon-class="i-lucide-arrow-down" :title="`${text('ai.places.next')} (Alt+↓)`" :aria-label="text('ai.places.next')" data-inline-ai-next @click="emit('next')" />
+                </div>
+                <div v-if="several" class="markdown-ai-places__head-actions">
                     <Button size="xs" variant="ghost" data-inline-ai-reject-all @click="emit('reject')">{{ text("ai.places.rejectAll") }}</Button>
                     <Button size="xs" variant="ghost" :disabled="!props.acceptable" data-inline-ai-accept-all @click="emit('accept')">{{ text("ai.places.acceptAll") }}</Button>
                 </div>
@@ -91,22 +93,35 @@ const withNotes = computed(() => props.spots.some((spot) => spot.note !== undefi
     margin-bottom: -5px;
 }
 
+.markdown-ai-places[data-phase="review"]:not([data-notes]) {
+    padding-bottom: 6px;
+    margin-bottom: 0;
+    background: color-mix(in srgb, var(--text-main) 2.5%, transparent);
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text-main) 8%, transparent);
+}
+
 .markdown-ai-places[data-notes] {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 8px 8px 4px 10px;
+    padding: 8px 8px 6px 10px;
     margin-bottom: 0;
-    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text-main) 6%, transparent);
+    background: color-mix(in srgb, var(--text-main) 2.5%, transparent);
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 
 .markdown-ai-places__head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 6px;
-    padding: 0 2px 2px 4px;
+    padding: 0 2px 3px 4px;
+}
+
+.markdown-ai-places__head-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
 }
 
 .markdown-ai-places__overflow {
@@ -175,8 +190,9 @@ const withNotes = computed(() => props.spots.some((spot) => spot.note !== undefi
 }
 
 .markdown-ai-note__quote {
-    flex: 0 1 auto;
-    max-width: 124px;
+    flex: 0 0 8.5em;
+    width: 8.5em;
+    max-width: 34%;
     overflow: hidden;
     color: var(--text-secondary);
     font-family: var(--font-prose, var(--font-serif));
@@ -393,7 +409,9 @@ const withNotes = computed(() => props.spots.some((spot) => spot.note !== undefi
     }
 
     .markdown-ai-note__quote {
-        max-width: 84px;
+        flex-basis: 6.5em;
+        width: 6.5em;
+        max-width: 30%;
     }
 }
 

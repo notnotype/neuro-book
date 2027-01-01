@@ -16,6 +16,8 @@ const props = withDefaults(defineProps<{
     streaming: boolean;
     /** 说的是哪一处：换了一处，回车重新等一会儿才算收下。 */
     place: number | null;
+    /** 多处对照时，当前这一处对外展示的编号（1 起）：画在这一排左端，标明这一排管的是这一处。 */
+    spotNumber?: number | null;
     /** 几处一起写时，这一处模型没写出来（或停在它前面）。 */
     missing: boolean;
     /** 正在写时写在这一行里的要求。 */
@@ -115,7 +117,7 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
     <div
         ref="root"
-        class="markdown-ai-bar"
+        class="markdown-ai-bar nb-inline-draft-pen"
         role="group"
         tabindex="-1"
         :aria-label="text(chapter ? 'ai.chapter.label' : props.kind === 'insert' ? 'ai.reviewInsert' : 'ai.review')"
@@ -133,7 +135,10 @@ function onKeydown(event: KeyboardEvent): void {
         </div>
         <template v-else>
             <div class="markdown-ai-bar__row" data-ready>
-                <span class="markdown-ai-bar__lead" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
+                <span v-if="props.spotNumber != null" class="markdown-ai-bar__spot-wrap" aria-hidden="true">
+                    <span class="markdown-ai-bar__spot" data-inline-ai-bar-spot>{{ props.spotNumber }}</span>
+                </span>
+                <span v-else class="markdown-ai-bar__lead" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
                 <Textarea v-model="refinement" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="22px" class="markdown-ai-bar__input" :placeholder="text(chapter && props.missing ? 'ai.chapter.placeholderMissing' : 'ai.refine')" :aria-label="text('ai.refineLabel')" :maxlength="INLINE_INSTRUCTION_MAX" data-inline-ai-refine />
                 <div class="markdown-ai-bar__tail">
                     <slot name="tools" />
@@ -186,6 +191,28 @@ function onKeydown(event: KeyboardEvent): void {
     height: 30px;
     color: var(--accent-main);
     font-size: 15px;
+    place-items: center;
+}
+
+.markdown-ai-bar__spot-wrap {
+    display: grid;
+    flex-shrink: 0;
+    width: 16px;
+    height: 30px;
+    place-items: center;
+}
+
+.markdown-ai-bar__spot {
+    display: grid;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--nb-inline-draft-pen);
+    color: var(--bg-panel);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1;
     place-items: center;
 }
 

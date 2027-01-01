@@ -173,6 +173,8 @@ const length = computed(() => [...(current.value?.text ?? "").replace(/\s+/gu, "
 const acceptable = computed(() => views.value.some((item) => item.hunks.some((hunk) => hunk.accepted)));
 /** 框里最上面一行列着圈了哪几处；写新稿没有。 */
 const listed = computed(() => docked.value && kind.value === "rewrite");
+/** 多处对照时，当前这一处的展示编号（1 起），标在底排左端以示这一排只管这一处。 */
+const currentNumber = computed(() => (listed.value && spots.value.length > 1 ? spots.value.find((spot) => spot.id === currentId.value)?.number ?? null : null));
 
 /** 改稿画在正文里的一处改动；不在对照时没有取舍可改。 */
 const hunkOf = (event: Event): HTMLElement | null => (phase.value === "review" && event.target instanceof Element ? event.target.closest<HTMLElement>("[data-draft-hunk]") : null);
@@ -535,6 +537,7 @@ defineExpose({
                     :full="full"
                     :quiet="resumed"
                     :from-comments="fromComments"
+                    :closable="!docked"
                     @submit="session.generate()"
                     @cancel="cancel"
                     @settings="openSettings"
@@ -546,6 +549,7 @@ defineExpose({
                     :kind="kind"
                     :streaming="phase === 'streaming'"
                     :place="currentId"
+                    :spot-number="currentNumber"
                     :missing="current === null && phase === 'review'"
                     :request="asking || (beat?.text ?? '')"
                     :version="version"

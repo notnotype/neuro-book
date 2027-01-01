@@ -338,7 +338,7 @@ function placeOf(segments: readonly Segment[], {segment, from, toSegment = segme
 }
 
 const heldOver = (segments: readonly Segment[], from: number): Decoration[] =>
-    segments.filter((segment) => segment.to > from).map((segment) => Decoration.inline(Math.max(segment.from, from), segment.to, {class: HELD_SELECTION_CLASS}));
+    segments.filter((segment) => segment.to > from).map((segment) => Decoration.inline(Math.max(segment.from, from), segment.to, {class: `${HELD_SELECTION_CLASS} nb-inline-draft-target`}));
 
 /** 改写的稿在正文里的样子。没走到的原文还亮着，走过去就暗下来：看得出写到哪了。 */
 function rewriteDecorations(doc: PMNode, draft: DraftState, segments: readonly Segment[]): Decoration[] {

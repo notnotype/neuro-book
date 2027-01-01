@@ -4,7 +4,7 @@
 
 # MarkdownAiPrompt
 
-改写框写要求的那一张（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 输出 4）：一行里是输入框、“预设”、唯一的实底按钮与关闭。按拍写时上面多一行写着这一拍。
+改写框写要求的那一张（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 输出 4）：一行里是输入框、“预设”、唯一的实底按钮与关闭按钮（`closable` 为假、即停靠底部且已有框顶拉手时不重复画关闭按钮，由拉手或 Esc 关闭）。按拍写时上面多一行写着这一拍。
 
 ## 交互
 

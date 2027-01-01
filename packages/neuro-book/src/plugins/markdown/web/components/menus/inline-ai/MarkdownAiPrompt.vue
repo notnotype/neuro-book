@@ -14,7 +14,7 @@ import {INLINE_PRESETS} from "./presets";
 import type {InlinePresetId} from "./presets";
 import type {InlineTask} from "./session";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     task: InlineTask;
     /** 按拍写时那一拍的说法，画在输入框上面一行。 */
     beat: string | null;
@@ -29,7 +29,9 @@ const props = defineProps<{
     quiet: boolean;
     /** 从本章批注载入：占位提示写明可再补充一句管所有处的话。 */
     fromComments?: boolean;
-}>();
+    /** 是否显示右下角的关闭按钮；停靠底部已有框顶小拉手时由拉手（或 Esc）关框，不重复放叉。 */
+    closable?: boolean;
+}>(), {closable: true});
 const emit = defineEmits<{
     (event: "submit"): void;
     (event: "cancel"): void;
@@ -139,7 +141,7 @@ function move(by: number): void {
                     <span class="markdown-ai-prompt__chevron i-lucide-chevron-down" aria-hidden="true" />
                 </button>
                 <Button size="sm" variant="primary" class="markdown-ai-prompt__submit" :disabled="props.tooLong" data-inline-ai-submit @click="emit('submit')">{{ text(rewriting ? "ai.generate" : "ai.generateInsert") }}</Button>
-                <IconButton size="sm" icon-class="i-lucide-x" :title="`${text('ai.cancel')} (Esc)`" :aria-label="text('ai.cancel')" class="markdown-ai-prompt__close" data-inline-ai-cancel @click="emit('cancel')" />
+                <IconButton v-if="props.closable" size="sm" icon-class="i-lucide-x" :title="`${text('ai.cancel')} (Esc)`" :aria-label="text('ai.cancel')" class="markdown-ai-prompt__close" data-inline-ai-cancel @click="emit('cancel')" />
             </div>
         </div>
         <div v-if="rewriting && presetsOpen" ref="list" class="markdown-ai-prompt__list" role="group" :aria-label="text('ai.presets')">
