@@ -2120,4 +2120,19 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         await wrapper.setProps({readonly: true});
         await waitUntil("收掉了", () => paper(editor).join() === "甲");
     });
+
+    it("一版用进正文、状态收掉后撤回，再翻看同一版时照常画回稿纸", async () => {
+        const venue = desk(WRITTEN);
+        const {editor, memory} = await lay("甲\n", venue);
+        await venue.use(() => void memory.externalWrite("project://a.md", `甲\n\n${DRAFT}\n`));
+        await waitUntil("进了正文", () => editor.state.doc.textContent === "甲雨停了。她把卡推回去。");
+        venue.state.value = null;
+        await flushPromises();
+
+        memory.externalWrite("project://a.md", "甲\n");
+        await waitUntil("撤回正文", () => editor.state.doc.textContent === "甲");
+        venue.viewing.value = WRITTEN.id;
+        venue.state.value = {...WRITTEN};
+        await waitUntil("再次翻看画回稿纸", () => paper(editor).join("|") === "甲|雨停了。|她把卡推回去。");
+    });
 });

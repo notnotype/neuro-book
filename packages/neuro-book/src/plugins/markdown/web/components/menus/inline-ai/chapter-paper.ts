@@ -142,6 +142,8 @@ export function createChapterPaper(options: ChapterPaperOptions) {
         if (editor === null || now === null) return;
         const current = state.value;
         if (current !== null && current.id === landedId) return;
+        // 状态已收掉或切去别的版：旧那次已经落地完结，不再拦它之后被撤回再翻看。
+        if (current === null || current.id !== landedId) landedId = null;
         // 没写成的那一次没有字可画，只说原因：稿纸上还是正文。
         if (current === null || (current.text === "" && current.phase === "ready")) {
             const viewing = options.draft.value?.viewing.value ?? null;
@@ -243,7 +245,8 @@ export function createChapterPaper(options: ChapterPaperOptions) {
         landed: (): void => {
             const [was, here] = [id, mine];
             forget();
-            landedId = was;
+            // 仅在状态比正文晚收掉时记下它防重画；状态若已收掉（或切去别版），不必再拦后续撤回重看。
+            landedId = state.value?.id === was ? was : null;
             if (here) options.editor()?.view.focus();
         },
     };
