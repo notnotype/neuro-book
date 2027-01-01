@@ -128,6 +128,8 @@ interface PluginValue {
     /** 按在正文里的先后排。 */
     readonly drafts: readonly DraftState[];
     readonly marks: Marks;
+    /** 鼠标悬停在进度珠或总览行上时高亮的那一处 id；没有为 null。 */
+    readonly hovered: number | null;
     readonly ink: readonly Ink[];
     readonly decorations: DecorationSet;
 }
@@ -138,13 +140,14 @@ type Meta =
     | {readonly type: "update"; readonly ids: readonly number[] | null; readonly draft: Partial<DraftState>}
     | {readonly type: "toggle"; readonly id: number; readonly hunk: number; readonly accepted: boolean}
     | {readonly type: "mark"; readonly marks: Marks}
+    | {readonly type: "hover"; readonly id: number | null}
     /** 收掉几处；收下时带上刚写进去的几截（事务之后的位置）。 */
     | {readonly type: "close"; readonly ids: readonly number[]; readonly accepted?: ReadonlyArray<{readonly bare: boolean; readonly from: number; readonly to: number}>}
     | {readonly type: "dry"; readonly batch: number};
 
 const inlineDraftKey = new PluginKey<PluginValue>("markdownInlineDraft");
 const UNMARKED: Marks = {numbers: new Map(), current: null};
-const EMPTY: PluginValue = {drafts: [], marks: UNMARKED, ink: [], decorations: DecorationSet.empty};
+const EMPTY: PluginValue = {drafts: [], marks: UNMARKED, hovered: null, ink: [], decorations: DecorationSet.empty};
 /** 几处草稿、几批刚收下的字各取一个号，整个窗口里不重复。 */
 let issued = 0;
 export const issue = (): number => (issued += 1);
@@ -430,12 +433,26 @@ function insertDecorations(doc: PMNode, draft: DraftState): Decoration[] {
     ];
 }
 
-function decorationsOf(doc: PMNode, draft: DraftState, marks: Marks): Decoration[] {
-    if (draft.kind === "insert") return insertDecorations(doc, draft);
+function decorationsOf(doc: PMNode, draft: DraftState, marks: Marks, hovered: number | null): Decoration[] {
+    const isHovered = hovered === draft.id;
+    if (draft.kind === "insert") {
+        const block = textblockAt(doc, draft.from);
+        const hoverDeco = isHovered && block !== null
+            ? [Decoration.node(block.pos, block.end, {class: "nb-inline-draft-hover nb-inline-draft-hover-block", "data-draft-hover": String(draft.id)})]
+            : [];
+        return [...hoverDeco, ...insertDecorations(doc, draft)];
+    }
     const segments = segmentsOf(doc, draft.from, draft.to);
     const number = marks.numbers.get(draft.id);
+    const hoverDecos: Decoration[] = isHovered
+        ? [
+            ...segments.map((segment) => Decoration.inline(segment.from, segment.to, {class: "nb-inline-draft-hover", "data-draft-hover": String(draft.id)})),
+            ...[...new Set(segments.map((segment) => segment.block))].map((block) => Decoration.node(block, block + doc.nodeAt(block)!.nodeSize, {class: "nb-inline-draft-hover-block", "data-draft-hover-block": String(draft.id)})),
+        ]
+        : [];
     return [
         ...(number === undefined ? [] : [numberAt(draft.from, number, marks.current === null ? null : marks.current === draft.id, rubyLead(doc, draft.from))]),
+        ...hoverDecos,
         ...(draft.phase === "prompt" ? heldOver(segments, 0) : rewriteDecorations(doc, draft, segments)),
     ];
 }
@@ -445,8 +462,9 @@ function decorationsOf(doc: PMNode, draft: DraftState, marks: Marks): Decoration
 function valueOf(doc: PMNode, value: Omit<PluginValue, "decorations">): PluginValue {
     if (value.drafts.length === 0 && value.ink.length === 0) return EMPTY;
     const drafts = [...value.drafts].sort((a, b) => a.from - b.from);
-    return {...value, drafts, decorations: DecorationSet.create(doc, [
-        ...drafts.flatMap((draft) => decorationsOf(doc, draft, value.marks)),
+    const hovered = value.hovered !== null && drafts.some((draft) => draft.id === value.hovered) ? value.hovered : null;
+    return {...value, drafts, hovered, decorations: DecorationSet.create(doc, [
+        ...drafts.flatMap((draft) => decorationsOf(doc, draft, value.marks, hovered)),
         ...value.ink.filter(({from, to}) => to > from).map(({batch, bare, from, to}) => Decoration.inline(from, to, {class: ACCEPTED_CLASS, "data-draft-ink": String(batch), ...(bare ? {"data-bare": ""} : {})})),
     ])};
 }
@@ -475,7 +493,7 @@ export const MarkdownInlineDraft = Extension.create({
                     if (meta === undefined && !tr.docChanged) return value;
                     const closed = new Set(meta?.type === "close" ? meta.ids : []);
                     let drafts = value.drafts.filter((draft) => !closed.has(draft.id));
-                    let {ink, marks} = value;
+                    let {ink, marks, hovered} = value;
                     if (tr.docChanged) {
                         drafts = drafts.map((draft) => mapped(tr, draft)).filter((draft) => draft !== null);
                         ink = ink.map((item) => ({...item, from: tr.mapping.map(item.from, 1), to: tr.mapping.map(item.to, -1)}));
@@ -491,12 +509,13 @@ export const MarkdownInlineDraft = Extension.create({
                             return {...draft, rejected};
                         });
                     } else if (meta?.type === "mark") marks = meta.marks;
+                    else if (meta?.type === "hover") hovered = meta.id;
                     else if (meta?.type === "dry") ink = ink.filter((item) => item.batch !== meta.batch);
                     else if (meta?.type === "close" && (meta.accepted ?? []).length > 0) {
                         const batch = issue();
                         ink = [...ink, ...meta.accepted!.map((range) => ({...range, batch}))];
                     }
-                    return valueOf(tr.doc, {drafts, marks, ink});
+                    return valueOf(tr.doc, {drafts, marks, hovered, ink});
                 },
             },
             filterTransaction(tr, state) {
@@ -579,6 +598,13 @@ export function markInlineDrafts(editor: Editor, numbers: ReadonlyMap<number, nu
     const {marks} = inlineDraftKey.getState(editor.state) ?? EMPTY;
     const same = marks.numbers.size === numbers.size && [...numbers].every(([id, number]) => marks.numbers.get(id) === number);
     if (!same || (numbers.size > 0 && marks.current !== current)) send(editor, {type: "mark", marks: {numbers, current}});
+}
+
+/** 悬停进度珠或总览行时高亮对应的正文草稿处，不修改文档；传入 null 清除高亮。 */
+export function hoverInlineDraft(editor: Editor, id: number | null): void {
+    const current = inlineDraftKey.getState(editor.state)?.hovered ?? null;
+    const next = id !== null && draftOf(editor.state, id) !== null ? id : null;
+    if (current !== next) send(editor, {type: "hover", id: next});
 }
 
 /** 去掉中间的省略处：读得出不是连着的。 */

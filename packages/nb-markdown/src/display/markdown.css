@@ -680,6 +680,23 @@
     background-color: color-mix(in srgb, var(--nb-inline-cite) 14%, transparent);
 }
 
+/* 悬停进度珠或总览行时联动高亮对应的正文草稿处与所在段落，不改文档内容。 */
+.nb-markdown .nb-inline-draft-hover {
+    padding-block: 0.19em 0.23em;
+    border-radius: 0.24em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    background-color: color-mix(in srgb, var(--accent-main) 18%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 34%, transparent);
+    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.nb-markdown .nb-inline-draft-hover-block {
+    border-radius: var(--radius-control, 6px);
+    background-color: color-mix(in srgb, var(--accent-main) 6%, transparent);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
 .nb-markdown .nb-inline-draft-added,
 .nb-markdown .nb-inline-draft-removed {
     text-decoration: none;

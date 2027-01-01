@@ -11,16 +11,20 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {definitionAt} from "nbook/manifest";
+import {MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
 import {fakeEndpoint, localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {agentWorld} from "nbook/plugins/agent/testing/world";
 import type {AgentWorld} from "nbook/plugins/agent/testing/world";
 import {descriptor as onboardingDescriptor} from "nbook/plugins/onboarding/plugin";
 import {settingsWorld} from "nbook/plugins/settings/testing/world";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
+import {storageKey} from "nbook/plugins/storage/shared/contracts";
+import type {StorageService} from "nbook/shared/storage";
 
 import {inlineAiBackendPlugin} from "./backend/plugin";
+import {LEGACY_TALKS_RECORD} from "./backend/talks";
 import {descriptor} from "./plugin";
-import {inlineAiKey} from "./shared/contracts";
+import {INLINE_PROFILE, inlineAiKey} from "./shared/contracts";
 import type {InlineAiService, InlineDelivery, InlineRequest, InlineSaid, InlineTalk} from "./shared/contracts";
 import {inlineAiBrowserPlugin} from "./web/plugin";
 
@@ -37,10 +41,21 @@ beforeEach(() => void (asked = endpoint.requests.length));
 const sent = (index: number): string => JSON.stringify(endpoint.requests[asked + index]!.messages);
 const count = (): number => endpoint.requests.length - asked;
 
-/** 快的与主力各一个模型，看得出用了哪个。 */
+/** 快的与主力各一个模型，看得出用了哪个；带推理档方便测思考档覆写。 */
 const MODELS = {
     ...localModelSettings(endpoint.baseUrl),
-    "nbook.models/providers": [{id: "local", kind: "custom", name: "本机", baseUrl: endpoint.baseUrl, api: "openai-completions", auth: "none", models: [{id: "quick", enabled: true, contextWindow: 32_000}, {id: "big", enabled: true, contextWindow: 32_000}]}],
+    "nbook.models/providers": [{
+        id: "local",
+        kind: "custom",
+        name: "本机",
+        baseUrl: endpoint.baseUrl,
+        api: "openai-completions",
+        auth: "none",
+        models: [
+            {id: "quick", enabled: true, contextWindow: 32_000, reasoning: true, efforts: ["low", "medium", "high"]},
+            {id: "big", enabled: true, contextWindow: 32_000, reasoning: true, efforts: ["low", "medium", "high"]},
+        ],
+    }],
 };
 const roles = (bound: Readonly<Record<string, string>>) => ({...MODELS, "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: bound[id] ?? null}))}});
 
@@ -473,9 +488,237 @@ test("辅助程度缺省是轻量协作；章的参考来源后登记的顶掉�
     const {agent} = await world();
     const service = await window(agent, "w");
     expect(service.assist.value).toBe("light");
+    expect(service.picker).toBeDefined();
     const [first, second] = [{open: () => null as never}, {open: () => null as never}];
     const drop = service.registerChapterSource(first);
     service.registerChapterSource(second);
     drop();
     expect(service.chapterSource.value).toBe(second);
+});
+
+describe("R7 全能力底座：8 种任务、模型覆写、思考流、引用注入、多会话与升格右栏", () => {
+    test("8 种任务提示词与回复解析：chat 纯问答不带 edit 标签并写入 reply；polish/expand/shorten/bridge 各走专属提示词；<summary> 剥离进 reply 绝不泄漏正文", async () => {
+        const {talk} = await opened();
+        // 1) chat：无选区纯问答，流式推入 reply，不判空失败，不带 <edit> 交回清单
+        endpoint.script({chunks: ["这段节奏偏快，", "可以在门关上前加一拍停顿。"]});
+        const chatMsg = message(ask("这里节奏是不是太急了？", [], {task: "chat", after: "他转身把门带上。"}));
+        await tell(talk, chatMsg, "prompt");
+        await settled(talk, chatMsg.id);
+        expect(said(talk, chatMsg.id)).toMatchObject({
+            state: "done",
+            failure: null,
+            task: "chat",
+            reply: "这段节奏偏快，可以在门关上前加一拍停顿。",
+            places: [],
+        });
+        expect(sent(0)).toContain("纯对话问答");
+        expect(sent(0)).not.toContain("交回：<edit");
+        expect(endpoint.requests[asked]!.model).toBe("big");
+
+        // 2) polish + <summary>：剥离说明进 reply，正文零泄漏
+        endpoint.script("<summary>去掉书面腔，收束成动作细节。</summary>\n<edit id=\"p1\">他指节发白，没再吭声。</edit>");
+        const polishMsg = message(ask("", [place("p1", "他内心非常愤怒却一言不发。")], {task: "polish"}));
+        await tell(talk, polishMsg, "prompt");
+        await settled(talk, polishMsg.id);
+        expect(said(talk, polishMsg.id)).toMatchObject({
+            state: "done",
+            reply: "去掉书面腔，收束成动作细节。",
+            places: [{key: "p1", text: "他指节发白，没再吭声。", cut: false}],
+        });
+        expect(sent(1)).toContain("润色圈出的几处");
+        expect(endpoint.requests[asked + 1]!.model).toBe("quick");
+
+        // 3) expand & shorten
+        endpoint.script(edit(["e1", "他把杯子放回桌沿，指腹在湿冷的瓷壁上摩挲了两下。"]), edit(["s1", "他放下杯子，起身离开。"]));
+        const expandMsg = message(ask("", [place("e1", "他放下杯子。")], {task: "expand"}));
+        await tell(talk, expandMsg, "prompt");
+        await settled(talk, expandMsg.id);
+        expect(sent(2)).toContain("扩写圈出的几处");
+        expect(texts(talk, expandMsg.id)).toEqual(["他把杯子放回桌沿，指腹在湿冷的瓷壁上摩挲了两下。"]);
+
+        const shortenMsg = message(ask("", [place("s1", "他极其缓慢地把杯子放到了木头桌面上，然后站起身头也不回地离开了房间。")], {task: "shorten"}));
+        await tell(talk, shortenMsg, "prompt");
+        await settled(talk, shortenMsg.id);
+        expect(sent(3)).toContain("缩写圈出的几处");
+        expect(texts(talk, shortenMsg.id)).toEqual(["他放下杯子，起身离开。"]);
+
+        // 4) bridge：两段承接过渡（使用主力模型）
+        endpoint.script(edit(["br1", "走廊里的感应灯灭了，两人的影子在冷白应急灯下叠了一瞬。"]));
+        const bridgeMsg = message(ask("让情绪更紧绷", [place("br1", "", {before: "她推开铁门。"})], {task: "bridge", after: "十分钟后，警笛声停在楼下。"}));
+        await tell(talk, bridgeMsg, "prompt");
+        await settled(talk, bridgeMsg.id);
+        expect(sent(4)).toContain("在前后文之间补写过渡段");
+        expect(sent(4)).toContain("她推开铁门。");
+        expect(sent(4)).toContain("十分钟后，警笛声停在楼下。");
+        expect(texts(talk, bridgeMsg.id)).toEqual(["走廊里的感应灯灭了，两人的影子在冷白应急灯下叠了一瞬。"]);
+        expect(endpoint.requests[asked + 4]!.model).toBe("big");
+    });
+
+    test("references 与 skills 注入提示词，服务端不读作品文件且保持零工具", async () => {
+        const {talk} = await opened();
+        endpoint.script(edit(["r1", "林汐低头看着怀表，没提灯塔的事。"]));
+        const msg = message(ask("贴合人物设定", [place("r1", "林汐笑了笑。")], {
+            references: [{label: "林汐人物卡", address: "project://canon/linxi.md", excerpt: "性格克制，左手总捏着旧怀表。"}],
+            skills: [{id: "de-ai", name: "去AI味精修", instructions: "禁止使用“不由自主”“心中涌起”等书面套话。"}],
+        }));
+        await tell(talk, msg, "prompt");
+        await settled(talk, msg.id);
+        const body = sent(0);
+        expect(body).toContain("作者引用的参考资料");
+        expect(body).toContain("林汐人物卡（project://canon/linxi.md）");
+        expect(body).toContain("左手总捏着旧怀表");
+        expect(body).toContain("本轮技能约束");
+        expect(body).toContain("去AI味精修");
+        expect(body).toContain("禁止使用“不由自主”");
+        expect(endpoint.requests[asked]!.tools).toEqual([]);
+    });
+
+    test("模型与思考档覆写及恢复默认：覆写优先于任务角色，恢复默认后回退按任务选角", async () => {
+        const {talk} = await opened();
+        // 覆写为 local/big + high 思考档，即使是 rewrite 也走 big 且发 high
+        expect(await talk.configure({model: "local/big", effort: "high"})).toBe(true);
+        expect(talk.override.value).toEqual({model: "local/big", effort: "high"});
+        expect(talk.resolved.value).toMatchObject({model: "local/big", effort: "high", effortSource: "session"});
+
+        endpoint.script(edit(["a1", "改好一。"]));
+        const one = message(ask("精简", [place("a1", "原文一。")]));
+        await tell(talk, one, "prompt");
+        await settled(talk, one.id);
+        expect(endpoint.requests[asked]!.model).toBe("big");
+        expect(endpoint.requests[asked]!.options.reasoningEffort).toBe("high");
+
+        // 恢复默认（model: null, effort: null）：rewrite 回退用 fast (quick)
+        expect(await talk.configure({model: null, effort: null})).toBe(true);
+        expect(talk.override.value).toEqual({model: null, effort: null});
+        endpoint.script(edit(["a2", "改好二。"]));
+        const two = message(ask("精简", [place("a2", "原文二。")]));
+        await tell(talk, two, "prompt");
+        await settled(talk, two.id);
+        expect(endpoint.requests[asked + 1]!.model).toBe("quick");
+        expect(endpoint.requests[asked + 1]!.options.reasoningEffort).toBeUndefined();
+    });
+
+    test("thinking 流式透传与 thinkingMs 落盘，服务端重启后完整恢复", async () => {
+        const first = await opened();
+        endpoint.script({
+            thinking: ["先看原句语气，", "把抽象词换成具体动作。"],
+            chunks: ["<edit id=\"t1\">他把钥匙扣在掌心，没抬头。</edit>"],
+        });
+        const seenThinking: string[] = [];
+        const {watch} = await import("vue");
+        const stopWatch = watch(first.talk.said, () => {
+            const thought = said(first.talk, one.id)?.thinking;
+            if (thought) seenThinking.push(thought);
+        }, {flush: "sync"});
+        const one = message(ask("更克制", [place("t1", "他很紧张。")]));
+        await tell(first.talk, one, "prompt");
+        await settled(first.talk, one.id);
+        stopWatch();
+
+        const live = said(first.talk, one.id)!;
+        expect(live.thinking).toBe("先看原句语气，把抽象词换成具体动作。");
+        expect(typeof live.thinkingMs).toBe("number");
+        expect(live.thinkingMs!).toBeGreaterThanOrEqual(0);
+        expect(typeof live.createdAt).toBe("number");
+        expect(live.createdAt).toBeGreaterThanOrEqual(0);
+        expect(seenThinking.some((text) => text.includes("先看原句语气"))).toBe(true);
+        await first.close();
+
+        // 重启服务端后从会话日志重算恢复 thinking、thinkingMs 与 createdAt
+        const reopened = await opened({root: first.root});
+        await waitUntil("重启后恢复思考内容", () => reopened.talk.said.value.length === 1);
+        const restored = reopened.talk.said.value[0]!;
+        expect(restored.thinking).toBe("先看原句语气，把抽象词换成具体动作。");
+        expect(typeof restored.thinkingMs).toBe("number");
+        expect(restored.createdAt).toBe(live.createdAt);
+        expect(restored.places[0]!.text).toBe("他把钥匙扣在掌心，没抬头。");
+    });
+
+    test("多会话新建保留、列表查看、切回旧会话与升格右栏标准会话（绝不暴露隐藏 writer 会话）", async () => {
+        const {agent, talk} = await opened();
+        endpoint.script(edit(["m1", "第一场改稿。"]));
+        const one = message(ask("记住冷色调", [place("m1", "原文甲。")]));
+        await tell(talk, one, "prompt");
+        await settled(talk, one.id);
+        await waitUntil("首场完成", () => !talk.running.value);
+        const firstSessionId = talk.sessionId.value!;
+        expect(firstSessionId).toBeTruthy();
+
+        // 新建第二场会话：旧会话保留在列表里，不再退役
+        expect(await talk.renew()).toBe(true);
+        await waitUntil("切到新会话", () => talk.sessionId.value !== firstSessionId && talk.said.value.length === 0);
+        const secondSessionId = talk.sessionId.value!;
+
+        endpoint.script("第二场纯对话回复。");
+        const two = message(ask("聊聊反派动机", [], {task: "chat"}));
+        await tell(talk, two, "prompt");
+        await settled(talk, two.id);
+        await waitUntil("第二场完成", () => !talk.running.value);
+
+        const list = await talk.sessions();
+        expect(list.map((item) => item.id)).toEqual(expect.arrayContaining([firstSessionId, secondSessionId]));
+        expect(list.find((item) => item.id === firstSessionId)?.title).toContain("记住冷色调");
+
+        // 切回第一场会话，恢复其全部记录
+        expect(await talk.switch(firstSessionId)).toBe(true);
+        await waitUntil("切回第一场", () => talk.sessionId.value === firstSessionId && talk.said.value.length === 1);
+        expect(talk.said.value[0]!.text).toBe("记住冷色调");
+        expect(talk.said.value[0]!.places[0]!.text).toBe("第一场改稿。");
+
+        // 升格到右栏标准会话：必须使用 MAIN_PROFILE 并迁入历史，前台列表只见新会话、不见隐藏的 writer 会话
+        const promoted = await talk.promote();
+        expect(promoted.ok).toBe(true);
+        if (!promoted.ok) return;
+        expect(promoted.sessionId).not.toBe(firstSessionId);
+        expect(promoted.sessionId).not.toBe(secondSessionId);
+
+        const listed = await agent.service.list({});
+        expect(listed.ok).toBe(true);
+        if (listed.ok) {
+            expect(listed.value.map((item) => item.id)).toEqual([promoted.sessionId]);
+            expect(listed.value[0]!.profile).toBe(MAIN_PROFILE);
+            expect(listed.value.some((item) => item.profile === INLINE_PROFILE)).toBe(false);
+        }
+        const promotedPath = await agent.service.session(promoted.sessionId).path();
+        const serialized = JSON.stringify(promotedPath);
+        expect(serialized).toContain("记住冷色调");
+        expect(serialized).toContain("第一场改稿。");
+    });
+
+    test("TALKS_RECORD v1 → v2 自动迁移：保留旧版 v1 记录的活跃会话并无缝接回历史", async () => {
+        const root = await createTestTmpRoot("nbook-inline-ai", "v1-migrate");
+        // 先起一个不含 inline-ai 的世界，以 nbook.inline-ai 身份建一条真实 writer 会话并写入旧版 v1 记录
+        let legacySessionId = "";
+        let legacyStorage: StorageService | null = null;
+        const seeder: PluginDefinition = {
+            id: descriptor.id,
+            entries: [defineEntry({
+                id: "server",
+                location: "server",
+                activationEvents: ["onStartup"],
+                dependencies: [{key: storageKey}],
+                activate: (context) => {
+                    legacyStorage = context.services.require(storageKey);
+                    return {};
+                },
+            })],
+        };
+        const first = await agentWorld(root, {plugins: [storageBackendPlugin, definitionAt("server", descriptor, seeder)]});
+        const created = await first.service.create({profile: MAIN_PROFILE, background: true});
+        expect(created.ok).toBe(true);
+        if (created.ok) legacySessionId = created.value.id;
+        const openedV1 = await legacyStorage!.open(LEGACY_TALKS_RECORD);
+        expect(openedV1.ok).toBe(true);
+        if (openedV1.ok) {
+            const saved = await openedV1.handle.save({talks: {_none: legacySessionId}}, {expect: null});
+            expect(saved.ok).toBe(true);
+        }
+        await first.close();
+
+        // 再以正式新版 inlineAiBackendPlugin 重开同一 stateRoot：应自动迁移 v1 → v2 并恢复该会话 id
+        const second = await opened({root});
+        await waitUntil("迁移后恢复旧会话 id", () => second.talk.sessionId.value === legacySessionId);
+        const sessions = await second.talk.sessions();
+        expect(sessions.map((item) => item.id)).toContain(legacySessionId);
+    });
 });

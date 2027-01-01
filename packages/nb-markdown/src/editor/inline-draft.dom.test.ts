@@ -744,4 +744,33 @@ describe("收下时在同一撤销步标批注已处理", () => {
         expect(listComments(editor.state.doc)).toEqual([]);
         checkRoundTrip(editor, source, {unresolved: [], mustContain: [`<comment body="整段收紧" done="true">`, "他在门外等了十分钟。"]});
     });
+
+    it("hoverInlineDraft 只叠加与清除悬停高亮装饰，不修改文档内容也不进撤销历史", () => {
+        const source = "第一句要改。\n\n第二句也要改。\n";
+        const editor = open(source);
+        select(editor, "第一句要改。");
+        const first = drafts.openInlineDraft(editor)!;
+        select(editor, "第二句也要改。");
+        const second = drafts.openInlineDraft(editor)!;
+
+        drafts.hoverInlineDraft(editor, first);
+        expect(editor.view.dom.querySelectorAll(`[data-draft-hover="${String(first)}"]`).length).toBeGreaterThan(0);
+        expect(editor.view.dom.querySelectorAll(".nb-inline-draft-hover").length).toBeGreaterThan(0);
+        expect(editor.view.dom.querySelectorAll(`[data-draft-hover-block="${String(first)}"]`).length).toBe(1);
+        expect(save(editor)).toBe(source);
+
+        drafts.hoverInlineDraft(editor, second);
+        expect(editor.view.dom.querySelectorAll(`[data-draft-hover="${String(first)}"]`).length).toBe(0);
+        expect(editor.view.dom.querySelectorAll(`[data-draft-hover="${String(second)}"]`).length).toBeGreaterThan(0);
+
+        drafts.hoverInlineDraft(editor, null);
+        expect(editor.view.dom.querySelectorAll(".nb-inline-draft-hover").length).toBe(0);
+        expect(editor.view.dom.querySelectorAll(".nb-inline-draft-hover-block").length).toBe(0);
+
+        // 传入不存在的 id 自动清除高亮，关闭被悬停的草稿后自动清理
+        drafts.hoverInlineDraft(editor, first);
+        drafts.closeInlineDraft(editor, [first]);
+        expect(editor.view.dom.querySelectorAll(".nb-inline-draft-hover").length).toBe(0);
+        expect(save(editor)).toBe(source);
+    });
 });
