@@ -12,12 +12,17 @@ const context = {signal: new AbortController().signal};
 const inspire = {locale: "zh-CN" as const, genres: [{id: "xianxia", name: "仙侠"}, {id: "wuxia", name: "武侠"}], genes: [], known: [], near: []};
 
 /** 只答一次的模型：`response` 是它的回复，记下收到的请求。 */
-function model(response: Record<string, unknown>) {
-    const requests: Array<{readonly toolChoice: unknown}> = [];
-    const port = {resolve: () => ({ok: true, info: {id: "fake/one"}, call: async (request: {readonly toolChoice: unknown}) => {
-        requests.push(request);
-        return {stopReason: "tool-calls", toolCalls: [], ...response};
-    }})} as unknown as ModelPort;
+function model(response: Record<string, unknown>, extra?: {readonly defaultEffort?: string; readonly info?: Record<string, unknown>}) {
+    const requests: Array<{readonly effort?: string; readonly params?: {readonly disableReasoning?: boolean}; readonly toolChoice: unknown}> = [];
+    const port = {resolve: () => ({
+        ok: true,
+        info: {id: "fake/one", ...extra?.info},
+        ...(extra?.defaultEffort === undefined ? {} : {defaultEffort: extra.defaultEffort}),
+        call: async (request: {readonly effort?: string; readonly params?: {readonly disableReasoning?: boolean}; readonly toolChoice: unknown}) => {
+            requests.push(request);
+            return {stopReason: "tool-calls", toolCalls: [], ...response};
+        },
+    })} as unknown as ModelPort;
     return {port, requests};
 }
 const answer = (args: unknown) => model({toolCalls: [{tool: "book-opening.answer", args}]});
@@ -61,5 +66,30 @@ describe("模型的回答", () => {
             expect(result).toMatchObject({ok: false, code: "model-failed", detail: {kind, provider: "fake"}});
             expect(reported).toEqual([kind]);
         }
+    });
+
+    it("透传角色 defaultEffort，且 HTTP 400 诊断带状态码与脱敏摘要", async () => {
+        const {port, requests} = model(
+            {toolCalls: [{tool: "book-opening.answer", args: {echo: "好", question: null, pact: {title: "雨钟"}}}]},
+            {
+                defaultEffort: "high",
+                info: {
+                    id: "google-ai/gemini-4-neon",
+                    reasoning: {kind: "levels", levels: ["low", "medium", "high"], off: "none", unset: "low", verified: true},
+                },
+            },
+        );
+        await cocreateMethods(port, () => undefined).compose({locale: "zh-CN", act: "pact", book: BOOK, say: "", asked: 0}, context);
+        expect(requests[0]!.effort).toBe("high");
+
+        const details: Array<Readonly<Record<string, unknown>> | undefined> = [];
+        const failed = model({
+            stopReason: "error",
+            error: {kind: "provider", status: 400, message: "400 bad thinkingLevel; x-goog-api-key: AIzaSyLeakAttempt123456"},
+        });
+        await cocreateMethods(failed.port, (_kind, detail) => details.push(detail)).compose({locale: "zh-CN", act: "pact", book: BOOK, say: "", asked: 0}, context);
+        expect(details[0]).toMatchObject({kind: "provider", status: 400, model: "fake/one"});
+        expect(String(details[0]?.summary)).toContain("400 bad thinkingLevel");
+        expect(JSON.stringify(details[0])).not.toContain("AIzaSyLeakAttempt123456");
     });
 });

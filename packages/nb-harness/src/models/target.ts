@@ -17,7 +17,7 @@ import {getBundledModel, getBundledProviders, type Model} from "@oh-my-pi/pi-cat
 import {buildModel} from "@oh-my-pi/pi-catalog/build";
 import {getLogsDir} from "@oh-my-pi/pi-utils";
 
-import {KeyUnavailable, ompCall, ompModelInfo} from "../kernel/index.js";
+import {KeyUnavailable, normalizeModelCompat, ompCall, ompModelInfo} from "../kernel/index.js";
 import type {ModelInfo, ModelResolution, NetworkRoute, OmpFetchFailure, OmpIdentity, OmpTransport} from "../kernel/index.js";
 import {catalogPrice, templateRoutes, unsendableReason, wireApiOf} from "./catalog.js";
 import {chatgptTerminal, sanitizeChatgptPayload} from "./chatgpt.js";
@@ -307,7 +307,7 @@ function materialize(provider: ProviderTarget, config: ModelTarget): Materialize
             ...(config.reasoning === undefined ? {} : {reasoning: config.reasoning}),
             ...(config.vision === undefined ? {} : {input: config.vision ? ["text", "image"] : ["text"]}),
         } as Model;
-        return {model, priceKnown, api, baseUrl};
+        return {model: normalizeModelCompat(model), priceKnown, api, baseUrl};
     }
     const contextWindow = config.contextWindow ?? positive(bundled?.contextWindow);
     if (contextWindow === undefined) return null;
@@ -321,8 +321,8 @@ function materialize(provider: ProviderTarget, config: ModelTarget): Materialize
         cost: subscription ? costOf([0, 0, 0, 0]) : costOf(config.price ?? (bundled === undefined ? [0, 0, 0, 0] : [bundled.cost.input, bundled.cost.output, bundled.cost.cacheRead ?? 0, bundled.cost.cacheWrite ?? 0])),
     };
     const built = buildModel({provider: NEUTRAL_PROVIDER, api, baseUrl, id: config.id, ...configured, input: [...configured.input]} as Parameters<typeof buildModel>[0]) as Model;
-    // buildModel 按服务商与 id 套目录里的修正；这是用户给端点的配置，构建后整个盖回去。
-    return {model: {...built, ...configured, input: [...configured.input]} as Model, priceKnown, api, baseUrl};
+    // buildModel 按服务商与 id 套目录里的修正；这是用户给端点的配置，构建后整个盖回去，再补本仓的 Gemini 4 兼容修正。
+    return {model: normalizeModelCompat({...built, ...configured, input: [...configured.input]} as Model), priceKnown, api, baseUrl};
 }
 
 function bundledRow(template: string, id: string): Model | undefined {

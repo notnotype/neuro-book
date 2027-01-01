@@ -23,7 +23,7 @@ export const bookOpeningBackendPlugin: PluginDefinition = {
             const models = await context.services.resolve(modelsKey, {signal: context.signal});
             const methods = cocreateMethods(
                 models.status === "resolved" ? models.instance.port() : null,
-                (kind) => void diagnostics.record({level: "warn", event: "book-opening.model-failed", message: "The model did not give a usable answer", data: {kind}, source: {plugin: descriptor.id}}),
+                (kind, detail) => void diagnostics.record({level: "warn", event: "book-opening.model-failed", message: "The model did not give a usable answer", data: {kind, ...detail}, source: {plugin: descriptor.id}}),
             );
             return {remote: [provideRemote(bookOpeningRemoteContract, () => ({methods, events: {}}))]};
         },

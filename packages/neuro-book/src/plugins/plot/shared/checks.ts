@@ -162,7 +162,7 @@ const methods = {
     /** 取消正在跑的检查；没有在跑时什么也不做。 */
     cancel: {input: Type.Object({chapter: Type.String()}), output: Type.Null(), effect: "write", errors},
     /** 是否在跑、最近一次失败（只在内存：失败的检查不存记录，用量只有这里记）。 */
-    status: {input: Type.Object({chapter: Type.String()}), output: Type.Object({running: Type.Boolean(), lastFailure: Type.Union([Type.Null(), Type.Object({code: Type.String(), kind: Type.Optional(Type.String()), resolution: Type.Optional(Type.String()), usage: UsageSchema})])}), effect: "read", errors},
+    status: {input: Type.Object({chapter: Type.String()}), output: Type.Object({running: Type.Boolean(), lastFailure: Type.Union([Type.Null(), Type.Object({code: Type.String(), kind: Type.Optional(Type.String()), status: Type.Optional(Type.Integer()), resolution: Type.Optional(Type.String()), usage: UsageSchema})])}), effect: "read", errors},
     /** 这一章的检查记录、它现在有效不有效，与有效时报出的发现（过期时没有：旧结论不能当现在的，输出 8）。 */
     record: {input: Type.Object({chapter: Type.String()}), output: Type.Object({status: Type.Union([Type.Literal("none"), Type.Literal("valid"), Type.Literal("stale")]), record: Type.Union([CheckRecordSchema, Type.Null()]), findings: Type.Array(CheckFindingSchema)}), effect: "read", errors},
     /** 保密账本（输出 9）：每个保密以上的知识点，在给定的线与位置上谁知道、谁误信、谁怀疑，读者从哪一段起怀疑、知道。 */

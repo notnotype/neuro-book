@@ -31,6 +31,7 @@ import type {
 import {isTextRef} from "@notnotype/nb-ui/text";
 import {Value} from "typebox/value";
 
+import {modelFailureLogFields} from "nbook/backend/model-failure-log";
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
@@ -78,6 +79,7 @@ export interface StepServices {
     readonly projects: ProjectsService;
     readonly models: ModelPort | null;
     readonly subagentExecutor?: FlowSubagentExecutor | null;
+    readonly report?: (event: "model-failed", message: string, data?: Readonly<Record<string, string | number | boolean>>) => void;
 }
 
 export interface ExecutionHooks {
@@ -763,6 +765,17 @@ export class Execution {
                 }
 
                 const failure = response.error;
+                if (response.stopReason === "error") {
+                    const fields = modelFailureLogFields(failure);
+                    services.report?.("model-failed", "Background workflow model request failed", {
+                        flow: this.flow.id,
+                        run: this.run,
+                        step: meta.stepName,
+                        role: resolvedRole,
+                        model: response.model || resolution.info.id,
+                        ...fields,
+                    });
+                }
                 const waitMs = Math.max(RESEND_WAIT_MS, failure?.retryAfterMs ?? 0);
                 const keepShown = !salvaged && shown !== "";
                 lastFailure = new FlowError(`model-${(failure?.kind ?? "provider").replaceAll("_", "-")}`, failure?.message);

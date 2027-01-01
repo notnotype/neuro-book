@@ -97,9 +97,9 @@ const GRAPH_EMIT_THROTTLE_MS = 250;
 const MAX_MAP_CONCURRENCY = 16;
 
 export type HostDiagnostic = (
-    event: "store-failed" | "run-failed" | "listener-failed",
+    event: "store-failed" | "run-failed" | "listener-failed" | "model-failed",
     message: string,
-    data?: Readonly<Record<string, string | number>>,
+    data?: Readonly<Record<string, string | number | boolean>>,
 ) => void;
 
 export interface HostOptions extends StepServices {

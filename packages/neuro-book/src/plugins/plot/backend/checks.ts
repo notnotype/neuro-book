@@ -17,6 +17,7 @@ import type {ChapterTable, PlotStore} from "./store";
 export interface CheckFailure {
     readonly code: string;
     readonly kind?: string;
+    readonly status?: number;
     /** 模型解析失败的码（配哪个角色）。 */
     readonly resolution?: string;
     readonly usage: CheckUsage;
@@ -93,7 +94,7 @@ export function createChecks(input: ChecksInput) {
             const names = namesOfSegments(view, chapter, instruction);
             const start = {worldVersion: view.version, textDigest: view.chapterTextDigest(chapter), pluginVersion: input.pluginVersion};
             const result = await runCheck({plan, models, limiter, signal: controller.signal, digest, followUps, names, start, ...(selfReport === undefined ? {} : {selfReport}), ...(given !== undefined && previous !== undefined ? {reuse: previous} : {})});
-            if (!result.ok) return fail({code: result.code, ...(result.kind === undefined ? {} : {kind: result.kind}), ...(result.resolution === undefined ? {} : {resolution: result.resolution}), usage: result.usage});
+            if (!result.ok) return fail({code: result.code, ...(result.kind === undefined ? {} : {kind: result.kind}), ...(result.status === undefined ? {} : {status: result.status}), ...(result.resolution === undefined ? {} : {resolution: result.resolution}), usage: result.usage});
             // 模型都答完了，排队等存储时仍可能被取消或入口停止：这次不存（失败表）。信号只在队列里看，轮到它之后就不再能取消。
             const saved = await store.queued(async () => {
                 if (controller.signal.aborted) return null;

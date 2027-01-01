@@ -11,8 +11,10 @@
 
 import {defaultSupportedEffort, getSupportedEfforts, type Model} from "@oh-my-pi/pi-catalog";
 import type {ModelReasoning, ReasoningOff} from "../api/model.js";
+import {normalizeModelCompat} from "./compat.js";
 
-export function reasoningOf(model: Model): ModelReasoning {
+export function reasoningOf(rawModel: Model): ModelReasoning {
+    const model = normalizeModelCompat(rawModel);
     if (!model.reasoning) return {kind: "none"};
     // 路由不发推理参数（OpenAI 兼容端点的 `supportsReasoningParams: false`）：选什么线上都一样，不能让用户以为调了档。
     if ((model.compat as {supportsReasoningParams?: boolean} | undefined)?.supportsReasoningParams === false) return {kind: "fixed"};
