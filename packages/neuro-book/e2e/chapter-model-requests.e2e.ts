@@ -74,6 +74,10 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     await expect(page.locator("[data-role-row='plot']")).toHaveCount(0);
 
     // 拆：第一次停下，第二次拆完。
+    const splitFromDraft = async (): Promise<void> => {
+        await page.locator('[data-tab-value="draft"]:visible').click();
+        await cheat(page).locator('[data-cheat-split="split"]').click();
+    };
     await page.locator('[data-tab-value="draft"]:visible').click();
     await cheat(page).locator("[data-cheat-draft-text]").fill(ROUGH);
     // 没额度时“去设置”跳到默认模型页的“剧情整理”行；写了额外要求后回话认不出来，“去设置”停在“拆节拍”那一处。
@@ -87,7 +91,7 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     await expect(page.locator("[data-role-row='plot']")).toHaveCount(0);
 
     await venue.control("/scriptFor", {text: "<draft>", replies: ["好的，这一章写得很有张力。"]});
-    await cheat(page).locator('[data-cheat-split="split"]').click();
+    await splitFromDraft();
     await expect(strip).toContainText("可能是额外要求");
     await strip.locator("[data-cheat-split-models]").click();
     await expect(section).toBeInViewport({ratio: 0.9});
@@ -95,13 +99,13 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     await expect(section).toHaveCount(0);
     await venue.splits({车站: {text: "星瑕在车站等星瑾", people: ["星瑕"]}});
     await venue.control("/hold");
-    await cheat(page).locator('[data-cheat-split="split"]').click();
+    await splitFromDraft();
     await venue.control("/hold/arrived");
     // 开拆 0.7 秒以内点的不算停下（split.md 输出 11）：等它写出过了一秒。
     await expect(cheat(page).locator("[data-cheat-split-progress]")).toContainText(/[1-9]\d* 秒/u);
     await cheat(page).locator('[data-cheat-split="stop"]').click();
     await venue.control("/hold/release");
-    await cheat(page).locator('[data-cheat-split="split"]').click();
+    await splitFromDraft();
     await expect(cheat(page).locator("[data-cheat-split-done]")).toBeVisible();
 
     // 写正文：收下以后自动去对，头一次没额度。
