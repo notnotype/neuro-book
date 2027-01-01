@@ -19,8 +19,10 @@ import type {Editor} from "@tiptap/core";
 import {closeHistory} from "@tiptap/pm/history";
 import {Fragment} from "@tiptap/pm/model";
 import type {Node as PMNode} from "@tiptap/pm/model";
-import {Plugin, PluginKey, TextSelection} from "@tiptap/pm/state";
-import type {EditorState, Transaction} from "@tiptap/pm/state";
+import {EditorState, Plugin, PluginKey, TextSelection} from "@tiptap/pm/state";
+import type {Transaction} from "@tiptap/pm/state";
+import {AddMarkStep, AttrStep, RemoveMarkStep, ReplaceAroundStep} from "@tiptap/pm/transform";
+import type {Step} from "@tiptap/pm/transform";
 import {Decoration, DecorationSet} from "@tiptap/pm/view";
 
 import {cutDraft, followDraft} from "./draft-follow";
@@ -771,11 +773,48 @@ function writePlace(tr: Transaction, doc: PMNode, draft: DraftState, wrote: (fro
     return true;
 }
 
+/** 收下改稿后交给可选回调的上下文：写进文档的那几处草稿 id、写之前的文档与位置映射。 */
+export interface InlineDraftApplied {
+    /** 实际写了字的草稿 id（按文档先后）。 */
+    readonly ids: readonly number[];
+    /** 写入改稿之前的文档（查原批注用）。 */
+    readonly before: PMNode;
+    /** 从 `before` 到写完改稿后的文档的位置映射。 */
+    readonly mapping: Transaction["mapping"];
+}
+
+export interface ApplyInlineDraftOptions {
+    /**
+     * 改稿写进事务之后、派发之前调用，用于把对应批注在同一撤销步里标为已处理。
+     * 只允许改批注标记或批注块属性，不允许改字或结构；抛错或出现越界步骤时整段丢弃，正文照常收下。
+     */
+    readonly after?: (tr: Transaction, applied: InlineDraftApplied) => void;
+}
+
+/** 回调只许动批注标记或批注块属性，不许改字、改结构或动别的标记。 */
+function isCommentOnlyStep(doc: PMNode, step: Step): boolean {
+    if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) return step.mark.type.name === "comment";
+    if (step instanceof AttrStep) return doc.nodeAt(step.pos)?.type.name === "commentBlock";
+    if (step instanceof ReplaceAroundStep) {
+        const node = doc.nodeAt(step.from);
+        return node?.type.name === "commentBlock"
+            && step.to === step.from + node.nodeSize
+            && step.gapFrom === step.from + 1
+            && step.gapTo === step.to - 1
+            && step.insert === 1
+            && step.slice.openStart === 0
+            && step.slice.openEnd === 0
+            && step.slice.content.childCount === 1
+            && step.slice.content.firstChild?.type.name === "commentBlock";
+    }
+    return false;
+}
+
 /**
  * 把这几处留着的改动一次写进文档，成为撤销历史里单独的一步，并收掉它们；别处的草稿位置跟着映过去。一处改动都没留（或都还没有对照、已经作废）
  * 时文档与草稿都不变，返回 false。
  */
-export function applyInlineDraft(editor: Editor, ids: readonly number[]): boolean {
+export function applyInlineDraft(editor: Editor, ids: readonly number[], options?: ApplyInlineDraftOptions): boolean {
     const {state} = editor;
     const drafts = draftsOf(state).filter((draft) => ids.includes(draft.id) && draft.phase === "review");
     const tr = closeHistory(state.tr);
@@ -785,6 +824,18 @@ export function applyInlineDraft(editor: Editor, ids: readonly number[]): boolea
     const wrote = [...drafts].reverse().filter((draft) => writePlace(tr, state.doc, draft, (from, size) => void written.push({from, to: from + size, after: tr.steps.length})));
     const first = wrote.at(-1);
     if (first === undefined) return false;
+    if (options?.after !== undefined) {
+        try {
+            // 在独立的空状态事务里试跑回调：抛错或动了批注之外的内容时一步也不合进 `tr`，正文照常收下。
+            const extra = EditorState.create({doc: tr.doc, schema: state.schema}).tr;
+            options.after(extra, {ids: [...wrote].reverse().map((draft) => draft.id), before: state.doc, mapping: tr.mapping});
+            if (extra.steps.every((step, index) => isCommentOnlyStep(extra.docs[index]!, step))) {
+                for (const step of extra.steps) tr.step(step);
+            }
+        } catch {
+            // 回调出错时正文照样收下、批注留着不标。
+        }
+    }
     const accepted = written.map(({from, to, after}) => {
         const mapping = tr.mapping.slice(after);
         return {bare: first.kind === "insert", from: mapping.map(from, 1), to: mapping.map(to, -1)};

@@ -20,7 +20,7 @@ import {Extension} from "@tiptap/core";
 import type {Editor} from "@tiptap/core";
 import type {Mark, Node as PMNode, NodeRange} from "@tiptap/pm/model";
 import {Plugin, PluginKey, TextSelection} from "@tiptap/pm/state";
-import type {EditorState} from "@tiptap/pm/state";
+import type {EditorState, Transaction} from "@tiptap/pm/state";
 import {findWrapping} from "@tiptap/pm/transform";
 import {Decoration, DecorationSet} from "@tiptap/pm/view";
 
@@ -269,6 +269,70 @@ export function setCommentBody(editor: Editor, ref: CommentRef, body: string): b
 
 /** 标为已处理：批注和意见留在文件里，正文上不再画。找不到返回 false。 */
 export const resolveComment = (editor: Editor, ref: CommentRef): boolean => patchComment(editor, ref, {done: true});
+
+/**
+ * 在已有事务 `tr` 里把 `before` 文档中的批注 `ref` 标为已处理（`done: true`），不另派事务，供 `applyInlineDraft` 在同一个撤销步里一并结算。
+ *
+ * - 批注的标记或块仍在 `tr.doc` 里时，只改这一条的 `done` 并保持与重叠批注的先后。
+ * - 批注所在的字整段被换掉（`tr.doc` 里已经没有这一条的标记）时，把原批注带着意见与 `done: true` 挂到 `mapping` 映过去的新字上；
+ *   改完一个字都不剩（整段删掉）时不挂，批注随字一起走，撤销时一起回来。
+ * - 相邻或重叠的别的批注不动；找不到原批注返回 false。
+ */
+export function resolveCommentInTransaction(tr: Transaction, before: PMNode, ref: CommentRef, mapping: Transaction["mapping"]): boolean {
+    const info = findComment(before, ref);
+    if (info === null) return false;
+    if (info.block) {
+        const at = (info.segments[0] as Range).from;
+        const result = mapping.mapResult(at, 1);
+        if (result.deleted) return false;
+        const node = tr.doc.nodeAt(result.pos);
+        if (node === null || node.type.name !== "commentBlock") return false;
+        tr.setNodeMarkup(result.pos, undefined, {...node.attrs, done: true});
+        return true;
+    }
+    let original: Mark | null = null;
+    inTextNodes(before, info, (_range, target) => {
+        original ??= target;
+    });
+    if (original === null) return false;
+    const surviving: Array<{readonly from: number; readonly to: number; readonly target: Mark; readonly later: Mark[]}> = [];
+    tr.doc.descendants((node, pos) => {
+        if (!node.isText) return true;
+        const comments = node.marks.filter(isComment);
+        const at = comments.findIndex((mark) => groupOf(mark) === info.group);
+        if (at < 0) return false;
+        surviving.push({from: pos, to: pos + node.nodeSize, target: comments[at] as Mark, later: comments.slice(at + 1)});
+        return false;
+    });
+    if (surviving.length > 0) {
+        for (const {from, to, target, later} of surviving) {
+            for (const mark of [target, ...later]) tr.removeMark(from, to, mark);
+            tr.addMark(from, to, target.type.create({...target.attrs, done: true}));
+            for (const mark of later) tr.addMark(from, to, mark);
+        }
+        return true;
+    }
+    const commentType = tr.doc.type.schema.marks.comment;
+    if (commentType === undefined) return false;
+    const resolved = original.type.create({...original.attrs, done: true});
+    let attached = false;
+    for (const segment of info.segments) {
+        const from = mapping.map(segment.from, -1);
+        const to = mapping.map(segment.to, 1);
+        if (to <= from) continue;
+        tr.doc.nodesBetween(from, to, (node, pos, parent) => {
+            if (!node.isText || parent === null || !parent.isTextblock || !parent.type.allowsMarkType(commentType)) return true;
+            const start = Math.max(from, pos);
+            const end = Math.min(to, pos + node.nodeSize);
+            if (end > start) {
+                tr.addMark(start, end, resolved);
+                attached = true;
+            }
+            return false;
+        });
+    }
+    return attached;
+}
 
 function patchComment(editor: Editor, ref: CommentRef, patch: {readonly body?: string; readonly done?: boolean}): boolean {
     const {state} = editor;

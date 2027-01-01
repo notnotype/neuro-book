@@ -131,7 +131,8 @@ function inheritComments(transactions: ReadonlyArray<Transaction>, before: Edito
     let continuation: Continuation | null = null;
     const previous = inheritKey.getState(before) ?? null;
     transactions.forEach((tr, trIndex) => {
-        if (!tr.docChanged) return;
+        // 撤销与重做回放的是已记录的精确步骤（含同事务改批注 `done`），不能再把旧标记补回去。
+        if (!tr.docChanged || tr.getMeta("history$") !== undefined) return;
         tr.steps.forEach((step, index) => {
             if (!(step instanceof ReplaceStep) || step.slice.size === 0) return;
             const {from, to, slice} = step;
