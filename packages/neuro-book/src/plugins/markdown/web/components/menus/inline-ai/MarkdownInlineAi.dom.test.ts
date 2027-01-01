@@ -2,7 +2,7 @@
  * 正文里的 AI（docs/specs/workbench/inline-ai.md 输出 3 到 9）：真实的 Tiptap 编辑器、真实的菜单层与真实的草稿装饰，只有生成服务是照合同写的
  * 替身：来字、写完、失败都由用例推进。模型那一侧的合同在 `inline-ai/inline-ai.test.ts`。浮层的位置与外观在 e2e 里看。
  */
-import {createMarkdownEditorExtensions, listComments, removeComment} from "@notnotype/nb-markdown/editor";
+import {createMarkdownEditorExtensions, listComments, refOf, removeComment} from "@notnotype/nb-markdown/editor";
 import {schemeTargets} from "@notnotype/nb-markdown";
 import {codecFor, defaultMarkdownLanguage} from "@notnotype/nb-markdown/language";
 import {TEXT_PORT_KEY} from "@notnotype/nb-ui/text-port";
@@ -1799,10 +1799,11 @@ describe("先标后改（输出 16）", () => {
 
         // 生成途中在别处删掉第一条批注
         const first = listComments(editor.state.doc)[0]!;
-        removeComment(editor, {body: first.body, quote: first.quote, occurrence: first.occurrence});
+        removeComment(editor, refOf(first));
         await flushPromises();
         expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
         expect(document.querySelector("[data-inline-ai-place]")?.textContent).toContain("改二");
+        expect(document.querySelector("[data-inline-ai-lost]")).not.toBeNull();
 
         generations[0]!.finish({
             outcome: "text",
@@ -1847,6 +1848,7 @@ describe("先标后改（输出 16）", () => {
 
         expect(body(editor)).toContain("星瑾站在门口停了一步，这才轻声叫了声“老哥”");
         expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["她只叫哥哥"]);
+        expect(document.querySelector("[data-inline-ai-undo]")?.textContent).toContain("还有 1 条没改到标出的字，留着");
     });
 
     it("收下前 Markdown 试写失败时拦下不收，正文不动、草稿留着并给出明确提示", async () => {
@@ -1910,4 +1912,194 @@ describe("先标后改（输出 16）", () => {
         expect(scroller.style.getPropertyValue("--markdown-dock-tail")).toBe("");
         expect(editor.state.doc.textContent).toContain("旧词");
     }, 5_000);
+
+    describe("块批注跟踪与外部删除提示", () => {
+        const BLOCK_SOURCE = [
+            "章首这一段没有批注。",
+            "",
+            '第二段里有<comment body="换个词">旧词</comment>结束。',
+            "",
+            '<comment body="整段收紧">',
+            "",
+            "块批注里的这一段话有点拖沓。",
+            "",
+            "</comment>",
+            "",
+        ].join("\n");
+
+        it("生成中在章首打字：块批注不消失，生成完照常收下；真删掉块批注时退出清单并走作废可找回提示", async () => {
+            const {editor, generations, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            // 生成中在章首打字：块批注位置顺移，但不应被误判成已删除
+            editor.view.dispatch(editor.state.tr.insertText("新", 1));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+            expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+
+            // 生成途中已有半截稿，此时真把块批注删掉：退出清单并弹出作废可找回提示，不静默
+            generations[0]!.text("块批注里的这一段改紧凑了。", 1);
+            await flushPromises();
+            const blockComment = listComments(editor.state.doc).find((info) => info.block)!;
+            removeComment(editor, refOf(blockComment));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+            expect(document.querySelector("[data-inline-ai-lost]")).not.toBeNull();
+            expect(file()).not.toContain('<comment body="整段收紧">');
+        });
+
+        it("待收时在章首打字：块批注与已生成改稿不消失，照常收下并标已处理；真删掉时弹出作废可找回提示", async () => {
+            const {editor, generations, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里的新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+
+            // 待收时在章首打字：块批注与改稿都在
+            editor.view.dispatch(editor.state.tr.insertText("先写一字", 1));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+            expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+
+            // 全部收下：两处改稿都落盘且块批注标 done="true"
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+            await flushPromises();
+            expect(body(editor)).toContain("块批注里的这段话干脆利落。");
+            expect(listComments(editor.state.doc)).toHaveLength(0);
+            expect(file()).toContain('body="整段收紧" done="true"');
+
+            // 待收时真把块批注删掉：退出清单并走作废可找回提示，已生成的改稿可复制
+            const second = harness(BLOCK_SOURCE);
+            await flushPromises();
+            second.wrapper.find<HTMLButtonElement>("[data-inline-ai-handle]").element.click();
+            await flushPromises();
+            second.wrapper.find<HTMLButtonElement>("[data-inline-ai-submit]").element.click();
+            await flushPromises();
+            second.generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里的新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+            const block = listComments(second.editor.state.doc).find((info) => info.block)!;
+            removeComment(second.editor, refOf(block));
+            await flushPromises();
+            expect(second.wrapper.findAll("[data-inline-ai-place]")).toHaveLength(1);
+            expect(second.wrapper.find("[data-inline-ai-lost]").exists()).toBe(true);
+            expect(second.wrapper.find("[data-inline-ai-lost-copy]").exists()).toBe(true);
+        });
+
+        it("已收下前面一处后再打字：后面那处块批注不消失，仍可正常收下", async () => {
+            const {editor, generations, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里换成了更长的一段新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+
+            // 先收下第 1 处（行内批注，字数变化导致后面块批注位置偏移）
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept]")!.click();
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+
+            // 再在章首打字：第 2 处块批注不能消失
+            editor.view.dispatch(editor.state.tr.insertText("再打两字", 1));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+            expect(document.querySelector("[data-inline-ai-review]")).not.toBeNull();
+
+            // 继续收下第 2 处块批注
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept]")!.click();
+            await flushPromises();
+            expect(body(editor)).toContain("块批注里的这段话干脆利落。");
+            expect(file()).toContain('body="整段收紧" done="true"');
+        });
+
+        it("分屏另一栏在章首打字同步过来（codec.reload）：块批注与改稿都在，不消失且可收下", async () => {
+            const {editor, generations, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里的新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+
+            // 模拟分屏另一栏在章首改了字并经 codec.reload 同步进本编辑器
+            const codec = codecFor(editor.schema, language);
+            const tr = editor.state.tr;
+            codec.reload(tr, BLOCK_SOURCE.replace("章首这一段没有批注。", "另一栏在章首加了几个字。"));
+            editor.view.dispatch(tr.setMeta("addToHistory", false));
+            await flushPromises();
+
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+            expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+            await flushPromises();
+            expect(body(editor)).toContain("块批注里的这段话干脆利落。");
+            expect(file()).toContain('body="整段收紧" done="true"');
+        });
+
+        it("换章回来后在章首打字：块批注与改稿都在，不消失且可收下", async () => {
+            const {editor, generations, leave, back, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里的新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+
+            await leave();
+            // 模拟换章回来（包含从磁盘 Markdown 重读的场景）
+            await back("a", BLOCK_SOURCE);
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+
+            editor.view.dispatch(editor.state.tr.insertText("回来后再打字", 1));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+            expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+            await flushPromises();
+            expect(body(editor)).toContain("块批注里的这段话干脆利落。");
+            expect(file()).toContain('body="整段收紧" done="true"');
+        });
+    });
 });

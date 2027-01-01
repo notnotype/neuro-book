@@ -16,6 +16,8 @@ const props = defineProps<{
     dropped: number;
     /** 整章收下以后，节拍对上了几条；没有可说的不给。 */
     matched?: {readonly text: string; readonly undo: boolean; readonly undoing: boolean} | null;
+    /** 收下后有几条批注因没动到原本标出的字而仍留着未处理。 */
+    untouchedComments?: number;
     /** 撤销的按键写法，按平台写好。 */
     shortcut: string;
 }>();
@@ -31,10 +33,15 @@ const emit = defineEmits<{
 }>();
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 const said = computed(() => {
-    if (props.dropped > 0) return props.places > 0 ? text("ai.appliedSome", {count: props.places, dropped: props.dropped}) : text("ai.dropped", {count: props.dropped});
-    if (props.kind === "chapter") return [...(props.places > 0 ? [text("ai.chapter.applied")] : []), ...(props.matched == null ? [] : [props.matched.text])].join(" · ");
-    if (props.kind === "insert") return text("ai.appliedInsert");
-    return props.places > 1 ? text("ai.appliedMany", {count: props.places}) : text("ai.applied");
+    const base = (() => {
+        if (props.dropped > 0) return props.places > 0 ? text("ai.appliedSome", {count: props.places, dropped: props.dropped}) : text("ai.dropped", {count: props.dropped});
+        if (props.kind === "chapter") return [...(props.places > 0 ? [text("ai.chapter.applied")] : []), ...(props.matched == null ? [] : [props.matched.text])].join(" · ");
+        if (props.kind === "insert") return text("ai.appliedInsert");
+        return props.places > 1 ? text("ai.appliedMany", {count: props.places}) : text("ai.applied");
+    })();
+    const untouched = props.untouchedComments ?? 0;
+    if (props.places > 0 && untouched > 0) return `${base} · ${text("ai.untouchedComments", {count: untouched})}`;
+    return base;
 });
 </script>
 

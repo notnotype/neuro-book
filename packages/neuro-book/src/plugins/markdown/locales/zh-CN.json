@@ -177,6 +177,7 @@
         "writeMissing": "写这一处",
         "appliedMany": "已收下 {{count}} 处",
         "appliedSome": "收下 {{count}} 处，退回 {{dropped}} 处",
+        "untouchedComments": "还有 {{count}} 条没改到标出的字，留着",
         "dropped": "已全部退回",
         "restore": "找回改稿",
         "places": {

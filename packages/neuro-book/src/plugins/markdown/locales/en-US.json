@@ -177,6 +177,7 @@
         "writeMissing": "Write it",
         "appliedMany": "{{count}} places accepted",
         "appliedSome": "{{count}} accepted, {{dropped}} discarded",
+        "untouchedComments": "{{count}} comment kept (marked text unchanged)",
         "dropped": "All changes discarded",
         "restore": "Bring back",
         "places": {
