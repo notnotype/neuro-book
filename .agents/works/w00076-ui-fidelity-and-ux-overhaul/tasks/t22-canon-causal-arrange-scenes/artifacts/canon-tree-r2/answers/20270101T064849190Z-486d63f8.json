@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "canon-tree-r2",
+    "answerId": "20270101T064849190Z-486d63f8",
+    "artifactVersion": 1,
+    "contentHash": "8ec6f62d83b2ba8b0bf6195b2e79e0eca28c8330dae51b25efea869e6e04dd3a",
+    "submittedAt": "2027-01-01T06:48:48.036Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t22-tree2-filter": "a",
+        "t22-tree2-search": "a",
+        "t22-tree2-views": "a"
+    },
+    "comments": {
+        "t22-tree2-views": "但是我觉得它这个入口不是很好，因为它算是一个常用功能，但你把它藏到二级菜单里面去了。"
+    },
+    "note": null
+}
