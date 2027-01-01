@@ -898,7 +898,8 @@
             "title": "Canon",
             "description": "Browse and edit world entries, with pending items and revisions on demand",
             "actions": {
-                "pending": "Pending"
+                "pending": "Pending",
+                "pendingEmpty": "Pending, no pending items"
             }
         },
         "agent": {
@@ -914,7 +915,8 @@
         "floating": "{{title}}, floating",
         "withDot": "{{title}}, new drafts ready",
         "withCount": "{{title}}, {{count}}",
-        "withCountOpen": "{{title}}, {{count}}, open",
+        "withCountOpen": "{{title}}, {{count}}, panel open",
+        "emptyBadgeOpen": "{{title}}, panel open",
         "disabled": "{{title}}, {{reason}}"
     },
     "sceneCommands": {

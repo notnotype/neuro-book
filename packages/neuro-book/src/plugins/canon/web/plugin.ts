@@ -149,6 +149,8 @@ export const canonState = definePublicState("nbook.canon", {
     linePinned: {type: "boolean", unready: false, reason: canonText("state.linePinned.reason")},
     /** 待处理的条数：场景动作的计数读它。 */
     pendingCount: {type: "number", unready: 0},
+    /** 底部面板可见且当前活动视图为 `nbook.canon.pending`：设定景“待处理”按钮的按下态读它。 */
+    pendingActive: {type: "boolean", unready: false},
 });
 /** 状态栏左侧；标题由约定键补（`statusItems.pending-count.title`）。 */
 const PENDING_COUNT_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 40, command: {id: SHOW_PENDING_COMMAND}, when: {requires: [canonState.key("hasPending")]}};
@@ -380,9 +382,20 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const read = publicStateService.instance.read(EDITOR_ACTIVE_DOCUMENT_KEY);
                 return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
             };
+            const pendingViewVisible = shallowRef(false);
+            const panelVisible = (): boolean => {
+                if (publicStateService.status !== "resolved") return false;
+                const read = publicStateService.instance.read("nbook.workbench/panelVisible");
+                return read.status === "ready" && read.value === true;
+            };
+            const panelActiveContainer = (): string => {
+                if (publicStateService.status !== "resolved") return "";
+                const read = publicStateService.instance.read("nbook.workbench/panelActiveContainer");
+                return read.status === "ready" && typeof read.value === "string" ? read.value : "";
+            };
             const chapterStep = createChapterStep(worldOf(), activeDocument);
             context.signal.addEventListener("abort", () => chapterStep.release(), {once: true});
-            const publicState = bindingsOf(canonState, {hasNextChapter: computed(() => chapterStep.next.value !== null), hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), hasPreviousChapter: computed(() => chapterStep.previous.value !== null), line: computed(() => windowLine.line.value), lineReady: windowLine.ready, linePinned: computed(() => pinnedLine.value !== null), pendingCount: computed(() => pendingCount.count.value ?? 0)});
+            const publicState = bindingsOf(canonState, {hasNextChapter: computed(() => chapterStep.next.value !== null), hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), hasPreviousChapter: computed(() => chapterStep.previous.value !== null), line: computed(() => windowLine.line.value), lineReady: windowLine.ready, linePinned: computed(() => pinnedLine.value !== null), pendingActive: computed(() => panelVisible() && (panelActiveContainer() === `view:${PENDING_VIEW_ID}` || pendingViewVisible.value)), pendingCount: computed(() => pendingCount.count.value ?? 0)});
             const images = createCanonImages(files.status === "resolved" ? files.instance : null, () => (settings.status === "resolved" ? settings.instance.get(imageFolderSetting) : IMAGE_FOLDER_DEFAULT));
             const page = createEntryPage({
                 drafts,
@@ -559,6 +572,9 @@ export const canonBrowserPlugin: PluginDefinition = {
                         else execute(target.kind === "entry" ? OPEN_ENTRY_COMMAND : OPEN_CHANGE_COMMAND, {id: target.id});
                     },
                     openChapter: (chapter) => void openChapter(chapter),
+                    onVisible: (visible) => {
+                        pendingViewVisible.value = visible;
+                    },
                 }),
                 // 入口条与面板头上的计数（workbench/views.md 输出 17）：与状态栏的“待处理 N”同一个读取，两处的数一样。
                 badge: () => pendingCount.count.value,

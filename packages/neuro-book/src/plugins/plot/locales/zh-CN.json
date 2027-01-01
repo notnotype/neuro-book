@@ -1345,18 +1345,21 @@
         "copyId": "复制编号 {{id}}"
     },
     "scenes": {
+        "dualViewShort": "双视图",
         "causal": {
             "title": "因果",
             "description": "整屏看剧情的前因后果，伏笔、知情与目标在同一张画布上换着看",
             "actions": {
-                "decisions": "待定与约束"
+                "decisions": "待定与约束",
+                "dualViewLabel": "全书剧情双视图：与章节编排并排对照"
             }
         },
         "arrange": {
             "title": "编排",
             "description": "整屏把剧情节拍排进章节，按需展开本章剧情",
             "actions": {
-                "cheat": "剧情与节拍池"
+                "cheat": "剧情与节拍池",
+                "dualViewLabel": "全书剧情双视图：与因果网并排对照"
             }
         }
     },
@@ -1393,8 +1396,11 @@
             "ledger": "伏笔轴",
             "secrets": "知情表",
             "goals": "目标表",
-            "timeline": "时间轴"
+            "timeline": "时间轴",
+            "decisions": "待定与约束"
         },
+        "decisionsAria": "待定与约束，{{count}} 条待定",
+        "decisionsAriaOverdue": "待定与约束，{{count}} 条待定，含已到期项",
         "actor": {
             "label": "演员视角",
             "short": "视角",

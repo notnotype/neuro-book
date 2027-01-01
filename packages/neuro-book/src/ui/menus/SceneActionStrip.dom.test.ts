@@ -108,10 +108,14 @@ describe("editorSceneTier", () => {
         expect(editorSceneTier(484, 2)).toBe(0);
     });
 
-    it("宽度估算在紧凑态下明显小于完整态", () => {
+    it("宽度估算在紧凑态下明显小于完整态，带计数按钮预算对齐 100px / 54px", () => {
         const full = estimateSceneActionsWidth([cheat()], false, true);
         const compact = estimateSceneActionsWidth([cheat()], true, true);
         expect(full).toBeGreaterThanOrEqual(80);
         expect(compact).toBeLessThan(full);
+
+        const pending = cheat({id: "pending", title: "待处理", hasBadge: true, badge: 2});
+        expect(estimateSceneActionsWidth([pending], false, false)).toBe(100);
+        expect(estimateSceneActionsWidth([pending], true, false)).toBe(54);
     });
 });

@@ -34,6 +34,7 @@ const pages: Readonly<Record<string, unknown>> = {
     ledger: {...stamp, names: foreshadows.names, items: foreshadows.rows, counts: {}},
     secrets: {...stamp, names, items: rows, counts: secretCounts, candidates: candidates.map((item) => item.id), main: people, people},
     goals: {...stamp, names, items: [{holder: "xia", goals, attitudes}]},
+    decisions: {...stamp, names, items: [], counts: {pending: 0, decided: 0, closed: 0, all: 0}},
 };
 const settled = (data: unknown) => ({data, error: null, loading: false, stale: false});
 const extra = {
@@ -71,6 +72,6 @@ const state = reactive<CausalNetPageState>({worldId: "", direction: "auto", tab}
 
 <template>
     <div class="h-full w-full" style="min-height: 560px">
-        <CausalHubPage data-lab-subject class="h-full w-full" :reads="reads" :client="client" :beats-store="store" :state="state" :hub="hub" :open="() => undefined" :open-arrange="() => undefined" :timeline="timeline" />
+        <CausalHubPage data-lab-subject class="h-full w-full" :reads="reads" :client="client" :beats-store="store" :state="state" :hub="hub" :open="() => undefined" :open-arrange="() => undefined" :timeline="timeline" :decisions-stats="() => ({pending: 2, overdue: 1})" />
     </div>
 </template>

@@ -6936,6 +6936,11 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     padding: 0 8px;
 }
 
+.bn.is-narrow .bn-head.is-hub {
+    padding-left: var(--hub-start-pad, 8px);
+    padding-right: var(--hub-end-pad, 8px);
+}
+
 .bn-head-group {
     display: flex;
     align-items: center;

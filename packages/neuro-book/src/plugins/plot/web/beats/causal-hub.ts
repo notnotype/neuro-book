@@ -43,3 +43,20 @@ export function createCausalHub(options: {readonly hosted: () => boolean}): Caus
         },
     };
 }
+
+/**
+ * 执行“打开待定与约束”命令时的场景路由（docs/specs/plot/causal-net.md 输出 33）：
+ * 编排景没有编辑器标签栏，先通过现成的切换场景命令切到因果景再落到第六页签，避免独立页整页盖住编排舞台；
+ * 因果景直接切第六页签；写作、设定景与 IDE 模式照常打开独立页。
+ */
+export async function openCausalDecisions<R extends {readonly ok: boolean}>(options: {
+    readonly inArrangeScene: () => boolean;
+    readonly selectCausalScene: () => Promise<R>;
+    readonly openTable: () => Promise<R>;
+}): Promise<R> {
+    if (options.inArrangeScene()) {
+        const switched = await options.selectCausalScene();
+        if (!switched.ok) return switched;
+    }
+    return options.openTable();
+}

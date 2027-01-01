@@ -56,8 +56,8 @@ export function editorSceneTier(width: number | null, current: EditorSceneTier |
 }
 
 const COMPACT_BTN_PX = 30;
-const COMPACT_BADGED_BTN_PX = 44;
-const FULL_BADGED_BTN_PX = 90;
+const COMPACT_BADGED_BTN_PX = 54;
+const FULL_BADGED_BTN_PX = 100;
 const DIVIDER_PX = 9;
 const GAP_PX = 4;
 

@@ -14,7 +14,7 @@ import {Type} from "typebox";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 
 import type {QuickPick} from "../../shared/contracts";
-import {ARRANGE_SCENE_VIEW_COMMAND, STACK_SCENE_VIEWS_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, TOGGLE_ZEN_COMMAND, TOGGLE_ZEN_MARKS_COMMAND} from "../../shared/scenes";
+import {ARRANGE_SCENE_VIEW_COMMAND, SELECT_SCENE_COMMAND, STACK_SCENE_VIEWS_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, TOGGLE_ZEN_COMMAND, TOGGLE_ZEN_MARKS_COMMAND} from "../../shared/scenes";
 import type {SceneViewForm, WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import {implicitContainerOf, regionAnchor} from "../state/containers";
@@ -25,8 +25,8 @@ import {sceneAuxPlacement, sceneAuxView, scenePieces, sceneSidebarView} from "..
 import type {SceneStore} from "../state/scene-store";
 import {presentInScene} from "./part-commands";
 
+export {SELECT_SCENE_COMMAND};
 export const SET_MODE_COMMAND = "nbook.view.set-mode";
-export const SELECT_SCENE_COMMAND = "nbook.view.select-scene";
 export const TOGGLE_COMPANION_COMMAND = "nbook.view.toggle-companion";
 
 export const AGENT_CONVERSATION_VIEW_ID = "nbook.agent.conversation";

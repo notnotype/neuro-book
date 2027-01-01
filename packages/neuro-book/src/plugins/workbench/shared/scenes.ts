@@ -81,6 +81,7 @@ const CHAPTER_CARD_VIEWS = [
 ] as const;
 
 /** 场景动作用到的工作台命令；实现在 `web/commands/`。 */
+export const SELECT_SCENE_COMMAND = "nbook.view.select-scene";
 export const TOGGLE_SCENE_VIEW_COMMAND = "nbook.view.toggle-scene-view";
 /** 右侧按需打开的视图在右岛与浮窗之间切换。 */
 export const TOGGLE_SCENE_VIEW_FLOAT_COMMAND = "nbook.view.toggle-scene-view-float";
@@ -124,6 +125,10 @@ export const SceneActionSchema = Type.Object({
     /** 场景内唯一；`data-scene-action` 写它。 */
     id: Type.String({pattern: "^[a-z][a-z0-9-]*$", maxLength: 64}),
     title: TextSchema,
+    /** 可选的静态读屏名与悬停提示（按钮文字取短标签而读屏名要写完整含义时给，如“全书剧情双视图：与章节编排并排对照”）。 */
+    ariaLabel: Type.Optional(TextSchema),
+    /** 声明了 `badge` 且计数为 0 时的读屏名（如“待处理，当前无待处理项”）。 */
+    emptyBadgeLabel: Type.Optional(TextSchema),
     icon: Name,
     command: Type.Object({id: Name, args: Type.Optional(Type.Record(Type.String(), Type.Unknown()))}, {additionalProperties: false}),
     /** 按下态：布尔键为真，或字符串键等于 `value`。不写就是普通按钮，没有按下态。 */
@@ -320,9 +325,10 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                 {
                     id: "pending",
                     title: workbenchText("scenes.canon.actions.pending"),
+                    emptyBadgeLabel: workbenchText("scenes.canon.actions.pendingEmpty"),
                     icon: "i-lucide-circle-alert",
                     command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CANON_PENDING_VIEW}},
-                    toggled: {key: "nbook.workbench/panelActiveContainer", value: `view:${CANON_PENDING_VIEW}`},
+                    toggled: "nbook.canon/pendingActive",
                     badge: "nbook.canon/pendingCount",
                 },
             ],

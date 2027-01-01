@@ -193,6 +193,8 @@ const slots = defineSlots<{
     rhythm?(scope: {readonly axis: ArrangeAxis; readonly beats: (chapter: string) => number; readonly written: (chapter: string) => number}): unknown;
     /** 跨章伏笔，贴章列的底边。 */
     strands?(scope: {readonly axis: ArrangeAxis}): unknown;
+    /** 编排景头栏最右端的场景动作条（双视图、剧情与节拍池）。 */
+    "scene-actions"?(): unknown;
 }>();
 
 const uid = Math.random().toString(36).slice(2, 8);
@@ -351,6 +353,10 @@ const sideChoice = ref<boolean | null>(props.initialSideOpen);
 const sideFits = ref(true);
 /** 侧栏的内容在编排景的右岛里：这时“侧栏开着”就是右岛开着、停在未讲拍。 */
 const sideHosted = computed(() => props.island?.hosted.value === true);
+/** 编排景头栏两级收短的第二档（W < 560px，scene-actions-r2 3.2）：再收“视图”“新建”文字为纯图标；IDE 模式保持按 narrow（< 760px）收“新建”。 */
+const ARRANGE_TOOLS_COMPACT_WIDTH = 560;
+const compactViewTool = computed(() => sideHosted.value && rootW.value < ARRANGE_TOOLS_COMPACT_WIDTH);
+const compactCreateTool = computed(() => (sideHosted.value ? rootW.value < ARRANGE_TOOLS_COMPACT_WIDTH : narrow.value));
 const poolHost = computed(() => {
     const host = sideHosted.value ? props.island?.poolHost.value : null;
     return host instanceof HTMLElement ? host : null;
@@ -3836,9 +3842,19 @@ function onChapterHeadClick(chapterId: string) {
                 <span ref="viewBtnRef" class="sba-anchor-wrap">
                     <Popover :open="viewPopoverOpen" side="bottom" align="end" :label="bt('viewOptions')" @update:open="(v: boolean) => (viewPopoverOpen = v)">
                         <template #trigger>
-                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-sliders-horizontal" data-ba-view-btn>
-                                {{ bt("view") }}
-                                <span class="i-lucide-chevron-down sba-ch-jump-ico" aria-hidden="true" />
+                            <Button
+                                size="xs"
+                                variant="ghost"
+                                focus-ring="inset"
+                                icon-class="i-lucide-sliders-horizontal"
+                                :aria-label="compactViewTool ? bt('view') : undefined"
+                                :title="compactViewTool ? bt('view') : undefined"
+                                data-ba-view-btn
+                            >
+                                <template v-if="!compactViewTool">
+                                    {{ bt("view") }}
+                                    <span class="i-lucide-chevron-down sba-ch-jump-ico" aria-hidden="true" />
+                                </template>
                             </Button>
                         </template>
                         <div class="sba-view-pop" data-ba-view-popover>
@@ -3912,7 +3928,7 @@ function onChapterHeadClick(chapterId: string) {
                 <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-undo-2" :aria-label="bt('undo2')" :title="bt('undoCtrlZ')" :disabled="!canUndo" data-ba-undo @click="doUndo" />
                 <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-redo-2" :aria-label="bt('redo')" :title="bt('redoCtrlShiftZ')" :disabled="!canRedo" data-ba-redo @click="doRedo" />
                 <DropdownMenu :items="newMenuItems" align="end" @select="onNewMenuSelect">
-                    <Button size="xs" variant="primary" focus-ring="inset" icon-class="i-lucide-plus" :disabled="props.readonly" :aria-label="narrow ? bt('create') : undefined" data-ba-new>{{ narrow ? "" : bt("create") }}</Button>
+                    <Button size="xs" variant="primary" focus-ring="inset" icon-class="i-lucide-plus" :disabled="props.readonly" :aria-label="compactCreateTool ? bt('create') : undefined" :title="compactCreateTool ? bt('create') : undefined" data-ba-new>{{ compactCreateTool ? "" : bt("create") }}</Button>
                 </DropdownMenu>
                 <IconButton
                     v-if="!sideHosted"

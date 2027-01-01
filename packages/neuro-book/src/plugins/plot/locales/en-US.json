@@ -1357,18 +1357,21 @@
         "copyId": "Copy ID {{id}}"
     },
     "scenes": {
+        "dualViewShort": "Dual plot",
         "causal": {
             "title": "Causality",
             "description": "The whole screen for causes and effects; foreshadowing, who knows what and goals are one tab away",
             "actions": {
-                "decisions": "Open decisions"
+                "decisions": "Open decisions",
+                "dualViewLabel": "Dual Plot View: side by side with Chapter Arrange"
             }
         },
         "arrange": {
             "title": "Arrange",
             "description": "Place story beats into chapters across the whole screen, with the chapter plot panel on demand",
             "actions": {
-                "cheat": "Plot and beats"
+                "cheat": "Plot and beats",
+                "dualViewLabel": "Dual Plot View: side by side with Causal Net"
             }
         }
     },
@@ -1405,8 +1408,11 @@
             "ledger": "Foreshadowing",
             "secrets": "Who knows",
             "goals": "Goals",
-            "timeline": "Timeline"
+            "timeline": "Timeline",
+            "decisions": "Decisions"
         },
+        "decisionsAria": "Decisions, {{count}} pending",
+        "decisionsAriaOverdue": "Decisions, {{count}} pending, some overdue",
         "actor": {
             "label": "Character's view",
             "short": "View as",

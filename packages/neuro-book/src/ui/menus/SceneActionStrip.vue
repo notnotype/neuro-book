@@ -159,11 +159,11 @@ const labelOf = (action: SceneActionItem): string => {
 }
 
 .scene-action-strip__btn--badged {
-    min-width: 90px;
+    min-width: 100px;
 }
 
 .scene-action-strip__btn--compact.scene-action-strip__btn--badged {
-    min-width: 44px;
+    min-width: 54px;
 }
 
 .scene-action-strip__btn--warn {
