@@ -14,8 +14,8 @@ import type {CheatSession, NoteDraft} from "./chapter-cheat-session";
 import type {ChapterWrites} from "./use-chapter-writes";
 
 type Outline = AuthorOutputs["chapterOutline"];
-/** 注释写在节拍页（含单独摆着的节拍卡）；光标进点的那一处。 */
-export type NotePlace = "beats";
+/** 节拍与细纲两处都能写，是同一份；光标进点的那一处。 */
+export type NotePlace = "outline" | "beats";
 export type OpenNote = NoteDraft & {readonly key: string};
 
 export interface OutlineNotes {

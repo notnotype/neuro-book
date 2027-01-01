@@ -69,6 +69,7 @@ const CHAPTER_DRAFT_VIEW = "nbook.plot.chapter-draft";
 /** “本章剧情”里能单独摆出来的几张卡；视图登记在剧情插件里（`plot/shared/sidebar.ts`）。 */
 const CHAPTER_CARD_VIEWS = [
     "nbook.plot.chapter-beats",
+    "nbook.plot.chapter-outline",
     "nbook.plot.chapter-relations",
     "nbook.plot.chapter-knowing",
     "nbook.plot.chapter-present",

@@ -153,6 +153,8 @@ const props = withDefaults(
         nowChapter?: string | null;
         /** 编排景的右岛（`beats/arrange-island.ts`）：`hosted` 时侧栏的内容放进右岛，自己不留侧栏。 */
         island?: ArrangeIslandController | null;
+        /** 打开一章的正文；没给时章头菜单里没有这一项。 */
+        openChapter?: ((chapter: string) => void) | undefined;
     }>(),
     {
         initialDirection: "auto",
@@ -171,6 +173,7 @@ const props = withDefaults(
         words: null,
         nowChapter: null,
         island: null,
+        openChapter: undefined,
     },
 );
 
@@ -2700,6 +2703,7 @@ function chapterMenu(chapterId: string): ContextMenuItem[] {
     const vols = D.groups.filter((g) => g.volume && g.volume.id !== ch?.volumeId);
     const busyCh = props.readonly || store.pendingChapterOps.value.has(chapterId);
     return [
+        ...(props.openChapter === undefined ? [] : [{label: text("cheat.split.runOpen"), iconClass: "i-lucide-book-open", action: () => props.openChapter!(chapterId)}, {separator: true} as const]),
         {label: bt("tellABeatInThisChapter2"), iconClass: "i-lucide-plus", disabled: busyCh || D.untold.length === 0, action: () => openColAddPick(chapterId)},
         {label: bt("renameChapter"), iconClass: "i-lucide-text-cursor-input", shortcut: "F2", disabled: busyCh, action: () => startRename("chapter", chapterId)},
         {label: bt("addAChapterAfter"), iconClass: "i-lucide-file-plus-2", disabled: props.readonly, action: () => {

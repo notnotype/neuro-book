@@ -245,11 +245,11 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         }
     }
 
-    /** 停下了：作者没自己换页的话，回到开拆时那一页。 */
+    /** 停下了：作者没自己换页的话，回到开拆时那一页。已经换去别的章时不动，那一页是另一章的。 */
     function goBack(chapter: string): void {
         const from = cameFrom.get(chapter);
         cameFrom.delete(chapter);
-        if (from !== undefined && session?.pane.value === "beats") session.pane.value = from;
+        if (from !== undefined && showing(chapter) && session?.pane.value === "beats") session.pane.value = from;
     }
 
     const showing = (chapter: string): boolean => [...shown].some((ref) => ref.value === chapter);
@@ -452,7 +452,7 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
             else {
                 follow(chapter, run);
                 // 真开始了才换到节拍页：没接模型时停在粗纲，那块说明就在眼前。
-                if (session !== undefined) {
+                if (session !== undefined && showing(chapter)) {
                     const view = viewOf(line);
                     const from: CheatPane = session.pane.value ?? (view !== null && chapterTellingsView(view, chapter).length > 0 ? "beats" : "draft");
                     // 没拆成以后在节拍页点的重试：停下时还是回最初那一页。

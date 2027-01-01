@@ -39,6 +39,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{"update:actor": [id: string | null]; "update:wholeBook": [on: boolean]; "open-entry": [id: string]; "show-items": [person: string]}>();
 
 const text = usePlotText();
+/** 分屏时写在最上面那张的头上；有 `ChapterCard` 的由它画，这里只管没有的那两张空卡。 */
+const {chapter: chapterName} = inject(CARD_FRAME, NO_FRAME);
 const {places} = inject(CARD_FRAME, NO_FRAME);
 /** 单独摆着的几张：面板里各留一行。 */
 const away = computed(() => (places === null ? [] : (["relations", "knowing", "present"] as const).filter((card) => places.available && places.floating(card))));
@@ -130,11 +132,11 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
         <!-- 一个在场的都没有：不画图，列全书主要人物；连主要人物都没有时只有一句话 -->
         <template v-else-if="props.only === null && props.data !== null && props.present.length === 0 && props.actor === null">
             <section v-if="props.data.main.length === 0" class="cp-card" data-cheat-no-present>
-                <h3 class="cp-head">{{ text("cheat.peopleEmptyTitle") }}</h3>
+                <h3 class="cp-head"><span>{{ text("cheat.peopleEmptyTitle") }}</span><span v-if="chapterName?.() != null" class="cp-head__chapter" :title="chapterName() ?? undefined" data-cheat-card-chapter>{{ chapterName() }}</span></h3>
                 <p class="cp-blank">{{ text("cheat.peopleEmpty") }}</p>
             </section>
             <div v-else class="cpp-list cp-card">
-                <h3 class="cp-head"><span>{{ text("cheat.mainPeople") }}</span><span class="cp-head__count">{{ props.data.main.length }}</span></h3>
+                <h3 class="cp-head"><span>{{ text("cheat.mainPeople") }}</span><span class="cp-head__count">{{ props.data.main.length }}</span><span v-if="chapterName?.() != null" class="cp-head__chapter" :title="chapterName() ?? undefined" data-cheat-card-chapter>{{ chapterName() }}</span></h3>
                 <p class="cpp-list__note" data-cheat-no-present>{{ text("cheat.noPresent") }}</p>
                 <button v-for="id in props.data.main" :key="id" type="button" class="cpp-list__row nb-ui-focus-ring-inset" :data-cheat-main-person="id" @click="emit('open-entry', id)">
                     <span class="cp-seal cpp-list__seal" :style="hueOf(id)" aria-hidden="true">{{ personOf(id).seal }}</span><span class="cpp-list__name">{{ personOf(id).name }}</span><span class="cpp-list__aim">{{ props.data.aims.get(id) ?? "" }}</span><span class="cpp-list__go">{{ text("cheat.openEntry") }}</span>

@@ -40,17 +40,19 @@ const props = withDefaults(defineProps<{
     client: PlotAuthorClient;
     beatsStore: PlotBeatsSharedStore;
     activeDocument: Readonly<Ref<string>>;
+    /** 编辑区此刻画在眼前的几章，同面板。 */
+    visibleChapters?: Readonly<Ref<readonly string[]>>;
     /** 场景里怎么摆；IDE 模式里没有，不画“摆法”。 */
     place?: DraftPlace | null;
     headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
     onOpenEntry?: (entryId: string) => void;
     /** 去设置里配模型（拆节拍没有可用的模型时）。 */
     onOpenModels: () => void;
-}>(), {place: null, headSlots: null, onOpenEntry: undefined});
+}>(), {visibleChapters: undefined, place: null, headSlots: null, onOpenEntry: undefined});
 
 const text = usePlotText();
 const port = useText();
-const {loaded, chapterId, titleOf, pinned, beatState} = useChapterFocus({client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, follow: null});
+const {loaded, chapterId, titleOf, named, pinned, beatState} = useChapterFocus({client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, visibleChapters: props.visibleChapters, follow: null});
 const {people, names} = usePlotRoster(props.beatsStore);
 const drafts = chapterDraftsOf(props.client);
 const session = cheatSessionOf(props.client);
@@ -106,7 +108,7 @@ const headAt = computed(() => {
     <div class="cdv-root cp-scope" data-plot-chapter-draft :data-cheat-chapter="chapterId ?? ''">
         <template v-if="headAt !== null">
             <Teleport :to="headAt.title"><span>{{ text("cheat.draft") }}</span></Teleport>
-            <Teleport :to="headAt.after"><Transition name="cp-fade"><span v-if="chapterId !== null && loaded" :key="chapterId" class="cdv-chapter cp-scope" data-cheat-draft-chapter>{{ titleOf(chapterId) }}</span></Transition></Teleport>
+            <Teleport :to="headAt.after"><Transition name="cp-fade"><span v-if="chapterId !== null && loaded && named" :key="chapterId" class="cdv-chapter cp-scope" data-cheat-draft-chapter>{{ titleOf(chapterId) }}</span></Transition></Teleport>
             <Teleport :to="headAt.end">
                 <DropdownMenu v-if="props.place !== null" :items="placeItems" align="end" @select="(id) => props.place !== null && pickDraftPlace(props.place, id)">
                     <button type="button" class="cp-icon cp-scope nb-ui-focus-ring" :aria-label="text('cheat.place')" :title="text('cheat.place')" data-cheat-place><span class="i-lucide-layout-panel-top" aria-hidden="true" /></button>

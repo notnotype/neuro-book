@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 细纲下面“发给写手的内容”（同名 .md）：点开就照现在的剧情拼好。拼法与取数在 `beats/chapter-loop.ts`，由外面拿着。 */
+/** 细纲下面“发给写手的内容”（同名 .md）：画出来就照现在的剧情拼好，开头几行一直露着。拼法与取数在 `beats/chapter-loop.ts`，由外面拿着。 */
 import {computed, watch} from "vue";
 
 import type {ChapterBriefState} from "../../beats/chapter-loop";
@@ -13,13 +13,15 @@ const props = withDefaults(defineProps<{
     state: ChapterBriefState;
     /** 一拍的原话；认不出为 null。 */
     beatText?: (beat: string) => string | null;
-}>(), {beatText: () => null});
+    /** 此刻看得见：看不见时不拼。 */
+    active?: boolean;
+}>(), {beatText: () => null, active: true});
 const open = defineModel<boolean>("open", {required: true});
 
-const {view, outline, targetWords, outdated, busy, failure, setOutline, setTargetWords, generate} = props.state;
-// 点开时照现在的拼；开着的时候剧情又变了只说一声，作者正在读的不换掉。
-watch(open, (now) => {
-    if (now && (view.value === null || outdated.value || failure.value !== null)) void generate();
+const {view, outline, targetWords, outdated, busy, failure, setOutline, setTargetWords, generate, ensure} = props.state;
+// 收着时一直是最新的；开着的时候剧情又变了只说一声，作者正在读的不换掉。正在拼时剧情又变，拼完再看一次。
+watch(() => [props.active, open.value, view.value, outdated.value, busy.value, failure.value] as const, ([active, opened, made]) => {
+    if (active && (made === null || !opened)) ensure();
 }, {immediate: true});
 const withheldBeats = computed(() => (view.value?.withheldBeats ?? []).map((beat) => props.beatText(beat)).filter((words) => words !== null));
 </script>

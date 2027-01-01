@@ -32,8 +32,8 @@ import type ChapterLoopRow from "../components/beats/ChapterLoopRow.vue";
 import type ChapterMetaStrip from "../components/beats/ChapterMetaStrip.vue";
 import type ChapterNoteSlip from "../components/beats/ChapterNoteSlip.vue";
 import type ChapterNotes from "../components/beats/ChapterNotes.vue";
+import type ChapterOutlinePane from "../components/beats/ChapterOutlinePane.vue";
 import type ChapterPeoplePane from "../components/beats/ChapterPeoplePane.vue";
-import type ChapterSecretsCard from "../components/beats/ChapterSecretsCard.vue";
 import type ChapterSeedsPane from "../components/beats/ChapterSeedsPane.vue";
 import type ChapterSheetHead from "../components/beats/ChapterSheetHead.vue";
 import type RelationMap from "../components/beats/RelationMap.vue";
@@ -229,34 +229,35 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ArrangeIslandFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "draftPlace" | "places" | "firstChapter" | "writing" | "onOpenModels">>({
+    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "visibleChapters" | "headSlots" | "follow" | "draftPlace" | "places" | "firstChapter" | "writing" | "onOpenModels">>({
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
             {id: "writing", label: "写作景整景：目录、稿纸与本章剧情（《星瑕》第 87 章）"},
             {id: "story", label: "第 87 章：节拍"},
             {id: "story-draft", label: "第 87 章：粗纲"},
+            {id: "story-outline", label: "第 87 章：细纲"},
+            {id: "story-two", label: "第 87 章：分屏开着两章，卡头写章名"},
             {id: "story-split", label: "第 87 章：粗纲单独摆在下面"},
             {id: "story-foreshadow", label: "第 87 章：伏笔"},
             {id: "story-people", label: "第 87 章：人物"},
             {id: "first", label: "第一次写：空章与指引"},
             {id: "sample", label: "第 1 章的节拍，读不到粗纲"},
-            {id: "pick", label: "编辑的不是章：列前几章供选"},
+            {id: "pick", label: "一章都没打开过：列前几章，点了就打开"},
             {id: "loading", label: "读取中"},
             {id: "failed", label: "读不出来，可以重试"},
             {id: "sample-english", label: "英文界面"},
         ],
         load: async () => (await import("./ChapterCheatViewFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterSheetHead, "chapterId" | "items">>({
+    defineLabFixture<typeof ChapterSheetHead>({
         component: "ChapterSheetHead",
         scenes: [
-            {id: "titled", label: "有章名", input: {props: {no: "87", title: "雨夜钟楼与旧账本", fullTitle: "87 雨夜钟楼与旧账本", line: null, count: "4 条"}}},
-            {id: "beats", label: "节拍卡顶头：单行标题、章名下拉与条数", input: {props: {heading: "节拍", no: "87", title: "雨夜钟楼与旧账本", fullTitle: "87 雨夜钟楼与旧账本", line: null, count: "4 条 · 已写 2"}}},
-            {id: "line", label: "看着别的故事线，章名很长", input: {props: {no: "87", title: "雨夜钟楼与旧账本，以及没有署名的那封信", fullTitle: "87 雨夜钟楼与旧账本，以及没有署名的那封信", line: "重来的晚上", count: "4 条"}}},
-            {id: "untitled-english", label: "没起名，英文界面", input: {props: {no: null, title: "Chapter 88", fullTitle: "Chapter 88", line: null, count: null}}},
+            {id: "plain", label: "页名与条数", input: {props: {heading: "节拍", count: "4 条 · 已写 2"}}},
+            {id: "named", label: "分屏开着两章，写着是哪一章", input: {props: {heading: "细纲", chapter: "87 雨夜钟楼与旧账本，以及没有署名的那封信", count: "2 场 · 4 条", dragHint: "拖出去单独摆"}}},
+            {id: "empty-english", label: "没有条数，英文界面", input: {props: {heading: "Rough outline", chapter: "Chapter 88"}}},
         ],
-        load: async () => chapterPart((await import("../components/beats/ChapterSheetHead.vue")).default, (parts) => parts.head(), ["pick"]),
+        load: async () => chapterPart((await import("../components/beats/ChapterSheetHead.vue")).default, () => ({}), []),
     }),
     defineLabFixture<typeof ChapterFirstGuide>({
         component: "ChapterFirstGuide",
@@ -264,17 +265,23 @@ export const beatFixtures: LabFixture[] = [
             {id: "rough", label: "粗纲还空着", input: {props: {at: "rough"}}},
             {id: "drafted", label: "粗纲写了字", input: {props: {at: "drafted"}}},
             {id: "beats", label: "节拍页还空着", input: {props: {at: "beats"}}},
+            {id: "outline", label: "细纲页", input: {props: {at: "outline"}}},
             {id: "people-english", label: "人物页，英文界面", input: {props: {at: "people"}}},
         ],
         load: async () => chapterPart((await import("../components/beats/ChapterFirstGuide.vue")).default, () => ({}), ["go"]),
     }),
-    defineLabFixture<typeof ChapterSecretsCard>({
-        component: "ChapterSecretsCard",
+    defineLabFixture<BeatPartOf<typeof ChapterOutlinePane, "outline" | "nameOf" | "people" | "items" | "avoid" | "lit" | "notes" | "cards" | "blocked">>({
+        component: "ChapterOutlinePane",
+        noInput: "细纲由服务从节拍算，场景用《星瑕》第 87 章的样本",
         scenes: [
-            {id: "sample", label: "本章涉及与还要守住的秘密", input: {props: {secrets: [{key: "k-key", name: "账本里的密钥", reader: "读者不知"}], guarded: ["哥哥的真实身份", "三年前东区汇款的来路"], avoid: ["父母的事先别说破"]}}},
-            {id: "empty", label: "本章没有要守住的秘密", input: {props: {secrets: [], guarded: [], avoid: []}}},
+            {id: "sample", label: "一场戏加没归场的一条"},
+            {id: "touched", label: "刚改过的一条亮着"},
+            {id: "notes", label: "作者注释：一拍、一场、整章，与没处挂的"},
+            {id: "notes-writing", label: "正在写整章的注释"},
+            {id: "notes-clash", label: "同一条注释在别处也改了"},
+            {id: "sample-english", label: "英文界面"},
         ],
-        load: async () => chapterPart((await import("../components/beats/ChapterSecretsCard.vue")).default, () => ({}), ["close"]),
+        load: async () => chapterPart((await import("../components/beats/ChapterOutlinePane.vue")).default, (parts, text, scene) => parts.outline(text, scene), ["open-beat"]),
     }),
     defineLabFixture<BeatPartOf<typeof ChapterNotes, "cards" | "fresh" | "notes" | "at">>({
         component: "ChapterNotes",
@@ -335,6 +342,7 @@ export const beatFixtures: LabFixture[] = [
         noInput: "看哪一章与内容来自共享 store 与读取；场景各给一张卡，和面板摆在一起",
         scenes: [
             {id: "beats", label: "节拍单独摆着"},
+            {id: "outline", label: "细纲"},
             {id: "relations", label: "人物关系"},
             {id: "knowing", label: "谁知道什么"},
             {id: "present", label: "在场人物"},
@@ -354,7 +362,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ChapterDraftViewFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterDraftDock, "drafts" | "chapterId" | "reason" | "hasBeats" | "split" | "blocked" | "replied" | "counted" | "stepless">>({
+    defineLabFixture<BeatPartOf<typeof ChapterDraftDock, "drafts" | "chapterId" | "reason" | "hasBeats" | "split" | "blocked" | "outline" | "replied" | "counted" | "stepless" | "onOutline">>({
         component: "ChapterDraftDock",
         noInput: "样子由草稿的存储状态定，场景各给一种",
         scenes: [
@@ -452,7 +460,8 @@ export const beatFixtures: LabFixture[] = [
     defineLabFixture<typeof ChapterBrief>({
         component: "ChapterBrief",
         scenes: [
-            {id: "none", label: "收着", input: {props: brief, model: briefModel}},
+            {id: "peek", label: "收着：露出开头几行", input: {props: {...brief, view: SAMPLE_BRIEF_VIEW}, model: briefModel}},
+            {id: "none", label: "还没拼好", input: {props: {...brief, busy: true}, model: briefModel}},
             {id: "ready", label: "拼好了，展开", input: {props: {...brief, view: SAMPLE_BRIEF_VIEW}, model: {...briefModel, open: true}}},
             {id: "outdated", label: "剧情改过", input: {props: {...brief, view: SAMPLE_BRIEF_VIEW, outdated: true}, model: {...briefModel, open: true}}},
             {id: "withheld", label: "有几条没给写手", input: {props: {...brief, view: {...SAMPLE_BRIEF_VIEW, withheld: ["n1", "n2"]}, withheldBeats: ["老周认出箱上的火漆"]}, model: {...briefModel, open: true}}},

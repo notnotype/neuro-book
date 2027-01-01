@@ -9,8 +9,8 @@ import type {ComputedRef, Ref} from "vue";
 import type {WriteStatus} from "./chapter-write";
 import type {ChapterPlot} from "./use-chapter-plot";
 
-/** 有底栏的两张：粗纲、节拍；别的页为 null。 */
-export type DockPage = "draft" | "items" | null;
+/** 有底栏的三张：粗纲、节拍、细纲；别的页为 null。 */
+export type DockPage = "draft" | "items" | "outline" | null;
 /** 由谁来说：粗纲与拆分（`ChapterDraftDock`）、拆完那句、写正文与对上正文、刚改了什么、节拍写了几条。 */
 export type DockTurn = "draft" | "split" | "write" | "reply" | "count";
 
@@ -54,7 +54,7 @@ export interface Dock {
     readonly drafted: ComputedRef<boolean>;
     /** 右边那一步由 `ChapterDraftDock` 给，面板不再给。 */
     readonly leads: ComputedRef<boolean>;
-    /** 节拍页已有节拍时没拆成：只说一声并可收起，右边仍是写正文或对上正文，重试在粗纲页。 */
+    /** 节拍、细纲两页已有节拍时没拆成：只说一声并可收起，右边仍是写正文或对上正文，重试在粗纲页。 */
     readonly stepless: ComputedRef<boolean>;
     /** 这一章要是现在对完，说得在这一行里。 */
     readonly speaks: () => boolean;
@@ -81,12 +81,12 @@ export function useDock({plot, page, detached, outdated, status, reply}: {
     }));
     const turn = computed(() => dockTurn(input.value));
     const drafted = computed(() => turn.value === "draft" || ((page.value === "draft" || outdated.value) && turn.value !== "split"));
-    const stepless = computed(() => page.value === "items" && split.state.value.kind === "failed" && plot.items.value.length > 0);
+    const stepless = computed(() => (page.value === "items" || page.value === "outline") && split.state.value.kind === "failed" && plot.items.value.length > 0);
     const written = computed(() => (slot.value?.draft.text.trim() ?? "") !== "");
     return {
         turn, drafted, stepless,
         key: computed(() => (drafted.value ? "draft" : turn.value === "reply" ? `reply:${reply.value?.text ?? ""}` : turn.value === "split" ? `split:${split.done.value?.revision ?? ""}` : turn.value === "write" ? `write:${status.value?.id ?? ""}` : "count")),
         leads: computed(() => split.available && drafted.value && !stepless.value && (live.splitting.value || outdated.value || (page.value === "draft" && (written.value || split.behind.value)))),
-        speaks: () => page.value === "items" && dockTurn({...input.value, write: "done"}) === "write",
+        speaks: () => (page.value === "items" || page.value === "outline") && dockTurn({...input.value, write: "done"}) === "write",
     };
 }
