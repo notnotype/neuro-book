@@ -117,6 +117,7 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
     <button v-else-if="slot?.phase === 'unreadable'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-reread @click="props.drafts.open(props.chapterId)">{{ text("page.retry") }}</button>
     <button v-else-if="trouble === null && (props.split.state.value.kind === 'half' || said.id === 'passed' && next?.id !== 'again')" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" data-cheat-split-again @click="props.split.start(true)">{{ text("cheat.split.again") }}</button>
     <button v-else-if="trouble === null && said.id === 'no-model' && next?.primary !== true" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-split-fold @click="props.split.fold()">{{ text("cheat.split.noModelFold") }}</button>
+    <button v-else-if="trouble === null && said.id === 'failed'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-split-fold @click="props.split.fold()">{{ text("cheat.split.dismiss") }}</button>
     <Transition name="cp-fade">
         <button v-if="next !== null" ref="go" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cdd-go': next.primary, 'cdd-stop': next.stop}" :disabled="inert" :title="inert ? props.blocked ?? undefined : undefined" :data-cheat-split="next.id" @click="(event) => event.detail <= 1 && next?.run()"><i v-if="next.stop" class="cdd-square" aria-hidden="true" />{{ next.label }}</button>
     </Transition>
@@ -141,11 +142,6 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
 
 .cp-dock__state[data-tone="danger"] i {
     background: var(--status-danger);
-}
-
-/* 没写进去的原因要读得全。 */
-.cp-dock__state[data-tone="warn"] .cdd-said {
-    white-space: normal;
 }
 
 .cdd-go {

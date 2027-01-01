@@ -11,7 +11,7 @@
 
 一个字都没写时：这一章也没有节拍写“这一章还是空白”，有节拍（`hasBeats`）写“粗纲还没写”。
 
-粗纲在别处也改过时这里只写“还没存”，选留哪一份在它上面的 [`ChapterDraftClash`](ChapterDraftClash.md)。拆完那一句是 [`ChapterSplitNote`](ChapterSplitNote.md)，由宿主换上。没拆成、没接模型时这里只说一句，出了什么事、怎么办写在纸卡里的 [`ChapterSplitStrip`](ChapterSplitStrip.md)。看着节拍、粗纲又有新内容时宿主也用它画“更新节拍”。
+粗纲在别处也改过时这里只写“还没存”，选留哪一份在它上面的 [`ChapterDraftClash`](ChapterDraftClash.md)。拆完那一句是 [`ChapterSplitNote`](ChapterSplitNote.md)，由宿主换上。没拆成、没接模型时这里只说一句并带“收起”按钮，出了什么事、怎么办写在纸卡里的 [`ChapterSplitStrip`](ChapterSplitStrip.md)；已有节拍时在节拍页传 `stepless` 只留左边失败说明与收起，右边照常留给宿主的写正文/对上正文。看着节拍、粗纲又有新内容时宿主也用它画“更新节拍”。
 
 ## 数据
 

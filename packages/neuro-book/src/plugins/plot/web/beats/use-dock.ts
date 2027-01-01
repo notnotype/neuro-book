@@ -54,7 +54,7 @@ export interface Dock {
     readonly drafted: ComputedRef<boolean>;
     /** 右边那一步由 `ChapterDraftDock` 给，面板不再给。 */
     readonly leads: ComputedRef<boolean>;
-    /** 细纲页上没拆成：只说一声，右边仍是写正文，重试在粗纲那一页。 */
+    /** 节拍页已有节拍时没拆成：只说一声并可收起，右边仍是写正文或对上正文，重试在粗纲页。 */
     readonly stepless: ComputedRef<boolean>;
     /** 这一章要是现在对完，说得在这一行里。 */
     readonly speaks: () => boolean;
@@ -81,7 +81,7 @@ export function useDock({plot, page, detached, outdated, status, reply}: {
     }));
     const turn = computed(() => dockTurn(input.value));
     const drafted = computed(() => turn.value === "draft" || ((page.value === "draft" || outdated.value) && turn.value !== "split"));
-    const stepless = computed(() => false);
+    const stepless = computed(() => page.value === "items" && split.state.value.kind === "failed" && plot.items.value.length > 0);
     const written = computed(() => (slot.value?.draft.text.trim() ?? "") !== "");
     return {
         turn, drafted, stepless,

@@ -442,13 +442,10 @@ it("粗纲改过、节拍没跟上时：粗纲页和节拍页都看得出来，�
     stand.ready(pay(ids));
     await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
     await waitUntil("说拆了几条", () => shown.wrapper.find("[data-cheat-split-done]").exists());
-    expect(shown.wrapper.find("[data-cheat-head-badge]").exists()).toBe(false);
     clock.advance(60_000);
     drafts.edit(CHAPTER, {text: `${DRAFT}。月亮升起来了`});
     await dockSays("粗纲有新内容");
     expect(paneOf(shown)).toBe("beats");
-    const badge = () => shown.wrapper.find("[data-cheat-beats-sheet] [data-cheat-head-badge]");
-    expect(badge().text()).toBe("粗纲有改动");
     // 两页都只有一枚“更新节拍”：粗纲页页签上同时点亮节拍提醒点。
     const steps = () => [shown.wrapper.findAll("[data-cheat-split]").map((step) => step.text()), shown.wrapper.findAll("[data-cheat-next]").length];
     expect(steps()).toEqual([["更新节拍"], 0]);
@@ -459,7 +456,6 @@ it("粗纲改过、节拍没跟上时：粗纲页和节拍页都看得出来，�
     await shown.go("beats");
     await click('[data-cheat-split="split"]');
     await waitUntil("又开始了", () => stand.started.length === 2);
-    await waitUntil("拆着就不带小标", () => !badge().exists());
 });
 
 it("自己记过节拍、没拆过的章：看着节拍页时不催着拆", async () => {

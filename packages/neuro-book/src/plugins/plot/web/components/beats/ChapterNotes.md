@@ -22,7 +22,7 @@ type Props = {
     /** `useOutlineNotes` 的结果：正写着的、怎么写改删都在里面。 */
     notes: OutlineNotes;
     /** 这一处在哪：光标只进点的那一处。 */
-    at: "outline" | "beats";
+    at: "beats";
     blocked?: string | null;
 };
 ```

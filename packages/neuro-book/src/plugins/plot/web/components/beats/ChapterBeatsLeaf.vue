@@ -16,10 +16,11 @@ defineOptions({name: "ChapterBeatsLeaf"});
 
 const props = defineProps<{plot: ChapterPlot; chapterId: string}>();
 const text = usePlotText();
-const {items, names, people, looks, quotes, chapterTight, expanded, writes, readonlyReason, place, moveTargets, spotlight, sceneMenu, toggle, onAction, go, openMark, addNew, notes, noteCards, outlineView, split} = props.plot;
+const {items, names, people, looks, quotes, chapterTight, expanded, writes, readonlyReason, place, moveTargets, spotlight, sceneMenu, toggle, onAction, go, openMark, addNew, notes, noteCards, outlineReads, outlineView, lit, split} = props.plot;
 const {working, incoming, count} = props.plot.live;
 const {state} = split;
 const {editing, adding, addBusy, addFailure} = writes;
+const notesFailed = computed(() => outlineReads.phase.value === "failed" && (outlineView.value.data === null || outlineView.value.chapter !== props.chapterId));
 
 // ── 每条节拍下面的注释：已写的一直紧跟在对应条下面，平时没注释不占高度 ──
 
@@ -73,6 +74,7 @@ function writeChapterNote(): void {
         :add-busy="addBusy"
         :add-failure="addFailure"
         :spotlight="spotlight"
+        :lit="lit"
         :addless="working && adding === ''"
         @toggle="toggle"
         @action="onAction"
@@ -88,6 +90,15 @@ function writeChapterNote(): void {
         <template #below="{beat}"><ChapterNotes class="cbl-notes" :cards="notesOf(beat)" :fresh="writingOn(beat)" :notes="notes" at="beats" :blocked="readonlyReason" /><ChapterAside :plot="props.plot" :beat="beat" /></template>
         <template #tail><div data-cheat-split-tail><ChapterSplitLines v-if="working || incoming.length > 0" :lines="incoming" :more="state.kind === 'running'" /></div></template>
     </ChapterItemList>
+    <Transition name="nb-ui-expand">
+        <div v-if="notesFailed" class="nb-ui-expand"><div>
+            <p class="cbl-notes-failed" role="status" data-cheat-notes-failed>
+                <span class="i-lucide-circle-alert" aria-hidden="true" />
+                <span>{{ text("cheat.note.readFailed") }}</span>
+                <button type="button" class="cp-head__act cp-hit nb-ui-focus-ring" data-cheat-notes-retry @click="outlineReads.retry()">{{ text("page.retry") }}</button>
+            </p>
+        </div></div>
+    </Transition>
     <Transition name="nb-ui-expand" @after-enter="footNotes?.settle()">
         <div v-if="foot.length + freshFoot.length > 0" class="nb-ui-expand"><div>
             <div class="cbl-foot" data-note-home data-cheat-beats-foot>
@@ -142,5 +153,27 @@ function writeChapterNote(): void {
 .cbl-foot__add .i-lucide-pen-line {
     width: 12px;
     height: 12px;
+}
+
+.cbl-notes-failed {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 8px 10px 8px 14px;
+    border-top: 1px solid var(--cp-line);
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.cbl-notes-failed > .i-lucide-circle-alert {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    color: var(--status-warning);
+}
+
+.cbl-notes-failed > button {
+    margin-inline-start: auto;
 }
 </style>

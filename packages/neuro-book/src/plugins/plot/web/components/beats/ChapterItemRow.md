@@ -33,6 +33,8 @@ type Props = {
     last?: boolean;
     /** 正被拿着拖：底不透、抬起一层影子。 */
     held?: boolean;
+    /** 刚更新或新增的那一条：温和亮一下渐隐。 */
+    lit?: boolean;
     /** 从人物卡过来只看他的条目：亮着或变淡。 */
     spot?: "lit" | "dim" | null;
     menu: readonly DropdownMenuItemData[];

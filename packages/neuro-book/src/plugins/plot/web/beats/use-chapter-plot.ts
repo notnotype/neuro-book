@@ -42,6 +42,7 @@ import {useChapterSplit} from "./use-chapter-split";
 import {useChapterWrites} from "./use-chapter-writes";
 import {useOutlineNotes} from "./use-outline-notes";
 import {useSplitLive} from "./use-split-live";
+import {useTouchedBeats} from "./use-touched-beats";
 
 export interface ChapterPlotOptions {
     readonly reads: CanonReads;
@@ -57,8 +58,8 @@ export interface ChapterPlotOptions {
     readonly onOpenEntry?: (entryId: string) => void;
 }
 
-/** 按需读的两页；谁正画着哪一页由画的人报上来，没人看的不读、不计时。 */
-export type ReadPane = "people" | "seeds";
+/** 谁正画着哪一页由画的人报上来：人物与伏笔按需读，节拍用来决定刚变过的几条亮不亮。 */
+export type ReadPane = "beats" | "people" | "seeds";
 
 /** 点一处名字、标记或条目要去看的地方。 */
 export type PlotTarget =
@@ -218,6 +219,11 @@ function createChapterPlot(options: ChapterPlotOptions) {
     const outlineView = computed<OutlineView>((before) => {
         if (before !== undefined && outlineReads.held.value && !outlineLate.value) return before;
         return {chapter: chapterId.value ?? "", data: outlineReads.held.value ? null : outlineReads.value.value, items: items.value, avoid: slot.value?.avoid ?? []};
+    });
+    const {lit, waiting: beatsChanged} = useTouchedBeats({
+        outline: computed(() => (outlineReads.held.value || outlineReads.value.value?.chapter !== chapterId.value ? null : outlineReads.value.value)),
+        scope: computed(() => `${viewLine.value ?? ""}:${chapterId.value ?? ""}`),
+        shown: computed(() => isShown("beats")),
     });
     const notes = useOutlineNotes({
         session, chapterId, blocked: readonlyReason, write: writes.write, text,
@@ -516,7 +522,7 @@ function createChapterPlot(options: ChapterPlotOptions) {
         options, text, session, drafts, writes, places, reads, beatsStore,
         pinned, loaded, beatState, idx, chapterId, chapter, titleOf, snapshot, place, chapterNo, chapterTight, chapterFull, readonlyReason,
         people, names, entryName, items, looks, written, due, quotes, slot, instruct, split, live,
-        actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, notes, noteCards, peopleView, seedsView, stale, settled, watchPanes,
+        actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, lit, beatsChanged, notes, noteCards, peopleView, seedsView, stale, settled, watchPanes,
         sceneMenu, expanded, metaOpen, spotlight, called, callToAdd, attachPanel, select, toggle, go, openMark, openName, onAction, addNew,
         moveTargets, headProps, pickChapter, stepHistory, onHistoryKey, claimEditor,
     };

@@ -55,14 +55,13 @@ const plot = useSharedChapterPlot({
     reads: props.reads, client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, follow: null, firstChapter: props.firstChapter, places: props.places,
     onOpenCausalNet: props.onOpenCausalNet, onOpenArrange: props.onOpenArrange, onOpenChapter: props.onOpenChapter, onOpenEntry: props.onOpenEntry,
 });
-const {loaded, chapterId, chapter, titleOf, chapterNo, chapterFull, readonlyReason, people, items, written, instruct, session, writes, split, live, actor, wholeBook, secret, seeds, peopleReads, peopleView, seedsView, stale, headProps, pickChapter, called} = plot;
+const {loaded, chapterId, chapter, titleOf, chapterNo, chapterFull, readonlyReason, people, items, written, instruct, session, writes, actor, wholeBook, secret, seeds, peopleReads, peopleView, seedsView, stale, headProps, pickChapter, called} = plot;
 const {reply} = writes;
 const beatsCount = computed(() => (items.value.length === 0 ? text("cheat.beatsZero") : text("cheat.beatsCount", {total: items.value.length, written: written.value})));
-const draftBehind = computed(() => split.available && split.plan.value.before && split.behind.value && !live.working.value && !live.splitting.value);
 
-const PANE = {beats: null, relations: "people", knowing: "people", present: "people", wants: "seeds", seeds: "seeds", due: "seeds"} as const satisfies Readonly<Record<PlotCard, ReadPane | null>>;
+const PANE = {beats: null, relations: "people", knowing: "people", present: "people", wants: "seeds", seeds: "seeds", due: "seeds"} as const satisfies Readonly<Record<PlotCard, Exclude<ReadPane, "beats"> | null>>;
 const pane = PANE[props.card];
-plot.watchPanes(() => new Set(pane === null ? [] : [pane]));
+plot.watchPanes(() => new Set<ReadPane>(props.card === "beats" ? ["beats"] : pane === null ? [] : [pane]));
 /** 内容写的是哪一章：等着换的时候还是上一章的，窗头跟着内容走。 */
 const showing = computed(() => (pane === "people" ? peopleView.value.chapter : pane === "seeds" ? seedsView.value.chapter : (chapterId.value ?? "")));
 provide(CARD_FRAME, {places: props.places, floating: props.card, chapter: () => (showing.value === "" ? null : titleOf(showing.value)), fit: (height) => props.onFit?.(height)});
@@ -103,7 +102,7 @@ const dy = computed<{readonly at: number; readonly by: number}>((before) => {
         </ChapterCard>
         <ChapterCard v-else-if="props.card === 'beats'" :card="props.card">
             <template #sheet="{attrs}">
-                <ChapterSheetHead v-bind="{...headProps, ...attrs}" :heading="text('cheat.items')" :count="beatsCount" :badge="draftBehind ? text('cheat.split.draftChanged') : null" @pick="pickChapter" />
+                <ChapterSheetHead v-bind="{...headProps, ...attrs}" :heading="text('cheat.items')" :count="beatsCount" @pick="pickChapter" />
             </template>
             <div class="ccw__swap"><Transition name="cp-swap"><div :key="chapter.id"><ChapterBeatsLeaf v-for="id in [chapter.id]" :key="id" :plot="plot" :chapter-id="id" /></div></Transition></div>
             <template #foot>

@@ -252,7 +252,7 @@ export const beatFixtures: LabFixture[] = [
         component: "ChapterSheetHead",
         scenes: [
             {id: "titled", label: "有章名", input: {props: {no: "87", title: "雨夜钟楼与旧账本", fullTitle: "87 雨夜钟楼与旧账本", line: null, count: "4 条"}}},
-            {id: "beats", label: "节拍卡顶头：标题、条数与已写、粗纲改动小标", input: {props: {heading: "节拍", no: "87", title: "雨夜钟楼与旧账本", fullTitle: "87 雨夜钟楼与旧账本", line: null, count: "4 条 · 已写 2", badge: "粗纲有改动"}}},
+            {id: "beats", label: "节拍卡顶头：单行标题、章名下拉与条数", input: {props: {heading: "节拍", no: "87", title: "雨夜钟楼与旧账本", fullTitle: "87 雨夜钟楼与旧账本", line: null, count: "4 条 · 已写 2"}}},
             {id: "line", label: "看着别的故事线，章名很长", input: {props: {no: "87", title: "雨夜钟楼与旧账本，以及没有署名的那封信", fullTitle: "87 雨夜钟楼与旧账本，以及没有署名的那封信", line: "重来的晚上", count: "4 条"}}},
             {id: "untitled-english", label: "没起名，英文界面", input: {props: {no: null, title: "Chapter 88", fullTitle: "Chapter 88", line: null, count: null}}},
         ],

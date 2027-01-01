@@ -213,7 +213,7 @@ test("改几个字、加一句、删一句再拆：没动过的跟着新的说�
     await expect(cheat.locator('[data-cheat-split="split"]')).toHaveText("更新节拍");
     await expect(tab(page, "beats").locator("[data-cheat-dot]")).toBeVisible();
     await tab(page, "beats").click();
-    await expect(cheat.locator("[data-cheat-head-badge]")).toHaveText("粗纲有改动");
+    await expect(cheat.locator("[data-cheat-draft-state]")).toContainText("粗纲有新内容");
     await expect(cheat.locator('[data-cheat-split="split"], [data-cheat-next="update"]')).toHaveText("更新节拍");
 
     await control("/hold");
