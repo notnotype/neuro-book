@@ -1,0 +1,106 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "canon-tree-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "设定目录第二轮：筛选、搜索、看法",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "8ec6f62d83b2ba8b0bf6195b2e79e0eca28c8330dae51b25efea869e6e04dd3a",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t22-tree2-filter",
+            "type": "single",
+            "label": "筛选卡，用哪一种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙"
+                },
+                {
+                    "value": "no",
+                    "label": "都要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t22-tree2-search",
+            "type": "single",
+            "label": "搜索，用哪一种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙"
+                },
+                {
+                    "value": "no",
+                    "label": "都要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t22-tree2-views",
+            "type": "single",
+            "label": "收藏和最近看过，怎么放？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：收藏和最近看过合成一页“常用”（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：收藏、最近看过各一页"
+                },
+                {
+                    "value": "no",
+                    "label": "都要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T06:38:53.198Z"
+}
