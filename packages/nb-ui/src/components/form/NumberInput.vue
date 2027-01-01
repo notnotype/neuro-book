@@ -163,8 +163,8 @@ function decimalPlaces(value: string): number {
 <template>
     <div
         v-bind="splitAttrs.root"
-        class="nb-ui-trough nb-ui-focus-ring-offset-within flex w-full min-w-0 items-center gap-[2px] p-[2px] text-[var(--text-main)] transition-[outline-color,border-color,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
-        :class="[controlSizeClass, isInvalid ? '!border-[color:var(--status-danger)]' : '', props.disabled ? 'cursor-default opacity-50' : props.readonly ? 'cursor-default' : '']"
+        class="nb-ui-trough nb-ui-focus-ring-offset-within flex w-full min-w-0 items-center gap-[2px] p-[2px] text-[var(--text-main)] transition-[outline-color,border-color,box-shadow,background-color,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
+        :class="[controlSizeClass, isInvalid ? 'nb-ui-control-invalid' : '', props.disabled ? 'cursor-default opacity-50' : props.readonly ? 'cursor-default' : '']"
         :title="props.title"
     >
         <!-- 步进按钮不进 Tab 顺序：键盘用上下键步进，两颗按钮是给指针的。原生 spinner 的样式任何 CSS 都够不着，所以自己画。 -->

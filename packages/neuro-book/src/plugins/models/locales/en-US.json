@@ -458,6 +458,11 @@
             "no-credentials": "The provider for {{model}} has no key yet",
             "no-login": "The provider for {{model}} needs you to sign in"
         },
+        "statusShort": {
+            "unknown-model": "Model unavailable",
+            "no-credentials": "Provider needs a key",
+            "no-login": "Sign-in required"
+        },
         "add": "Add a task",
         "newName": "New task",
         "remove": "Delete: {{name}}",
@@ -466,31 +471,31 @@
         "builtin": {
             "tiny": {
                 "name": "Tiny",
-                "description": "Small things such as titles and tags"
+                "description": "Titles, tags, small tasks"
             },
             "fast": {
                 "name": "Fast",
-                "description": "Deciding whether to ask you, and background work that must be quick"
+                "description": "Quick ask-or-not checks"
             },
             "main": {
                 "name": "Main",
-                "description": "Used by chats with no model picked"
+                "description": "Default for chat"
             },
             "deep": {
                 "name": "Deep",
-                "description": "Work that needs deep thinking"
+                "description": "Complex reasoning tasks"
             },
             "compaction": {
                 "name": "Compaction",
-                "description": "Writes summaries when a chat gets too long"
+                "description": "Long-chat summaries"
             },
             "prose": {
                 "name": "Prose",
-                "description": "Writes full chapters and revises drafts"
+                "description": "Drafting and revising prose"
             },
             "plot": {
                 "name": "Plot",
-                "description": "Splits beats, matches them to prose, and updates story notes"
+                "description": "Split beats, link prose, notes"
             }
         },
         "specialist": "Specialized tasks",

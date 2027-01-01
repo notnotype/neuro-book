@@ -252,4 +252,55 @@ describe("空服务商与规则说明", () => {
         expect(document.querySelector("[data-role-row='plot'] [data-role-origin]")).toBeNull();
         expect(document.querySelector("[data-role-row='polish'] [data-role-origin]")).toBeNull();
     });
+
+    it("各内置行与自建行同高：出错原地提示、键盘可聚焦看完整原因、读屏不重复播报", async () => {
+        await render();
+        const builtinIds = ["tiny", "fast", "main", "deep", "compaction", "prose", "plot"];
+        for (const id of builtinIds) {
+            const label = document.querySelector(`[data-role-row='${id}'] .roles-page__label`)!;
+            // 每条内置行的文字区永远只有恰好两行（名称 + 单行副文），出错时不额外叠加第三行。
+            expect(label.children).toHaveLength(2);
+            expect(label.querySelectorAll(".roles-page__sub")).toHaveLength(1);
+        }
+
+        // 出错行（deep：unknown-model）原地显示短原因，可键盘聚焦看 Tooltip，不加 role="alert"；
+        // 完整原因放在独立 sr-only 中，由模型下拉 aria-describedby 指向且不带多余分隔符。
+        const deepRow = document.querySelector("[data-role-row='deep']")!;
+        const deepProblem = deepRow.querySelector<HTMLElement>("[data-role-problem]")!;
+        const deepInput = deepRow.querySelector<HTMLInputElement>("[data-role-model] input")!;
+        expect(deepProblem.classList.contains("roles-page__sub")).toBe(true);
+        expect(deepProblem.getAttribute("role")).toBeNull();
+        expect(deepProblem.getAttribute("tabindex")).toBe("0");
+        expect(deepProblem.textContent?.trim()).toBe("模型已停用或不存在");
+        expect(deepProblem.getAttribute("aria-label")).toContain("deepseek/deepseek-legacy");
+        const deepDescId = deepInput.getAttribute("aria-describedby")!;
+        expect(deepDescId).toBeTruthy();
+        const deepSr = document.getElementById(deepDescId)!;
+        expect(deepSr.classList.contains("sr-only")).toBe(true);
+        expect(deepSr.textContent).toContain("deepseek/deepseek-legacy");
+        expect(deepSr.textContent).not.toContain(" — ");
+
+        // 正常与跟主力行不带错误关联。
+        expect(document.querySelector("[data-role-row='tiny'] [data-role-problem]")).toBeNull();
+        expect(document.querySelector<HTMLInputElement>("[data-role-row='tiny'] [data-role-model] input")?.getAttribute("aria-describedby")).toBeNull();
+
+        // 自建行出错时名字同行放紧凑 16px 图标（不塞长文挤名字框），同样可键盘聚焦并关联独立 sr-only 完整原因。
+        const brokenCustom = {
+            ...SAMPLE_SNAPSHOT,
+            roles: SAMPLE_SNAPSHOT.roles.map((role) => (role.id === "polish" ? {...role, model: "local/gone", status: "unknown-model" as const} : role)),
+        };
+        const {wrapper: customWrapper} = await render(brokenCustom);
+        const polishRow = customWrapper.element.querySelector("[data-role-row='polish']")!;
+        const polishLabel = polishRow.querySelector(".roles-page__label")!;
+        expect(polishLabel.children).toHaveLength(2);
+        const polishIcon = polishLabel.querySelector<HTMLElement>(".roles-page__name [data-role-problem]")!;
+        expect(polishIcon).not.toBeNull();
+        expect(polishIcon.querySelector(".i-lucide-circle-alert")).not.toBeNull();
+        expect(polishIcon.textContent?.trim()).toBe("");
+        expect(polishIcon.getAttribute("role")).toBeNull();
+        expect(polishIcon.getAttribute("tabindex")).toBe("0");
+        expect(polishIcon.getAttribute("aria-label")).toContain("local/gone");
+        const polishDescId = polishRow.querySelector<HTMLInputElement>("[data-role-model] input")!.getAttribute("aria-describedby")!;
+        expect(document.getElementById(polishDescId)?.textContent).toContain("local/gone");
+    });
 });

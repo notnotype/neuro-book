@@ -56,7 +56,7 @@ interface TextareaSlots {} // 不提供插槽。
 - 默认：以 `modelValue` 显示文本；空值显示为空字段，可显示 `placeholder`。
 - 禁用或只读：分别映射原生 `disabled` 与 `readonly` 属性，使用原生不可编辑行为和视觉状态。
 - 必填：`required` 为真，或父级 `Field` 提供的 required 为真时，原生字段为必填。
-- 字段错误：位于 `Field` 内且提供 `error` 时，注入上下文提供 `aria-invalid` 与错误描述关联，并应用无效控件样式；组件自身不校验业务规则。
+- 字段错误：位于 `Field` 内且提供 `error` 时，注入上下文提供 `aria-invalid` 与错误描述关联，并应用 `.nb-ui-control-invalid` 柔和出错外观（调和红边、极浅底色与平滑外环）；组件自身不校验业务规则。
 - 加载中、空数据与网络错误：组件没有这些状态，也不处理数据请求。
 
 ## 隐藏通道理由

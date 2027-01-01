@@ -455,6 +455,11 @@
             "no-credentials": "选的模型 {{model}} 所属服务商还没有密钥",
             "no-login": "选的模型 {{model}} 所属服务商还没登录"
         },
+        "statusShort": {
+            "unknown-model": "模型已停用或不存在",
+            "no-credentials": "服务商还没有密钥",
+            "no-login": "服务商还没登录"
+        },
         "add": "加一种用途",
         "newName": "新用途",
         "remove": "删掉：{{name}}",
@@ -463,11 +468,11 @@
         "builtin": {
             "tiny": {
                 "name": "轻量",
-                "description": "起标题、打标签这类小事"
+                "description": "起标题、打标签等小事"
             },
             "fast": {
                 "name": "快速",
-                "description": "判断要不要问你、要快的后台任务"
+                "description": "判断要不要问、快速后台任务"
             },
             "main": {
                 "name": "主力",
@@ -483,11 +488,11 @@
             },
             "prose": {
                 "name": "写正文",
-                "description": "写整章正文，或照某一版精修"
+                "description": "写整章正文或精修"
             },
             "plot": {
                 "name": "剧情整理",
-                "description": "拆节拍、把节拍对上正文，以及剧情记账"
+                "description": "拆节拍、对上正文、记剧情账"
             }
         },
         "specialist": "专门用途",
