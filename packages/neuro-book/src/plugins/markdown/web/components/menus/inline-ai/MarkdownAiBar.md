@@ -4,9 +4,7 @@
 
 # MarkdownAiBar
 
-改写框正在写、写完以后的那一行（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 输出 5 到 8）。稿画在正文原处，这一行只有动作。圈了几处时说的是正看着的那一处（`place`），多处对照下左端以当前处的实心编号徽标（`spotNumber`）标明这一排管的是这一处，与上方的整批总览区区分。
-
-尺寸与写要求的那一行（`MarkdownAiPrompt`）相同，“收下”就在刚才“生成”的地方：读完新句子，手不用挪。
+整章的稿正在写、写完以后底部的那一行（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 的“整章的稿”），由 `MarkdownAiChapter` 画。稿在正文里，这一行只有动作。行内改字、接着写用的是 `MarkdownAiBox`。
 
 ## 交互
 
