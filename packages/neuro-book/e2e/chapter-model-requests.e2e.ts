@@ -75,6 +75,17 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     await page.locator('[data-tab-value="write"]:visible').click();
     if (await cheat(page).locator('[data-cheat-turn="draft"]').count() > 0) await cheat(page).locator('[data-cheat-turn="draft"]').click();
     await cheat(page).locator("[data-cheat-draft-text]").fill(ROUGH);
+    // 单独选了模型、写了要求：没额度、回话认不出来时，“去设置”都停在“拆节拍”那一处。
+    const strip = cheat(page).locator("[data-cheat-split-strip]");
+    for (const [failed, words] of [[{status: 402}, "额度用完了"], ["好的，这一章写得很有张力。", "可能是额外要求"]] as const) {
+        await venue.control("/scriptFor", {text: "<draft>", replies: [failed]});
+        await cheat(page).locator('[data-cheat-split="split"]').click();
+        await expect(strip).toContainText(words);
+        await strip.locator("[data-cheat-split-models]").click();
+        await expect(section).toBeInViewport({ratio: 0.9});
+        await page.keyboard.press("Escape");
+        await expect(section).toHaveCount(0);
+    }
     await venue.splits({车站: {text: "星瑕在车站等星瑾", people: ["星瑕"]}});
     await venue.control("/hold");
     await cheat(page).locator('[data-cheat-split="split"]').click();
@@ -102,10 +113,10 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     await openRequests(page);
     await page.locator('.art [data-request-filter="task"]').click();
     const split = rows(page, "拆成节拍");
-    await expect(split).toHaveCount(2);
-    await expect(split.first()).toHaveAttribute("data-status", /^(ok|aborted)$/u);
-    expect((await split.evaluateAll((items) => items.map((item) => item.getAttribute("data-status")))).toSorted()).toEqual(["aborted", "ok"]);
-    await split.and(page.locator('[data-status="ok"]')).click();
+    await expect(split).toHaveCount(4);
+    expect((await split.evaluateAll((items) => items.map((item) => item.getAttribute("data-status")))).toSorted()).toEqual(["aborted", "error", "ok", "ok"]);
+    // 最新的在最上面：头一条答完的是后来拆成的那次。
+    await split.and(page.locator('[data-status="ok"]')).first().click();
     await expect(detail(page).locator("[data-role='reply']")).toContainText("星瑕在车站等星瑾");
     await openSent(page);
     await expect(detail(page)).toContainText(`[1] ${ROUGH}`);

@@ -11,7 +11,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {Text, TextRef} from "@notnotype/nb-ui/text";
 
-import {computed, defineAsyncComponent, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
+import {computed, defineAsyncComponent, defineComponent, h, onScopeDispose, provide, shallowRef, watch} from "vue";
 import type {ComputedRef, PropType, Ref} from "vue";
 
 import {CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/shared/contracts";
@@ -80,7 +80,7 @@ import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
 import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
 import {chapterOfSplit, SPLIT_FLOW} from "../shared/split";
-import {SPLIT_SECTION, SPLIT_SECTION_DECLARATION} from "../shared/split-settings";
+import {SPLIT_SECTION, SPLIT_SECTION_DECLARATION, splitSettings} from "../shared/split-settings";
 import {createSplitModels} from "./split-models";
 import {createAuditStats} from "./audit-stats";
 import {arrangeSketch} from "./nav-items";
@@ -93,6 +93,8 @@ import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterDraftsOf} from "./beats/chapter-draft-store";
 import {cheatSessionOf} from "./beats/chapter-cheat-session";
 import {createChapterSplits, provideChapterSplits} from "./beats/chapter-split";
+import {SPLIT_PLACE} from "./beats/split-place";
+import type {SplitPlace} from "./beats/split-place";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {firstChapterOf, firstChapterStore, memoryFirstChapter} from "./beats/first-chapter-record";
 import {guardDrafts, localDraftKeep} from "./beats/draft-keep";
@@ -840,6 +842,14 @@ export const plotBrowserPlugin: PluginDefinition = {
                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
                 onOpenModels: openModels,
             };
+            const splitPlace: SplitPlace = {
+                choices: () => {
+                    if (settings.status !== "resolved") return {model: "", extra: ""};
+                    const {"split.model": model, "split.extra": extra} = splitSettings.settings;
+                    return {model: settings.instance.get(model), extra: settings.instance.get(extra)};
+                },
+                open: openSplitSettings,
+            };
             const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
                 load: async () => {
@@ -849,6 +859,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         inheritAttrs: false,
                         props: {context: {type: Object as PropType<ViewContext>, required: true}},
                         setup(props) {
+                            provide(SPLIT_PLACE, splitPlace);
                             cheatContext.value = props.context;
                             onScopeDispose(() => {
                                 // 新一代实例可能已经先挂上了：只清掉自己交的那一份。
@@ -883,16 +894,19 @@ export const plotBrowserPlugin: PluginDefinition = {
                         name: "ChapterDraftViewHost",
                         inheritAttrs: false,
                         props: {context: {type: Object as PropType<ViewContext>, required: true}},
-                        setup: (props) => () => h(View, {
-                            reads,
-                            client,
-                            beatsStore,
-                            activeDocument,
-                            place: draftPlace.value,
-                            headSlots: viewHeadOf(props.context)?.slots.value ?? null,
-                            onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
-                            onOpenModels: openModels,
-                        }),
+                        setup(props) {
+                            provide(SPLIT_PLACE, splitPlace);
+                            return () => h(View, {
+                                reads,
+                                client,
+                                beatsStore,
+                                activeDocument,
+                                place: draftPlace.value,
+                                headSlots: viewHeadOf(props.context)?.slots.value ?? null,
+                                onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
+                                onOpenModels: openModels,
+                            });
+                        },
                     });
                 },
             };

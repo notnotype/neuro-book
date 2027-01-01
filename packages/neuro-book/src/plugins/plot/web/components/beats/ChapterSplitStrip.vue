@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** 纸卡里标题下面那块说明（同名 .md）：没拆成时说出了什么事、粗纲动没动；还没接模型时说现在能做什么。 */
-import {computed} from "vue";
+import {computed, inject} from "vue";
 
 import {isNoModel} from "../../beats/chapter-split";
+import {SPLIT_PLACE} from "../../beats/split-place";
 import {splitFailureWords} from "../../beats/split-words";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
@@ -16,19 +17,25 @@ const props = defineProps<{
     /** 这里没有节拍可记（粗纲单独摆着）：不给“自己记节拍”。 */
     noteless?: boolean;
 }>();
-const emit = defineEmits<{back: []; note: []; /** 去设置里接模型、换密钥。 */ models: []}>();
+const emit = defineEmits<{back: []; note: []; /** 去服务商页接模型、换密钥；要改的是“拆节拍”设置时不发，直接打开那一处。 */ models: []}>();
 
 const text = usePlotText();
+const place = inject(SPLIT_PLACE, null);
+const choices = computed(() => place?.choices());
 const noModel = computed(() => isNoModel(props.code));
-const words = computed(() => (noModel.value ? {title: text("cheat.split.noModelTitle"), detail: text("cheat.split.noModelDetail"), settings: true} : splitFailureWords(props.code, text)));
+const words = computed(() => (noModel.value ? {title: text("cheat.split.noModelTitle"), detail: text("cheat.split.noModelDetail"), settings: (choices.value?.model ?? "") === "" ? "models" : "split"} : splitFailureWords(props.code, text, choices.value)));
+function toSettings(): void {
+    if (words.value.settings === "split" && place !== null) place.open();
+    else emit("models");
+}
 </script>
 
 <template>
     <div class="css cp-scope" :data-kind="noModel ? 'no-model' : 'failed'" :role="noModel ? 'status' : 'alert'" data-cheat-split-strip>
         <span class="css-icon" :class="noModel ? 'i-lucide-plug' : 'i-lucide-circle-alert'" aria-hidden="true" />
         <p class="css-words"><b>{{ words.title }}</b><span>{{ words.detail }}</span></p>
-        <p v-if="words.settings || !props.onDraft || (noModel && !props.noteless)" class="css-acts">
-            <button v-if="words.settings" type="button" class="css-act nb-ui-focus-ring" :data-primary="noModel ? '' : undefined" data-cheat-split-models @click="emit('models')">{{ text("cheat.split.toModels") }}</button>
+        <p v-if="words.settings !== null || !props.onDraft || (noModel && !props.noteless)" class="css-acts">
+            <button v-if="words.settings !== null" type="button" class="css-act nb-ui-focus-ring" :data-primary="noModel ? '' : undefined" data-cheat-split-models @click="toSettings">{{ text("cheat.split.toModels") }}</button>
             <button v-if="noModel && !props.noteless" type="button" class="css-act nb-ui-focus-ring" data-cheat-split-note-self @click="emit('note')">{{ text("cheat.split.noModelNote") }}</button>
             <button v-if="!noModel && !props.onDraft" type="button" class="css-act nb-ui-focus-ring" data-cheat-split-back @click="emit('back')">{{ text("cheat.split.backToDraft") }}</button>
         </p>
