@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "entry-edit-r1",
+    "answerId": "20270101T081817562Z-254dd5cf",
+    "artifactVersion": 1,
+    "contentHash": "0c612de0dc6a1f01bfba652a4c302a98a3f2aa029ab31e63df38976d8d616ee3",
+    "submittedAt": "2027-01-01T08:18:14.904Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t22-edit-base": "__other__"
+    },
+    "comments": {
+        "t22-edit-base": "我感觉这里都不对。首先，你这个并排看就是一个伪需求。不能说是伪需求，就是说你用这种方式实现比较丑陋，它明明可以直接分屏，本来就可以通过NBLayout来分屏。\n\n我感觉接下来得把这个功能点列出来，列详细一点：\n1. 先把功能点列出来：一个是现有功能，也就是现在我们这个设定场景里，它拥有哪些功能；\n2. 再把你想要加的一些功能列出来，让我来审查一下。"
+    },
+    "note": null
+}
