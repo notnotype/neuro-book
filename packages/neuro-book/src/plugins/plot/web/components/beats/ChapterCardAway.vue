@@ -25,7 +25,7 @@ const gap = computed(() => (places?.returning === props.card ? `${String(props.h
 </script>
 
 <template>
-    <button type="button" class="cca cp-scope nb-ui-focus-ring" :data-returning="gap === undefined ? undefined : ''" :style="{height: gap}" :data-cheat-away="props.card" :data-scene-slot="PLOT_CARD_VIEWS[props.card]" @click="places?.set(props.card, false)">
+    <button type="button" class="cca cp-scope nb-ui-focus-ring" :data-returning="gap === undefined ? undefined : ''" :style="{height: gap}" :data-cheat-away="props.card" :data-scene-slot="PLOT_CARD_VIEWS[props.card]" :data-scene-slot-estimated="props.height > 0 ? undefined : ''" @click="places?.set(props.card, false)">
         <span class="cca__words"><b>{{ text(CARD_NAMES[props.card]) }}</b><span>{{ text("cheat.draftAway") }}</span><span class="cca__pull i-lucide-arrow-down-left" aria-hidden="true" /></span>
     </button>
 </template>

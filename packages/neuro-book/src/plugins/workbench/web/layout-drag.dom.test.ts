@@ -4,8 +4,14 @@
  */
 
 import {afterEach, describe, expect, it} from "vitest";
+import {openFloatPanel} from "@notnotype/nb-workbench-layout";
 
-import {windowDragRegion} from "./layout-drag";
+import {createLayoutDrag, windowDragRegion} from "./layout-drag";
+import type {SceneDragEnd, ScenePlace} from "./layout-drag";
+import {createLayoutPolicy, layoutProjectionOptions} from "./state/layout-constraints";
+import {defaultLayoutDoc} from "./state/default-tree";
+import {viewKey} from "./state/layout-present";
+import type {ViewCatalog} from "./views/registry";
 
 afterEach(() => {
     document.body.innerHTML = "";
@@ -103,5 +109,164 @@ describe("windowDragRegion", () => {
             </section>`);
         expect(windowDragRegion(probe("inner-text"))).toBe(probe("inner"));
         expect(windowDragRegion(probe("inner-button-text"))).toBeNull();
+    });
+});
+
+describe("createLayoutDrag 场景浮窗收尾时序", () => {
+    const VIEW_ID = "nbook.plot.chapter-beats";
+    const PANEL_ID = `scene-float:${VIEW_ID}`;
+    const FLOAT_RECT = {x: 100, y: 80, width: 365, height: 420};
+    const STACK_HIT = {left: 800, top: 60, right: 1200, bottom: 700};
+
+    function setupSceneFloatDrag() {
+        const root = document.createElement("div");
+        const surface = document.createElement("div");
+        surface.setAttribute("data-workbench-surface", "");
+        const content = document.createElement("div");
+        content.setAttribute("data-content-leaf", PANEL_ID);
+        content.setAttribute("data-float", "");
+        const handle = document.createElement("header");
+        handle.setAttribute("data-window-drag", "");
+        content.appendChild(handle);
+        surface.appendChild(content);
+        root.appendChild(surface);
+        document.body.appendChild(root);
+
+        root.setPointerCapture = () => undefined;
+        root.hasPointerCapture = () => true;
+        root.releasePointerCapture = () => undefined;
+        surface.getBoundingClientRect = () => new DOMRect(0, 0, 1440, 900);
+        // happy-dom 没有 elementsFromPoint，这里返回画布以通过顶层遮挡检查。
+        Object.assign(document, {elementsFromPoint: () => [surface]});
+
+        const catalog: ViewCatalog = new Map();
+        const opened = openFloatPanel(defaultLayoutDoc(catalog), {
+            id: PANEL_ID,
+            panel: {role: "tool", tabs: [{kind: "view", viewId: VIEW_ID}], active: viewKey(VIEW_ID)},
+            rect: FLOAT_RECT,
+        });
+        if (!opened.ok) throw new Error("打开测试浮窗失败");
+        const doc = opened.doc;
+        const events: string[] = [];
+        const ends: SceneDragEnd[] = [];
+        let placed = 0;
+        const places: ScenePlace[] = [{id: "stack", label: "shell.sceneFloat.stack", hit: STACK_HIT, area: null, current: false, place: () => { placed += 1; }}];
+
+        const drag = createLayoutDrag({
+            root,
+            doc: () => doc,
+            scene: () => ({
+                item: (tab) => (tab === viewKey(VIEW_ID) ? {size: {width: 365, height: 420}, places: () => places, lift: () => null, over: () => undefined} : null),
+                capture: () => events.push("capture"),
+                end: (result) => {
+                    events.push(`end:${result.kind}:${result.action?.kind ?? "none"}`);
+                    ends.push(result);
+                },
+            }),
+            catalog: () => catalog,
+            policy: () => createLayoutPolicy(),
+            projection: (of) => layoutProjectionOptions({doc: of ?? doc, catalog, viewportWidth: 1440}),
+            extent: () => ({width: 1440, height: 900}),
+            maximized: () => null,
+            enabled: () => true,
+            editorTabs: () => null,
+            titleOnly: () => true,
+            ownHead: (panel) => panel === PANEL_ID,
+            sectors: () => false,
+            feel: () => "indicator",
+            cardShrink: () => "strip",
+            cardRefresh: () => "display",
+            grid: () => null,
+            showPreview: () => undefined,
+            moveGhost: () => undefined,
+            floats: () => [{id: PANEL_ID, rect: FLOAT_RECT}],
+            markFloatMove: (panel) => { if (panel === null) events.push("markFloatMove:null"); },
+            placeFloat: (_panel, offset) => { if (offset === null) events.push("placeFloat:null"); },
+            floatMinimum: () => ({width: 240, height: 180}),
+            commit: () => undefined,
+        });
+
+        return {root, handle, drag, events, ends, placed: () => placed};
+    }
+
+    it("拖浮窗到右栏落点上按 Esc 取消：先拍位置再撤偏移，end 收到 cancelled 而非 committed，且不提交收回", () => {
+        const {handle, drag, events, ends, placed} = setupSceneFloatDrag();
+        try {
+            handle.dispatchEvent(new PointerEvent("pointerdown", {pointerId: 1, button: 0, isPrimary: true, clientX: 160, clientY: 100, bubbles: true}));
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 1, buttons: 1, clientX: 900, clientY: 200, bubbles: true}));
+            drag.session.flush();
+            window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+
+            expect(events.indexOf("capture")).toBeGreaterThanOrEqual(0);
+            expect(events.indexOf("capture")).toBeLessThan(events.indexOf("placeFloat:null"));
+            expect(events.indexOf("placeFloat:null")).toBeLessThan(events.indexOf("end:cancelled:scene-dock"));
+            expect(ends).toHaveLength(1);
+            expect(ends[0]?.kind).toBe("cancelled");
+            expect(placed()).toBe(0);
+        } finally {
+            drag.dispose();
+        }
+    });
+
+    it("拖浮窗到右栏落点上松手：先拍位置再撤偏移，end 收到 committed + scene-dock 并提交收回", () => {
+        const {handle, drag, events, ends, placed} = setupSceneFloatDrag();
+        try {
+            handle.dispatchEvent(new PointerEvent("pointerdown", {pointerId: 2, button: 0, isPrimary: true, clientX: 160, clientY: 100, bubbles: true}));
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 2, buttons: 1, clientX: 900, clientY: 200, bubbles: true}));
+            drag.session.flush();
+            window.dispatchEvent(new PointerEvent("pointerup", {pointerId: 2, clientX: 900, clientY: 200, bubbles: true}));
+
+            expect(events.indexOf("capture")).toBeGreaterThanOrEqual(0);
+            expect(events.indexOf("capture")).toBeLessThan(events.indexOf("placeFloat:null"));
+            expect(ends).toHaveLength(1);
+            expect(ends[0]?.kind).toBe("committed");
+            expect(ends[0]?.action?.kind).toBe("scene-dock");
+            expect(placed()).toBe(1);
+        } finally {
+            drag.dispose();
+        }
+    });
+
+    it("快甩浮窗跨入右栏在 rAF 发布前同帧松手：end 收到松手时刻的 scene-dock 而非上一帧的 float，且提交收回", () => {
+        const {handle, drag, events, ends, placed} = setupSceneFloatDrag();
+        try {
+            handle.dispatchEvent(new PointerEvent("pointerdown", {pointerId: 3, button: 0, isPrimary: true, clientX: 160, clientY: 100, bubbles: true}));
+            // 先在画布内移动并发布一帧，让 `last.drop` 停留在 `float`。
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 3, buttons: 1, clientX: 320, clientY: 160, bubbles: true}));
+            drag.session.flush();
+            // 不调用 `flush()` 模拟 rAF 发布前快速甩入右栏并立即松手。
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 3, buttons: 1, clientX: 900, clientY: 200, bubbles: true}));
+            window.dispatchEvent(new PointerEvent("pointerup", {pointerId: 3, clientX: 900, clientY: 200, bubbles: true}));
+
+            expect(events.indexOf("capture")).toBeGreaterThanOrEqual(0);
+            expect(events.indexOf("capture")).toBeLessThan(events.indexOf("placeFloat:null"));
+            expect(ends).toHaveLength(1);
+            expect(ends[0]?.kind).toBe("committed");
+            expect(ends[0]?.action?.kind).toBe("scene-dock");
+            if (ends[0]?.action?.kind === "scene-dock") expect(ends[0].action.id).toBe("stack");
+            expect(placed()).toBe(1);
+        } finally {
+            drag.dispose();
+        }
+    });
+
+    it("浮窗停在右栏上后快甩回画布并在 rAF 发布前同帧松手：end 收到松手时刻的 float 而非上一帧的 scene-dock，且不提交收回", () => {
+        const {handle, drag, ends, placed} = setupSceneFloatDrag();
+        try {
+            handle.dispatchEvent(new PointerEvent("pointerdown", {pointerId: 4, button: 0, isPrimary: true, clientX: 160, clientY: 100, bubbles: true}));
+            // 先在右栏内发布一帧，让 `last.drop` 停留在 `scene-dock`。
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 4, buttons: 1, clientX: 900, clientY: 200, bubbles: true}));
+            drag.session.flush();
+            // 不调用 `flush()` 模拟 rAF 发布前快速甩回画布并松手。
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 4, buttons: 1, clientX: 320, clientY: 160, bubbles: true}));
+            window.dispatchEvent(new PointerEvent("pointerup", {pointerId: 4, clientX: 320, clientY: 160, bubbles: true}));
+
+            expect(ends).toHaveLength(1);
+            expect(ends[0]?.kind).toBe("committed");
+            expect(ends[0]?.action?.kind).toBe("float");
+            expect(placed()).toBe(0);
+        } finally {
+            drag.dispose();
+        }
     });
 });
