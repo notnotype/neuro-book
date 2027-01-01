@@ -689,22 +689,46 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     padding-inline-start: calc(var(--workbench-title-inset-after, calc(var(--space-1) + var(--space-2))) - var(--space-2));
 }
 
-/* 标题只给读屏（唯一子节点为 `.sr-only`）且紧跟视图控件（如“本章剧情”页签）时，不占左端空宽与间距，让控件与下方纸卡左缘对齐并在 240px 下放得下全部纯图标；键盘聚焦仍浮出可见。 */
-.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle > [data-panel-head-title] > .sr-only:only-child) {
+/* 标题显式标为读屏专用（`[data-panel-title-sr]`）且紧跟视图控件（如“本章剧情”页签）时，平时不占左端空宽与间距，让控件与下方纸卡左缘对齐并在 240px 下放得下全部纯图标；键盘可见聚焦时参照自绘头浮出实色标题胶囊并解除内部 `.sr-only` 裁切。 */
+.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle > [data-panel-head-title] > [data-panel-title-sr]) {
     position: absolute;
+    top: 50%;
+    left: var(--space-2);
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     pointer-events: none;
+    transform: translateY(-50%);
 }
 
-.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle > [data-panel-head-title] > .sr-only:only-child):focus-within {
+.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle:focus-visible > [data-panel-head-title] > [data-panel-title-sr]) {
+    z-index: 10;
     width: auto;
     height: auto;
     overflow: visible;
     clip-path: none;
     pointer-events: auto;
+}
+
+.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle:focus-visible > [data-panel-head-title] > [data-panel-title-sr]) > .workbench-panel-head__view-handle {
+    padding-inline: var(--space-2);
+    background: var(--panel-surface);
+    box-shadow: var(--elevation-raised);
+    font-size: var(--text-xs);
+    font-weight: 600;
+}
+
+.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle:focus-visible > [data-panel-head-title] > [data-panel-title-sr]) [data-panel-head-title] > [data-panel-title-sr] {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
+    white-space: nowrap;
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-handle:not([aria-haspopup]):hover {

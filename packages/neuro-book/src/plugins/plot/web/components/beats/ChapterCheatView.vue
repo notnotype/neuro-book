@@ -295,17 +295,25 @@ function warm(tab: CheatPane): void {
 // ── 按容器实测宽度响应式切态：宽时图标 + 文字，宽度不够整体隐藏文字只显图标；仅连纯图标都塞不下的极端场景才退回下拉 ──
 
 type TabMode = "full" | "icon" | "picker";
+type IconTier = "wide" | "mid" | "tight";
 const tabStrip = useTemplateRef<HTMLElement>("tabStrip");
 const tabHover = useTemplateRef<HTMLElement>("tabHover");
 const tabMode = ref<TabMode>("full");
 const compactTabs = computed(() => tabMode.value === "picker");
 let fullTabsWidth = 0;
-let iconTabsWidth = 0;
+/** 按 `@container` 断点分档缓存纯图标自然宽，避免宽档进 picker 后在窄档被旧宽档缓存困死。 */
+const ICON_MID_MAX_PX = 316;
+const ICON_TIGHT_MAX_PX = 274;
+const iconTierOf = (headWidth: number): IconTier => (headWidth <= ICON_TIGHT_MAX_PX ? "tight" : headWidth <= ICON_MID_MAX_PX ? "mid" : "wide");
+const iconTabsWidth: Record<IconTier, number> = {wide: 0, mid: 0, tight: 0};
+let lastIconTier: IconTier | null = null;
+/** 记录从哪一档掉进 picker：同档位恢复需走滞回防抖，跨到另一档（如缩进极窄档）则按新档位真实容量直接恢复。 */
+let pickerFromTier: IconTier | null = null;
 let headObserver: ResizeObserver | null = null;
 /** 平铺图文时离右端按钮至少留出的空当。 */
 const TAB_BUFFER_PX = 8;
-/** 纯图标态留出最小安全空当，保证 240px 下 6 页完整平铺不收下拉。 */
-const ICON_BUFFER_PX = 4;
+/** 纯图标态留出最小安全空当，保证 240px 下 6 页（含两位数稿子数）完整平铺不收下拉。 */
+const ICON_BUFFER_PX = 2;
 /** 切回上一档的滞回（18px），防止在临界宽度拖动时来回抖动。 */
 const TAB_HYSTERESIS_PX = 18;
 const FALLBACK_END_PX = 96;
@@ -324,6 +332,13 @@ function availableTabWidth(header: HTMLElement, strip: HTMLElement): number {
     return headWidth - leftUsed - endWidth - rightUsed;
 }
 
+function resetIconWidthCache(): void {
+    iconTabsWidth.wide = 0;
+    iconTabsWidth.mid = 0;
+    iconTabsWidth.tight = 0;
+    pickerFromTier = null;
+}
+
 function measureTabs(): void {
     const strip = tabStrip.value;
     if (strip === null) return;
@@ -334,9 +349,15 @@ function measureTabs(): void {
         tabMode.value = "full";
         return;
     }
+    const tier = iconTierOf(header.clientWidth);
+    if (tabMode.value === "icon" && lastIconTier !== null && lastIconTier !== tier) {
+        tabHover.value?.removeAttribute("data-on");
+    }
+    lastIconTier = tier;
+
     const measured = Math.ceil(strip.scrollWidth);
     if (tabMode.value === "full" && measured > 0) fullTabsWidth = measured;
-    else if (tabMode.value === "icon" && measured > 0) iconTabsWidth = measured;
+    else if (tabMode.value === "icon" && measured > 0) iconTabsWidth[tier] = measured;
 
     if (tabMode.value === "full") {
         if (fullTabsWidth > 0 && available < fullTabsWidth + TAB_BUFFER_PX) {
@@ -350,16 +371,25 @@ function measureTabs(): void {
             tabMode.value = "full";
             return;
         }
-        if (iconTabsWidth > 0 && available < iconTabsWidth + ICON_BUFFER_PX) {
+        const tierWidth = iconTabsWidth[tier];
+        if (tierWidth > 0 && available < tierWidth + ICON_BUFFER_PX) {
+            pickerFromTier = tier;
             tabMode.value = "picker";
         }
         return;
     }
     if (fullTabsWidth > 0 && available >= fullTabsWidth + TAB_BUFFER_PX + TAB_HYSTERESIS_PX) {
+        pickerFromTier = null;
         tabMode.value = "full";
-    } else if (iconTabsWidth === 0 || available >= iconTabsWidth + ICON_BUFFER_PX + TAB_HYSTERESIS_PX) {
-        tabMode.value = "icon";
-        void nextTick(measureTabs);
+    } else {
+        // 同档位恢复走滞回防抖；跨到另一档位时直接按新档位实测宽（或先探测）决定是否恢复 icon 态。
+        const tierWidth = iconTabsWidth[tier];
+        const hysteresis = pickerFromTier === tier ? TAB_HYSTERESIS_PX : 0;
+        if (tierWidth === 0 || available >= tierWidth + ICON_BUFFER_PX + hysteresis) {
+            pickerFromTier = null;
+            tabMode.value = "icon";
+            void nextTick(measureTabs);
+        }
     }
 }
 function attachHeadObserver(): void {
@@ -382,10 +412,10 @@ const headAt = computed(() => {
 onMounted(() => void nextTick(attachHeadObserver));
 onBeforeUnmount(() => headObserver?.disconnect());
 watch(() => [headAt.value?.tabs ?? null, chapter.value !== null] as const, () => void nextTick(attachHeadObserver));
-// 换语言、多出或收掉稿子页时页签总宽变化：清掉缓存并重测。
+// 换语言、多出或收掉稿子页、稿子数字位数变化时页签总宽变化：清掉全部档位缓存并重测。
 watch(() => tabs.value.map((tab) => `${tab.label}${String(tab.count ?? "")}`).join("|"), () => {
     fullTabsWidth = 0;
-    iconTabsWidth = 0;
+    resetIconWidthCache();
     tabMode.value = "full";
     void nextTick(measureTabs);
 });
@@ -756,7 +786,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     <div ref="root" class="ccv-root cp-scope" tabindex="-1" data-plot-chapter-cheat :data-cheat-chapter="chapterId ?? ''" @keydown="plot.onHistoryKey($event, root)">
         <!-- 面板头给了位置就送进去；没有（几个视图叠成标签、编排景的右岛）时画在自己顶上。 -->
         <header v-show="headAt === null && chapter !== null" class="ccv-head">
-            <Teleport v-if="headAt !== null" :to="headAt.title"><span :class="chapter === null ? undefined : 'sr-only'">{{ text("cheat.title") }}</span></Teleport>
+            <Teleport v-if="headAt !== null" :to="headAt.title"><span :class="chapter === null ? undefined : 'sr-only'" :data-panel-title-sr="chapter === null ? undefined : ''">{{ text("cheat.title") }}</span></Teleport>
             <Teleport :to="headAt?.tabs ?? 'body'" :disabled="headAt === null">
                 <div v-if="chapter !== null" ref="tabStrip" class="ccv-tabs cp-scope" :role="compactTabs ? undefined : 'tablist'" :aria-label="text('cheat.title')" :data-tab-mode="tabMode" :data-compact="compactTabs ? '' : undefined" data-cheat-tabs>
                     <DropdownMenu v-if="compactTabs" :items="compactTabItems" align="start" @select="(id: string) => pickTab(id as CheatPane)">
@@ -770,7 +800,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                         </button>
                     </DropdownMenu>
                     <template v-else>
-                        <template v-for="tab in tabs" :key="tab.value"><i v-if="tab.value === 'prose'" class="ccv-tab-sep" aria-hidden="true" /><Tooltip :text="tabHint(tab)" side="bottom" :delay="220" :disabled="tabMode !== 'icon'"><button type="button" role="tab" class="ccv-tab nb-ui-focus-ring" :aria-selected="pane === tab.value" :aria-label="tabMode === 'icon' ? tabHint(tab) : undefined" :tabindex="pane === tab.value ? 0 : -1" :data-tab-value="tab.value" @click="pickTab(tab.value)" @pointerenter="warm(tab.value)" @focus="warm(tab.value)" @keydown="onTabKey"><span v-if="pane === tab.value" class="ccv-tab__plate nb-ui-plate" aria-hidden="true" data-cheat-tab-plate /><span class="ccv-tab__icon" :class="tab.icon" aria-hidden="true" /><span v-if="tabMode === 'full'" class="ccv-tab__label nb-ui-bold-stable" :data-label="tab.label"><span>{{ tab.label }}</span></span><span v-if="tab.count !== undefined" class="ccv-tab__count">{{ tab.count }}</span><Transition name="cp-pop"><i v-if="tab.dot !== null" class="ccv-tab__dot" :data-kind="tab.dotKind" role="img" :aria-label="tab.dot" :title="tab.dot" data-cheat-dot /></Transition></button></Tooltip></template>
+                        <template v-for="tab in tabs" :key="tab.value"><i v-if="tab.value === 'prose'" class="ccv-tab-sep" aria-hidden="true" /><Tooltip :text="tabHint(tab)" side="bottom" :delay="220" :disabled="tabMode !== 'icon'"><button type="button" role="tab" class="ccv-tab nb-ui-focus-ring" :aria-selected="pane === tab.value" :aria-label="tabMode === 'icon' ? tabHint(tab) : undefined" :tabindex="pane === tab.value ? 0 : -1" :data-tab-value="tab.value" @click="pickTab(tab.value)" @pointerenter="warm(tab.value)" @focus="warm(tab.value)" @keydown="onTabKey"><span v-if="pane === tab.value" class="ccv-tab__plate nb-ui-plate" aria-hidden="true" data-cheat-tab-plate /><span class="ccv-tab__icon" :class="tab.icon" aria-hidden="true" /><span v-if="tabMode === 'full'" class="ccv-tab__label nb-ui-bold-stable" :data-label="tab.label"><span>{{ tab.label }}</span></span><span v-if="tab.count !== undefined" class="ccv-tab__count">{{ tab.count }}</span><Transition name="cp-pop"><i v-if="tab.dot !== null" class="ccv-tab__dot" :data-kind="tab.dotKind" role="img" :aria-label="tab.dot" :title="tabMode === 'icon' ? undefined : tab.dot" data-cheat-dot /></Transition></button></Tooltip></template>
                         <span ref="tabHover" class="nb-ui-hover-slide" aria-hidden="true" />
                     </template>
                 </div>
@@ -1347,10 +1377,10 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     }
 
     .ccv-tabs[data-tab-mode="icon"] > .ccv-tab {
-        min-width: 21px;
+        min-width: 20px;
         height: 30px;
-        gap: 1.5px;
-        padding: 0 3px;
+        gap: 1px;
+        padding: 0 2.5px;
         border-radius: 7px;
     }
 
@@ -1371,7 +1401,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     }
 
     .ccv-tabs[data-tab-mode="icon"] > .ccv-tab-sep {
-        margin: 0 1.5px;
+        margin: 0 1px;
     }
 }
 </style>

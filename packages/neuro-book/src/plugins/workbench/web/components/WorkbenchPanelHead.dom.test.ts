@@ -102,6 +102,19 @@ describe("WorkbenchPanelHead 的标题区", () => {
         // 标题容器与按钮都在盒模型内裁切，不因 100% 宽叠加正外边距把右端下拉箭头顶到“⋯”上。
         expect(handle().closest(".workbench-panel-head__view-title")).not.toBeNull();
         expect(document.querySelector(".workbench-panel-head__view-handle")?.querySelector("[data-panel-head-title]")).not.toBeNull();
+
+        // 仅含显式读屏标题（data-panel-title-sr）且紧跟 afterTitle 控件时，按钮仍在树里可聚焦，且不影响裸文本+sr-only 的普通可见标题。
+        const sr = document.createElement("span");
+        sr.className = "sr-only";
+        sr.setAttribute("data-panel-title-sr", "");
+        sr.textContent = "本章剧情";
+        given[0]!.title!.replaceChildren(sr);
+        const strip = document.createElement("div");
+        strip.textContent = "页签";
+        given[0]!.afterTitle!.replaceChildren(strip);
+        expect(document.querySelector(".workbench-panel-head__view-title [data-panel-head-title] > [data-panel-title-sr]")?.textContent).toBe("本章剧情");
+        handle().focus();
+        expect(document.activeElement).toBe(handle());
     });
 
     it("内容区的名称来自隐藏的声明标题，与按钮写什么无关", async () => {
