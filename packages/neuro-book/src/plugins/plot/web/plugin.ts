@@ -218,7 +218,6 @@ const CHAPTER_DRAFT_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
 /** “本章剧情”里拿出来单独摆的几张卡：只在写作景里各自浮着，IDE 布局里没有它们的位置。 */
 const PLOT_CARD_ICONS = {
     beats: "i-lucide-list",
-    outline: "i-lucide-list-tree",
     relations: "i-lucide-users",
     knowing: "i-lucide-eye",
     present: "i-lucide-user-round",
@@ -237,8 +236,8 @@ const plotCardDeclaration = (card: PlotCard): Written<ViewDeclaration, "title"> 
     sceneOnly: true,
     minimumSize: {width: 260, height: 96},
 });
-/** 窗头那一条有多高：带章名的两张纸高一点（`ChapterSheetHead`），别的同卡头。 */
-const PLOT_CARD_BANDS = {beats: 44, outline: 44, relations: 36, knowing: 36, present: 36, wants: 36, seeds: 36, due: 36} as const satisfies Readonly<Record<PlotCard, number>>;
+/** 窗头那一条有多高：节拍卡首行是标题与条数（`ChapterSheetHead`），别的同卡头。 */
+const PLOT_CARD_BANDS = {beats: 40, relations: 36, knowing: 36, present: 36, wants: 36, seeds: 36, due: 36} as const satisfies Readonly<Record<PlotCard, number>>;
 const CHAPTER_CHEAT_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {
     icon: "i-lucide-scroll-text",
     restore: true,
@@ -735,6 +734,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         client,
                         flows: runs.instance,
                         drafts,
+                        session: cheatSessionOf(client),
                         store: beatsStore,
                         nameOf: chapterName,
                         blocked: () => (reads.writeBlocked.value !== null ? say(reads.writeBlocked.value) : reads.connection.value === "online" ? null : say(plotText("cheat.offlineReadonly"))),
@@ -770,7 +770,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                     context.signal.addEventListener("abort", withdraw, {once: true});
                 }
                 const stopDraftGuard = guardDrafts(drafts, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, (chapter) => {
-                    drafts.turn(chapter, "draft");
+                    cheatSessionOf(client).pane.value = "draft";
                     openPlotOf(chapter);
                 });
                 // 不等作者打开那一章：上次没存完的，连上就补存。
@@ -811,6 +811,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                 floating: (card) => formOf(card === "draft" ? CHAPTER_DRAFT_VIEW : PLOT_CARD_VIEWS[card]) === "float",
                 get returning() {
                     const viewId = stateText(SCENE_RETURNING_STATE);
+                    if (viewId === CHAPTER_DRAFT_VIEW) return "draft";
                     return PLOT_CARDS.find((card) => PLOT_CARD_VIEWS[card] === viewId) ?? null;
                 },
                 set: (card, floating) => execute(ARRANGE_SCENE_VIEW_COMMAND, {viewId: PLOT_CARD_VIEWS[card], form: floating ? "float" : "stacked"}),
@@ -982,14 +983,14 @@ export const plotBrowserPlugin: PluginDefinition = {
             };
 
             /** IDE 模式下编辑区向右分屏打开的“本章剧情”页面：跟随当前或最近打开的活页夹章节正文，可自由拖宽窄、关闭或拖到别处。 */
-            const chapterCheatPage: EditorPageImplementation<Record<string, never>> = {
+            const chapterCheatPage: EditorPageImplementation<Record<string, unknown>> = {
                 load: async () => {
                     const {default: View} = await import("./components/beats/ChapterCheatView.vue");
                     return defineComponent({
                         name: "ChapterCheatPageHost",
                         inheritAttrs: false,
-                        props: {context: {type: Object as PropType<EditorPageContext<Record<string, never>>>, required: true}},
-                        setup() {
+                        props: {context: {type: Object as PropType<EditorPageContext<Record<string, unknown>>>, required: true}},
+                        setup(props) {
                             cheatPagesMounted += 1;
                             cheatPageMounted.value = true;
                             onScopeDispose(() => {
@@ -1006,6 +1007,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 client,
                                 beatsStore,
                                 activeDocument: followedChapterDocument,
+                                initialState: props.context.state,
                                 firstChapter,
                                 onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
                                 onOpenArrange: (chapterId: string) => openArrange(chapterId),

@@ -27,7 +27,7 @@ async function desk(chapter: string, out: readonly PlotCard[] = []) {
     await seed(world.other);
     const store = createPlotBeatsSharedStore(world.reads, world.client);
     cleanups.push(() => store.dispose());
-    const state = reactive({panel: true, out: new Set<PlotCard>(out), returning: null as PlotCard | null});
+    const state = reactive({panel: true, out: new Set<PlotCard>(out), returning: null as PlotCard | "draft" | null});
     const opened: string[] = [];
     const places: CardPlaces = {
         available: true,
@@ -55,14 +55,15 @@ async function desk(chapter: string, out: readonly PlotCard[] = []) {
     return {wrapper, state, activeDocument, card, panel, lines, opened};
 }
 
-it("节拍拿出去：面板里只剩一行，点了收回、摆在前面；两边不会各有一份", async () => {
+it("节拍拿出去：节拍页里只剩一行，点了收回回到节拍页；两边不会各有一份", async () => {
     const at = await desk("2");
     await waitUntil("读到了", () => at.lines(at.panel()).length === 3, WAIT);
     at.state.out.add("beats");
     await waitUntil("浮着的那扇有三条", () => at.wrapper.find('[data-plot-card="beats"]').exists() && at.lines(at.card("beats")).length === 3, WAIT);
     expect(at.lines(at.panel())).toEqual([]);
+    expect(at.card("beats").get("[data-cheat-heading]").text()).toBe("节拍");
     expect(at.card("beats").get("[data-cheat-label]").text()).toContain("旧信浮现");
-    await at.panel().get('[data-cheat-turn="stack"]').trigger("click");
+    await at.panel().get('[data-cheat-away="beats"]').trigger("click");
     await waitUntil("回来了", () => at.lines(at.panel()).length === 3, WAIT);
     expect(at.wrapper.find('[data-plot-card="beats"]').exists()).toBe(false);
 });

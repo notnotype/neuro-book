@@ -2,7 +2,7 @@
     "editor": {
         "placeholder": "Start writing",
         "placeholderChapter": "Start writing this chapter",
-        "placeholderChapterWithOutline": "Outline is ready — start writing this chapter here"
+        "placeholderChapterWithOutline": "Beats are ready — start writing this chapter here"
     },
     "image": {
         "missing": "{{name}} (not in the work, not shown)"
@@ -135,7 +135,7 @@
         },
         "chapter": {
             "label": "New chapter draft",
-            "byOutline": "Writing from the outline",
+            "byOutline": "Writing from the beats",
             "reviewing": "First draft done, now reviewing",
             "cut": "Stopped partway; keep it and carry on later",
             "unchecked": "Review incomplete, please check",

@@ -5,13 +5,13 @@
 
 # ChapterDraftDock
 
-粗纲的底栏内容。左边一句此刻怎样，右边是接着做的那一步（“拆出节拍”“停下”“重试”“接模型来拆节拍”）。存不上、读不出来先说，并能再存、再读；然后才说拆到哪了。拆分的规则见 [`plot.split`](../../../../../../../../docs/specs/plot/split.md)。叠着的与单独摆着的粗纲共用。外框是 `chapter-plot.css` 的 `.cp-dock`，由放它的一方画。
+粗纲的底栏内容。左边一句此刻怎样，右边是接着做的那一步（“拆出节拍”“停下”“重试”“接模型来拆节拍”）。存不上、读不出来先说，并能再存、再读；然后才说拆到哪了。拆分的规则见 [`plot.split`](../../../../../../../../docs/specs/plot/split.md)。面板里与单独摆着的粗纲共用。外框是 `chapter-plot.css` 的 `.cp-dock`，由放它的一方画。
 
 存得快（半秒以内）不写“正在存”，写上以后停下来片刻才换回“已自动保存”：一直写着时不来回换字。没存上、读不出来马上写。
 
 一个字都没写时：这一章也没有节拍写“这一章还是空白”，有节拍（`hasBeats`）写“粗纲还没写”。
 
-粗纲在别处也改过时这里只写“还没存”，选留哪一份在它上面的 [`ChapterDraftClash`](ChapterDraftClash.md)。拆完那一句是 [`ChapterSplitNote`](ChapterSplitNote.md)，由宿主换上。没拆成、没接模型时这里只说一句，出了什么事、怎么办写在纸卡里的 [`ChapterSplitStrip`](ChapterSplitStrip.md)。看着节拍、粗纲又有新内容时宿主也用它画“更新节拍”。
+粗纲在别处也改过时这里只写“还没存”，选留哪一份在它上面的 [`ChapterDraftClash`](ChapterDraftClash.md)。拆完那一句是 [`ChapterSplitNote`](ChapterSplitNote.md)，由宿主换上。没拆成、没接模型时这里只说一句并带“收起”按钮，出了什么事、怎么办写在纸卡里的 [`ChapterSplitStrip`](ChapterSplitStrip.md)；已有节拍时在节拍页传 `stepless` 只留左边失败说明与收起，右边照常留给宿主的写正文/对上正文。看着节拍、粗纲又有新内容时宿主也用它画“更新节拍”。
 
 ## 数据
 
@@ -23,12 +23,10 @@ type Props = {
     reason: (failure: CanonFailure) => string;
     split: ChapterSplitUi; // useChapterSplit() 的返回值
     blocked?: string | null; // 此刻不能写的原因：不能开拆
-    outline?: boolean; // 对上以后给“去看细纲”
     counted?: boolean; // 拆到第几条已经画在纸卡里，这里不再数
     replied?: boolean; // 左边那句由宿主画（“已撤销”），这里只画右边那一步
-    stepless?: boolean; // 反过来：只画左边那句，右边由宿主给（细纲页上没拆成）
+    stepless?: boolean; // 反过来：只画左边那句，右边由宿主给
 };
-type Emits = {outline: []};
 ```
 
 再存、再读与拆分直接叫 `drafts`、`split`。双击的第二下（`detail` 大于 1）不算：第一下已经把按钮换成“停下”。按了以后换成下一枚时，焦点跟着换过去。

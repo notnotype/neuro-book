@@ -57,7 +57,7 @@ const firstChapter = memoryFirstChapter(props.scene !== "first");
 
 // 停在哪一页、哪一面是组件自己的状态：这几个场景替人点一下，读完之前还没画出来。
 const root = useTemplateRef<HTMLElement>("root");
-const press = {"story-outline": '[data-tab-value="outline"]', "story-foreshadow": '[data-tab-value="seeds"]', "story-people": '[data-tab-value="people"]', "story-draft": '[data-cheat-turn="draft"]'}[props.scene];
+const press = {"story-foreshadow": '[data-tab-value="seeds"]', "story-people": '[data-tab-value="people"]', "story-draft": '[data-tab-value="draft"]'}[props.scene];
 let watcher: MutationObserver | null = null;
 onMounted(() => {
     if (press === undefined || root.value === null) return;

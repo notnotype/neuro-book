@@ -122,7 +122,7 @@ const headAt = computed(() => {
                 <div ref="scroller" class="cdv-scroll cp-scroll" data-cheat-draft-scroll>
                     <section class="cdv-sheet cp-card">
                         <Transition name="nb-ui-expand">
-                            <div v-if="strip !== null" class="cdv-strip nb-ui-expand"><div><ChapterSplitStrip :code="strip" on-draft noteless @models="props.onOpenModels()" /></div></div>
+                            <div v-if="strip !== null" class="cdv-strip nb-ui-expand"><div><ChapterSplitStrip :code="strip" on-draft noteless @models="props.onOpenModels()" @dismiss="split.fold()" /></div></div>
                         </Transition>
                         <Transition name="cp-swap"><div :key="chapterId" class="cdv-leaf"><ChapterDraftLeaf
                             v-for="id in [chapterId]"

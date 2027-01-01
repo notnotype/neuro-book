@@ -47,7 +47,7 @@
         "limit": "This run used up its model calls",
         "interrupted": "The connection dropped partway; what was written is here",
         "lost": "The connection dropped partway and nothing was kept; it has to be written again",
-        "outline": "This chapter’s outline can’t be read yet",
+        "outline": "This chapter’s beats can’t be read yet",
         "active": "This chapter is already being written",
         "changed": "The text just changed, please keep it again",
         "edited": "You edited the current version in the chapter. Confirm to replace it",

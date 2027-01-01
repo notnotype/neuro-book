@@ -37,6 +37,8 @@ type Props = {
     addFailure?: string | null;
     /** 只看这个人的条目：他在场的亮着，别的变淡。 */
     spotlight?: string | null;
+    /** 刚更新或新增的那几条：温和亮一下渐隐。 */
+    lit?: ReadonlySet<string>;
     addless?: boolean; // 不画“记一条”
     /** 换次序：写完才完成，这段时间列表留着放下的样子。模板里写 `@reorder`。 */
     onReorder?: (beat: string, before: string | null) => void | PromiseLike<unknown>;

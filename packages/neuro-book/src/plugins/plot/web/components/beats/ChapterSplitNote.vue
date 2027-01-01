@@ -29,8 +29,8 @@ const some = computed(() => props.done.added.length + props.done.changed.length 
 
 <template>
     <span class="csn" @pointerenter="emit('hold', true)" @pointerleave="emit('hold', false)" @focusin="emit('hold', true)" @focusout="emit('hold', false)">
-        <button v-if="some" type="button" class="csn-said nb-ui-focus-ring" :aria-expanded="props.open" data-cheat-split-done @click="emit('update:open', !props.open)"><span><template v-for="(part, at) in said" :key="at"><template v-if="at > 0">{{ text("cheat.split.join") }}</template><b>{{ part }}</b></template></span><i class="i-lucide-chevron-up" :data-open="props.open ? '' : undefined" aria-hidden="true" /></button>
-        <span v-else class="csn-said" data-cheat-split-done><span><template v-for="(part, at) in said" :key="at"><template v-if="at > 0">{{ text("cheat.split.join") }}</template><b>{{ part }}</b></template></span></span>
+        <button v-if="some" type="button" class="csn-said nb-ui-focus-ring" :aria-expanded="props.open" :title="said.join(text('cheat.split.join'))" data-cheat-split-done @click="emit('update:open', !props.open)"><span class="csn-text"><template v-for="(part, at) in said" :key="at"><template v-if="at > 0">{{ text("cheat.split.join") }}</template><b>{{ part }}</b></template></span><i class="i-lucide-chevron-up" :data-open="props.open ? '' : undefined" aria-hidden="true" /></button>
+        <span v-else class="csn-said" :title="said.join(text('cheat.split.join'))" data-cheat-split-done><span class="csn-text"><template v-for="(part, at) in said" :key="at"><template v-if="at > 0">{{ text("cheat.split.join") }}</template><b>{{ part }}</b></template></span></span>
         <button v-if="props.done.revision !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-cheat-split-undo @click="emit('undo')">{{ text("cheat.takeBack") }}</button>
     </span>
 </template>
@@ -53,11 +53,18 @@ const some = computed(() => props.done.added.length + props.done.changed.length 
     border-radius: 6px;
     color: var(--accent-text);
     line-height: 1.45;
+    overflow: hidden;
     text-align: start;
     transition: background-color var(--motion-fast);
 }
 
-/* 窄的时候折成两行，不截掉“改设定”；一小句里不断开。 */
+.csn-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .csn-said b {
     font-weight: inherit;
     white-space: nowrap;

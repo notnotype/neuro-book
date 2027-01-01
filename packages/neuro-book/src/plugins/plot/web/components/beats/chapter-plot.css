@@ -67,32 +67,40 @@
     }
 }
 
-/* 纸卡顶上的标题：写在卡里，几页都是一摞纸卡、没有散在外面的字。 */
+/* 纸卡顶上的标题：四页统一 44px 高、同字体同基线，来回切第一行不跳。 */
 .cp-head {
     display: flex;
-    min-height: 33px;
+    height: 44px;
     align-items: center;
     gap: 6px;
     margin: 0;
-    padding: 9px 10px 6px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 18px;
+    padding: 0 12px 0 14px;
+    font: 600 15.5px/22px var(--cp-serif);
+    white-space: nowrap;
+}
+
+.cp-head > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .cp-head__count {
+    flex: none;
     color: var(--text-muted);
-    font-weight: 400;
+    font: 400 11.5px/1 var(--font-ui);
     font-variant-numeric: tabular-nums;
 }
 
 .cp-head__act {
+    flex: none;
     margin-block: -2px;
     padding: 1px 6px;
     border-radius: 6px;
     color: var(--accent-text);
-    font-size: 11.5px;
-    font-weight: 400;
+    font: 400 11.5px/18px var(--font-ui);
+    white-space: nowrap;
     transition: background-color var(--motion-fast);
 }
 
@@ -205,11 +213,11 @@
     mask-image: linear-gradient(to bottom, transparent, black 7px, black calc(100% - 10px), transparent);
 }
 
-/* 底栏一行：左边说此刻怎么样，右边是接着做的那一步。 */
+/* 底栏一行：左边说此刻怎么样，右边是接着做的那一步；窄时先收说明，按钮不动。 */
 .cp-dock {
     position: relative;
     display: flex;
-    min-height: 46px;
+    height: 46px;
     flex: none;
     align-items: center;
     gap: 8px;
@@ -223,6 +231,7 @@
     flex: 1;
     align-items: center;
     gap: 6px;
+    overflow: hidden;
 }
 
 .cp-dock > .cp-fade-leave-active {
@@ -234,11 +243,20 @@
     position: relative;
     display: inline-flex;
     min-width: 0;
+    flex: 0 1 auto;
     align-items: center;
     gap: 6px;
+    overflow: hidden;
     padding: 4px 2px;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
+}
+
+.cp-dock__state > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .cp-dock__state i {
@@ -351,11 +369,33 @@
     white-space: nowrap;
 }
 
-/* 没写成的原因要读得全。 */
+/* 没写成的原因也保持单行不撑破底栏，完整内容在悬停里看。 */
 .cp-dock__reply[data-tone="warn"] {
     color: var(--status-warning);
-    overflow: visible;
-    white-space: normal;
+}
+
+@container chapter-plot (max-width: 280px) {
+    .cp-head {
+        padding: 0 10px 0 12px;
+    }
+
+    .cp-dock {
+        gap: 4px;
+        padding: 0 8px;
+    }
+
+    .cp-dock__state {
+        gap: 4px;
+    }
+
+    .cp-dock__go--main {
+        gap: 4px;
+        padding: 0 10px 0 8px;
+    }
+
+    .cp-dock__ways {
+        width: 20px;
+    }
 }
 
 .cp-dock__act {

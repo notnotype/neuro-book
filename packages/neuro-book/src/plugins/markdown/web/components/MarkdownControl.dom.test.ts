@@ -1676,10 +1676,10 @@ describe("MarkdownControl：空白文档与空白章节占位", () => {
         const outlinedChapter = await mountFile("manuscripts.binder/00003-.md", "", {
             beats: [{id: "b1", order: 1, text: "揭开父母的下落", detail: "揭开父母的下落", written: false, quote: null}],
         });
-        expect(shownPlaceholder(outlinedChapter.editor)).toBe("本章已有细纲，从这里开始写正文");
+        expect(shownPlaceholder(outlinedChapter.editor)).toBe("已有节拍，从这里开始写正文");
         outlinedChapter.text.setLocale("en-US");
         await nextTick();
-        expect(shownPlaceholder(outlinedChapter.editor)).toBe("Outline is ready — start writing this chapter here");
+        expect(shownPlaceholder(outlinedChapter.editor)).toBe("Beats are ready — start writing this chapter here");
     });
 
     it("敲下第一个字后占位立即消失、绝不写入正文与撤销栈；清空正文后占位重新出现", async () => {
@@ -2189,7 +2189,7 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         expect(labels()).toEqual(["撤回正文"]);
         venue.matched.value = result(true);
         await waitUntil("并进来了", () => labels().length === 2);
-        expect([bar()!.textContent!.includes("已写进正文 · 照细纲写"), labels()]).toEqual([true, ["撤回正文", "撤回对上"]]);
+        expect([bar()!.textContent!.includes("已写进正文 · 照节拍写"), labels()]).toEqual([true, ["撤回正文", "撤回对上"]]);
         bar()!.querySelector<HTMLElement>("[data-inline-ai-undo-match]")!.click();
         await waitUntil("撤回了对上，正文还能撤", () => labels().join() === "撤回正文");
         expect([undone, editor.state.doc.textContent]).toEqual([["m"], "甲雨停了。她把卡推回去。"]);

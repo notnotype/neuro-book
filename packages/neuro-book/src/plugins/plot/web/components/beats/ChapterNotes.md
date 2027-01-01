@@ -5,7 +5,7 @@
 
 # ChapterNotes
 
-挂在同一处（一拍、一组、整章）的几条作者注释（[`ChapterNoteSlip`](ChapterNoteSlip.md)）。细纲页（[`ChapterOutlinePane`](ChapterOutlinePane.md)）与展开的节拍（[`ChapterBeatsLeaf`](ChapterBeatsLeaf.md)）用同一份，两处看到的一样。
+挂在同一处（一拍、历史分组或整章）的几条作者注释（[`ChapterNoteSlip`](ChapterNoteSlip.md)），放在节拍卡（[`ChapterBeatsLeaf`](ChapterBeatsLeaf.md)）里。
 
 ## 布局与交互
 
@@ -22,7 +22,7 @@ type Props = {
     /** `useOutlineNotes` 的结果：正写着的、怎么写改删都在里面。 */
     notes: OutlineNotes;
     /** 这一处在哪：光标只进点的那一处。 */
-    at: "outline" | "beats";
+    at: "beats";
     blocked?: string | null;
 };
 ```
