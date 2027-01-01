@@ -447,9 +447,10 @@ function defineLayoutDocStore(bound: boolean) {
         const livePreview = shallowRef<LayoutDoc | null>(null);
         const renderedDoc = computed(() => livePreview.value ?? effectiveDoc.value);
         const renderedProjection = computed(() => (livePreview.value === null ? projection.value : projectLayoutDoc(livePreview.value, optionsFor(livePreview.value))));
-        /** 放不下把最大化的面板收走了：退出最大化，不写文档。 */
+        /** 放不下把最大化的面板收走了：退出最大化，不写文档。场景模式不应用 IDE 的最大化状态，切回 IDE 后原样保留。 */
         const effectiveMaximized = computed(() => {
             if (activeOverlay.value !== null) return activeOverlay.value;
+            if (projectedScene.value !== null) return null;
             const current = effectiveDoc.value;
             const panel = maximized.value === null ? undefined : current.panels[maximized.value];
             // 这块面板不在了、隐藏了（包括标签被搬空）、收起了都退出（输出 13）：不管是哪条路径改的文档。
@@ -849,44 +850,38 @@ function defineLayoutDocStore(bound: boolean) {
                  * 场景里侧栏与底部面板收没收起是场景自己的状态（`scene-store.ts`），不写进 IDE 布局文档的显隐位，但拖拽后的高度/宽度照常记住：
                  * 返回这次手势把侧栏、底部面板收起了（true）、拉开了（false）还是没动（null），由外壳记到场景上。IDE 模式两项总是 null。
                  */
-                commitGesture: (before: Readonly<Record<string, GridExtent>>, after: Readonly<Record<string, GridExtent>>, collapsed: Readonly<Record<string, boolean>>): {readonly sidebar: boolean | null; readonly panel: boolean | null} => {
+                commitGesture: (before: Readonly<Record<string, GridExtent>>, after: Readonly<Record<string, GridExtent>>, collapsed: Readonly<Record<string, boolean>>): {readonly sidebar: boolean | null; readonly panel: boolean | null; readonly panelHeight: number | null} => {
                     const sidebarAnchor = projectedScene.value === null ? null : regionAnchor(doc.value, "sidebar");
                     const panelAnchor = projectedScene.value === null ? null : regionAnchor(doc.value, "panel");
                     const sidebar = sidebarAnchor === null ? null : Object.entries(collapsed).find(([id]) => projection.value.regionAnchors.get(id) === sidebarAnchor)?.[1] ?? null;
                     const panel = panelAnchor === null ? null : Object.entries(collapsed).find(([id]) => projection.value.regionAnchors.get(id) === panelAnchor)?.[1] ?? null;
-                    // Agent 纯舞台且底部面板没开着时，右栏占满整宽没有需要写回 IDE 布局的分隔线；底部面板开着时只落盘面板自身尺寸，不把右栏满宽写回 IDE。
-                    const panelVisibleNow = panelAnchor !== null && projectedScene.value !== null && projectedScene.value.doc.panels[panelAnchor]?.hidden !== true;
-                    if (projectedScene.value?.allowStageRailFallback === true) {
-                        if (!panelVisibleNow) {
-                            presented.value = after;
-                            return {sidebar, panel};
-                        }
-                        const panelHit = regionNodeOf(doc.value, "panel");
-                        const panelIds = new Set<string>(panelHit === null ? [] : [panelHit.node.id, ...treeLeaves(panelHit.node).map((leaf) => leaf.id)]);
-                        const onlyPanel = (sizes: Readonly<Record<string, GridExtent>>): Readonly<Record<string, GridExtent>> => Object.fromEntries(Object.entries(sizes).filter(([id]) => panelIds.has(id)));
-                        const recordedPanel = panelAnchor === null ? undefined : doc.value.panels[panelAnchor];
-                        let next = applyGestureCommit(doc.value, projection.value, {before: onlyPanel(before), after: onlyPanel(after), collapsed}).doc;
-                        if (panel !== null && panelAnchor !== null && recordedPanel !== undefined) {
-                            next = {...next, panels: {...next.panels, [panelAnchor]: recordedPanel}};
-                        }
-                        local.value = next;
+                    const panelPresentedId = panelAnchor === null ? null : [...projection.value.regionAnchors].find(([, anchor]) => anchor === panelAnchor)?.[0] ?? null;
+                    const panelBeforeH = panelPresentedId === null ? 0 : (before[panelPresentedId]?.height ?? 0);
+                    const panelAfterH = panelPresentedId === null ? 0 : (after[panelPresentedId]?.height ?? 0);
+                    const panelHeight = projectedScene.value !== null && panel !== true && panelPresentedId !== null && Math.abs(panelAfterH - panelBeforeH) >= 1 && panelAfterH >= 80
+                        ? Math.round(panelAfterH)
+                        : null;
+                    // 场景模式下拖动底部面板（收起或改高）或 Agent 纯舞台拖动：绝不改写 IDE 布局文档，尺寸由场景记录 `workbench.scene-panel` 自己保存。
+                    if (projectedScene.value !== null && (panel !== null || panelHeight !== null || projectedScene.value.allowStageRailFallback === true)) {
                         presented.value = after;
-                        schedule(true);
-                        return {sidebar, panel};
+                        return {sidebar, panel, panelHeight};
                     }
                     const recordedSidebar = sidebarAnchor === null ? undefined : doc.value.panels[sidebarAnchor];
                     const recordedPanel = panelAnchor === null ? undefined : doc.value.panels[panelAnchor];
-                    let next = applyGestureCommit(doc.value, projection.value, {before, after, collapsed}).doc;
+                    const panelHit = projectedScene.value === null ? null : regionNodeOf(doc.value, "panel");
+                    const panelIds = new Set<string>(panelHit === null ? [] : [panelHit.node.id, ...treeLeaves(panelHit.node).map((leaf) => leaf.id)]);
+                    const omitPanel = (sizes: Readonly<Record<string, GridExtent>>): Readonly<Record<string, GridExtent>> => (panelIds.size === 0 ? sizes : Object.fromEntries(Object.entries(sizes).filter(([id]) => !panelIds.has(id))));
+                    let next = applyGestureCommit(doc.value, projection.value, {before: omitPanel(before), after: omitPanel(after), collapsed}).doc;
                     if (sidebar !== null && sidebarAnchor !== null && recordedSidebar !== undefined) {
                         next = {...next, panels: {...next.panels, [sidebarAnchor]: recordedSidebar}};
                     }
-                    if (panel !== null && panelAnchor !== null && recordedPanel !== undefined) {
+                    if (panelAnchor !== null && recordedPanel !== undefined) {
                         next = {...next, panels: {...next.panels, [panelAnchor]: recordedPanel}};
                     }
                     local.value = next;
                     presented.value = after;
                     schedule(true);
-                    return {sidebar, panel};
+                    return {sidebar, panel, panelHeight: null};
                 },
                 /** 显隐（输出 11）：隐藏的是整个区域，记在锚上。“显示”同时清掉隐藏与拖到零；区域空着时打开成一块空面板（ADR 0050）。隐藏最大化着的面板所在的区域时退出最大化（输出 13）。 */
                 setPartHidden: (part: LayoutPart, hidden: boolean): LayoutResult => {
@@ -1053,7 +1048,7 @@ function defineLayoutDocStore(bound: boolean) {
                             refusedRail.value = container;
                             return {ok: true, result: "too-narrow"};
                         }
-                        maximized.value = null;
+                        if (projectedScene.value === null) maximized.value = null;
                     }
                     refusedRail.value = null;
                     const next = {...(expanded ? {expanded: true as const} : {}), ...(intent.width === undefined ? {} : {width: intent.width})};
@@ -1154,7 +1149,7 @@ function defineLayoutDocStore(bound: boolean) {
                     if (target === undefined || isContainerAnchor(target) || isFloating(doc.value, panel)) return false;
                     if (activeOverlay.value === panel) {
                         overlayPanel.value = null;
-                        maximized.value = null;
+                        if (projectedScene.value === null) maximized.value = null;
                         return true;
                     }
                     overlayPanel.value = null;

@@ -90,7 +90,6 @@ export const TOGGLE_STAGE_EDITOR_COMMAND = "nbook.view.toggle-stage-editor";
 /** 进出禅模式；暂时不画正文里的标记。 */
 export const TOGGLE_ZEN_COMMAND = "nbook.view.toggle-zen";
 export const TOGGLE_ZEN_MARKS_COMMAND = "nbook.view.toggle-zen-marks";
-const SET_PART_HIDDEN_COMMAND = "nbook.view.set-part-hidden";
 /** 别的插件与场景声明要读的工作台公开状态（`web/state/public-state.ts`）。 */
 export const WORKBENCH_MODE_STATE = "nbook.workbench/mode";
 export const WORKBENCH_ACTIVE_SCENE_STATE = "nbook.workbench/activeScene";
@@ -316,8 +315,8 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                     id: "pending",
                     title: workbenchText("scenes.canon.actions.pending"),
                     icon: "i-lucide-circle-alert",
-                    command: {id: SET_PART_HIDDEN_COMMAND, args: {part: "panel"}},
-                    toggled: "nbook.workbench/panelVisible",
+                    command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CANON_PENDING_VIEW}},
+                    toggled: {key: "nbook.workbench/panelActiveContainer", value: `view:${CANON_PENDING_VIEW}`},
                     badge: "nbook.canon/pendingCount",
                 },
             ],

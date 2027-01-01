@@ -153,7 +153,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             acceptCardSpacing: () => undefined,
             acceptPresented: () => undefined,
             acceptPreview: () => undefined,
-            commitGesture: () => ({sidebar: null, panel: null}),
+            commitGesture: () => ({sidebar: null, panel: null, panelHeight: null}),
             focusPanel: () => undefined,
             raiseFloat: () => undefined,
             activate: (key: string) => void activated.push(key),
@@ -203,6 +203,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             setScenePanelOpen: (sceneId: string, open: boolean) => {
                 panelOpen.value = {...panelOpen.value, [sceneId]: open};
             },
+            setScenePanelHeight: () => undefined,
             setScenePanelContainer: () => undefined,
             setCompanionNarrow: () => undefined,
             setZenDirectory: (directory: boolean) => patchZen({directory}),
@@ -266,7 +267,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const chrome: ShellChrome = {
         menus: () => [],
         searchShortcut: () => "Ctrl+Shift+P",
-        commandTitle: (id) => (id === TOGGLE_SETTINGS_COMMAND ? "设置" : null),
+        commandTitle: (id) => (id === TOGGLE_SETTINGS_COMMAND ? "设置" : id === TOGGLE_ZEN_COMMAND ? "禅模式" : null),
         statusEntries: () => [],
         statusMeasure: () => null,
         titleEntries: () => [],
@@ -416,6 +417,7 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         await nextTick();
         const toggle = () => wrapper.get("[data-scene-bottom-panel-toggle]");
         expect(toggle().attributes("aria-pressed")).toBe("false");
+        expect(wrapper.get("[data-scene-bottom-zen]").attributes("aria-label")).toContain("禅模式");
         expect(wrapper.find("[data-scene-bottom-notifications]").exists()).toBe(false);
         expect(wrapper.find("[data-scene-bottom-activity]").exists()).toBe(false);
 

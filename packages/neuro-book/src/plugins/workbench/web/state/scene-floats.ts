@@ -59,6 +59,8 @@ export interface SceneFloatRoom {
     readonly companion: boolean;
     /** 禅模式：稿纸在窗口正中，不为浮窗让位，所以不并排。 */
     readonly zen: boolean;
+    /** 底部面板开着时不往左侧目录上挪：放不下就留在右侧叠在面板上面。 */
+    readonly avoidSidebar?: boolean;
 }
 
 export interface SceneFloatInput extends SceneFloatRoom {
@@ -74,7 +76,8 @@ export interface SceneFloatLayout {
 }
 
 /** 主视图那一扇。 */
-export function layoutSceneFloat({area, placement, paperStart, corner, companion, zen}: SceneFloatInput): SceneFloatLayout {
+export function layoutSceneFloat(input: SceneFloatInput): SceneFloatLayout {
+    const {area, placement, paperStart, corner, companion, zen} = input;
     const narrow = area.width < SCENE_NARROW_WIDTH;
     const width = narrow ? Math.max(0, area.width - NARROW_MARGIN * 2) : FLOAT_WIDTH;
     const height = (bottom: number): number => Math.max(0, Math.min(FLOAT_MAX_HEIGHT, area.height - FLOAT_TOP - bottom));
@@ -96,6 +99,10 @@ export function layoutSceneFloat({area, placement, paperStart, corner, companion
     if (column - below >= FLOAT_MIN_HEIGHT) {
         // 右缘与搭子对齐：上下两扇是一列。
         return {rect: {x: area.width - COMPANION_END - COMPANION_DEFAULT_WIDTH, y: FLOAT_TOP, width: COMPANION_DEFAULT_WIDTH, height: column - below}, companionSize: {width: COMPANION_DEFAULT_WIDTH, height: below}, reserve: companionReserve};
+    }
+    if (input.avoidSidebar === true) {
+        const rightHeight = Math.max(FLOAT_MIN_HEIGHT, Math.min(FLOAT_MAX_HEIGHT, column - COMPANION_MIN_SIZE.height));
+        return {rect: {x: area.width - COMPANION_END - COMPANION_DEFAULT_WIDTH, y: FLOAT_TOP, width: COMPANION_DEFAULT_WIDTH, height: rightHeight}, companionSize: {width: COMPANION_DEFAULT_WIDTH, height: COMPANION_MIN_SIZE.height}, reserve: companionReserve};
     }
     return {rect: besideTree({area, paperStart}), companionSize: null, reserve: companionReserve};
 }
@@ -240,6 +247,8 @@ export interface CompanionSpotInput {
     /** 已经摆着的浮窗。 */
     readonly taken: ReadonlyArray<LayoutFloatRect>;
     readonly clear: SceneClearBand | null;
+    /** 底部面板开着时不往左侧目录上挪：留在右侧叠在面板上面。 */
+    readonly avoidSidebar?: boolean;
 }
 
 /** 搭子最高到这里；盖住标签条时离画布顶留的空。 */
@@ -259,7 +268,7 @@ export function companionCorner(area: GridExtent, size: CompanionSize | null): L
  * 没拖动过的搭子停在哪：稿纸不给它让位时（开着右岛、或稿面上有分出来的窗）用。先是画布右下角，也就是右岛的左边；不盖住已有的窗与正在写的那一行，
  * 放不下就收矮、挪到那几扇窗的左边、最后停到左岛上面。作者缩放过的不收矮，哪里都放不下时回到右下角。
  */
-export function spotForCompanion({area, paperStart, size, taken, clear}: CompanionSpotInput): LayoutFloatRect {
+export function spotForCompanion({area, paperStart, size, taken, clear, avoidSidebar = false}: CompanionSpotInput): LayoutFloatRect {
     const home = companionCorner(area, size);
     const {x: corner, width, height: wanted} = home;
     const bottom = area.height - COMPANION_BOTTOM;
@@ -284,7 +293,7 @@ export function spotForCompanion({area, paperStart, size, taken, clear}: Compani
         ?? (beside >= paperStart ? fit(beside, width, taken) : null)
         // 标签条下面放不下时才盖住标签条。
         ?? fit(corner, width, taken, COMPANION_TOP)
-        ?? (NARROW_MARGIN + onTree <= paperStart + PAPER_MARGIN ? fit(NARROW_MARGIN, onTree, taken, COMPANION_TOP) : null)
+        ?? (!avoidSidebar && NARROW_MARGIN + onTree <= paperStart + PAPER_MARGIN ? fit(NARROW_MARGIN, onTree, taken, COMPANION_TOP) : null)
         ?? fit(corner, width, [], COMPANION_TOP)
         ?? home;
 }

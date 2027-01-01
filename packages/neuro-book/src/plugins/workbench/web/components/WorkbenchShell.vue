@@ -237,6 +237,7 @@ const companionMode = computed<CompanionMode>(() => {
  */
 const companionDockedWidth = ref(0);
 const windowWidth = ref(typeof window === "undefined" ? 1440 : window.innerWidth);
+const windowHeight = ref(typeof window === "undefined" ? 900 : window.innerHeight);
 /** 让位之后画布至少这么宽（场景侧栏约 280 加稿面 560），不够时停靠的搭子盖在上面。 */
 const COMPANION_YIELD_MIN_CANVAS = 840;
 /** 搭子浮着、没拖动过。 */
@@ -283,6 +284,41 @@ const scenePartPanels = computed<ReadonlySet<string>>(() => new Set(placedPieces
 const sceneDockable = computed(() => zen.value === null && windowWidth.value >= SCENE_NARROW_WIDTH);
 const regionWidth = (region: PanelName, shown: (panel: string) => boolean): number => Math.max(0, ...regionSections(effectiveDoc.value, region).filter(({panel}) => shown(panel)).map(({panel}) => state.value.presented[panel]?.width ?? 0));
 const islandWidth = computed(() => (sceneIslandView.value === null ? 0 : regionWidth("auxiliarybar", (panel) => pieceIn(effectiveDoc.value, panel) !== null)));
+/** 同一个量也写在外壳根上（`--workbench-corner-reserve`）：页面里贴右下角的浮钮（例如伏笔账本的“待排章”）按它往上让。 */
+const cornerReserve = ref(0);
+/** 场景最底细栏可见时，固定定位的写作搭子与通知气泡需在窗口底缘让出细栏与展开着 Scene 底部面板的高度（IDE 模式恒为 0）。 */
+const sceneBottomBarVisible = computed(() => workbenchMode.value === "scene" && zen.value === null && !effectiveDoc.value.hiddenBars.includes("statusbar"));
+const scenePanelReserve = computed(() => {
+    if (!sceneBottomBarVisible.value || !props.layout.actions.partVisible("panel")) return 0;
+    const hit = regionNodeOf(effectiveDoc.value, "panel");
+    if (hit === null) return 0;
+    const stripId = regionStripLeafId("panel");
+    const stripHeight = state.value.presented[stripId]?.height ?? 0;
+    let bodyHeight = 0;
+    for (const leaf of treeLeaves(hit.node)) {
+        if (leaf.id === stripId) continue;
+        bodyHeight = Math.max(bodyHeight, state.value.presented[leaf.id]?.height ?? 0);
+    }
+    const total = stripHeight + bodyHeight;
+    return total > 0 ? total + 5 : 0;
+});
+/**
+ * 底部面板展开时，只有面板上方留得下可用高度才把写作搭子与浮着的本章剧情抬到面板上方；
+ * 空间不够（1180×720 或面板拖高时）就留在右侧叠在面板上面，绝不压成细条也不跳到左侧目录上；收起面板后自动回到原位。
+ */
+const liftAboveScenePanel = computed(() => {
+    if (scenePanelReserve.value <= 0) return false;
+    const canvasH = state.value.extent?.height ?? Math.max(0, windowHeight.value - SHELL_TITLEBAR_HEIGHT);
+    const above = canvasH - SHELL_STATUSBAR_HEIGHT - scenePanelReserve.value;
+    const hasMainFloat = sceneFloats.value.some(({from}) => from === null);
+    const expandedCompanion = companionShown.value && companionMode.value !== "collapsed";
+    if (hasMainFloat && expandedCompanion) return above >= 646;
+    if (expandedCompanion) return above >= 480;
+    if (hasMainFloat) return above >= 380;
+    // 仅收起的搭子胶囊占 52px：上方留 ≥ 120px 即抬到面板上方，不挡面板头右端按钮。
+    return above >= 120;
+});
+const companionBottomInset = computed(() => (sceneBottomBarVisible.value ? SHELL_STATUSBAR_HEIGHT + (liftAboveScenePanel.value ? scenePanelReserve.value : 0) : 0));
 const sceneFloatRoom = computed((): SceneFloatRoom | null => {
     const area = state.value.extent;
     if (area === null || props.scenes === undefined) return null;
@@ -295,6 +331,7 @@ const sceneFloatRoom = computed((): SceneFloatRoom | null => {
         // 开着右岛时搭子让着窗（`companionSpot`），窗不用管它。
         companion: companionAnchored.value && sceneIslandView.value === null && props.scenes.state.companion.size === undefined,
         zen: zen.value !== null,
+        avoidSidebar: scenePanelReserve.value > 0,
     };
 });
 const sceneFloatLayout = computed((): SceneFloatLayouts | null => {
@@ -335,7 +372,7 @@ function placeCompanion(): void {
     }
     const canvas = canvasRect();
     if (canvas === null) return;
-    const rect = spotForCompanion({area: room.area, paperStart: room.paperStart, size, taken: Object.values(sceneFloatLayout.value?.rects ?? {}), clear: writingLine(canvas)});
+    const rect = spotForCompanion({area: room.area, paperStart: room.paperStart, size, taken: Object.values(sceneFloatLayout.value?.rects ?? {}), clear: writingLine(canvas), avoidSidebar: scenePanelReserve.value > 0});
     companionSpot.value = {rect, size: {width: rect.width, height: rect.height}, anchor: {right: window.innerWidth - canvas.left - rect.x - rect.width, bottom: Math.max(0, window.innerHeight - canvas.top - rect.y - rect.height - companionBottomInset.value)}};
 }
 // 展开、右岛开合、窗口变了时找地方。浮窗自己挪动时不跟着动：新浮出来的会让开搭子，作者拖到搭子上的由作者。
@@ -456,6 +493,7 @@ function commitGesture(...gesture: Parameters<LayoutDocStore["actions"]["commitG
     const changed = props.layout.actions.commitGesture(before, {...after, ...kept}, collapsed);
     if (changed.sidebar !== null && activeScene.value !== null) props.scenes?.actions.setSceneSidebarHidden(activeScene.value.id, changed.sidebar);
     if (changed.panel !== null && activeScene.value !== null) props.scenes?.actions.setScenePanelOpen(activeScene.value.id, !changed.panel);
+    if (changed.panelHeight !== null) props.scenes?.actions.setScenePanelHeight(changed.panelHeight);
 }
 function closeSceneView(): void {
     const scene = activeScene.value;
@@ -500,6 +538,7 @@ function refocusSceneAction(within: string): void {
 }
 const onWindowResize = (): void => {
     windowWidth.value = window.innerWidth;
+    windowHeight.value = window.innerHeight;
 };
 onMounted(() => window.addEventListener("resize", onWindowResize));
 /**
@@ -535,25 +574,6 @@ let cornerMutations: MutationObserver | null = null;
 let observedCornerAnchor: HTMLElement | null = null;
 let cornerMeasureFrame = 0;
 let reportedCorner = -1;
-/** 同一个量也写在外壳根上（`--workbench-corner-reserve`）：页面里贴右下角的浮钮（例如伏笔账本的“待排章”）按它往上让。 */
-const cornerReserve = ref(0);
-/** 场景最底细栏可见时，固定定位的写作搭子与通知气泡需在窗口底缘让出细栏与展开着 Scene 底部面板的高度（IDE 模式恒为 0）。 */
-const sceneBottomBarVisible = computed(() => workbenchMode.value === "scene" && zen.value === null && !effectiveDoc.value.hiddenBars.includes("statusbar"));
-const scenePanelReserve = computed(() => {
-    if (!sceneBottomBarVisible.value || !props.layout.actions.partVisible("panel")) return 0;
-    const hit = regionNodeOf(effectiveDoc.value, "panel");
-    if (hit === null) return 0;
-    const stripId = regionStripLeafId("panel");
-    const stripHeight = state.value.presented[stripId]?.height ?? 0;
-    let bodyHeight = 0;
-    for (const leaf of treeLeaves(hit.node)) {
-        if (leaf.id === stripId) continue;
-        bodyHeight = Math.max(bodyHeight, state.value.presented[leaf.id]?.height ?? 0);
-    }
-    const total = stripHeight + bodyHeight;
-    return total > 0 ? total + 5 : 0;
-});
-const companionBottomInset = computed(() => (sceneBottomBarVisible.value ? SHELL_STATUSBAR_HEIGHT + scenePanelReserve.value : 0));
 
 function reportCorner(reserve: number): void {
     const barReserve = companionBottomInset.value;
@@ -1269,6 +1289,8 @@ function frameActionsOf(panelId: string): PanelFrameAction[] {
     };
     if (isFloating(renderedDoc.value, panelId)) return [describe(DOCK_COMMAND, DOCK_ICON, "commands.nbook.view.dock.title")];
     if (state.value.overlayPanel === panelId) return [describe(TOGGLE_PANEL_MAXIMIZED_COMMAND, "i-lucide-arrow-left", "shell.returnToEditor", true)];
+    // 场景模式的底部面板不提供“最大化”与“浮动”按钮：最大化会盖住目录与稿纸且不跨模式共享，浮动会把视图从 IDE 面板里摘走。
+    if (workbenchMode.value === "scene" && regionOf(renderedDoc.value, panelId) === "panel") return [];
     const viewId = viewIdOf(panel?.active ?? "");
     const floatable = viewId !== null && catalog.value.get(viewId)?.floatable !== false && catalog.value.get(viewId)?.movable !== false;
     return [
@@ -1783,6 +1805,8 @@ const containerMenuItems = computed(() => (containerMenu.value === null ? [] : c
  * 这个入口开那个视图的“移动到”（输出 23），和别处点它的标题一样，末尾接上容器的“移到”；视图不让移动时只开容器的菜单。
  */
 function openStripMenu(region: PanelName, merged: string | null, container: string, at: {readonly x: number; readonly y: number}): void {
+    // 场景模式的底部面板页签不开放 IDE 的“移动到/浮动”右键菜单，避免改写 IDE 布局文档。
+    if (workbenchMode.value === "scene" && region === "panel") return;
     const section = merged === null ? undefined : renderedDoc.value.panels[merged];
     const key = section?.active ?? null;
     if (region === "panel" && section?.container === container && key !== null && canMoveView(key)) {

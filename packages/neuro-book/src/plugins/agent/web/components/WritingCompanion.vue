@@ -262,7 +262,9 @@ watch(currentKey, () => void nextTick(scrollCurrentIntoView));
 
 /** 同 `FloatingShell` 的 `viewportMargin`。 */
 const EDGE = 12;
-const height = computed(() => (props.size === null ? `min(640px, calc(100vh - ${String(96 + props.bottomInset)}px))` : `min(${String(props.size.height)}px, calc(100vh - ${String(props.topInset + props.bottomInset + EDGE * 2)}px))`));
+const height = computed(() => (props.size === null
+    ? `max(min(${String(COMPANION_MIN_SIZE.height)}px, calc(100vh - 76px)), min(640px, calc(100vh - ${String(96 + props.bottomInset)}px)))`
+    : `min(${String(props.size.height)}px, calc(100vh - ${String(props.topInset + props.bottomInset + EDGE * 2)}px))`));
 const resizer = useTemplateRef<HTMLElement>("resizer");
 const shellElement = (): HTMLElement | null => resizer.value?.closest<HTMLElement>("[data-floating-shell]") ?? null;
 /** 手势进行中直接写的元素与它原来的样式；为 null 时没有手势。 */

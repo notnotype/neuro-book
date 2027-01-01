@@ -572,6 +572,27 @@ describe("单树非破坏场景投影", () => {
         expect(withPanelResult.sizes[stageAnchorId!]!.width).toBeGreaterThan(900);
         expect(withPanelProj.rails.some((rail) => rail.region === "auxiliarybar")).toBe(true);
         expect(doc.panels.panel?.hidden).toBe(true);
+
+        // Agent 景开“对照文档”时展开底部面板：同样横跨整个主舞台与对照文档下方，且使用场景自己的面板高度、不继承 IDE 的高度
+        const withSplitPanel = projectSceneLayout(doc, {
+            scene: sceneById(AGENT_SCENE_ID),
+            ephemeral: {...BASE_EPHEMERAL, stageEditorOpen: true, scenePanelOpen: true, panelHeight: 310},
+        }, extent.width);
+        const withSplitPanelProj = projectLayoutDoc(withSplitPanel.doc, layoutProjectionOptions({
+            doc: withSplitPanel.doc,
+            catalog: PRODUCT_VIEWS,
+            viewportWidth: extent.width,
+            removed: withSplitPanel.removedPanels,
+            unboundedAuxiliaryBar: withSplitPanel.unboundedAuxiliaryBar,
+            hideAuxiliaryRail: withSplitPanel.hideAuxiliaryRail,
+            auxiliaryLeading: withSplitPanel.auxiliaryLeading,
+            ...(withSplitPanel.stageAuxiliaryWidth === undefined ? {} : {regionWidth: withSplitPanel.stageAuxiliaryWidth}),
+        }));
+        const withSplitPanelResult = createGrid<string>(withSplitPanelProj.input, {sashSize: withSplitPanelProj.sashSize}).layout(extent);
+        const splitPanelId = [...withSplitPanelProj.regionAnchors].find(([, anchor]) => anchor === "panel")?.[0];
+        expect(splitPanelId).toBeDefined();
+        expect(withSplitPanelResult.sizes[splitPanelId!]!.width).toBeGreaterThanOrEqual(extent.width - 20);
+        expect(Math.abs(withSplitPanelResult.sizes[splitPanelId!]!.height - 310)).toBeLessThanOrEqual(4);
     });
 
     it("窄屏（< 640px）在写作/设定景默认自动收起侧栏让出正文宽度，用户显式展开后生效", () => {

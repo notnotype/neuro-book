@@ -67,7 +67,9 @@ const emit = defineEmits<{
 const text = useWorkbenchText();
 const appearanceTitle = computed(() => text(props.appearance === "dark" ? "titlebar.appearance.toLight" : "titlebar.appearance.toDark"));
 const settingsTitle = computed(() => (props.settings?.shortcut == null ? text("titlebar.appSettings") : `${text("titlebar.appSettings")} (${props.settings.shortcut})`));
-const zenTitle = computed(() => props.zen?.disabledReason ?? text("sceneBottomBar.zenTitle"));
+const zenTitle = computed(() => (props.zen?.disabledReason == null
+    ? text("sceneBottomBar.zenTitle")
+    : `${text("scenes.writing.actions.zen")}（${props.zen.disabledReason}）`));
 const panelTitle = computed(() => text(props.panelHidden ? "statusBar.showPanel" : "statusBar.hidePanel"));
 const bellTitle = computed(() => text("statusBar.notificationsUnread", {count: props.unreadNotifications}));
 </script>

@@ -17,7 +17,7 @@ import type {QuickPick} from "../../shared/contracts";
 import {workbenchText} from "../../shared/text";
 import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, VIEW_LOCATIONS} from "../../shared/views";
 import type {ViewLocation} from "../../shared/views";
-import {regionAnchor, regionContainers, regionSections} from "../state/containers";
+import {implicitContainerOf, regionAnchor, regionContainers, regionSections} from "../state/containers";
 import type {LayoutDocStore, MoveViewTarget} from "../state/layout-doc-store";
 import {moveTargetsOf, viewKey} from "../state/layout-present";
 import type {MoveTarget} from "../state/layout-present";
@@ -185,14 +185,13 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
                 if (shownInScene(doc, {scene, ephemeral: scenes.state.ephemeral}, store.state.extent?.width ?? 0, viewId) && !isSectionCollapsed(doc, hit.panel)) return DONE;
             }
             if (region === "panel") {
+                const container = hit !== null && !isFloating(doc, hit.panel) && regionOf(doc, hit.panel) === "panel"
+                    ? (doc.panels[hit.panel]?.container ?? implicitContainerOf(viewId))
+                    : implicitContainerOf(viewId);
                 scenes.actions.setScenePanelOpen(scene.id, true);
-                const revealedPanel = resultOf(store.actions.revealView(viewId, {preservePanelHidden: true}));
-                if (!revealedPanel.ok) return revealedPanel;
-                const placed = findTab(store.actions.document(), viewKey(viewId));
-                const container = placed === null ? null : (store.actions.document().panels[placed.panel]?.container ?? null);
-                if (container !== null) scenes.actions.setScenePanelContainer(container);
+                scenes.actions.setScenePanelContainer(container, viewId);
                 await presentInScene(store, "panel");
-                return revealedPanel;
+                return DONE;
             } else if (region === "auxiliarybar" && viewId === AGENT_CONVERSATION_VIEW_ID && (scene.declaration.agentMode ?? "floating") === "floating" && (companionAvailable?.() ?? true)) {
                 // 浮动 Agent 的场景里右栏是隐藏的：消息视图由写作搭子（`workbench.companions`）呈现，打开它就是展开搭子。
                 scenes.actions.expandCompanion();

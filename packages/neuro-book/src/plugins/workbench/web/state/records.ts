@@ -37,15 +37,27 @@ export const LAYOUT_DOC_RECORDS: Readonly<Record<"user" | "project", RecordDefin
 /** 新项目的初始布局：去掉动态标签的文档。 */
 export const LAYOUT_TEMPLATE_RECORD: RecordDefinition<LayoutDocRecord> = defineRecord({key: "workbench.layout-template", scope: "user", locality: "local", version: 1, schema: LayoutDocSchema, maxBytes: MAX_RECORD_MAX_BYTES});
 
-/** 工作台双维状态（场景 / IDE、当前选中场景与场景模式底部面板开合）：经 `nbook.storage` 持久化，按是否绑定项目落盘到 project 或 user 分区。 */
+/** 工作台双维状态（场景 / IDE 与当前选中场景）：经 `nbook.storage` 持久化，按是否绑定项目落盘到 project 或 user 分区。保持字段最小且不加新键，确保旧版本回退可读。 */
 const SceneStateSchema = Type.Object({
     mode: Type.Union([Type.Literal("scene"), Type.Literal("ide")]),
     activeSceneId: Type.String({minLength: 1, maxLength: 160}),
-    /** 场景模式自己的底部面板开合（缺省 false 收起；旧存档缺省该字段照常读入，且与 IDE 布局里的 panel 显隐独立）。 */
-    panelOpen: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 
 export type SceneStateRecord = Static<typeof SceneStateSchema>;
+
+/** 场景模式自己的底部面板状态（`workbench.scene-panel`）：独立于 `workbench.layout` 与 `workbench.scene`，仅记场景的开合、高度与当前容器，切景共用同一份，不影响旧版本读取 `workbench.scene`。 */
+const ScenePanelStateSchema = Type.Object({
+    open: Type.Boolean(),
+    height: Type.Optional(Type.Number({minimum: 80, maximum: 2000})),
+    container: Type.Optional(Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 320})])),
+}, {additionalProperties: false});
+
+export type ScenePanelStateRecord = Static<typeof ScenePanelStateSchema>;
+
+export const SCENE_PANEL_RECORDS: Readonly<Record<"user" | "project", RecordDefinition<ScenePanelStateRecord>>> = {
+    user: defineRecord({key: "workbench.scene-panel", scope: "user", locality: "local", version: 1, schema: ScenePanelStateSchema}),
+    project: defineRecord({key: "workbench.scene-panel", scope: "project", locality: "local", version: 1, schema: ScenePanelStateSchema}),
+};
 
 /**
  * 写作搭子浮层的形态（`workbench.companions`）：三态与浮窗位置，按是否绑定项目落盘。`restore` 是收起前的展开形态，
