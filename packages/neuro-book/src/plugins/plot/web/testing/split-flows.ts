@@ -22,6 +22,10 @@ export interface SplitStandIn {
     unconfigured: boolean;
     /** 取结果时连不上。 */
     offline: boolean;
+    /** 扣住下一次 `stop` 回执直到放行，模拟高负载下停下还在途。 */
+    holdStop(): {readonly arrived: Promise<void>; release(): void};
+    /** 扣住下一次 `start` 回执直到放行，模拟高负载下开始还没拿到运行号。 */
+    holdStart(): {readonly arrived: Promise<void>; release(): void};
     writes(text: string): void;
     ready(beats: readonly SplitBeat[], extra?: Partial<Pick<SplitResult, "half" | "passed" | "seen" | "rows">>): void;
     fails(code: string): void;
@@ -40,6 +44,15 @@ export function splitStandIn(): SplitStandIn {
     const results = new Map<string, SplitResult>();
     const inputs = new Map<string, SplitCallInput<"start">>();
     let sequence = 0;
+    let stopGate: {arrive: () => void; release: Promise<void>} | null = null;
+    let startGate: {arrive: () => void; release: Promise<void>} | null = null;
+    const makeGate = () => {
+        let arrive!: () => void;
+        let release!: () => void;
+        const arrived = new Promise<void>((resolve) => (arrive = resolve));
+        const done = new Promise<void>((resolve) => (release = resolve));
+        return {gate: {arrive, release: done}, handle: {arrived, release}};
+    };
     const put = (run: string, patch: Partial<FlowRunSummary>): void => void (runs.value = runs.value.map((item) => (item.run === run ? {...item, ...patch, revision: item.revision + 1} : item)));
     const last = (): string => runs.value[0]!.run;
     const liveOf = (run: string) => {
@@ -58,6 +71,12 @@ export function splitStandIn(): SplitStandIn {
         split: (async (method: string, input: never) => {
             await Promise.resolve();
             if (method === "start") {
+                if (startGate !== null) {
+                    const gate = startGate;
+                    startGate = null;
+                    gate.arrive();
+                    await gate.release;
+                }
                 const given = input as SplitCallInput<"start">;
                 if (stand.unconfigured) return {ok: false, failure: {code: "unconfigured"}};
                 const busy = runs.value.find((item) => item.concurrencyKey === splitKey(given.chapter) && (item.state === "running" || item.state === "waiting"));
@@ -79,9 +98,28 @@ export function splitStandIn(): SplitStandIn {
                     stand.finished.push(run);
                     put(run, {state: "completed", ask: null, endedAt: 1});
                 }
-            } else if (now !== undefined && now.endedAt === null) put(run, {state: "abandoned", ask: null, endedAt: 1});
+            } else {
+                if (stopGate !== null) {
+                    const gate = stopGate;
+                    stopGate = null;
+                    gate.arrive();
+                    await gate.release;
+                }
+                const latest = runs.value.find((item) => item.run === run);
+                if (latest !== undefined && latest.endedAt === null) put(run, {state: "abandoned", ask: null, endedAt: 1});
+            }
             return {ok: true, value: null};
         }) as unknown as SplitStandIn["split"],
+        holdStop: () => {
+            const {gate, handle} = makeGate();
+            stopGate = gate;
+            return handle;
+        },
+        holdStart: () => {
+            const {gate, handle} = makeGate();
+            startGate = gate;
+            return handle;
+        },
         writes: (text) => void (liveOf(last()).value = new Map([["split", {text, headless: false}]])),
         ready: (beats, extra = {}) => {
             const {chapter, line, again} = inputs.get(last())!;

@@ -22,7 +22,7 @@ const props = defineProps<{card: PlotCard}>();
 defineSlots<{
     /** 头里的字与按钮。 */
     head?: () => unknown;
-    /** 整个头自己画（粗纲、节拍、细纲那种带章名的）：把 `attrs` 写到头的根元素上。 */
+    /** 整个头自己画（节拍、细纲那种大字的）：把 `attrs` 写到头的根元素上。 */
     sheet?: (given: {readonly attrs: Readonly<Record<string, string | undefined>>}) => unknown;
     default?: () => unknown;
     /** 只有浮着时画：贴着窗底的一行。 */
@@ -76,9 +76,9 @@ onBeforeUnmount(() => observer?.disconnect());
 <template>
     <section v-if="mode === 'float'" ref="frame" class="ccd-float cp-scope" :aria-label="text(CARD_NAMES[props.card])" v-bind="$attrs" :data-cheat-card="props.card">
         <slot v-if="$slots.sheet" name="sheet" :attrs="headAttrs" />
-        <h3 v-else class="cp-head ccd-float__head" v-bind="headAttrs"><slot name="head" /><span v-if="chapter?.() != null" class="ccd-float__chapter" data-cheat-card-chapter>{{ chapter() }}</span></h3>
+        <h3 v-else class="cp-head ccd-float__head" v-bind="headAttrs"><slot name="head" /><span v-if="chapter?.() != null" class="cp-head__chapter" :title="chapter() ?? undefined" data-cheat-card-chapter>{{ chapter() }}</span></h3>
         <div class="ccd-float__body">
-            <div ref="scroller" class="ccd-float__scroll" tabindex="-1" data-cheat-card-scroll><div ref="inner"><slot /></div></div>
+            <div ref="scroller" class="ccd-float__scroll" tabindex="-1" data-cheat-card-scroll data-window-scroll><div ref="inner"><slot /></div></div>
             <OverlayScrollbar :target="scroller" />
         </div>
         <slot name="foot" />
@@ -86,7 +86,7 @@ onBeforeUnmount(() => observer?.disconnect());
     <Transition v-else :css="false" v-bind="motion">
         <section v-if="mode === 'here'" ref="here" class="cp-card" :aria-label="text(CARD_NAMES[props.card])" v-bind="$attrs" :data-cheat-card="props.card" :data-scene-card="headAttrs['data-scene-detach']">
             <slot v-if="$slots.sheet" name="sheet" :attrs="headAttrs" />
-            <h3 v-else class="cp-head" v-bind="headAttrs" :title="headAttrs['data-scene-detach'] === undefined ? undefined : text('cheat.dragOut')"><slot name="head" /><span v-if="headAttrs['data-scene-detach'] !== undefined" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" /></h3>
+            <h3 v-else class="cp-head" v-bind="headAttrs" :title="headAttrs['data-scene-detach'] === undefined ? undefined : text('cheat.dragOut')"><slot name="head" /><span v-if="chapter?.() != null" class="cp-head__chapter" :title="chapter() ?? undefined" data-cheat-card-chapter>{{ chapter() }}</span><span v-if="headAttrs['data-scene-detach'] !== undefined" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" /></h3>
             <slot />
         </section>
         <ChapterCardAway v-else :card="props.card" :height="height" />
@@ -106,25 +106,10 @@ onBeforeUnmount(() => observer?.disconnect());
 
 .ccd-float > :deep([data-window-drag]) {
     flex: none;
-    padding-inline-end: max(12px, var(--workbench-own-head-inset-end, 0px));
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
 }
 
-/* 比面板里多一个章名：窄的时候它先让，头不折成两行，拿起来的那一刻下面的内容才不跳。 */
+/* 分屏时多一个章名：窄的时候它先让，头不折成两行，拿起来的那一刻下面的内容才不跳。 */
 .ccd-float__head {
-    white-space: nowrap;
-}
-
-.ccd-float__chapter {
-    min-width: 0;
-    margin-inline-start: 2px;
-    color: var(--text-muted);
-    font-size: 12px;
-    font-weight: 400;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
 }
 

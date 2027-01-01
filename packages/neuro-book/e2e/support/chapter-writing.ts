@@ -133,20 +133,20 @@ export async function goChapter(page: Page, chapter: string): Promise<void> {
 }
 
 /** 写作景里开着第 3 章的正文，右边是它的节拍页。 */
-export async function openOutline(page: Page, venue: WritingVenue): Promise<void> {
+export async function openBeats(page: Page, venue: WritingVenue): Promise<void> {
     await page.goto(new URL("/?project=book", venue.server.url).href);
     // 冷启动：机器忙时第一次打开要二十几秒。
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online", {timeout: 60_000});
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
     await goChapter(page, "3");
-    await showOutline(page);
+    await showBeats(page);
     // 上一条用例记下的，跟着清空的正文退回去了。
     await expect(cheat(page).locator("[data-cheat-beat]")).toHaveCount(3);
     await expect(writtenBeats(page)).toHaveCount(0);
 }
 
-/** 右边开着“节拍”页（原细纲页已并入节拍页）。 */
-export async function showOutline(page: Page, chapter = "3"): Promise<void> {
+/** 右边开着“节拍”页。 */
+export async function showBeats(page: Page, chapter = "3"): Promise<void> {
     const toggle = page.locator('[data-titlebar-scene-action="cheat"]');
     await expect(toggle).toBeVisible();
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();

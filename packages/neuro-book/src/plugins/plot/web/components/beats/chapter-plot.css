@@ -67,7 +67,7 @@
     }
 }
 
-/* 纸卡顶上的标题：四页统一 44px 高、同字体同基线，来回切第一行不跳。 */
+/* 纸卡顶上的标题：五页统一 44px 高、同字体同基线，来回切第一行不跳。 */
 .cp-head {
     display: flex;
     height: 44px;
@@ -84,6 +84,26 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* 条数、按钮由各张卡自己排，章名总紧跟在页名后面。 */
+.cp-head > :not(:first-child, .cp-head__chapter) {
+    order: 1;
+}
+
+/* 分屏开着两章时跟在页名后面的章名：只是字，比页名轻两档。 */
+.cp-head__chapter {
+    min-width: 0;
+    color: var(--text-muted);
+    font: 400 12px/18px var(--font-ui);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 人物、伏笔两页有好几张卡，章名只写在最上面那张。 */
+.cp-stack > .cp-card ~ .cp-card .cp-head__chapter {
+    display: none;
 }
 
 .cp-head__count {
@@ -433,8 +453,23 @@
     box-shadow: var(--cp-pickup);
 }
 
-.cp-card:has(> [data-scene-detach]:active) {
-    transform: translateY(-1px);
+/*
+ * 浮窗里的头：拖得动窗，右端给盖在上面的窗口按钮让位。叠着时那里是提手，拿起来的那一刻条数还在原来的地方，再滑到按钮左边；
+ * 33 像素就是提手、它左边的空与头的右内边距加起来。
+ */
+/* 各张头自己的样式写在组件里、后加载，这里多写一遍属性压过它。 */
+.cp-scope [data-window-drag][data-window-drag] {
+    padding-inline-end: max(33px, var(--workbench-own-head-inset-end, 0px));
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    transition: padding-inline-end var(--motion-move) var(--ease-layout);
+}
+
+@starting-style {
+    .cp-scope [data-window-drag][data-window-drag] {
+        padding-inline-end: 33px;
+    }
 }
 
 .cp-grip {
@@ -449,8 +484,8 @@
     transition: opacity var(--motion-fast), color var(--motion-fast);
 }
 
-.cp-head > .cp-head__count + .cp-grip,
-.cp-head > span:first-child + .cp-grip {
+.cp-head > :is(.cp-head__count, span:first-child) + .cp-grip,
+.cp-head > :is(.cp-head__count, span:first-child) + .cp-head__chapter + .cp-grip {
     margin-inline-start: auto;
 }
 
@@ -577,8 +612,7 @@
     .cp-swap-enter-from,
     .cp-swap-leave-to,
     .cp-pop-enter-from,
-    .cp-pop-leave-to,
-    .cp-card:has(> [data-scene-detach]:active) {
+    .cp-pop-leave-to {
         transform: none;
     }
 }

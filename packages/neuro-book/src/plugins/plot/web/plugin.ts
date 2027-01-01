@@ -22,7 +22,7 @@ import type {ContributionViewImplementation} from "nbook/plugins/canon/web/contr
 import type {TagViewImplementation} from "nbook/plugins/canon/web/tag-kit";
 import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {CLOSE_PAGE_COMMAND, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_VISIBLE_DOCUMENT_KEY, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {CLOSE_PAGE_COMMAND, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_VISIBLE_DOCUMENT_KEY, EDITOR_VISIBLE_DOCUMENTS_KEY, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageDeclaration, EditorTitleItemDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
@@ -218,6 +218,7 @@ const CHAPTER_DRAFT_VIEW_DECLARATION: Written<ViewDeclaration, "title"> = {
 /** “本章剧情”里拿出来单独摆的几张卡：只在写作景里各自浮着，IDE 布局里没有它们的位置。 */
 const PLOT_CARD_ICONS = {
     beats: "i-lucide-list",
+    outline: "i-lucide-list-tree",
     relations: "i-lucide-users",
     knowing: "i-lucide-eye",
     present: "i-lucide-user-round",
@@ -236,8 +237,8 @@ const plotCardDeclaration = (card: PlotCard): Written<ViewDeclaration, "title"> 
     sceneOnly: true,
     minimumSize: {width: 260, height: 96},
 });
-/** 窗头那一条有多高：节拍卡首行是标题与条数（`ChapterSheetHead`），别的同卡头。 */
-const PLOT_CARD_BANDS = {beats: 40, relations: 36, knowing: 36, present: 36, wants: 36, seeds: 36, due: 36} as const satisfies Readonly<Record<PlotCard, number>>;
+/** 窗头那一条有多高：和卡头同高，拿出去、放回来时第一行不跳。 */
+const PLOT_CARD_BAND = 44;
 const CHAPTER_CHEAT_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {
     icon: "i-lucide-scroll-text",
     restore: true,
@@ -501,6 +502,11 @@ export const plotBrowserPlugin: PluginDefinition = {
             const activeDocument = computed(() => stateText("nbook.editor/activeDocument"));
             const visibleDocument = computed(() => stateText(EDITOR_VISIBLE_DOCUMENT_KEY) || activeDocument.value);
             const activePageType = computed(() => stateText(EDITOR_ACTIVE_PAGE_TYPE_KEY));
+            /** 眼前开着的几章；两章以上时“本章剧情”的卡头才写章名。 */
+            const visibleChapters = computed<readonly string[]>((before) => {
+                const now = [...new Set(stateText(EDITOR_VISIBLE_DOCUMENTS_KEY).split("\n").flatMap((address) => parseBinderChapterId(address) ?? []))];
+                return before !== undefined && before.join("\n") === now.join("\n") ? before : now;
+            });
             const {lastDocument, followedChapterDocument, dispose: stopDocumentFollow} = createPlotDocumentFollow({activeDocument, visibleDocument, activePageType});
             context.signal.addEventListener("abort", stopDocumentFollow, {once: true});
             const timelineAsk = shallowRef<TimelineAsk | null>(null);
@@ -800,6 +806,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                     form,
                     mainDocked: sceneFormOf(forms, CHAPTER_CHEAT_VIEW) === "island",
                     dockable: !zenOn.value,
+                    returning: stateText(SCENE_RETURNING_STATE) === CHAPTER_DRAFT_VIEW,
                     arrange: (next) => execute(ARRANGE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_DRAFT_VIEW, form: next}),
                 };
             });
@@ -833,6 +840,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                 client,
                 beatsStore,
                 activeDocument,
+                visibleChapters,
                 onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
                 onOpenArrange: (chapterId: string) => openArrange(chapterId),
                 onOpenArrangeSplit: (chapterId?: string) => openBeside(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}, chapterId),
@@ -873,6 +881,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 const page = arrangeIsland.page.value;
                                 return h(Island, {island: arrangeIsland, headSlots}, () => h(View, {
                                     ...actions,
+                                    visibleChapters: undefined,
                                     onOpenSplitSettings: openSplitSettings,
                                     firstChapter,
                                     writing,
@@ -887,8 +896,10 @@ export const plotBrowserPlugin: PluginDefinition = {
                 },
             };
 
-            const chapterDraftView: ViewImplementation & ViewHeadOptIn = {
+            const chapterDraftView: ViewImplementation & ViewHeadOptIn & ViewOwnHeadOptIn & ViewSurfaceOptIn = {
                 [VIEW_HEAD]: "start",
+                [VIEW_OWN_HEAD]: {band: PLOT_CARD_BAND},
+                [VIEW_SURFACE]: "paper",
                 load: async () => {
                     const {default: View} = await import("./components/beats/ChapterDraftView.vue");
                     return defineComponent({
@@ -902,8 +913,10 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 client,
                                 beatsStore,
                                 activeDocument,
+                                visibleChapters,
                                 place: draftPlace.value,
                                 headSlots: viewHeadOf(props.context)?.slots.value ?? null,
+                                ownHead: viewHeadOf(props.context)?.ownHead.value ?? false,
                                 onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
                                 onOpenModels: openModels,
                             });
@@ -914,7 +927,7 @@ export const plotBrowserPlugin: PluginDefinition = {
 
             const plotCardView = (card: PlotCard): ViewImplementation & ViewHeadOptIn & ViewOwnHeadOptIn & ViewSurfaceOptIn => ({
                 [VIEW_HEAD]: "start",
-                [VIEW_OWN_HEAD]: {band: PLOT_CARD_BANDS[card]},
+                [VIEW_OWN_HEAD]: {band: PLOT_CARD_BAND},
                 [VIEW_SURFACE]: "paper",
                 load: async () => {
                     const {default: View} = await import("./components/beats/ChapterCardView.vue");
@@ -923,6 +936,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         inheritAttrs: false,
                         props: {context: {type: Object as PropType<ViewContext>, required: true}},
                         setup(props) {
+                            provide(SPLIT_PLACE, splitPlace);
                             const head = viewHeadOf(props.context);
                             const onFit = (height: number): void => {
                                 if (head?.fit !== undefined) head.fit.value = height;
@@ -1007,6 +1021,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 client,
                                 beatsStore,
                                 activeDocument: followedChapterDocument,
+                                visibleChapters,
                                 initialState: props.context.state,
                                 firstChapter,
                                 onOpenCausalNet: (beatId: string) => void openBeside(OPEN_CAUSAL_NET_COMMAND, {beat: beatId}),
@@ -1054,6 +1069,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             chapterWords,
                             strands: arrangeStrands,
                             openEntry: open,
+                            openChapter: (chapter: string) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),
                         }),
                         [TIMELINE_PAGE]: tablePage<TimelinePageState>("timeline", () => import("./components/timeline/TimelinePage.vue"), newTimelineState, {reads, client, beatsStore, jumps: timelineJumps, activeDocument: lastDocument, ask: timelineAsk, calendar: calendarDraft}, () => calendarDraft.draft !== null),
                         [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), newSecretsState, {reads, client, open, newEntry}),

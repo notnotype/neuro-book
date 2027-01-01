@@ -2,6 +2,7 @@
 /** 一张卡单独摆着时，面板里原处留的那一行（同名 .md）：写着它在外面，点了收回；拿着它停在面板上面时让出和它一样高的地方。 */
 import {computed, inject} from "vue";
 
+import {PLOT_CARD_VIEWS} from "../../../shared/sidebar";
 import type {PlotCard} from "../../../shared/sidebar";
 import {CARD_FRAME, NO_FRAME} from "../../beats/card-frame";
 import {CARD_NAMES} from "../../beats/card-places";
@@ -24,7 +25,7 @@ const gap = computed(() => (places?.returning === props.card ? `${String(props.h
 </script>
 
 <template>
-    <button type="button" class="cca cp-scope nb-ui-focus-ring" :data-returning="gap === undefined ? undefined : ''" :style="{height: gap}" :data-cheat-away="props.card" @click="places?.set(props.card, false)">
+    <button type="button" class="cca cp-scope nb-ui-focus-ring" :data-returning="gap === undefined ? undefined : ''" :style="{height: gap}" :data-cheat-away="props.card" :data-scene-slot="PLOT_CARD_VIEWS[props.card]" @click="places?.set(props.card, false)">
         <span class="cca__words"><b>{{ text(CARD_NAMES[props.card]) }}</b><span>{{ text("cheat.draftAway") }}</span><span class="cca__pull i-lucide-arrow-down-left" aria-hidden="true" /></span>
     </button>
 </template>

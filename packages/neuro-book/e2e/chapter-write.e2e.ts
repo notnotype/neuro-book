@@ -11,7 +11,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 
 import {enterIdeMode} from "./fixtures";
-import {BEAT, box, CARD, CHAPTER, goChapter, openOutline, paper, PARENTS, progress, prose, selectParagraph, showOutline, writeButton, writeMore, writingVenue, writtenBeats} from "./support/chapter-writing";
+import {BEAT, box, CARD, CHAPTER, goChapter, openBeats, paper, PARENTS, progress, prose, selectParagraph, showBeats, writeButton, writeMore, writingVenue, writtenBeats} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.use({viewport: {width: 1440, height: 900}});
@@ -63,7 +63,7 @@ const taken = (page: Page) => expect(box(page)).toHaveCount(0);
 test.setTimeout(150_000);
 
 test("空章：写的字直接出现在稿纸上，换章、刷新、切禅模式与 IDE 回来都接得上；收下以前磁盘不变，收下以后正好是这一稿，一步撤回", async ({page}) => {
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     await expect(writeButton(page)).toHaveText("写正文");
     await venue.reply({chunks: PARTS, pause: {after: 3, name: "半路"}});
     await writeButton(page).click();
@@ -86,7 +86,7 @@ test("空章：写的字直接出现在稿纸上，换章、刷新、切禅模�
     // 开着哪个标签过一会儿才存下，刷新得快时停在上一个：稿跟着章，点回来就接上。
     await goChapter(page, "3");
     await sees(half);
-    await showOutline(page);
+    await showBeats(page);
     await expect(progress(page)).toHaveAttribute("data-cheat-write", "writing");
     await page.keyboard.press("F9");
     await expect(page.locator("[data-zen-bar]")).toBeVisible();
@@ -108,7 +108,7 @@ test("空章：写的字直接出现在稿纸上，换章、刷新、切禅模�
     await taken(page);
     await expect.poll(() => venue.disk()).toBe(`${DRAFT}\n`);
     await sees(LINES);
-    await showOutline(page);
+    await showBeats(page);
     await expect(writeButton(page)).toHaveCount(0);
     await expect(progress(page)).toHaveAttribute("data-cheat-write", "matched");
 
@@ -127,7 +127,7 @@ test("空章：写的字直接出现在稿纸上，换章、刷新、切禅模�
 });
 
 test("收下整稿以后删掉结尾：那几条节拍回到未写，还能接着写，交给写手的只有剩下的", async ({page}) => {
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     await venue.reply(DRAFT);
     await writeButton(page).click();
     await ready(page);
@@ -155,7 +155,7 @@ test("收下整稿以后删掉结尾：那几条节拍回到未写，还能接�
 });
 
 test("停在半截也能收下，“继续写正文”从断的那句接着写，拼起来一字不差", async ({page}) => {
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     await venue.reply({chunks: PARTS, pause: {after: 3, name: "停"}});
     await writeButton(page).click();
     await expect.poll(() => paper(page)).toEqual([LINES[0], "窗台上坐着一只魔偶，"]);
@@ -187,7 +187,7 @@ test("停在半截也能收下，“继续写正文”从断的那句接着写�
 test("作者自己写过一部分、写的时候又打了字、收下之前文件在别处也改了：都还在，新稿接在最后", async ({page}) => {
     const own = "作者自己写的开头。\n";
     await writeFile(join(venue.book, CHAPTER), own);
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     const before = (await venue.asked()).length;
     await venue.reply({chunks: PARTS, pause: {after: 2, name: "打字"}});
     await writeMore(page);
@@ -219,7 +219,7 @@ test("作者自己写过一部分、写的时候又打了字、收下之前文�
 test("写长了：正在写的那一行一直露在框上面；滚开以后收下、退回的第一下只滚回来，第二下才写进去", async ({page}) => {
     const own = Array.from({length: 24}, (_, index) => `第${String(index + 1)}段，作者自己写的，占一行。`).join("\n\n");
     await writeFile(join(venue.book, CHAPTER), `${own}\n`);
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     const long = Array.from({length: 24}, (_, index) => filler(index));
     await venue.reply({chunks: long.map((text, index) => (index === 0 ? text : `\n\n${text}`)), pause: {after: 12, name: "一半"}});
     await writeMore(page);
@@ -250,7 +250,7 @@ test("写长了：正在写的那一行一直露在框上面；滚开以后收�
 });
 
 test("退回：正文一字不变，刷新也不再出现；换一版以后能翻回上一版，收下的是正看着的那一版", async ({page}) => {
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     await venue.reply(DRAFT);
     await writeButton(page).click();
     await ready(page);
@@ -259,7 +259,7 @@ test("退回：正文一字不变，刷新也不再出现；换一版以后能�
     await expect.poll(() => paper(page)).toEqual([]);
     expect(await venue.disk()).toBe("");
     await page.reload();
-    await showOutline(page);
+    await showBeats(page);
     await expect(writeButton(page)).toHaveText("写正文");
     await expect(box(page)).toHaveCount(0);
 
@@ -277,7 +277,7 @@ test("退回：正文一字不变，刷新也不再出现；换一版以后能�
 });
 
 test("没额度、写出来不成样子、写到一半断了：原因和下一步都在稿纸底部，再试一次能写成，磁盘上没有多余的字", async ({page}) => {
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     // 端点交回的错误码浏览器不经手，服务端的调用失败不进控制台。
     await venue.reply({status: 402});
     await writeButton(page).click();
@@ -309,7 +309,7 @@ test("没额度、写出来不成样子、写到一半断了：原因和下一�
     await taken(page);
 
     await writeFile(join(venue.book, CHAPTER), "");
-    await showOutline(page);
+    await showBeats(page);
     await venue.reply(DRAFT);
     await writeButton(page).click();
     await expect.poll(() => paper(page)).toEqual(LINES);
@@ -323,7 +323,7 @@ test("没额度、写出来不成样子、写到一半断了：原因和下一�
 test("点了收下马上接着打字：字和稿都在，稿只有一份，不弹磁盘冲突", async ({page}) => {
     const own = "作者自己写的开头。\n";
     await writeFile(join(venue.book, CHAPTER), own);
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     // 打得快、打得慢：稿写进来的那一刻落在头几个字里、中间，或整句之后。
     for (const delay of [8, 35, 100]) {
         await writeFile(join(venue.book, CHAPTER), own);
@@ -350,7 +350,7 @@ test("点了收下马上接着打字：字和稿都在，稿只有一份，不�
 
 test("行内改稿还没定时写整章：看得到正在写、停得下来；定完那一处，整章的框回来，照样收得下", async ({page}) => {
     await writeFile(join(venue.book, CHAPTER), "作者自己写的开头。\n");
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     await prose(page).locator("p").first().click();
     await page.keyboard.press("Control+j");
     const inline = page.locator(".markdown-inline-ai__card:visible");
@@ -374,7 +374,7 @@ test("行内改稿还没定时写整章：看得到正在写、停得下来；�
 
 test("窗口 900 宽：“本章剧情”照样开在右边，从那里写得了正文", async ({page}) => {
     await page.setViewportSize({width: 900, height: 900});
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     await venue.reply(DRAFT);
     await writeButton(page).click();
     await ready(page);
@@ -383,7 +383,7 @@ test("窗口 900 宽：“本章剧情”照样开在右边，从那里写得了
 });
 
 test("去写别的章：写好了有一条能点回来的通知；从稿纸点到运行图，在那里收下，稿纸同时收下，只写进一次", async ({page}) => {
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     await venue.reply({chunks: PARTS, pause: {after: 2, name: "别处"}});
     await writeButton(page).click();
     await expect.poll(() => paper(page)).toEqual([LINES[0]]);
@@ -414,7 +414,7 @@ test("去写别的章：写好了有一条能点回来的通知；从稿纸点�
 // 排在最后：它把第 3 章从目录里删掉了。
 test("写的时候删掉这一章：写完说清楚已经删了，带去看稿、能复制，不在原处新建文件", async ({page, context}) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     await venue.reply({chunks: PARTS, pause: {after: 2, name: "删章"}});
     await writeButton(page).click();
     await expect.poll(() => paper(page)).toEqual([LINES[0]]);

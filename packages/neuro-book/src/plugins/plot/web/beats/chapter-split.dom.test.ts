@@ -95,7 +95,6 @@ describe("拆出节拍", () => {
         await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
         await waitUntil("说拆了几条", () => shown.wrapper.find("[data-cheat-split-done]").exists());
         expect(said(shown)).toBe("拆出 2 条 · 1 条改设定");
-        expect(shown.wrapper.find('[data-cheat-next="outline"]').exists()).toBe(false);
         expect([lines(shown), shown.wrapper.find("[data-cheat-split-progress]").exists()]).toEqual([[], false]);
         await waitUntil("运行收掉了", () => stand.finished.length === 1);
 
@@ -106,6 +105,9 @@ describe("拆出节拍", () => {
         await waitUntil("不再说会改设定", () => said(shown) === "拆出 2 条", WAIT);
         expect(shown.wrapper.find("[data-cheat-split-setting]").exists()).toBe(false);
 
+        await click("[data-cheat-split-outline]");
+        await waitUntil("到细纲看汇总", () => paneOf(shown) === "outline" && shown.wrapper.findAll("[data-cheat-outline-beat]").length === 2, WAIT);
+        await shown.go("beats");
         await click("[data-cheat-split-undo]");
         await waitUntil("一步全撤回", () => shown.items().length === 0, WAIT);
         expect(drafts.slot(CHAPTER)!.draft.text).toBe(DRAFT);
@@ -304,8 +306,8 @@ describe("没拆成", () => {
         ["split-unreadable", "认不出来", "换个模型", false],
         ["split-empty", "没拆出节拍", "写得具体些", false],
         ["谁也没见过的码", "没拆成", "粗纲没有动", false],
-    ])("%s 在卡片里说出了什么事、怎么办，能重试；回去接着写就收起", async (code, title, detail, settings) => {
-        const {shown, stand, click, dockSays} = await open();
+    ])("%s 在卡片里说出了什么事、怎么办，节拍页当场能再试，底栏不重复报失败；回去接着写就收起", async (code, title, detail, settings) => {
+        const {shown, stand, click} = await open();
         await click('[data-cheat-split="split"]');
         await waitUntil("开始了", () => stand.started.length === 1);
         stand.fails(code);
@@ -314,15 +316,25 @@ describe("没拆成", () => {
         expect(strip(shown).text()).toContain(title);
         expect(strip(shown).text()).toContain(detail);
         expect(strip(shown).find("[data-cheat-split-models]").exists()).toBe(settings);
-        await dockSays("没拆成，粗纲没有动");
-        expect(shown.wrapper.get("[data-cheat-draft-state]").attributes("data-tone")).toBe("danger");
-        await click('[data-cheat-split="split"]');
+        // 节拍页卡片里在“回到粗纲修改”旁边有次按钮“再试一次”；底栏不再重复报失败。
+        expect(strip(shown).find("[data-cheat-split-back]").text()).toBe("回到粗纲修改");
+        const retryBtn = strip(shown).get("[data-cheat-split-retry]");
+        expect(retryBtn.text()).toBe("再试一次");
+        expect(retryBtn.attributes("data-primary")).toBeUndefined();
+        expect(shown.wrapper.get("[data-cheat-dock]").text()).not.toContain("没拆成");
+        // 直接点卡片里的“再试一次”发起重试。
+        await click("[data-cheat-split-retry]");
         await waitUntil("又开始了", () => stand.started.length === 2);
         await waitUntil("说明收起", () => !strip(shown).exists());
         stand.fails(code);
+        await waitUntil("再次画出说明", () => strip(shown).exists());
         await click("[data-cheat-split-back]");
         await waitUntil("回到粗纲页，说明还在", () => paneOf(shown) === "draft" && strip(shown).exists());
         expect(strip(shown).find("[data-cheat-split-back]").exists()).toBe(false);
+        expect(strip(shown).find("[data-cheat-split-retry]").exists()).toBe(false);
+        // 粗纲页底栏回到正常状态与主按钮，不重复报失败。
+        expect(shown.wrapper.get("[data-cheat-dock]").text()).not.toContain("没拆成");
+        expect(shown.wrapper.find('[data-cheat-split="split"]').exists()).toBe(true);
         await shown.wrapper.get("[data-cheat-draft-text]").setValue(`${DRAFT}。`);
         await waitUntil("那块收起", () => !strip(shown).exists());
     });
@@ -382,7 +394,7 @@ describe("没拆成", () => {
         await itemsAre(shown, ["星瑕把钱都给了星瑾"]);
     });
 
-    it("已有节拍时拆失败：节拍页只说一句并能收起，写正文与对上正文照常能点，始终只有一个主按钮", async () => {
+    it("已有节拍时拆失败：只在上方卡片报失败并给“再试一次”，底栏回到正常状态与唯一主按钮", async () => {
         const matching = shallowRef<ChapterMatching | null>({phase: "needed", failure: null});
         const matched: string[] = [];
         const started: number[] = [];
@@ -405,42 +417,47 @@ describe("没拆成", () => {
         await waitUntil("开始了", () => stand.started.length === 1);
         stand.fails("model-provider");
         await waitUntil("画出说明", () => strip(shown).exists());
-        await dockSays("没拆成，粗纲没有动");
         expect(paneOf(shown)).toBe("beats");
-        // 已有节拍时：节拍页右边仍是“对上正文”唯一主按钮，没有“重试”抢位，且左边失败说明带“收起”。
+        // 上方卡片有“回到粗纲修改”与次按钮“再试一次”，右上角可收起；底栏不再重复报失败，回到正常状态（可能写过几条）与唯一主按钮（对上正文）。
+        expect(strip(shown).findAll("button.css-act").map((btn) => btn.text())).toEqual(["回到粗纲修改", "再试一次"]);
+        expect(strip(shown).findAll("[data-primary]").length).toBe(0);
+        await dockSays("可能写过几条");
+        expect(shown.wrapper.get("[data-cheat-dock]").text()).not.toContain("没拆成");
+        expect(shown.wrapper.find("[data-cheat-split-fold]").exists()).toBe(false);
         expect(shown.wrapper.findAll("[data-cheat-split]").length).toBe(0);
         expect(shown.wrapper.findAll("[data-cheat-next]").map((node) => node.text())).toEqual(["对上正文"]);
-        expect(shown.wrapper.find("[data-cheat-split-fold]").text()).toBe("收起");
-        // 先测点“收起”收掉失败说明与底栏失败提示。
-        await click("[data-cheat-split-fold]");
-        await waitUntil("说明和失败提示一起收起", () => !strip(shown).exists() && !shown.wrapper.find("[data-cheat-split-fold]").exists());
+        // 点上方卡片右上角“收起”收掉失败说明，底栏照旧正常。
+        await click("[data-cheat-split-dismiss]");
+        await waitUntil("说明收起", () => !strip(shown).exists());
+        await dockSays("可能写过几条");
 
-        // 再次拆失败：不收起也能直接点“对上正文”或“继续写正文”。
+        // 再次拆失败：在节拍页就能直接点卡片里的“再试一次”，不用先回粗纲。
         await shown.go("draft");
         await click('[data-cheat-split="split"]');
         await waitUntil("第二次开始", () => stand.started.length === 2);
         stand.fails("model-provider");
         await waitUntil("再次画出说明", () => strip(shown).exists());
         expect(paneOf(shown)).toBe("beats");
+        await click("[data-cheat-split-retry]");
+        await waitUntil("点卡片“再试一次”发起第三次", () => stand.started.length === 3);
+        stand.fails("model-provider");
+        await waitUntil("第三次画出说明", () => strip(shown).exists());
         await shown.wrapper.get("[data-cheat-next='match']").trigger("click");
         expect(matched).toEqual(["match"]);
 
-        // 再次拆失败，换成写正文状态：同样能直接点“继续写正文”。
+        // 换成写正文状态：底栏回到正常节拍条数与唯一主按钮“继续写正文”。
         matching.value = null;
-        await shown.go("draft");
-        await click('[data-cheat-split="split"]');
-        await waitUntil("第三次开始", () => stand.started.length === 3);
-        stand.fails("model-provider");
-        await waitUntil("第三次画出说明", () => strip(shown).exists());
-        expect(shown.wrapper.findAll("[data-cheat-split]").length).toBe(0);
         await waitUntil("换成继续写正文", () => shown.wrapper.find("[data-cheat-next='prose']").exists());
         expect(shown.wrapper.get("[data-cheat-next='prose']").text()).toBe("继续写正文");
+        expect(shown.wrapper.findAll("[data-cheat-split]").length).toBe(0);
+        expect(shown.wrapper.findAll(".cp-dock__go--main, .cdd-go, .ccv-go-primary, .css-act[data-primary]").length).toBe(1);
         await shown.wrapper.get("[data-cheat-next='prose']").trigger("click");
         expect(started).toEqual([1]);
 
-        // 粗纲页重试照常在。
+        // 粗纲页底栏回到正常状态，也能拆。
         await shown.go("draft");
         await waitUntil("粗纲页能拆", () => shown.wrapper.find('[data-cheat-split="split"]').exists());
+        expect(shown.wrapper.get("[data-cheat-dock]").text()).not.toContain("没拆成");
     });
 });
 
@@ -555,4 +572,171 @@ it("拆出来的全移出以后：粗纲页说一声，点“再拆一遍”才�
     await click('[data-cheat-split="again"]');
     await waitUntil("重新拆", () => stand.started.length === 3);
     expect(stand.started[2]!.again).toBe(true);
+});
+
+describe("停下与连点竞态", () => {
+    it("停下还没收尾就马上再拆：等旧停下落停再起新一次，不会卡死在“正在拆”", async () => {
+        const {shown, stand, ids, clock, click} = await open();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("第一次开始了", () => stand.started.length === 1);
+        const firstRun = stand.flows.runs.value[0]!.run;
+        await waitUntil("切到节拍页", () => paneOf(shown) === "beats");
+        clock.advance(STOP_GUARD_MS);
+
+        // 模拟高负载：stop RPC 还在路上，UI 已切回粗纲并显示“拆出节拍”，作者马上再点一次。
+        const stopGate = stand.holdStop();
+        const stopping = shown.wrapper.get('[data-cheat-split="stop"]').trigger("click");
+        await stopGate.arrived;
+        await waitUntil("退回粗纲页且能再拆", () => paneOf(shown) === "draft" && shown.wrapper.find('[data-cheat-split="split"]').exists());
+        const restarting = shown.wrapper.get('[data-cheat-split="split"]').trigger("click");
+        // 让新点击跑完 flush 并到达 client.split("start")（若旧代码不等待 stop 就会撞进旧 run）。
+        for (let i = 0; i < 6; i += 1) await Promise.resolve();
+        await nextTick();
+        // 放行旧 stop，让旧运行真正放弃。
+        stopGate.release();
+        await Promise.all([stopping, restarting]);
+
+        // 必须发起第二次运行，而不是复用被停掉的 firstRun 后被 closed 永远忽略而卡死在“正在拆”。
+        await waitUntil("发起了第二次运行", () => stand.started.length === 2, WAIT);
+        expect(stand.state(firstRun)).toBe("abandoned");
+        stand.ready(pay(ids));
+        await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
+        await waitUntil("新一次拆完", () => shown.wrapper.find("[data-cheat-split-done]").exists(), WAIT);
+    });
+
+    it("开拆还没拿到运行号就点停下、马上再拆：不吞第二次点击，晚到的第一次不会冲掉第二次", async () => {
+        const {shown, stand, ids, clock, click} = await open();
+        const firstStart = stand.holdStart();
+        const firstClick = click('[data-cheat-split="split"]');
+        await firstStart.arrived;
+        clock.advance(STOP_GUARD_MS);
+
+        // 第一次 start 还在途时点停下，然后立刻再点“拆出节拍”。
+        await click('[data-cheat-split="stop"]');
+        await waitUntil("马上看到又能拆", () => shown.wrapper.find('[data-cheat-split="split"]').exists());
+        const secondClick = shown.wrapper.get('[data-cheat-split="split"]').trigger("click");
+        firstStart.release();
+        await Promise.all([firstClick, secondClick]);
+
+        await waitUntil("第二次真正跑起来", () => stand.started.length === 2, WAIT);
+        stand.ready(pay(ids));
+        await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
+        await waitUntil("第二次拆完", () => shown.wrapper.find("[data-cheat-split-done]").exists(), WAIT);
+    });
+
+    it("开拆还在途或停下后马上换章：晚到的切页回执不抢新章当前页", async () => {
+        const {shown, stand, drafts, click} = await open();
+        await drafts.open("1");
+        const startGate = stand.holdStart();
+        const starting = click('[data-cheat-split="split"]');
+        await startGate.arrived;
+
+        // 还没拿到运行号就换到第 1 章，切到人物页。
+        shown.activeDocument.value = chapterFile("1");
+        await waitUntil("换到第 1 章", () => shown.wrapper.get("[data-plot-chapter-cheat]").attributes("data-cheat-chapter") === "1");
+        await shown.go("people");
+        await waitUntil("第 1 章在人物页", () => paneOf(shown) === "people");
+
+        startGate.release();
+        await starting;
+        await waitUntil("第 3 章运行开始了", () => stand.started.length === 1);
+        await nextTick();
+        // 第 3 章开拆完成不应把正在看的第 1 章切到节拍页。
+        expect(paneOf(shown)).toBe("people");
+    });
+
+    it("停下后马上关面板再重开接着拆：旧停下照样收尾，重开再拆照常拆完", async () => {
+        const {shown, world, client, stand, ids, clock, click} = await open();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("第一次开始了", () => stand.started.length === 1);
+        clock.advance(STOP_GUARD_MS);
+
+        const stopGate = stand.holdStop();
+        const stopping = click('[data-cheat-split="stop"]');
+        await stopGate.arrived;
+        // 停下还在途就关掉面板。
+        shown.wrapper.unmount();
+
+        // 重新打开面板并马上再拆。
+        const reopened = show({reads: world.reads, client}, CHAPTER);
+        await waitUntil("重开后看到能拆", () => reopened.wrapper.find('[data-cheat-split="split"]').exists(), WAIT);
+        const restarting = reopened.wrapper.get('[data-cheat-split="split"]').trigger("click");
+        await nextTick();
+        stopGate.release();
+        await Promise.all([stopping, restarting]);
+
+        await waitUntil("重开后发起了第二次运行", () => stand.started.length === 2, WAIT);
+        stand.ready(pay(ids));
+        await itemsAre(reopened, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
+    });
+
+    it("停下、拆、停下、再拆连着点：不会自己等自己，放行旧停下以后总能再拆成", async () => {
+        const {shown, stand, ids, clock, click, step} = await open();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("第一次开始了", () => stand.started.length === 1);
+        clock.advance(STOP_GUARD_MS);
+        const stopGate = stand.holdStop();
+        await click('[data-cheat-split="stop"]');
+        await stopGate.arrived;
+        await click('[data-cheat-split="split"]');
+        clock.advance(STOP_GUARD_MS);
+        await click('[data-cheat-split="stop"]');
+        stopGate.release();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("第二次运行开始了", () => stand.started.length === 2, WAIT);
+        await waitUntil("在拆", () => step("stop").exists(), WAIT);
+        stand.ready(pay(ids));
+        await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
+    });
+
+    it("运行号没回来时停下：马上说停下了，清单先到、回执后到都不变回“正在拆”", async () => {
+        const {shown, stand, clock, click, dockSays, step} = await open();
+        const startGate = stand.holdStart();
+        await click('[data-cheat-split="split"]');
+        await startGate.arrived;
+        clock.advance(STOP_GUARD_MS);
+        await click('[data-cheat-split="stop"]');
+        await dockSays("停下了");
+        startGate.release();
+        await waitUntil("那次运行收掉了", () => stand.state() === "abandoned", WAIT);
+        await dockSays("停下了");
+        expect(step("stop").exists()).toBe(false);
+        expect([shown.items(), lines(shown)]).toEqual([[], []]);
+    });
+
+    it("没拆成而作者在人物页、细纲页：底栏说一句并带回节拍页，那一页上只报一遍", async () => {
+        const {shown, stand, click} = await open();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("开始了", () => stand.started.length === 1);
+        await shown.go("people");
+        stand.fails("model-network");
+        await waitUntil("底栏说没拆成", () => shown.wrapper.find("[data-cheat-split-elsewhere]").exists(), WAIT);
+        expect(shown.wrapper.get("[data-cheat-dock]").text()).toBe("节拍没拆成");
+        await shown.go("outline");
+        await waitUntil("细纲页也说", () => shown.wrapper.get("[data-cheat-dock]").text() === "节拍没拆成查看", WAIT);
+        await shown.go("people");
+        await click('[data-cheat-next="failure"]');
+        await waitUntil("回到节拍页看到说明", () => paneOf(shown) === "beats" && strip(shown).exists(), WAIT);
+        expect(shown.wrapper.find("[data-cheat-split-elsewhere]").exists()).toBe(false);
+    });
+
+    it("失败后马上连点两次再拆：只发一次新运行，照常拆完", async () => {
+        const {shown, stand, ids, click, splits} = await open();
+        await click('[data-cheat-split="split"]');
+        await waitUntil("第一次开始了", () => stand.started.length === 1);
+        stand.fails("model-network");
+        await waitUntil("画出失败说明", () => strip(shown).exists());
+
+        const startGate = stand.holdStart();
+        const a = splits().start(CHAPTER, "main");
+        const b = splits().start(CHAPTER, "main");
+        await startGate.arrived;
+        startGate.release();
+        await Promise.all([a, b]);
+
+        await waitUntil("只多发了一次运行", () => stand.started.length === 2, WAIT);
+        expect(stand.started).toHaveLength(2);
+        stand.ready(pay(ids));
+        await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
+    });
 });

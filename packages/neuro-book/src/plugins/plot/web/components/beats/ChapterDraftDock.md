@@ -11,7 +11,7 @@
 
 一个字都没写时：这一章也没有节拍写“这一章还是空白”，有节拍（`hasBeats`）写“粗纲还没写”。
 
-粗纲在别处也改过时这里只写“还没存”，选留哪一份在它上面的 [`ChapterDraftClash`](ChapterDraftClash.md)。拆完那一句是 [`ChapterSplitNote`](ChapterSplitNote.md)，由宿主换上。没拆成、没接模型时这里只说一句并带“收起”按钮，出了什么事、怎么办写在纸卡里的 [`ChapterSplitStrip`](ChapterSplitStrip.md)；已有节拍时在节拍页传 `stepless` 只留左边失败说明与收起，右边照常留给宿主的写正文/对上正文。看着节拍、粗纲又有新内容时宿主也用它画“更新节拍”。
+粗纲在别处也改过时这里只写“还没存”，选留哪一份在它上面的 [`ChapterDraftClash`](ChapterDraftClash.md)。拆完那一句是 [`ChapterSplitNote`](ChapterSplitNote.md)，由宿主换上。普通拆失败只在纸卡里的 [`ChapterSplitStrip`](ChapterSplitStrip.md) 报一遍（带重试与收起），底栏不再重复报失败，回到正常状态与主按钮；仅没接模型时这里留“未接模型”与“收起提示”/“接模型来拆节拍”（已有节拍时在节拍页传 `stepless` 只留左边提示，右边照常留给写正文/对上正文）。看着节拍、粗纲又有新内容时宿主也用它画“更新节拍”。
 
 ## 数据
 
@@ -23,6 +23,7 @@ type Props = {
     reason: (failure: CanonFailure) => string;
     split: ChapterSplitUi; // useChapterSplit() 的返回值
     blocked?: string | null; // 此刻不能写的原因：不能开拆
+    outline?: boolean; // 节拍跟上以后右边给“去看细纲”，点了报 `outline`
     counted?: boolean; // 拆到第几条已经画在纸卡里，这里不再数
     replied?: boolean; // 左边那句由宿主画（“已撤销”），这里只画右边那一步
     stepless?: boolean; // 反过来：只画左边那句，右边由宿主给

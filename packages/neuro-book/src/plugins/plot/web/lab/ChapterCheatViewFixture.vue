@@ -36,7 +36,7 @@ const addressOf = (id: string): string => `project://manuscripts.binder/${id.pad
 const chapter = shallowRef<string | null>(props.scene === "pick" ? null : "c1");
 const activeDocument = shallowRef(approved ? addressOf(props.scene === "first" ? "88" : XINGXIA_CHAPTER) : "");
 /** 组件要的是引用本身；模板会把顶层的引用拆开，包一层再传。 */
-const editing = {document: activeDocument};
+const editing = {document: activeDocument, chapters: shallowRef<readonly string[]>(props.scene === "story-two" ? [XINGXIA_CHAPTER, "88"] : [])};
 const open = (id: string): void => {
     chapter.value = id;
     if (approved) activeDocument.value = addressOf(id);
@@ -57,7 +57,7 @@ const firstChapter = memoryFirstChapter(props.scene !== "first");
 
 // 停在哪一页、哪一面是组件自己的状态：这几个场景替人点一下，读完之前还没画出来。
 const root = useTemplateRef<HTMLElement>("root");
-const press = {"story-foreshadow": '[data-tab-value="seeds"]', "story-people": '[data-tab-value="people"]', "story-draft": '[data-tab-value="draft"]'}[props.scene];
+const press = {"story-outline": '[data-tab-value="outline"]', "story-two": '[data-tab-value="outline"]', "story-foreshadow": '[data-tab-value="seeds"]', "story-people": '[data-tab-value="people"]', "story-draft": '[data-tab-value="draft"]'}[props.scene];
 let watcher: MutationObserver | null = null;
 onMounted(() => {
     if (press === undefined || root.value === null) return;
@@ -96,6 +96,7 @@ onUnmounted(() => {
                 :client="client"
                 :beats-store="store"
                 :active-document="editing.document"
+                :visible-chapters="editing.chapters"
                 :follow="approved ? null : () => chapter"
                 :draft-place="place"
                 :first-chapter="firstChapter"

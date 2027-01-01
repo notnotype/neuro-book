@@ -8,7 +8,6 @@
 import {computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch} from "vue";
 import type {EffectScope, Ref} from "vue";
 
-import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
@@ -49,6 +48,7 @@ export interface ChapterPlotOptions {
     readonly client: PlotAuthorClient;
     readonly beatsStore: PlotBeatsSharedStore;
     readonly activeDocument: Readonly<Ref<string>>;
+    readonly visibleChapters?: Readonly<Ref<readonly string[]>> | undefined;
     readonly follow: (() => string | null) | null;
     readonly firstChapter: FirstChapter | null;
     readonly places: CardPlaces | null;
@@ -58,8 +58,8 @@ export interface ChapterPlotOptions {
     readonly onOpenEntry?: (entryId: string) => void;
 }
 
-/** 谁正画着哪一页由画的人报上来：人物与伏笔按需读，节拍用来决定刚变过的几条亮不亮。 */
-export type ReadPane = "beats" | "people" | "seeds";
+/** 谁正画着哪一页由画的人报上来：人物与伏笔按需读，节拍与细纲用来决定刚变过的几条亮不亮。 */
+export type ReadPane = "beats" | "outline" | "people" | "seeds";
 
 /** 点一处名字、标记或条目要去看的地方。 */
 export type PlotTarget =
@@ -84,7 +84,6 @@ export const viewKey = (view: {readonly chapter: string; readonly data: unknown}
 const TOO_LONG_MS = 610;
 export const MOVE = "move:";
 const SCENE = "scene:";
-const GO = "go:";
 const LINE = "line:";
 
 export type ChapterPlot = ReturnType<typeof createChapterPlot>;
@@ -95,9 +94,9 @@ function createChapterPlot(options: ChapterPlotOptions) {
     const text = usePlotText();
     const port = useText();
 
-    // ── 看哪一章：正在编辑的章；编辑的不是章时留着上一次的，或跟着别处选中的那一拍 ──
+    // ── 看哪一章：跟着正文，规则在 `use-chapter-focus.ts` ──
 
-    const {pinned, activeChapter, loaded, beatState, idx, chapterId, chapter, titleOf} = useChapterFocus({client, beatsStore, activeDocument: options.activeDocument, follow: options.follow});
+    const {pinned, loaded, beatState, idx, chapterId, chapter, titleOf, named} = useChapterFocus({client, beatsStore, activeDocument: options.activeDocument, visibleChapters: options.visibleChapters, follow: options.follow});
     const snapshot = computed(() => beatsStore.snapshot.value);
     /** 这一章按哪条线算：条目、条数、关系、知情与写入都用它。拍还没读到时为 null。 */
     const viewLine = computed(() => (snapshot.value === null || chapterId.value === null ? null : chapterLineOf(snapshot.value, chapterId.value, reads.line.value)));
@@ -108,7 +107,6 @@ function createChapterPlot(options: ChapterPlotOptions) {
     });
     const lineIdx = computed(() => (lineState.value === beatState.value ? idx.value : buildBeatIndex(lineState.value)));
     const place = computed(() => (chapterId.value === null ? null : chapterPlace(beatState.value, chapterId.value)));
-    const named = computed(() => chapter.value !== null && chapter.value.title.trim() !== "" && chapter.value.title.trim() !== chapter.value.label);
     const chapterNo = (id: string): string => String(idx.value.chapterById.get(id)?.order ?? id);
     const chapterTight = (id: string): string => (idx.value.chapterById.has(id) ? text("cheat.chapterTight", {index: chapterNo(id)}) : id);
     /** 一句话里写整个的：第 1 章《章名》，没起名的只写第几章。 */
@@ -116,12 +114,13 @@ function createChapterPlot(options: ChapterPlotOptions) {
         const title = idx.value.chapterById.get(id)?.title.trim() ?? "";
         return title === "" || title === idx.value.chapterById.get(id)?.label ? chapterTight(id) : text("cheat.chapterNamed", {index: chapterNo(id), title});
     };
-    /** 正在编辑正文时换章就是换开着的正文，两边不会各看各的；别的时候只换这里看的章。 */
-    function goChapter(id: string | null): void {
-        if (id === null) return;
-        if (activeChapter.value !== null && onOpenChapter !== undefined) onOpenChapter(id);
-        else pinned.value = id;
+    /** 还没开着一章时从这里挑：打开它的正文，面板跟过去。 */
+    function openChapter(id: string): void {
+        if (onOpenChapter === undefined) pinned.value = id;
+        else onOpenChapter(id);
     }
+    /** 分屏开着两章时写在页名后面的那几个字；平时为 null。 */
+    const nameOn = (id: string): string | null => (named.value && id !== "" ? titleOf(id) : null);
 
     const readonlyReason = computed(() => {
         const blocked = reads.writeBlocked.value;
@@ -220,10 +219,18 @@ function createChapterPlot(options: ChapterPlotOptions) {
         if (before !== undefined && outlineReads.held.value && !outlineLate.value) return before;
         return {chapter: chapterId.value ?? "", data: outlineReads.held.value ? null : outlineReads.value.value, items: items.value, avoid: slot.value?.avoid ?? []};
     });
-    const {lit, waiting: beatsChanged} = useTouchedBeats({
+    const touched = {
         outline: computed(() => (outlineReads.held.value || outlineReads.value.value?.chapter !== chapterId.value ? null : outlineReads.value.value)),
         scope: computed(() => `${viewLine.value ?? ""}:${chapterId.value ?? ""}`),
-        shown: computed(() => isShown("beats")),
+    };
+    // 两页各亮各的：在节拍里改了一条，翻到细纲时它跟着变的那几条还要亮一下。反过来在细纲里看过的，节拍不再提醒。
+    const {lit, waiting: beatsChanged} = useTouchedBeats({...touched, shown: computed(() => isShown("beats") || isShown("outline"))});
+    const {lit: outlineLit, waiting: outlineChanged} = useTouchedBeats({...touched, shown: computed(() => isShown("outline"))});
+    const outlineCount = computed(() => {
+        const groups = outlineView.value.data?.groups ?? [];
+        const count = groups.reduce((sum, group) => sum + group.beats.length, 0);
+        const scenes = new Set(groups.flatMap((group) => (group.scene === null ? [] : [group.scene]))).size;
+        return scenes === 0 ? text("cheat.count", {count}) : text("cheat.outline.scenes", {scenes, count});
     });
     const notes = useOutlineNotes({
         session, chapterId, blocked: readonlyReason, write: writes.write, text,
@@ -256,10 +263,12 @@ function createChapterPlot(options: ChapterPlotOptions) {
     });
     /** 手头画着的是上一章的。 */
     const stale = {
+        outline: computed(() => outlineView.value.chapter !== chapterId.value),
         people: computed(() => peopleView.value.chapter !== chapterId.value),
         seeds: computed(() => seedsView.value.chapter !== chapterId.value),
     } as const;
     const settled = {
+        outline: computed(() => outlineReads.value.value !== null && !outlineReads.held.value),
         people: computed(() => peopleReads.value.value !== null && !peopleReads.held.value),
         seeds: seedsSettled,
     } as const;
@@ -404,59 +413,26 @@ function createChapterPlot(options: ChapterPlotOptions) {
         const loose = chapters.filter((item) => !beatState.value.volumes.some((volume) => volume.id === item.volumeId));
         return [...volumes, ...(loose.length > 0 ? [{id: "", label: text("cheat.noVolume"), chapters: loose}] : [])].filter((volume) => volume.chapters.length > 0);
     });
-    /** 每一章讲到几条，按看着的那条线，和目录的数一样。 */
-    const beatsIn = computed(() => {
-        const all = new Map<string, Set<string>>();
-        for (const {chapterId: id, beatId} of lineState.value.tellings) (all.get(id) ?? all.set(id, new Set()).get(id)!).add(beatId);
-        return all;
+    /** 换故事线：只有一条时没有这一项。此刻看着别的线时写出是哪条，和标题栏的“在看”说的是同一件事。 */
+    const lineItems = computed<DropdownMenuItemData[]>(() => {
+        const [line, lines] = [reads.line.value, reads.lineOptions.value];
+        if (lines.length < 2) return [];
+        return [{id: "lines", label: text("cheat.lines"), iconClass: "i-lucide-git-branch", description: line === "" ? text("cheat.lineFollow") : lineNameOf(line, lines, text), children: [
+            {id: LINE, label: text("cheat.lineFollow"), type: "radio", group: "line", checked: line === ""},
+            ...lines.map((item): DropdownMenuItemData => ({id: `${LINE}${item.id}`, label: lineNameOf(item.id, lines, text), type: "radio", group: "line", checked: item.id === line})),
+        ]}];
     });
-    /** 这一卷的章直接列，别的卷各是一级：几百章的书一张平铺的单子找不到东西。 */
-    const pickerItems = computed<DropdownMenuItemData[]>(() => {
-        const here = chapterId.value;
-        const option = (id: string): DropdownMenuItemData => {
-            const count = beatsIn.value.get(id)?.size ?? 0;
-            return {id: `${GO}${id}`, label: titleOf(id), ...(id === here ? {shortcut: text("cheat.here")} : count === 0 ? {} : {shortcut: text("cheat.count", {count})})};
-        };
-        const mine = chaptersByVolume.value.find((volume) => volume.chapters.some((item) => item.id === here));
-        const others = chaptersByVolume.value.filter((volume) => volume !== mine);
-        const [previous, next] = [place.value?.previous ?? null, place.value?.next ?? null];
-        const line = reads.line.value;
-        return [
-            {id: "previous", label: previous === null ? text("cheat.previousChapter") : text("cheat.previousTo", {title: titleOf(previous)}), disabled: previous === null},
-            {id: "next", label: next === null ? text("cheat.nextChapter") : text("cheat.nextTo", {title: titleOf(next)}), disabled: next === null},
-            {id: "sep-1", label: "", separator: true},
-            ...(mine?.chapters ?? []).map((item) => option(item.id)),
-            ...(others.length > 0 ? [{id: "sep-2", label: "", separator: true}, ...others.map((volume): DropdownMenuItemData => ({id: `v:${volume.id}`, label: volume.label, children: volume.chapters.map((item) => option(item.id))}))] : []),
-            ...(reads.lineOptions.value.length > 1 ? [{id: "sep-3", label: "", separator: true}, {id: "lines", label: text("cheat.lines"), children: [
-                {id: LINE, label: text("cheat.lineFollow"), type: "radio" as const, group: "line", checked: line === ""},
-                ...reads.lineOptions.value.map((item): DropdownMenuItemData => ({id: `${LINE}${item.id}`, label: lineNameOf(item.id, reads.lineOptions.value, text), type: "radio", group: "line", checked: item.id === line})),
-            ]}] : []),
-        ];
-    });
-    function pickChapter(id: string): void {
-        if (id === "previous" || id === "next") goChapter(place.value?.[id] ?? null);
-        else if (id.startsWith(LINE)) reads.setLine(id.slice(LINE.length));
-        else if (id.startsWith(GO) && id.slice(GO.length) !== chapterId.value) goChapter(id.slice(GO.length));
+    /** 选中的是一条故事线就换过去；不是时交回 false。 */
+    function pickLine(id: string): boolean {
+        if (!id.startsWith(LINE)) return false;
+        reads.setLine(id.slice(LINE.length));
+        return true;
     }
-    const lineChip = computed(() => {
-        const line = reads.line.value;
-        return line === "" || line === MAIN_LINE ? null : lineNameOf(line, reads.lineOptions.value, text);
-    });
     const moveTargets = computed<DropdownMenuItemData[]>(() => {
         const groups = chaptersByVolume.value.map((volume) => ({...volume, chapters: volume.chapters.filter((item) => item.id !== chapterId.value)})).filter((volume) => volume.chapters.length > 0);
         const list = (chapters: readonly {readonly id: string}[]): DropdownMenuItemData[] => chapters.map((item) => ({id: `${MOVE}${item.id}`, label: titleOf(item.id)}));
         return groups.length === 1 ? list(groups[0]!.chapters) : groups.map((volume) => ({id: `mv:${volume.id}`, label: volume.label, children: list(volume.chapters)}));
     });
-    /** 几张纸共用的卡头；没有章时为 null。 */
-    const headProps = computed(() => (chapter.value === null ? null : {
-        chapterId: chapter.value.id,
-        no: named.value ? String(chapter.value.order).padStart(2, "0") : null,
-        title: named.value ? chapter.value.title : chapter.value.label,
-        fullTitle: titleOf(chapter.value.id),
-        line: lineChip.value,
-        items: pickerItems.value,
-    }));
-
     // ── 换章、断开、关页：没存的先存 ──
 
     watch(chapterId, (next, previous) => {
@@ -522,9 +498,9 @@ function createChapterPlot(options: ChapterPlotOptions) {
         options, text, session, drafts, writes, places, reads, beatsStore,
         pinned, loaded, beatState, idx, chapterId, chapter, titleOf, snapshot, place, chapterNo, chapterTight, chapterFull, readonlyReason,
         people, names, entryName, items, looks, written, due, quotes, slot, instruct, split, live,
-        actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, lit, beatsChanged, notes, noteCards, peopleView, seedsView, stale, settled, watchPanes,
+        actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, outlineCount, lit, beatsChanged, outlineLit, outlineChanged, notes, noteCards, peopleView, seedsView, stale, settled, watchPanes,
         sceneMenu, expanded, metaOpen, spotlight, called, callToAdd, attachPanel, select, toggle, go, openMark, openName, onAction, addNew,
-        moveTargets, headProps, pickChapter, stepHistory, onHistoryKey, claimEditor,
+        moveTargets, lineItems, pickLine, openChapter, nameOn, stepHistory, onHistoryKey, claimEditor,
     };
 }
 

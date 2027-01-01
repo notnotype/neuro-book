@@ -20,6 +20,7 @@ import {measureTabStrip, scrolledTabStrip, tabRowRect, tabStripInsertionIn, tabS
 import type {DragSession, LiveDrag, LiveDragHost, LiveDragState, LiveGrid} from "@notnotype/nb-layout/vue";
 import type {TabStripHeld, TabStripSnapshot} from "@notnotype/nb-workbench-layout/vue";
 
+import {motionMs} from "@notnotype/nb-ui/composables";
 import {nextTick, readonly, shallowRef} from "vue";
 import type {Ref} from "vue";
 
@@ -164,7 +165,7 @@ export interface LayoutDragOptions {
      * 这块窗开始、结束整窗拖动（一场各一次）：`rect` 是画出来的矩形（`floats()` 里的那个，展开了视图段的窗含展开多出的宽），`null` 结束。
      * 窗这时不接指针、不带过渡。给记录里的矩形的话，展开着的窗一拿起来就按收着的宽画（拖动中变窄，放下才弹回）。
      */
-    markFloatMove(panel: string | null, rect?: LayoutFloatRect): void;
+    markFloatMove(panel: string | null, rect?: LayoutFloatRect, grab?: GridDropPoint): void;
     /** 写窗相对开始时挪了多少；`null` 回到原处。跟手的东西直接写元素，不走渲染。 */
     placeFloat(panel: string, offset: GridDropPoint | null): void;
     /** 这个来源浮出来的最小尺寸。 */
@@ -285,6 +286,8 @@ interface DragRun {
     /** 从主视图里拿起一张卡时给它开的那扇窗。 */
     lifted: string | null;
     windowDrag: WindowDrag | null;
+    /** 窗画出第一帧之前指针走过、窗还没跟上的那一段（`by`）：在头几帧里补完，`left` 是还剩几成。`last` 是上一帧的时刻，画出第一帧之前为 null，那时 `by` 跟着指针更新。 */
+    lag: {readonly pressed: GridDropPoint; readonly duration: number; by: GridDropPoint; last: number | null; spent: number; left: number; point: GridDropPoint} | null;
     /** 最后一次判定。 */
     judged: Judgement;
     /** 标签条里排序：正在跟手的标签的外框元素；抓住的点占标签的比例，第一次排序时定，这一场不变，换到别的标签条里也一样。 */
@@ -292,6 +295,12 @@ interface DragRun {
     /** 上一次的落点：画出来一样就还给它同一个对象（`stableDrop`）。 */
     shown: {readonly drop: LayoutDragDrop | null; readonly key: string};
 }
+
+/** 起拖时窗最多落后指针多少像素：够补上起拖门槛与第一帧画出来之前慢慢走的那一段；甩得快时第一下就跨出去几十像素，那是跟手，超出的部分当场跟上。 */
+const LAG_MAX = 32;
+/** 补完要多久，占 `--motion-move` 的几成：要在眼睛觉得“没跟手”之前补完。 */
+const LAG_PACE = 0.6;
+const LAG_FRAME = 32;
 
 /** 空闲的一份：还没拿起过，或这一场收场了（带着最后一次判定）。 */
 const idleRun = (judged: Judgement): DragRun => ({
@@ -305,6 +314,7 @@ const idleRun = (judged: Judgement): DragRun => ({
     over: null,
     lifted: null,
     windowDrag: null,
+    lag: null,
     judged,
     sort: {element: null, grab: null},
     shown: {drop: null, key: ""},
@@ -1008,15 +1018,42 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         return next;
     }
 
-    /** 整扇窗跟手：抓住的是按下的那一点，过门槛时指针已经离开它几个像素。 */
-    function holdWindow(panel: string, rect: LayoutFloatRect, recorded: LayoutFloatRect, at: GridDropPoint): void {
-        const origin = treeOrigin();
+    /** 整扇窗跟手：抓住的是按下的那一点。过门槛时指针已经离开它几个像素，窗从原处起、在头几帧里追上，不一下跳过去。 */
+    function holdWindow(panel: string, rect: LayoutFloatRect, recorded: LayoutFloatRect, {pressed: at, point}: {readonly pressed: GridDropPoint; readonly point: GridDropPoint}): void {
+        // 先读完再写：写了根上的变量以后再读，整页要重算一遍样式，起拖那一帧就卡住了。
+        const [origin, duration] = [treeOrigin(), motionMs(root, "--motion-move")];
         run.windowDrag = {panel, origin, grab: {x: at.x - origin.x - rect.x, y: at.y - origin.y - rect.y}, from: {x: rect.x, y: rect.y}, shown: {width: rect.width, height: rect.height}, size: {width: recorded.width, height: recorded.height}};
-        options.markFloatMove(panel, rect);
+        options.markFloatMove(panel, rect, run.windowDrag.grab);
+        if (duration <= 0) return;
+        const lag: NonNullable<DragRun["lag"]> = {pressed: at, duration: duration * LAG_PACE, by: {x: 0, y: 0}, last: null, spent: 0, left: 1, point};
+        run.lag = lag;
+        requestAnimationFrame((now) => catchUp(lag, now));
+    }
+    /** 手停着也要追完，所以自己逐帧走，不等下一次指针移动。从画出来的第一帧起算：刚开的窗挂内容那一下不占它的时间。 */
+    function catchUp(lag: NonNullable<DragRun["lag"]>, now: number): void {
+        if (run.lag !== lag || run.windowDrag === null) return;
+        // 一帧最多算走了两帧的时间：卡了一下也不一步补完，那样看着还是跳。
+        lag.spent += lag.last === null ? 0 : Math.min(LAG_FRAME, now - lag.last);
+        lag.last = now;
+        const passed = Math.min(1, lag.spent / lag.duration);
+        lag.left = (1 - passed) ** 2;
+        if (passed === 1) run.lag = null;
+        else requestAnimationFrame((next) => catchUp(lag, next));
+        followWindow(run.windowDrag, lag.point);
     }
     function followWindow(drag: WindowDrag, point: GridDropPoint): void {
         const at = windowRect(drag, point, options.extent());
-        options.placeFloat(drag.panel, {x: Math.round(at.x) - drag.from.x, y: Math.round(at.y) - drag.from.y});
+        const {lag} = run;
+        if (lag !== null) {
+            lag.point = point;
+            if (lag.last === null) {
+                const moved = {x: point.x - lag.pressed.x, y: point.y - lag.pressed.y};
+                const part = Math.min(1, LAG_MAX / Math.max(1, Math.hypot(moved.x, moved.y)));
+                lag.by = {x: moved.x * part, y: moved.y * part};
+            }
+        }
+        const behind = lag === null ? {x: 0, y: 0} : {x: lag.by.x * lag.left, y: lag.by.y * lag.left};
+        options.placeFloat(drag.panel, {x: Math.round(at.x - behind.x) - drag.from.x, y: Math.round(at.y - behind.y) - drag.from.y});
     }
 
     const handle = createLiveDragSession<WorkbenchDragSource, LayoutDragDrop, KeyboardRegion, LayoutTabSource, FrozenGeometry>(root, (engine) => ({
@@ -1037,13 +1074,13 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
                 const rect = options.floats().find((float) => float.id === source.panel)?.rect;
                 const recorded = options.doc().floats.find((float) => float.panel === source.panel)?.rect;
                 if (rect === undefined || recorded === undefined || at === null) return false;
-                holdWindow(source.panel, rect, recorded, at.pressed);
+                holdWindow(source.panel, rect, recorded, at);
                 return true;
             }
             const lifted = keyboard || at === null ? null : (arrangedOf(source)?.lift(treeOrigin()) ?? null);
             if (lifted !== null && at !== null) {
                 run.lifted = lifted.panel;
-                holdWindow(lifted.panel, lifted.rect, lifted.rect, at.pressed);
+                holdWindow(lifted.panel, lifted.rect, lifted.rect, at);
                 // 窗这时还没画出来，指针又可能不再动：画出来以后再放一次。
                 const {windowDrag} = run;
                 void nextTick(() => {

@@ -12,7 +12,7 @@ import type {Page} from "@playwright/test";
 import {buildParagraphSpans} from "nbook/plugins/writing/shared/hard-gate";
 
 import {newAgentSession, openConversationAt, sendMessage} from "./agent-chat";
-import {box, CHAPTER, goChapter, openOutline, pickWay, prose, showOutline, writeButton, writingVenue} from "./support/chapter-writing";
+import {box, CHAPTER, goChapter, openBeats, pickWay, prose, showBeats, writeButton, writingVenue} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.describe.configure({mode: "serial"});
@@ -63,7 +63,7 @@ const paraOf = (quote: string): string => buildParagraphSpans(V0).find((span) =>
 test.setTimeout(150_000);
 
 test("写完再审修：运行图画出循环，候选稿对照上一稿，留住的原句标出来；收下的是修过的那一稿，章节属性还在", async ({page}) => {
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     const issue = {category: "ai_cliche", severity: "blocker", paraId: paraOf(BLOCKER), quote: BLOCKER, summary: "总结腔，替读者下了结论。", fixInstruction: "换成一个动作。"};
     const keep = {paraId: paraOf(KEEP), quote: KEEP, reason: "声音写得具体"};
     // 按首条消息里的字认是谁来要，先登记的先认：写手的消息里也有承重墙一节，所以先认它的细纲。
@@ -99,7 +99,7 @@ test("写完再审修：运行图画出循环，候选稿对照上一稿，留�
 });
 
 test("没写进磁盘：稿还在，刷新后再收下写进同一稿；这一章改名以后收下写进新的文件，旧路径上不新建", async ({page}) => {
-    await openOutline(page, venue);
+    await openBeats(page, venue);
     const write = async (start: () => Promise<void>): Promise<void> => {
         await venue.reply(V0);
         await start();
@@ -121,7 +121,7 @@ test("没写进磁盘：稿还在，刷新后再收下写进同一稿；这一�
     await expect(prose(page)).toContainText("你留着交电费");
 
     await page.reload();
-    await showOutline(page);
+    await showBeats(page);
     await expect(box(page)).toHaveAttribute("data-phase", "ready");
     await accept.click();
     await expect.poll(() => venue.disk()).toBe(`${before}\n${V0}\n`);

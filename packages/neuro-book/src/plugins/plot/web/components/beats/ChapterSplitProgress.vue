@@ -16,6 +16,8 @@ const props = defineProps<{
     count: number;
     /** 这一章拆过，是在更新。 */
     update: boolean;
+    /** 这次还没开，前一次还在停。 */
+    held?: boolean;
 }>();
 
 const text = usePlotText();
@@ -23,6 +25,7 @@ const now = useSecondClock(() => props.since !== null);
 const seconds = computed(() => (props.since === null ? 0 : Math.max(0, Math.floor((now.value - props.since) / 1000))));
 const said = computed(() => {
     if (props.since === null) return {id: "writing", text: text("cheat.split.writing")};
+    if (props.held === true) return {id: "held", text: text("cheat.split.held")};
     if (props.count > 0) return {id: "counted", text: text("cheat.split.counted", {count: props.count})};
     return {id: "phase", text: text(props.update ? "cheat.split.phaseUpdate" : "cheat.split.phaseStart")};
 });

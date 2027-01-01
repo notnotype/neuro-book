@@ -9,6 +9,7 @@ import type {ComputedRef, Ref} from "vue";
 import {motionMs} from "@notnotype/nb-ui/composables";
 
 import type {ChapterItem} from "./chapter-items";
+import {isNoModel} from "./chapter-split";
 import type {ChapterPlot} from "./use-chapter-plot";
 import type {ChapterSplitUi} from "./use-chapter-split";
 
@@ -18,7 +19,7 @@ const NEAR = 48;
 export interface SplitLive {
     /** 模型在拆，或正往节拍里写。 */
     readonly working: ComputedRef<boolean>;
-    /** 拆到一半、没拆成的，看着节拍时底栏也说。收起了“还没接模型”的不算：那时底栏说节拍的事。 */
+    /** 正在拆、只回一半、没写进去或没接模型（未收起）时，底栏由拆分接管；普通拆分失败只在上方卡片说，底栏回到正常状态。 */
     readonly splitting: ComputedRef<boolean>;
     /** 冒出来的几条；已经有这一条的（只改了说法、照旧的）不再画一遍。 */
     readonly incoming: ComputedRef<readonly string[]>;
@@ -30,7 +31,7 @@ export function useSplitLive(split: ChapterSplitUi, items: Readonly<Ref<readonly
     const lines = computed(() => ("lines" in split.state.value ? split.state.value.lines : []));
     return {
         working: computed(() => split.state.value.kind === "running" || split.state.value.kind === "writing"),
-        splitting: computed(() => !["idle", "done", "stopped"].includes(split.state.value.kind) && !(split.state.value.kind === "failed" && split.state.value.folded === true)),
+        splitting: computed(() => !["idle", "done", "stopped"].includes(split.state.value.kind) && !(split.state.value.kind === "failed" && (split.state.value.folded === true || !isNoModel(split.state.value.code)))),
         incoming: computed(() => {
             const have = new Set(items.value.map((item) => item.text));
             return lines.value.filter((line) => line !== "" && !have.has(line));
@@ -39,12 +40,27 @@ export function useSplitLive(split: ChapterSplitUi, items: Readonly<Ref<readonly
     };
 }
 
+/** 刚没拆成时滚到那块说明：节拍多、正看着末尾时它在视野外。`root` 里画着 `ChapterSplitStrip` 的地方才用得着。 */
+export function useStripReveal(split: ChapterSplitUi, root: Readonly<Ref<HTMLElement | null>>): void {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    watch(() => split.state.value.kind === "failed" && split.state.value.folded !== true, (failed) => {
+        clearTimeout(wait);
+        if (!failed || root.value === null) return;
+        const move = motionMs(root.value, "--motion-move");
+        // 说明从零高长出来，等它长完再滚。
+        wait = setTimeout(() => root.value?.querySelector("[data-cheat-split-strip]")?.scrollIntoView({block: "nearest", behavior: move > 0 ? "smooth" : "auto"}), move);
+    }, {flush: "post"});
+    onBeforeUnmount(() => clearTimeout(wait));
+}
+
 export interface SplitPanelOptions {
     readonly plot: ChapterPlot;
     /** 正看着粗纲页或节拍页；别的页为 null。 */
     readonly front: Readonly<Ref<"items" | "draft" | null>>;
     /** 粗纲单独摆着：拆分的事由它那边说。 */
     readonly detached: Readonly<Ref<boolean>>;
+    /** 节拍卡单独浮着：没拆成由那扇窗说，这边不再报一遍。 */
+    readonly beatsAway: Readonly<Ref<boolean>>;
     readonly root: Readonly<Ref<HTMLElement | null>>;
     readonly scroller: Readonly<Ref<HTMLElement | null>>;
 }
@@ -58,9 +74,10 @@ export interface SplitPanel {
 }
 
 /** 在面板的 `setup` 里调用。 */
-export function useSplitPanel({plot, front, detached, root, scroller}: SplitPanelOptions): SplitPanel {
+export function useSplitPanel({plot, front, detached, beatsAway, root, scroller}: SplitPanelOptions): SplitPanel {
     const {split, live} = plot;
-    const strip = computed(() => (!detached.value && split.state.value.kind === "failed" && split.state.value.folded !== true ? split.state.value.code : null));
+    useStripReveal(split, root);
+    const strip = computed(() => (!detached.value && !beatsAway.value && split.state.value.kind === "failed" && split.state.value.folded !== true ? split.state.value.code : null));
     const outdated = computed(() => !detached.value && split.available && front.value === "items" && split.plan.value.before && split.behind.value);
     // 新节拍按原话插在中间或末尾，多半不在眼前：拆完滚到第一条。翻面时卡的高度还在长（`useHeightFollow`），
     // 先滚会被截在旧的高度上，所以等它走完。

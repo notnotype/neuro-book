@@ -46,7 +46,9 @@ const props = withDefaults(defineProps<{
     chapterWords?: ChapterWordCounts | null;
     island?: ArrangeIslandController | null;
     openEntry?: ((id: string) => void) | undefined;
-}>(), {client: null, strands: null, chapterWords: null, island: null, openEntry: undefined});
+    /** 打开一章的正文。 */
+    openChapter?: ((id: string) => void) | undefined;
+}>(), {client: null, strands: null, chapterWords: null, island: null, openEntry: undefined, openChapter: undefined});
 
 const text = usePlotText();
 const port = useText();
@@ -190,6 +192,7 @@ onBeforeUnmount(() => {
                     :words="wordsOf"
                     :now-chapter="nowChapter"
                     :island="props.island"
+                    :open-chapter="props.openChapter"
                     @update:direction="(d) => (props.state.direction = d)"
                     @update:layout="(l) => (props.state.layout = l)"
                     @update:side-open="(open) => (props.state.sideOpen = open)"

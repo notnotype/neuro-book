@@ -18,6 +18,7 @@ import type {Reply} from "nbook/plugins/workflow/testing/model";
 import {workflowWorld} from "nbook/plugins/workflow/testing/world";
 import {workflowHostKey, workflowRunsContract} from "nbook/plugins/workflow/shared/contracts";
 import type {FlowRunSummary} from "nbook/plugins/workflow/shared/contracts";
+import {ABORT_GRACE_MS} from "nbook/plugins/workflow/backend/steps";
 import {tasksContract} from "nbook/plugins/tasks/shared/contracts";
 
 import {answerLines, checkAnswer} from "../core/split/answer";
@@ -293,4 +294,68 @@ test("拆好还没写就退出：重启以后那份还在，窗口接着写", as
     const second = await venue(first.at);
     expect((await second.summary(run)).state).toBe("waiting");
     expect((await second.result(run))?.beats).toHaveLength(2);
+});
+
+test("停下还没收尾就马上再拆：不把正被停掉的旧运行当成新的交回，新一次照常拆完", async () => {
+    const {model, split, start, reaches, summary, result} = await venue();
+    // 第一次模型在收到 abort 以后停住一小步，模拟高负载下停下收尾与马上再拆撞车。
+    let aborted!: () => void;
+    let releaseAbort!: () => void;
+    const waitAborted = new Promise<void>((resolve) => (aborted = resolve));
+    const finishAbort = new Promise<void>((resolve) => (releaseAbort = resolve));
+    const slowAbort: Reply = async (request, signal) => {
+        await new Promise<void>((resolve) => {
+            if (signal.aborted) resolve();
+            else signal.addEventListener("abort", () => resolve(), {once: true});
+        });
+        aborted();
+        await finishAbort;
+        return {content: [], toolCalls: [], stopReason: "aborted", usage: {input: 1, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, complete: true}, model: request.model};
+    };
+    model.queue(slowAbort, streamed(ROWS));
+
+    const first = await start();
+    await waitUntil("第一次已经问模型", () => model.requests.length === 1);
+    const stopping = split.stop({project: "P", run: first});
+    await waitAborted;
+    // 第一次的 stop 已经收到、正在等底层收尾；此刻立刻发起第二次拆。
+    const startingAgain = start();
+    // 放行第一次中止收尾，验证第二次拿到的是全新运行并顺利跑完。
+    releaseAbort();
+    const [stopped, second] = await Promise.all([stopping, startingAgain]);
+    expect(stopped).toMatchObject({ok: true});
+    expect(second).not.toBe(first);
+    await reaches(second, "waiting");
+    expect((await summary(first)).state).toBe("abandoned");
+    expect((await result(second))?.beats).toHaveLength(2);
+});
+
+test("模型收到中止也不返回：停下过了内核的收尾时限照样回来，那次放弃掉，晚到的回答不作数，可以马上再拆", async () => {
+    const {model, split, start, reaches, summary, result, clock} = await venue();
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const deaf: Reply = async (request) => {
+        await answered;
+        return {content: [{kind: "text", text: ROWS.join("")}], toolCalls: [], stopReason: "stop", usage: {input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: 0, complete: true}, model: request.model};
+    };
+    model.queue(deaf, streamed(ROWS));
+
+    const first = await start();
+    await waitUntil("第一次已经问模型", () => model.requests.length === 1);
+    let stopped: unknown = null;
+    const stopping = split.stop({project: "P", run: first}).then((reply) => (stopped = reply));
+    await waitUntil("内核掐上了表", () => {
+        clock.advance(ABORT_GRACE_MS);
+        return stopped !== null;
+    });
+    await stopping;
+    expect(stopped).toMatchObject({ok: true});
+    expect((await summary(first)).state).toBe("abandoned");
+
+    const second = await start();
+    await reaches(second, "waiting");
+    answer();
+    expect((await summary(first)).state).toBe("abandoned");
+    expect(await result(first)).toBeNull();
+    expect((await result(second))?.beats).toHaveLength(2);
 });

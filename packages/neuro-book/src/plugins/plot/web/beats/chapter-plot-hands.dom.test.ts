@@ -9,6 +9,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {publish} from "nbook/plugins/canon/testing/world-fixtures";
 
+import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import {drafts} from "../../testing/world";
 import {chapterFile, chapterPlotVenue, itemsAre, lineMenu, pickMenu, present, seed, setupWorld, show, told, WAIT} from "../testing/chapter-plot";
 import type {Shown} from "../testing/chapter-plot";
@@ -234,7 +235,7 @@ describe("粗纲与节拍两页", () => {
         await seed(world.other);
         const shown = show(world, "2");
         await itemsAre(shown, SECOND);
-        expect(shown.wrapper.findAll("[data-cheat-tabs] [role='tab']").map((tab) => tab.text())).toEqual(["粗纲", "节拍", "人物", "伏笔"]);
+        expect(shown.wrapper.findAll("[data-cheat-tabs] [role='tab']").map((tab) => tab.text())).toEqual(["粗纲", "节拍", "细纲", "人物", "伏笔"]);
         expect(shown.wrapper.find("[data-cheat-pane='beats']").exists()).toBe(true);
         expect(shown.wrapper.get("[data-cheat-beats-sheet] [data-cheat-heading]").text()).toBe("节拍");
         expect(shown.wrapper.get("[data-cheat-beats-sheet] [data-cheat-sheet-count]").text()).toBe("3 条 · 已写 0");
@@ -259,35 +260,123 @@ describe("粗纲与节拍两页", () => {
     });
 });
 
-describe("并入后的节拍页：不摆接上章与呼应行，秘密与简报收进菜单", () => {
-    it("节拍页直接显示并即时跟进改动，不画“接第几章末”和“呼应”行；菜单可打开“要守住的秘密”看全文并复制", async () => {
+describe("细纲", () => {
+    it("出场的人、节拍、注释、变化、伏笔、秘密一样不少，没有“接第几章末”与“呼应”；点一条回到节拍展开它；节拍改了当场跟着变，改到的只亮一下", async () => {
+        const world = await setupWorld();
+        const ids = await seed(world.other);
+        await publish(world.other.canon, [
+            {ref: {kind: "entry", id: "tmp:told"}, after: drafts.point("tmp:told", "饭卡是星瑕留下的", ids["tmp:xia"]!, {保密: "secret"})},
+            {ref: {kind: "change", id: ids["tmp:b3"]!}, after: {...drafts.change(ids["tmp:b3"]!, {kind: "chapter", chapter: "2", key: 2}, {
+                text: SECOND[1]!, cast: present(ids["tmp:jin"]!, ids["tmp:xia"]!), causedBy: [{change: ids["tmp:b2"]!}],
+                patches: [{op: "listAdd", at: {entry: ids["tmp:jin"]!, path: "know.知情"}, value: {id: "tmp:told", 程度: "suspects"}}],
+                told: [told("2", 2, [{kind: MARK_IDS.node, version: 1, foreshadow: ids["tmp:card"]!, role: "plant"}])],
+            })}},
+            {ref: {kind: "record", id: "tmp:n"}, after: {id: "tmp:n", kind: RECORD_IDS.outlineNote, version: 1, data: {text: "钟声压过说话", chapter: "2", beat: ids["tmp:b3"]!}}},
+        ]);
+        const shown = show(world, "2");
+        await itemsAre(shown, SECOND);
+        const outline = (): string[] => shown.wrapper.findAll("[data-cheat-outline-beat]").map((item) => item.text());
+        const lit = (): (string | undefined)[] => shown.wrapper.findAll("[data-cheat-outline-beat][data-lit]").map((item) => item.attributes("data-cheat-outline-beat"));
+        const dot = (): boolean => shown.wrapper.find("[data-tab-value='outline'] [data-cheat-dot]").exists();
+        await shown.go("outline");
+        await waitUntil("列出三条", () => outline().length === 3, WAIT);
+        expect(outline().map((line, at) => line.includes(SECOND[at]!))).toEqual([true, true, true]);
+        expect(shown.wrapper.get("[data-cheat-outline-sheet] [data-cheat-heading]").text()).toBe("细纲");
+        const sheet = (): string => shown.wrapper.get("[data-cheat-outline-sheet]").text();
+        for (const words of ["星瑾", "星瑕", "钟声压过说话", "饭卡是星瑕留下的"]) expect(sheet()).toContain(words);
+        for (const row of ["changes", "seeds", "secrets"]) expect(shown.wrapper.find(`[data-cheat-ledger='${row}']`).exists(), row).toBe(true);
+        expect(shown.wrapper.get("[data-cheat-ledger='seeds']").text()).toContain("饭卡");
+        expect(shown.wrapper.find("[data-cheat-outline-foot] [data-note-open='chapter']").exists()).toBe(true);
+        for (const gone of ["[data-cheat-join]", "[data-cheat-ledger='echoes']"]) expect(shown.wrapper.find(gone).exists(), gone).toBe(false);
+        // 整章第一次出现不标。
+        expect([lit(), dot()]).toEqual([[], false]);
+
+        await shown.go("beats");
+        await editing(shown, "拆开旧信");
+        await shown.wrapper.get("[data-cheat-edit-text]").setValue("星瑕烧掉旧信");
+        await shown.wrapper.get("[data-cheat-edit-text]").trigger("keydown", {key: "Enter"});
+        await waitUntil("页签上有点", dot, WAIT);
+        await shown.go("outline");
+        expect(outline()[0]).toContain("星瑕烧掉旧信");
+        expect([lit(), dot()]).toEqual([[ids["tmp:b2"]], false]);
+        await waitUntil("看过就不标了", () => lit().length === 0);
+        // 正看着时从别处改：不用切走就变。
+        await publish(world.other.canon, [{ref: {kind: "change", id: "tmp:late"}, after: drafts.change("tmp:late", {kind: "chapter", chapter: "2", key: 9}, {text: "钟又响了一声", cast: present(ids["tmp:jin"]!), told: [told("2", 9)]})}]);
+        await waitUntil("多了一条", () => outline().length === 4 && outline()[3]!.includes("钟又响了一声"), WAIT);
+
+        await shown.wrapper.get(`[data-cheat-outline-beat="${ids["tmp:b3"]!}"] button`).trigger("click");
+        await waitUntil("回到节拍展开它", () => shown.wrapper.get(`[data-cheat-beat="${ids["tmp:b3"]!}"]`).attributes("data-expanded") === "");
+        expect(shown.wrapper.find("[data-cheat-pane='beats']").exists()).toBe(true);
+    });
+
+    it("读不出来时说一声，点重试就回来", async () => {
+        const world = await setupWorld();
+        await seed(world.other);
+        let broken = true;
+        const client: typeof world.client = {...world.client, call: ((method: string, args: unknown) => (method === "chapterOutline" && broken
+            ? Promise.resolve({ok: false, failure: {code: "external-failed", detail: "断了"}})
+            : (world.client.call as (m: string, a: unknown) => Promise<unknown>)(method, args))) as typeof world.client.call};
+        const shown = show({reads: world.reads, client}, "2");
+        await itemsAre(shown, SECOND);
+        await shown.go("outline");
+        await waitUntil("说没读出来", () => shown.wrapper.find("[data-cheat-outline-failed]").exists(), WAIT);
+        broken = false;
+        await shown.wrapper.get("[data-cheat-outline-retry]").trigger("click");
+        await waitUntil("读回来了", () => shown.wrapper.findAll("[data-cheat-outline-beat]").length === 3, WAIT);
+    });
+});
+
+describe("跟着正文走", () => {
+    const at = (shown: ReturnType<typeof show>): string | undefined => shown.wrapper.get("[data-plot-chapter-cheat]").attributes("data-cheat-chapter");
+    it("光标到哪一章就是哪一章，停在哪一页留着；开着设定、点编排里别的章的一拍都不带走它；卡头没有换章的入口", async () => {
         const world = await setupWorld();
         const ids = await seed(world.other);
         const shown = show(world, "2");
         await itemsAre(shown, SECOND);
-        expect(shown.wrapper.find("[data-cheat-join]").exists()).toBe(false);
-        expect(shown.wrapper.find("[data-cheat-ledger='echoes']").exists()).toBe(false);
+        for (const pane of ["draft", "beats", "outline"] as const) {
+            await shown.go(pane);
+            const head = shown.wrapper.get(`[data-cheat-${pane}-sheet] [data-cheat-head]`);
+            expect([head.find("button").exists(), head.find("[data-cheat-head-chapter]").exists()], pane).toEqual([false, false]);
+        }
+        shown.activeDocument.value = chapterFile("1");
+        await waitUntil("细纲换到第 1 章", () => at(shown) === "1" && shown.wrapper.findAll("[data-cheat-outline-beat]").length === 1, WAIT);
+        expect(shown.wrapper.find("[data-cheat-pane='outline']").exists()).toBe(true);
+        shown.activeDocument.value = "project://lorebook/星瑾.md";
+        shown.store.select(ids["tmp:b2"]!, "arrange");
+        await shown.go("beats");
+        expect([at(shown), shown.items()]).toEqual(["1", ["星瑾枯等多年"]]);
+    });
 
-        await editing(shown, "拆开旧信");
-        await shown.wrapper.get("[data-cheat-edit-text]").setValue("星瑕烧掉旧信");
-        await shown.wrapper.get("[data-cheat-edit-text]").trigger("keydown", {key: "Enter"});
-        await itemsAre(shown, ["星瑕烧掉旧信", SECOND[1]!, SECOND[2]!]);
-        // 正看着时从别处改：不用切走就变。
-        await publish(world.other.canon, [{ref: {kind: "change", id: "tmp:late"}, after: drafts.change("tmp:late", {kind: "chapter", chapter: "2", key: 9}, {text: "钟又响了一声", cast: present(ids["tmp:jin"]!), told: [told("2", 9)]})}]);
-        await itemsAre(shown, ["星瑕烧掉旧信", SECOND[1]!, SECOND[2]!, "钟又响了一声"]);
+    it("一章都没看过、停在设定上：眼前别的栏里开着的那一章就是它", async () => {
+        const world = await setupWorld();
+        await seed(world.other);
+        const shown = show(world, "");
+        await waitUntil("列几章", () => shown.wrapper.find("[data-cheat-empty]").exists(), WAIT);
+        shown.visibleChapters.value = ["2"];
+        await itemsAre(shown, SECOND);
+    });
 
-        // 从右上三个点的菜单打开“要守住的秘密”：可看全文、可复制、可收起。
-        await pickMenu(shown.wrapper.get("[data-cheat-more]").element, "要守住的秘密");
-        await waitUntil("秘密卡展开", () => shown.wrapper.find("[data-chapter-secrets]").exists(), WAIT);
-        expect(shown.wrapper.get("[data-chapter-secrets]").text()).toContain("星瑕入狱真相");
-        expect(shown.wrapper.find("[data-secrets-copy]").exists()).toBe(true);
-        await shown.wrapper.get("[data-secrets-close]").trigger("click");
-        await waitUntil("秘密卡收起", () => !shown.wrapper.find("[data-chapter-secrets]").exists());
+    it("分屏开着两章时五页的卡头都写章名，跟着光标换；只剩一章就不写", async () => {
+        const world = await setupWorld();
+        await seed(world.other);
+        const shown = show(world, "2");
+        await itemsAre(shown, SECOND);
+        shown.visibleChapters.value = ["2", "1"];
+        const named = (pane: string): string[] => shown.wrapper.findAll("[data-cheat-head-chapter], [data-cheat-card-chapter]").filter((item) => (item.element.closest(".ccv-pane") as HTMLElement).style.display !== "none").map((item) => `${pane}:${item.text()}`);
+        for (const pane of ["draft", "beats", "outline", "people", "seeds"] as const) {
+            await shown.go(pane);
+            await waitUntil(`${pane} 写章名`, () => named(pane)[0] === `${pane}:02 旧信浮现`, WAIT);
+        }
+        shown.activeDocument.value = chapterFile("1");
+        await shown.go("outline");
+        await waitUntil("跟着换", () => named("细纲").join() === "细纲:第 1 章", WAIT);
+        shown.visibleChapters.value = ["1"];
+        await waitUntil("不写了", () => named("细纲").length === 0);
     });
 });
 
 describe("第一次用时的指引", () => {
-    it("空章四页都有，不提拆节拍；记下第一条就不再出现，换一章、重开也没有；写过的人从来看不到", async () => {
+    it("空章五页都有，不提拆节拍；记下第一条就不再出现，换一章、重开也没有；写过的人从来看不到", async () => {
         const world = await setupWorld();
         await seed(world.other);
         const first = memoryFirstChapter(false);
@@ -295,7 +384,7 @@ describe("第一次用时的指引", () => {
         const guide = (): string | null => (shown.wrapper.find("[data-cheat-guide]").exists() ? shown.wrapper.get("[data-cheat-guide]").attributes("data-cheat-guide")! : null);
         await waitUntil("粗纲的指引", () => guide() === "rough", WAIT);
         const said: string[] = [];
-        for (const [pane, at] of [["beats", "beats"], ["people", "people"], ["seeds", "seeds"], ["draft", "rough"]] as const) {
+        for (const [pane, at] of [["beats", "beats"], ["outline", "outline"], ["people", "people"], ["seeds", "seeds"], ["draft", "rough"]] as const) {
             await shown.go(pane);
             await waitUntil(`${pane} 的指引`, () => guide() === at, WAIT);
             said.push(shown.wrapper.get("[data-cheat-guide]").text());

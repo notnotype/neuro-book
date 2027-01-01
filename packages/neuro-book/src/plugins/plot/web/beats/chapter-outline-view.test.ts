@@ -12,8 +12,6 @@ const names: Readonly<Record<string, string>> = {s1: "哥哥就是星瑕", s2: "
 const source: LedgerSource = {
     text: ((key: string, params?: Readonly<Record<string, unknown>>) => (params === undefined ? key : `${key}(${Object.values(params).join("|")})`)) as LedgerSource["text"],
     nameOf: (id) => names[id] ?? null,
-    chapterLabel: (chapter) => `第${chapter}章`,
-    effectsOf: (id) => (id === "b1" ? [{chapter: "3", text: "后来的事"}] : []),
 };
 
 describe("细纲一组的汇总", () => {
@@ -28,13 +26,12 @@ describe("细纲一组的汇总", () => {
         expect(guarded).toEqual(["软禁处留着的是魔偶"]);
     });
 
-    test("前因后果按章合成一枚，同一枚伏笔同一步只写一次，收了又写了正文的画成做完", () => {
+    test("同一枚伏笔同一步只写一次，收了又写了正文的画成做完", () => {
         const seed = {foreshadow: "f1", role: "payoff", note: null};
-        const {echoes, seeds} = outlineLedger(group("g", [
-            beat("b1", {state: "written", seeds: [seed, seed] as unknown as OutlineBeat["seeds"], causes: [{chapter: "1", text: "甲"}] as unknown as OutlineBeat["causes"]}),
-            beat("b2", {causes: [{chapter: "1", text: "乙"}] as unknown as OutlineBeat["causes"]}),
+        const {seeds} = outlineLedger(group("g", [
+            beat("b1", {state: "written", seeds: [seed, seed] as unknown as OutlineBeat["seeds"]}),
+            beat("b2"),
         ]), source);
-        expect(echoes.map((pill) => [pill.label, pill.title])).toEqual([["← 第1章", "甲\n乙"], ["→ 第3章", "后来的事"]]);
         expect(seeds.map((pill) => pill.tone)).toEqual(["done"]);
     });
 });

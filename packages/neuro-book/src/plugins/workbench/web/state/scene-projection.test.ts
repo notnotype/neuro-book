@@ -42,6 +42,7 @@ const PRODUCT_VIEWS: ViewCatalog = new Map([
     ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false, defaultPlaced: false}],
     ["nbook.plot.chapter-draft", {title: "草稿", icon: "i-lucide-feather", location: "auxiliarybar", order: 21, layout: "fill", revealRegion: false, defaultPlaced: false}],
     ["nbook.plot.chapter-beats", {title: "节拍", icon: "i-lucide-list", location: "auxiliarybar", order: 22, layout: "fill", revealRegion: false, defaultPlaced: false, sceneOnly: true}],
+    ["nbook.plot.chapter-outline", {title: "细纲", icon: "i-lucide-list-tree", location: "auxiliarybar", order: 23, layout: "fill", revealRegion: false, defaultPlaced: false, sceneOnly: true}],
     ["nbook.plot.chapter-wants", {title: "读者惦记", icon: "i-lucide-flag", location: "auxiliarybar", order: 27, layout: "fill", revealRegion: false, defaultPlaced: false, sceneOnly: true}],
     ["nbook.agent.conversation", {title: "对话", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
 ]);
@@ -567,7 +568,7 @@ describe("单树非破坏场景投影", () => {
         expect(doc.panels[regionAnchor(doc, "sidebar")!]?.collapsed).toBeUndefined();
     });
 
-    it("旧存档里浮着的细纲卡（nbook.plot.chapter-outline）打开时稳当地收掉，不报错也不影响粗纲和节拍浮窗", () => {
+    it("旧存档里浮着的细纲卡（nbook.plot.chapter-outline）照样浮回原处，和粗纲、节拍的浮窗一起", () => {
         const doc = makeProductDoc();
         const writing = sceneById(WRITING_SCENE_ID);
         const ephemeral: SceneEphemeralState = {
@@ -586,7 +587,6 @@ describe("单树非破坏场景投影", () => {
         };
         const projected = projectSceneLayout(doc, {scene: writing, ephemeral}, 1440, PRODUCT_VIEWS);
         const floatPanels = projected.doc.floats.map((win) => win.panel).sort();
-        expect(floatPanels).toEqual([sceneFloatPanelId("nbook.plot.chapter-beats"), sceneFloatPanelId("nbook.plot.chapter-draft")].sort());
-        expect(floatPanels).not.toContain(sceneFloatPanelId("nbook.plot.chapter-outline"));
+        expect(floatPanels).toEqual([sceneFloatPanelId("nbook.plot.chapter-beats"), sceneFloatPanelId("nbook.plot.chapter-draft"), sceneFloatPanelId("nbook.plot.chapter-outline")].sort());
     });
 });

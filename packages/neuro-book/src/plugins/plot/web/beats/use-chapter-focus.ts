@@ -35,12 +35,17 @@ export interface ChapterFocusInput {
     readonly client: PlotAuthorClient;
     readonly beatsStore: PlotBeatsSharedStore;
     readonly activeDocument: Readonly<Ref<string>>;
+    /** 编辑区此刻画在眼前的几章，按从左到右；不给时当作没有分屏。 */
+    readonly visibleChapters?: Readonly<Ref<readonly string[]>> | undefined;
     /** 跟着别处的当前章走（编排景的右岛），不看编辑器。 */
     readonly follow: (() => string | null) | null;
 }
 
-/** 正在编辑的章；编辑的不是章时留着上一次的，或跟着别处选中的那一拍。 */
-export function useChapterFocus({client, beatsStore, activeDocument, follow}: ChapterFocusInput) {
+/**
+ * 跟着正文：光标所在那一栏开着哪一章就是哪一章。那一栏换成设定或别的文件时留着刚才那一章：作者多半是写到一半去查一眼，查的时候还要对着这一章的
+ * 剧情。一章都没看过（刚打开作品、停在设定上）时，眼前别的栏里有章就用它，没有就是 null。
+ */
+export function useChapterFocus({client, beatsStore, activeDocument, visibleChapters, follow}: ChapterFocusInput) {
     const {pinned} = cheatSessionOf(client);
     const activeChapter = computed(() => (follow === null ? parseBinderChapterId(activeDocument.value) : follow()));
     watch(activeChapter, (next) => {
@@ -54,14 +59,8 @@ export function useChapterFocus({client, beatsStore, activeDocument, follow}: Ch
     });
     const idx = computed(() => buildBeatIndex(beatState.value));
 
-    watch(() => beatsStore.selection.value.tellingId, (id) => {
-        if (id === null || activeChapter.value !== null) return;
-        const chapter = beatState.value.tellings.find((telling) => telling.id === id)?.chapterId;
-        if (chapter !== undefined) pinned.value = chapter;
-    });
-
     const chapterId = computed<string | null>(() => {
-        const candidate = activeChapter.value ?? pinned.value;
+        const candidate = activeChapter.value ?? pinned.value ?? visibleChapters?.value[0] ?? null;
         return candidate === null || (loaded.value && !idx.value.chapterById.has(candidate)) ? null : candidate;
     });
     const chapter = computed(() => (chapterId.value === null ? null : (idx.value.chapterById.get(chapterId.value) ?? null)));
@@ -71,7 +70,9 @@ export function useChapterFocus({client, beatsStore, activeDocument, follow}: Ch
         const title = found.title.trim();
         return title === "" || title === found.label ? found.label : `${String(found.order).padStart(2, "0")} ${title}`;
     };
-    return {pinned, activeChapter, loaded, beatState, idx, chapterId, chapter, titleOf};
+    /** 卡头上要不要写章名：眼前开着两章以上时才分不清说的是哪一章。 */
+    const named = computed(() => follow === null && (visibleChapters?.value.length ?? 0) > 1);
+    return {pinned, loaded, beatState, idx, chapterId, chapter, titleOf, named};
 }
 
 /** 名册：印章、颜色、句子里认得出的名字。 */

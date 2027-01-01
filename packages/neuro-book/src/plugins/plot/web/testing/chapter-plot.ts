@@ -8,7 +8,7 @@ import {join} from "node:path";
 
 import {mount} from "@vue/test-utils";
 import {afterEach, beforeEach} from "vitest";
-import {defineComponent, Fragment, h, ref} from "vue";
+import {defineComponent, Fragment, h, ref, shallowRef} from "vue";
 import type {Ref} from "vue";
 
 import type {Mark, TellingDraft} from "@notnotype/nb-canon";
@@ -96,7 +96,9 @@ export function show(world: {readonly reads: CanonReads; readonly client: PlotAu
     const calls: unknown[][] = [];
     const call = (name: string) => (...given: unknown[]): void => void calls.push([name, ...given]);
     const activeDocument = ref(chapter === "" ? "" : chapterFile(chapter));
-    const shared = {reads: world.reads, client: world.client, beatsStore: store, activeDocument, onOpenEntry: call("entry"), onOpenModels: call("models")};
+    /** 眼前开着哪几章；测试里改它就是分屏。 */
+    const visibleChapters = shallowRef<readonly string[]>([]);
+    const shared = {reads: world.reads, client: world.client, beatsStore: store, activeDocument, visibleChapters, onOpenEntry: call("entry"), onOpenModels: call("models")};
     // 同工作台：草稿不留在粗纲页时另有一块画它。
     const wrapper = mount(defineComponent(() => () => h(Fragment, [
         h(ChapterCheatView, {
@@ -105,6 +107,7 @@ export function show(world: {readonly reads: CanonReads; readonly client: PlotAu
             firstChapter,
             writing,
             initialState,
+            onOpenChapter: call("chapter"),
             onOpenCausalNet: call("net"), onOpenArrange: call("arrange"), onOpenArrangeSplit: call("split"),
             onOpenLedger: call("ledger"), onOpenDecisions: call("decisions"), onOpenSecrets: call("secrets"),
         }),
@@ -120,7 +123,7 @@ export function show(world: {readonly reads: CanonReads; readonly client: PlotAu
         await wrapper.get(`[data-tab-value="${tab}"]`).trigger("click");
         await waitUntil("换了页", () => wrapper.find(`[data-cheat-pane="${tab}"]`).exists());
     };
-    return {wrapper, store, calls, activeDocument, items, row, go};
+    return {wrapper, store, calls, activeDocument, visibleChapters, items, row, go};
 }
 export type Shown = ReturnType<typeof show>;
 
