@@ -205,6 +205,13 @@ function facesFor(frames: readonly OutlineFrame[], previousTail: string | null):
     return {chapter, join: settleFaces(view, {hidden, elsewhere, fixed: settledWords, asked: joining.asked})};
 }
 
+/** 写前临时交代的一句话能不能直接发给写手（plot/outline.md 输出 13）：走与作者注释同一道保密与马甲关卡。 */
+export function isWritingInstructionWithheld(frames: readonly OutlineFrame[], previousTail: string | null, text: string): boolean {
+    if (text.trim() === "") return false;
+    const faces = facesFor(frames, previousTail);
+    return frames.some(({gate}) => gate.withheldIn(text).length > 0) || faces.chapter.blockersOf({text}).length > 0;
+}
+
 /** 一章分段讲几条线时，每条线各写自己的细纲，标明是哪一段。`previousTail` 是简报里原样给的上一章末尾，只管衔接那一句。 */
 export function briefOutline(frames: readonly OutlineFrame[], previousTail: string | null): BriefOutline {
     const faces = facesFor(frames, previousTail);

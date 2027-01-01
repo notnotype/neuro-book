@@ -896,4 +896,29 @@ describe("composePipelineBrief：敏捷写作管线无自陈投影与已遮挡 C
         }));
         expect(projected.invariants.some((inv) => inv.kind === "secrecy_gate" && inv.statement.includes("有一件涉及管家的绝密设定"))).toBe(true);
     });
+
+    test("写前交代过同一保密关卡：未给时简报逐字相同，正常要求放行，命中绝密名或冲突马甲时标为扣下", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const [guard, hero, butler] = [w.person("卫兵"), w.person("勇者"), w.person("管家")];
+        const mask = w.person("旅人", {sameAs: hero});
+        const unmask = w.point("旅人就是勇者", hero, {保密: "topSecret", 揭穿: {ref: mask}});
+        const killer = w.point("管家是凶手", butler, {保密: "topSecret", 表现: "神色如常"});
+        w.change(chapter("ch2"), {patches: [addRow(hero, unmask, {程度: "knows"}), addRow(butler, killer, {程度: "knows"})]});
+        w.change(chapter("ch4"), {
+            kind: "plan",
+            text: "卫兵盘问旅人，管家在旁边看着",
+            cast: [{who: guard, role: "present"}, {who: hero, role: "present", as: mask}, {who: butler, role: "present"}],
+        });
+
+        const base = composePipelineBrief({view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest});
+        const clean = composePipelineBrief({view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest, writingInstruction: "对白简短有力，不要铺垫太长"});
+        const secretHit = composePipelineBrief({view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest, writingInstruction: "别写破管家是凶手这件事"});
+        const maskHit = composePipelineBrief({view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest, writingInstruction: "让卫兵隐约觉得勇者不对劲"});
+        if (typeof base === "string" || typeof clean === "string" || typeof secretHit === "string" || typeof maskHit === "string") throw new Error("unexpected");
+
+        expect(clean.text).toBe(base.text);
+        expect(clean.writingInstructionWithheld).toBeUndefined();
+        expect(secretHit.writingInstructionWithheld).toBe(true);
+        expect(maskHit.writingInstructionWithheld).toBe(true);
+    });
 });
