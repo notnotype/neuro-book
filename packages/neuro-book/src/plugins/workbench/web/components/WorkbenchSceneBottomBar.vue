@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 场景模式最底细栏（同名 .md，docs/specs/ui/workbench-shell.md 输出 46）：
- * 左端固定「头像 · 设置 · 日夜」，右端放「禅模式（仅写作场景）· 写作统计」；
+ * 左端固定「头像 · 设置 · 日夜」，右端按需轻提示（后台任务/工作流运行中或未读通知）后接「禅模式（仅写作场景）· 写作统计 · 底部面板开关」；
  * 仅在场景模式挂载到 `WorkbenchSurface` 的 `#statusbar` 槽，不触碰 IDE 模式的 `WorkbenchStatusBar`。
  */
 import {nbTarget} from "@notnotype/nb-page-agent/attrs";
@@ -12,6 +12,15 @@ import {useWorkbenchText} from "../text";
 
 export interface SceneBottomBarZen {
     readonly disabledReason: string | null;
+}
+
+export interface SceneBottomBarActivity {
+    readonly kind: "tasks" | "workflow";
+    readonly label: string;
+    readonly title: string;
+    readonly icon: string;
+    readonly spin?: boolean;
+    readonly tone?: "info" | "warn" | "error";
 }
 
 defineOptions({name: "WorkbenchSceneBottomBar"});
@@ -26,11 +35,23 @@ const props = withDefaults(defineProps<{
     zen?: SceneBottomBarZen | null;
     /** 写作统计命令已登记时为真；未安装统计插件时为假，不画统计入口。 */
     statsAvailable?: boolean;
+    /** 场景底部面板此刻是否收起：控制开关按下态与文案。 */
+    panelHidden?: boolean;
+    /** 布局尚未就绪时禁用底部面板开关。 */
+    panelToggleDisabled?: boolean;
+    /** 有后台任务或工作流在跑/待确认/未看失败时的静默提示；无事时为 null，不占位置。 */
+    activity?: SceneBottomBarActivity | null;
+    /** 未读通知条数；为 0 时不画铃铛，不占位置。 */
+    unreadNotifications?: number;
 }>(), {
     settings: null,
     account: null,
     zen: null,
     statsAvailable: false,
+    panelHidden: true,
+    panelToggleDisabled: false,
+    activity: null,
+    unreadNotifications: 0,
 });
 
 const emit = defineEmits<{
@@ -38,12 +59,17 @@ const emit = defineEmits<{
     (event: "toggle-settings"): void;
     (event: "toggle-zen"): void;
     (event: "open-stats"): void;
+    (event: "toggle-panel"): void;
+    (event: "open-activity", kind: "tasks" | "workflow"): void;
+    (event: "open-notifications"): void;
 }>();
 
 const text = useWorkbenchText();
 const appearanceTitle = computed(() => text(props.appearance === "dark" ? "titlebar.appearance.toLight" : "titlebar.appearance.toDark"));
 const settingsTitle = computed(() => (props.settings?.shortcut == null ? text("titlebar.appSettings") : `${text("titlebar.appSettings")} (${props.settings.shortcut})`));
 const zenTitle = computed(() => props.zen?.disabledReason ?? text("sceneBottomBar.zenTitle"));
+const panelTitle = computed(() => text(props.panelHidden ? "statusBar.showPanel" : "statusBar.hidePanel"));
+const bellTitle = computed(() => text("statusBar.notificationsUnread", {count: props.unreadNotifications}));
 </script>
 
 <template>
@@ -78,6 +104,32 @@ const zenTitle = computed(() => props.zen?.disabledReason ?? text("sceneBottomBa
         </div>
 
         <div class="scene-bottom-bar__end">
+            <!-- 静默按需提示（位于右段左侧）：无事时不挂载、不占宽；出现与消失均不推动右边的禅模式、统计与面板开关。 -->
+            <button
+                v-if="activity != null"
+                type="button"
+                class="scene-bottom-bar__btn scene-bottom-bar__btn--hint nb-ui-focus-ring-inset"
+                :class="activity.tone !== undefined ? `scene-bottom-bar__btn--${activity.tone}` : undefined"
+                :aria-label="activity.title"
+                :title="activity.title"
+                :data-scene-bottom-activity="activity.kind"
+                @click="emit('open-activity', activity.kind)"
+            >
+                <span :class="[activity.icon, {'scene-bottom-bar__spin': activity.spin === true}]" class="scene-bottom-bar__end-icon" aria-hidden="true"></span>
+                <span v-if="activity.label" class="scene-bottom-bar__hint-label">{{ activity.label }}</span>
+            </button>
+            <button
+                v-if="unreadNotifications > 0"
+                type="button"
+                class="scene-bottom-bar__btn scene-bottom-bar__btn--icon scene-bottom-bar__bell nb-ui-focus-ring-inset"
+                :aria-label="bellTitle"
+                :title="bellTitle"
+                data-scene-bottom-notifications
+                @click="emit('open-notifications')"
+            >
+                <span class="i-lucide-bell scene-bottom-bar__icon" aria-hidden="true"></span>
+                <span class="scene-bottom-bar__bell-dot" aria-hidden="true"></span>
+            </button>
             <button
                 v-if="zen != null"
                 type="button"
@@ -102,6 +154,20 @@ const zenTitle = computed(() => props.zen?.disabledReason ?? text("sceneBottomBa
             >
                 <span class="i-lucide-chart-column scene-bottom-bar__end-icon" aria-hidden="true"></span>
                 <span class="scene-bottom-bar__label">{{ text("sceneBottomBar.stats") }}</span>
+            </button>
+            <button
+                type="button"
+                class="scene-bottom-bar__btn scene-bottom-bar__btn--text nb-ui-focus-ring-inset nbook-toggle"
+                :disabled="panelToggleDisabled"
+                :aria-pressed="!panelHidden"
+                :aria-label="panelTitle"
+                :title="panelTitle"
+                data-scene-bottom-panel-toggle
+                data-shell-focus-target="panel-toggle"
+                @click="emit('toggle-panel')"
+            >
+                <span class="i-lucide-panel-bottom scene-bottom-bar__end-icon" aria-hidden="true"></span>
+                <span class="scene-bottom-bar__label">{{ text("sceneBottomBar.panel") }}</span>
             </button>
         </div>
     </footer>
@@ -174,6 +240,11 @@ const zenTitle = computed(() => props.zen?.disabledReason ?? text("sceneBottomBa
     color: var(--text-main);
 }
 
+.scene-bottom-bar__btn[aria-pressed="true"] {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
 .scene-bottom-bar__btn:disabled {
     opacity: 0.45;
     cursor: not-allowed;
@@ -186,6 +257,55 @@ const zenTitle = computed(() => props.zen?.disabledReason ?? text("sceneBottomBa
 
 .scene-bottom-bar__btn--text {
     padding-inline: 6px;
+}
+
+.scene-bottom-bar__btn--hint {
+    padding-inline: 6px;
+    max-width: 180px;
+}
+
+.scene-bottom-bar__hint-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scene-bottom-bar__btn--info {
+    color: var(--status-info, var(--accent-text));
+}
+
+.scene-bottom-bar__btn--warn {
+    color: var(--status-warning);
+}
+
+.scene-bottom-bar__btn--error {
+    color: var(--status-danger);
+}
+
+.scene-bottom-bar__bell {
+    position: relative;
+}
+
+.scene-bottom-bar__bell-dot {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    border: 1.5px solid var(--shell-ground, var(--bg-main));
+    background: var(--accent-main);
+    pointer-events: none;
+}
+
+.scene-bottom-bar__spin {
+    animation: scene-bottom-spin 1.1s linear infinite;
+}
+
+@keyframes scene-bottom-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .scene-bottom-bar__icon {
@@ -202,11 +322,13 @@ const zenTitle = computed(() => props.zen?.disabledReason ?? text("sceneBottomBa
 
 /* 窄窗口（< 720px）：右端动作收成纯图标，左端头像、设置与日夜始终保留。 */
 @container (max-width: 719px) {
-    .scene-bottom-bar__label {
+    .scene-bottom-bar__label,
+    .scene-bottom-bar__hint-label {
         display: none;
     }
 
-    .scene-bottom-bar__btn--text {
+    .scene-bottom-bar__btn--text,
+    .scene-bottom-bar__btn--hint {
         width: 24px;
         padding-inline: 0;
     }
@@ -215,6 +337,10 @@ const zenTitle = computed(() => props.zen?.disabledReason ?? text("sceneBottomBa
 @media (prefers-reduced-motion: reduce) {
     .scene-bottom-bar__btn {
         transition: none;
+    }
+
+    .scene-bottom-bar__spin {
+        animation: none;
     }
 }
 </style>

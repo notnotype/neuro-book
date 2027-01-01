@@ -81,6 +81,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const activeSceneId = ref(initialSceneId);
     const account = shallowRef<Component | null>(initialAccount);
     const sidebarHidden = ref<Record<string, boolean>>({});
+    const panelOpen = ref<Record<string, boolean>>({});
     const settingsOpen = ref(false);
     const zen = shallowRef<ZenState | null>(null);
     const patchZen = (patch: Partial<ZenState>): void => {
@@ -97,7 +98,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         auxView: auxView.value,
         lifted: null, arrangement: {},
         stageEditorOpen: false,
-        panelOpen: {},
+        panelOpen: panelOpen.value,
         sidebarHidden: sidebarHidden.value,
         agentRailCollapsed: false,
         stageContainer: {},
@@ -116,6 +117,9 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         hideAuxiliaryRail: projected.value?.hideAuxiliaryRail,
     })));
     const sidebarVisible = computed(() => effectiveDoc.value.panels.sidebar?.hidden !== true);
+    const panelVisible = computed(() => (mode.value === "scene"
+        ? panelOpen.value[activeSceneId.value] === true
+        : effectiveDoc.value.panels.panel?.hidden !== true));
 
     const layout = {
         state: {
@@ -142,14 +146,14 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             renderedPresentation: () => projection.value,
             projectionOptions: () => layoutProjectionOptions({doc: effectiveDoc.value, catalog: CATALOG, viewportWidth: 1440}),
             floats: () => [],
-            partVisible: (part: string) => (part === "sidebar" ? sidebarVisible.value : false),
+            partVisible: (part: string) => (part === "sidebar" ? sidebarVisible.value : part === "panel" ? panelVisible.value : false),
             acceptRailBounds: () => undefined,
             acceptEditorDrag: () => undefined,
             acceptExtent: () => undefined,
             acceptCardSpacing: () => undefined,
             acceptPresented: () => undefined,
             acceptPreview: () => undefined,
-            commitGesture: () => null,
+            commitGesture: () => ({sidebar: null, panel: null}),
             focusPanel: () => undefined,
             raiseFloat: () => undefined,
             activate: (key: string) => void activated.push(key),
@@ -196,6 +200,10 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             setSceneSidebarHidden: (sceneId: string, hidden: boolean) => {
                 sidebarHidden.value = {...sidebarHidden.value, [sceneId]: hidden};
             },
+            setScenePanelOpen: (sceneId: string, open: boolean) => {
+                panelOpen.value = {...panelOpen.value, [sceneId]: open};
+            },
+            setScenePanelContainer: () => undefined,
             setCompanionNarrow: () => undefined,
             setZenDirectory: (directory: boolean) => patchZen({directory}),
             setAuxView: (_scene: string, auxView: string | null) => patchZen({auxView}),
@@ -220,6 +228,16 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
                     sidebarHidden.value = {...sidebarHidden.value, [activeSceneId.value]: nextHidden};
                 } else {
                     const updated = setPanelHidden(baseDoc.value, "sidebar", nextHidden);
+                    if (updated.ok) baseDoc.value = updated.doc;
+                }
+            }
+            if (id === SET_PART_HIDDEN_COMMAND && args.part === "panel") {
+                const currentOpen = panelOpen.value[activeSceneId.value] === true;
+                const nextHidden = typeof args.hidden === "boolean" ? args.hidden : currentOpen;
+                if (mode.value === "scene") {
+                    panelOpen.value = {...panelOpen.value, [activeSceneId.value]: !nextHidden};
+                } else {
+                    const updated = setPanelHidden(baseDoc.value, "panel", nextHidden);
                     if (updated.ok) baseDoc.value = updated.doc;
                 }
             }
@@ -390,6 +408,39 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         await nextTick();
         expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(0);
         expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(true);
+    });
+
+    it("场景模式最底细栏的底部面板开关默认收起、点开再点收起且与 IDE 独立；有未读通知时安静露铃铛、无未读时不占位", async () => {
+        const {wrapper, mode, baseDoc} = createFixture("scene", WRITING_SCENE_ID);
+        await nextTick();
+        await nextTick();
+        const toggle = () => wrapper.get("[data-scene-bottom-panel-toggle]");
+        expect(toggle().attributes("aria-pressed")).toBe("false");
+        expect(wrapper.find("[data-scene-bottom-notifications]").exists()).toBe(false);
+        expect(wrapper.find("[data-scene-bottom-activity]").exists()).toBe(false);
+
+        await toggle().trigger("click");
+        await nextTick();
+        await nextTick();
+        expect(toggle().attributes("aria-pressed")).toBe("true");
+        // IDE 底层文档里的 panel 仍保持隐藏，不互相污染
+        expect(baseDoc.value.panels.panel?.hidden).toBe(true);
+
+        await toggle().trigger("click");
+        await nextTick();
+        await nextTick();
+        expect(toggle().attributes("aria-pressed")).toBe("false");
+
+        await wrapper.setProps({unreadNotifications: 2});
+        await nextTick();
+        expect(wrapper.find("[data-scene-bottom-notifications]").exists()).toBe(true);
+        await wrapper.setProps({unreadNotifications: 0});
+        await nextTick();
+        expect(wrapper.find("[data-scene-bottom-notifications]").exists()).toBe(false);
+
+        mode.value = "ide";
+        await nextTick();
+        expect(wrapper.find("[data-workbench-scene-bottom-bar]").exists()).toBe(false);
     });
 });
 

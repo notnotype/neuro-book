@@ -21,7 +21,7 @@
 - 工具面板：[`WorkbenchPanelHead`](WorkbenchPanelHead.md) 加视图内容（[`WorkbenchViewFrame`](WorkbenchViewFrame.md)）。视图动作由共享组件 [`TitleActions`](../../../../ui/menus/TitleActions.md) 画在面板头，按面板宽度算放几个按钮，其余收进“⋯”：一个截断的标签、其余只留图标的宽度总要留给标签带。
 - 视图的标题区（[`workbench/views.md`](../../../../../../../docs/specs/workbench/views.md) 输出 19）：只写标题的面板里，活动视图申请了标题区、实例就绪时，面板头改成三列，交来的位置按面板记下，再分给此刻在这块面板里的那个实例；视图换面板时旧面板头拆掉与新面板头画出的先后不定，按面板记就与先后无关。点标题时先记下面板收没收：收着只展开，展开着才通知视图；这时展开、收起走头上单独的展开标记（`toggle-fold`）。
 - 编辑区：提供者（`editorArea`，Spec 的“贡献点”里 `workbench.editor-area` 的形状）交三个组件，外壳这样挂：`head` 是每块编辑组的头（`panel-id`、`dragging-tab`、`frame-actions`）；`group` 是每个内容项一个（`panel-id`、`tab-id`、`context`，空的编辑组 `tab-id` 为 null；别的面板最大化盖住它时 `context.visible` 为假）；`host` 在外壳根上挂一次，交出标签的拖动（`attach-tab-drag`）。提供者换了才重挂。没有提供者时编辑组里是欢迎文字，那块面板有标签时写不可用的原因。
-- 状态栏：IDE 模式画 [`WorkbenchStatusBar`](WorkbenchStatusBar.md)，场景模式画 [`WorkbenchSceneBottomBar`](WorkbenchSceneBottomBar.md)（左端头像、设置齿轮、日夜，右端写作景禅模式与写作统计；禅模式整条藏起）。
+- 状态栏：IDE 模式画 [`WorkbenchStatusBar`](WorkbenchStatusBar.md)，场景模式画 [`WorkbenchSceneBottomBar`](WorkbenchSceneBottomBar.md)（左端头像、设置齿轮、日夜，右端按需静默提示、写作景禅模式、写作统计与底部面板开关；禅模式整条藏起）。
 
 ## 交互
 

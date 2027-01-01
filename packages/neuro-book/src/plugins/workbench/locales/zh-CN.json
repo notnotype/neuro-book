@@ -495,7 +495,8 @@
         "label": "底部工具栏",
         "zenTitle": "禅模式（专注写作）",
         "stats": "统计",
-        "statsTitle": "写作统计"
+        "statsTitle": "写作统计",
+        "panel": "面板"
     },
     "statusBar": {
         "label": "状态栏",

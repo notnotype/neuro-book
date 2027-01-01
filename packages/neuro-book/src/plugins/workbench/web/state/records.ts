@@ -37,10 +37,12 @@ export const LAYOUT_DOC_RECORDS: Readonly<Record<"user" | "project", RecordDefin
 /** 新项目的初始布局：去掉动态标签的文档。 */
 export const LAYOUT_TEMPLATE_RECORD: RecordDefinition<LayoutDocRecord> = defineRecord({key: "workbench.layout-template", scope: "user", locality: "local", version: 1, schema: LayoutDocSchema, maxBytes: MAX_RECORD_MAX_BYTES});
 
-/** 工作台双维状态（场景 / IDE 与当前选中场景）：经 `nbook.storage` 持久化，按是否绑定项目落盘到 project 或 user 分区。 */
+/** 工作台双维状态（场景 / IDE、当前选中场景与场景模式底部面板开合）：经 `nbook.storage` 持久化，按是否绑定项目落盘到 project 或 user 分区。 */
 const SceneStateSchema = Type.Object({
     mode: Type.Union([Type.Literal("scene"), Type.Literal("ide")]),
     activeSceneId: Type.String({minLength: 1, maxLength: 160}),
+    /** 场景模式自己的底部面板开合（缺省 false 收起；旧存档缺省该字段照常读入，且与 IDE 布局里的 panel 显隐独立）。 */
+    panelOpen: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 
 export type SceneStateRecord = Static<typeof SceneStateSchema>;

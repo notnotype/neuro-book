@@ -110,8 +110,12 @@ export interface SceneEphemeralState {
     readonly arrangement: Readonly<Record<string, SceneArrangement>>;
     /** Agent 景按需打开的对照编辑区。 */
     readonly stageEditorOpen: boolean;
-    /** 场景内用户显式打开/关闭的底部面板（键为场景 id）。 */
+    /** 场景模式持久记住的底部面板开合（与 IDE 布局独立，缺省收起）。 */
+    readonly scenePanelOpen?: boolean;
+    /** 场景内用户显式打开/关闭的底部面板（键为场景 id，覆盖 `scenePanelOpen`）。 */
     readonly panelOpen: Readonly<Record<string, boolean>>;
+    /** 场景底部面板当前选中的容器 id（不改写 IDE 布局）；null 表示按场景声明或底层默认。 */
+    readonly panelContainer?: string | null;
     /** 场景内用户显式隐藏/显示的侧栏（键为场景 id）。 */
     readonly sidebarHidden: Readonly<Record<string, boolean>>;
     /** Agent 景右轨默认展开联系人与会话列表；用户主动收起时记为 true。 */
@@ -127,7 +131,9 @@ const INITIAL_EPHEMERAL: SceneEphemeralState = {
     lifted: null,
     arrangement: {},
     stageEditorOpen: false,
+    scenePanelOpen: false,
     panelOpen: {},
+    panelContainer: null,
     sidebarHidden: {},
     agentRailCollapsed: false,
     stageContainer: {},
@@ -235,6 +241,9 @@ function defineSceneStore(bound: boolean) {
             opened = true;
             if (field.base?.status === "ok") {
                 local.value = field.base.value;
+                if (typeof field.base.value.panelOpen === "boolean") {
+                    ephemeral.value = {...ephemeral.value, scenePanelOpen: field.base.value.panelOpen};
+                }
             }
         });
 
@@ -296,9 +305,12 @@ function defineSceneStore(bound: boolean) {
         function commitState(next: SceneStateRecord): void {
             setZen(null);
             setLifted(null);
-            if (next.mode === current.value.mode && next.activeSceneId === current.value.activeSceneId) return;
-            local.value = next;
-            void field.commit(() => next);
+            const normalized: SceneStateRecord = next.panelOpen === undefined && current.value.panelOpen !== undefined
+                ? {...next, panelOpen: current.value.panelOpen}
+                : next;
+            if (normalized.mode === current.value.mode && normalized.activeSceneId === current.value.activeSceneId && normalized.panelOpen === current.value.panelOpen) return;
+            local.value = normalized;
+            void field.commit(() => normalized);
         }
 
         function commitCompanion(next: CompanionStateRecord): void {
@@ -504,14 +516,24 @@ function defineSceneStore(bound: boolean) {
                     ephemeral.value = {...ephemeral.value, stageEditorOpen: next};
                     return next;
                 },
-                setScenePanelOpen(sceneId: string, open: boolean): void {
+                setScenePanelOpen(_sceneId: string, open: boolean): void {
                     // 底部面板在禅模式里没有地方画；关它没有东西可关，不改普通工作台的那一份。
                     if (zen.value !== null) {
                         if (!open) return;
                         setZen(null);
                     }
-                    if (ephemeral.value.panelOpen[sceneId] === open) return;
-                    ephemeral.value = {...ephemeral.value, panelOpen: {...ephemeral.value.panelOpen, [sceneId]: open}};
+                    if (ephemeral.value.scenePanelOpen !== open || Object.keys(ephemeral.value.panelOpen).length > 0) {
+                        ephemeral.value = {...ephemeral.value, scenePanelOpen: open, panelOpen: {}};
+                    }
+                    const persisted: SceneStateRecord = {mode: current.value.mode, activeSceneId: current.value.activeSceneId, panelOpen: open};
+                    if (current.value.panelOpen !== open) {
+                        local.value = persisted;
+                        void field.commit(() => persisted);
+                    }
+                },
+                setScenePanelContainer(container: string | null): void {
+                    if ((ephemeral.value.panelContainer ?? null) === container) return;
+                    ephemeral.value = {...ephemeral.value, panelContainer: container};
                 },
                 setSceneSidebarHidden(sceneId: string, hidden: boolean): void {
                     if (patchZen({directory: !hidden})) return;

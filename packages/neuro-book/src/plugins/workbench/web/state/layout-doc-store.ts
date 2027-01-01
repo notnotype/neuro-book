@@ -846,23 +846,47 @@ function defineLayoutDocStore(bound: boolean) {
                  * 手势落账（输出 49）：收起状态来自这次手势，意图从呈现尺寸写回，立刻存。`before` 是手势开始时呈现的布局（`onApplied` 交出），
                  * 不用 `presented`：实时预览期间 `presented` 不更新，可能和手势开始时的不同。
                  *
-                 * 场景里侧栏收没收起是场景自己的临时状态（`scene-store.ts` 的 `sidebarHidden`），不写进布局文档：返回这次手势把侧栏收起了（true）、
-                 * 拉开了（false）还是没动（null），由外壳记到场景上。IDE 模式总是 null。
+                 * 场景里侧栏与底部面板收没收起是场景自己的状态（`scene-store.ts`），不写进 IDE 布局文档的显隐位，但拖拽后的高度/宽度照常记住：
+                 * 返回这次手势把侧栏、底部面板收起了（true）、拉开了（false）还是没动（null），由外壳记到场景上。IDE 模式两项总是 null。
                  */
-                commitGesture: (before: Readonly<Record<string, GridExtent>>, after: Readonly<Record<string, GridExtent>>, collapsed: Readonly<Record<string, boolean>>): boolean | null => {
-                    const anchor = projectedScene.value === null ? null : regionAnchor(doc.value, "sidebar");
-                    const sidebar = anchor === null ? null : Object.entries(collapsed).find(([id]) => projection.value.regionAnchors.get(id) === anchor)?.[1] ?? null;
-                    // `rejected` 在这里不会有：投影只给文档收得起的节点配收起策略（`assignByParent`），区域的节点已经换成了锚，所以不另报。
+                commitGesture: (before: Readonly<Record<string, GridExtent>>, after: Readonly<Record<string, GridExtent>>, collapsed: Readonly<Record<string, boolean>>): {readonly sidebar: boolean | null; readonly panel: boolean | null} => {
+                    const sidebarAnchor = projectedScene.value === null ? null : regionAnchor(doc.value, "sidebar");
+                    const panelAnchor = projectedScene.value === null ? null : regionAnchor(doc.value, "panel");
+                    const sidebar = sidebarAnchor === null ? null : Object.entries(collapsed).find(([id]) => projection.value.regionAnchors.get(id) === sidebarAnchor)?.[1] ?? null;
+                    const panel = panelAnchor === null ? null : Object.entries(collapsed).find(([id]) => projection.value.regionAnchors.get(id) === panelAnchor)?.[1] ?? null;
+                    // Agent 纯舞台且底部面板没开着时，右栏占满整宽没有需要写回 IDE 布局的分隔线；底部面板开着时只落盘面板自身尺寸，不把右栏满宽写回 IDE。
+                    const panelVisibleNow = panelAnchor !== null && projectedScene.value !== null && projectedScene.value.doc.panels[panelAnchor]?.hidden !== true;
                     if (projectedScene.value?.allowStageRailFallback === true) {
+                        if (!panelVisibleNow) {
+                            presented.value = after;
+                            return {sidebar, panel};
+                        }
+                        const panelHit = regionNodeOf(doc.value, "panel");
+                        const panelIds = new Set<string>(panelHit === null ? [] : [panelHit.node.id, ...treeLeaves(panelHit.node).map((leaf) => leaf.id)]);
+                        const onlyPanel = (sizes: Readonly<Record<string, GridExtent>>): Readonly<Record<string, GridExtent>> => Object.fromEntries(Object.entries(sizes).filter(([id]) => panelIds.has(id)));
+                        const recordedPanel = panelAnchor === null ? undefined : doc.value.panels[panelAnchor];
+                        let next = applyGestureCommit(doc.value, projection.value, {before: onlyPanel(before), after: onlyPanel(after), collapsed}).doc;
+                        if (panel !== null && panelAnchor !== null && recordedPanel !== undefined) {
+                            next = {...next, panels: {...next.panels, [panelAnchor]: recordedPanel}};
+                        }
+                        local.value = next;
                         presented.value = after;
-                        return sidebar;
+                        schedule(true);
+                        return {sidebar, panel};
                     }
-                    const recorded = anchor === null ? undefined : doc.value.panels[anchor];
-                    const next = applyGestureCommit(doc.value, projection.value, {before, after, collapsed}).doc;
-                    local.value = sidebar === null || anchor === null || recorded === undefined ? next : {...next, panels: {...next.panels, [anchor]: recorded}};
+                    const recordedSidebar = sidebarAnchor === null ? undefined : doc.value.panels[sidebarAnchor];
+                    const recordedPanel = panelAnchor === null ? undefined : doc.value.panels[panelAnchor];
+                    let next = applyGestureCommit(doc.value, projection.value, {before, after, collapsed}).doc;
+                    if (sidebar !== null && sidebarAnchor !== null && recordedSidebar !== undefined) {
+                        next = {...next, panels: {...next.panels, [sidebarAnchor]: recordedSidebar}};
+                    }
+                    if (panel !== null && panelAnchor !== null && recordedPanel !== undefined) {
+                        next = {...next, panels: {...next.panels, [panelAnchor]: recordedPanel}};
+                    }
+                    local.value = next;
                     presented.value = after;
                     schedule(true);
-                    return sidebar;
+                    return {sidebar, panel};
                 },
                 /** 显隐（输出 11）：隐藏的是整个区域，记在锚上。“显示”同时清掉隐藏与拖到零；区域空着时打开成一块空面板（ADR 0050）。隐藏最大化着的面板所在的区域时退出最大化（输出 13）。 */
                 setPartHidden: (part: LayoutPart, hidden: boolean): LayoutResult => {
@@ -906,8 +930,9 @@ function defineLayoutDocStore(bound: boolean) {
                 closeTab: (key: string): LayoutResult => apply((current) => removeTab(current, key)),
                 /**
                  * 让视图看得见（输出 22、35 的 `nbook.view.open`）：所在区域显示、切到它的容器，分节展开，激活它。盖着它的最大化退出；它就在最大化的面板里时不退出。
+                 * `preservePanelHidden` 为真时（场景模式打开底部面板视图），保留底层 IDE 布局里 `panel` 原本的隐藏态，只放位与切标签，不污染 IDE 面板开合。
                  */
-                revealView: (viewId: string): LayoutResult => {
+                revealView: (viewId: string, options?: {readonly preservePanelHidden?: boolean}): LayoutResult => {
                     const key = viewKey(viewId);
                     const found = findTab(doc.value, key);
                     if (found === null && !catalog.value.has(viewId)) return notFound(key);
@@ -915,11 +940,17 @@ function defineLayoutDocStore(bound: boolean) {
                     const floating = found !== null && isFloating(doc.value, found.panel);
                     if (!floating && (found === null || maximized.value !== found.panel)) maximized.value = null;
                     const result = apply((current) => {
+                        const panelAnchor = options?.preservePanelHidden === true ? regionAnchor(current, "panel") : null;
+                        const wasPanelHidden = panelAnchor === null ? false : current.panels[panelAnchor]?.hidden === true;
+                        const finish = (nextResult: LayoutResult): LayoutResult => {
+                            if (!nextResult.ok || !wasPanelHidden || panelAnchor === null) return nextResult;
+                            return setPanelHidden(nextResult.doc, panelAnchor, true);
+                        };
                         const hit = findTab(current, key);
                         if (hit === null) {
                             const home = homeOf(current, viewId);
                             const placed = placeInContainer(current, key, home.region, home.container);
-                            return placed.ok ? activateTab(placed.doc, key) : placed;
+                            return finish(placed.ok ? activateTab(placed.doc, key) : placed);
                         }
                         if (isFloating(current, hit.panel)) {
                             const activated = activateTab(current, key);
@@ -929,7 +960,7 @@ function defineLayoutDocStore(bound: boolean) {
                         const container = current.panels[hit.panel]?.container;
                         const shown = region === null || container === undefined ? {ok: true as const, doc: current} : showContainer(current, region, container);
                         const expanded = shown.ok ? setPanelCollapsed(shown.doc, hit.panel, false) : shown;
-                        return expanded.ok ? activateTab(expanded.doc, key) : expanded;
+                        return finish(expanded.ok ? activateTab(expanded.doc, key) : expanded);
                     }, {flush: true, rebase: found === null});
                     const landed = result.ok ? findTab(doc.value, key) : null;
                     if (landed !== null && !isFloating(doc.value, landed.panel)) presentRemoved([landed.panel]);

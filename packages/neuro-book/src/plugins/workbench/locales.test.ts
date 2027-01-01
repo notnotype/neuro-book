@@ -374,6 +374,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "sceneBottomBar.zenTitle": {"zh-CN": "禅模式（专注写作）", "en-US": "Zen mode (distraction-free writing)"},
     "sceneBottomBar.stats": {"zh-CN": "统计", "en-US": "Stats"},
     "sceneBottomBar.statsTitle": {"zh-CN": "写作统计", "en-US": "Writing Statistics"},
+    "sceneBottomBar.panel": {"zh-CN": "面板", "en-US": "Panel"},
     "viewCommands.parts.editor": {"zh-CN": "编辑区", "en-US": "Editor area"},
     "viewCommands.parts.editorAt": {"zh-CN": "编辑区 {index}", "en-US": "Editor area {index}"},
     "shell.drop.addTab": {"zh-CN": "添加为标签", "en-US": "Add as a tab"},

@@ -495,7 +495,8 @@
         "label": "Bottom utility bar",
         "zenTitle": "Zen mode (distraction-free writing)",
         "stats": "Stats",
-        "statsTitle": "Writing Statistics"
+        "statsTitle": "Writing Statistics",
+        "panel": "Panel"
     },
     "statusBar": {
         "label": "Status bar",

@@ -186,6 +186,13 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
             }
             if (region === "panel") {
                 scenes.actions.setScenePanelOpen(scene.id, true);
+                const revealedPanel = resultOf(store.actions.revealView(viewId, {preservePanelHidden: true}));
+                if (!revealedPanel.ok) return revealedPanel;
+                const placed = findTab(store.actions.document(), viewKey(viewId));
+                const container = placed === null ? null : (store.actions.document().panels[placed.panel]?.container ?? null);
+                if (container !== null) scenes.actions.setScenePanelContainer(container);
+                await presentInScene(store, "panel");
+                return revealedPanel;
             } else if (region === "auxiliarybar" && viewId === AGENT_CONVERSATION_VIEW_ID && (scene.declaration.agentMode ?? "floating") === "floating" && (companionAvailable?.() ?? true)) {
                 // 浮动 Agent 的场景里右栏是隐藏的：消息视图由写作搭子（`workbench.companions`）呈现，打开它就是展开搭子。
                 scenes.actions.expandCompanion();

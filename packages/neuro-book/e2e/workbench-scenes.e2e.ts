@@ -294,7 +294,7 @@ test("右岛与展开的搭子一起开：搭子停在右岛左边，稿纸不�
         ...(await cheat.getAttribute("aria-pressed") === "true" ? ["cheat"] : []),
         ...(await companionWindow(page).getAttribute("data-mode") === "collapsed" ? [] : ["companion"]),
     ];
-    await expect(titlebar(page).locator("[data-titlebar-scene-action]")).toHaveCount(2);
+    await expect(titlebar(page).locator("[data-titlebar-scene-action]")).toHaveCount(1);
     // 量稿纸宽度要先开着一份稿子：新开的写作景停在欢迎页。
     await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
     const row = page.locator('[data-explorer-row="project://notes/a.md"]');
@@ -504,4 +504,74 @@ test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横�
     await expect(root).toHaveAttribute("data-nb-appearance", appearance === "dark" ? "light" : "dark");
     await titlebar(page).locator("button[data-titlebar-mode-switch]").click();
     await expect(shell(page)).toHaveAttribute("data-workbench-mode", "ide");
+});
+
+test("场景最底细栏与底部面板：默认收起、开关独立于 IDE、拖高记住、通知/任务/工作流留在场景底部打开且不重复入口（输出 46–48）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page);
+    const bar = page.locator("[data-workbench-scene-bottom-bar]");
+    const panelToggle = bar.locator("[data-scene-bottom-panel-toggle]");
+    const panelLeaf = page.locator('[data-region="panel"], [data-region-strip="panel"]').first();
+
+    // 标题栏不再重复设置/明暗/禅模式，全部在最底细栏
+    await expect(bar).toBeVisible();
+    await expect(titlebar(page).locator("[data-titlebar-settings]")).toHaveCount(0);
+    await expect(titlebar(page).locator("[data-titlebar-appearance]")).toHaveCount(0);
+    await expect(bar.locator("[data-scene-bottom-settings]")).toBeVisible();
+    await expect(bar.locator("[data-scene-bottom-appearance]")).toBeVisible();
+    await expect(bar.locator("[data-scene-bottom-zen]")).toBeVisible();
+    await expect(bar.locator("[data-scene-bottom-stats]")).toBeVisible();
+    await expect(panelToggle).toHaveAttribute("aria-pressed", "false");
+
+    // 切换到非写作场景：细栏仍在，禅模式隐藏
+    await selectScene(page, "causal");
+    await expect(bar).toBeVisible();
+    await expect(bar.locator("[data-scene-bottom-zen]")).toHaveCount(0);
+    await selectScene(page, "writing");
+
+    // 场景点开底部面板：不污染 IDE 面板隐藏态
+    await panelToggle.click();
+    await expect(panelToggle).toHaveAttribute("aria-pressed", "true");
+    await expect(panelLeaf).toBeVisible();
+
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode", "ide");
+    const idePanelToggle = titlebar(page).locator('[data-titlebar-layout="panel"]');
+    await expect(idePanelToggle).toHaveAttribute("aria-pressed", "false");
+
+    // IDE 里开面板，再切回场景收起：两者各自独立
+    await idePanelToggle.click();
+    await expect(idePanelToggle).toHaveAttribute("aria-pressed", "true");
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await expect(panelToggle).toHaveAttribute("aria-pressed", "true");
+    await panelToggle.click();
+    await expect(panelToggle).toHaveAttribute("aria-pressed", "false");
+
+    // 回到 IDE：IDE 的面板仍开着
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    await expect(idePanelToggle).toHaveAttribute("aria-pressed", "true");
+    // 顺手收起 IDE 面板，下面验证场景里打开通知/后台任务/工作流不切去 IDE 也不改 IDE 的隐藏态
+    await idePanelToggle.click();
+    await expect(idePanelToggle).toHaveAttribute("aria-pressed", "false");
+
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await expect(panelToggle).toHaveAttribute("aria-pressed", "false");
+
+    // 场景里经命令打开“通知”“后台任务”“工作流”都在场景底部面板直接展开，不切去 IDE
+    for (const viewName of ["通知", "后台任务", "工作流"] as const) {
+        await runCommand(page, "打开视图");
+        await page.keyboard.type(viewName);
+        await page.getByRole("option", {name: new RegExp(`^${viewName}$`, "u")}).first().click();
+        await expect(shell(page)).toHaveAttribute("data-workbench-mode", "scene");
+        await expect(panelToggle).toHaveAttribute("aria-pressed", "true");
+        await expect(panelLeaf).toBeVisible();
+    }
+
+    // 刷新后场景底部面板开合状态保持，切到 IDE 仍为隐藏
+    await page.reload();
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode-ready", "true");
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode", "scene");
+    await expect(panelToggle).toHaveAttribute("aria-pressed", "true");
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    await expect(idePanelToggle).toHaveAttribute("aria-pressed", "false");
 });
