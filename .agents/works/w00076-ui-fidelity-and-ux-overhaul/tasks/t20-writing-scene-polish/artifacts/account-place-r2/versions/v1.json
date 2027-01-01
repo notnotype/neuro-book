@@ -1,0 +1,50 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "account-place-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "头像和设置第二轮",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5991b98568d003c05547d49d834ddb1c53ca1814a7f12aca8279af6f9df1a8f6",
+    "files": [
+        "app/index.html",
+        "index.html",
+        "notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-acc2-place",
+            "type": "single",
+            "label": "选哪一种？",
+            "options": [
+                {
+                    "value": "bar",
+                    "label": "最底细栏（推荐）"
+                },
+                {
+                    "value": "rail",
+                    "label": "左下角窄栏"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bar"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T02:36:54.587Z"
+}
