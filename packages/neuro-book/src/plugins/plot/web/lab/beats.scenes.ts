@@ -229,7 +229,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ArrangeIslandFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "visibleChapters" | "headSlots" | "follow" | "draftPlace" | "places" | "firstChapter" | "writing" | "onOpenModels">>({
+    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "visibleChapters" | "headSlots" | "follow" | "draftPlace" | "places" | "firstChapter" | "writing" | "onOpenModels" | "initialState">>({
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
@@ -353,7 +353,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ChapterCardViewFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterDraftView, "reads" | "client" | "beatsStore" | "activeDocument" | "place" | "headSlots">>({
+    defineLabFixture<BeatPartOf<typeof ChapterDraftView, "reads" | "client" | "beatsStore" | "activeDocument" | "visibleChapters" | "place" | "headSlots" | "ownHead">>({
         component: "ChapterDraftView",
         noInput: "看哪一章与草稿来自共享 store 与读取；和“本章剧情”摆在一起的样子在 ChapterCheatView 的 story-split",
         scenes: [
@@ -438,7 +438,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ChapterLoopFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterBriefCard, "state" | "beatText">>({
+    defineLabFixture<BeatPartOf<typeof ChapterBriefCard, "state" | "beatText" | "active">>({
         component: "ChapterBriefCard",
         scenes: [
             {id: "none", label: "收着，点开就拼", input: {model: {open: false}}},

@@ -3,6 +3,7 @@
 import {computed} from "vue";
 
 import {usePlotText} from "../../text";
+import type {PlotText} from "../../text";
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterFirstGuide"});
@@ -23,14 +24,15 @@ const text = usePlotText();
 const STEPS = ["rough", "beats", "outline", "prose"] as const;
 type Step = (typeof STEPS)[number];
 const STEP = {rough: "cheat.guide.rough", beats: "cheat.guide.beats", outline: "cheat.guide.outline", prose: "cheat.guide.prose"} as const satisfies Readonly<Record<Step, string>>;
+type TextKey = Parameters<PlotText>[0];
 interface GuideCopy {
     readonly now: Step;
     readonly done: Step | null;
-    readonly lead: string;
-    readonly sub: string;
+    readonly lead: TextKey;
+    readonly sub: TextKey;
     readonly go: "draft" | "beats" | null;
-    readonly link: string | null;
-    readonly alt?: {readonly go: "note"; readonly link: string};
+    readonly link: TextKey | null;
+    readonly alt?: {readonly go: "note"; readonly link: TextKey};
 }
 const COPY: Readonly<Record<GuideAt, GuideCopy>> = {
     rough: {now: "rough", done: null, lead: "cheat.guide.roughLead", sub: "cheat.guide.roughSub", go: null, link: null},

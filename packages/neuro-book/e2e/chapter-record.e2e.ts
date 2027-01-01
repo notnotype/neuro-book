@@ -99,7 +99,7 @@ async function newChapter<T extends Draft>(page: Page, after: string, draft: T):
     return plan;
 }
 
-/** 新建一章，写粗纲、自己记节拍，停在细纲页。 */
+/** 新建一章，写粗纲、自己记节拍，停在节拍页。 */
 async function planChapter(page: Page, after: string, draft: Draft): Promise<Plan> {
     const plan = await newChapter(page, after, draft);
     await cheat(page).locator("[data-cheat-draft-text]").fill(plan.rough);
