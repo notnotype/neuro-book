@@ -131,6 +131,7 @@
             "rate-limit": "请求太频繁，过一会儿再试",
             "network": "连不上模型服务",
             "too-many": "一句话最多说 10 处，去掉几处再发",
+            "no-agent": "稿纸上的 AI 要用 Agent 插件，它现在没有启用",
             "provider": "模型这次没写出来，再试一次"
         },
         "chapter": {

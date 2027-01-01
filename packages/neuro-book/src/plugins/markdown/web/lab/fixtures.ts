@@ -44,7 +44,7 @@ const INSTRUCTION = "加强掏钱的笨拙感，补星瑾指尖一僵";
 const SPOTS: readonly InlineSpot[] = [{id: 1, number: 1, quote: "他掏出一叠零钱", state: "cited"}, {id: 2, number: 2, quote: "“别看我。”", state: "cited"}, {id: 3, number: 3, quote: "雨檐很窄，两个人并…", state: "cited"}];
 const BOX = {
     phase: "prompt", task: "rewrite", beat: null, docked: true, spots: SPOTS, current: 1, draft: null, asking: null, running: false, said: [], window: "lab", numbersOf: (id: string) => (id === "s2" ? [3] : [1, 2]),
-    acceptable: true, failure: null, acceptBlocked: null, full: false, tooLong: false, overflow: 0, overlapDeferred: 0, comments: 0, quiet: true,
+    acceptable: true, failure: null, acceptBlocked: null, full: false, tooLong: false, tooMany: false, overflow: 0, overlapDeferred: 0, comments: 0, quiet: true,
 } as const;
 const EMPTY = {input: "", presetsOpen: false, saidOpen: false};
 const DRAFT = {place: 1, kind: "rewrite", missing: false, version: 1, versions: 1, accepted: 2, total: 2, length: 86, plain: false, cut: false} as const;

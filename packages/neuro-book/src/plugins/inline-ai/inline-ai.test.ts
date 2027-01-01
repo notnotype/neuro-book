@@ -15,6 +15,7 @@ import {fakeEndpoint, localModelSettings} from "nbook/plugins/agent/testing/endp
 import {agentWorld} from "nbook/plugins/agent/testing/world";
 import type {AgentWorld} from "nbook/plugins/agent/testing/world";
 import {descriptor as onboardingDescriptor} from "nbook/plugins/onboarding/plugin";
+import {settingsWorld} from "nbook/plugins/settings/testing/world";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 
 import {inlineAiBackendPlugin} from "./backend/plugin";
@@ -55,7 +56,7 @@ async function world(options: {readonly root?: string; readonly settings?: Reado
     cleanups.push(close);
     return {root, agent, close};
 }
-async function window(agent: AgentWorld, id: string): Promise<InlineAiService> {
+async function window(agent: Pick<AgentWorld, "settings">, id: string): Promise<InlineAiService> {
     let service: InlineAiService | null = null;
     const page: PluginDefinition = {id: `test.inline-page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: inlineAiKey}], activate: (context) => {
         service = context.services.require(inlineAiKey);
@@ -193,6 +194,26 @@ describe("说一句话", () => {
         await tell(talk, ten, "prompt");
         await settled(talk, ten.id);
         expect(said(talk, ten.id)?.state).toBe("done");
+    });
+
+    test("没装或关掉 Agent 插件时服务端照常启动，说话交回 no-agent，不抛错也不阻断启动", async () => {
+        const root = await createTestTmpRoot("nbook-inline-ai", "no-agent");
+        const settings = await settingsWorld(root, [
+            storageBackendPlugin,
+            definitionAt("server", descriptor, inlineAiBackendPlugin),
+            definitionAt("server", onboardingDescriptor, {id: onboardingDescriptor.id, entries: []}),
+        ]);
+        cleanups.push(async () => {
+            for (const result of await settings.close()) expect(result.status).toBe("closed");
+        });
+        const {talk} = await window({settings}, "no-agent");
+        expect(await talk.say(message(ask("更克制", [place("a1", "他只停了两秒。")])), "prompt")).toEqual({ok: false, reason: "no-agent"});
+        expect([talk.said.value, talk.running.value]).toEqual([[], false]);
+        expect(await talk.stop()).toBe(false);
+        expect(await talk.resume()).toBe(false);
+        expect(await talk.renew()).toBe(true);
+        expect(await talk.take("said-000001")).toBe(false);
+        expect(await talk.revise(message(ask("", [place("a1", "他只停了两秒。")])))).toBe(false);
     });
 
     test("会话不出现在会话列表里，没有工具，提示词里没有人设与记忆", async () => {

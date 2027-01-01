@@ -24,18 +24,20 @@ export const inlineAiBackendPlugin: PluginDefinition = {
         id: "server",
         location: "server",
         activationEvents: [PROFILE.activationEvent],
-        dependencies: [{key: diagnosticsKey}, {key: storageKey}, {key: agentKey}, {key: modelsKey, required: false}],
+        // Agent 插件可以被关掉（或启动场景里没装）：稿纸上的对话要用它，没有时照样启动，说话时照实交回 `no-agent`。
+        dependencies: [{key: diagnosticsKey}, {key: storageKey}, {key: agentKey, required: false}, {key: modelsKey, required: false}],
         remoteProvides: [inlineAiContract],
         contributions: [PROFILE.contribution],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const models = await context.services.resolve(modelsKey);
+            const agent = await context.services.resolve(agentKey);
             // 同一部作品的几个窗口看的是同一场对话，所以事件源所有调用方共用一份，按作品过滤。
             const match = (filter: Scope, payload: Scope): boolean => filter.project === payload.project;
             const changed = eventSource<Scope & {readonly talk: InlineTalkState}, Scope>({match});
             const delta = eventSource<Scope & {readonly id: string; readonly key: string; readonly at: number; readonly text: string}, Scope>({match});
             const talks = new Talks({
-                agent: context.services.require(agentKey),
+                agent: () => (agent.status === "resolved" ? agent.instance : null),
                 models: () => (models.status === "resolved" ? models.instance.port() : null),
                 storage: context.services.require(storageKey),
                 report: (code, message) => diagnostics.record({level: "warn", event: `inline-ai.${code}`, message, source: {plugin: descriptor.id}}),

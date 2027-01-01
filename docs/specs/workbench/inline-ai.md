@@ -134,6 +134,7 @@ owners:
 | `auth` 密钥没填或不对、`quota` 额度用完 | 说明原因，“去设置”打开服务商 |
 | `rate-limit` 请求太频繁、`network` 连不上、`provider` 其它或写出来是空的 | 说明原因，再按一次就是重试 |
 | `too-many` 一句话管的超过 10 处（窗口已挡着，服务端再守一道） | 说明去掉几处再发；不进会话、不调模型，不当成连不上 |
+| `no-agent` Agent 插件没装或没启用 | 说明要启用 Agent 插件；不阻断启动、不进会话，不引去模型设置 |
 
 失败时正文不变，要求与写好的上一版都在，上一版仍能收下。
 
@@ -201,7 +202,7 @@ Smoke：`e2e/inline-ai.e2e.ts`；整章的稿（21 到 24）在 `e2e/chapter-wri
 ## 实现合同
 
 - 公开入口：`inline-ai/shared/contracts.ts`（`inlineAiContract`、`inlineAiKey`、`InlineChapterSource`）；框里排着的话用 `@notnotype/nb-agent-ui/vue` 的 `AgentQueuedMessages`；`@notnotype/nb-markdown/editor` 的行内草稿操作。
-- 依赖方向：`nbook.markdown` 依赖 `nbook.inline-ai`；`nbook.plot` 与 `nbook.history` 向它登记本章参考与撤回，它与 `nbook.markdown` 都不依赖这两个插件的服务，少了哪一个只少对应的几样。
+- 依赖方向：`nbook.markdown` 依赖 `nbook.inline-ai`；`nbook.inline-ai` 服务端对 `nbook.agent`、`nbook.models` 为可选依赖（没装或关掉 `nbook.agent` 时照常启动，说话交回 `no-agent`）；`nbook.plot` 与 `nbook.history` 向它登记本章参考与撤回，它与 `nbook.markdown` 都不依赖这两个插件的服务，少了哪一个只少对应的几样。
 - 整章的稿：写作插件经 `registerChapterDrafts` 登记，稿纸与节拍页经 `chapterDraft` 拿同一份；画法是 `@notnotype/nb-markdown/editor` 的 `chapter-draft`。
 - 不变量：草稿只以装饰画在正文里，不进文档，写进文档的只有收下那一个事务（整章的稿是带着它重新读入正文的那一个事务）；服务商的错误原文不出服务端；哪句话管哪几处只从会话日志里那条输入的 `payload` 读，不另存。
 
