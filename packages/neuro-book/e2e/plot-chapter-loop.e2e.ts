@@ -20,7 +20,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
-test.describe.configure({mode: "serial"});
+test.describe.configure({mode: "serial", timeout: 180_000});
 test.use({viewport: {width: 1440, height: 900}, permissions: ["clipboard-read", "clipboard-write"]});
 
 const QUOTE = "蛋糕店的价目表，她根本没看。";
@@ -113,6 +113,8 @@ const openBrief = (page: Page): Promise<void> => page.locator('[data-tab-value="
 /** IDE 模式里开着第 2 章正文，旁边是它的“本章剧情”。 */
 async function openChapterTwo(page: Page, server: ProductServer) {
     await page.goto(new URL("/?project=book", server.url).href);
+    // 机器忙的时候整页要十几秒才起得来。
+    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true", {timeout: 60_000});
     await enterIdeMode(page);
     const binder = page.locator('[data-explorer-row="project://manuscripts.binder"]');
     await expect(binder).toBeVisible();

@@ -58,7 +58,8 @@ const zenAction = (page: Page): Locator => page.locator('[data-titlebar-scene-ac
 
 async function open(page: Page, chapter: string): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
-    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    // 机器忙的时候整页要十几秒才起得来。
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online", {timeout: 60_000});
     await expect(shell(page)).toHaveAttribute("data-workbench-mode-ready", "true");
     await page.locator(`[data-chapters-view] [data-chapter="${chapter}"]`).click();
     await expect(paragraph(page, 59)).toBeAttached();

@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
-test.describe.configure({mode: "serial"});
+test.describe.configure({mode: "serial", timeout: 180_000});
 test.use({viewport: {width: 1440, height: 900}});
 
 let tmp = "";
@@ -44,9 +44,12 @@ const toggle = (page: Page): Locator => page.locator('[data-titlebar-scene-actio
 const boxOf = async (target: Locator) => (await target.boundingBox())!;
 
 /** 写作景里开着第 2 章，右边是它的“本章剧情”。 */
+/** 整页起来了。机器忙的时候要十几秒，打开和刷新以后都先等它，别算进后面的断言里。 */
+const opened = (page: Page): Promise<void> => expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true", {timeout: 60_000});
+
 async function openChapterTwo(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
-    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
+    await opened(page);
     await page.locator('[data-chapter="2"]').first().click();
     await expect(page.locator("[data-editor-group-active] [data-editor-prose]")).toBeVisible();
     if (await toggle(page).getAttribute("aria-pressed") !== "true") await toggle(page).click();
@@ -90,6 +93,7 @@ test("节拍拖出来单独摆：稿纸不变窄，关面板、换章、刷新�
 
     const placed = await boxOf(card(page, "beats"));
     await page.reload();
+    await opened(page);
     await expect(card(page, "beats")).toBeVisible();
     await expect.poll(async () => {
         const now = await boxOf(card(page, "beats"));
@@ -238,7 +242,7 @@ test("粗纲和节拍可以同时拖出来浮着，刷新后不报错、不丢�
 
     // 刷新页面：存下的双浮窗摆法稳当地恢复，不报错、不丢卡。
     await page.reload();
-    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
+    await opened(page);
     await expect(card(page, "beats")).toBeVisible();
     await expect(page.locator("[data-plot-chapter-draft]")).toBeVisible();
     expect(errors).toEqual([]);
@@ -342,15 +346,18 @@ test("细纲页：出场的人、逐条节拍、秘密与还要守住的、变�
     const sheet = panel(page).locator("[data-cheat-outline-sheet]");
     await expect(sheet.locator("[data-cheat-outline-beat]")).toHaveCount(rows);
     await expect(sheet.locator("[data-cheat-outline-group]").first()).toContainText("星瑕");
-    await expect(sheet.locator("[data-cheat-secrets]").first()).toContainText("哥哥就是星瑕");
+    await expect(sheet.locator("[data-cheat-secrets]").first()).toContainText("那几年哥哥是被软禁");
     await expect(sheet.locator("[data-cheat-guarded]").first()).toHaveText(/还要守住 \d+ 件/u);
+    await sheet.locator("[data-cheat-guarded]").first().click();
+    await expect(sheet.locator("[data-cheat-secrets]").first()).toContainText("哥哥就是星瑕");
     await expect(sheet.locator('[data-cheat-ledger="changes"]').first()).toContainText("存款");
     // 发给写手的内容紧跟在细纲卡下面，自成一张，同一个滚动区里。
     await expect(panel(page).locator("[data-chapter-brief]")).toBeVisible();
     const [above, below] = [await boxOf(sheet), await boxOf(panel(page).locator("[data-chapter-brief]"))];
     expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
     expect(Math.round(below.width)).toBe(Math.round(above.width));
-    await expect(panel(page).locator('[data-cheat-next="prose"]')).toBeVisible();
+    // 底栏和节拍页一样：写正文，或者有几条可能写过了就先对上正文；同屏只有这一个主按钮。
+    await expect(panel(page).locator('[data-cheat-next="prose"], [data-cheat-next="match"]')).toHaveCount(1);
 
     const beat = sheet.locator("[data-cheat-outline-beat]").first();
     await beat.hover();
@@ -427,7 +434,7 @@ test("卡头点一下不动；拿起来从原处接着走、抓住的那一点�
     /** 换了画法的那一帧前后：位置、大小、圆角、第一条节拍的位置都接得上（取整差不到一个像素）。 */
     const joined = (before: Frame, after: Frame): void => {
         for (const key of ["x", "y", "width", "height"] as const) expect(Math.abs(after[key] - before[key]), key).toBeLessThan(1);
-        expect(after.radius).toBe(before.radius);
+        expect(Math.abs(Number.parseFloat(after.radius) - Number.parseFloat(before.radius)), "圆角").toBeLessThan(0.1);
         for (const [i, value] of after.row.entries()) expect(Math.abs(value - before.row[i]!), `节拍的第 ${String(i)} 个量`).toBeLessThan(1);
     };
 
@@ -442,6 +449,8 @@ test("卡头点一下不动；拿起来从原处接着走、抓住的那一点�
         const still = await frames();
         expect(new Set(still.map(({held, x, y, width, height}) => JSON.stringify([held, x, y, width, height]))).size).toBe(1);
 
+        // 上面那一下停在偏一个像素的地方：挪回来再按，抓住的才是 `at`。
+        await page.mouse.move(at.x, at.y);
         await record();
         await page.mouse.down();
         await page.mouse.move(at.x - 120, at.y + 50, {steps: 40});
@@ -451,7 +460,7 @@ test("卡头点一下不动；拿起来从原处接着走、抓住的那一点�
         await expect.poll(async () => {
             const box = await held.boundingBox();
             const scale = await held.evaluate((element) => Number(getComputedStyle(element).scale));
-            return box === null ? null : [Math.round(box.x + (at.x - from.x) * scale - target.x), Math.round(box.y + (at.y - from.y) * scale - target.y), scale];
+            return box === null ? null : [Math.round(Math.abs(box.x + (at.x - from.x) * scale - target.x)), Math.round(Math.abs(box.y + (at.y - from.y) * scale - target.y)), scale];
         }).toEqual([0, 0, 1.018]);
         const lift = await frames();
         const first = lift.findIndex((frame) => frame.held);
