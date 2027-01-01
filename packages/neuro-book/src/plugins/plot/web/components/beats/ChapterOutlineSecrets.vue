@@ -55,9 +55,11 @@ const open = ref(false);
 }
 
 .cos__item small {
+    display: inline-block;
     margin-inline-start: 5px;
     color: var(--text-muted);
     font-size: 10.5px;
+    white-space: nowrap;
 }
 
 .cos__more {

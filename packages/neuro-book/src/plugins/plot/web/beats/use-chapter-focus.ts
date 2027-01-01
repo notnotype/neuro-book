@@ -59,9 +59,16 @@ export function useChapterFocus({client, beatsStore, activeDocument, visibleChap
     });
     const idx = computed(() => buildBeatIndex(beatState.value));
 
+    const exists = (id: string): boolean => !loaded.value || idx.value.chapterById.has(id);
+    // 刚看过的章被删掉后清掉记住的章号，让它继续退到眼前别栏还开着的章，不一直拿失效引用挡在前面。
+    watch([loaded, idx, pinned], ([isLoaded, index, current]) => {
+        if (isLoaded && current !== null && !index.chapterById.has(current)) pinned.value = null;
+    }, {immediate: true, flush: "sync"});
+
     const chapterId = computed<string | null>(() => {
-        const candidate = activeChapter.value ?? pinned.value ?? visibleChapters?.value[0] ?? null;
-        return candidate === null || (loaded.value && !idx.value.chapterById.has(candidate)) ? null : candidate;
+        if (activeChapter.value !== null) return exists(activeChapter.value) ? activeChapter.value : null;
+        if (pinned.value !== null && exists(pinned.value)) return pinned.value;
+        return visibleChapters?.value.find(exists) ?? null;
     });
     const chapter = computed(() => (chapterId.value === null ? null : (idx.value.chapterById.get(chapterId.value) ?? null)));
     const titleOf = (id: string): string => {

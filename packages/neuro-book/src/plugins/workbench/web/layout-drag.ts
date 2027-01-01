@@ -1040,13 +1040,14 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         return next;
     }
 
-    /** 整扇窗跟手：抓住的是按下的那一点。过门槛时指针已经离开它几个像素，窗从原处起、在头几帧里追上，不一下跳过去。 */
-    function holdWindow(panel: string, rect: LayoutFloatRect, recorded: LayoutFloatRect, {pressed: at, point}: {readonly pressed: GridDropPoint; readonly point: GridDropPoint}): void {
-        // 先读完再写：写了根上的变量以后再读，整页要重算一遍样式，起拖那一帧就卡住了。
-        const [origin, duration] = [treeOrigin(), motionMs(root, "--motion-move")];
+    /** 整扇窗跟手：抓住的是按下的那一点。从栏里刚拿起的新浮窗晚一帧才画出来，开 `lag` 从原处追上，不一下跳过去；已有浮窗直接严格跟手。 */
+    function holdWindow(panel: string, rect: LayoutFloatRect, recorded: LayoutFloatRect, {pressed: at, point}: {readonly pressed: GridDropPoint; readonly point: GridDropPoint}, useLag: boolean): void {
+        // 先读完再写：写了样式以后再读会强制同步算样式，起拖那一帧就卡住了。
+        const origin = treeOrigin();
+        const duration = useLag ? motionMs(root, "--motion-move") : 0;
         run.windowDrag = {panel, origin, grab: {x: at.x - origin.x - rect.x, y: at.y - origin.y - rect.y}, from: {x: rect.x, y: rect.y}, shown: {width: rect.width, height: rect.height}, size: {width: recorded.width, height: recorded.height}};
         options.markFloatMove(panel, rect, run.windowDrag.grab);
-        if (duration <= 0) return;
+        if (!useLag || duration <= 0) return;
         const lag: NonNullable<DragRun["lag"]> = {pressed: at, duration: duration * LAG_PACE, by: {x: 0, y: 0}, last: null, spent: 0, left: 1, point};
         run.lag = lag;
         requestAnimationFrame((now) => catchUp(lag, now));
@@ -1092,17 +1093,17 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             if (source.kind === "container") return true;
             run.places = arrangedOf(source)?.places() ?? [];
             if (source.kind === "panel") {
-                // 窗本身就在跟手，不走实时布局：它没有卡片可缩，候选文档里它已经没了。
+                // 窗本身就在跟手，不走实时布局：它没有卡片可缩，候选文档里它已经没了；已有浮窗不开 lag 滞后补完。
                 const rect = options.floats().find((float) => float.id === source.panel)?.rect;
                 const recorded = options.doc().floats.find((float) => float.panel === source.panel)?.rect;
                 if (rect === undefined || recorded === undefined || at === null) return false;
-                holdWindow(source.panel, rect, recorded, at);
+                holdWindow(source.panel, rect, recorded, at, false);
                 return true;
             }
             const lifted = keyboard || at === null ? null : (arrangedOf(source)?.lift(treeOrigin()) ?? null);
             if (lifted !== null && at !== null) {
                 run.lifted = lifted.panel;
-                holdWindow(lifted.panel, lifted.rect, lifted.rect, at);
+                holdWindow(lifted.panel, lifted.rect, lifted.rect, at, true);
                 // 窗这时还没画出来，指针又可能不再动：画出来以后再放一次。
                 const {windowDrag} = run;
                 void nextTick(() => {

@@ -855,22 +855,55 @@ defineExpose({
 }
 
 /* 场景右侧的视图浮在稿纸上（docs/specs/ui/workbench-shell.md 输出 46）：和稿面上别的浮层一样的圆角与投影，底色接近稿纸，靠它们分出层次。 */
-.workbench-surface :deep(.nb-grid-frame[data-leaf^="scene-float:"]),
+.workbench-surface :deep(.nb-grid-frame[data-leaf^="scene-float:"]) {
+    --part-radius: var(--radius-window);
+    /* 内层卡片不再继承动态圆角变量，由带 `overflow: clip` 的外框直接裁切，圆角过渡只算外框本身。 */
+    --shell-card-radius: 0px;
+    --nb-layout-card-radius: var(--radius-window);
+    --nb-layout-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), var(--shadow-float);
+    border-radius: var(--part-radius);
+}
+
 .workbench-surface :deep(.nb-grid-content[data-content-leaf^="scene-float:"]) {
     --part-radius: var(--radius-window);
-    --shell-card-radius: var(--part-radius);
-    --nb-layout-card-radius: var(--part-radius);
-    --nb-layout-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), var(--shadow-float);
+    /* 内容层自带 `overflow: clip` 直接按 `--part-radius` 裁切，不经可继承的 `--shell-card-radius` 传进整棵卡片子树。 */
+    --shell-card-radius: 0px;
+    border-end-start-radius: var(--part-radius);
+    border-end-end-radius: var(--part-radius);
+}
+
+/* 自绘头的浮窗内容顶到上缘，四个角都是窗的圆角；包一层 `:where` 让特异性不压过下面的落回与起拖规则。 */
+.workbench-surface :deep(.nb-grid-content[data-content-leaf^="scene-float:"]:where(:has(> .nb-grid-content__body > .workbench-surface__content > .workbench-surface__content-clip[data-own-head]))) {
+    border-start-start-radius: var(--part-radius);
+    border-start-end-radius: var(--part-radius);
 }
 
 /*
- * 从场景右侧视图里分出来的一面拿在手里时像被轻轻抬起：大一点点、影子深一层，松手落回去。外框、内容与按钮是三层，各自绕手抓住的那一点（`--part-grab-*`，外壳写）放大，矩形一样所以对得齐，那一点一直在手下。
- * 拿起与放下只过渡这几样，位置照样跟手。圆角登记成带类型的属性才能过渡：外框、卡片与内容的裁切都从它算。
+ * 从场景右侧视图里分出来的一面拿在手里时像被轻轻抬起：大一点点、影子深一层，松手落回去。外框、内容与按钮是三层，各自绕手抓住的那一点（`--part-grab-*`，外壳直接写在这三层上）放大，矩形一样所以对得齐，那一点一直在手下。
+ * 拿起与放下只过渡这几样，位置照样跟手。圆角与抓点均登记为不继承，过渡与写入只影响这三层外壳元素自身，不向卡片内容子树传播。
  */
 @property --part-radius {
     syntax: "<length>";
-    inherits: true;
+    inherits: false;
     initial-value: 0px;
+}
+
+@property --part-from-radius {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 12px;
+}
+
+@property --part-grab-x {
+    syntax: "<length-percentage>";
+    inherits: false;
+    initial-value: 50%;
+}
+
+@property --part-grab-y {
+    syntax: "<length-percentage>";
+    inherits: false;
+    initial-value: 50%;
 }
 
 .workbench-surface {
@@ -887,6 +920,9 @@ defineExpose({
 /* 放回去：滑到位时和面板里的那张卡一个样，换过去看不出来。窗头按钮先收掉，它让出来的地方还给条数。 */
 .workbench-surface :deep(:is(.nb-grid-frame, .nb-grid-content)[data-part-landing]) {
     --part-radius: var(--part-from-radius, 12px);
+}
+
+.workbench-surface :deep(.nb-grid-frame[data-part-landing]) {
     --nb-layout-card-shadow: var(--part-from-shadow, var(--elevation-paper));
 }
 

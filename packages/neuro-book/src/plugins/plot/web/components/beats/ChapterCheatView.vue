@@ -743,8 +743,8 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                                         <template #sheet="{attrs}"><ChapterSheetHead v-bind="attrs" :heading="text('cheat.tabOutline')" :chapter="nameOn(outlineView.chapter)" :count="outlineCount" :drag-hint="attrs['data-scene-detach'] === undefined ? null : text('cheat.dragOut')" /></template>
                                         <ChapterOutlineLeaf :plot="plot" />
                                     </ChapterCard>
-                                    <!-- 紧跟在细纲卡下面：写手拿到的就是上面这份细纲加上别的几段，开头几行一直露着。一条节拍都没有时没有可拼的。 -->
-                                    <Transition :css="false" v-bind="ROW_MOTION"><ChapterBriefCard v-if="loop.brief.available && (outlineView.data?.groups.length ?? 0) > 0" v-model:open="briefOpen" class="ccv-brief" :active="shown === 'outline'" :state="loop.brief" :beat-text="(beat) => items.find((item) => item.beatId === beat)?.text ?? null" /></Transition>
+                                    <!-- 紧跟在细纲卡下面：写手拿到的就是上面这份细纲加上别的几段，开头几行一直露着。一条节拍都没有或正留着上一章细纲时不画、不请求。 -->
+                                    <Transition :css="false" v-bind="ROW_MOTION"><ChapterBriefCard v-if="loop.brief.available && !stale.outline.value && (outlineView.data?.groups.length ?? 0) > 0" v-model:open="briefOpen" class="ccv-brief" :active="shown === 'outline' && !stale.outline.value" :state="loop.brief" :beat-text="(beat) => items.find((item) => item.beatId === beat)?.text ?? null" /></Transition>
                                 </template>
                             </div>
                         </Transition>

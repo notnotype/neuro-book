@@ -41,7 +41,7 @@ import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
 import {AGENT_CONVERSATION_CONTAINER, zenEditorPanel} from "../state/scene-projection";
-import {companionCorner, heldCardSize, PART_MAX_HEIGHT, layoutSceneFloat, layoutSceneFloats, SCENE_DOCK_BAND, SCENE_NARROW_WIDTH, sceneFloatPanelId, spotForCompanion, spotForPart} from "../state/scene-floats";
+import {companionCorner, heldCardSize, isSceneFloatPanel, PART_MAX_HEIGHT, layoutSceneFloat, layoutSceneFloats, SCENE_DOCK_BAND, SCENE_NARROW_WIDTH, sceneFloatPanelId, spotForCompanion, spotForPart} from "../state/scene-floats";
 import type {SceneClearBand, SceneFloatLayouts, SceneFloatRoom} from "../state/scene-floats";
 import {scenePieces} from "../state/scene-store";
 import type {LiftedPart} from "../state/scene-store";
@@ -2160,10 +2160,53 @@ const sceneDragRules: SceneDragRules = {
         if (from !== undefined) void nextTick(() => landCard(lifted.viewId, from));
     },
 };
-/** 一扇场景浮窗的三层：外框、内容、窗头按钮，都是网格根的直接子元素、矩形一样。外框在最前。 */
-function floatLayers(viewId: string): HTMLElement[] {
-    const panel = CSS.escape(sceneFloatPanelId(viewId));
+/** 一扇浮窗的三层：外框、内容、窗头按钮，都是网格根的直接子元素、矩形一样。外框在最前。 */
+function floatLayersOf(panelId: string): HTMLElement[] {
+    const panel = CSS.escape(panelId);
     return ["data-leaf", "data-content-leaf", "data-float-chrome"].flatMap((name) => [...hostEl.value?.querySelectorAll<HTMLElement>(`[${name}="${panel}"]`) ?? []]);
+}
+/** 一扇场景浮窗的三层：外框、内容、窗头按钮。外框在最前。 */
+function floatLayers(viewId: string): HTMLElement[] {
+    return floatLayersOf(sceneFloatPanelId(viewId));
+}
+/** 写在一扇场景浮窗三层上的拖动样式（抓点与起止圆角/投影），不挂工作台根元素以免起拖触发整页重算样式。 */
+type FloatDragStyle = {
+    readonly panel: string;
+    layers: HTMLElement[];
+    readonly grab: GridDropPoint;
+    readonly from: {readonly radius: string; readonly shadow: string} | null;
+};
+let floatDragStyle: FloatDragStyle | null = null;
+let settlingFloatLayers: HTMLElement[] | null = null;
+let floatDragStyleGen = 0;
+function flushSettlingFloatStyle(): void {
+    if (settlingFloatLayers === null) return;
+    clearFloatDragStyle(settlingFloatLayers);
+    settlingFloatLayers = null;
+}
+function writeFloatDragStyle(entry: FloatDragStyle): void {
+    const layers = floatLayersOf(entry.panel);
+    entry.layers = layers;
+    const [frame] = layers;
+    for (const layer of layers) {
+        layer.style.setProperty("--part-grab-x", `${String(entry.grab.x)}px`);
+        layer.style.setProperty("--part-grab-y", `${String(entry.grab.y)}px`);
+        if (entry.from !== null && !layer.hasAttribute("data-float-chrome")) {
+            layer.style.setProperty("--part-from-radius", entry.from.radius);
+        }
+    }
+    // 投影只在外框层画，且外框层里没有卡片内容子树。
+    if (entry.from !== null && frame !== undefined) frame.style.setProperty("--part-from-shadow", entry.from.shadow);
+}
+function clearFloatDragStyle(layers: ReadonlyArray<HTMLElement>, options: {readonly keepGrab?: boolean} = {}): void {
+    for (const layer of layers) {
+        if (!options.keepGrab) {
+            layer.style.removeProperty("--part-grab-x");
+            layer.style.removeProperty("--part-grab-y");
+        }
+        layer.style.removeProperty("--part-from-radius");
+        layer.style.removeProperty("--part-from-shadow");
+    }
 }
 /** 上一次用手从主视图里拿起来的是哪一张、多大：放下时（`commitDrop`）窗照这么大。 */
 let pickedUp: {readonly viewId: string; readonly card: GridExtent; readonly radius: string; readonly shadow: string} | null = null;
@@ -2201,11 +2244,13 @@ watch(() => {
 let landings = 0;
 function landWindow(lifted: LiftedPart): void {
     const {scenes} = props;
+    const panel = sceneFloatPanelId(lifted.viewId);
     const layers = floatLayers(lifted.viewId);
     const [frame] = layers;
     const duration = frame === undefined ? 0 : motionMs(frame, "--motion-move");
     if (scenes === undefined || frame === undefined || duration <= 0) {
         scenes?.actions.setLifted(null);
+        if (floatDragStyle?.panel !== panel) clearFloatDragStyle(layers);
         return;
     }
     const [x = 0, y = 0] = getComputedStyle(frame).translate.split(" ").map((part) => Number.parseFloat(part) || 0);
@@ -2224,6 +2269,7 @@ function landWindow(lifted: LiftedPart): void {
         const to = slot?.getBoundingClientRect();
         if (home?.form !== "stacked" || slot == null || to === undefined || to.width === 0 || scenes.state.ephemeral.lifted?.landing !== turn) {
             over();
+            if (floatDragStyle?.panel !== panel) clearFloatDragStyle(layers);
             return;
         }
         const canvas = canvasRect()!;
@@ -2232,18 +2278,20 @@ function landWindow(lifted: LiftedPart): void {
         const height = Math.min(wanted, Math.max(SHELL_ISLAND_HEAD_HEIGHT, visibleBottom(slot) - to.top));
         const from = landing.rect!;
         const keyframes = [{translate: "0px 0px", width: `${String(from.width)}px`, height: `${String(from.height)}px`}, {translate: `${String(to.left - canvas.left - from.x)}px ${String(to.top - canvas.top - from.y)}px`, width: `${String(to.width)}px`, height: `${String(height)}px`}];
-        const moves = layers.filter((layer) => layer.isConnected).map((layer) => {
-            layer.setAttribute("data-part-landing", "");
-            return layer.animate(keyframes, {duration, easing: getComputedStyle(layer).getPropertyValue("--ease-layout") || "ease-out", fill: "forwards"});
-        });
+        const connected = layers.filter((layer) => layer.isConnected);
+        // 先读完 `--ease-layout` 再批量写 `data-part-landing` 并启动动画，避免循环内交替读写触发多次样式刷新。
+        const easing = connected[0] === undefined ? "ease-out" : (getComputedStyle(connected[0]).getPropertyValue("--ease-layout").trim() || "ease-out");
+        for (const layer of connected) layer.setAttribute("data-part-landing", "");
+        const moves = connected.map((layer) => layer.animate(keyframes, {duration, easing, fill: "forwards"}));
         // 浮窗里滚下去看过的，落回去时先回到开头：面板里的卡是从头画的。
-        for (const scroller of layers.flatMap((layer) => [...layer.querySelectorAll<HTMLElement>("[data-window-scroll]")])) scroller.scrollTo({top: 0, behavior: "smooth"});
+        for (const scroller of connected.flatMap((layer) => [...layer.querySelectorAll<HTMLElement>("[data-window-scroll]")])) scroller.scrollTo({top: 0, behavior: "smooth"});
         await Promise.allSettled(moves.map((move) => move.finished));
         over();
         await nextTick();
-        // 中途又被拿起来的那扇窗还在，不能留着终点的样子。
+        // 中途又被拿起来的那扇窗还在，不能留着终点的样子；若已开启新一轮拖动，保留新拖动写入的抓点样式。
         for (const move of moves) move.cancel();
         for (const layer of layers) layer.removeAttribute("data-part-landing");
+        if (floatDragStyle?.panel !== panel) clearFloatDragStyle(layers);
     });
 }
 /** 这个元素在滚动区里最多看得到哪里。 */
@@ -2292,14 +2340,48 @@ onMounted(() => {
         moveGhost: (point) => feedback.value?.moveGhost(point),
         floats: () => props.layout.actions.floats(),
         markFloatMove: (panel, rect, grab) => {
-            // 抬起、落下的放大都绕着手抓住的那一点，不绕中心：不然那一点会从手下漂开。
-            const root = surface.value?.rootElement();
-            if (grab !== undefined && root != null) {
-                root.style.setProperty("--part-grab-x", `${String(grab.x)}px`);
-                root.style.setProperty("--part-grab-y", `${String(grab.y)}px`);
-                if (pickedUp !== null && panel === sceneFloatPanelId(pickedUp.viewId)) {
-                    root.style.setProperty("--part-from-radius", pickedUp.radius);
-                    root.style.setProperty("--part-from-shadow", pickedUp.shadow);
+            const gen = ++floatDragStyleGen;
+            flushSettlingFloatStyle();
+            if (panel === null) {
+                props.layout.actions.previewFloat(null, null, "move");
+                const active = floatDragStyle;
+                floatDragStyle = null;
+                if (active === null) return;
+                // 正在走 `landWindow` 落回面板的由落回动画收尾统一清理，不提前撤掉起止圆角与投影。
+                const lifted = props.scenes?.state.ephemeral.lifted ?? null;
+                if (lifted?.landing !== undefined && sceneFloatPanelId(lifted.viewId) === active.panel) return;
+                const layers = active.layers.length > 0 ? active.layers : floatLayersOf(active.panel);
+                clearFloatDragStyle(layers, {keepGrab: true});
+                settlingFloatLayers = layers;
+                // 放下成浮窗时保持抓点直到缩小过渡收尾，避免松手瞬间绕中心跳动；没有缩放过渡则立刻清干净。
+                void nextTick(() => {
+                    if (floatDragStyleGen !== gen) return;
+                    const [frame] = layers;
+                    const settle = frame?.isConnected ? frame.getAnimations?.().find((animation) => "transitionProperty" in animation && animation.transitionProperty === "scale") : undefined;
+                    if (settle === undefined) flushSettlingFloatStyle();
+                    else void settle.finished.catch(() => undefined).then(() => {
+                        if (floatDragStyleGen === gen) flushSettlingFloatStyle();
+                    });
+                });
+                return;
+            }
+            if (floatDragStyle !== null && floatDragStyle.panel !== panel) {
+                clearFloatDragStyle(floatDragStyle.layers);
+                floatDragStyle = null;
+            }
+            // 抬起、落下的放大都绕着手抓住的那一点，不绕中心：只写到该场景浮窗的三层元素，不碰工作台根元素。
+            if (grab !== undefined && isSceneFloatPanel(panel)) {
+                const from = pickedUp !== null && panel === sceneFloatPanelId(pickedUp.viewId)
+                    ? {radius: pickedUp.radius, shadow: pickedUp.shadow}
+                    : null;
+                const entry: FloatDragStyle = {panel, layers: [], grab, from};
+                floatDragStyle = entry;
+                writeFloatDragStyle(entry);
+                // 从面板刚拿起的卡此刻三层尚未挂载；同一微任务补写后在首帧样式计算前到位，`@starting-style` 照常生效。
+                if (entry.layers.length === 0) {
+                    void nextTick(() => {
+                        if (floatDragStyleGen === gen && floatDragStyle === entry) writeFloatDragStyle(entry);
+                    });
                 }
             }
             props.layout.actions.previewFloat(panel, rect ?? null, "move");
@@ -2314,7 +2396,15 @@ onMounted(() => {
         commit: commitDrop,
     });
 });
-onBeforeUnmount(() => drag.value?.dispose());
+onBeforeUnmount(() => {
+    floatDragStyleGen++;
+    flushSettlingFloatStyle();
+    if (floatDragStyle !== null) {
+        clearFloatDragStyle(floatDragStyle.layers);
+        floatDragStyle = null;
+    }
+    drag.value?.dispose();
+});
 
 const feedback = useTemplateRef<InstanceType<typeof WorkbenchDragFeedback>>("feedback");
 

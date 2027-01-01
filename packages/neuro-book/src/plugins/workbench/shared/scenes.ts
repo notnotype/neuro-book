@@ -66,9 +66,9 @@ const CANON_REVISIONS_VIEW = "nbook.canon.revisions";
 const AGENT_CONVERSATION_VIEW = "nbook.agent.conversation";
 const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
 const CHAPTER_DRAFT_VIEW = "nbook.plot.chapter-draft";
-/** “本章剧情”里能单独摆出来的几张卡；视图登记在剧情插件里（`plot/shared/sidebar.ts`）。 */
 /** “本章剧情”的纸卡离它两边各这么远，同 `ChapterCheatView.vue` 里 `.ccv-content` 的左右内边距。 */
 const CHAPTER_CARD_INSET = 10;
+/** “本章剧情”里能单独摆出来的几张卡；视图登记在剧情插件里（`plot/shared/sidebar.ts`）。 */
 const CHAPTER_CARD_VIEWS = [
     "nbook.plot.chapter-beats",
     "nbook.plot.chapter-outline",
