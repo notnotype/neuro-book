@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
- * 场景模式的顶栏三段（同名 .md，w00076 t16 方案 A + scene-actions-r2）：
- * 应用菜单、书名与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜无底槽「场景 / IDE」。
+ * 场景模式的顶栏三段（同名 .md，w00076 t16 方案 A + scene-actions-r2 + item 283 全局入口统一）：
+ * 应用菜单、书名与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜无底槽「场景 / IDE」+ 日夜、设置、头像（与 IDE 模式右端完全统一）。
  * 四个场景原来摆在顶栏右上角的动作已迁至各自主画布头栏最右端；侧栏收起钮在左岛头右端（收起后在主区左上角露出展开钮）；
- * 头像、设置与日夜在场景最底细栏；本组件画在 `WorkbenchTitleBar` 的三栏网格里，只发事件。
+ * 本组件画在 `WorkbenchTitleBar` 的三栏网格里，只发事件。
  */
+import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {DropdownMenu, IconButton, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
+import type {Component} from "vue";
 
 import type {WorkbenchMode} from "../../shared/scenes";
 import {useWorkbenchText} from "../text";
@@ -37,6 +39,12 @@ const props = defineProps<{
     leading: ReadonlyArray<StripEntry>;
     /** 是否有其它 Bot 正在等你处理：只在为真时于顶栏右端亮一枚安静的状态点（fusion.md 规则 5）。 */
     botWaiting?: boolean;
+    /** 此刻生效的明暗：明暗按钮画相反的那一个；不给时不画。 */
+    appearance?: "light" | "dark";
+    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，不画齿轮。 */
+    settings?: {readonly open: boolean; readonly shortcut?: string | null} | null;
+    /** 账号头像组件（`workbench.account`）；账户插件未启用或加载失败时为 null，不画头像。 */
+    account?: Component | null;
     /** 应用菜单：四组菜单与软件设置。 */
     menuItems: DropdownMenuItemData[];
 }>();
@@ -51,6 +59,8 @@ const emit = defineEmits<{
     (event: "open-project"): void;
     (event: "select-scene", sceneId: string): void;
     (event: "set-mode", mode: WorkbenchMode): void;
+    (event: "set-appearance", appearance: "light" | "dark"): void;
+    (event: "toggle-settings"): void;
     (event: "run-item", itemId: string): void;
     (event: "focus-waiting-bot"): void;
 }>();
@@ -94,8 +104,11 @@ const modeOptions = computed<ViewSwitchOption[]>(() => [
 /** 最窄一档（< 720px）才把作品名与前置条目收进应用菜单；`compact`（720–1019px）因场景条已收为下拉，两侧空间充裕仍保留作品名与前置条目。 */
 const showLeading = computed(() => tier.value !== "narrow");
 const showName = showLeading;
-/** 仅在有等待状态点存在时，和「场景 / IDE」之间画一条细分隔线；平时顶栏右段只留「场景 / IDE」。 */
+/** 仅在有等待状态点存在时，和「场景 / IDE」之间画一条细分隔线。 */
 const showWaitingDivider = computed(() => tier.value !== "narrow" && props.botWaiting === true);
+const hasGlobalTools = computed(() => props.appearance !== undefined || props.settings != null || props.account != null);
+const appearanceTitle = computed(() => text(props.appearance === "dark" ? "titlebar.appearance.toLight" : "titlebar.appearance.toDark"));
+const settingsTitle = computed(() => (props.settings?.shortcut == null ? text("titlebar.appSettings") : `${text("titlebar.appSettings")} (${props.settings.shortcut})`));
 
 /** 放不下的前置条目排在应用菜单最前面，应用菜单在后；场景动作已在主画布头栏右端，不再进应用菜单。 */
 const menuItems = computed<DropdownMenuItemData[]>(() => {
@@ -215,6 +228,36 @@ function onMode(value: unknown): void {
                 data-titlebar-mode-switch
                 @update:model-value="onMode"
             />
+            <template v-if="hasGlobalTools">
+                <span v-if="tier !== 'narrow'" class="scene-bar__divider scene-bar__divider--tools" aria-hidden="true"></span>
+                <span class="scene-bar__tools">
+                    <IconButton
+                        v-if="appearance !== undefined"
+                        size="sm"
+                        :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
+                        :aria-label="appearanceTitle"
+                        :title="appearanceTitle"
+                        class="scene-bar__tool"
+                        data-titlebar-appearance
+                        @click="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')"
+                    />
+                    <IconButton
+                        v-if="settings != null"
+                        size="sm"
+                        icon-class="i-lucide-settings"
+                        :aria-label="text('titlebar.appSettings')"
+                        :title="settingsTitle"
+                        :aria-pressed="settings.open"
+                        class="scene-bar__tool nbook-toggle"
+                        data-titlebar-settings
+                        v-bind="nbTarget('workbench.titlebar', 'settings')"
+                        @click="emit('toggle-settings')"
+                    />
+                    <span v-if="account != null" class="scene-bar__account" data-titlebar-account>
+                        <component :is="account" placement="titlebar" />
+                    </span>
+                </span>
+            </template>
         </div>
     </div>
 </template>
@@ -230,18 +273,20 @@ function onMode(value: unknown): void {
     min-width: 0;
 }
 
-/* 场景动作｜场景与 IDE 之间的细分隔线：安静分层，不喧宾夺主。 */
+/* 右段控件间距与 IDE 标题栏右组（`var(--space-1)`）保持一致，确保场景 ↔ IDE 切换时最右端「场景/IDE + 日夜/设置/头像」零位移对齐。 */
+.scene-bar__end > .scene-bar__group {
+    gap: var(--space-1);
+    justify-content: flex-end;
+}
+
+/* 细分隔线：安静分层；`--tools` 与 IDE 模式的 `.workbench-titlebar__divider` 尺寸完全一致。 */
 .scene-bar__divider {
     flex: none;
     width: var(--border-w);
-    height: 14px;
-    margin-inline: 4px;
+    height: 16px;
+    margin-inline: var(--space-1);
     background: var(--border-strong);
-    opacity: 0.55;
-}
-
-:is([data-tier="medium"], [data-tier="compact"]) .scene-bar__divider {
-    margin-inline: 2px;
+    opacity: 0.6;
 }
 
 [data-tier="narrow"] > .scene-bar__group {
@@ -258,9 +303,33 @@ function onMode(value: unknown): void {
     padding-inline-end: var(--nb-window-controls-width, 0px);
 }
 
-/* 放不下时向左溢出（朝中间），不压到窗口按钮下面。 */
-.scene-bar__end > .scene-bar__group {
-    justify-content: flex-end;
+/* 右端全局工具组（日夜、设置、头像）：与 IDE 模式 `.workbench-titlebar__tools` 同尺寸同间距。 */
+.scene-bar__tools {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    --account-avatar-cutout: var(--shell-ground, var(--bg-panel));
+}
+
+.scene-bar__tool {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-button-md);
+    color: inherit;
+    font-size: 10.4px;
+}
+
+.scene-bar__account {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    margin-inline-start: 4px;
+}
+
+[data-tier="narrow"] .scene-bar__account {
+    margin-inline-start: 2px;
 }
 
 .scene-bar__center {

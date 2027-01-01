@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 账号头像（同名 .md）：书架右上角、工作台场景最底细栏左端与 IDE 活动栏底部（及隐藏活动栏时的标题栏最右）共用；点开浮层，里面是账号面板。 */
+/** 账号头像（同名 .md）：书架右上角与工作台顶栏右上角（场景模式与 IDE 模式统一）共用；点开浮层，里面是账号面板。 */
 import {Popover} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 

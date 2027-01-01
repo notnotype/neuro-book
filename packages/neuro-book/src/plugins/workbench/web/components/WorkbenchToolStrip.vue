@@ -5,7 +5,6 @@
  */
 import {Badge, DropdownMenu, IconButton, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import type {Component} from "vue";
 
 import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {layoutStrip} from "../items/item-strip";
@@ -86,8 +85,6 @@ const props = withDefaults(defineProps<{
     moreLabel: string;
     entries: ReadonlyArray<ToolStripEntry>;
     items?: ReadonlyArray<ToolStripItem>;
-    /** 左轨底部的账号头像组件（`workbench.account`）；没有贡献或加载失败时为 null，不画占位。 */
-    account?: Component | null;
     /** 入口的可访问描述：怎么拿起拖动。每个入口都能拖。 */
     dragHint?: string;
     /** 这个入口留着盒子、看不见：它正被拖着（实时布局），别的入口让出它的位置。 */
@@ -101,7 +98,7 @@ const props = withDefaults(defineProps<{
     slideToken?: number;
     /** 当前容器借来的视图段；没有是 null。 */
     segment?: ToolStripSegment | null;
-}>(), {region: "sidebar", side: undefined, joined: false, items: () => [], account: null, dragHint: "", placeholder: null, highlighted: null, slideToken: 0, segment: null});
+}>(), {region: "sidebar", side: undefined, joined: false, items: () => [], dragHint: "", placeholder: null, highlighted: null, slideToken: 0, segment: null});
 
 /** 提示与菜单开在侧轨外侧：左轨往右开，右轨往左开，不压到窗口边外。 */
 const edge = computed(() => props.side ?? (props.region === "sidebar" ? "start" : "end"));
@@ -464,10 +461,6 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
                     </span>
                 </Tooltip>
             </template>
-            <!-- 账号头像位（`workbench.account`，输出 40）：与书架与场景顶栏共用同一组件与面板，向右展开，挂 `data-rail-item` 接入侧轨键盘漫游。 -->
-            <div v-if="account !== null" class="workbench-tool-strip__account" data-activity-account>
-                <component :is="account" placement="rail" />
-            </div>
         </div>
     </nav>
 </template>
@@ -878,15 +871,5 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
 .workbench-tool-strip__placeholder-icon {
     width: var(--text-sm);
     height: var(--text-sm);
-}
-
-/* 活动栏底部的账号头像格：与上排按钮同为 32px 格位，28px 圆形头像居中，警示点外圈跟随活动栏表面色。 */
-.workbench-tool-strip__account {
-    display: grid;
-    flex: 0 0 auto;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    --account-avatar-cutout: var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)));
 }
 </style>

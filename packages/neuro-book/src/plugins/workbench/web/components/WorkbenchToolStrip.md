@@ -20,7 +20,6 @@
 - 组件给每个入口写 `data-tool-entry`（容器 id）与稳定名 `workbench.container` 加容器 id，活动栏项写 `workbench.activity` 加项 id（`data-nb-target`、`data-nb-key`，[`agent/page-agent.md`](../../../../../../../docs/specs/agent/page-agent.md) 输出 6；Agent 的引导按它们找控件，不改名）。每个入口都是拖动源，可访问描述写怎么拿起（输出 46）：只含一个视图的入口另写 `data-tool-view`（视图 id），拖它就是拖这个视图；含几个视图的入口没有这个标记，宿主让它只在入口条里换序。条目区写 `data-tool-band`，它是工具视图的落点（输出 45），判定与插入线由宿主的拖动做。指针落在一个入口上（放下会并入这个容器）时，宿主经 `highlighted` 让这个入口盖一层并入的高亮，样子同面板的并入盖层（`--layout-merge-fill` 的底、`--layout-merge-border` 的内描边），入口写 `data-tool-merge`。实时布局下活动栏和别的标签条一样吸收来源：`placeholder` 这个入口留着盒子、看不见，别的入口滑开（`--motion-move`，只在拖动中开）。
 - 入口的右键或菜单键发 `context-menu`（容器的菜单由宿主开，没有菜单项时宿主不开）。菜单键时坐标是入口朝着区域那一侧的上角（左轨右上角、右轨左上角），菜单往区域那边开。
 - 底段有命令的条目点了发 `run-item(id)`；不可用时停用，原因写在原生 `title`（停用的按钮不触发悬停提示组件）。声明了切换状态的带 `aria-pressed`。
-- 底段末尾在传入 `account` 时渲染账号头像组件（`workbench.account`，传 `placement="rail"`，占 32×32 格位、向右展开面板，并经 `data-rail-item` 接入侧轨方向键漫游）；未传或为 null 时不画。
 - 底段的占位不可聚焦、不可点，读屏读作一张带标题的图。
 - 整条是一个 `nav` 地标，带 `data-rail`（区域）、`data-rail-state`（此刻生效的展开状态：`collapsed` 或 `expanded`，被预算拒绝时是 `collapsed`）、和区域卡片相连时的 `data-rail-joined`（不相连时没有这个属性，不写 `"false"`）。
 - 整条是一条纵向工具条（输出 50 的“焦点与读屏”）：带 `data-rail-item` 的项（入口、“更多”、底段的可用项，以及视图借来的那一段里视图画的项）按 DOM 顺序是一条，只有一项 `tabindex=0`；上下方向键（展开后入口横排，改成左右）、Home、End 在条里走，不绕回；藏起来的项（`hidden` 里的、藏起来的入口带里的）不算。Tab 进来的是上次在条里的那一项，它不在了是按下的入口，再没有是第一项。条里的项增删（视图段 Teleport 进来、换画法）时重排。
@@ -86,8 +85,6 @@ type Props = {
     entries: ReadonlyArray<ToolStripEntry>;
     /** 底段；默认无。 */
     items?: ReadonlyArray<ToolStripItem>;
-    /** 左轨底部的账号头像组件（`workbench.account`）；默认 null。 */
-    account?: Component | null;
     /** 入口的可访问描述（每个入口都能拖）；默认不写。 */
     dragHint?: string;
     /** 这个入口（容器 id）留着盒子、看不见：它正被拖着（实时布局）。宿主在这里排序时会把它显示出来、写 `translate` 让它竖着跟手，所以它不参与换位过渡。 */

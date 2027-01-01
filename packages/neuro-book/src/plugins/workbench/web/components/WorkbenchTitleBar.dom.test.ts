@@ -289,29 +289,35 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("场景顶栏右端只留「场景 / IDE」，不画场景动作、日夜、齿轮与头像；应用菜单里仍有软件设置", async () => {
+        it("场景顶栏右端与 IDE 模式统一为「场景 / IDE｜日夜、设置、头像」，不画场景动作；应用菜单里仍有软件设置", async () => {
             const wrapper = mountScene();
             expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
             expectGrouped(wrapper.element);
             const end = wrapper.get(".scene-bar__end").element;
-            const ordered = [...end.querySelectorAll("[data-scene-action], [data-titlebar-scene-action], [data-titlebar-mode-switch], [data-titlebar-appearance], [data-titlebar-settings], [data-account-avatar]")].map((el) =>
-                el.hasAttribute("data-titlebar-mode-switch") ? "mode" : "unexpected",
+            const ordered = [...end.querySelectorAll("[data-scene-action], [data-titlebar-scene-action], [data-titlebar-mode-switch], [data-titlebar-appearance], [data-titlebar-settings], [data-titlebar-account]")].map((el) =>
+                el.hasAttribute("data-titlebar-mode-switch") ? "mode"
+                    : el.hasAttribute("data-titlebar-appearance") ? "appearance"
+                        : el.hasAttribute("data-titlebar-settings") ? "settings"
+                            : el.hasAttribute("data-titlebar-account") ? "account"
+                                : "unexpected",
             );
-            expect(ordered).toEqual(["mode"]);
-            expect(wrapper.find("[data-titlebar-appearance]").exists()).toBe(false);
-            expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
-            expect(wrapper.find("[data-account-avatar]").exists()).toBe(false);
+            expect(ordered).toEqual(["mode", "appearance", "settings", "account"]);
+            expect(wrapper.get("[data-titlebar-account] [data-account-avatar]").attributes("data-placement")).toBe("titlebar");
+            await wrapper.get("[data-titlebar-appearance]").trigger("click");
+            expect(wrapper.emitted("set-appearance")).toEqual([["dark"]]);
+            await wrapper.get("[data-titlebar-settings]").trigger("click");
+            expect(wrapper.emitted("toggle-settings")).toHaveLength(1);
             const entry = wrapper.get("[data-titlebar-menu-entry]");
             await entry.trigger("keydown", {key: "Enter"});
             await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
             const items = [...document.querySelectorAll<HTMLElement>("[role=menu] [role=menuitem]")];
             expect(items.map((item) => item.textContent?.trim())).toEqual(["编辑", "视图", "软件设置"]);
             items.find((item) => item.textContent?.trim() === "软件设置")!.click();
-            await vi.waitFor(() => expect(wrapper.emitted("toggle-settings")).toHaveLength(1));
+            await vi.waitFor(() => expect(wrapper.emitted("toggle-settings")).toHaveLength(2));
             wrapper.unmount();
         });
 
-        it("IDE 模式的标题栏右端次序为「布局｜场景/IDE｜日夜、齿轮（及隐藏活动栏时传入的头像）」；未传头像时不画；没有设置插件时没有齿轮", async () => {
+        it("IDE 模式的标题栏右端次序为「布局｜场景/IDE｜日夜、设置、头像」；未传头像时不画；没有设置插件时没有齿轮", async () => {
             const wrapper = mountScene({mode: "ide", account: null});
             expect(wrapper.find("[data-account-avatar]").exists()).toBe(false);
             const end = wrapper.get(".workbench-titlebar__end").element;
@@ -329,7 +335,7 @@ describe("WorkbenchTitleBar", () => {
             await wrapper.get("[data-titlebar-appearance]").trigger("click");
             expect(wrapper.emitted("set-appearance")).toEqual([["dark"]]);
 
-            // IDE 活动栏隐藏时由宿主传入 account：头像画在齿轮右边最右端。
+            // 传入 account：头像画在齿轮右边最右端。
             await wrapper.setProps({account: MockAvatar});
             expect(gear.element.nextElementSibling?.querySelector("[data-account-avatar]")).not.toBeNull();
             expect(wrapper.get("[data-account-avatar]").attributes("data-placement")).toBe("titlebar");
@@ -342,10 +348,10 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("最窄档（390px）收作品名与前置条目进 ☰，保留场景下拉与 IDE 按钮，不画场景动作", async () => {
+        it("最窄档（390px）收作品名与前置条目进 ☰，保留场景下拉、IDE 按钮与日夜/设置/头像，不画场景动作", async () => {
             const WorkbenchSceneBar = (await import("./WorkbenchSceneBar.vue")).default;
             const wrapper = mount(WorkbenchSceneBar, {
-                props: {width: 390, project: "星瑕", scenes, activeSceneId: "nbook.scene.writing", leading: [line], menuItems: [{id: "settings", label: "软件设置"}]},
+                props: {width: 390, project: "星瑕", scenes, activeSceneId: "nbook.scene.writing", leading: [line], appearance: "light" as const, settings: {open: false}, account: MockAvatar, menuItems: [{id: "settings", label: "软件设置"}]},
                 global: {provide: provideText(workbenchTestText("zh-CN"))},
                 attachTo: document.body,
             });
@@ -354,6 +360,9 @@ describe("WorkbenchTitleBar", () => {
             expect(wrapper.find("[data-scene-action]").exists()).toBe(false);
             expect(wrapper.find("[data-titlebar-scene-dropdown]").exists()).toBe(true);
             expect(wrapper.find("[data-titlebar-mode-switch]").exists()).toBe(true);
+            expect(wrapper.find("[data-titlebar-appearance]").exists()).toBe(true);
+            expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(true);
+            expect(wrapper.find("[data-titlebar-account] [data-account-avatar]").exists()).toBe(true);
             wrapper.unmount();
         });
 

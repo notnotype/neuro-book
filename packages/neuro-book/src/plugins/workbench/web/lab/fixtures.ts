@@ -450,7 +450,7 @@ export const fixtures: LabFixture[] = [
                 {id: "no-shelf", label: "没有书架插件：标志不可点", input: {props: {...base, project: "雾港"}}},
                 {id: "items", label: "带条目", input: {props: {...base, project: "雾港", items: [{id: "test.items.sync", text: "已同步", title: "同步状态", alignment: "right" as const, order: 0, priority: 0, command: null, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
                 {id: "long", label: "长英文项目名、英文界面与条目（窄宽度验收 35）", input: {props: {...base, project: "The Lighthouse Keeper's Chronicle, Volume Two", items: [{id: "test.items.sync", text: "Synced", title: "Sync status", alignment: "right" as const, order: 0, priority: 0, command: null, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
-                {id: "scene", label: "场景模式：6 景含扮演全展、无底槽浮纸切换、顶栏右段只留场景/IDE", input: {props: {...base, project: "星瑕", book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, shelf: "回到书架", mode: "scene" as const, settings: {open: false, shortcut: "Ctrl+,"}, appearance: "light" as const, activeSceneId: "nbook.scene.writing", scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}, {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"}], items: [{id: "test.items.line", text: "在看「回溯以后」", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.unpin", args: {}}, dismisses: true, tooltip: null, state: "warning" as const, disabledReason: null, icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null}]}}},
+                {id: "scene", label: "场景模式：6 景含扮演全展、无底槽浮纸切换、顶栏右段统一为场景/IDE + 日夜/设置", input: {props: {...base, project: "星瑕", book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, shelf: "回到书架", mode: "scene" as const, settings: {open: false, shortcut: "Ctrl+,"}, appearance: "light" as const, activeSceneId: "nbook.scene.writing", scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}, {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"}], items: [{id: "test.items.line", text: "在看「回溯以后」", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.unpin", args: {}}, dismisses: true, tooltip: null, state: "warning" as const, disabledReason: null, icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null}]}}},
             ];
         })(),
         // 场景 `long` 一直是英文界面，id 被 e2e 引用，所以点名。
@@ -471,7 +471,7 @@ export const fixtures: LabFixture[] = [
         component: "WorkbenchSceneBar",
         scenes: (() => {
             const base = {
-                width: 1440, project: "星瑕" as string | null, book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, activeSceneId: "nbook.scene.writing", menuItems: [{id: "file", label: "文件"}, {id: "settings", label: "软件设置"}],
+                width: 1440, project: "星瑕" as string | null, book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, activeSceneId: "nbook.scene.writing", appearance: "light" as const, settings: {open: false, shortcut: "Ctrl+,"}, menuItems: [{id: "file", label: "文件"}, {id: "settings", label: "软件设置"}],
                 scenes: [
                     {id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"},
                     {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"},
@@ -483,10 +483,10 @@ export const fixtures: LabFixture[] = [
                 leading: [{id: "test.items.line", text: "在看「回溯以后」", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.unpin", args: {}}, dismisses: true, tooltip: null, state: "warning" as const, disabledReason: null, icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null}],
             };
             return [
-                {id: "wide", label: "宽屏 1440：6 景含扮演全展、右段只留场景/IDE", input: {props: base}},
+                {id: "wide", label: "宽屏 1440：6 景含扮演全展、右段为场景/IDE + 日夜/设置", input: {props: base}},
                 {id: "medium", label: "中等宽 1080：6 景含扮演仍完整平铺", input: {props: {...base, width: 1080}}},
                 {id: "compact", label: "紧凑宽 920：整排场景优雅收为「当前场景 ▾」下拉", input: {props: {...base, width: 920}}},
-                {id: "narrow", label: "窄屏 390：场景下拉、前置条目进应用菜单、右段 IDE 按钮", input: {props: {...base, width: 390}}},
+                {id: "narrow", label: "窄屏 390：场景下拉、前置条目进应用菜单、右段 IDE 按钮与日夜/设置", input: {props: {...base, width: 390}}},
                 {id: "book-open", label: "书籍信息开着：书名按钮按下、小书的位置空着", input: {props: {...base, book: {title: "星瑕", color: "#2f63a8", open: true, out: true}}}},
                 {id: "no-project", label: "没有打开作品", input: {props: {...base, project: null, book: null}}},
                 {id: "wide-english", label: "英文界面", input: {props: base}},
