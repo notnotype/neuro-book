@@ -2783,5 +2783,6 @@ html[data-appearance="dark"] {
 </div>
 
 <script src="./topic3.js"></script>
+<script id="board-start">addEventListener("load",()=>setTimeout(()=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="圈范围");if(b)b.click()},400))</script>
 </body>
 </html>
