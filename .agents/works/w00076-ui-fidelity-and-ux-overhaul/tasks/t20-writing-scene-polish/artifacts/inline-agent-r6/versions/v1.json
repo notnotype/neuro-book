@@ -1,0 +1,57 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r6",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "底部行内写作 Agent 重构 R6（三席盲评）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "7eabfaffb00bf285b977af3431e60f14e1fb1287e8c72d74124879e63f8bd094",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "c/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-ia6-pick",
+            "type": "single",
+            "label": "底部行内写作 Agent 重构（R6），选哪一套骨架？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：呼吸式 Agent 轻舱（松烟墨底条 + 单行脉搏轨，无假拖拽杠）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：真可拖拽的 Agent 工作抽屉（贴纸书签 + 鼠标真可拖三档高度）"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：命令聚焦式写作 Agent（墨色镇纸底条 + 面包屑进度珠 + 互斥抽屉）"
+                },
+                {
+                    "value": "mix",
+                    "label": "各挑一块融合（附言里写挑哪块）"
+                },
+                {
+                    "value": "no",
+                    "label": "都不满意（附言里写）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T15:18:22.650Z"
+}
