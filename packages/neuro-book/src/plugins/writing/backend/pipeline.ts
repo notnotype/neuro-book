@@ -159,8 +159,6 @@ interface FlowStartPayload {
     readonly alternativeOf?: {readonly run: string};
     /** 所属候选批次：同批版本可互相原位替换，续写另起一批。 */
     readonly batchId?: string;
-    /** 换掉整章的：开写时正文的哈希，没有文件是 `absent`。收下时正文已经不是它，就先问作者。 */
-    readonly startedOn?: string;
     /** 开写时就查过：交代的话碰着这一章的保密，没发给写手。 */
     readonly instructionWithheld?: boolean;
     readonly maxRounds?: number;
@@ -407,11 +405,10 @@ export class WritingPipelineCore implements WritingPipelineService {
     /**
      * 稿子放在哪。接在后面时，正文还停在上一稿断掉的那一句，就接在同一段里，从断的地方往下写。
      */
-    async #landingFor(projectId: string, chapterId: string, path: string, wanted: DraftPlacement | undefined): Promise<{readonly placement: DraftPlacement; readonly join: DraftJoin; readonly startedOn?: string}> {
-        const found = await this.#chapterNow(projectId, chapterId, path);
-        const body = found?.body ?? "";
+    async #landingFor(projectId: string, chapterId: string, path: string, wanted: DraftPlacement | undefined): Promise<{readonly placement: DraftPlacement; readonly join: DraftJoin}> {
+        const body = await this.#bodyOf(projectId, chapterId, path);
         const placement = wanted ?? (body.trim() === "" ? "append" : "replace");
-        return placement === "append" ? {placement, join: this.#joinAt(projectId, chapterId, body)} : {placement, join: "paragraph", startedOn: found?.hash ?? "absent"};
+        return placement === "append" ? {placement, join: this.#joinAt(projectId, chapterId, body)} : {placement, join: "paragraph"};
     }
 
     #joinAt(projectId: string, chapterId: string, body: string): DraftJoin {
@@ -579,8 +576,7 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         // 精修的是同一稿，放的地方与候选批次跟着它。
         const source = await this.options.workflow.get(input.sourceRunId);
-        const startedOn = source.ok ? boundStartedOn(source.value.input) : null;
-        const landing = {...boundLanding(source.ok ? source.value.input : null), ...(startedOn === null ? {} : {startedOn})};
+        const landing = boundLanding(source.ok ? source.value.input : null);
         const batchId = this.#commitStore.versionOf(input.sourceRunId)?.batchId ?? (source.ok ? boundBatchId(source.value.input) : null) ?? input.sourceRunId;
         if (source.ok && source.value.summary.project !== null) await this.#clearStuck(source.value.summary.project, input.chapterId, undefined);
 
@@ -690,12 +686,10 @@ export class WritingPipelineCore implements WritingPipelineService {
             if (input.confirmed !== fingerprint) return askFirst("the part to be replaced was edited by the author", {removed, authored: authoredIn(removed, await this.#landedText(projectId, replacing.commit)), fingerprint, whole: false});
         }
         const wholeChapter = span === null && mode !== "append" && placement === "replace" && body.trim() !== "";
-        if (wholeChapter && found.value.startedOn !== currentHash) {
-            // 开写以后正文变过（或早先的运行没记开写时是哪一份）：换掉整章要先让作者看着会删掉什么。
+        if (wholeChapter) {
+            // 一律先让作者看着会删掉什么：各版一直留在清单里，几天后点“用这一版”的人不会记得它当初是要换整章的。
             const fingerprint = sha256Hex(body);
             if (input.confirmed !== fingerprint) return askFirst("the whole chapter would be replaced", {removed: body, authored: authoredIn(body, ""), fingerprint, whole: true});
-        } else if (wholeChapter && input.expectedBaselineHash === undefined) {
-            return failWriting("write-failed", "expectedBaselineHash is required when the draft replaces the whole chapter");
         }
 
         const selected = await this.#lockSelection(summary, ref);
@@ -829,9 +823,8 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         // 编辑器里还没存的字也算：按它看哪一版在用、改过没有，只是不据此记下撤回。
         const now = unsaved === undefined ? await this.#chapterNow(projectId, chapterId, ...knownPaths) : null;
-        const segments = unsaved !== undefined
-            ? await this.#inUse(projectId, chapterId, splitChapter(unsaved).body, {observe: false})
-            : now === null ? [] : await this.#inUse(projectId, chapterId, now.body);
+        const body = unsaved === undefined ? now?.body ?? null : splitChapter(unsaved).body;
+        const segments = body === null ? [] : await this.#inUse(projectId, chapterId, body, {observe: unsaved === undefined});
 
         const versionOfRun = (runId: string): number | null =>
             metas.get(runId)?.version ?? this.#commitStore.versionOf(runId)?.version ?? null;
@@ -873,6 +866,10 @@ export class WritingPipelineCore implements WritingPipelineService {
                 active: active !== undefined,
                 editedInChapter: active !== undefined && !active.intact,
                 swapsVersion: swaps === null ? null : versionOfRun(swaps.commit.receipt.runId),
+                lands: active !== undefined ? null : swaps !== null ? "swap" : boundLanding(input).placement === "replace" && body !== null && body.trim() !== "" ? "whole" : "append",
+                inProse: body === null || active === undefined || (active.location.status !== "exact" && active.location.status !== "edited")
+                    ? null
+                    : {start: active.location.start, text: body.slice(active.location.start, active.location.end)},
                 placement: boundLanding(input).placement,
             };
         });
@@ -978,8 +975,6 @@ export class WritingPipelineCore implements WritingPipelineService {
         readonly source: {readonly run: string; readonly snapshotId: string} | null;
         readonly revises: {readonly run: string; readonly snapshotId: string} | null;
         readonly batchId: string | null;
-        /** 换掉整章的：开写时正文的哈希；早先的运行没有记，为 null。 */
-        readonly startedOn: string | null;
     }>> {
         const project = await this.#resolveProjectId(input.project);
         if (!project.ok) return project;
@@ -996,7 +991,6 @@ export class WritingPipelineCore implements WritingPipelineService {
             source: boundSource(found.value.input),
             revises: boundRevises(found.value.input),
             batchId,
-            startedOn: boundStartedOn(found.value.input),
         });
     }
 
@@ -2531,11 +2525,6 @@ function boundRevises(input: JsonValue): {readonly run: string; readonly snapsho
 function boundBatchId(input: JsonValue): string | null {
     const bound = input !== null && typeof input === "object" && !Array.isArray(input) ? input as {readonly [key: string]: JsonValue} : {};
     return typeof bound["batchId"] === "string" && bound["batchId"] !== "" ? bound["batchId"] : null;
-}
-
-function boundStartedOn(input: JsonValue): string | null {
-    const bound = input !== null && typeof input === "object" && !Array.isArray(input) ? input as {readonly [key: string]: JsonValue} : {};
-    return typeof bound["startedOn"] === "string" ? bound["startedOn"] : null;
 }
 
 function boundInstruction(input: JsonValue): string {

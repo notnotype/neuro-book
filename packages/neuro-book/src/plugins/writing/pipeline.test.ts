@@ -1389,7 +1389,7 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
         const realBaselineHash = createHash("sha256").update("旧稿第一句。\n", "utf8").digest("hex");
         const callsBeforeCommit = model.requests.length;
 
-        const committed = await writingRemote.commitDraft({
+        const wanted = {
             project: h.project.id,
             runId: toolStart.value.runId,
             chapterId: "ch1",
@@ -1397,7 +1397,13 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
             snapshotId,
             expectedBaselineHash: realBaselineHash,
             groupTitle: "写作管线采纳初稿",
-        });
+        };
+        // 它换的是整章：开写以后正文没变也先问，点了头才写。
+        const shown = await writingRemote.commitDraft(wanted);
+        expect(shown).toMatchObject({ok: false, code: "draft-edited", detail: {span: {removed: "旧稿第一句。\n", whole: true}}});
+        expect(await readFile(bookPath, "utf8")).toBe("旧稿第一句。\n");
+        if (shown.ok || shown.code !== "draft-edited") throw new Error("expected to be asked");
+        const committed = await writingRemote.commitDraft({...wanted, confirmed: shown.detail.span.fingerprint});
         expect(committed.ok).toBe(true);
         if (!committed.ok) throw new Error(JSON.stringify(committed));
         expect(await readFile(bookPath, "utf8")).toBe(newDraftText);
@@ -1934,7 +1940,7 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         expect(await w.text()).toBe(before.replace("摇起了木橹。", "慢慢摇起了木橹。"));
     });
 
-    it("章节删了：不在旧路径上凭空建一份；换掉整章的稿不说清看过哪份正文就不写", async () => {
+    it("章节删了：不在旧路径上凭空建一份；换掉整章的稿，作者没看过会删掉什么就不写", async () => {
         const w = await scene("旧的一段。\n");
         w.model.queue(streamed(["新的一段。"]), streamed(["整章重写。"]));
         const run = await w.write();
@@ -1945,7 +1951,7 @@ describe("Spec writing.pipeline 输出 10：收下、退回，接着已有正文
         // 没说放哪、又已经有正文的（对话里的助手起的）：按换掉整章。
         await w.edit("旧的一段。\n");
         const whole = await w.write({placement: undefined});
-        expect(await w.accept(whole)).toMatchObject({ok: false, code: "write-failed"});
+        expect(await w.accept(whole)).toMatchObject({ok: false, code: "draft-edited", span: {removed: "旧的一段。\n", whole: true}});
         expect({writes: w.disk.writes, text: await w.text()}).toEqual({writes: 0, text: "旧的一段。\n"});
     });
 

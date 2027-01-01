@@ -390,6 +390,13 @@ export const ChapterVersionSummarySchema = Type.Object({
     editedInChapter: Type.Boolean(),
     /** 用它会原位换掉在用的第几版；自己就在用、正文里没有同一段的别的版时为 null。 */
     swapsVersion: Nullable(Type.Integer({minimum: 1})),
+    /** 此刻用它会怎么落：`swap` 原位换掉第 `swapsVersion` 版，`whole` 换掉整章（一律先问），`append` 接在正文最后。自己就在用时为 null。 */
+    lands: Nullable(Type.Union([Type.Literal("swap"), Type.Literal("whole"), Type.Literal("append")])),
+    /**
+     * `active` 为真时它此刻在正文里的那一段，连作者改过的字：`text` 是原文，`start` 是它在去掉章节属性以后的正文里从第几个字符起。稿纸上看别的
+     * 版时藏起来的就是这一段。说不准在哪时为 null。
+     */
+    inProse: Nullable(Type.Object({start: Type.Integer({minimum: 0}), text: Type.String()}, {additionalProperties: false})),
     placement: DraftPlacementSchema,
 }, {additionalProperties: false});
 export type ChapterVersionSummary = Static<typeof ChapterVersionSummarySchema>;

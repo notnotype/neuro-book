@@ -54,6 +54,8 @@ export interface RunInput {
     /** 启动的人自己给的细纲；照作品的细纲写时为 null。 */
     readonly outline: string | null;
     readonly revises: {readonly run: string; readonly snapshotId: string} | null;
+    /** 哪一批候选：同一批的几版互相换。早先的运行没有记，为 null。 */
+    readonly batch: string | null;
     readonly raw: Readonly<Record<string, unknown>>;
 }
 
@@ -61,9 +63,9 @@ export type StartRequest = Omit<StartWritingInput, "project" | "requestId" | "ch
 export type Started = {readonly ok: true; readonly run: string} | {readonly ok: false; readonly failure: ChapterDraftFailure};
 /** 正文一个字没动，要作者拿主意：会删掉 `span` 那一段；或说不准原来那一段在哪。 */
 export type Undecided = {readonly kind: "edited"; readonly span: ReplacedSpan} | {readonly kind: "missing"};
-/** 写成了交回此刻在用的是哪一稿。 */
+/** 写成了交回此刻在用的是哪一稿；`group` 是账本里的这一次改动，能单独撤回，账本没接管时为 null。 */
 export type Accepted =
-    | {readonly ok: true; readonly active: {readonly run: string; readonly snapshotId: string}}
+    | {readonly ok: true; readonly active: {readonly run: string; readonly snapshotId: string}; readonly group: string | null}
     | {readonly ok: false; readonly undecided: Undecided}
     | {readonly ok: false; readonly undecided: null; readonly failure: ChapterDraftFailure};
 export interface AcceptInput {
@@ -159,6 +161,7 @@ export async function readRunInput(handle: Pick<WorkflowRunHandle, "input">): Pr
         targetWords: typeof words === "number" ? words : null,
         outline: text("outline"),
         revises: typeof revises?.["run"] === "string" && typeof revises["snapshotId"] === "string" ? {run: revises["run"], snapshotId: revises["snapshotId"]} : null,
+        batch: text("batchId"),
         raw,
     };
 }
@@ -275,7 +278,7 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
         const {cut, savedBytesHash} = committed.value;
         baselines.set(run, savedBytesHash);
         if (settled.value?.some((item) => item.run === run && item.snapshotId === snapshotId) !== true) decided({run, chapterId: chapter.chapterId, snapshotId, at: Date.parse(committed.value.committedAt), cut, ...(cut ? {tail: draftTail(text)} : {})});
-        return {ok: true, active: {run, snapshotId}};
+        return {ok: true, active: {run, snapshotId}, group: committed.value.historyGroupId};
     };
 
     const listVersions: WritingSession["listVersions"] = async (chapterId, chapterPath) => {

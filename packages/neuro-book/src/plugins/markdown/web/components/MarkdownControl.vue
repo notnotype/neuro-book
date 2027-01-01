@@ -2,6 +2,7 @@
 /** Markdown 富文本控件（同名 .md）：一个 Tiptap 编辑器实例，按编辑器控件合同（`nbook/plugins/editor/web/control.ts`）绑定文档。 */
 import {Editor} from "@tiptap/core";
 import {closeHistory} from "@tiptap/pm/history";
+import type {Node as PMNode} from "@tiptap/pm/model";
 import {EditorState, Selection, TextSelection} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
 import type {EditorProps} from "@tiptap/pm/view";
@@ -423,6 +424,9 @@ const commitBody = (): void => {
     }
 };
 
+/** 菜单层要在正文里认出一段字时，按这个编辑器的写法读它。 */
+const readMarkdown = (current: Editor, markdown: string): PMNode => codec(current).read(markdown).doc;
+
 /** 按文档的正文新建编辑状态：新的撤销历史，原文对照取这次读入的。 */
 const load = (binding: TextEditorBinding): MarkdownViewState | null => {
     if (editor === null) return null;
@@ -460,9 +464,9 @@ const reload = (binding: TextEditorBinding, view: MarkdownViewState): void => {
     const landing = menuLayer.value?.draftLanding(current.state, binding.text.value) ?? null;
     quietly(current, (tr) => {
         map = codec(current).reload(tr, binding.text.value);
-        if (landing !== null) landChapterDraft(tr, current.state.doc);
-        // 收下以后又打了字的，光标留在他打字的地方。
-        if (landing === "mine") tr.setSelection(Selection.atEnd(tr.doc));
+        if (landing !== null) landChapterDraft(tr);
+        // 接在后面的，光标到文末接着写；点了以后又打了字的、换掉中间一段的，光标留在原处。
+        if (landing === "end") tr.setSelection(Selection.atEnd(tr.doc));
         else if (stored !== null) tr.setStoredMarks(stored);
     }, landing !== null);
     if (landing !== null) menuLayer.value?.draftLanded();
@@ -1386,7 +1390,7 @@ onBeforeUnmount(() => {
             </div>
         </div>
         <AnnotationCardLayer v-if="annotations !== null" ref="cardLayer" :hover="annotations.hover" :editor="currentEditor" :scroller="scroller" :place="annotations.cardPlace.value" @execute="annotations.execute" />
-        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :comments-shown="commentsShown" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :zen="zen !== null" :foot="foot" :head="head" />
+        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :comments-shown="commentsShown" :base="viewHost.base" :read="readMarkdown" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :zen="zen !== null" :foot="foot" :head="head" />
         <Transition name="markdown-control-return">
             <button v-if="menus !== null && zenPage.away.value" type="button" class="markdown-control__return nb-ui-focus-ring" :title="menus.label('returnToWriting')" :aria-label="menus.label('returnToWriting')" data-return-to-writing @mousedown.prevent @click="zenPage.returnToWriting()">
                 <span class="i-lucide-corner-down-left" aria-hidden="true"></span>

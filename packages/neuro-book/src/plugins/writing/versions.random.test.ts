@@ -20,6 +20,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {streamed} from "nbook/plugins/workflow/testing/model";
 
 import type {CommitDraftInput} from "./shared/contracts";
+import {splitChapter} from "./shared/landing";
 import {streamingHang, versionScene} from "./testing/versions";
 
 /** `NB_VERSIONS_SEED` 重放一局；`NB_VERSIONS_GAMES` 与 `NB_VERSIONS_FIRST` 临时放大种子网。 */
@@ -100,8 +101,6 @@ async function runGame(seed: number, dir: string): Promise<void> {
     const versions: Version[] = [];
     /** 章里原本有正文时，有的局照“换掉整章”开写。 */
     const placement = roll(4) === 0 ? undefined : "append" as const;
-    /** 开写以后正文变过没有，按账算：换掉整章的那一种只有没变过才许不问。 */
-    const startedOn = new Map<string, string>();
 
     const at = (label: string): string => `种子 ${String(seed)} ${label}`;
     const sync = async (): Promise<void> => await disk.writeRaw(path, draw(page));
@@ -199,7 +198,6 @@ async function runGame(seed: number, dir: string): Promise<void> {
         // 太短又来回是同样几句的过不了硬门，这一次当没写。
         if (snapshot === undefined) return;
         versions.push({run, snapshotId: snapshot.snapshotId, paragraphs, group: mate?.group ?? ++serial});
-        startedOn.set(run, before);
         stats[cut ? "cut" : "writes"] += 1;
         expect(await disk.readRaw(path), at("写稿不动正文")).toBe(before);
     };
@@ -300,13 +298,6 @@ async function runGame(seed: number, dir: string): Promise<void> {
             return;
         }
         stats.silent += 1;
-        const whole: Page = {paragraphs: printed(target), active: target};
-        // 换掉整章的稿，开写以后正文一直没变，平常的收下不用问。
-        if (mode === "adopt" && placement === undefined && startedOn.get(target.run) === before && after === draw(whole)) {
-            past.push(page);
-            page = whole;
-            return;
-        }
         silently(after, target, label);
     };
 
@@ -450,7 +441,14 @@ async function runGame(seed: number, dir: string): Promise<void> {
                 expect(await disk.readRaw(path), at("看清单动了盘")).toBe(before);
                 if (!blind()) returned = false;
                 const only = alone(page);
-                if (!blind() && only !== null && only.version === page.active) expect(listed.value.find((item) => item.runId === only.version.run), at(`第 ${String(step)} 步：在用的没标出来\n${ledger()}`)).toMatchObject({active: true, editedInChapter: false});
+                if (!blind() && only !== null && only.version === page.active) {
+                    const shown = listed.value.find((item) => item.runId === only.version.run);
+                    expect(shown, at(`第 ${String(step)} 步：在用的没标出来\n${ledger()}`)).toMatchObject({active: true, editedInChapter: false});
+                    // 稿纸照它藏起在用的那一段：正好是这一版的字，不多一个作者的。
+                    const {start, text} = shown!.inProse!;
+                    expect(splitChapter(before).body.slice(start, start + text.length), at("在用的那一段说错了地方")).toBe(text);
+                    expect(text.replace(/\s+/gu, ""), at("在用的那一段不是这一版的字")).toBe(only.version.paragraphs.join("").replace(/\s+/gu, ""));
+                }
             }
         }
     } finally {

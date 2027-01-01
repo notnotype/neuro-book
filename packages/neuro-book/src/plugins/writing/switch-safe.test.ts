@@ -191,7 +191,7 @@ describe("换、问、不动各在什么时候", () => {
     it("编辑器里没存的字也算改过；看没存的字不当成撤回", async () => {
         const c = await used(AUTHOR);
         const listed = await c.scene.pipeline.listVersions("P", "9", undefined, c.landed.replace("闪了两下", "闪了三下"));
-        expect(listed.ok && listed.value[0]).toMatchObject({active: true, editedInChapter: true});
+        expect(listed.ok && listed.value[0]).toMatchObject({active: true, editedInChapter: true, inProse: {text: expect.stringContaining("闪了三下")}});
         const blank = await c.scene.pipeline.listVersions("P", "9", undefined, "");
         expect(blank.ok && blank.value.some((item) => item.active)).toBe(false);
         expect((await c.versions())[0]).toMatchObject({active: true, editedInChapter: false});
