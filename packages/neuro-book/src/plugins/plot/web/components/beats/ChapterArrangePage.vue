@@ -65,6 +65,9 @@ onMounted(() => {
     if (props.reads.connection.value !== "no-project") {
         void props.beatsStore.ensureLoaded();
     }
+    if (rootRef.value !== null && rootRef.value.clientWidth > 0) {
+        arrangeWidth.value = Math.round(rootRef.value.clientWidth);
+    }
     if (typeof ResizeObserver !== "undefined" && rootRef.value !== null) {
         arrangeObserver = new ResizeObserver((entries) => {
             const w = entries[entries.length - 1]?.contentRect.width ?? rootRef.value?.clientWidth ?? 0;
