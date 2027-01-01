@@ -92,7 +92,7 @@ async function newChapter<T extends Draft>(page: Page, after: string, draft: T):
     await expect.poll(created).toBeDefined();
     const plan = {...draft, id: String(Number((await created())!.slice(0, 5)))};
     await expect(row(page, plan)).toHaveAttribute("data-progress", "blank");
-    const toggle = page.locator('[data-titlebar-scene-action="cheat"]');
+    const toggle = page.locator('[data-scene-action="cheat"]');
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", plan.id);
     await page.locator('[data-tab-value="draft"]:visible').click();
@@ -189,7 +189,7 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await ready(page);
     await venue.control("/holdFor", {text: "<beats>"});
     await accept(page).click();
-    await page.locator('[data-titlebar-scene-action="cheat"]').click();
+    await page.locator('[data-scene-action="cheat"]').click();
     await expect(cheat(page)).toHaveCount(0);
     await venue.control("/holdFor/release", {text: "<beats>"});
     const said = page.locator("[data-inline-ai-undo]:visible");

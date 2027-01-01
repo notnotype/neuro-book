@@ -17,8 +17,7 @@ import type {TitlebarBook} from "../contracts";
 import type {StripEntry} from "../items/registry";
 import {withNativeEditing} from "../titlebar/menu-model";
 import type {MenuEntry, MenuGroup} from "../titlebar/menu-model";
-import {ITEM_PREFIX, SCENE_ACTION_PREFIX} from "../titlebar/scene-bar";
-import type {ShownSceneAction} from "../titlebar/titlebar-source";
+import {ITEM_PREFIX} from "../titlebar/scene-bar";
 import {titlebarLevel} from "../titlebar/yield";
 import type {TitlebarWidths} from "../titlebar/yield";
 import TitlebarBookButton from "./TitlebarBookButton.vue";
@@ -50,8 +49,6 @@ const props = defineProps<{
     scenes?: ReadonlyArray<TitleBarSceneItem>;
     /** 当前激活的场景 id。 */
     activeSceneId?: string;
-    /** 当前场景在右侧的动作（`titlebarActions`），外壳算好按下态、计数与可用性。 */
-    sceneActions?: ReadonlyArray<ShownSceneAction>;
     /** 此刻生效的明暗：明暗按钮画相反的那一个；不给时 IDE 模式不画它。 */
     appearance?: "light" | "dark";
     /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，不画齿轮，应用菜单里也没有“软件设置”。 */
@@ -74,7 +71,6 @@ const emit = defineEmits<{
     (event: "back-to-shelf"): void;
     (event: "select-scene", sceneId: string): void;
     (event: "set-mode", mode: WorkbenchMode): void;
-    (event: "run-scene-action", actionId: string): void;
     (event: "set-appearance", appearance: "light" | "dark"): void;
     (event: "toggle-settings"): void;
     (event: "focus-waiting-bot"): void;
@@ -243,10 +239,6 @@ const fullMenuItems = computed<DropdownMenuItemData[]>(() => [
 function select(value: string): void {
     if (value === SETTINGS) {
         afterMenuClosed(() => emit("toggle-settings"));
-        return;
-    }
-    if (value.startsWith(SCENE_ACTION_PREFIX)) {
-        afterMenuClosed(() => emit("run-scene-action", value.slice(SCENE_ACTION_PREFIX.length)));
         return;
     }
     if (value.startsWith(ITEM_PREFIX)) {
@@ -455,7 +447,6 @@ onBeforeUnmount(() => {
             :book="book"
             :scenes="scenes ?? []"
             :active-scene-id="activeSceneId"
-            :actions="sceneActions ?? []"
             :leading="leadingItems"
             :bot-waiting="botWaiting === true"
             :menu-items="fullMenuItems"
@@ -465,7 +456,6 @@ onBeforeUnmount(() => {
             @menu-open="(open) => { dropdownOpen = open; }"
             @select-scene="(id) => emit('select-scene', id)"
             @set-mode="(next) => emit('set-mode', next)"
-            @run-action="(id) => emit('run-scene-action', id)"
             @run-item="(id) => emit('run-item', id)"
             @focus-waiting-bot="emit('focus-waiting-bot')"
         />

@@ -668,7 +668,6 @@ function setAppearance(next: "light" | "dark"): void {
                 mode="ide"
                 :scenes="[]"
                 active-scene-id=""
-                :scene-actions="[]"
                 :appearance="appearance"
                 @toggle-part="toggleRegion"
                 @set-appearance="setAppearance"

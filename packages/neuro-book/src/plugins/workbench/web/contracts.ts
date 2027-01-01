@@ -170,7 +170,7 @@ export interface EditorAreaParts {
     readonly host: Component;
     /** 一个标签的内容：编辑组每个标签一个，空的编辑组一个，属性 `panelId`、`tabId`（空的编辑组是 null）与 `context`。标签移到别的组时不重建，`panelId` 跟着变。 */
     readonly group: Component;
-    /** 一个编辑组的头（标签条、标题动作、提示条）：画在外框里，属性 `panelId`、`draggingTab`（正被实时布局拖着、还在标签条里的标签键）、`leadingAction`（场景左栏收起时贴在标签条左端的展开钮）、`frameActions`（外壳的框架按钮，浮动窗的“回到停靠”）、`strip`（画不画标签条那一行；场景的主画布不画，提示条照样有）、`tabShown`（这个标签 id 列不列进标签条）。不给时没有头，内容占满这块面板。 */
+    /** 一个编辑组的头（标签条、标题动作、提示条）：画在外框里，属性 `panelId`、`draggingTab`（正被实时布局拖着、还在标签条里的标签键）、`leadingAction`（场景左栏收起时贴在标签条左端的展开钮）、`frameActions`（外壳的框架按钮，浮动窗的“回到停靠”）、`sceneMode`（是否处于场景模式，控制窄栏逐级让位）、`sceneActions`（仅最右最上编辑组收到的场景主画布动作）、`onSceneAction`（点击场景动作回调）、`strip`（画不画标签条那一行；场景的主画布或无标签空态不画，提示条照样有）、`tabShown`（这个标签 id 列不列进标签条）。不给时没有头，内容占满这块面板。 */
     readonly head?: Component;
     /**
      * 一个编辑组里活动控件自己的标题按钮，画在没有头的地方（禅模式的顶条）：属性 `panelId`、`hidden`，插槽 `trigger`，事件

@@ -909,6 +909,13 @@
             }
         }
     },
+    "sceneActions": {
+        "open": "{{title}}, open",
+        "floating": "{{title}}, floating",
+        "withDot": "{{title}}, new drafts ready",
+        "withCount": "{{title}}, {{count}}",
+        "withCountOpen": "{{title}}, {{count}}, open"
+    },
     "sceneCommands": {
         "pickScene": "Select Workbench Scene",
         "pickPlaceholder": "Type a scene name to switch",

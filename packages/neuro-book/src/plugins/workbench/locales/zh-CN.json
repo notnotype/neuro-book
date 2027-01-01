@@ -909,6 +909,13 @@
             }
         }
     },
+    "sceneActions": {
+        "open": "{{title}}，已打开",
+        "floating": "{{title}}，浮窗已打开",
+        "withDot": "{{title}}，有新稿子待挑",
+        "withCount": "{{title}}，{{count}} 条",
+        "withCountOpen": "{{title}}，{{count}} 条，已打开"
+    },
     "sceneCommands": {
         "pickScene": "选择工作场景",
         "pickPlaceholder": "输入场景名快速切换",

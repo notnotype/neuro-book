@@ -147,7 +147,7 @@ export async function openOutline(page: Page, venue: WritingVenue): Promise<void
 
 /** 右边开着“节拍”页（原细纲页已并入节拍页）。 */
 export async function showOutline(page: Page, chapter = "3"): Promise<void> {
-    const toggle = page.locator('[data-titlebar-scene-action="cheat"]');
+    const toggle = page.locator('[data-scene-action="cheat"]');
     await expect(toggle).toBeVisible();
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", chapter);

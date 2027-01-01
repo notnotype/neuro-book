@@ -21,8 +21,10 @@ import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
 import type {CatppuccinIcon} from "nbook/ui/file-icons/catppuccin";
 import TitleActions from "nbook/ui/menus/TitleActions.vue";
+import SceneActionStrip from "nbook/ui/menus/SceneActionStrip.vue";
 import {buttonBudget, NO_TITLE_ACTIONS} from "nbook/ui/menus/title-actions";
 import type {TitleActionsModel} from "nbook/ui/menus/title-actions";
+import {rightmostTopEditorPanel} from "../shell/stage-actions";
 
 import {editorTabKey, WORKBENCH_FILE_DROP} from "../../shared/contracts";
 import type {SceneTransitionMode, StatusBarExternalQuota, ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost, ZenPaper} from "../../shared/contracts";
@@ -510,7 +512,7 @@ function stackPart({viewId, from}: ScenePiece): void {
     const panel = panelOfView(viewId);
     const focused = panel !== null && document.activeElement?.closest(inPanel(panel)) != null;
     const main = panelOfView(from);
-    if (focused && main === null) document.querySelector<HTMLElement>("[data-titlebar-scene-action]")?.focus();
+    if (focused && main === null) document.querySelector<HTMLElement>("[data-scene-action]")?.focus();
     props.scenes?.actions.arrangePart(scene.id, viewId, "stacked");
     if (focused && main !== null) void nextTick(() => recoverFocus(panelLandings(main)));
 }
@@ -532,9 +534,9 @@ function onSceneFloatEscape(event: KeyboardEvent): void {
     else if (piece.from === null) closeSceneView();
     else stackPart(piece);
 }
-/** 场景右侧的东西要关了，关了以后不可交互：焦点在它里面（`within`）时还给顶栏里打开它的那一枚。要在关之前调用，那一枚此刻还按下着。 */
+/** 场景右侧的东西要关了，关了以后不可交互：焦点在它里面（`within`）时还给主画布头栏里打开它的那一枚。要在关之前调用，那一枚此刻还按下着。 */
 function refocusSceneAction(within: string): void {
-    if (document.activeElement?.closest(within) != null) document.querySelector<HTMLElement>('[data-titlebar-scene-action][aria-pressed="true"]')?.focus();
+    if (document.activeElement?.closest(within) != null) document.querySelector<HTMLElement>('[data-scene-action][aria-pressed="true"]')?.focus();
 }
 const onWindowResize = (): void => {
     windowWidth.value = window.innerWidth;
@@ -688,9 +690,40 @@ const firstMainEditorPanel = computed<string | null>(() => {
     }
     return null;
 });
-/** 有标签条的主区（写作、设定）：展开钮内嵌在标签条左端，不压住第一张标签；无标签条的主舞台（编排、扮演）或无编辑器时用主区左上轻浮展开钮。 */
-const editorStripExpandActive = computed(() => sceneSidebarCollapsed.value && editorArea.value !== null && firstMainEditorPanel.value !== null && stagePanel.value !== firstMainEditorPanel.value);
+/** 呈现树中最右且最上的可见编辑组：多栏分屏时场景动作只画在这一栏标签条最右端一次。 */
+const rightmostMainEditorPanel = computed<string | null>(() => rightmostTopEditorPanel(
+    renderedDoc.value.tree.root,
+    (id) => renderedDoc.value.panels[id]?.role === "editor" && !state.value.sceneRemoved.has(id),
+));
+const editorPanelHasVisibleTabs = (panelId: string): boolean => (renderedDoc.value.panels[panelId]?.tabs ?? []).some((tab) => {
+    const id = editorTabIdOf(tabKey(tab));
+    return id !== null && editorTabShown(id);
+});
+/** 这一块编辑组此刻画不画标签条：IDE 模式照旧始终画；场景模式主画布页（`stagePanel`）或无可见标签的空画布不画空白标签条。 */
+const editorPanelStrip = (panelId: string): boolean => stagePanel.value !== panelId && (workbenchMode.value !== "scene" || editorPanelHasVisibleTabs(panelId));
+const headlessEditorPanels = computed<ReadonlySet<string>>(() => {
+    if (workbenchMode.value !== "scene") return new Set();
+    const result = new Set<string>();
+    for (const [panelId, panel] of Object.entries(renderedDoc.value.panels)) {
+        if (panel.role === "editor" && !editorPanelStrip(panelId)) result.add(panelId);
+    }
+    return result;
+});
+/** 有标签条的主区（写作、设定）：展开钮内嵌在标签条左端，不压住第一张标签；无标签条的主舞台（编排、扮演）或无标签空态用主区左上轻浮展开钮。 */
+const editorStripExpandActive = computed(() => sceneSidebarCollapsed.value && editorArea.value !== null && firstMainEditorPanel.value !== null && editorPanelStrip(firstMainEditorPanel.value));
 const floatingSidebarExpandShown = computed(() => sceneSidebarCollapsed.value && !editorStripExpandActive.value);
+/** 场景动作能否落进最右最上编辑组的标签条右端；无标签空态或无标签条主舞台时走主画布右上角原位浮放承接位。 */
+const editorStripSceneActionsActive = computed(() => workbenchMode.value === "scene" && zen.value === null && sceneActions.value.length > 0 && activeScene.value?.declaration.primaryRegion === "editor" && editorArea.value !== null && rightmostMainEditorPanel.value !== null && editorPanelStrip(rightmostMainEditorPanel.value));
+const floatingStageActionsShown = computed(() => workbenchMode.value === "scene" && zen.value === null && sceneActions.value.length > 0 && !editorStripSceneActionsActive.value);
+const floatingStageActionsStyle = computed(() => {
+    const rightOffset = companionYield.value + islandWidth.value;
+    if (rightOffset <= 0) return undefined;
+    return {"--scene-stage-actions-right": `calc(${String(rightOffset)}px + var(--shell-gap, 0px) + var(--shell-island-line-width, 0px) + 8px)`};
+});
+const editorSceneActions = (panelId: string) => (editorStripSceneActionsActive.value && panelId === rightmostMainEditorPanel.value ? sceneActions.value : []);
+const runSceneAction = (id: string): void => {
+    props.chrome?.runSceneAction(sceneActionDecls.value, id);
+};
 /** 场景模式里声明了编辑区沉浸的场景（写作景）：编辑组收起面包屑与格式工具条。IDE 模式永远不收。 */
 const focusEditor = computed(() => workbenchMode.value === "scene" && activeScene.value?.declaration.focusEditor === true);
 /** 主画布占着的那块编辑组：不画标签条与面包屑。IDE 模式里是 null。 */
@@ -2365,7 +2398,6 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :mode="workbenchMode"
                     :scenes="titleBarScenes"
                     :active-scene-id="activeScene?.id"
-                    :scene-actions="sceneActions"
                     :appearance="appearance"
                     :settings="settingsEntry"
                     :account="workbenchMode !== 'scene' && effectiveDoc.hiddenBars.includes('activitybar') ? (chrome.account?.() ?? null) : null"
@@ -2381,7 +2413,6 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     @run-item="(id) => chrome?.runItem(id)"
                     @select-scene="(sceneId) => run(SELECT_SCENE_COMMAND, {sceneId})"
                     @set-mode="(mode) => run(SET_MODE_COMMAND, {mode})"
-                    @run-scene-action="(id) => chrome?.runSceneAction(sceneActionDecls, id)"
                     @set-appearance="(next) => run(SWITCH_APPEARANCE_COMMAND, {appearance: next})"
                 />
                 <div v-else class="workbench-shell__titlebar">
@@ -2401,6 +2432,19 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 >
                     <span class="i-lucide-panel-left-open size-4" aria-hidden="true"></span>
                 </button>
+                <div
+                    v-if="floatingStageActionsShown"
+                    class="workbench-shell__stage-actions"
+                    :style="floatingStageActionsStyle"
+                    data-scene-stage-actions
+                >
+                    <SceneActionStrip
+                        :actions="sceneActions"
+                        :compact="windowWidth < 560"
+                        floating
+                        @run="runSceneAction"
+                    />
+                </div>
                 <WorkbenchSurface
                     ref="surface"
                     class="workbench-shell__surface"
@@ -2422,6 +2466,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :scene-hidden="state.sceneRemoved"
                 :scene-parts="scenePartPanels"
                 :stage-panel="stagePanel"
+                :headless-editor-panels="headlessEditorPanels"
                 :bare="zen !== null"
                 :swap="regionSwap"
                 context-key="workbench"
@@ -2519,7 +2564,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 </template>
                 <template #head="{panelId, idPrefix}">
                     <template v-if="renderedDoc.panels[panelId]?.role === 'editor'">
-                        <component :is="editorArea.head" v-if="editorArea !== null" :key="editorArea.id" :panel-id="panelId" :dragging-tab="dragPlaceholder" :leading-action="editorLeadingAction(panelId)" :frame-actions="editorFrameActions(panelId)" :focus="focusEditor || stagePanel === panelId" :strip="stagePanel !== panelId" :tab-shown="editorTabShown" />
+                        <component :is="editorArea.head" v-if="editorArea !== null" :key="editorArea.id" :panel-id="panelId" :dragging-tab="dragPlaceholder" :leading-action="editorLeadingAction(panelId)" :frame-actions="editorFrameActions(panelId)" :scene-mode="workbenchMode === 'scene'" :scene-actions="editorSceneActions(panelId)" :focus="focusEditor || stagePanel === panelId" :strip="editorPanelStrip(panelId)" :tab-shown="editorTabShown" @scene-action="runSceneAction" />
                     </template>
                     <WorkbenchPanelHead v-else v-bind="toolHeadProps(panelId, idPrefix)" v-on="toolHeadEvents(panelId)" @vue:mounted="onHeadMounted(panelId)">
                         <template v-if="headActions.has(panelId)" #actions>
@@ -2952,6 +2997,16 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
     border-color: var(--border-strong);
     background: var(--panel-surface);
     color: var(--text-main);
+}
+
+/* 无标签空画布或无标签条主舞台右上角原位浮放的场景动作承接位（与有标签时标签条右端同坐标）。 */
+.workbench-shell__stage-actions {
+    position: absolute;
+    top: calc(var(--shell-gap-block, 0px) + var(--shell-island-line-width, 0px) + 9px);
+    right: var(--scene-stage-actions-right, calc(var(--shell-gap, 0px) + var(--shell-island-line-width, 0px) + 8px));
+    z-index: 20;
+    display: inline-flex;
+    align-items: center;
 }
 
 .workbench-shell__view-host {

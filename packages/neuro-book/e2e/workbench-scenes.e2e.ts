@@ -46,7 +46,7 @@ const shell = (page: Page) => page.locator("[data-workbench-shell]");
 const titlebar = (page: Page) => page.locator("[data-workbench-titlebar]");
 const capsule = (page: Page) => page.locator("[data-companion-capsule]");
 const companionWindow = (page: Page) => page.locator("[data-writing-companion]");
-const stageEditorToggle = (page: Page) => titlebar(page).locator('[data-titlebar-scene-action="stage-editor"]');
+const stageEditorToggle = (page: Page) => page.locator('[data-scene-action="stage-editor"]');
 const editorTab = (page: Page, name: string) => page.locator("[data-editor-tab]").filter({hasText: `${name}.md`});
 /** 常用的五景；实验性的“扮演”排在第六，场景条放不下，收在“更多场景”里。 */
 const SCENES = ["writing", "canon", "causal", "arrange", "agent"];
@@ -235,6 +235,7 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
     for (const name of [...SCENES.slice(1), "writing"]) {
         await selectScene(page, name);
         expect(await boxes(), name).toEqual(before);
+        await expect(titlebar(page).locator("[data-scene-action]")).toHaveCount(0);
         if (name === "causal" || name === "arrange") {
             await expect(page.locator(name === "causal" ? "[data-beat-net]" : "[data-story-beat-arrange]")).toBeVisible();
             await expect(page.locator("[data-editor-tab]:visible")).toHaveCount(0);
@@ -285,7 +286,7 @@ test("写作助手浮窗里焦点在输入框时，按 Escape 也收成胶囊", 
 test("右岛与展开的搭子一起开：搭子停在右岛左边，稿纸不变窄；右岛收起后回到右下角（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
-    const cheat = titlebar(page).locator('[data-titlebar-scene-action="cheat"]');
+    const cheat = page.locator('[data-scene-action="cheat"]');
     const island = page.locator('[data-leaf][data-leaf]:has([data-plot-chapter-cheat]), [data-content-leaf]:has([data-plot-chapter-cheat])').first();
     const paper = page.locator("[data-editor-prose]").first();
     const box = async (target: ReturnType<Page["locator"]>) => (await target.boundingBox())!;
@@ -294,7 +295,8 @@ test("右岛与展开的搭子一起开：搭子停在右岛左边，稿纸不�
         ...(await cheat.getAttribute("aria-pressed") === "true" ? ["cheat"] : []),
         ...(await companionWindow(page).getAttribute("data-mode") === "collapsed" ? [] : ["companion"]),
     ];
-    await expect(titlebar(page).locator("[data-titlebar-scene-action]")).toHaveCount(1);
+    await expect(titlebar(page).locator("[data-scene-action]")).toHaveCount(0);
+    await expect(cheat).toHaveCount(1);
     // 量稿纸宽度要先开着一份稿子：新开的写作景停在欢迎页。
     await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
     const row = page.locator('[data-explorer-row="project://notes/a.md"]');
@@ -388,7 +390,7 @@ test("本章剧情在右岛与浮窗之间拖：拖出来浮在松手处，关�
     await page.setViewportSize({width: 1440, height: 900});
     await page.emulateMedia({reducedMotion: "no-preference"});
     await open(page);
-    const cheat = titlebar(page).locator('[data-titlebar-scene-action="cheat"]');
+    const cheat = page.locator('[data-scene-action="cheat"]');
     const view = page.locator("[data-plot-chapter-cheat]");
     const float = sceneWindow(page);
     /** 按住视图的头（它的框架按钮左边那一段空白），停在 `to`，不松手。 */
@@ -458,7 +460,7 @@ test("浮着的本章剧情能和展开的写作助手同时开：都没动过�
     await open(page);
     const float = sceneWindow(page);
     const assistant = companionWindow(page);
-    await titlebar(page).locator('[data-titlebar-scene-action="cheat"]').click();
+    await page.locator('[data-scene-action="cheat"]').click();
     await page.locator('[data-panel-action="nbook.view.toggle-scene-view-float"]').click();
     await expect(float).toBeVisible();
     await capsule(page).click();
@@ -481,7 +483,7 @@ test("浮着的本章剧情能和展开的写作助手同时开：都没动过�
     await expect.poll(async () => (await assistant.boundingBox())!.height).toBeGreaterThan(halved.height + 100);
 });
 
-test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横向滚动；场景动作在应用菜单里点得到；明暗按钮换整页（输出 46）", async ({page}) => {
+test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横向滚动；场景动作留在主画布头右端；明暗按钮换整页（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await open(page);
     await expect(titlebar(page).locator("[data-titlebar-scene-switch]")).toHaveCount(0);
@@ -492,10 +494,9 @@ test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横�
     await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
-    await titlebar(page).locator("[data-titlebar-menu-entry]").click();
-    const action = page.getByRole("menuitemcheckbox", {name: "对照文档"});
-    await expect(action).toHaveAttribute("aria-checked", "false");
-    await action.click();
+    await expect(titlebar(page).locator("[data-scene-action]")).toHaveCount(0);
+    await expect(stageEditorToggle(page)).toHaveAttribute("aria-pressed", "false");
+    await stageEditorToggle(page).click();
     await expect(page.locator("[data-editor-group-active]")).toBeVisible();
 
     const root = page.locator("html");
@@ -597,7 +598,7 @@ test("场景最底细栏与底部面板：默认收起、开关/高度/页签/�
 
     // 设定景“待处理”按钮：面板正停在“通知”时不显示按下态；点了切到“待处理”并亮按下态；再点才收起
     await selectScene(page, "canon");
-    const pendingBtn = titlebar(page).locator('[data-titlebar-scene-action="pending"]');
+    const pendingBtn = page.locator('[data-scene-action="pending"]');
     await expect(pendingBtn).toHaveAttribute("aria-pressed", "false");
     await pendingBtn.click();
     await expect.poll(activePanelEntry).toContain("待处理");
@@ -637,4 +638,59 @@ test("场景最底细栏与底部面板：默认收起、开关/高度/页签/�
     expect(Math.abs(Math.round((await panelStrip.boundingBox())!.y) - sceneDraggedTop)).toBeLessThanOrEqual(3);
     await modeSwitch("ide");
     await expect(idePanelToggle).toHaveAttribute("aria-pressed", "false");
+});
+
+test("写作景主画布头右端的“本章剧情”：分屏只在最右栏出现一次，关完标签不留空条并浮在原位，三态样式与按下态准确（输出 46）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page);
+    await expect(titlebar(page).locator("[data-scene-action]")).toHaveCount(0);
+    const cheat = page.locator('[data-scene-action="cheat"]');
+    await expect(cheat).toHaveCount(1);
+    await expect(cheat).toHaveAttribute("data-scene-action-form", "closed");
+    await expect(cheat).toHaveAttribute("aria-pressed", "false");
+
+    // 停靠态与浮动态样式切得准。
+    await cheat.click();
+    await expect(cheat).toHaveAttribute("data-scene-action-form", "dock");
+    await expect(cheat).toHaveAttribute("aria-pressed", "true");
+    await page.locator('[data-panel-action="nbook.view.toggle-scene-view-float"]').click();
+    await expect(cheat).toHaveAttribute("data-scene-action-form", "float");
+    await expect(cheat).toHaveAttribute("aria-pressed", "true");
+    await cheat.click();
+    await expect(cheat).toHaveAttribute("data-scene-action-form", "closed");
+    await expect(cheat).toHaveAttribute("aria-pressed", "false");
+
+    // 在 IDE 打开两份并向右分屏，再回写作景：两个编辑组里只在最右一栏出现一次。
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    for (const name of ["a", "b"]) {
+        const row = page.locator(`[data-explorer-row="project://notes/${name}.md"]`);
+        if (await row.count() === 0) await page.locator('[data-explorer-row="project://notes"]').click();
+        await row.dblclick();
+        await expect(editorTab(page, name)).toHaveAttribute("aria-selected", "true");
+    }
+    await runCommand(page, "向右拆分编辑器");
+    await expect(page.locator("[data-editor-group-head]:visible")).toHaveCount(2);
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await expect(page.locator("[data-editor-group-head]:visible")).toHaveCount(2);
+    await expect(cheat).toHaveCount(1);
+    const [headBoxes, cheatBox] = [
+        await page.locator("[data-editor-group-head]:visible").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x)),
+        await settledBox(cheat),
+    ];
+    const rightmostHeadX = Math.max(...headBoxes);
+    expect(cheatBox.x).toBeGreaterThan(rightmostHeadX);
+
+    // 关闭所有标签：没有空白标签条，按钮浮在主画布右上角且坐标与有标签时一致。
+    const closeVisibleTabs = async (): Promise<void> => {
+        while (await page.locator("[data-editor-tab-close]:visible").count() > 0) {
+            await page.locator("[data-editor-tab-close]:visible").first().click();
+        }
+    };
+    await closeVisibleTabs();
+    await expect(page.locator("[data-editor-tab]:visible")).toHaveCount(0);
+    await expect(page.locator("[data-scene-stage-actions]")).toBeVisible();
+    await expect(cheat).toHaveCount(1);
+    const emptyBox = await settledBox(cheat);
+    expect(Math.abs(emptyBox.y - cheatBox.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs((emptyBox.x + emptyBox.width) - (cheatBox.x + cheatBox.width))).toBeLessThanOrEqual(2);
 });

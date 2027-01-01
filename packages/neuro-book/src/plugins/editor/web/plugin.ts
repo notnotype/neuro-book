@@ -27,6 +27,7 @@ import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/con
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {editorPanelsKey, notificationsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_MODE_STATE, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {EditorAreaContext, EditorAreaHostProps, EditorAreaImplementation, PanelFrameControl, RightEdge} from "nbook/plugins/workbench/web/contracts";
+import type {SceneActionItem} from "nbook/ui/menus/scene-actions";
 import {clockKey, windowCloseKey, windowDesktopKey, windowNavigationKey, windowRescueKey} from "nbook/shared/host";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {createSteppedSetting} from "nbook/shared/wheel-steps";
@@ -471,8 +472,9 @@ export const editorBrowserPlugin: PluginDefinition = {
                         }),
                         head: defineComponent({
                             name: "EditorGroupHeadPart",
-                            props: {panelId: {type: String, required: true}, draggingTab: {type: String as PropType<string | null>, default: null}, leadingAction: {type: Object as PropType<PanelFrameControl | null>, default: null}, frameActions: {type: Array as PropType<ReadonlyArray<PanelFrameControl>>, default: () => []}, focus: {type: Boolean, default: false}, strip: {type: Boolean, default: true}, tabShown: {type: Function as PropType<(tabId: string) => boolean>, default: undefined}},
-                            setup: (props) => () => {
+                            props: {panelId: {type: String, required: true}, draggingTab: {type: String as PropType<string | null>, default: null}, leadingAction: {type: Object as PropType<PanelFrameControl | null>, default: null}, frameActions: {type: Array as PropType<ReadonlyArray<PanelFrameControl>>, default: () => []}, sceneMode: {type: Boolean, default: false}, sceneActions: {type: Array as PropType<ReadonlyArray<SceneActionItem>>, default: () => []}, focus: {type: Boolean, default: false}, strip: {type: Boolean, default: true}, tabShown: {type: Function as PropType<(tabId: string) => boolean>, default: undefined}},
+                            emits: ["scene-action"],
+                            setup: (props, {emit}) => () => {
                                 const currentArea = session.area.value;
                                 if (currentArea === null) return null;
                                 const title = titleActions(props.panelId);
@@ -480,7 +482,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 const activeTab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
                                 const isMarkdown = !props.focus && activeTab !== null && activeTab.kind === "file" && activeTab.editor === MARKDOWN_EDITOR;
                                 const toolbarToggle = isMarkdown ? {active: toolbarVisible.value, label: text.t(editorText("commands.nbook.view.toggle-editor-toolbar.title"))} : null;
-                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, leadingAction: props.leadingAction, frameActions: props.frameActions, pages: pageSource, titleActions: title, toolbarToggle, titleTool: currentArea.handleOf(props.panelId)?.titleTool ?? null, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
+                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, leadingAction: props.leadingAction, frameActions: props.frameActions, sceneMode: props.sceneMode, sceneActions: props.sceneActions, pages: pageSource, titleActions: title, toolbarToggle, titleTool: currentArea.handleOf(props.panelId)?.titleTool ?? null, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
                                     session.area.value?.activeHandle.value?.flushPendingChange();
                                     tabMenuModel.run(tabId, key);
                                 }, onTitleAction: (key: string) => {
@@ -488,6 +490,8 @@ export const editorBrowserPlugin: PluginDefinition = {
                                     titles.run(key);
                                 }, onToggleToolbar: () => {
                                     execute(TOGGLE_TOOLBAR_COMMAND);
+                                }, onSceneAction: (id: string) => {
+                                    emit("scene-action", id);
                                 }, onIntent});
                             },
                         }),

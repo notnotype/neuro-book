@@ -31,6 +31,7 @@ import WorkbenchStatusBar from "nbook/plugins/workbench/web/components/Workbench
 import WorkbenchSurface from "nbook/plugins/workbench/web/components/WorkbenchSurface.vue";
 import WorkbenchTitleBar from "nbook/plugins/workbench/web/components/WorkbenchTitleBar.vue";
 import type {TitleBarSceneItem} from "nbook/plugins/workbench/web/components/WorkbenchTitleBar.vue";
+import SceneActionStrip from "nbook/ui/menus/SceneActionStrip.vue";
 import WorkbenchToolStrip from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
 import type {ToolStripEntry, ToolStripItem} from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
 import type {StripEntry} from "nbook/plugins/workbench/web/items/registry";
@@ -189,11 +190,11 @@ const LEADING_ITEMS = computed<StripEntry[]>(() => [{
 const SCENE_ACTIONS = computed<ShownSceneAction[]>(() => {
     if (activeSceneId.value === "nbook.scene.writing") {
         return [
-            {id: "cheat", title: english ? "Chapter Plot" : "本章剧情", icon: "i-lucide-scroll-text", pressed: cheatOpen.value, badge: null, dot: false, disabledReason: null},
+            {id: "cheat", title: english ? "Chapter Plot" : "本章剧情", icon: "i-lucide-scroll-text", pressed: cheatOpen.value, floating: false, badge: null, dot: true, disabledReason: null},
         ];
     }
     if (activeSceneId.value === "nbook.scene.canon") {
-        return [{id: "pending", title: english ? "Pending" : "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 3, dot: false, disabledReason: null}];
+        return [{id: "pending", title: english ? "Pending" : "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 3, hasBadge: true, dot: false, disabledReason: null}];
     }
     if (activeSceneId.value === "nbook.scene.roleplay") {
         return [
@@ -295,13 +296,11 @@ function onGestureCommit(before: Readonly<Record<string, GridExtent>>, after: Re
                 :mode="mode"
                 :scenes="SCENES"
                 :active-scene-id="activeSceneId"
-                :scene-actions="SCENE_ACTIONS"
                 :appearance="appearance"
                 :settings="{open: settingsOpen}"
                 @select-scene="(id) => (activeSceneId = id)"
                 @set-mode="(next) => (mode = next)"
                 @toggle-part="onTogglePart"
-                @run-scene-action="onSceneAction"
                 @set-appearance="onSetAppearance"
                 @toggle-settings="settingsOpen = !settingsOpen"
             />
@@ -375,6 +374,13 @@ function onGestureCommit(before: Readonly<Record<string, GridExtent>>, after: Re
                                     <span class="truncate">{{ english ? "Ch. 2 · Salt Fog Harbor" : "第二章 · 盐雾港的来信" }}</span>
                                 </button>
                             </div>
+                            <SceneActionStrip
+                                v-if="mode === 'scene' && SCENE_ACTIONS.length > 0"
+                                class="ml-auto mr-2 self-center"
+                                :actions="SCENE_ACTIONS"
+                                divider
+                                @run="onSceneAction"
+                            />
                         </template>
                     </div>
                     <WorkbenchPanelHead

@@ -40,7 +40,7 @@ test.afterAll(async () => {
 
 const panel = (page: Page): Locator => page.locator("[data-plot-chapter-cheat]");
 const card = (page: Page, name: string): Locator => page.locator(`[data-plot-card="${name}"]`);
-const toggle = (page: Page): Locator => page.locator('[data-titlebar-scene-action="cheat"]');
+const toggle = (page: Page): Locator => page.locator('[data-scene-action="cheat"]');
 const boxOf = async (target: Locator) => (await target.boundingBox())!;
 
 /** 写作景里开着第 2 章，右边是它的“本章剧情”。 */

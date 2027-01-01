@@ -14,12 +14,14 @@ import type {PublicStateService} from "nbook/plugins/state/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
 import {assembleTitleActions} from "nbook/ui/menus/title-actions";
 import type {TitleActionCandidate, TitleActionsModel} from "nbook/ui/menus/title-actions";
+import type {SceneActionItem} from "nbook/ui/menus/scene-actions";
 
 import {TITLEBAR_MENU_GROUPS} from "../../shared/menus";
 import type {TitlebarMenuItemDeclaration, ViewTitleItemDeclaration} from "../../shared/menus";
 import {workbenchText} from "../../shared/text";
 import {VIEW_ACTIONS_MAX} from "../../shared/views";
 import type {ViewAction} from "../../shared/views";
+import {SCENE_FORMS_STATE, sceneFormOf, TOGGLE_SCENE_VIEW_COMMAND} from "../../shared/scenes";
 import type {SceneActionDecl} from "../../shared/scenes";
 
 import {OPEN_COMMANDS_ID} from "../commands/open-commands";
@@ -33,18 +35,7 @@ import type {MenuGroup} from "./menu-model";
 export type ActivityEntry = ShownActivityItem & {readonly disabledReason: string | null};
 
 /** 场景的一枚动作此刻的样子：标题按当前语言翻好，其余都从公开状态与命令目录读出。 */
-export interface ShownSceneAction {
-    readonly id: string;
-    readonly title: string;
-    readonly icon: string;
-    /** 没有按下态的普通按钮是 null。 */
-    readonly pressed: boolean | null;
-    /** 计数；没有声明、还没就绪或为 0 时是 null。 */
-    readonly badge: number | null;
-    readonly dot: boolean;
-    /** 命令此刻不可用的原因；可用时为 null。 */
-    readonly disabledReason: string | null;
-}
+export type ShownSceneAction = SceneActionItem;
 
 export interface ShellChrome {
     menus(text: TextResolver): MenuGroup[];
@@ -179,22 +170,41 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
         isOn: (key) => readState(key) === true,
         sceneActions: (actions, text, hasView) => {
             void version.value;
+            const forms = readState(SCENE_FORMS_STATE);
+            const formsText = typeof forms === "string" ? forms : "";
             return actions.flatMap((action): ShownSceneAction[] => {
                 const {viewId} = action.command.args ?? {};
                 if (!commands.get(action.command.id).ok || (typeof viewId === "string" && !hasView(viewId))) return [];
                 const title = text.t(action.title);
                 const {toggled, badge, dot, needs} = action;
                 const count = badge === undefined ? null : readState(badge);
+                const shownBadge = typeof count === "number" && count > 0 ? count : null;
                 const pressed = toggled === undefined ? null : typeof toggled === "string" ? readState(toggled) === true : readState(toggled.key) === toggled.value;
+                const floating = pressed === true && action.command.id === TOGGLE_SCENE_VIEW_COMMAND && typeof viewId === "string" && sceneFormOf(formsText, viewId) === "float";
+                const dotOn = dot !== undefined && readState(dot) === true;
                 const missing = needs !== undefined && pressed !== true && readState(needs.key) !== true ? text.t(needs.reason) : null;
+                const ariaLabel = floating
+                    ? text.t(workbenchText("sceneActions.floating", {title}))
+                    : pressed === true && shownBadge !== null
+                        ? text.t(workbenchText("sceneActions.withCountOpen", {title, count: String(shownBadge)}))
+                        : pressed === true
+                            ? text.t(workbenchText("sceneActions.open", {title}))
+                            : shownBadge !== null
+                                ? text.t(workbenchText("sceneActions.withCount", {title, count: String(shownBadge)}))
+                                : dotOn
+                                    ? text.t(workbenchText("sceneActions.withDot", {title}))
+                                    : title;
                 return [{
                     id: action.id,
                     title,
                     icon: action.icon,
                     pressed,
-                    badge: typeof count === "number" && count > 0 ? count : null,
-                    dot: dot !== undefined && readState(dot) === true,
+                    floating,
+                    badge: shownBadge,
+                    hasBadge: badge !== undefined,
+                    dot: dotOn,
                     disabledReason: disabledReason({title, command: action.command}, text) ?? missing,
+                    ariaLabel,
                 }];
             });
         },

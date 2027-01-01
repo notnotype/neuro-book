@@ -82,7 +82,7 @@ async function openDraft(page: Page, {id, name} = {id: "2", name: "用钱说话"
     const cheat = page.locator("[data-plot-chapter-cheat]:visible");
     await page.locator("[data-workbench-shell]").getByText(name).first().click();
     await expect(page.locator("[data-editor-prose]:visible").first()).toBeVisible();
-    if (await cheat.count() === 0) await page.locator('[data-titlebar-scene-action="cheat"]').click();
+    if (await cheat.count() === 0) await page.locator('[data-scene-action="cheat"]').click();
     await expect(cheat).toHaveAttribute("data-cheat-chapter", id);
     await tab(page, "draft").click();
     await expect(cheat.locator('[data-cheat-pane="draft"]')).toBeVisible();

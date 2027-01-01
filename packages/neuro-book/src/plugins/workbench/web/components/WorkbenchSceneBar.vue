@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 场景模式的顶栏三段（同名 .md，w00076 t16 方案 A）：
- * 应用菜单、书名与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜场景动作｜无底槽「场景 / IDE」。
- * 侧栏收起钮在左岛头右端（收起后在主区左上角露出展开钮）；头像、设置与日夜已移至场景最底细栏，顶栏右端不留第二处；
- * 本组件画在 `WorkbenchTitleBar` 的三栏网格里，只发事件。
+ * 场景模式的顶栏三段（同名 .md，w00076 t16 方案 A + scene-actions-r2）：
+ * 应用菜单、书名与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜无底槽「场景 / IDE」。
+ * 四个场景原来摆在顶栏右上角的动作已迁至各自主画布头栏最右端；侧栏收起钮在左岛头右端（收起后在主区左上角露出展开钮）；
+ * 头像、设置与日夜在场景最底细栏；本组件画在 `WorkbenchTitleBar` 的三栏网格里，只发事件。
  */
 import {DropdownMenu, IconButton, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, ViewSwitchOption} from "@notnotype/nb-ui/components";
@@ -13,8 +13,7 @@ import type {WorkbenchMode} from "../../shared/scenes";
 import {useWorkbenchText} from "../text";
 import type {TitlebarBook} from "../contracts";
 import type {StripEntry} from "../items/registry";
-import type {ShownSceneAction} from "../titlebar/titlebar-source";
-import {ITEM_PREFIX, SCENE_ACTION_PREFIX, sceneBarTier, scenesFitInline} from "../titlebar/scene-bar";
+import {ITEM_PREFIX, sceneBarTier, scenesFitInline} from "../titlebar/scene-bar";
 import TitlebarBookButton from "./TitlebarBookButton.vue";
 
 export interface SceneBarScene {
@@ -34,8 +33,6 @@ const props = defineProps<{
     book?: TitlebarBook | null;
     scenes: ReadonlyArray<SceneBarScene>;
     activeSceneId: string | undefined;
-    /** 当前场景声明的动作，外壳已算好按下态、计数与可用性。 */
-    actions: ReadonlyArray<ShownSceneAction>;
     /** 作品名右边的条目（`workbench.titlebar-items` 里 `alignment: "left"` 的），如固定看着的故事线。 */
     leading: ReadonlyArray<StripEntry>;
     /** 是否有其它 Bot 正在等你处理：只在为真时于顶栏右端亮一枚安静的状态点（fusion.md 规则 5）。 */
@@ -45,7 +42,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    /** 选了应用菜单里的一项，或窄屏时收进去的动作、条目（id 带 `SCENE_ACTION_PREFIX`、`ITEM_PREFIX`）。 */
+    /** 选了应用菜单里的一项，或窄屏时收进去的前置条目（id 带 `ITEM_PREFIX`）。 */
     (event: "select-menu", id: string): void;
     (event: "menu-open", open: boolean): void;
     /** 点了书名。 */
@@ -54,7 +51,6 @@ const emit = defineEmits<{
     (event: "open-project"): void;
     (event: "select-scene", sceneId: string): void;
     (event: "set-mode", mode: WorkbenchMode): void;
-    (event: "run-action", actionId: string): void;
     (event: "run-item", itemId: string): void;
     (event: "focus-waiting-bot"): void;
 }>();
@@ -70,7 +66,7 @@ watch(() => [props.width, startEl.value, endEl.value] as const, ([, start, end])
 }, {flush: "post"});
 
 const effectiveWidth = computed(() => (props.width === 0 ? 0 : Math.max(0, props.width - 2 * controls.value)));
-const tier = computed(() => sceneBarTier(effectiveWidth.value, props.actions.length));
+const tier = computed(() => sceneBarTier(effectiveWidth.value));
 const inlineScenes = computed(() => scenesFitInline(effectiveWidth.value, props.scenes.length));
 
 const current = computed(() => props.scenes.find((scene) => scene.id === props.activeSceneId) ?? props.scenes[0] ?? null);
@@ -95,34 +91,24 @@ const modeOptions = computed<ViewSwitchOption[]>(() => [
     {value: "ide", label: text("titlebar.modes.ide"), title: text("titlebar.modes.ideTitle"), testId: "mode-ide"},
 ]);
 
-/** 最窄一档（< 720px）才把作品名、前置条目与动作收进应用菜单；`compact`（720–1019px）因场景条已收为下拉，两侧空间充裕仍保留作品名与前置条目。 */
+/** 最窄一档（< 720px）才把作品名与前置条目收进应用菜单；`compact`（720–1019px）因场景条已收为下拉，两侧空间充裕仍保留作品名与前置条目。 */
 const showLeading = computed(() => tier.value !== "narrow");
 const showName = showLeading;
-const showActions = computed(() => tier.value !== "narrow");
-/** 场景动作或等待提示存在时，和「场景 / IDE」之间画一条细分隔线；空场景不留多余分隔线。 */
-const showActionDivider = computed(() => tier.value !== "narrow" && (props.botWaiting === true || (showActions.value && props.actions.length > 0)));
+/** 仅在有等待状态点存在时，和「场景 / IDE」之间画一条细分隔线；平时顶栏右段只留「场景 / IDE」。 */
+const showWaitingDivider = computed(() => tier.value !== "narrow" && props.botWaiting === true);
 
-/** 放不下的前置条目与动作排在应用菜单最前面：它们是这个场景里最常用的，应用菜单在后。 */
+/** 放不下的前置条目排在应用菜单最前面，应用菜单在后；场景动作已在主画布头栏右端，不再进应用菜单。 */
 const menuItems = computed<DropdownMenuItemData[]>(() => {
-    const hidden: DropdownMenuItemData[] = [
-        ...(showLeading.value ? [] : props.leading.map((item): DropdownMenuItemData => ({
+    const hidden: DropdownMenuItemData[] = showLeading.value
+        ? []
+        : props.leading.map((item): DropdownMenuItemData => ({
             id: `${ITEM_PREFIX}${item.id}`,
             label: `${item.title}：${item.text}`,
             disabled: item.command === null || item.disabledReason !== null,
             ...(item.disabledReason === null ? {} : {title: item.disabledReason}),
-        }))),
-        ...(showActions.value ? [] : props.actions.map((action): DropdownMenuItemData => ({
-            id: `${SCENE_ACTION_PREFIX}${action.id}`,
-            label: action.badge === null ? action.title : `${action.title} ${String(action.badge)}`,
-            disabled: action.disabledReason !== null,
-            ...(action.disabledReason === null ? {} : {title: action.disabledReason}),
-            ...(action.pressed === null ? {} : {type: "checkbox" as const, checked: action.pressed}),
-        }))),
-    ];
+        }));
     return hidden.length === 0 ? props.menuItems : [...hidden, {label: "", id: "scene-bar-sep", separator: true}, ...props.menuItems];
 });
-
-const actionTitle = (action: ShownSceneAction): string => action.disabledReason ?? (action.badge === null ? action.title : `${action.title} ${String(action.badge)}`);
 
 function onScene(value: unknown): void {
     if (typeof value === "string" && value !== props.activeSceneId) emit("select-scene", value);
@@ -213,27 +199,7 @@ function onMode(value: unknown): void {
             >
                 <span class="scene-bar__waiting-pip" aria-hidden="true"></span>
             </button>
-            <template v-if="showActions">
-                <button
-                    v-for="action in actions"
-                    :key="action.id"
-                    type="button"
-                    class="scene-bar__action nb-ui-focus-ring nbook-toggle"
-                    :class="{'scene-bar__action--icon': tier !== 'wide'}"
-                    :aria-label="actionTitle(action)"
-                    :title="actionTitle(action)"
-                    :aria-pressed="action.pressed ?? undefined"
-                    :disabled="action.disabledReason !== null"
-                    :data-titlebar-scene-action="action.id"
-                    @click="emit('run-action', action.id)"
-                >
-                    <span :class="action.icon" class="scene-bar__action-icon" aria-hidden="true"></span>
-                    <span v-if="tier === 'wide'" class="scene-bar__action-label">{{ action.title }}</span>
-                    <span v-if="action.badge !== null" class="scene-bar__badge" data-scene-action-badge aria-hidden="true">{{ action.badge > 99 ? "99+" : action.badge }}</span>
-                    <span v-else-if="action.dot" class="scene-bar__reminder" data-scene-action-dot aria-hidden="true"></span>
-                </button>
-            </template>
-            <span v-if="showActionDivider" class="scene-bar__divider" aria-hidden="true"></span>
+            <span v-if="showWaitingDivider" class="scene-bar__divider" aria-hidden="true"></span>
             <button v-if="tier === 'narrow'" type="button" class="scene-bar__ide nb-ui-focus-ring" :aria-label="text('titlebar.modes.switchToIde')" :title="text('titlebar.modes.switchToIde')" data-titlebar-mode-switch @click="emit('set-mode', 'ide')">
                 {{ text("titlebar.modes.ide") }}
             </button>
@@ -313,7 +279,6 @@ function onMode(value: unknown): void {
 }
 
 .scene-bar__work,
-.scene-bar__action,
 .scene-bar__ide,
 .scene-bar__capsule {
     display: inline-flex;
@@ -332,12 +297,12 @@ function onMode(value: unknown): void {
         box-shadow var(--motion-fast) var(--ease-layout);
 }
 
-:is(.scene-bar__work, .scene-bar__action, .scene-bar__ide):hover:not(:disabled) {
+:is(.scene-bar__work, .scene-bar__ide):hover:not(:disabled) {
     background: var(--workbench-wash-hover);
     color: var(--text-main);
 }
 
-:is(.scene-bar__action, .scene-bar__capsule):disabled {
+.scene-bar__capsule:disabled {
     cursor: default;
     opacity: 0.45;
 }
@@ -350,8 +315,7 @@ function onMode(value: unknown): void {
     font-size: var(--text-sm);
 }
 
-.scene-bar__capsule-text,
-.scene-bar__action-label {
+.scene-bar__capsule-text {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -477,49 +441,10 @@ function onMode(value: unknown): void {
     font-weight: var(--weight-medium);
 }
 
-.scene-bar__action {
-    position: relative;
-    flex: 0 1 auto;
-    gap: 5px;
-    min-width: 28px;
-    padding: 0 11px;
-    font-size: 12.5px;
-    font-weight: var(--weight-medium);
-}
-
-.scene-bar__action--icon {
-    flex: none;
-    justify-content: center;
-    padding: 0 7px;
-}
-
 .scene-bar__action-icon {
     flex: none;
     width: 14px;
     height: 14px;
-}
-
-.scene-bar__badge {
-    flex: none;
-    min-width: 16px;
-    padding: 0 4px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--status-warning) 18%, transparent);
-    color: var(--text-main);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    line-height: 16px;
-    text-align: center;
-}
-
-.scene-bar__reminder {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent-main);
 }
 
 /* 顶栏唯一状态点：别的 Bot 等你处理时亮起，不写名字、不闪动（fusion.md 规则 5）。 */
@@ -551,7 +476,6 @@ function onMode(value: unknown): void {
 
 @media (prefers-reduced-motion: reduce) {
     .scene-bar__work,
-    .scene-bar__action,
     .scene-bar__scene,
     .scene-bar__ide,
     .scene-bar__capsule,
