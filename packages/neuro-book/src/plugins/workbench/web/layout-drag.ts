@@ -102,6 +102,12 @@ export interface ScenePlace extends Omit<SceneDockAction, "kind"> {
     readonly current: boolean;
 }
 
+/** 场景里一场拖动的收尾原因与落点动作：外壳据此区分放下成浮窗、放回原处与按 Esc 取消。 */
+export interface SceneDragEnd {
+    readonly kind: "committed" | "no-action" | "cancelled" | "aborted";
+    readonly action: WorkbenchJudgedAction | null;
+}
+
 /** 场景里拖动的规矩。 */
 export interface SceneDragRules {
     /** 场景自己管的右侧视图与从它里面分出来的几面；别的视图、以及用着 IDE 里自己浮出来的那扇窗时为 null，拿不起来。 */
@@ -118,8 +124,10 @@ export interface SceneDragRules {
         /** 跟手的窗此刻停在哪一处上面；哪一处都不在时为 null。只在变了时调。 */
         over(place: ScenePlace | null): void;
     } | null;
-    /** 一场结束，提交之前。 */
-    end(): void;
+    /** 松手或取消时、撤掉跟手位移之前拍下窗此刻的位置。 */
+    capture(): void;
+    /** 一场结束，提交之前；带着收尾原因与落点动作。 */
+    end(result: SceneDragEnd): void;
 }
 
 export interface LayoutDragOptions {
@@ -327,6 +335,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
     const {root} = options;
     const surface = (): HTMLElement | null => root.querySelector("[data-workbench-surface]");
     let run = idleRun(NOT_JUDGED);
+    let pendingSceneEnd = false;
     /**
      * 放进空区域时归哪个容器（ADR 0050 决策 2）：来源是它容器唯一的成员时整个容器搬过去，id 不变（同输出 44 的“移到”、输出 45 的“只换位置”）；
      * 否则是这一场的新容器，和活动栏入口之间新建的是同一个 id。
@@ -1141,6 +1150,10 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         // 编辑器不让放的落点上松手：拖动中只读、不结算，为什么不让要松手才说。照常交给编辑器，它在同一处拒绝（与 `dropOutcome` 同一判据）并在组顶部写提示（docs/specs/workbench/editor.md 输出 55）。
         // 这时 `run` 已经是收场换上的空闲那份，带着最后一次判定。
         onEnd: (end, last) => {
+            if (pendingSceneEnd) {
+                pendingSceneEnd = false;
+                options.scene()?.end({kind: end.kind, action: last.drop?.action ?? null});
+            }
             const {refusal} = run.judged;
             if (end.kind !== "no-action" || refusal === null) return;
             void options.editorTabs()?.drop(refusal.tab, refusal.drop.action, refusal.drop.part, last.keyboard);
@@ -1150,11 +1163,19 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             root.ownerDocument.documentElement.toggleAttribute("data-workbench-dragging", active);
             if (active) return;
             setRejected(false);
-            options.scene()?.end();
+            // 先拍下跟手窗此刻的视觉矩形，再清掉 `translate` 与手势预览；真正按放下还是取消走哪条收尾动画由紧随其后的 `onEnd` 决定。
+            options.scene()?.capture();
+            pendingSceneEnd = true;
             // 放下、取消、中止都经过这里，并且先于提交：会话在调这里之前结束引擎（撤预览、经 `measureSorted` 放回排序中的标签），撤预览和提交在同一个同步段，不闪。
             if (run.windowDrag !== null) options.placeFloat(run.windowDrag.panel, null);
             run = idleRun(run.judged);
             options.markFloatMove(null);
+            // `abort()` 不触发 `onEnd`：同一微任务兜底收场，不留悬挂的场景拖动状态。
+            void Promise.resolve().then(() => {
+                if (!pendingSceneEnd) return;
+                pendingSceneEnd = false;
+                options.scene()?.end({kind: "aborted", action: null});
+            });
         },
         keyboard: {
             // 焦点要在拖动源本身：标签或入口；面板头里别的控件保留自己的空格。

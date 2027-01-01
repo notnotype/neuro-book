@@ -97,6 +97,8 @@ it("节拍拿出去：节拍页里只剩一行，点了收回回到节拍页；�
     await waitUntil("浮着的那扇有三条", () => at.wrapper.find('[data-plot-card="beats"]').exists() && at.lines(at.card("beats")).length === 3, WAIT);
     expect(at.lines(at.panel())).toEqual([]);
     expect(at.card("beats").get("[data-cheat-heading]").text()).toBe("节拍");
+    // 面板里从未量到高度（例如刷新后已在外面）的槽位标为估算高，供工作台收回时按浮窗实际高补齐。
+    expect(at.panel().get('[data-cheat-away="beats"]').attributes("data-scene-slot-estimated")).toBe("");
     await at.panel().get('[data-cheat-away="beats"]').trigger("click");
     await waitUntil("回来了", () => at.lines(at.panel()).length === 3, WAIT);
     expect(at.wrapper.find('[data-plot-card="beats"]').exists()).toBe(false);

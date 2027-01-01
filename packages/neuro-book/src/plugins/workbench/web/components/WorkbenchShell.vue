@@ -525,16 +525,24 @@ function closeSceneView(): void {
     if (panels.length > 0) refocusSceneAction(panels.map(inPanel).join(", "));
     props.scenes?.actions.setAuxView(scene.id, null);
 }
-/** 分出来的一面叠回主视图；焦点在它里面时跟到主视图。 */
-function stackPart({viewId, from}: ScenePiece): void {
+/** 分出来的一面叠回主视图；浮着时沿同一条落回动画滑进原位，焦点在它里面时跟到主视图。 */
+function stackPart(piece: ScenePiece): void {
+    const {viewId, from, form} = piece;
     const scene = activeScene.value;
     if (scene === null || from === null) return;
     const panel = panelOfView(viewId);
     const focused = panel !== null && document.activeElement?.closest(inPanel(panel)) != null;
     const main = panelOfView(from);
     if (focused && main === null) document.querySelector<HTMLElement>("[data-scene-action]")?.focus();
+    const restoreFocusTo = focused && main !== null ? main : null;
+    if (form === "float") {
+        const animated = landWindow({viewId, rect: null, returning: true}, {restoreFocusTo});
+        props.scenes?.actions.arrangePart(scene.id, viewId, "stacked");
+        if (!animated && restoreFocusTo !== null) void nextTick(() => recoverFocus(panelLandings(restoreFocusTo)));
+        return;
+    }
     props.scenes?.actions.arrangePart(scene.id, viewId, "stacked");
-    if (focused && main !== null) void nextTick(() => recoverFocus(panelLandings(main)));
+    if (restoreFocusTo !== null) void nextTick(() => recoverFocus(panelLandings(restoreFocusTo)));
 }
 /** 一块面板的头与内容：两层分开画，都带着面板 id。 */
 const inPanel = (panel: string): string => `[data-leaf="${CSS.escape(panel)}"], [data-content-leaf="${CSS.escape(panel)}"]`;
@@ -2211,6 +2219,14 @@ function restingIslandWidth(viewId: string, canvas: number): number {
     return Math.min(maximumSize.width, Math.max(minimumSize.width, regionNodeOf(effectiveDoc.value, "auxiliarybar")?.node.size.width ?? 0));
 }
 const rectOf = ({left, top, right, bottom}: DOMRect): GridDropRect => ({left, top, right, bottom});
+/** 拖动结束前拍下的跟手窗视觉矩形（未夹取，相对网格根）：撤掉 `translate` 后供落回或取消滑回使用。 */
+let capturedFloatDrag: {readonly viewId: string; readonly rect: LayoutFloatRect} | null = null;
+function measureFloatRect(viewId: string): LayoutFloatRect | null {
+    const [frame] = floatLayers(viewId);
+    if (frame === undefined) return null;
+    const [x = 0, y = 0] = getComputedStyle(frame).translate.split(" ").map((part) => Number.parseFloat(part) || 0);
+    return {x: frame.offsetLeft + x, y: frame.offsetTop + y, width: frame.offsetWidth, height: frame.offsetHeight};
+}
 const sceneDragRules: SceneDragRules = {
     item: (tab) => {
         const piece = scenePieceList.value.find(({viewId}) => viewKey(viewId) === tab);
@@ -2222,17 +2238,26 @@ const sceneDragRules: SceneDragRules = {
             : layoutSceneFloats([...scenePieceList.value.filter(({from, form}) => from === null && form === "float"), {viewId: piece.viewId, from: piece.from, inset: piece.inset, placement: {position: null}}], room).rects[piece.viewId]!;
         return {size: {width: piece.placement.size?.width ?? width, height: piece.placement.size?.height ?? height}, places: () => scenePlaces(piece), lift: (origin) => (piece.form === "stacked" ? liftPiece(piece, origin) : null), over: (place) => props.scenes?.actions.setLifted({...(props.scenes.state.ephemeral.lifted ?? {rect: null}), viewId: piece.viewId, returning: place?.id === "stack"})};
     },
-    end: () => {
+    capture: () => {
+        const lifted = props.scenes?.state.ephemeral.lifted ?? null;
+        const rect = lifted === null ? null : measureFloatRect(lifted.viewId);
+        capturedFloatDrag = lifted !== null && rect !== null ? {viewId: lifted.viewId, rect} : null;
+    },
+    end: ({kind, action}) => {
+        const captured = capturedFloatDrag;
+        capturedFloatDrag = null;
         const {lifted} = props.scenes?.state.ephemeral ?? {lifted: null};
         if (lifted === null) return;
-        if (lifted.returning) {
-            landWindow(lifted);
+        const from = captured?.viewId === lifted.viewId ? captured.rect : undefined;
+        const stacking = kind === "committed" && action?.kind === "scene-dock" && action.id === "stack";
+        // 拖回面板松手，或从面板拖出途中按 Esc / 原位取消：一律由浮窗本身飞回槽位，不交给滚动区里的卡片去飞（避免裁切与 0 高闪空）。
+        if (stacking || (lifted.rect !== null && (kind === "cancelled" || kind === "no-action"))) {
+            landWindow(lifted, {from});
             return;
         }
-        // 在外面取消：卡已经回到面板里，从手里的位置飞回去。放下成浮窗的，面板里没有这张卡，什么都不做。
-        const from = floatLayers(lifted.viewId)[0]?.getBoundingClientRect();
         props.scenes?.actions.setLifted(null);
-        if (from !== undefined) void nextTick(() => landCard(lifted.viewId, from));
+        // 拖动已有浮窗途中按 Esc 取消：从取消时的手势位置平滑滑回拖动前的浮窗位置。
+        if (kind === "cancelled" && from !== undefined) slideInto(lifted.viewId, from);
     },
 };
 /** 一扇浮窗的三层：外框、内容、窗头按钮，都是网格根的直接子元素、矩形一样。外框在最前。 */
@@ -2313,11 +2338,31 @@ watch(() => {
     if (height !== null && lifted !== null && lifted.rect !== null) props.layout.actions.previewFloat(sceneFloatPanelId(lifted.viewId), {...lifted.rect, height}, "move");
 }, {flush: "sync"});
 /**
- * 松手放回主视图：手里那扇窗自己滑进让出来的地方，到位了才换成面板里的那张卡；两处画的是同一张，换的那一下看不出来。不让面板里的卡去飞：
- * 它在滚动区里，飞在外面的那一截会被裁掉。
+ * 槽位在画布里的最终位置（视口坐标）：换页过渡（`.cp-swap-enter-active`）刚开始时祖先上还带着几像素的 `transform` 偏移，
+ * 从 `getBoundingClientRect()` 里减去后，落点与过渡结束后的面板卡严丝合缝。
+ */
+function settledSlotRect(element: HTMLElement, stopAt: HTMLElement | null): {readonly left: number; readonly top: number; readonly width: number; readonly height: number} {
+    const box = element.getBoundingClientRect();
+    if (typeof DOMMatrix !== "function") return {left: box.left, top: box.top, width: box.width, height: box.height};
+    let dx = 0;
+    let dy = 0;
+    for (let at: HTMLElement | null = element; at !== null && at !== stopAt; at = at.parentElement) {
+        const transform = getComputedStyle(at).transform;
+        if (transform && transform !== "none") {
+            const matrix = new DOMMatrix(transform);
+            dx += matrix.m41;
+            dy += matrix.m42;
+        }
+    }
+    return {left: box.left - dx, top: box.top - dy, width: box.width, height: box.height};
+}
+/**
+ * 浮卡收回主视图：手里或悬停的那扇窗滑进让出来的地方，到位了才在同一帧换成面板里的那张卡；两处画的是同一张，换过去看不出来。
+ * 右栏关着或槽位不可见时，向“本章剧情”按钮方向轻柔收淡退场，不瞬闪消失。
+ * 返回是否启动了异步落回动画（减弱动效或缺少浮窗层时返回 false）。
  */
 let landings = 0;
-function landWindow(lifted: LiftedPart): void {
+function landWindow(lifted: LiftedPart, options: {readonly from?: LayoutFloatRect; readonly restoreFocusTo?: string | null} = {}): boolean {
     const {scenes} = props;
     const panel = sceneFloatPanelId(lifted.viewId);
     const layers = floatLayers(lifted.viewId);
@@ -2326,49 +2371,124 @@ function landWindow(lifted: LiftedPart): void {
     if (scenes === undefined || frame === undefined || duration <= 0) {
         scenes?.actions.setLifted(null);
         if (floatDragStyle?.panel !== panel) clearFloatDragStyle(layers);
-        return;
+        return false;
     }
-    const [x = 0, y = 0] = getComputedStyle(frame).translate.split(" ").map((part) => Number.parseFloat(part) || 0);
-    // 会话收场时先撤掉位移再提交：窗留在松手的地方，直到滑到位。
+    const from = options.from ?? measureFloatRect(lifted.viewId)!;
+    // 会话收场或收回按钮提交前把窗留在原处，直到滑到位；实际渲染时 `sceneFloatLayout` 可能按画布边界夹取 `left`/`top`，下面启动动画前按实测 `offsetLeft`/`offsetTop` 补偿起点与终点差值，确保起飞首帧与落位末帧零跳变。
     const turn = ++landings;
-    const landing: LiftedPart = {viewId: lifted.viewId, returning: true, landing: turn, rect: {x: frame.offsetLeft + x, y: frame.offsetTop + y, width: frame.offsetWidth, height: frame.offsetHeight}};
+    const landing: LiftedPart = {viewId: lifted.viewId, returning: true, landing: turn, rect: from};
     scenes.actions.setLifted(landing);
     const over = (): void => {
         if (scenes.state.ephemeral.lifted?.landing === turn) scenes.actions.setLifted(null);
     };
-    // 提交与收场在同一个同步段里，到这里已经知道是放下还是取消：拖着一扇浮窗经过面板时按 Esc，它还是浮窗。
+    const cleanup = (moves: ReadonlyArray<Animation>, targetLayers: ReadonlyArray<HTMLElement>): void => {
+        for (const move of moves) move.cancel();
+        for (const layer of targetLayers) layer.removeAttribute("data-part-landing");
+        if (floatDragStyle?.panel !== panel) clearFloatDragStyle(targetLayers);
+    };
+    // 提交与收场在同一个同步段里，到这里已经知道是收回还是取消。
     void nextTick(async () => {
         const scene = activeScene.value;
-        const slot = hostEl.value?.querySelector<HTMLElement>(`[data-scene-slot="${CSS.escape(lifted.viewId)}"]`);
         const home = scene === null ? undefined : scenePieces(scene, {...scenes.state.ephemeral, lifted: null}, state.value.extent?.width ?? windowWidth.value).find(({viewId}) => viewId === lifted.viewId);
-        const to = slot?.getBoundingClientRect();
-        if (home?.form !== "stacked" || slot == null || to === undefined || to.width === 0 || scenes.state.ephemeral.lifted?.landing !== turn) {
+        const liveLayers = floatLayers(lifted.viewId).filter((layer) => layer.isConnected);
+        const liveFrame = liveLayers[0];
+        // 面板开着时收回结果是 `home.form === "stacked"`；面板关着时 `scenePieces` 不再列出已收回的分片（`home === undefined`）。
+        // 只要它不再是 `"float"` 或 `"island"`，就说明这次收回已生效。
+        if ((home !== undefined && home.form !== "stacked") || liveFrame === undefined || scenes.state.ephemeral.lifted?.landing !== turn) {
             over();
-            if (floatDragStyle?.panel !== panel) clearFloatDragStyle(layers);
+            cleanup([], liveLayers.length > 0 ? liveLayers : layers);
             return;
         }
-        const canvas = canvasRect()!;
-        // 让出来的那一格可能还在长高：要去的高读它写着的，不量此刻的。滚动区底下看不见的那截不伸出去。
-        const wanted = Number.parseFloat(slot.style.height) || to.height;
-        const height = Math.min(wanted, Math.max(SHELL_ISLAND_HEAD_HEIGHT, visibleBottom(slot) - to.top));
-        const from = landing.rect!;
-        const keyframes = [{translate: "0px 0px", width: `${String(from.width)}px`, height: `${String(from.height)}px`}, {translate: `${String(to.left - canvas.left - from.x)}px ${String(to.top - canvas.top - from.y)}px`, width: `${String(to.width)}px`, height: `${String(height)}px`}];
-        const connected = layers.filter((layer) => layer.isConnected);
-        // 先读完 `--ease-layout` 再批量写 `data-part-landing` 并启动动画，避免循环内交替读写触发多次样式刷新。
-        const easing = connected[0] === undefined ? "ease-out" : (getComputedStyle(connected[0]).getPropertyValue("--ease-layout").trim() || "ease-out");
-        for (const layer of connected) layer.setAttribute("data-part-landing", "");
-        const moves = connected.map((layer) => layer.animate(keyframes, {duration, easing, fill: "forwards"}));
-        // 浮窗里滚下去看过的，落回去时先回到开头：面板里的卡是从头画的。
-        for (const scroller of connected.flatMap((layer) => [...layer.querySelectorAll<HTMLElement>("[data-window-scroll]")])) scroller.scrollTo({top: 0, behavior: "smooth"});
+        const canvasEl = hostEl.value?.querySelector<HTMLElement>("[data-workbench-surface]") ?? null;
+        const canvas = canvasEl?.getBoundingClientRect() ?? null;
+        if (canvas === null) {
+            over();
+            cleanup([], liveLayers);
+            return;
+        }
+        // `sceneFloatLayout` / `keepVisible` 可能把靠近右缘或底缘的 `landing.rect` 夹回画布内：用实测 `offsetLeft`/`offsetTop` 补偿，避免首帧被夹回跳动及末帧偏离槽位。
+        const actualLeft = liveFrame.offsetLeft;
+        const actualTop = liveFrame.offsetTop;
+        const startDx = from.x - actualLeft;
+        const startDy = from.y - actualTop;
+        const slot = hostEl.value?.querySelector<HTMLElement>(`[data-scene-slot="${CSS.escape(lifted.viewId)}"]`) ?? null;
+        if (slot !== null) {
+            const scrollBox = slot.closest<HTMLElement>("[data-cheat-scroll]");
+            if (scrollBox !== null) {
+                const sb = scrollBox.getBoundingClientRect();
+                const raw = slot.getBoundingClientRect();
+                if (raw.width > 0 && (raw.top < sb.top || raw.bottom > sb.bottom)) slot.scrollIntoView({block: "nearest", behavior: "instant"});
+            }
+        }
+        const to = slot === null ? undefined : settledSlotRect(slot, canvasEl);
+        let moves: Animation[];
+        if (slot !== null && to !== undefined && to.width > 0) {
+            // 刷新后未曾量过原高时槽位写的是估算高度：收回时同步成浮窗当前高度，避免先压矮再弹高。
+            const estimated = slot.hasAttribute("data-scene-slot-estimated");
+            const wanted = estimated ? from.height : (Number.parseFloat(slot.style.height) || to.height);
+            if (estimated) slot.style.height = `${String(wanted)}px`;
+            const height = Math.min(wanted, Math.max(SHELL_ISLAND_HEAD_HEIGHT, visibleBottom(slot) - to.top));
+            const endDx = to.left - canvas.left - actualLeft;
+            const endDy = to.top - canvas.top - actualTop;
+            // 先读完 `--ease-layout` 再批量写 `data-part-landing` 并启动动画，避免循环内交替读写触发多次样式刷新。
+            const easing = getComputedStyle(liveFrame).getPropertyValue("--ease-layout").trim() || "ease-out";
+            for (const layer of liveLayers) layer.setAttribute("data-part-landing", "");
+            moves = liveLayers.map((layer) => {
+                const insetTop = layer.offsetTop - actualTop;
+                const keyframes = [
+                    {translate: `${String(startDx)}px ${String(startDy)}px`, width: `${String(from.width)}px`, height: `${String(Math.max(0, from.height - insetTop))}px`},
+                    {translate: `${String(endDx)}px ${String(endDy)}px`, width: `${String(to.width)}px`, height: `${String(Math.max(0, height - insetTop))}px`},
+                ];
+                return layer.animate(keyframes, {duration, easing, fill: "forwards"});
+            });
+            // 浮窗里滚下去看过的，落回去时先回到开头：面板里的卡是从头画的。
+            for (const scroller of liveLayers.flatMap((layer) => [...layer.querySelectorAll<HTMLElement>("[data-window-scroll]")])) scroller.scrollTo({top: 0, behavior: "smooth"});
+        } else {
+            // 右栏关着或目标槽位未显示：朝右栏入口轻柔收淡退场，不凭空瞬闪消失。
+            const fast = motionMs(liveFrame, "--motion-fast") || duration;
+            const easing = getComputedStyle(liveFrame).getPropertyValue("--ease-dialog-leave").trim() || "ease-in";
+            const anchor = hostEl.value?.querySelector<HTMLElement>('[data-scene-action="cheat"]')?.getBoundingClientRect();
+            const rawDx = anchor === undefined ? 36 : (anchor.left + anchor.width / 2) - (from.x + canvas.left + from.width / 2);
+            const rawDy = anchor === undefined ? -12 : (anchor.top + anchor.height / 2) - (from.y + canvas.top + 22);
+            const dist = Math.hypot(rawDx, rawDy);
+            const scale = dist > 0 ? Math.min(44, dist * 0.22) / dist : 0;
+            const glideX = Math.round(rawDx * scale);
+            const glideY = Math.round(rawDy * scale);
+            for (const layer of liveLayers) layer.setAttribute("data-part-landing", "");
+            const keyframes = [
+                {translate: `${String(startDx)}px ${String(startDy)}px`, transform: "scale(1)", transformOrigin: "top right", opacity: 1},
+                {translate: `${String(startDx + glideX)}px ${String(startDy + glideY)}px`, transform: "scale(0.95)", transformOrigin: "top right", opacity: 0},
+            ];
+            moves = liveLayers.map((layer) => layer.animate(keyframes, {duration: fast, easing, fill: "forwards"}));
+        }
         await Promise.allSettled(moves.map((move) => move.finished));
         over();
         await nextTick();
         // 中途又被拿起来的那扇窗还在，不能留着终点的样子；若已开启新一轮拖动，保留新拖动写入的抓点样式。
-        for (const move of moves) move.cancel();
-        for (const layer of layers) layer.removeAttribute("data-part-landing");
-        if (floatDragStyle?.panel !== panel) clearFloatDragStyle(layers);
+        cleanup(moves, liveLayers);
+        if (options.restoreFocusTo != null) recoverFocus(panelLandings(options.restoreFocusTo));
     });
+    return true;
 }
+// 经命令（面板里“单独摆着 · 点此收回”或菜单取消勾选）把单张浮卡收回时，同步接入同一条滑回动画，避免浮窗瞬灭后面板卡从 0 高度闪出。
+watch(() => {
+    const scene = workbenchMode.value === "scene" ? activeScene.value : null;
+    if (scene === null || props.scenes === undefined) return null;
+    const width = state.value.extent?.width ?? windowWidth.value;
+    const pieces = scenePieces(scene, {...props.scenes.state.ephemeral, lifted: null}, width);
+    return {
+        context: `${scene.id}\u0000${zen.value === null ? "0" : "1"}\u0000${width < SCENE_NARROW_WIDTH ? "1" : "0"}`,
+        forms: new Map(pieces.filter(({from}) => from !== null).map(({viewId, form}) => [viewId, form] as const)),
+    };
+}, (now, before) => {
+    if (now === null || before == null || now.context !== before.context) return;
+    if (props.scenes?.state.ephemeral.lifted != null) return;
+    const retracted: string[] = [];
+    for (const [viewId, prevForm] of before.forms) {
+        if (prevForm === "float" && now.forms.get(viewId) === "stacked") retracted.push(viewId);
+    }
+    if (retracted.length === 1) landWindow({viewId: retracted[0]!, rect: null, returning: true});
+}, {flush: "sync"});
 /** 这个元素在滚动区里最多看得到哪里。 */
 function visibleBottom(element: HTMLElement): number {
     let bottom = Infinity;
@@ -2376,20 +2496,6 @@ function visibleBottom(element: HTMLElement): number {
         if (getComputedStyle(at).overflowY !== "visible") bottom = Math.min(bottom, at.getBoundingClientRect().bottom);
     }
     return bottom;
-}
-/** 在外面取消：卡从手里的位置回到自己的地方。 */
-function landCard(viewId: string, from: DOMRect): void {
-    const card = sceneCard(viewId);
-    const duration = card === null ? 0 : motionMs(card, "--motion-move");
-    if (card === null || duration <= 0) return;
-    const to = card.getBoundingClientRect();
-    const lift = getComputedStyle(hostEl.value!.querySelector("[data-workbench-surface]") ?? card);
-    // 手里的比原来大一圈、影子深一层，落下去时一起收回来。
-    card.animate([{
-        transform: `translate(${String(from.left - to.left)}px, ${String(from.top - to.top)}px) scale(${lift.getPropertyValue("--part-lift-scale").trim() || "1"})`,
-        transformOrigin: "0 0",
-        boxShadow: lift.getPropertyValue("--part-lift-shadow").trim() || "none",
-    }, {transform: "none", transformOrigin: "0 0"}], {duration, easing: getComputedStyle(card).getPropertyValue("--ease-layout") || "ease-out"});
 }
 onMounted(() => {
     drag.value = createLayoutDrag({
@@ -2422,20 +2528,26 @@ onMounted(() => {
                 const active = floatDragStyle;
                 floatDragStyle = null;
                 if (active === null) return;
-                // 正在走 `landWindow` 落回面板的由落回动画收尾统一清理，不提前撤掉起止圆角与投影。
-                const lifted = props.scenes?.state.ephemeral.lifted ?? null;
-                if (lifted?.landing !== undefined && sceneFloatPanelId(lifted.viewId) === active.panel) return;
+                // `onEnd` 紧接在本回调之后同步判定是否走 `landWindow`：延到 `nextTick` 再决定清理，避免提前撤掉落回过渡要用的起止圆角与投影。
                 const layers = active.layers.length > 0 ? active.layers : floatLayersOf(active.panel);
-                clearFloatDragStyle(layers, {keepGrab: true});
                 settlingFloatLayers = layers;
-                // 放下成浮窗时保持抓点直到缩小过渡收尾，避免松手瞬间绕中心跳动；没有缩放过渡则立刻清干净。
                 void nextTick(() => {
                     if (floatDragStyleGen !== gen) return;
-                    const [frame] = layers;
-                    const settle = frame?.isConnected ? frame.getAnimations?.().find((animation) => "transitionProperty" in animation && animation.transitionProperty === "scale") : undefined;
-                    if (settle === undefined) flushSettlingFloatStyle();
-                    else void settle.finished.catch(() => undefined).then(() => {
-                        if (floatDragStyleGen === gen) flushSettlingFloatStyle();
+                    const lifted = props.scenes?.state.ephemeral.lifted ?? null;
+                    if (lifted?.landing !== undefined && sceneFloatPanelId(lifted.viewId) === active.panel) {
+                        settlingFloatLayers = null;
+                        return;
+                    }
+                    clearFloatDragStyle(layers, {keepGrab: true});
+                    // 放下成浮窗时保持抓点直到缩小过渡收尾，避免松手瞬间绕中心跳动；`nextTick` 时浏览器尚未为 `scale` 启动 CSS 过渡，等下一帧再查 `getAnimations()`。
+                    requestAnimationFrame(() => {
+                        if (floatDragStyleGen !== gen) return;
+                        const [frame] = layers;
+                        const settle = frame?.isConnected ? frame.getAnimations?.().find((animation) => "transitionProperty" in animation && animation.transitionProperty === "scale") : undefined;
+                        if (settle === undefined) flushSettlingFloatStyle();
+                        else void settle.finished.catch(() => undefined).then(() => {
+                            if (floatDragStyleGen === gen) flushSettlingFloatStyle();
+                        });
                     });
                 });
                 return;

@@ -755,7 +755,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                         <!-- 换页时只藏不拆。几页在同一处起，旧的浮着淡出、新的淡入。 -->
                         <Transition name="cp-swap">
                             <div v-show="shown === 'draft'" class="ccv-pane">
-                                <button v-if="detached" type="button" class="ccv-away cp-scope nb-ui-focus-ring" :data-returning="draftReturning ? '' : undefined" :style="{height: draftGap}" data-cheat-away="draft" :data-scene-slot="CHAPTER_DRAFT_VIEW" @click="props.draftPlace?.arrange('stacked')">
+                                <button v-if="detached" type="button" class="ccv-away cp-scope nb-ui-focus-ring" :data-returning="draftReturning ? '' : undefined" :style="{height: draftGap}" data-cheat-away="draft" :data-scene-slot="CHAPTER_DRAFT_VIEW" :data-scene-slot-estimated="draftAwayHeight > 0 ? undefined : ''" @click="props.draftPlace?.arrange('stacked')">
                                     <span class="ccv-away__words"><b>{{ text("cheat.draft") }}</b><span>{{ text("cheat.draftAway") }}</span><span class="ccv-away__pull i-lucide-arrow-down-left" aria-hidden="true" /></span>
                                 </button>
                                 <section v-else-if="drafts.available" ref="draftSheet" class="ccv-sheet cp-card" :style="swapStyle(chapterSwap)" data-cheat-draft-sheet :data-scene-card="draftDetachId">

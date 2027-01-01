@@ -914,7 +914,7 @@ defineExpose({
     --part-lift-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 30%, transparent), var(--shadow-float-dragging);
 }
 
-.workbench-surface :deep(:is(.nb-grid-frame[data-leaf^="scene-float:"], .nb-grid-content[data-content-leaf^="scene-float:"], .nb-grid-float-chrome[data-float-chrome^="scene-float:"]):not([data-moving])) {
+.workbench-surface :deep(:is(.nb-grid-frame[data-leaf^="scene-float:"], .nb-grid-content[data-content-leaf^="scene-float:"], .nb-grid-float-chrome[data-float-chrome^="scene-float:"]):is(:not([data-moving]), [data-part-landing])) {
     transform-origin: var(--part-grab-x, 50%) var(--part-grab-y, 50%);
     transition: scale var(--motion-move) var(--ease-layout), box-shadow var(--motion-move) var(--ease-layout), --part-radius var(--motion-move) var(--ease-layout);
 }
