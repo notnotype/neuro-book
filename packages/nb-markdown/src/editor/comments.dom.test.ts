@@ -388,6 +388,21 @@ describe("替换批注文字时批注不丢（输出 36）", () => {
         expect(save()).toBe("她抬头<comment body=\"节奏\">新句子</comment>X，转身。\n");
     });
 
+    it("整句批注上第一下替换、第二下用已带同一批注标记的字换掉它、再程序插字，后续字仍续在批注里", () => {
+        const {editor, save} = open(SOURCE);
+        const range = find(editor.state.doc, "看了他一眼");
+        // 第一下替换：无标记文字替换整段批注，inheritComments 补上批注标记
+        replace(editor, range.from, range.to, "a");
+        const mark = editor.state.doc.nodeAt(range.from)?.marks.find((m) => m.type.name === "comment");
+        if (mark === undefined) throw new Error("第一下替换后没有批注标记");
+        // 第二下替换：换进来的字本身已带着同一批注标记（无需补加，但仍须记下未处理批注的续写位置）
+        const markedSlice = new Slice(Fragment.from(editor.schema.text("你", [mark])), 0, 0);
+        editor.view.dispatch(editor.state.tr.replaceRange(range.from, range.from + 1, markedSlice));
+        // 第三下插字：紧接在末尾程序插入无标记文字，应继续归入同一批注
+        replace(editor, range.from + 1, range.from + 1, "好啊");
+        expect(save()).toBe("她抬头<comment body=\"节奏\">你好啊</comment>，转身。\n");
+    });
+
     it("续写只认紧接着刚换进来的文字的末尾：在别处打字、撤销之后都不续", () => {
         const {editor, save} = open(SOURCE);
         const range = find(editor.state.doc, "看了他一眼");

@@ -2,12 +2,13 @@
  * 正文里的 AI（docs/specs/workbench/inline-ai.md 输出 3 到 9）：真实的 Tiptap 编辑器、真实的菜单层与真实的草稿装饰，只有生成服务是照合同写的
  * 替身：来字、写完、失败都由用例推进。模型那一侧的合同在 `inline-ai/inline-ai.test.ts`。浮层的位置与外观在 e2e 里看。
  */
-import {createMarkdownEditorExtensions, listComments} from "@notnotype/nb-markdown/editor";
+import {createMarkdownEditorExtensions, listComments, refOf, removeComment} from "@notnotype/nb-markdown/editor";
 import {schemeTargets} from "@notnotype/nb-markdown";
 import {codecFor, defaultMarkdownLanguage} from "@notnotype/nb-markdown/language";
 import {TEXT_PORT_KEY} from "@notnotype/nb-ui/text-port";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {Editor} from "@tiptap/core";
+import type {Node as PMNode} from "@tiptap/pm/model";
 import {EditorState} from "@tiptap/pm/state";
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
@@ -61,7 +62,7 @@ const CHAPTER: InlineChapterSource = {
     }),
 };
 
-function harness(markdown: string, options: {readonly assist?: AiAssist; readonly immersive?: boolean; readonly commands?: readonly string[]; readonly history?: HistoryRevert} = {}) {
+function harness(markdown: string, options: {readonly assist?: AiAssist; readonly immersive?: boolean; readonly commands?: readonly string[]; readonly history?: HistoryRevert; readonly validateMarkdown?: (doc: PMNode) => boolean} = {}) {
     const scroller = document.createElement("div");
     const element = document.createElement("div");
     const head = document.createElement("div");
@@ -114,7 +115,7 @@ function harness(markdown: string, options: {readonly assist?: AiAssist; readonl
     const text = createHostTextEngine({locale: "zh-CN"});
     text.register("nbook.markdown", markdownCatalogs.catalogs, markdownCatalogs.source);
     const wrapper = mount(MarkdownMenus, {
-        props: {editor: markRaw(editor), scroller, editing, menus, readonly: false, binding: "a", marginDrawn: false, sheet: null, base: () => BASE, address: BASE, media: null, immersive: options.immersive ?? false, head, foot},
+        props: {editor: markRaw(editor), scroller, editing, menus, readonly: false, binding: "a", marginDrawn: false, sheet: null, base: () => BASE, address: BASE, media: null, immersive: options.immersive ?? false, head, foot, ...(options.validateMarkdown === undefined ? {} : {validateMarkdown: options.validateMarkdown})},
         attachTo: document.body,
         global: {provide: {[markdownInlineAiKey as symbol]: service, [TEXT_PORT_KEY as symbol]: text.port}},
     });
@@ -1471,5 +1472,634 @@ describe("纸顶的撤回标记（输出 15）", () => {
             expect(marker()).toBeNull();
             cleanups.splice(0).reverse().forEach((cleanup) => cleanup());
         }
+    });
+});
+
+describe("底边的小拉手（输出 3）", () => {
+    it("平时在底边有可访问名称；没选字点开停在底部，能直接接着写，也能再去选字圈上改写；再点或 Esc 收回", async () => {
+        const {editor, generations} = harness("雨停了。\n\n他站在门口。\n");
+        const handle = () => document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]");
+        expect(handle()?.getAttribute("aria-expanded")).toBe("false");
+        expect(handle()?.getAttribute("aria-label")).toBe("打开行内编辑器");
+
+        // 没选字点开：停在底部，进入接着写，同一个拉手变成已展开
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("true");
+        expect(handle()?.getAttribute("aria-label")).toBe("收起行内编辑器");
+        expect(document.querySelector('[data-markdown-float][data-side="docked"]')).not.toBeNull();
+        expect(document.querySelector("[data-inline-ai-prompt]")).not.toBeNull();
+
+        // 在“接着写”时去正文选字：出现“圈上一起改”，点它转成改写第一处并保留写了一半的话
+        const box = document.querySelector<HTMLTextAreaElement>("[data-inline-ai-prompt] textarea")!;
+        box.value = "冷一点";
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        select(editor, "他站在门口。");
+        editor.view.focus();
+        await flushPromises();
+        await waitUntil("出现圈上一起改", () => document.querySelector("[data-inline-ai-circle]") !== null);
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-circle]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        expect(document.querySelector<HTMLTextAreaElement>("[data-inline-ai-prompt] textarea")!.value).toBe("冷一点");
+
+        // 再点拉手收起
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("false");
+        expect(document.querySelector("[data-inline-ai-prompt]")).toBeNull();
+
+        // 选着字点拉手：那几个字直接作为第一处停底打开；按 Esc 收起
+        select(editor, "雨停了。");
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("true");
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        expect(document.querySelector("[data-inline-ai-place]")?.textContent).toContain("雨停了");
+        key(document.querySelector("[data-inline-ai-prompt] textarea")!, {key: "Escape"});
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("false");
+        expect(document.querySelector("[data-inline-ai-prompt]")).toBeNull();
+        expect(generations).toHaveLength(0);
+    });
+
+    it("写完待收时点拉手先收下去、不丢草稿，再点升回来；收下后撤回条占着底边时拉手让位", async () => {
+        const {editor, generations} = harness("雨停了。\n");
+        const handle = () => document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]");
+        select(editor, "雨停了。");
+        handle()!.click();
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+        await flushPromises();
+        generations[0]!.finish(written("雨刚停。"));
+        await flushPromises();
+        expect(document.querySelector('[data-inline-ai-review="ready"]')).not.toBeNull();
+
+        // 点拉手收起待定稿：草稿仍在正文，拉手回到收起态并带待定标记
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("false");
+        expect(handle()?.hasAttribute("data-pending")).toBe(true);
+        expect(document.querySelector('[data-inline-ai-review="ready"]')).toBeNull();
+        expect(editor.view.dom.querySelector("ins")?.textContent).toContain("刚停");
+
+        // 再点拉手升回对照
+        handle()!.click();
+        await flushPromises();
+        expect(handle()?.getAttribute("aria-expanded")).toBe("true");
+        expect(document.querySelector('[data-inline-ai-review="ready"]')).not.toBeNull();
+
+        // 收下后撤回条在底边时拉手让位，关掉撤回条后拉手回来
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-accept]")!.click();
+        await flushPromises();
+        expect(document.querySelector("[data-inline-ai-undo]")).not.toBeNull();
+        expect(handle()).toBeNull();
+        document.querySelector<HTMLButtonElement>('[data-inline-ai-undo] button[aria-label="关闭提示"]')!.click();
+        await flushPromises();
+        expect(handle()).not.toBeNull();
+    });
+
+    it("只读文档、纯手搓、浮在字旁改写时不显示底边拉手", async () => {
+        const {editor, wrapper} = harness("雨停了。\n");
+        const handle = () => document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]");
+        expect(handle()).not.toBeNull();
+        // 选中字按 Ctrl+J：浮在字旁，底边拉手隐藏
+        select(editor, "雨停了。");
+        await pressJ(editor);
+        expect(document.querySelector('[data-markdown-float][data-side="below"], [data-markdown-float][data-side="above"]')).not.toBeNull();
+        expect(handle()).toBeNull();
+        key(document.querySelector("[data-inline-ai-prompt] textarea")!, {key: "Escape"});
+        await flushPromises();
+        expect(handle()).not.toBeNull();
+        // 只读不显示
+        await wrapper.setProps({readonly: true});
+        await flushPromises();
+        expect(handle()).toBeNull();
+        // 纯手搓不显示
+        const manual = harness("雨停了。\n", {assist: "manual"});
+        await flushPromises();
+        expect(manual.wrapper.find("[data-inline-ai-handle]").exists()).toBe(false);
+    });
+});
+
+describe("先标后改（输出 16）", () => {
+    it("有三条未处理批注时拉手显示条数；点开看到各处与意见，可去掉一处，发送时短批注自动带整句与 focus；收下同一步标已处理、退回留着、一次撤销全回", async () => {
+        const source = [
+            `雨停了。星瑾轻哼一声叫了声“<comment body="她只叫哥哥">老哥</comment>”，转身进了屋。门关上了。`,
+            `他<comment body="补个动作">看了一眼表</comment>，没有说话。`,
+            `桌上的<comment body="太直白">蛋糕已经塌了</comment>。`,
+        ].join("\n\n") + "\n";
+        const {editor, generations, file} = harness(source);
+        await flushPromises();
+        const handle = () => document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]");
+        expect(document.querySelector("[data-inline-ai-handle-count]")?.textContent?.trim()).toBe("3");
+
+        // 没选字点拉手：载入全部 3 条批注，展示引文与各自意见
+        handle()!.click();
+        await flushPromises();
+        const rows = () => [...document.querySelectorAll<HTMLElement>("[data-inline-ai-place]")];
+        expect(rows()).toHaveLength(3);
+        expect(rows()[0]!.textContent).toContain("老哥");
+        expect(rows()[0]!.textContent).toContain("她只叫哥哥");
+        expect(rows()[1]!.textContent).toContain("补个动作");
+        expect(rows()[2]!.textContent).toContain("太直白");
+
+        // 去掉其中一处后仍保留其余两处，且不删文档里的批注
+        rows()[2]!.querySelector<HTMLButtonElement>("[data-inline-ai-place-drop]")!.click();
+        await flushPromises();
+        expect(rows()).toHaveLength(2);
+        expect(listComments(editor.state.doc)).toHaveLength(3);
+
+        // 重开载入全部 3 条，写一句管所有处的话后一起改
+        handle()!.click();
+        await flushPromises();
+        handle()!.click();
+        await flushPromises();
+        expect(rows()).toHaveLength(3);
+        const box = document.querySelector<HTMLTextAreaElement>("[data-inline-ai-prompt] textarea")!;
+        box.value = "整体语气克制一点";
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+        await flushPromises();
+
+        // 核对发给模型的内容：第 1 处只标了两字“老哥”，发出去带上了整句 + focus="老哥" + 各自意见 + 总体要求
+        expect(generations).toHaveLength(1);
+        const req = generations[0]!.request;
+        expect(req.instruction).toBe("整体语气克制一点");
+        expect(req.places).toHaveLength(3);
+        expect(req.places[0]).toMatchObject({
+            selection: "星瑾轻哼一声叫了声“老哥”，转身进了屋。",
+            focus: "老哥",
+            note: "她只叫哥哥",
+        });
+        expect(req.places[1]).toMatchObject({
+            selection: "他看了一眼表，没有说话。",
+            focus: "看了一眼表",
+            note: "补个动作",
+        });
+        expect(req.places[2]).toMatchObject({
+            selection: "桌上的蛋糕已经塌了。",
+            focus: "蛋糕已经塌了",
+            note: "太直白",
+        });
+
+        generations[0]!.finish({
+            outcome: "text",
+            texts: [
+                {text: "星瑾轻哼一声叫了声“哥哥”，转身进了屋。", cut: false},
+                {text: "他抬腕看了一眼表，没有说话。", cut: false},
+                {text: "桌上的蛋糕边缘已经发软。", cut: false},
+            ],
+        });
+        await flushPromises();
+
+        // 退回第 2 处，一起收下第 1 与第 3 处（收两退一）
+        rows()[1]!.querySelector<HTMLButtonElement>("button")!.click();
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-reject]")!.click();
+        await flushPromises();
+        expect(rows()).toHaveLength(2);
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+        await flushPromises();
+
+        // 收下的两处批注已标 done="true"，退回的第 2 处批注留着，未处理条数变成 1
+        expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["补个动作"]);
+        const saved = file();
+        expect(saved).toContain(`<comment body="她只叫哥哥" done="true">哥哥</comment>`);
+        expect(saved).toContain(`<comment body="补个动作">看了一眼表</comment>`);
+        expect(saved).toContain(`桌上的<comment body="太直白" done="true">蛋糕边缘已经发软</comment>。`);
+        expect(editor.getText()).toContain("桌上的蛋糕边缘已经发软。");
+
+        // 一次 Ctrl+Z：两处正文和两条批注的已处理状态一起退回原样
+        editor.commands.undo();
+        await flushPromises();
+        expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["她只叫哥哥", "补个动作", "太直白"]);
+        expect(file()).toBe(source);
+    });
+
+    it("十一条批注时先载入前十条并明示剩余一条，收下前十条后拉手显示剩余一条可继续改", async () => {
+        const lines = Array.from({length: 11}, (_, i) => `第${String(i + 1)}段里的<comment body="意见${String(i + 1)}">词${String(i + 1)}</comment>结束。`).join("\n\n") + "\n";
+        const {editor, generations} = harness(lines);
+        await flushPromises();
+        expect(document.querySelector("[data-inline-ai-handle-count]")?.textContent?.trim()).toBe("11");
+
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(10);
+        expect(document.querySelector("[data-inline-ai-overflow]")?.textContent).toContain("10");
+        expect(document.querySelector("[data-inline-ai-overflow]")?.textContent).toContain("1");
+
+        // 改完并全部收下前 10 条
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+        await flushPromises();
+        generations[0]!.finish({
+            outcome: "text",
+            texts: Array.from({length: 10}, (_, i) => ({text: `第${String(i + 1)}段里的新${String(i + 1)}结束。`, cut: false})),
+        });
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+        await flushPromises();
+
+        // 关掉撤回条后，拉手上清晰显示剩余的 1 条批注（第 11 条），再点就能改它
+        document.querySelector<HTMLButtonElement>('[data-inline-ai-undo] button[aria-label="关闭提示"]')!.click();
+        await flushPromises();
+        expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["意见11"]);
+        expect(document.querySelector("[data-inline-ai-handle-count]")?.textContent?.trim()).toBe("1");
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        expect(document.querySelector("[data-inline-ai-place]")?.textContent).toContain("意见11");
+        expect(document.querySelector("[data-inline-ai-overflow]")).toBeNull();
+    });
+
+    it("同句两条未处理批注扩句以相邻批注为硬边界（单条按批注改写同用），收下不吞掉也不缩水另一条", async () => {
+        const source = `他<comment body="改动作">伸手</comment>拿起<comment body="换物件">木杯</comment>喝了一口。\n`;
+        const {editor, generations, file} = harness(source);
+        await flushPromises();
+
+        // 单条“按批注改写”：按住 Ctrl 悬停在第一条批注上打开批注卡片，再点“按批注改写”
+        const firstComment = editor.view.dom.querySelector("comment");
+        if (firstComment === null) throw new Error("没有批注元素");
+        firstComment.dispatchEvent(new MouseEvent("pointermove", {bubbles: true, ctrlKey: true, clientX: 5, clientY: 5}));
+        await waitUntil("出现按批注改写", () => document.querySelector("[data-markdown-comment-rewrite]") !== null);
+        document.querySelector<HTMLButtonElement>("[data-markdown-comment-rewrite]")!.click();
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+        await flushPromises();
+
+        // 扩句止步于第二条批注“木杯”之前，不吞并第二条批注
+        expect(generations[0]!.request.places[0]!.selection).not.toContain("木杯");
+        expect(generations[0]!.request.places[0]!.focus).toBe("伸手");
+
+        generations[0]!.finish(written(generations[0]!.request.places[0]!.selection.replace("伸手", "慢慢抬手")));
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-accept]")!.click();
+        await flushPromises();
+
+        // 第二条未处理批注完好无损（原文与意见都没动）
+        const left = listComments(editor.state.doc);
+        expect(left).toHaveLength(1);
+        expect(left[0]!.body).toBe("换物件");
+        expect(left[0]!.quote).toBe("木杯");
+        expect(file()).toContain(`<comment body="换物件">木杯</comment>`);
+
+        // 一次撤回回到逐字节原样
+        editor.commands.undo();
+        await flushPromises();
+        expect(file()).toBe(source);
+    });
+
+    it("重叠批注不到 10 条时不误报“最多 10 处”，单独说明顺延原因", async () => {
+        const source = `他看着<comment body="整句紧一点">门外的<comment body="换个词">细雨</comment>发呆</comment>。\n`;
+        harness(source);
+        await flushPromises();
+
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        expect(document.querySelector("[data-inline-ai-overflow]")).toBeNull();
+        const notice = document.querySelector("[data-inline-ai-overlap]")?.textContent ?? "";
+        expect(notice).toContain("重叠");
+        expect(notice).not.toContain("10");
+    });
+
+    it("有批注时点拉手也能一键切到“接着写”，写了一半的话带过去，也能切回批注清单", async () => {
+        const source = `雨停了。<comment body="换个说法">老哥</comment>推开了门。\n`;
+        harness(source);
+        await flushPromises();
+
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        await write(input(), "接着往下写两句");
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-switch-continue]")!.click();
+        await flushPromises();
+        expect(document.querySelector("[data-inline-ai-places]")).toBeNull();
+        expect(input().value).toBe("接着往下写两句");
+        expect(document.querySelector("[data-inline-ai-switch-comments]")?.textContent).toContain("1");
+
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-switch-comments]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        expect(input().value).toBe("接着往下写两句");
+    });
+
+    it("生成中在别处删掉一条批注时，那一处立刻从清单与草稿里移出，其余照常改完收下", async () => {
+        const source = `第一段里的<comment body="改一">旧词</comment>。\n\n第二段里的<comment body="改二">另一词</comment>。\n`;
+        const {editor, generations} = harness(source);
+        await flushPromises();
+
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+
+        // 生成途中在别处删掉第一条批注
+        const first = listComments(editor.state.doc)[0]!;
+        removeComment(editor, refOf(first));
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+        expect(document.querySelector("[data-inline-ai-place]")?.textContent).toContain("改二");
+        expect(document.querySelector("[data-inline-ai-lost]")).not.toBeNull();
+
+        generations[0]!.finish({
+            outcome: "text",
+            texts: [
+                {text: "第一段里的新词。", cut: false},
+                {text: "第二段里的新另一词。", cut: false},
+            ],
+        });
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-accept]")!.click();
+        await flushPromises();
+        expect(body(editor)).toContain("第一段里的旧词。");
+        expect(body(editor)).toContain("第二段里的新另一词。");
+    });
+
+    it("“再说一句，接着改”带上各处自己的批注意见；只改了同句别处、没改动批注标出的字时不标已处理", async () => {
+        const source = `星瑾站在门口迟疑片刻，这才轻声叫了声“<comment body="她只叫哥哥">老哥</comment>”，转身进了屋。\n`;
+        const {editor, generations} = harness(source);
+        await flushPromises();
+
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+        await flushPromises();
+        generations[0]!.finish(written("星瑾站在门口停了一步，这才轻声叫了声“哥哥”，转身进了屋。"));
+        await flushPromises();
+
+        // 再说一句接着改：请求仍带着该处的 note 和 focus
+        await write(refine(), "再利落些");
+        key(refine(), {key: "Enter"});
+        await flushPromises();
+        expect(generations).toHaveLength(2);
+        expect(generations[1]!.request).toMatchObject({refine: true, instruction: "再利落些"});
+        expect(generations[1]!.request.places[0]).toMatchObject({note: "她只叫哥哥", focus: "老哥"});
+
+        generations[1]!.finish(written("星瑾站在门口停了一步，这才轻声叫了声“老哥”，转身进了屋。"));
+        await flushPromises();
+
+        // 这一版只改了同句前半段（迟疑片刻 -> 停了一步），批注标的“老哥”一字未改：收下后批注保持未处理
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-accept]")!.click();
+        await flushPromises();
+
+        expect(body(editor)).toContain("星瑾站在门口停了一步，这才轻声叫了声“老哥”");
+        expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["她只叫哥哥"]);
+        expect(document.querySelector("[data-inline-ai-undo]")?.textContent).toContain("还有 1 条没改到标出的字，留着");
+    });
+
+    it("收下前 Markdown 试写失败时拦下不收，正文不动、草稿留着并给出明确提示", async () => {
+        const source = `他掏钱。\n`;
+        let allowWrite = true;
+        const {editor, generations} = harness(source, {validateMarkdown: () => allowWrite});
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("他慌忙掏钱。"));
+        await flushPromises();
+
+        allowWrite = false;
+        await click("[data-inline-ai-accept]");
+        expect(body(editor)).toBe("他掏钱。");
+        expect(document.querySelector("[data-inline-ai-review]")).not.toBeNull();
+        expect(document.querySelector("[data-inline-ai-accept-blocked]")?.textContent).toContain("Markdown");
+
+        // 放行后仍可正常收下
+        allowWrite = true;
+        await click("[data-inline-ai-accept]");
+        expect(body(editor)).toBe("他慌忙掏钱。");
+    });
+
+    it("打开停底批注清单并触发位置重算时不会进入 watch/follow 死循环，且给稿面垫高底缘（5 秒时限）", async () => {
+        const source = `第一段里的<comment body="改一">旧词</comment>。\n\n第二段里的<comment body="改二">另一词</comment>。\n`;
+        const {editor} = harness(source);
+        const scroller = document.querySelector<HTMLElement>("body > div")!;
+        let scrollCalls = 0;
+        Object.defineProperties(scroller, {
+            clientWidth: {value: 480, configurable: true},
+            clientHeight: {value: 600, configurable: true},
+            scrollHeight: {value: 1200, configurable: true},
+            scrollTo: {
+                value: ({top}: ScrollToOptions) => {
+                    scrollCalls += 1;
+                    if (typeof top === "number") scroller.scrollTop = Math.max(0, Math.min(top, 600));
+                },
+                configurable: true,
+            },
+        });
+        await flushPromises();
+
+        // 打开底边拉手载入批注并切换选中处：若 watch 返回新数组会导致 dockBox -> follow -> place -> dock 无限循环
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        await flushPromises();
+
+        const rows = document.querySelectorAll<HTMLButtonElement>("[data-inline-ai-place] button");
+        expect(rows.length).toBeGreaterThanOrEqual(2);
+        rows[1]!.click();
+        await flushPromises();
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        await flushPromises();
+
+        // 微任务与定时器均正常收敛，没有发生失控滚动风暴，且可干净收起并撤销底缘垫高
+        expect(scrollCalls).toBeLessThan(20);
+        document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+        await flushPromises();
+        expect(scroller.style.getPropertyValue("--markdown-dock-tail")).toBe("");
+        expect(editor.state.doc.textContent).toContain("旧词");
+    }, 5_000);
+
+    describe("块批注跟踪与外部删除提示", () => {
+        const BLOCK_SOURCE = [
+            "章首这一段没有批注。",
+            "",
+            '第二段里有<comment body="换个词">旧词</comment>结束。',
+            "",
+            '<comment body="整段收紧">',
+            "",
+            "块批注里的这一段话有点拖沓。",
+            "",
+            "</comment>",
+            "",
+        ].join("\n");
+
+        it("生成中在章首打字：块批注不消失，生成完照常收下；真删掉块批注时退出清单并走作废可找回提示", async () => {
+            const {editor, generations, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            // 生成中在章首打字：块批注位置顺移，但不应被误判成已删除
+            editor.view.dispatch(editor.state.tr.insertText("新", 1));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+            expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+
+            // 生成途中已有半截稿，此时真把块批注删掉：退出清单并弹出作废可找回提示，不静默
+            generations[0]!.text("块批注里的这一段改紧凑了。", 1);
+            await flushPromises();
+            const blockComment = listComments(editor.state.doc).find((info) => info.block)!;
+            removeComment(editor, refOf(blockComment));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+            expect(document.querySelector("[data-inline-ai-lost]")).not.toBeNull();
+            expect(file()).not.toContain('<comment body="整段收紧">');
+        });
+
+        it("待收时在章首打字：块批注与已生成改稿不消失，照常收下并标已处理；真删掉时弹出作废可找回提示", async () => {
+            const {editor, generations, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里的新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+
+            // 待收时在章首打字：块批注与改稿都在
+            editor.view.dispatch(editor.state.tr.insertText("先写一字", 1));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+            expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+
+            // 全部收下：两处改稿都落盘且块批注标 done="true"
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+            await flushPromises();
+            expect(body(editor)).toContain("块批注里的这段话干脆利落。");
+            expect(listComments(editor.state.doc)).toHaveLength(0);
+            expect(file()).toContain('body="整段收紧" done="true"');
+
+            // 待收时真把块批注删掉：退出清单并走作废可找回提示，已生成的改稿可复制
+            const second = harness(BLOCK_SOURCE);
+            await flushPromises();
+            second.wrapper.find<HTMLButtonElement>("[data-inline-ai-handle]").element.click();
+            await flushPromises();
+            second.wrapper.find<HTMLButtonElement>("[data-inline-ai-submit]").element.click();
+            await flushPromises();
+            second.generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里的新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+            const block = listComments(second.editor.state.doc).find((info) => info.block)!;
+            removeComment(second.editor, refOf(block));
+            await flushPromises();
+            expect(second.wrapper.findAll("[data-inline-ai-place]")).toHaveLength(1);
+            expect(second.wrapper.find("[data-inline-ai-lost]").exists()).toBe(true);
+            expect(second.wrapper.find("[data-inline-ai-lost-copy]").exists()).toBe(true);
+        });
+
+        it("已收下前面一处后再打字：后面那处块批注不消失，仍可正常收下", async () => {
+            const {editor, generations, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里换成了更长的一段新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+
+            // 先收下第 1 处（行内批注，字数变化导致后面块批注位置偏移）
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept]")!.click();
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+
+            // 再在章首打字：第 2 处块批注不能消失
+            editor.view.dispatch(editor.state.tr.insertText("再打两字", 1));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(1);
+            expect(document.querySelector("[data-inline-ai-review]")).not.toBeNull();
+
+            // 继续收下第 2 处块批注
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept]")!.click();
+            await flushPromises();
+            expect(body(editor)).toContain("块批注里的这段话干脆利落。");
+            expect(file()).toContain('body="整段收紧" done="true"');
+        });
+
+        it("分屏另一栏在章首打字同步过来（codec.reload）：块批注与改稿都在，不消失且可收下", async () => {
+            const {editor, generations, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里的新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+
+            // 模拟分屏另一栏在章首改了字并经 codec.reload 同步进本编辑器
+            const codec = codecFor(editor.schema, language);
+            const tr = editor.state.tr;
+            codec.reload(tr, BLOCK_SOURCE.replace("章首这一段没有批注。", "另一栏在章首加了几个字。"));
+            editor.view.dispatch(tr.setMeta("addToHistory", false));
+            await flushPromises();
+
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+            expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+            await flushPromises();
+            expect(body(editor)).toContain("块批注里的这段话干脆利落。");
+            expect(file()).toContain('body="整段收紧" done="true"');
+        });
+
+        it("换章回来后在章首打字：块批注与改稿都在，不消失且可收下", async () => {
+            const {editor, generations, leave, back, file} = harness(BLOCK_SOURCE);
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-handle]")!.click();
+            await flushPromises();
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-submit]")!.click();
+            await flushPromises();
+            generations[0]!.finish({
+                outcome: "text",
+                texts: [
+                    {text: "第二段里的新词结束。", cut: false},
+                    {text: "块批注里的这段话干脆利落。", cut: false},
+                ],
+            });
+            await flushPromises();
+
+            await leave();
+            // 模拟换章回来（包含从磁盘 Markdown 重读的场景）
+            await back("a", BLOCK_SOURCE);
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+
+            editor.view.dispatch(editor.state.tr.insertText("回来后再打字", 1));
+            await flushPromises();
+            expect(document.querySelectorAll("[data-inline-ai-place]")).toHaveLength(2);
+            expect(document.querySelector("[data-inline-ai-lost]")).toBeNull();
+
+            document.querySelector<HTMLButtonElement>("[data-inline-ai-accept-all]")!.click();
+            await flushPromises();
+            expect(body(editor)).toContain("块批注里的这段话干脆利落。");
+            expect(file()).toContain('body="整段收紧" done="true"');
+        });
     });
 });

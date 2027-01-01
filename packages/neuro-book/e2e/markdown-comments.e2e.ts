@@ -130,7 +130,7 @@ const TWO = "甲乙丙丁戊己庚辛\n\n壬<comment body=\"第一条\">癸子�
 const PARAGRAPHS = "甲乙丙丁戊己庚辛\n\n壬<comment body=\"第一条\">癸子丑</comment>寅卯辰巳午\n\n未<comment body=\"第二条\">申酉</comment>戌亥\n\n这一段没有批注。\n\n末<comment body=\"第三条\">尾巴</comment>段\n";
 
 test.describe("加、改、删（验收 11、12）", () => {
-    test("Ctrl+Alt+M 在选区下方开卡片，打两行意见、Ctrl+Enter 保存，文件里是 body，撤销后没有批注", async ({page}) => {
+    test("Ctrl+Alt+M 在选区下方开卡片，Shift+Enter 换行打两行意见、Ctrl+Enter 或回车保存，文件里是 body，撤销后没有批注", async ({page}) => {
         await openFile(page, "notes/add.md", "甲乙丙丁戊\n\n己庚辛\n");
         await selectInFirstParagraph(page, 1, 3);
         await page.keyboard.press("Control+Alt+KeyM");
@@ -146,7 +146,7 @@ test.describe("加、改、删（验收 11、12）", () => {
         expect(Math.abs(written.x - held.x + 14)).toBeLessThanOrEqual(4);
         expect(written.y).toBeGreaterThanOrEqual(held.y + held.height - 2);
         await page.keyboard.type("第一行");
-        await page.keyboard.press("Enter");
+        await page.keyboard.press("Shift+Enter");
         await page.keyboard.type("第二行");
         await page.keyboard.press("Control+Enter");
         await expect(prose(page).locator("comment")).toHaveText("乙丙");

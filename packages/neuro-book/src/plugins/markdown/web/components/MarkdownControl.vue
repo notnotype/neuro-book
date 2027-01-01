@@ -2,6 +2,7 @@
 /** Markdown 富文本控件（同名 .md）：一个 Tiptap 编辑器实例，按编辑器控件合同（`nbook/plugins/editor/web/control.ts`）绑定文档。 */
 import {Editor} from "@tiptap/core";
 import {closeHistory} from "@tiptap/pm/history";
+import type {Node as PMNode} from "@tiptap/pm/model";
 import {EditorState, Selection, TextSelection} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
 import type {EditorProps} from "@tiptap/pm/view";
@@ -369,6 +370,16 @@ const commitNow = (): void => {
     // 结算（保存、换文档、失焦之前）：属性面板里还没写回的输入也是这个视图的输入（输出 49），先写回成一次编辑，再按正文的规则交出。
     properties.value?.flush();
     commitBody();
+};
+
+/** 试写一遍 Markdown：供行内 AI 收下前校验，写不出来就不落盘，免得整章进入 unrepresentable 无法保存。 */
+const canWriteMarkdown = (doc: PMNode): boolean => {
+    const binding = bound;
+    const current = editor;
+    if (binding === null || current === null || language === null) return true;
+    const view = stateOf(binding);
+    if (view === null) return true;
+    return codec(current).write(doc, view.map).ok;
 };
 
 /**
@@ -1386,7 +1397,7 @@ onBeforeUnmount(() => {
             </div>
         </div>
         <AnnotationCardLayer v-if="annotations !== null" ref="cardLayer" :hover="annotations.hover" :editor="currentEditor" :scroller="scroller" :place="annotations.cardPlace.value" @execute="annotations.execute" />
-        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :comments-shown="commentsShown" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :zen="zen !== null" :foot="foot" :head="head" />
+        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :comments-shown="commentsShown" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :zen="zen !== null" :foot="foot" :head="head" :validate-markdown="canWriteMarkdown" />
         <Transition name="markdown-control-return">
             <button v-if="menus !== null && zenPage.away.value" type="button" class="markdown-control__return nb-ui-focus-ring" :title="menus.label('returnToWriting')" :aria-label="menus.label('returnToWriting')" data-return-to-writing @mousedown.prevent @click="zenPage.returnToWriting()">
                 <span class="i-lucide-corner-down-left" aria-hidden="true"></span>
@@ -1525,8 +1536,8 @@ onBeforeUnmount(() => {
     box-sizing: border-box;
     max-width: var(--markdown-measure);
     margin-inline: auto;
-    /* `--markdown-tail`：退出禅模式时章末那一行要留在原处，底下临时垫的高度（`parts/zen-page.ts`）。 */
-    padding: var(--markdown-padding-top) var(--markdown-padding-inline) calc(var(--markdown-padding-bottom) + var(--markdown-tail, 0px));
+    /* `--markdown-tail`：退出禅模式时章末那一行要留在原处，底下临时垫的高度（`parts/zen-page.ts`）；`--markdown-dock-tail`：底部行内框打开时让末段也能滚到框上方。 */
+    padding: var(--markdown-padding-top) var(--markdown-padding-inline) calc(max(var(--markdown-padding-bottom), var(--markdown-dock-tail, 0px)) + var(--markdown-tail, 0px));
 }
 
 /*

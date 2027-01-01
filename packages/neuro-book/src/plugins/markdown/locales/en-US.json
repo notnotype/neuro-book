@@ -52,7 +52,7 @@
         },
         "handoff": "Hand to companion",
         "placeholder": "What should change? Enter to write; select more to add it",
-        "placeholderInsert": "What happens next? Enter to write",
+        "placeholderInsert": "What happens next? Enter to write, or select text to rewrite",
         "placeholderBeat": "Anything to add for this beat? Enter to write",
         "generate": "Write",
         "generateInsert": "Write",
@@ -161,15 +161,23 @@
             }
         },
         "moreWays": "More ways to rewrite",
+        "handle": {
+            "open": "Open inline editor",
+            "close": "Collapse inline editor",
+            "openComments": "Open inline editor, {{count}} unresolved comments",
+            "resume": "Expand pending changes ({{count}})"
+        },
         "byPlan": "Following the chapter plan",
         "byPlanInsert": "Continuing the text",
         "refineLabel": "Further changes",
         "showPlain": "Clean",
         "placeholderMany": "How should these change? Enter to write",
+        "placeholderComments": "Add an overall note for all places (optional), Enter to rewrite by comments",
         "missing": "This place was not written",
         "writeMissing": "Write it",
         "appliedMany": "{{count}} places accepted",
         "appliedSome": "{{count}} accepted, {{dropped}} discarded",
+        "untouchedComments": "{{count}} comment kept (marked text unchanged)",
         "dropped": "All changes discarded",
         "restore": "Bring back",
         "places": {
@@ -181,7 +189,17 @@
             "next": "Next place",
             "acceptAll": "Accept all",
             "rejectAll": "Revert all",
-            "full": "Circle at most {{count}} places at a time"
+            "full": "Circle at most {{count}} places at a time",
+            "noNote": "No note",
+            "overflow": "Up to {{limit}} places at once — rewriting the first {{limit}} comments; {{rest}} more waiting after this batch",
+            "overlapDeferred": "{{count}} overlapping comments deferred until after this batch",
+            "overflowAndOverlap": "Up to {{limit}} places at once — {{rest}} over the limit and {{overlap}} overlapping, waiting after this batch",
+            "switchContinue": "Continue writing",
+            "switchComments": "By comments ({{count}})"
+        },
+        "acceptBlocked": {
+            "commentUnplaceable": "An unresolved comment has nowhere to attach, so nothing was accepted; resolve it or keep some text",
+            "unrepresentable": "This edit cannot be written back as Markdown, so nothing was accepted; revert or try another phrasing"
         }
     },
     "measure": {

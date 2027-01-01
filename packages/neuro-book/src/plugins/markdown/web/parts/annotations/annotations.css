@@ -82,6 +82,10 @@
     :where(.ProseMirror p) { transition: --nb-mark-focus 200ms var(--ease-layout); }
     :where(.nb-mark-here) { --nb-mark-focus: 1; }
     :where(.nb-mark-yield, .nb-mark-own-wash) { --nb-mark-on: 0; }
+    /* 行内改稿圈住待改的字时，对话与淡底标记退让，让同一色相的柔和圈选底保持通透，不和暖底叠成灰。 */
+    :where(.nb-mark-speech, .nb-mark-wash):has(.nb-inline-draft-target),
+    :where(.nb-inline-draft-target :is(.nb-mark-speech, .nb-mark-wash)),
+    :where(.nb-inline-draft-target.nb-mark-speech, .nb-inline-draft-target.nb-mark-wash) { --nb-mark-on: 0; }
 
     /*
      * 底有多高。行距到 2.02 倍时和字框一样高；行距收紧时底也收，把行与行之间留给行下的小字（`note-layout.ts`），收到 1.15 倍字高为止，再紧就

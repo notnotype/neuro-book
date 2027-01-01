@@ -283,10 +283,10 @@ const colors = (id: "text-color" | "highlight"): ReadonlyArray<PaletteColor> => 
     background: color-mix(in srgb, var(--divider) 55%, transparent);
 }
 
-/* 底部浮条：正文底部的留白比它高，滚到底时不挡最后一行。 */
+/* 底部浮条：正文底部的留白比它高，滚到底时不挡最后一行；给底边 24px 的行内编辑器小拉手留空。 */
 .markdown-toolbar--bottom {
     position: absolute;
-    bottom: 16px;
+    bottom: 30px;
     left: 50%;
     z-index: 2;
     max-width: calc(100% - 32px);

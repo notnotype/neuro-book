@@ -4,7 +4,7 @@
 
 # MarkdownAiBar
 
-改写框正在写、写完以后的那一行（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 输出 5 到 8）。稿画在正文原处，这一行只有动作。圈了几处时说的是正看着的那一处（`place`）。
+改写框正在写、写完以后的那一行（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 输出 5 到 8）。稿画在正文原处，这一行只有动作。圈了几处时说的是正看着的那一处（`place`），多处对照下左端以当前处的实心编号徽标（`spotNumber`）标明这一排管的是这一处，与上方的整批总览区区分。
 
 尺寸与写要求的那一行（`MarkdownAiPrompt`）相同，“收下”就在刚才“生成”的地方：读完新句子，手不用挪。
 
@@ -18,7 +18,7 @@
 - Esc 归外面的 `MarkdownInlineAi`、`MarkdownAiChapter`。
 - `kind="chapter"`（整章的稿）：没有要求时写“照节拍写”；“退回”上不写 Esc；没写成时两个按钮是“不写了”“再试一次”，原因由 `failure` 插槽写。`busy`：收下、退回正在办，按钮先不能再点。
 - 插槽 `tools` 放在几个动作前面，`note` 接在字数后面，`failure` 换掉没写成的那一行。
-- `refinement` 由外面拿着：接着改没写成时原话还在框里。`failure` 出现时上一版还在，照样能收下。
+- `refinement` 由外面拿着：接着改没写成时原话还在框里。`failure` 出现时上一版还在，照样能收下。`acceptBlocked`（收下前校验未通过或未处理批注无处安放）在底下以 `role="alert"` 明确说明原因，稿原样留着。
 
 ## 布局
 

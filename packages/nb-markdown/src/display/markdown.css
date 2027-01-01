@@ -646,6 +646,33 @@
     --nb-inline-draft-pen: oklch(from var(--status-success) calc(l + 0.03) calc(c * 1.25) h);
 }
 
+/*
+ * 行内改稿圈住待改的字（`editor/inline-draft.ts` 的 `heldOver`）：不用系统选区蓝，改用与绿笔、编号圆点同色相的柔和圆角底，
+ * 裹住字身（`text-box: trim-both`），不盖行下小字与注音。带整句发送时，批注原本标出的字退掉批注暖黄底、改用同一底色的更浓一档，
+ * 整句多带上的字用淡一档，同色相只分浓淡，不混脏。
+ */
+.nb-markdown .nb-markdown-held-selection.nb-inline-draft-target {
+    padding-block: 0.19em 0.23em;
+    border-radius: 0.24em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    text-box: trim-both cap alphabetic;
+    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 11%, transparent);
+}
+
+.nb-markdown comment:not([done="true"]):has(.nb-inline-draft-target) {
+    background-color: transparent;
+}
+
+.nb-markdown comment:not([done="true"]) .nb-markdown-held-selection.nb-inline-draft-target {
+    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 23%, transparent);
+}
+
+.nb-markdown .nb-markdown-held-selection.nb-inline-draft-target comment:not([done="true"]) {
+    border-radius: 0.24em;
+    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 14%, transparent);
+}
+
 .nb-markdown .nb-inline-draft-added,
 .nb-markdown .nb-inline-draft-removed {
     text-decoration: none;
