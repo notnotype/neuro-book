@@ -448,6 +448,7 @@ type QueuedScene = LabFixtureDefinition<typeof AgentQueuedMessages>["scenes"][nu
 
 export const agentQueuedMessagesScenes: QueuedScene[] = [
     {id: "two", label: "补充说明与稍后发送", input: {props: {queued: QUEUED}}},
+    {id: "compact", label: "紧凑：放在别的框里，有暂停的", input: {props: {queued: [...HELD.slice(0, 1), ...QUEUED], compact: true}}},
     {
         id: "many",
         label: "超过 3 条",

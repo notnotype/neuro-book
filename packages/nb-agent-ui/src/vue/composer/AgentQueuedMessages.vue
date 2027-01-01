@@ -7,11 +7,13 @@ import {useAgentText} from "../host";
 
 type Queued = {id: string; text: string; delivery: "steer" | "followup"; author?: {label: Text; icon: string}; editable?: boolean; removable?: boolean; held?: {reason: Text}};
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     queued: ReadonlyArray<Queued>;
     /** “继续”为什么不可用；null 或不写时可用。 */
     continueDisabled?: Text | null;
-}>();
+    /** 放在别的框里面时用：没有底色与边框，一行矮一档，图标与文字各成一列，列宽由宿主的 `--acv-queued-*` 定。 */
+    compact?: boolean;
+}>(), {continueDisabled: null, compact: false});
 
 const emit = defineEmits<{
     /** 取出到输入框，改了再发。 */
@@ -45,7 +47,7 @@ const heading = computed(() => {
     const mixed = held.value.some((item) => text(item.held!.reason) !== reason);
     return {count: t("composer.queued.held", {count: held.value.length}), reason: mixed ? t("composer.queued.heldMore", {reason}) : reason};
 });
-const continueTitle = computed(() => (props.continueDisabled === undefined || props.continueDisabled === null ? undefined : text(props.continueDisabled)));
+const continueTitle = computed(() => (props.continueDisabled === null ? undefined : text(props.continueDisabled)));
 /** 不可用时用 `aria-disabled`：按钮留在 Tab 顺序里、焦点不丢，悬停写原因（nb-ui 规范，暂时不可用的触发器）。 */
 function onContinue(): void {
     if (continueTitle.value === undefined) emit("continue");
@@ -56,12 +58,12 @@ const iconOf = (item: Queued) => (item.author !== undefined ? item.author.icon :
 
 <template>
     <!-- 没有排队时根元素仍在（`is-empty` 不占位）：读屏的播报区要先在页面上，内容出现时才会被播报。 -->
-    <div class="acv-queued-area" :class="{'is-empty': props.queued.length === 0}">
+    <div class="acv-queued-area" :class="{'is-empty': props.queued.length === 0, 'is-compact': props.compact}">
         <div v-if="heading !== null" class="acv-queued__head" data-queued-head>
             <span class="i-lucide-circle-pause acv-queued__head-icon" aria-hidden="true" />
             <span class="acv-queued__head-count">{{ heading.count }}</span>
             <span class="acv-queued__head-reason" :title="heading.reason">{{ heading.reason }}</span>
-            <Button size="sm" variant="secondary" icon-class="i-lucide-play" class="acv-queued__continue" :class="{'is-unavailable': continueTitle !== undefined}" :aria-disabled="continueTitle !== undefined" :title="continueTitle" data-queued-continue @click="onContinue">{{ t("composer.queued.continue") }}</Button>
+            <Button :size="props.compact ? 'xs' : 'sm'" variant="secondary" icon-class="i-lucide-play" class="acv-queued__continue" :class="{'is-unavailable': continueTitle !== undefined}" :aria-disabled="continueTitle !== undefined" :title="continueTitle" data-queued-continue @click="onContinue">{{ t("composer.queued.continue") }}</Button>
         </div>
         <!-- 头行出现、条数变化时播报：头行在列表外，读屏用户在行里只听得到“已暂停：……”。 -->
         <span class="acv-queued__status" role="status">{{ heading === null ? "" : `${heading.count} ${heading.reason}` }}</span>
@@ -234,5 +236,41 @@ const iconOf = (item: Queued) => (item.author !== undefined ? item.author.icon :
 
 .acv-queued__more-button:hover {
     color: var(--text-secondary);
+}
+
+.acv-queued-area.is-compact,
+.is-compact .acv-queued {
+    gap: 0;
+}
+
+.is-compact .acv-queued__head,
+.is-compact .acv-queued__item,
+.is-compact .acv-queued__item[data-held="true"] {
+    min-height: 26px;
+    gap: var(--acv-queued-gap, 8px);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+.is-compact .acv-queued__tag {
+    gap: var(--acv-queued-gap, 8px);
+    font-weight: 500;
+}
+
+.is-compact .acv-queued__head-icon,
+.is-compact .acv-queued__icon {
+    width: var(--acv-queued-icon, 14px);
+    height: 13px;
+}
+
+.is-compact .acv-queued__tag-label {
+    min-width: var(--acv-queued-label, 0);
+}
+
+.is-compact .acv-queued__more {
+    padding-inline: calc(var(--acv-queued-icon, 14px) + var(--acv-queued-gap, 8px)) 0;
+    line-height: 22px;
 }
 </style>
