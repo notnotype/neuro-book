@@ -496,7 +496,7 @@ function createChapterPlot(options: ChapterPlotOptions) {
 
     return {
         options, text, session, drafts, writes, places, reads, beatsStore,
-        pinned, loaded, beatState, idx, chapterId, chapter, titleOf, snapshot, place, chapterNo, chapterTight, chapterFull, readonlyReason,
+        pinned, loaded, beatState, idx, chapterId, chapter, viewLine, present, titleOf, snapshot, place, chapterNo, chapterTight, chapterFull, readonlyReason,
         people, names, entryName, items, looks, written, due, quotes, slot, instruct, split, live,
         actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, outlineCount, lit, beatsChanged, outlineLit, outlineChanged, notes, noteCards, peopleView, seedsView, stale, settled, watchPanes,
         sceneMenu, expanded, metaOpen, spotlight, called, callToAdd, attachPanel, select, toggle, go, openMark, openName, onAction, addNew,

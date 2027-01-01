@@ -1,20 +1,18 @@
 <script setup lang="ts">
-/** “本章剧情”的“细纲”页（同名 .md）：按一场场戏归拢这一章的节拍，底下汇总变化、伏笔与秘密。节拍一改跟着变，这里能写的只有作者注释。 */
-import {computed, useTemplateRef} from "vue";
+/** “本章剧情”的“细纲”页（同名 .md）：手稿清读纸页，按场次归拢编号节拍，正文自由划选、悬停轻显旁批与改拍，场底记账与卷首守密默认收拢。 */
+import {computed, reactive, ref, useTemplateRef} from "vue";
 
 import type {ChapterOutline, OutlineBeat, OutlineGroup, OutlineMember, OutlineNote} from "../../../core/outline";
 import type {NoteTarget} from "../../../core/outline/note-writes";
 import type {BeatPlace} from "../../../core/beats/types";
-import {keepGroupKeys, noteHome, outlineLedger} from "../../beats/chapter-outline-view";
+import {chapterGuardedSecrets, keepGroupKeys, noteHome, outlineLedger} from "../../beats/chapter-outline-view";
 import type {KeyedGroup, NoteCard, OutlineLedger} from "../../beats/chapter-outline-view";
 import type {ChapterItem} from "../../beats/chapter-items";
-import {UNKNOWN_TINT} from "../../beats/chapter-people";
 import type {PlotPerson} from "../../beats/chapter-people";
 import {ROW_MOTION} from "../../beats/pane-motion";
 import type {OpenNote, OutlineNotes} from "../../beats/use-outline-notes";
 import {usePlotText} from "../../text";
 import ChapterNotes from "./ChapterNotes.vue";
-import ChapterOutlineSecrets from "./ChapterOutlineSecrets.vue";
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterOutlinePane"});
@@ -39,18 +37,16 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{"open-beat": [beat: string]}>();
 
 const text = usePlotText();
-/** 一组多过这么多条时，秘密写在组头下面：写前几条的时候就得看到，不能等到滚到底。 */
-const LONG_GROUP = 5;
 
 const itemOf = computed(() => new Map(props.items.map((item) => [item.beatId, item])));
 const memberName = (member: OutlineMember): string => member.as ?? (member.who === null ? null : props.nameOf(member.who)) ?? member.label ?? "";
-const memberSeal = (member: OutlineMember): string => (member.who === null ? undefined : props.people.get(member.who)?.seal) ?? memberName(member).slice(-1);
-const hueOf = (member: OutlineMember): Record<string, string> => {
-    const person = member.who === null ? undefined : props.people.get(member.who);
-    return {"--cp-person": person?.hue ?? `var(--cp-tint-${String(person?.tint ?? UNKNOWN_TINT)})`};
-};
 const placeName = (place: BeatPlace): string => ("entry" in place ? (props.nameOf(place.entry) ?? "") : place.label);
-const placesOf = (places: readonly BeatPlace[]): string => places.map(placeName).filter((name) => name !== "").join(text("fmt.dot"));
+const placesOf = (places: readonly BeatPlace[]): string => places.map(placeName).filter((name) => name !== "").join(text("fmt.list"));
+
+interface NumberedBeat {
+    readonly beat: OutlineBeat;
+    readonly num: string;
+}
 
 interface Section {
     readonly key: string;
@@ -59,35 +55,74 @@ interface Section {
     readonly scene: string | null;
     readonly place: string;
     readonly time: string | null;
+    /** 统一副行：地点 · 在场人物。 */
+    readonly metaLine: string;
+    readonly beats: readonly NumberedBeat[];
     readonly ledger: OutlineLedger;
-    readonly early: boolean;
+    readonly ledgerSummary: string;
 }
+
 const TIME = {flashback: "cheat.outline.flashback", foreshadow: "cheat.outline.foreshadow"} as const;
 const timeOf = (time: OutlineGroup["time"]): string | null => (time === "flashback" || time === "foreshadow" ? text(TIME[time]) : null);
 const keyed = computed<readonly KeyedGroup[]>((before) => keepGroupKeys(before ?? [], props.outline.groups));
+
+function formatLedgerSummary(ledger: OutlineLedger): string {
+    const parts: string[] = [];
+    if (ledger.secrets.length > 0) {
+        const base = text("cheat.outline.ledgerReveals", {count: ledger.secrets.length});
+        parts.push(ledger.secrets.length === 1 && ledger.changes.length === 0 && ledger.seeds.length === 0 ? `${base}（${ledger.secrets[0]!.name}）` : base);
+    }
+    if (ledger.seeds.length > 0) {
+        const base = text("cheat.outline.ledgerSeeds", {count: ledger.seeds.length});
+        parts.push(ledger.seeds.length === 1 && ledger.changes.length === 0 && ledger.secrets.length === 0 ? `${base}（${ledger.seeds[0]!.label}）` : base);
+    }
+    if (ledger.changes.length > 0) {
+        const base = text("cheat.outline.ledgerChanges", {count: ledger.changes.length});
+        parts.push(ledger.changes.length === 1 && ledger.seeds.length === 0 && ledger.secrets.length === 0 ? `${base}（${ledger.changes[0]!.label}）` : base);
+    }
+    return parts.length === 0 ? "" : `${text("cheat.outline.ledgerPrefix")}${parts.join(text("fmt.dot"))}`;
+}
+
 const sections = computed<readonly Section[]>(() => {
     const scenes = [...new Set(props.outline.groups.flatMap((group) => (group.scene === null ? [] : [group.scene])))];
-    return props.outline.groups.map((group, at): Section => ({
-        key: keyed.value[at]!.key,
-        group,
-        scene: group.scene === null ? null : text(group.continued ? "cheat.outline.sceneAgain" : "cheat.outline.scene", {index: scenes.indexOf(group.scene) + 1}),
-        place: placesOf(group.places),
-        time: timeOf(group.time),
-        early: group.beats.length > LONG_GROUP,
-        ledger: outlineLedger(group, {text, nameOf: props.nameOf}),
-    }));
+    let counter = 0;
+    return props.outline.groups.map((group, at): Section => {
+        const place = placesOf(group.places);
+        const presentNames = group.present.map(memberName).filter((name) => name !== "").join(text("fmt.list"));
+        const metaParts = [place, presentNames].filter((part) => part !== "");
+        const ledger = outlineLedger(group, {text, nameOf: props.nameOf});
+        const beats = group.beats.map((beat): NumberedBeat => {
+            counter += 1;
+            return {beat, num: String(counter).padStart(2, "0")};
+        });
+        return {
+            key: keyed.value[at]!.key,
+            group,
+            scene: group.scene === null ? null : text(group.continued ? "cheat.outline.sceneAgain" : "cheat.outline.scene", {index: scenes.indexOf(group.scene) + 1}),
+            place,
+            time: timeOf(group.time),
+            metaLine: metaParts.join(text("fmt.dot")),
+            beats,
+            ledger,
+            ledgerSummary: formatLedgerSummary(ledger),
+        };
+    });
 });
-/** 一组只有一个地方时写在组头，不再逐条写。补叙、预叙只写在组头：顺着读下来的几条里逐条标，看不出为什么一条是一条不是。 */
+
+/** 全章去重后的待守秘密清单：统一收拢在卷首克制一行，绝不在多个分组间重复渲染。 */
+const guardedSecrets = computed(() => chapterGuardedSecrets(props.outline.groups, {text, nameOf: props.nameOf}));
+const secretsOpen = ref(false);
+/** 每场底部“本场记账”默认收拢成一行极淡文字，点击展开明细。 */
+const expandedLedgers = reactive<Record<string, boolean>>({});
+const toggleLedger = (key: string): void => {
+    expandedLedgers[key] = !expandedLedgers[key];
+};
+
+/** 一组只有一个地方时写在组头，不再逐条写。 */
 const beatPlaceOf = (section: Section, beat: OutlineBeat): string => (beat.place === null || section.group.places.length < 2 ? "" : placeName(beat.place));
-/** 场次、地点、时间与在场的人都没有时没有组头：刚记下的几条都是这样，一句“没写”是在挑刺。 */
-const headed = (section: Section): boolean => section.scene !== null || section.time !== null || section.place !== "" || section.group.present.length > 0;
-const hasSecrets = (section: Section): boolean => section.ledger.secrets.length + section.ledger.guarded.length > 0;
-const secret = (beat: OutlineBeat): boolean => beat.state !== "written" && (itemOf.value.get(beat.beat)?.marks ?? []).some((mark) => mark.kind === "secret");
-const rowsOf = (section: Section) => [
-    {key: "changes", label: text("cheat.outline.changes"), pills: section.ledger.changes},
-    {key: "seeds", label: text("cheat.outline.seeds"), pills: section.ledger.seeds},
-    {key: "secrets", label: text("cheat.outline.secrets"), pills: null},
-].filter((row) => (row.pills === null ? hasSecrets(section) && !section.early : row.pills.length > 0));
+/** 场次、地点、时间与在场的人都没有时没有组头：刚记下的几条都是这样。 */
+const headed = (section: Section): boolean => section.scene !== null || section.time !== null || section.metaLine !== "";
+const isHub = (beat: OutlineBeat): boolean => itemOf.value.get(beat.beat)?.hub === true;
 
 // ── 作者注释 ──
 
@@ -108,7 +143,7 @@ const fresh = computed(() => {
     return at;
 });
 const writing = (drafts: readonly OpenNote[] | undefined): OpenNote | undefined => drafts?.find((draft) => draft.edit === null && draft.stored === undefined);
-/** 这一处已经开着一条：光标回去，不再开一条。没归场的一组换了头一条，照样认得出是它。 */
+/** 这一处已经开着一条：光标回去，不再开一条。 */
 function write(on: NoteTarget, drafts: readonly OpenNote[] | undefined): void {
     const now = writing(drafts);
     if (now === undefined) props.notes.write(on, "outline");
@@ -122,75 +157,240 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 <template>
     <div class="cop cp-scope" data-cheat-outline>
         <p v-if="props.outline.groups.length === 0" class="cp-blank" data-cheat-outline-empty>{{ text("cheat.outline.empty") }}</p>
-        <Transition name="nb-ui-expand"><div v-if="props.avoid.length > 0 && props.outline.groups.length > 0" class="nb-ui-expand"><div><p class="cop-avoid" data-cheat-outline-avoid><span class="i-lucide-eye-off" aria-hidden="true" /><span class="sr-only">{{ text("cheat.avoid") }}</span>{{ props.avoid.join(text("fmt.dot")) }}</p></div></div></Transition>
+
+        <!-- 卷首红线与全章守密收拢区：温润淡醒、绝不跨组重复 -->
+        <div v-if="props.outline.groups.length > 0 && (props.avoid.length > 0 || guardedSecrets.length > 0)" class="cop-top">
+            <Transition name="nb-ui-expand">
+                <div v-if="props.avoid.length > 0" class="nb-ui-expand">
+                    <div>
+                        <div class="cop-avoid" data-cheat-outline-avoid>
+                            <span class="i-lucide-eye-off" aria-hidden="true" />
+                            <div><span class="cop-avoid__k">{{ text("cheat.avoid") }}</span>{{ props.avoid.join(text("fmt.listSemi")) }}</div>
+                        </div>
+                    </div>
+                </div>
+            </Transition>
+            <div v-if="guardedSecrets.length > 0" class="cop-guarded" data-cheat-secrets>
+                <button type="button" class="cop-guarded__trigger nb-ui-focus-ring" :aria-expanded="secretsOpen" data-cheat-guarded @click="secretsOpen = !secretsOpen">
+                    <span class="cop-guarded__left">
+                        <span class="i-lucide-eye" aria-hidden="true" />
+                        <span>{{ text("cheat.outline.guardedChapter", {count: guardedSecrets.length}) }}</span>
+                    </span>
+                    <span class="cop-guarded__chevron i-lucide-chevron-down" aria-hidden="true" />
+                </button>
+                <Transition name="nb-ui-expand">
+                    <div v-if="secretsOpen" class="nb-ui-expand">
+                        <div>
+                            <ul class="cop-guarded__list" data-cheat-guarded-list>
+                                <li v-for="item in guardedSecrets" :key="item.key" class="cop-guarded__item">
+                                    <span class="cop-guarded__name">{{ item.name }}</span>
+                                    <span class="cop-guarded__state">{{ item.reader }}</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </Transition>
+            </div>
+        </div>
+
         <TransitionGroup tag="div" class="cop-groups" move-class="cop-move" :css="false" v-bind="ROW_MOTION">
             <section v-for="section in sections" :key="section.key" class="cop-group" :data-cheat-outline-group="section.group.kind" data-note-home>
-                <h3 v-if="headed(section)" class="cop-head">
-                    <template v-if="section.scene !== null">
-                        <span class="cop-head__no">{{ section.scene }}</span>
-                        <span class="cop-head__title">{{ section.group.title }}</span>
-                        <span v-if="section.time !== null" class="cop-pill" data-kind="time">{{ section.time }}</span>
-                        <span v-if="section.place !== ''" class="cop-place"><span class="i-lucide-map-pin" aria-hidden="true" />{{ section.place }}</span>
-                        <span v-if="section.group.present.length > 0" class="cop-seals"><i v-for="member in section.group.present" :key="`${member.who}|${member.label}|${member.as}`" class="cp-seal cop-seal" role="img" :style="hueOf(member)" :title="memberName(member)" :aria-label="memberName(member)">{{ memberSeal(member) }}</i></span>
-                    </template>
-                    <template v-else>
-                        <span v-if="section.time !== null" class="cop-pill" data-kind="time">{{ section.time }}</span>
-                        <span v-if="section.place !== ''" class="cop-place"><span class="i-lucide-map-pin" aria-hidden="true" />{{ section.place }}</span>
-                        <span v-for="member in section.group.present" :key="`${member.who}|${member.label}|${member.as}`" class="cop-person" :style="hueOf(member)"><i class="cp-seal cop-person__seal" aria-hidden="true">{{ memberSeal(member) }}</i>{{ memberName(member) }}</span>
-                        <span v-if="sections.length > 1" class="cop-head__count">{{ text("cheat.count", {count: section.group.beats.length}) }}</span>
-                    </template>
-                    <button type="button" class="cop-note cp-hit nb-ui-focus-ring" :data-on="writing(fresh.groups.get(section.group.key)) === undefined ? undefined : ''" :disabled="props.blocked !== null" :title="props.blocked ?? text(section.scene === null ? 'cheat.note.onGroup' : 'cheat.note.onScene')" :aria-label="text(section.scene === null ? 'cheat.note.onGroup' : 'cheat.note.onScene')" data-note-open="group" @click="write({kind: 'group', scene: section.group.scene, beats: section.group.beats.map((beat) => beat.beat)}, fresh.groups.get(section.group.key))"><span class="i-lucide-pen-line" aria-hidden="true" />{{ text("cheat.note.short") }}</button>
-                </h3>
-                <Transition name="nb-ui-expand"><div v-if="section.early && hasSecrets(section)" class="nb-ui-expand"><div><ChapterOutlineSecrets class="cop-early" :secrets="section.ledger.secrets" :guarded="section.ledger.guarded" data-cheat-early-secrets /></div></div></Transition>
+                <header v-if="headed(section)" class="cop-head">
+                    <div class="cop-head__main">
+                        <div v-if="section.scene !== null || section.time !== null" class="cop-head__title-row">
+                            <span v-if="section.scene !== null" class="cop-head__index">{{ section.scene }}</span>
+                            <h3 v-if="section.scene !== null && section.group.title" class="cop-head__title">{{ section.group.title }}</h3>
+                            <span v-if="section.time !== null" class="cop-head__tag">{{ section.time }}</span>
+                        </div>
+                        <div v-if="section.metaLine !== ''" class="cop-head__meta">{{ section.metaLine }}</div>
+                    </div>
+                    <button type="button" class="cop-note cp-hit nb-ui-focus-ring" :data-on="writing(fresh.groups.get(section.group.key)) === undefined ? undefined : ''" :disabled="props.blocked !== null" :title="props.blocked ?? text(section.scene === null ? 'cheat.note.onGroup' : 'cheat.note.onScene')" :aria-label="text(section.scene === null ? 'cheat.note.onGroup' : 'cheat.note.onScene')" data-note-open="group" @click="write({kind: 'group', scene: section.group.scene, beats: section.group.beats.map((beat) => beat.beat)}, fresh.groups.get(section.group.key))"><span class="i-lucide-pen-line" aria-hidden="true" /><span>{{ text("cheat.note.short") }}</span></button>
+                </header>
+
                 <TransitionGroup tag="ol" class="cop-beats" move-class="cop-move" :css="false" v-bind="ROW_MOTION">
-                    <li v-for="beat in section.group.beats" :key="beat.beat" class="cop-beat" :data-cheat-outline-beat="beat.beat" :data-hub="itemOf.get(beat.beat)?.hub ? '' : undefined" :data-lit="props.lit.has(beat.beat) ? '' : undefined" data-note-home>
-                        <button type="button" class="cop-beat__go nb-ui-focus-ring" :title="text('cheat.outline.openBeat')" @click="emit('open-beat', beat.beat)">
-                            <i class="cop-dot" :data-written="beat.state === 'written' ? '' : undefined" :data-lost="beat.state === 'lost' ? '' : undefined" :data-secret="secret(beat) ? '' : undefined" aria-hidden="true" />
-                            <span class="cop-beat__text"><span v-if="beatPlaceOf(section, beat) !== ''" class="cop-tag">{{ beatPlaceOf(section, beat) }}</span>{{ beat.text }}</span>
-                        </button>
-                        <button type="button" class="cop-beat__note cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? text('cheat.note.write')" :aria-label="text('cheat.note.write')" data-note-open="beat" @click="write({kind: 'beat', beat: beat.beat}, fresh.beats.get(beat.beat))"><span class="i-lucide-pen-line" aria-hidden="true" /></button>
+                    <li
+                        v-for="{beat, num} in section.beats"
+                        :key="beat.beat"
+                        class="cop-beat"
+                        :data-cheat-outline-beat="beat.beat"
+                        :data-hub="isHub(beat) ? '' : undefined"
+                        :data-written="beat.state === 'written' ? '' : undefined"
+                        :data-lost="beat.state === 'lost' ? '' : undefined"
+                        :data-idea="beat.idea || beat.held ? '' : undefined"
+                        :data-lit="props.lit.has(beat.beat) ? '' : undefined"
+                        data-note-home
+                    >
+                        <div class="cop-beat__line">
+                            <span class="cop-beat__num" aria-hidden="true">{{ num }}</span>
+                            <span class="cop-beat__text"><span v-if="beatPlaceOf(section, beat) !== ''" class="cop-beat__place">{{ beatPlaceOf(section, beat) }}</span>{{ beat.text }}<span v-if="isHub(beat)" class="cop-beat__key" :title="text('cheat.outline.keyBeat')" aria-hidden="true">✦</span></span>
+                        </div>
+                        <div class="cop-beat__tools">
+                            <button type="button" class="cop-tool-btn nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? text('cheat.note.write')" :aria-label="text('cheat.note.write')" data-note-open="beat" @click="write({kind: 'beat', beat: beat.beat}, fresh.beats.get(beat.beat))"><span class="i-lucide-pen-line" aria-hidden="true" /><span>{{ text("cheat.note.short") }}</span></button>
+                            <button type="button" class="cop-tool-btn nb-ui-focus-ring" :title="text('cheat.outline.openBeat')" :aria-label="text('cheat.outline.openBeat')" data-cheat-open-beat @click="emit('open-beat', beat.beat)"><span class="i-lucide-arrow-right" aria-hidden="true" /><span>{{ text("cheat.outline.editBeatShort") }}</span></button>
+                        </div>
                         <ChapterNotes class="cop-notes" data-at="beat" :cards="cardsOf(beat.notes)" :fresh="fresh.beats.get(beat.beat) ?? []" :notes="props.notes" at="outline" :blocked="props.blocked" />
                     </li>
                 </TransitionGroup>
-                <Transition name="nb-ui-expand"><div v-if="rowsOf(section).length > 0" class="nb-ui-expand"><div><div class="cop-ledger">
-                    <template v-for="row in rowsOf(section)" :key="row.key">
-                        <ChapterOutlineSecrets v-if="row.pills === null" :secrets="section.ledger.secrets" :guarded="section.ledger.guarded" :data-cheat-ledger="row.key" />
-                        <div v-else class="cop-row" :data-kind="row.key" :data-cheat-ledger="row.key">
-                            <span class="cop-row__label">{{ row.label }}</span>
-                            <span class="cop-row__body"><span v-for="pill in row.pills" :key="pill.key" class="cop-chip" :data-tone="pill.tone ?? undefined" :title="pill.title">{{ pill.label }}</span></span>
-                        </div>
-                    </template>
-                </div></div></div></Transition>
+
                 <ChapterNotes class="cop-notes" data-at="group" :cards="cardsOf(section.group.notes)" :fresh="fresh.groups.get(section.group.key) ?? []" :notes="props.notes" at="outline" :blocked="props.blocked" />
+
+                <!-- 每场底部：变化/伏笔/揭示默认收作一行极淡微注，点击展开明细 -->
+                <div v-if="section.ledgerSummary !== ''" class="cop-ledger-wrap">
+                    <button type="button" class="cop-ledger-trigger nb-ui-focus-ring" :aria-expanded="!!expandedLedgers[section.key]" data-cheat-ledger-toggle @click="toggleLedger(section.key)">
+                        <span>{{ section.ledgerSummary }}</span>
+                        <span class="i-lucide-chevron-down" aria-hidden="true" />
+                    </button>
+                    <Transition name="nb-ui-expand">
+                        <div v-if="expandedLedgers[section.key]" class="nb-ui-expand">
+                            <div>
+                                <div class="cop-ledger-detail">
+                                    <div v-if="section.ledger.changes.length > 0" class="cop-ledger-row" data-cheat-ledger="changes">
+                                        <span class="cop-ledger-row__k">{{ text("cheat.outline.changes") }}</span>
+                                        <div class="cop-ledger-row__v">
+                                            <div v-for="pill in section.ledger.changes" :key="pill.key" :title="pill.title" :data-tone="pill.tone ?? undefined">{{ pill.title }}</div>
+                                        </div>
+                                    </div>
+                                    <div v-if="section.ledger.seeds.length > 0" class="cop-ledger-row" data-cheat-ledger="seeds">
+                                        <span class="cop-ledger-row__k">{{ text("cheat.outline.seeds") }}</span>
+                                        <div class="cop-ledger-row__v">
+                                            <div v-for="pill in section.ledger.seeds" :key="pill.key" :title="pill.title" class="cop-ledger-row__seed" :data-tone="pill.tone ?? undefined">{{ pill.label }}</div>
+                                        </div>
+                                    </div>
+                                    <div v-if="section.ledger.secrets.length > 0" class="cop-ledger-row" data-cheat-ledger="secrets">
+                                        <span class="cop-ledger-row__k">{{ text("cheat.outline.reveals") }}</span>
+                                        <div class="cop-ledger-row__v">
+                                            <div v-for="item in section.ledger.secrets" :key="item.key" class="cop-ledger-row__reveal">{{ item.name }} <span class="cop-ledger-row__meta">{{ item.reader }}</span></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </Transition>
+                </div>
             </section>
         </TransitionGroup>
+
         <div v-if="props.outline.groups.length + foot.length + fresh.foot.length > 0" class="cop-foot" data-note-home data-cheat-outline-foot>
             <Transition name="nb-ui-expand" @after-enter="footNotes?.settle()"><div v-if="foot.length + fresh.foot.length > 0" class="nb-ui-expand"><div><ChapterNotes ref="footNotes" class="cop-foot__notes" :cards="foot" :fresh="fresh.foot" :notes="props.notes" at="outline" :blocked="props.blocked" /></div></div></Transition>
-            <Transition name="nb-ui-expand"><div v-if="!footWriting" class="nb-ui-expand"><div><p class="cop-add"><button type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-note-open="chapter" @click="write({kind: 'chapter'}, fresh.foot.filter((draft) => draft.on.kind === 'chapter'))"><span class="i-lucide-pen-line" aria-hidden="true" />{{ text("cheat.note.onChapter") }}</button></p></div></div></Transition>
+            <Transition name="nb-ui-expand"><div v-if="!footWriting" class="nb-ui-expand"><div><p class="cop-add"><button type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-note-open="chapter" @click="write({kind: 'chapter'}, fresh.foot.filter((draft) => draft.on.kind === 'chapter'))"><span class="i-lucide-plus" aria-hidden="true" /><span>{{ text("cheat.note.onChapter") }}</span></button></p></div></div></Transition>
         </div>
     </div>
 </template>
 
 <style scoped>
 .cop {
-    padding-bottom: 2px;
+    border-top: 1px solid var(--cp-line);
+    padding-bottom: 6px;
+}
+
+/* 卷首红线与守密：柔和暖底，无左竖条，无刺目描边 */
+.cop-top {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 16px 2px;
 }
 
 .cop-avoid {
     display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    border-bottom: 1px solid var(--cp-line);
-    background: color-mix(in srgb, var(--status-warning) 6%, transparent);
+    align-items: flex-start;
+    gap: 7px;
+    padding: 7px 10px;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
     color: var(--status-warning);
-    font-size: 11.5px;
+    font-size: 12px;
+    line-height: 1.5;
 }
 
 .cop-avoid > .i-lucide-eye-off {
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     flex: none;
+    margin-top: 2px;
+    opacity: 0.85;
+}
+
+.cop-avoid__k {
+    margin-inline-end: 5px;
+    font-weight: 600;
+}
+
+.cop-guarded__trigger {
+    display: flex;
+    width: calc(100% + 12px);
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 -6px;
+    padding: 5px 6px;
+    border-radius: var(--radius-control);
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.45;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cop-guarded__trigger:hover {
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
+    color: var(--text-main);
+}
+
+.cop-guarded__left {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+}
+
+.cop-guarded__left > .i-lucide-eye {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    color: var(--status-warning);
+}
+
+.cop-guarded__chevron {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    transition: transform var(--motion-fast);
+}
+
+.cop-guarded__trigger[aria-expanded="true"] > .cop-guarded__chevron {
+    transform: rotate(180deg);
+}
+
+.cop-guarded__list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 4px 0 2px;
+    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
+    list-style: none;
+}
+
+.cop-guarded__item {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.cop-guarded__name {
+    color: var(--text-main);
+    font-weight: 500;
+}
+
+.cop-guarded__state {
+    flex: none;
+    color: var(--text-muted);
+    font-size: 11px;
+    white-space: nowrap;
 }
 
 .cop-groups {
@@ -199,14 +399,14 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 
 .cop-group {
     position: relative;
-    padding: 12px 14px;
+    padding: 14px 16px;
 }
 
 .cop-group + .cop-group::before {
     position: absolute;
     top: 0;
-    right: 14px;
-    left: 14px;
+    right: 16px;
+    left: 16px;
     height: 1px;
     background: var(--cp-line);
     content: "";
@@ -216,64 +416,73 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     transition: transform var(--motion-move) var(--ease-layout);
 }
 
+/* 统一场次眉标：衬线场名 + 浅色地点与在场人物一行 */
 .cop-head {
     display: flex;
-    min-height: 22px;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px 7px;
-    margin: 0 0 7px;
-    font-size: 11.5px;
-    font-weight: 400;
-    line-height: 1.3;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
 }
 
-.cop-head__no {
-    height: 20px;
-    flex: none;
-    padding: 0 6px;
-    border-radius: 6px;
-    background: var(--bg-subtle);
-    color: var(--text-secondary);
-    font: 600 11.5px/20px var(--cp-serif);
-    font-variant-numeric: tabular-nums;
+.cop-head__main {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.cop-head__title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 7px;
+}
+
+.cop-head__index {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    opacity: 0.85;
 }
 
 .cop-head__title {
-    min-width: 0;
-    font-size: 13.5px;
+    margin: 0;
+    color: var(--text-main);
+    font-family: var(--cp-serif);
+    font-size: 14.5px;
     font-weight: 600;
+    line-height: 1.35;
     overflow-wrap: anywhere;
 }
 
-.cop-head__count {
-    flex: none;
-    margin-inline-start: auto;
-    color: var(--text-muted);
+.cop-head__tag {
+    color: var(--status-warning);
     font-size: 11px;
-    font-variant-numeric: tabular-nums;
+    font-weight: 500;
 }
 
-/* 平时淡着，指着这一组才亮起来。 */
+.cop-head__meta {
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+    opacity: 0.86;
+}
+
 .cop-note {
     display: inline-flex;
     height: 22px;
     flex: none;
     align-items: center;
     gap: 3px;
-    margin-block: -1px;
-    margin-inline-start: auto;
     padding: 0 6px;
-    border-radius: 6px;
+    border-radius: 5px;
     color: var(--text-muted);
-    font-size: 11px;
-    opacity: 0.42;
+    font-size: 11.5px;
+    opacity: 0;
     transition: opacity var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
-}
-
-.cop-seals + .cop-note,
-.cop-head__count + .cop-note {
-    margin-inline-start: 0;
 }
 
 .cop-note > .i-lucide-pen-line {
@@ -287,334 +496,328 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     opacity: 1;
 }
 
-.cop-note:hover:not(:disabled),
-.cop-beat__note:hover:not(:disabled) {
-    background: var(--cp-note);
-    color: var(--status-warning);
+.cop-note:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
 }
 
-.cop-place {
-    display: inline-flex;
-    min-width: 0;
-    align-items: center;
-    gap: 3px;
-    color: var(--text-secondary);
-}
-
-.cop-place > .i-lucide-map-pin {
-    width: 11px;
-    height: 11px;
-    flex: none;
-    color: var(--text-muted);
-    opacity: 0.8;
-}
-
-.cop-pill {
-    height: 19px;
-    flex: none;
-    padding: 0 6px;
-    border-radius: 5px;
-    background: color-mix(in srgb, var(--status-warning) 11%, transparent);
-    color: var(--status-warning);
-    font-size: 10.5px;
-    font-weight: 500;
-    line-height: 19px;
-}
-
-.cop-seals {
-    display: inline-flex;
-    flex: none;
-    gap: 3px;
-    margin-inline-start: auto;
-}
-
-.cop-seal {
-    width: 17px;
-    height: 17px;
-    font-size: 10px;
-    font-style: normal;
-}
-
-.cop-person {
-    display: inline-flex;
-    height: 20px;
-    align-items: center;
-    gap: 4px;
-    padding: 0 6px 0 2px;
-    border-radius: 99px;
-    background: color-mix(in srgb, var(--cp-person) 11%, transparent);
-    line-height: 1;
-}
-
-.cop-person__seal {
-    width: 15px;
-    height: 15px;
-    font-size: 9.5px;
-    font-style: normal;
-}
-
+/* 清朗编号节拍列表：零彩点、零整行灰按钮、正文自由划选 */
 .cop-beats {
     position: relative;
     display: flex;
     flex-direction: column;
     gap: 6px;
     margin: 0;
-    padding: 0 0 0 2px;
+    padding: 0;
     list-style: none;
 }
 
 .cop-beat {
     position: relative;
-}
-
-/* 右边留着写注释那一枚的地方，指着时字不挪。 */
-.cop-beat__go {
-    display: flex;
-    width: calc(100% + 12px);
-    align-items: flex-start;
-    gap: 8px;
-    margin: 0 -6px;
-    padding: 3px 34px 3px 6px;
-    border-radius: 7px;
-    color: var(--text-main);
-    font-size: 13px;
-    line-height: 1.64;
-    text-align: start;
+    padding: 3px 0;
+    border-radius: 6px;
     transition: background-color var(--motion-fast);
 }
 
-.cop-beat__go:hover,
-.cop-beat:hover > .cop-beat__go {
-    background: var(--cp-wash);
+.cop-beat:hover {
+    background: color-mix(in srgb, var(--text-main) 2.5%, transparent);
 }
 
-.cop-beat__note {
-    position: absolute;
-    top: 4px;
-    right: 0;
+.cop-beat__line {
     display: grid;
-    width: 20px;
-    height: 20px;
-    place-items: center;
-    border-radius: 5px;
+    grid-template-columns: 22px minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 6px;
+}
+
+.cop-beat__num {
     color: var(--text-muted);
-    opacity: 0;
-    transition: opacity var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.72;
+    user-select: none;
 }
 
-.cop-beat__note > .i-lucide-pen-line {
-    width: 11px;
-    height: 11px;
-}
-
-.cop-beat:hover > .cop-beat__note,
-.cop-beat__note:focus-visible {
-    opacity: 0.78;
-}
-
-.cop-beat:hover > .cop-beat__note:hover {
+.cop-beat[data-written] .cop-beat__num {
+    color: color-mix(in srgb, var(--status-success) 75%, var(--text-muted));
     opacity: 1;
 }
 
+.cop-beat[data-hub] .cop-beat__num {
+    color: var(--text-main);
+    font-weight: 600;
+    opacity: 1;
+}
+
+.cop-beat[data-lost] .cop-beat__num {
+    color: var(--status-danger);
+    opacity: 1;
+}
+
+.cop-beat__text {
+    color: var(--text-main);
+    font-size: 13.5px;
+    line-height: 1.66;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.cop-beat[data-idea] .cop-beat__text {
+    color: var(--text-muted);
+}
+
+.cop-beat__place {
+    margin-inline-end: 5px;
+    color: var(--text-muted);
+    font-size: 11.5px;
+}
+
+.cop-beat__key {
+    display: inline-block;
+    margin-inline-start: 5px;
+    color: var(--status-warning);
+    font-size: 10.5px;
+    font-weight: 500;
+    opacity: 0.85;
+    vertical-align: 1px;
+}
+
+/* 悬停行尾轻浮动作条：不占正文宽度、不影响划选 */
+.cop-beat__tools {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 2px 1px 14px;
+    background: linear-gradient(90deg, transparent 0%, var(--bg-panel) 28%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast);
+}
+
+.cop-beat:hover > .cop-beat__tools,
+.cop-beat:focus-within > .cop-beat__tools {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.cop-tool-btn {
+    display: inline-flex;
+    height: 22px;
+    align-items: center;
+    gap: 3px;
+    padding: 0 5px;
+    border-radius: 5px;
+    background: var(--bg-panel);
+    color: var(--text-muted);
+    font-size: 11px;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cop-tool-btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.cop-tool-btn:disabled {
+    opacity: 0.45;
+}
+
+.cop-tool-btn > [class^="i-"] {
+    width: 11.5px;
+    height: 11.5px;
+}
+
+.cop-beat[data-lit] {
+    animation: cop-lit 1.5s var(--ease-layout);
+}
+
+@keyframes cop-lit {
+    from {
+        background-color: color-mix(in srgb, var(--accent-main) 18%, transparent);
+    }
+}
+
+/* 旁批缩进对齐编号正文 */
 .cop-notes[data-at="beat"] {
-    padding-inline-start: 14px;
+    padding-inline-start: 28px;
 }
 
 .cop-notes[data-at="group"] {
-    padding: 3px 0 0 2px;
+    padding-top: 4px;
 }
 
+/* 场尾本场记账：默认收作一行极淡微注 */
+.cop-ledger-wrap {
+    margin-top: 8px;
+    padding-inline-start: 28px;
+}
+
+.cop-ledger-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-inline-start: -5px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 1.45;
+    opacity: 0.82;
+    text-align: start;
+    transition: color var(--motion-fast), background-color var(--motion-fast), opacity var(--motion-fast);
+}
+
+.cop-ledger-trigger:hover {
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
+    color: var(--text-secondary);
+    opacity: 1;
+}
+
+.cop-ledger-trigger > .i-lucide-chevron-down {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    transition: transform var(--motion-fast);
+}
+
+.cop-ledger-trigger[aria-expanded="true"] > .i-lucide-chevron-down {
+    transform: rotate(180deg);
+}
+
+.cop-ledger-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
+    font-size: 12px;
+}
+
+.cop-ledger-row {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 6px;
+    line-height: 1.5;
+}
+
+.cop-ledger-row__k {
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.cop-ledger-row__v {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--text-secondary);
+}
+
+.cop-ledger-row__v [data-tone="warn"] {
+    color: var(--status-warning);
+}
+
+.cop-ledger-row__seed {
+    color: var(--accent-text);
+}
+
+.cop-ledger-row__seed[data-tone="done"] {
+    color: var(--status-success);
+}
+
+.cop-ledger-row__reveal {
+    color: var(--status-warning);
+}
+
+.cop-ledger-row__meta {
+    margin-inline-start: 4px;
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+/* 纸页尾：整章旁批与轻量新建入口 */
 .cop-foot {
+    padding: 6px 16px 10px;
     border-top: 1px solid var(--cp-line);
 }
 
 .cop-foot__notes {
-    padding: 4px 14px 10px;
+    padding-bottom: 6px;
 }
 
 .cop-add {
-    padding: 4px 10px 6px 11px;
-}
-
-/* 有注释时和它们隔一道线。 */
-.cop-foot > .nb-ui-expand + .nb-ui-expand .cop-add {
-    border-top: 1px solid var(--cp-line);
+    margin: 2px 0 0;
 }
 
 .cop-add > button {
-    display: flex;
-    width: 100%;
-    height: 30px;
+    display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 0 4px;
-    border-radius: 7px;
+    gap: 5px;
+    margin-inline-start: -6px;
+    padding: 4px 6px;
+    border-radius: var(--radius-control);
     color: var(--text-muted);
     font-size: 12px;
     transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
 .cop-add > button:hover:not(:disabled) {
-    background: var(--cp-note);
-    color: var(--status-warning);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    color: var(--text-main);
 }
 
-.cop-add .i-lucide-pen-line {
+.cop-add .i-lucide-plus {
     width: 12px;
     height: 12px;
 }
 
-/* 手指没有悬停：平时就看得见。 */
+@container chapter-plot (max-width: 280px) {
+    .cop-top {
+        padding: 10px 11px 2px;
+    }
+
+    .cop-group {
+        padding: 12px 11px;
+    }
+
+    .cop-group + .cop-group::before {
+        right: 11px;
+        left: 11px;
+    }
+
+    .cop-notes[data-at="beat"],
+    .cop-ledger-wrap {
+        padding-inline-start: 0;
+    }
+
+    .cop-foot {
+        padding: 6px 11px 10px;
+    }
+}
+
 @media (hover: none), (pointer: coarse) {
-    .cop-note {
+    .cop-note,
+    .cop-beat > .cop-beat__tools {
         opacity: 1;
-    }
-
-    .cop-beat > .cop-beat__note {
-        opacity: 0.78;
+        pointer-events: auto;
     }
 }
 
-.cop-beat[data-hub] .cop-beat__go {
-    font-weight: 600;
-}
-
-.cop-beat[data-lit] .cop-beat__go {
-    animation: cop-lit 1.5s var(--ease-layout);
-}
-
-@keyframes cop-lit {
-    from {
-        background-color: color-mix(in srgb, var(--accent-main) 22%, transparent);
-    }
-}
-
-.cop-dot {
-    width: 5.5px;
-    height: 5.5px;
-    flex: none;
-    margin-top: 8px;
-    border-radius: 50%;
-    background: var(--bg-panel);
-    box-shadow: inset 0 0 0 1.4px var(--accent-main);
-}
-
-.cop-beat[data-hub] .cop-dot {
-    width: 6.5px;
-    height: 6.5px;
-    margin: 7.5px -0.5px 0;
-    background: var(--accent-main);
-}
-
-.cop-beat .cop-dot[data-written] {
-    background: var(--status-success);
-    box-shadow: none;
-}
-
-.cop-beat .cop-dot[data-secret] {
-    background: var(--bg-panel);
-    box-shadow: inset 0 0 0 1.5px var(--status-warning);
-}
-
-.cop-beat .cop-dot[data-lost] {
-    box-shadow: inset 0 0 0 1.5px var(--status-danger);
-}
-
-.cop-beat__text {
-    min-width: 0;
-    flex: 1;
-    overflow-wrap: anywhere;
-}
-
-.cop-tag {
-    display: inline-block;
-    margin-inline-end: 5px;
-    padding: 0 5px;
-    border-radius: 4px;
-    background: var(--bg-subtle);
-    color: var(--text-muted);
-    font-size: 11px;
-    font-weight: 400;
-    line-height: 1.5;
-    vertical-align: 1px;
-}
-
-.cop-early {
-    padding: 0 0 7px 2px;
-}
-
-.cop-ledger {
-    display: flex;
-    flex-direction: column;
-    gap: 4.5px;
-    margin: 9px 0 0 2px;
-    padding-top: 8px;
-    border-top: 1px dashed color-mix(in srgb, var(--text-main) 9%, transparent);
-}
-
-.cop-row {
-    display: flex;
-    align-items: baseline;
-    gap: 7px;
-    color: var(--text-secondary);
-    font-size: 11.5px;
-    line-height: 1.5;
-}
-
-.cop-row__label {
-    min-width: 28px;
-    flex: none;
-    color: var(--text-muted);
-    font-size: 10.5px;
-    font-weight: 600;
-}
-
-.cop-row__body {
-    display: flex;
-    min-width: 0;
-    flex: 1;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 6px;
-}
-
-.cop-chip {
-    max-width: 100%;
-    padding: 1px 6px;
-    border-radius: 5px;
-    background: var(--bg-subtle);
-    color: var(--text-secondary);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.45;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.cop-chip[data-tone="warn"] {
-    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
-    color: var(--status-warning);
-}
-
-.cop-chip[data-tone="seed"] {
-    background: color-mix(in srgb, var(--accent-main) 9%, transparent);
-    color: var(--accent-text);
-}
-
-.cop-chip[data-tone="done"] {
-    background: color-mix(in srgb, var(--status-success) 10%, transparent);
-    color: var(--status-success);
-}
-
-/* 减弱动效时颜色不渐隐：亮着，到点收掉。 */
 @media (prefers-reduced-motion: reduce) {
-    .cop-beat[data-lit] .cop-beat__go {
+    .cop-beat[data-lit] {
         animation: none;
         background: color-mix(in srgb, var(--accent-main) 10%, transparent);
     }
 
-    .cop-move {
+    .cop-move,
+    .cop-guarded__chevron,
+    .cop-ledger-trigger > .i-lucide-chevron-down {
         transition: none;
     }
 }

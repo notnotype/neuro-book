@@ -1,13 +1,12 @@
 <script setup lang="ts">
-/** 发给写手的内容，也就是写前简报（同名 .md）：收着露出开头几行，点开是整份全文，能复制。 */
-import {computed, onBeforeUnmount, ref, useId, useTemplateRef, watch} from "vue";
+/** 发给写手的内容，也就是写前简报（同名 .md）：日常收成一行极简触发条（0px 干扰细纲阅读），点开在右栏抽屉或原地展开全文、警告与细纲/字数调整。 */
+import {computed, onBeforeUnmount, ref, useId, watch} from "vue";
 
-import {Button, Field, NumberInput, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Field, IconButton, NumberInput, Textarea} from "@notnotype/nb-ui/components";
 
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 
 import type {BriefNote, BriefView} from "../../beats/chapter-loop";
-import {useHeightFollow} from "../../beats/pane-motion";
 import {failureText} from "../../page-shell";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
@@ -25,7 +24,9 @@ const props = withDefaults(defineProps<{
     busy: boolean;
     failure: CanonFailure | null;
     open: boolean;
-}>(), {withheldBeats: () => []});
+    /** `bar` 只画一行入口条；`drawer` 画抽屉主体；`card` 独立使用（收起为一行条，展开为原地整卡）。 */
+    mode?: "card" | "bar" | "drawer";
+}>(), {withheldBeats: () => [], mode: "card"});
 const emit = defineEmits<{
     (event: "update:open", open: boolean): void;
     (event: "update:outline", outline: string): void;
@@ -36,19 +37,19 @@ const emit = defineEmits<{
 const text = usePlotText();
 const id = useId();
 
-/** 没有可看的时候，头上说在做什么；有了就一直说它是什么，重新拼时不闪。 */
-const meta = computed(() => (props.view !== null ? text("loop.brief.what") : props.failure !== null ? text("loop.brief.failed") : text("loop.brief.busy")));
-const count = computed(() => text("cheat.words", {count: (props.view?.text ?? "").replace(/\s+/gu, "").length}));
+const wordCount = computed(() => (props.view?.text ?? "").replace(/\s+/gu, "").length);
+const count = computed(() => text("cheat.words", {count: wordCount.value}));
+const withheldTotal = computed(() => (props.view?.withheld.length ?? 0) + props.withheldBeats.length);
+const briefState = computed(() => (props.busy ? "busy" : props.failure !== null ? "failed" : props.view === null ? "none" : props.outdated ? "outdated" : "ready"));
+
 /** 全文按行画：标题行去掉井号、画成小标题，别的逐字照原样。复制的是原文。 */
 const lines = computed(() => (props.view?.text ?? "").split("\n").flatMap((line, index) => {
     if (line.trim() === "") return [];
     const title = /^(#{1,6}) (.+)$/u.exec(line);
     return [{key: index, level: title === null ? null : title[1]!.length, text: title === null ? line : title[2]!}];
 }));
-const paper = useTemplateRef<HTMLElement>("paper");
-useHeightFollow(() => props.open, () => paper.value);
+
 const adjusting = ref(false);
-/** 正在打的字数；空着、不成数时先不交出去。 */
 const words = ref(String(props.targetWords));
 watch(() => props.targetWords, (next) => (words.value = String(next)));
 const MIN_WORDS = 1;
@@ -68,7 +69,7 @@ const noteText = (note: BriefNote): string => text(NOTE_KEY[note.code], {names: 
 
 const hints = computed(() => (props.view === null ? [] : [
     ...props.view.notes.map((note) => ({key: note.code as string, text: noteText(note)})),
-    ...(props.withheldBeats.length === 0 ? [] : [{key: "beats", text: text("loop.brief.beatsKept", {beats: props.withheldBeats.map((words) => `“${words}”`).join("")})}]),
+    ...(props.withheldBeats.length === 0 ? [] : [{key: "beats", text: text("loop.brief.beatsKept", {beats: props.withheldBeats.map((w) => `“${w}”`).join("")})}]),
     ...(props.view.withheld.length === 0 ? [] : [{key: "notes", text: text("loop.brief.notesKept", {count: props.view.withheld.length})}]),
     ...(props.view.omitted.length === 0 ? [] : [{key: "omitted", text: text("loop.brief.omitted", {names: props.view.omitted.join(text("fmt.list"))})}]),
 ]));
@@ -84,130 +85,249 @@ async function copy(): Promise<void> {
     timer = setTimeout(() => (copied.value = "idle"), 1800);
 }
 const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {key: "loop.brief.copied", icon: "i-lucide-check"}, failed: {key: "loop.brief.copyFailed", icon: "i-lucide-triangle-alert"}} as const;
+
+const showStrip = computed(() => props.mode === "bar" || (props.mode === "card" && !props.open));
+const showPanel = computed(() => props.mode === "drawer" || (props.mode === "card" && props.open));
 </script>
 
 <template>
-    <section class="cb" :data-open="props.open ? '' : undefined" data-chapter-brief :data-brief-state="props.busy ? 'busy' : props.failure !== null ? 'failed' : props.view === null ? 'none' : props.outdated ? 'outdated' : 'ready'">
-        <header class="cb-head">
-            <span class="cb-icon i-lucide-file-text" aria-hidden="true" /><h3>{{ text("loop.brief.title") }}</h3>
-            <span class="cb-meta" :data-tone="props.view === null && props.failure !== null ? 'warn' : undefined" :data-known="props.view !== null ? '' : undefined" :title="meta" role="status">{{ meta }}</span>
-            <button v-if="props.view !== null" type="button" class="cb-copy cp-hit nb-ui-focus-ring" :title="text(COPY[copied].key)" data-brief-copy :data-copied="copied" @click="copy"><span :class="COPY[copied].icon" aria-hidden="true" /><span>{{ text(COPY[copied].key) }}</span></button>
-        </header>
-        <div v-if="props.failure !== null || (props.open && props.outdated)" class="cb-bar">
-            <p v-if="props.failure !== null" class="cb-failure" role="alert" data-brief-failure>{{ failureText(props.failure, text) }}</p>
-            <p v-else role="status" data-brief-outdated>{{ text("loop.brief.outdated") }}</p>
-            <Button size="xs" variant="accent" :loading="props.busy" data-brief-generate @click="emit('generate')">{{ text(props.failure !== null ? "cheat.draftRetry" : "loop.brief.regenerate") }}</Button>
+    <!-- 极简一行触发条：平时 0px 干扰细纲阅读 -->
+    <section v-if="showStrip" class="cb-strip" data-chapter-brief :data-brief-state="briefState">
+        <button type="button" class="cb-strip__open nb-ui-focus-ring" :aria-expanded="props.open" :aria-controls="id" data-brief-toggle @click="emit('update:open', !props.open)">
+            <span class="cb-strip__icon i-lucide-message-square-text" aria-hidden="true" />
+            <span class="cb-strip__text">
+                <span class="cb-strip__title">{{ text("loop.brief.title") }}</span>
+                <span v-if="props.view !== null" class="cb-strip__meta">{{ count }}</span>
+                <span v-else-if="props.busy" class="cb-strip__meta">{{ text("loop.brief.busy") }}</span>
+                <span v-if="props.failure !== null" class="cb-strip__warn">· {{ text("loop.brief.failed") }}</span>
+                <span v-else-if="props.outdated" class="cb-strip__warn">· {{ text("loop.brief.outdated") }}</span>
+                <span v-else-if="withheldTotal > 0" class="cb-strip__warn">· {{ text("loop.brief.withheldBadge", {count: withheldTotal}) }}</span>
+            </span>
+        </button>
+        <div class="cb-strip__acts">
+            <IconButton
+                v-if="props.view !== null"
+                size="xs"
+                :icon-class="COPY[copied].icon"
+                :title="text(COPY[copied].key)"
+                :aria-label="text(COPY[copied].key)"
+                :data-copied="copied"
+                data-brief-copy
+                @click="copy"
+            />
+            <IconButton
+                size="xs"
+                icon-class="i-lucide-chevron-right"
+                :title="text('loop.brief.openDrawer')"
+                :aria-label="text('loop.brief.openDrawer')"
+                @click="emit('update:open', !props.open)"
+            />
         </div>
-        <div v-if="props.view === null && props.failure === null" class="cp-lines cb-wait" aria-busy="true" />
-        <template v-if="props.view !== null">
-            <section v-if="props.open && hints.length > 0" class="cb-hints" data-brief-hints>
-                <h4>{{ text("loop.brief.hints") }}</h4>
-                <ul><li v-for="hint in hints" :key="hint.key" :data-brief-note="hint.key">{{ hint.text }}</li></ul>
-            </section>
-            <div class="cb-box">
-                <div :id="id" ref="paper" class="cb-paper" data-brief-text @click="!props.open && emit('update:open', true)">
+    </section>
+
+    <!-- 完整写前简报抽屉 / 展开面板 -->
+    <section v-else-if="showPanel" :id="id" class="cb-panel" :class="{'cb-panel--drawer': props.mode === 'drawer'}" data-open data-chapter-brief :data-brief-state="briefState">
+        <header class="cb-panel__head">
+            <div class="cb-panel__titles">
+                <h3 class="cb-panel__title">{{ text("loop.brief.title") }}</h3>
+                <p class="cb-panel__sub">
+                    {{ props.view !== null ? text("loop.brief.drawerSub", {words: count, target: props.targetWords}) : text(props.failure !== null ? "loop.brief.failed" : "loop.brief.busy") }}
+                </p>
+            </div>
+            <div class="cb-panel__head-acts">
+                <Button v-if="props.view !== null" size="xs" variant="paper" :icon-class="COPY[copied].icon" :data-copied="copied" data-brief-copy @click="copy">{{ text(COPY[copied].key) }}</Button>
+                <IconButton size="xs" icon-class="i-lucide-x" :title="text('loop.brief.closeDrawer')" :aria-label="text('loop.brief.closeDrawer')" data-brief-toggle data-brief-close @click="emit('update:open', false)" />
+            </div>
+        </header>
+
+        <div class="cb-panel__body">
+            <div v-if="props.failure !== null || props.outdated" class="cb-bar">
+                <p v-if="props.failure !== null" class="cb-failure" role="alert" data-brief-failure>{{ failureText(props.failure, text) }}</p>
+                <p v-else role="status" data-brief-outdated>{{ text("loop.brief.outdated") }}</p>
+                <Button size="xs" variant="accent" :loading="props.busy" data-brief-generate @click="emit('generate')">{{ text(props.failure !== null ? "cheat.draftRetry" : "loop.brief.regenerate") }}</Button>
+            </div>
+
+            <div v-if="props.view === null && props.failure === null" class="cp-lines cb-wait" aria-busy="true" />
+
+            <template v-if="props.view !== null">
+                <section v-if="hints.length > 0" class="cb-hints" data-brief-hints>
+                    <h4>{{ text("loop.brief.hints") }}</h4>
+                    <ul><li v-for="hint in hints" :key="hint.key" :data-brief-note="hint.key">{{ hint.text }}</li></ul>
+                </section>
+
+                <div class="cb-paper" data-brief-text>
                     <p v-for="line in lines" :key="line.key" :class="line.level === null ? 'cb-line' : 'cb-part'" :data-level="line.level ?? undefined">{{ line.text }}</p>
                 </div>
+            </template>
+
+            <div v-if="props.view !== null || props.failure !== null" class="cb-adjust">
+                <button type="button" class="cb-adjust__toggle nb-ui-focus-ring" :aria-expanded="adjusting" data-brief-adjust @click="adjusting = !adjusting">
+                    <span>{{ text(adjusting ? "loop.brief.adjustDone" : "loop.brief.adjust") }}</span>
+                    <span class="cb-adjust__chevron i-lucide-chevron-down" aria-hidden="true" />
+                </button>
+                <Transition name="nb-ui-expand">
+                    <div v-if="adjusting" class="nb-ui-expand">
+                        <div>
+                            <div class="cb-inputs" data-brief-inputs>
+                                <Field size="sm" :label="text('loop.brief.targetWords')">
+                                    <NumberInput class="cb-words" :model-value="words" size="sm" :min="String(MIN_WORDS)" :max="String(MAX_WORDS)" step="100" data-brief-words @update:model-value="setWords" />
+                                </Field>
+                                <Field size="sm" :label="text('loop.brief.outline')">
+                                    <Textarea :model-value="props.outline" size="sm" autosize :min-rows="3" :max-rows="10" :maxlength="20000" data-brief-outline @update:model-value="emit('update:outline', $event)" />
+                                </Field>
+                            </div>
+                        </div>
+                    </div>
+                </Transition>
             </div>
-            <button type="button" class="cb-toggle nb-ui-focus-ring" :aria-expanded="props.open" :aria-controls="id" data-brief-toggle @click="emit('update:open', !props.open)"><span>{{ text(props.open ? "loop.brief.close" : "loop.brief.open") }}</span><span class="cb-count">{{ count }}</span><span class="cb-chevron i-lucide-chevron-down" aria-hidden="true" /></button>
-        </template>
-        <div v-if="(props.open && props.view !== null) || props.failure !== null" class="cb-adjust">
-            <Button size="xs" variant="subtle" :aria-expanded="adjusting" data-brief-adjust @click="adjusting = !adjusting">{{ text(adjusting ? "loop.brief.adjustDone" : "loop.brief.adjust") }}</Button>
-            <!-- 排在最后：由上面那个按钮打开，要紧挨着它。 -->
-            <Transition name="nb-ui-expand"><div v-if="adjusting" class="nb-ui-expand"><div><div class="cb-inputs" data-brief-inputs>
-                <Field size="sm" :label="text('loop.brief.outline')">
-                    <Textarea :model-value="props.outline" size="sm" autosize :min-rows="3" :max-rows="10" :maxlength="20000" data-brief-outline @update:model-value="emit('update:outline', $event)" />
-                </Field>
-                <Field size="sm" layout="inline" :label="text('loop.brief.targetWords')">
-                    <NumberInput class="cb-words" :model-value="words" size="sm" :min="String(MIN_WORDS)" :max="String(MAX_WORDS)" step="500" data-brief-words @update:model-value="setWords" />
-                </Field>
-            </div></div></div></Transition>
         </div>
+
+        <footer v-if="props.mode === 'drawer'" class="cb-panel__foot">
+            <span class="cb-panel__sync">{{ text("loop.brief.syncNote") }}</span>
+            <Button size="xs" variant="paper" :loading="props.busy" data-brief-generate @click="emit('generate')">{{ text("loop.brief.regenerate") }}</Button>
+        </footer>
     </section>
 </template>
 
 <style scoped>
-.cb {
-    overflow: hidden;
+/* 极简一行触发条 */
+.cb-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 8px 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    background: color-mix(in srgb, var(--bg-panel) 65%, var(--bg-sidebar));
+    transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
 
-.cb-head {
+.cb-strip:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-panel);
+}
+
+.cb-strip__open {
     display: flex;
-    min-height: 38px;
+    min-width: 0;
+    flex: 1;
     align-items: center;
     gap: 7px;
-    padding: 0 8px 0 12px;
+    border-radius: 5px;
+    text-align: start;
 }
 
-.cb-head > h3 {
+.cb-strip__icon {
+    width: 14px;
+    height: 14px;
     flex: none;
+    color: var(--text-muted);
+}
+
+.cb-strip__text {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.cb-strip__title {
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.cb-strip__meta {
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+}
+
+.cb-strip__warn {
+    color: var(--status-warning);
+    font-size: 11.5px;
+}
+
+.cb-strip__acts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+}
+
+/* 展开面板 / 抽屉 */
+.cb-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--radius-panel);
+    background: var(--bg-panel);
+}
+
+.cb-panel--drawer {
+    height: 100%;
+    border-radius: var(--radius-dialog);
+}
+
+.cb-panel__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--divider);
+}
+
+.cb-panel__titles {
+    min-width: 0;
+}
+
+.cb-panel__title {
     margin: 0;
     color: var(--text-main);
-    font-size: 12px;
+    font-family: var(--cp-serif);
+    font-size: 14.5px;
     font-weight: 600;
 }
 
-.cb-icon {
-    width: 13px;
-    height: 13px;
-    flex: none;
-    color: var(--text-muted);
-}
-
-.cb-meta {
-    min-width: 0;
-    flex: 1;
+.cb-panel__sub {
+    margin: 2px 0 0;
     color: var(--text-muted);
     font-size: 11.5px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
-.cb-meta[data-tone="warn"] {
-    color: var(--status-warning);
-}
-
-.cb-copy {
-    display: inline-flex;
+.cb-panel__head-acts {
+    display: flex;
     flex: none;
     align-items: center;
     gap: 4px;
-    padding: 4px 6px;
-    border-radius: 6px;
-    color: var(--text-secondary);
-    font-size: 11.5px;
-    white-space: nowrap;
-    transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
-.cb-copy:hover {
-    background: var(--cp-wash);
-    color: var(--text-main);
-}
-
-.cb-copy > :first-child {
-    width: 12px;
-    height: 12px;
-}
-
-.cb-copy[data-copied="copied"] {
-    color: var(--accent-text);
-}
-
-.cb-copy[data-copied="failed"] {
-    color: var(--status-warning);
+.cb-panel__body {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 14px 16px;
+    overflow: hidden auto;
 }
 
 .cb-bar {
     display: flex;
-    min-height: 24px;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 0 12px 8px;
-    color: var(--text-muted);
-    font-size: 11.5px;
+    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
+    color: var(--status-warning);
+    font-size: 12px;
     line-height: 1.5;
 }
 
@@ -217,50 +337,43 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
 }
 
 .cb-failure {
-    color: var(--status-warning);
-    font-size: 12px;
+    color: var(--status-danger);
 }
 
 .cb-wait {
-    margin: 2px 12px 12px;
+    margin: 4px 0;
 }
 
 .cb-hints {
-    padding: 0 12px 10px;
+    padding: 9px 11px;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
+    color: var(--status-warning);
+    font-size: 12px;
+    line-height: 1.5;
 }
 
 .cb-hints > h4 {
-    margin: 0 0 3px;
-    color: var(--text-muted);
-    font-size: 11px;
+    margin: 0 0 4px;
+    font-size: 12px;
     font-weight: 600;
 }
 
 .cb-hints > ul {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
     margin: 0;
-    padding: 0;
-    color: var(--status-warning);
-    font-size: 12px;
-    line-height: 1.55;
-    list-style: none;
+    padding-inline-start: 16px;
 }
 
 .cb-paper {
-    padding: 10px 12px 12px;
-    border-top: 1px solid var(--cp-line);
+    padding: 12px 14px;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-control);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    line-height: 1.65;
     user-select: text;
-}
-
-/* 收着时露出开头几行，往下淡出：看得出下面还有，也看得出这是什么。 */
-.cb:not([data-open]) .cb-paper {
-    max-height: 176px;
-    cursor: pointer;
-    overflow: hidden;
-    mask-image: linear-gradient(to bottom, #000 55%, transparent);
-    user-select: none;
+    word-break: break-word;
 }
 
 .cb-part,
@@ -270,18 +383,16 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
 }
 
 .cb-part {
-    margin: 9px 0 2px;
-    color: var(--text-muted);
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1.5;
-}
-
-.cb-part[data-level="2"],
-.cb-part[data-level="1"] {
-    margin-top: 14px;
+    margin: 10px 0 4px;
     color: var(--text-main);
     font-size: 12px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.cb-part[data-level="1"] {
+    font-family: var(--cp-serif);
+    font-size: 13.5px;
 }
 
 .cb-part:first-child,
@@ -290,66 +401,63 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
 }
 
 .cb-line {
-    color: var(--text-secondary);
-    font-size: 12px;
-    line-height: 1.65;
+    margin-bottom: 4px;
     white-space: pre-wrap;
 }
 
-.cb-toggle {
+.cb-adjust {
+    padding-top: 10px;
+    border-top: 1px solid var(--divider);
+}
+
+.cb-adjust__toggle {
     display: flex;
     width: 100%;
-    height: 32px;
     align-items: center;
-    gap: 6px;
-    padding: 0 12px;
-    border-top: 1px solid var(--cp-line);
-    color: var(--accent-text);
-    font-size: 12px;
-    text-align: start;
-    transition: background-color var(--motion-fast);
+    justify-content: space-between;
+    padding: 4px 0;
+    border-radius: 5px;
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 500;
 }
 
-.cb-toggle:hover {
-    background: var(--cp-wash);
-}
-
-.cb-count {
-    color: var(--text-muted);
-    font-size: 11.5px;
-    font-variant-numeric: tabular-nums;
-}
-
-.cb-chevron {
+.cb-adjust__chevron {
     width: 13px;
     height: 13px;
-    margin-inline-start: auto;
     color: var(--text-muted);
-    transition: transform var(--motion-move) var(--ease-layout);
+    transition: transform var(--motion-fast);
 }
 
-.cb[data-open] .cb-chevron {
+.cb-adjust__toggle[aria-expanded="true"] > .cb-adjust__chevron {
     transform: rotate(180deg);
-}
-
-.cb-adjust {
-    padding: 8px 12px 12px;
 }
 
 .cb-inputs {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding-top: 12px;
+    padding-top: 10px;
 }
 
 .cb-words {
     width: 9em;
 }
 
-@container chapter-plot (max-width: 300px) {
-    .cb-meta[data-known] {
-        visibility: hidden;
-    }
+.cb-panel__foot {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--divider);
+    background: var(--bg-sidebar);
+}
+
+.cb-panel__sync {
+    color: var(--text-muted);
+    font-size: 11.5px;
 }
 </style>

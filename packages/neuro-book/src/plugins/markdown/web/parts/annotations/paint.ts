@@ -148,7 +148,17 @@ function piecesOf(block: PMNode, pos: number, kind: string, {channel, warning}: 
 }
 
 const decorate = (from: number, to: number, spec: PaintSpec): Decoration =>
-    Decoration.inline(from, to, {class: spec.fresh ? `${spec.look} nb-mark-fresh` : spec.look, ...(spec.nested ? {nodeName: "span"} : {})}, spec);
+    Decoration.inline(
+        from,
+        to,
+        {
+            class: spec.fresh ? `${spec.look} nb-mark-fresh` : spec.look,
+            ...(spec.nested ? {nodeName: "span"} : {}),
+            // 正文设定词附带条目 id 串，供侧栏“设定”页签在点击设定词时双向高亮对应词条（不修改文档内容）。
+            ...(spec.detail !== undefined && spec.look.includes("nb-mark-name") ? {"data-nb-mark-detail": spec.detail} : {}),
+        },
+        spec,
+    );
 
 /** 同一片的省元素画法：引号照旧（底要一直盖住它们），中间的字从两层并成一层，名字也不另占一层，和对话落在同一个元素上。 */
 function plainly(item: Decoration): ReadonlyArray<Decoration> {

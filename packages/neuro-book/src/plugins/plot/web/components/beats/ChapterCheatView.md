@@ -1,5 +1,5 @@
 ---
-标签: [state:local, state:inject]
+标签: [state:local, state:inject, env:global]
 别名: ["本章剧情", "剧情联动", "Chapter Plot"]
 ---
 
@@ -9,11 +9,12 @@
 
 ## 布局与交互
 
-- **头**：五个页签（粗纲 `i-lucide-pen-line`、节拍 `i-lucide-list-checks`、细纲 `i-lucide-list-tree`、人物 `i-lucide-users`、伏笔 `i-lucide-flag`，按写作先后排列）与“更多”，合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 33 到 41；这一章写过正文的稿时，伏笔后面隔一道细线多一个“稿子 N”（`i-lucide-file-text`）。面板头给了位置（`headSlots`）时，标题送进 `title`（只给读屏念）、页签进 `afterTitle`、“更多”进 `end`；没有时画在自己顶上。页签栏由 `ResizeObserver` 实测可用宽度，按容器档位（宽、中、紧三档）分档缓存纯图标自然宽并带滞回（18 像素）切换：宽度足够时所有页签统一显示图标与文字；宽度不够时整体统一隐藏文字只显图标（保留浮纸滑块、状态微点与稿子紧凑数字，每个页签带完整 `aria-label` 与 `Tooltip` 悬停提示，且微点不挂原生 `title` 防双提示），在常规与最窄 240 像素下 5 页与 6 页（含两位数稿子数）均完整平铺、不收进下拉菜单、不与右端按钮相挤；仅连纯图标都塞不下的极端宽度才退回带纸片的「当前页 ▾」下拉，且跨入更紧凑档位时会自动重测恢复纯图标态。
+- **头**：六个页签（粗纲 `i-lucide-pen-line`、节拍 `i-lucide-list-checks`、细纲 `i-lucide-list-tree`、人物 `i-lucide-users`、设定 `i-lucide-book-open`、伏笔 `i-lucide-flag`，按写作先后排列）与“更多”，合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 33 到 41；这一章写过正文的稿时，伏笔后面隔一道细线多一个“稿子 N”（`i-lucide-file-text`）。面板头给了位置（`headSlots`）时，标题送进 `title`（只给读屏念）、页签进 `afterTitle`、“更多”进 `end`；没有时画在自己顶上。页签栏由 `ResizeObserver` 实测可用宽度（扣除面板头 `columnGap`），按容器档位（宽、中 `<=344px`、紧 `<=296px` 三档）分档缓存纯图标自然宽并带滞回（18 像素）切换：宽度足够时所有页签统一显示图标与文字；宽度不够时整体统一隐藏文字只显图标（保留浮纸滑块、状态微点与稿子紧凑数字，每个页签带完整 `aria-label` 与 `Tooltip` 悬停提示，且微点不挂原生 `title` 防双提示），在常规与最窄 240 像素下 6 页与 7 页（含两位数稿子数）均完整平铺、不收进下拉菜单、不与右端按钮相挤；仅连纯图标都塞不下的极端宽度才退回带纸片的「当前页 ▾」下拉，且跨入更紧凑档位时会自动重测恢复纯图标态。
 - **版面**：五页都是一摞纸卡，标题写在卡里，第一张卡的卡头统一为 44 像素单行、主标题同字体同基线、同样宽，来回切换第一行不跳；卡头只有页名与条数，分屏开着两章时页名后面用浅字写章名，不能点；头、底栏与内容之间不画线，滚动时两头淡出。第一张卡在同一个高度起，左缘和选中页签的浮纸对齐，卡里的字和页签、底栏的字对齐；换页时头与底栏不动。纸卡只有一种边与投影（`chapter-plot.css` 的 `.cp-card`，投影取 nb-ui 的 `--elevation-paper`，边在投影里），单独摆着的粗纲与粗纲冲突的两块也用它；选中的页签是 `nb-ui-plate`。
 - **粗纲页**：只有粗纲卡（[`ChapterSheetHead`](ChapterSheetHead.md) + [`ChapterDraftLeaf`](ChapterDraftLeaf.md)）。粗纲能单独摆（`draftPlace`）时，“更多”里有“粗纲的摆法”，卡头能拖出去（[`ChapterDraftView`](ChapterDraftView.md)），原处留一行“单独摆着 · 点此收回”，拖回面板或点收回时回到粗纲页。
 - **节拍页**：只有节拍卡（[`ChapterCard`](ChapterCard.md) 包 [`ChapterBeatsLeaf`](ChapterBeatsLeaf.md)），卡头写“节拍”与“N 条 · 已写 M”（空章“0 条”）；粗纲改过、节拍没跟上时底栏给“更新节拍”，“节拍”页签在别的页时带警告提醒点；别处更新了节拍时“节拍”页签带蓝色提示点、切回后刚变过的节拍温和亮一下渐隐（`web/beats/use-touched-beats.ts`）。作者注释紧跟在对应节拍下（已写的始终展示，没有注释时不占额外空位），整章注释与历史组注释/无主注释在节拍卡底部（无内容时不占位）；后台汇总读失败时提示“作者注释暂时没读出来”并可重试。空节拍页在卡片下面的空白处说明怎么来（去写粗纲，或自己记第一条），不写进卡片。章节体检（[`ChapterLoop`](ChapterLoop.md)）从“更多”里展开，排在粗纲、节拍页的卡下面。
-- **细纲页**：细纲卡（[`ChapterCard`](ChapterCard.md) 包 [`ChapterOutlineLeaf`](ChapterOutlineLeaf.md)），由程序从节拍汇总，只能写作者注释，和节拍页上是同一份；下面紧跟一张“发给写手的内容”（[`ChapterBriefCard`](ChapterBriefCard.md)），缺省露出开头几行。底栏与节拍页一样写正文。第一次去才挂上。
+- **细纲页**：细纲卡（[`ChapterCard`](ChapterCard.md) 包 [`ChapterOutlineLeaf`](ChapterOutlineLeaf.md)），采用手稿清读纸页排版，由程序从节拍汇总，只能写作者注释，和节拍页上是同一份；卡尾是极简一行“发给写手的内容”（[`ChapterBriefCard`](ChapterBriefCard.md) `mode="bar"`，平时 0px 干扰阅读），点开在右栏内平滑展开完整抽屉（`mode="drawer"`）。底栏与节拍页一样写正文。第一次去才挂上。
+- **设定页**：[`ChapterCanonPane`](ChapterCanonPane.md)（词条博物签），懒加载全书非人物设定并对当前章实时正文做设定词扫描，与左侧正文编辑器支持双向定位联动。平时不显示底栏。
 - **稿子页**：[`ChapterProsePane`](ChapterProsePane.md) 与它自己的底栏 [`ChapterProseDock`](ChapterProseDock.md)，推导在 `web/beats/use-chapter-prose.ts`。开始写就翻过来；换章、换页、收起右岛时稿纸回到正文里的那一版。换到没写过的章，落回节拍或粗纲。用某一版之前要问的那句是 [`ChapterSwapAsk`](ChapterSwapAsk.md)。
 - **更多**：先是写的时候用的（记一条节拍、记一句作者注释、本章作用与字数、章节体检），有两条以上故事线时有“看哪条故事线”，再是粗纲的摆法、单独摆、“拆节拍设置…”（给了 `onOpenSplitSettings` 才有），去编排、因果网、伏笔账本、谁知道什么收在“去别处看”里。
 - **人物**（[`ChapterPeoplePane`](ChapterPeoplePane.md)）、**伏笔**（[`ChapterSeedsPane`](ChapterSeedsPane.md)）。
@@ -58,6 +59,12 @@ type Props = {
     onOpenChapter?: (chapterId: string, spot?: ProseSpot) => void;
     /** 打开一个条目的设定页。 */
     onOpenEntry?: (entryId: string) => void;
+    /** 打开设定场景新建词条。 */
+    onNewEntry?: () => void;
+    /** 在左侧正文编辑器定位并柔光高亮设定词命中。 */
+    onLocateProse?: (chapterId: string, hit: ProseTermHit) => void;
+    /** 「设定」页签读取实时正文与设定词规则的宿主入口。 */
+    canonSource?: ChapterCanonSource | null;
     onOpenLedger: () => void;
     onOpenDecisions: () => void;
     onOpenSecrets?: () => void;
@@ -97,3 +104,4 @@ type Props = {
 
 - `state:local`：看的是哪一章、哪一页、展开着哪一条；各章没存的字与当前分页在 `chapter-cheat-session.ts`，粗纲内容在按窗口共用的粗纲存储里。
 - `state:inject`：经 `usePlotText()` 取翻译端口。
+- `env:global`：监听文档级 `Escape` 关闭面板内写前简报抽屉，以及监听在「设定」页签激活时点击左侧正文设定词标记（`.nb-mark-name[data-nb-mark-detail]`）触发右侧词卡双向高亮，卸载时解除全部监听。
