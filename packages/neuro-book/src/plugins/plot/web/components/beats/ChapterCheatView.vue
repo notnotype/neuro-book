@@ -136,8 +136,8 @@ const hasExplicitInitial = props.initialState?.pane !== undefined || props.initi
 const pane = ref<CheatPane>(session.pane.value ?? migrateCheatPane(props.initialState, false));
 /** 首次读完这一章之前还没决定过默认页时，有节拍先看节拍、没有先看粗纲；之后换章保持当前页。 */
 let paneChosen = session.pane.value !== null || hasExplicitInitial;
-/** 粗纲改过、节拍还没跟上（正在拆或失败说明展开时不重复提示）。 */
-const draftBehind = computed(() => split.available && split.plan.value.before && split.behind.value && !live.working.value && !live.splitting.value);
+/** 粗纲改过、节拍还没跟上（正在拆或没拆成时不重复点亮页签提醒点）。 */
+const draftBehind = computed(() => split.available && split.plan.value.before && split.behind.value && !live.working.value && !live.splitting.value && splitState.value.kind !== "failed");
 /** 上一章的伏笔还没换下去时照旧，不先灭一下再亮。 */
 const seedsDot = computed<boolean>((before) => (seeds.held.value ? before ?? false : seeds.value.value !== null && seedsWaiting(seeds.value.value.seeds, plot.due.value)));
 const tabs = computed(() => [
@@ -558,8 +558,8 @@ const docked = computed(() => (pane.value === "draft" && (!detached.value || rep
 
 // ── 第一次写一章与空节拍页的指引（都放在卡片下面空白处） ──
 
-const guided = computed(() => props.firstChapter?.pending.value === true && loaded.value && items.value.length === 0 && !live.splitting.value);
-const emptyBeatsGuide = computed(() => !guided.value && shown.value === "beats" && loaded.value && items.value.length === 0 && !live.working.value && !live.splitting.value && !away("beats"));
+const guided = computed(() => props.firstChapter?.pending.value === true && loaded.value && items.value.length === 0 && !live.splitting.value && strip.value === null);
+const emptyBeatsGuide = computed(() => !guided.value && shown.value === "beats" && loaded.value && items.value.length === 0 && !live.working.value && !live.splitting.value && strip.value === null && !away("beats"));
 const guideAt = computed((): GuideAt => {
     if (shown.value === "draft") return draftHasText.value ? "drafted" : "rough";
     if (shown.value === "beats") return draftHasText.value ? "beats-drafted" : "beats";
@@ -754,7 +754,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                                         />
                                     </template>
                                     <Transition name="nb-ui-expand">
-                                        <div v-if="strip !== null && shown === 'beats'" class="nb-ui-expand"><div><ChapterSplitStrip :code="strip" :on-draft="false" @back="writeDraft()" @note="noteSelf()" @models="props.onOpenModels()" @dismiss="split.fold()" /></div></div>
+                                        <div v-if="strip !== null && shown === 'beats'" class="nb-ui-expand"><div><ChapterSplitStrip :code="strip" :on-draft="false" :retry-disabled="readonlyReason !== null" @back="writeDraft()" @retry="split.start(split.plan.value.pending === 0)" @note="noteSelf()" @models="props.onOpenModels()" @dismiss="split.fold()" /></div></div>
                                     </Transition>
                                     <div ref="beatsLeaves" class="ccv-leaves">
                                         <Transition name="cp-swap">

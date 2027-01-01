@@ -58,3 +58,13 @@ it("认不出来时写了额外要求才说可能是它引起的，并能点过�
     expect(await goes()).toBe("split");
     expect(show("model-network", {extra: "用散文回答"}).wrapper.text()).not.toContain("额外要求");
 });
+
+it("节拍页拆失败时在“回到粗纲修改”旁边给出次按钮“再试一次”，点击发出 retry", async () => {
+    const wrapper = mount(ChapterSplitStrip, {props: {code: "model-provider", onDraft: false}, global: {provide: provideText(port)}});
+    cleanup.push(() => wrapper.unmount());
+    const buttons = wrapper.findAll("button.css-act");
+    expect(buttons.map((btn) => btn.text())).toEqual(["回到粗纲修改", "再试一次"]);
+    expect(buttons.every((btn) => btn.attributes("data-primary") === undefined)).toBe(true);
+    await wrapper.get("[data-cheat-split-retry]").trigger("click");
+    expect(wrapper.emitted("retry")).toHaveLength(1);
+});

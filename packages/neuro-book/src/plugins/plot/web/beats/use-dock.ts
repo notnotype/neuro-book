@@ -7,6 +7,7 @@ import {computed} from "vue";
 import type {ComputedRef, Ref} from "vue";
 
 import type {WriteStatus} from "./chapter-write";
+import {isNoModel} from "./chapter-split";
 import type {ChapterPlot} from "./use-chapter-plot";
 
 /** 有底栏的两张：粗纲、节拍；别的页为 null。 */
@@ -54,7 +55,7 @@ export interface Dock {
     readonly drafted: ComputedRef<boolean>;
     /** 右边那一步由 `ChapterDraftDock` 给，面板不再给。 */
     readonly leads: ComputedRef<boolean>;
-    /** 节拍页已有节拍时没拆成：只说一声并可收起，右边仍是写正文或对上正文，重试在粗纲页。 */
+    /** 节拍页已有节拍且没接模型（未收起）时：左边留“未接模型”与收起，右边仍是写正文或对上正文。普通拆失败不再占用底栏。 */
     readonly stepless: ComputedRef<boolean>;
     /** 这一章要是现在对完，说得在这一行里。 */
     readonly speaks: () => boolean;
@@ -81,7 +82,7 @@ export function useDock({plot, page, detached, outdated, status, reply}: {
     }));
     const turn = computed(() => dockTurn(input.value));
     const drafted = computed(() => turn.value === "draft" || ((page.value === "draft" || outdated.value) && turn.value !== "split"));
-    const stepless = computed(() => page.value === "items" && split.state.value.kind === "failed" && plot.items.value.length > 0);
+    const stepless = computed(() => page.value === "items" && split.state.value.kind === "failed" && isNoModel(split.state.value.code) && split.state.value.folded !== true && plot.items.value.length > 0);
     const written = computed(() => (slot.value?.draft.text.trim() ?? "") !== "");
     return {
         turn, drafted, stepless,

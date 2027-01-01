@@ -9,6 +9,7 @@ import type {ComputedRef, Ref} from "vue";
 import {motionMs} from "@notnotype/nb-ui/composables";
 
 import type {ChapterItem} from "./chapter-items";
+import {isNoModel} from "./chapter-split";
 import type {ChapterPlot} from "./use-chapter-plot";
 import type {ChapterSplitUi} from "./use-chapter-split";
 
@@ -18,7 +19,7 @@ const NEAR = 48;
 export interface SplitLive {
     /** 模型在拆，或正往节拍里写。 */
     readonly working: ComputedRef<boolean>;
-    /** 拆到一半、没拆成的，看着节拍时底栏也说。收起了“还没接模型”的不算：那时底栏说节拍的事。 */
+    /** 正在拆、只回一半、没写进去或没接模型（未收起）时，底栏由拆分接管；普通拆分失败只在上方卡片说，底栏回到正常状态。 */
     readonly splitting: ComputedRef<boolean>;
     /** 冒出来的几条；已经有这一条的（只改了说法、照旧的）不再画一遍。 */
     readonly incoming: ComputedRef<readonly string[]>;
@@ -30,7 +31,7 @@ export function useSplitLive(split: ChapterSplitUi, items: Readonly<Ref<readonly
     const lines = computed(() => ("lines" in split.state.value ? split.state.value.lines : []));
     return {
         working: computed(() => split.state.value.kind === "running" || split.state.value.kind === "writing"),
-        splitting: computed(() => !["idle", "done", "stopped"].includes(split.state.value.kind) && !(split.state.value.kind === "failed" && split.state.value.folded === true)),
+        splitting: computed(() => !["idle", "done", "stopped"].includes(split.state.value.kind) && !(split.state.value.kind === "failed" && (split.state.value.folded === true || !isNoModel(split.state.value.code)))),
         incoming: computed(() => {
             const have = new Set(items.value.map((item) => item.text));
             return lines.value.filter((line) => line !== "" && !have.has(line));
