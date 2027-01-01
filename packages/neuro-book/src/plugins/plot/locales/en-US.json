@@ -423,6 +423,7 @@
             "secrets": "Secrets",
             "reveals": "Reveals",
             "ledgerPrefix": "Scene ledger: ",
+            "ledgerSingle": "{{base}} ({{detail}})",
             "ledgerChanges": "{{count}} changes",
             "ledgerSeeds": "{{count}} seeds",
             "ledgerReveals": "{{count}} reveals",

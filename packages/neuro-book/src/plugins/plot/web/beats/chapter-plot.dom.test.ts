@@ -660,6 +660,8 @@ describe("发给写手的内容与体检", () => {
         await toggle().trigger("click");
         expect(toggle().attributes("aria-expanded")).toBe("true");
         await waitUntil("简报抽屉展开", () => wrapper.find("[data-brief-drawer] [data-brief-text]").exists(), {timeoutMs: 12_000});
+        // M5：触发按钮的 aria-controls 精确指向抽屉内面板的 DOM id。
+        expect(toggle().attributes("aria-controls")).toBe(wrapper.get("[data-brief-drawer] [data-chapter-brief]").attributes("id"));
         expect(shownText()).toBe(whole);
         await wrapper.get("[data-brief-drawer] [data-brief-copy]").trigger("click");
         await waitUntil("复制了", () => wrapper.get("[data-brief-drawer] [data-brief-copy]").attributes("data-copied") === "copied");
@@ -675,8 +677,20 @@ describe("发给写手的内容与体检", () => {
         await waitUntil("剧情改过", () => state() === "outdated", {timeoutMs: 12_000});
         expect(shownText()).toBe(whole);
         expect(wrapper.find("[data-brief-drawer] [data-brief-outdated]").exists()).toBe(true);
-        await wrapper.get("[data-brief-close]").trigger("click");
+        // M5：过期态抽屉内仅渲染 1 个 [data-brief-generate] 按钮，不重复渲染底栏按钮。
+        expect(wrapper.findAll("[data-brief-drawer] [data-brief-generate]")).toHaveLength(1);
+        // M5：中文输入法组字中按 Esc 与已 defaultPrevented 的 Esc 不误关抽屉；普通 Esc 正常关闭。
+        document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", isComposing: true, bubbles: true, cancelable: true}));
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find("[data-brief-drawer]").exists()).toBe(true);
+        const handledEsc = new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true});
+        handledEsc.preventDefault();
+        document.dispatchEvent(handledEsc);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find("[data-brief-drawer]").exists()).toBe(true);
+        document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         await waitUntil("收起来就拼成最新的", () => state() === "ready", {timeoutMs: 12_000});
+        expect(wrapper.find("[data-brief-drawer]").exists()).toBe(false);
 
         await pickMenu(wrapper.get("[data-cheat-more]").element, "章节体检");
         await waitUntil("体检出现", () => wrapper.find("[data-chapter-check]").exists());

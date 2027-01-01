@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或浮窗，IDE 模式里停靠或浮动。跟着正文走：光标在哪一章的稿面里就是哪一章。五页：
- * 粗纲、节拍、细纲、人物、伏笔；这一章有稿子时多一页稿子。合同见 docs/specs/plot/author-ui.md 输出 33 到 41。
+ * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或浮窗，IDE 模式里停靠或浮动。跟着正文走：光标在哪一章的稿面里就是哪一章。七页：
+ * 粗纲、节拍、细纲、人物、设定、伏笔；这一章有稿子时末尾隔竖线多一页稿子。合同见 docs/specs/plot/author-ui.md 输出 33 到 41。
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, useTemplateRef, watch} from "vue";
 import type {Ref, WritableComputedRef} from "vue";
 
 import {DropdownMenu, OverlayScrollbar, Tooltip} from "@notnotype/nb-ui/components";
@@ -17,6 +17,7 @@ import {CHAPTER_DRAFT_VIEW} from "../../../shared/sidebar";
 import type {PlotCard} from "../../../shared/sidebar";
 import type {PlotAuthorClient} from "../../author";
 import {CARD_FRAME} from "../../beats/card-frame";
+import {isComposing} from "../../beats/composing";
 import {cardPlaceItems, pickCardPlace} from "../../beats/card-places";
 import type {CardPlaces} from "../../beats/card-places";
 import {keepTyping} from "../../beats/chapter-cheat-session";
@@ -119,7 +120,7 @@ const props = withDefaults(defineProps<{
     firstChapter?: FirstChapter | null;
     /** 从细纲写出正文；宿主没有写作能力时为 null，不画那个按钮。 */
     writing?: ChapterWriting | null;
-    /** 以前存下的分页或旧版叠放状态；兼容迁到五页。 */
+    /** 以前存下的分页或旧版叠放状态；兼容迁到现行分页。 */
     initialState?: LegacyCheatPane | null;
 }>(), {visibleChapters: undefined, onOpenChapter: undefined, onOpenEntry: undefined, onNewEntry: undefined, onLocateProse: undefined, canonSource: null, onOpenSecrets: undefined, onOpenSplitSettings: undefined, headSlots: null, follow: null, draftPlace: null, places: null, firstChapter: null, writing: null, initialState: null});
 
@@ -498,11 +499,15 @@ const headAt = computed(() => {
 onMounted(() => void nextTick(attachHeadObserver));
 onBeforeUnmount(() => headObserver?.disconnect());
 watch(() => [headAt.value?.tabs ?? null, chapter.value !== null] as const, () => void nextTick(attachHeadObserver));
-// 换语言、多出或收掉稿子页、稿子数字位数变化时页签总宽变化：清掉全部档位缓存并重测。
+// 换语言、多出或收掉稿子页、稿子数字位数变化时页签总宽变化：清掉全部档位缓存并重测；
+// 窄栏下不先闪切回 full 再退 icon，仅在 wide 档探测是否恢复图文态。
 watch(() => tabs.value.map((tab) => `${tab.label}${String(tab.count ?? "")}`).join("|"), () => {
     fullTabsWidth = 0;
     resetIconWidthCache();
-    tabMode.value = "full";
+    const header = tabStrip.value?.closest("header") ?? null;
+    if (header === null || header.clientWidth === 0 || iconTierOf(header.clientWidth) === "wide") {
+        tabMode.value = "full";
+    }
     void nextTick(measureTabs);
 });
 watch(tabMode, () => {
@@ -662,14 +667,28 @@ watch(() => (shown.value === "outline" ? outlineView.value.chapter : shown.value
 });
 const loopOpen = ref(false);
 const briefOpen = ref(false);
+const briefDrawerId = useId();
+const briefDrawerEl = useTemplateRef<HTMLElement>("briefDrawerEl");
+let briefReturnFocus: HTMLElement | null = null;
 watch(pane, (now) => {
     if (now !== "outline") briefOpen.value = false;
 });
-function onDrawerEsc(event: KeyboardEvent): void {
-    if (event.key === "Escape" && briefOpen.value) {
-        event.preventDefault();
-        briefOpen.value = false;
+watch(briefOpen, (open) => {
+    if (open) {
+        briefReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        void nextTick(() => {
+            briefDrawerEl.value?.querySelector<HTMLElement>("[data-brief-close]")?.focus({preventScroll: true});
+        });
+    } else if (briefReturnFocus !== null) {
+        const target = briefReturnFocus.isConnected ? briefReturnFocus : root.value?.querySelector<HTMLElement>("[data-brief-toggle]") ?? null;
+        briefReturnFocus = null;
+        void nextTick(() => target?.focus({preventScroll: true}));
     }
+});
+function onDrawerEsc(event: KeyboardEvent): void {
+    if (!briefOpen.value || event.key !== "Escape" || event.defaultPrevented || isComposing(event)) return;
+    event.preventDefault();
+    briefOpen.value = false;
 }
 onMounted(() => document.addEventListener("keydown", onDrawerEsc));
 onBeforeUnmount(() => document.removeEventListener("keydown", onDrawerEsc));
@@ -1010,7 +1029,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                                         <ChapterOutlineLeaf :plot="plot" />
                                     </ChapterCard>
                                     <!-- 退居细纲卡尾的一行极简触发条：0px 干扰日常阅读，点击展开面板内完整抽屉。 -->
-                                    <Transition :css="false" v-bind="ROW_MOTION"><ChapterBriefCard v-if="loop.brief.available && !stale.outline.value && (outlineView.data?.groups.length ?? 0) > 0" v-model:open="briefOpen" mode="bar" class="ccv-brief" :active="shown === 'outline' && !stale.outline.value" :state="loop.brief" :beat-text="(beat) => items.find((item) => item.beatId === beat)?.text ?? null" /></Transition>
+                                    <Transition :css="false" v-bind="ROW_MOTION"><ChapterBriefCard v-if="loop.brief.available && !stale.outline.value && (outlineView.data?.groups.length ?? 0) > 0" v-model:open="briefOpen" mode="bar" :panel-id="briefDrawerId" class="ccv-brief" :active="shown === 'outline' && !stale.outline.value" :state="loop.brief" :beat-text="(beat) => items.find((item) => item.beatId === beat)?.text ?? null" /></Transition>
                                 </template>
                             </div>
                         </Transition>
@@ -1072,10 +1091,11 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                     <div v-if="briefOpen && shown === 'outline' && loop.brief.available" class="ccv-brief-backdrop" data-brief-backdrop @click="briefOpen = false" />
                 </Transition>
                 <Transition name="ccv-drawer-slide">
-                    <div v-if="briefOpen && shown === 'outline' && loop.brief.available" class="ccv-brief-drawer" role="dialog" :aria-label="text('loop.brief.title')" data-brief-drawer>
+                    <div v-if="briefOpen && shown === 'outline' && loop.brief.available" ref="briefDrawerEl" class="ccv-brief-drawer" role="dialog" :aria-label="text('loop.brief.title')" data-brief-drawer>
                         <ChapterBriefCard
                             v-model:open="briefOpen"
                             mode="drawer"
+                            :panel-id="briefDrawerId"
                             :active="true"
                             :state="loop.brief"
                             :beat-text="(beat) => items.find((item) => item.beatId === beat)?.text ?? null"
@@ -1270,7 +1290,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     inset: 0;
 }
 
-/* 稿子和前面五页不是一类：中间隔一道短短的竖线。 */
+/* 稿子和前面六页不是一类：中间隔一道短短的竖线。 */
 .ccv-tab-sep {
     width: 1px;
     height: 12px;
@@ -1589,56 +1609,5 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 
 .ccv-tabs[data-tab-mode="icon"][data-icon-tier="tight"] > .ccv-tab-sep {
     margin: 0 0.5px;
-}
-
-@container (max-width: 344px) {
-    .ccv-tabs[data-tab-mode="icon"] {
-        gap: 1px;
-    }
-
-    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab {
-        min-width: 24px;
-        gap: 2px;
-        padding: 0 4.5px;
-    }
-
-    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab-sep {
-        margin: 0 2px;
-    }
-}
-
-@container (max-width: 296px) {
-    .ccv-tabs[data-tab-mode="icon"] {
-        gap: 0;
-    }
-
-    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab {
-        min-width: 17px;
-        height: 28px;
-        gap: 1px;
-        padding: 0 1.5px;
-        border-radius: 7px;
-    }
-
-    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__icon {
-        width: 13px;
-        height: 13px;
-    }
-
-    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__count {
-        font-size: 9.5px;
-        letter-spacing: -0.02em;
-    }
-
-    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__dot {
-        top: 3px;
-        right: 1px;
-        width: 4.5px;
-        height: 4.5px;
-    }
-
-    .ccv-tabs[data-tab-mode="icon"] > .ccv-tab-sep {
-        margin: 0 0.5px;
-    }
 }
 </style>

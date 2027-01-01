@@ -17,7 +17,9 @@ const props = withDefaults(defineProps<{
     active?: boolean;
     /** `bar` 仅画一行触发条；`drawer` 画抽屉主体；`card` 独立整卡。 */
     mode?: "card" | "bar" | "drawer";
-}>(), {beatText: () => null, active: true, mode: "card"});
+    /** 跨实例共享面板 ID（供 `bar` 的 `aria-controls` 关联 `drawer`）。 */
+    panelId?: string;
+}>(), {beatText: () => null, active: true, mode: "card", panelId: undefined});
 const open = defineModel<boolean>("open", {required: true});
 
 const {view, outline, targetWords, outdated, busy, failure, setOutline, setTargetWords, generate, ensure} = props.state;
@@ -34,6 +36,7 @@ const withheldBeats = computed(() => (view.value?.withheldBeats ?? []).map((beat
         class="cp-scope"
         :class="{'cp-card': props.mode === 'card' && open}"
         :mode="props.mode"
+        :panel-id="props.panelId"
         :view="view"
         :withheld-beats="withheldBeats"
         :outline="outline"

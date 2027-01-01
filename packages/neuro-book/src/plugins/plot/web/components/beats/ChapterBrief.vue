@@ -26,7 +26,9 @@ const props = withDefaults(defineProps<{
     open: boolean;
     /** `bar` 只画一行入口条；`drawer` 画抽屉主体；`card` 独立使用（收起为一行条，展开为原地整卡）。 */
     mode?: "card" | "bar" | "drawer";
-}>(), {withheldBeats: () => [], mode: "card"});
+    /** 由宿主传入的共享面板 ID：让 `mode="bar"` 的 `aria-controls` 精准指向 `mode="drawer"` 的真实 DOM ID。 */
+    panelId?: string;
+}>(), {withheldBeats: () => [], mode: "card", panelId: undefined});
 const emit = defineEmits<{
     (event: "update:open", open: boolean): void;
     (event: "update:outline", outline: string): void;
@@ -35,7 +37,8 @@ const emit = defineEmits<{
 }>();
 
 const text = usePlotText();
-const id = useId();
+const fallbackId = useId();
+const id = computed(() => props.panelId ?? fallbackId);
 
 const wordCount = computed(() => (props.view?.text ?? "").replace(/\s+/gu, "").length);
 const count = computed(() => text("cheat.words", {count: wordCount.value}));
@@ -141,7 +144,7 @@ const showPanel = computed(() => props.mode === "drawer" || (props.mode === "car
         </header>
 
         <div class="cb-panel__body">
-            <div v-if="props.failure !== null || props.outdated" class="cb-bar">
+            <div v-if="props.failure !== null || props.outdated" class="cb-bar" :data-tone="props.failure !== null ? 'danger' : 'warning'">
                 <p v-if="props.failure !== null" class="cb-failure" role="alert" data-brief-failure>{{ failureText(props.failure, text) }}</p>
                 <p v-else role="status" data-brief-outdated>{{ text("loop.brief.outdated") }}</p>
                 <Button size="xs" variant="accent" :loading="props.busy" data-brief-generate @click="emit('generate')">{{ text(props.failure !== null ? "cheat.draftRetry" : "loop.brief.regenerate") }}</Button>
@@ -184,7 +187,7 @@ const showPanel = computed(() => props.mode === "drawer" || (props.mode === "car
 
         <footer v-if="props.mode === 'drawer'" class="cb-panel__foot">
             <span class="cb-panel__sync">{{ text("loop.brief.syncNote") }}</span>
-            <Button size="xs" variant="paper" :loading="props.busy" data-brief-generate @click="emit('generate')">{{ text("loop.brief.regenerate") }}</Button>
+            <Button v-if="props.failure === null && !props.outdated" size="xs" variant="paper" :loading="props.busy" data-brief-generate @click="emit('generate')">{{ text("loop.brief.regenerate") }}</Button>
         </footer>
     </section>
 </template>
@@ -331,6 +334,11 @@ const showPanel = computed(() => props.mode === "drawer" || (props.mode === "car
     line-height: 1.5;
 }
 
+.cb-bar[data-tone="danger"] {
+    background: color-mix(in srgb, var(--status-danger) 10%, transparent);
+    color: var(--status-danger);
+}
+
 .cb-bar > p {
     min-width: 0;
     margin: 0;
@@ -459,5 +467,25 @@ const showPanel = computed(() => props.mode === "drawer" || (props.mode === "car
 .cb-panel__sync {
     color: var(--text-muted);
     font-size: 11.5px;
+}
+
+@container chapter-plot (max-width: 280px) {
+    .cb-panel__head {
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 10px 10px;
+    }
+
+    .cb-panel__title {
+        font-size: 13.5px;
+    }
+
+    .cb-panel__body {
+        padding: 10px 10px 12px;
+    }
+
+    .cb-panel__foot {
+        padding: 8px 10px;
+    }
 }
 </style>

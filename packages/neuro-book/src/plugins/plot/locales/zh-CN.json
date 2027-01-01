@@ -421,6 +421,7 @@
             "secrets": "秘密",
             "reveals": "揭示",
             "ledgerPrefix": "本场记账：",
+            "ledgerSingle": "{{base}}（{{detail}}）",
             "ledgerChanges": "变化 {{count}} 条",
             "ledgerSeeds": "伏笔 {{count}} 条",
             "ledgerReveals": "揭示 {{count}} 处",

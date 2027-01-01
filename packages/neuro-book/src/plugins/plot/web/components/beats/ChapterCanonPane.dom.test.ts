@@ -117,8 +117,10 @@ describe("ChapterCanonPane", () => {
             {entryId: "e27", index: 1, total: 2},
         ]);
 
-        // 点击卡片头展开结构化字段并触发「去设定场景编辑」
-        await wrapper.get('[data-canon-card="e27"] .ccp-card__top').trigger("click");
+        // 点击卡片头展开结构化字段并触发「去设定场景编辑」；同时核验键盘焦点环类（M3）
+        const topBtn = wrapper.get('[data-canon-card="e27"] .ccc-card__top');
+        expect(topBtn.classes()).toContain("nb-ui-focus-ring");
+        await topBtn.trigger("click");
         expect(wrapper.get('[data-canon-card="e27"] [data-canon-detail]').text()).toContain("商铺");
         await wrapper.get('[data-canon-card="e27"] [data-canon-open-entry]').trigger("click");
         expect(opened).toEqual(["e27"]);
@@ -130,11 +132,66 @@ describe("ChapterCanonPane", () => {
         expect(wrapper.find('[data-canon-card="e10"]').exists()).toBe(true);
         expect(wrapper.find('[data-canon-card="e27"]').exists()).toBe(false);
 
-        // 正文点击双向联动：focusEntry 清空筛选、展开对应卡并加脉冲高亮类
-        const matched = wrapper.vm.focusEntry(["e13"]);
+        // S1：正文点击同名双条目（认知滤镜 e13 概念 + e41 世界规则）时全部展开并同时加脉冲高亮类
+        const matched = wrapper.vm.focusEntry(["e13", "e41"]);
         expect(matched).toBe(true);
         await wrapper.vm.$nextTick();
         expect(wrapper.find('[data-canon-card="e13"].is-expanded.is-linked-pulse').exists()).toBe(true);
+        expect(wrapper.find('[data-canon-card="e41"].is-expanded.is-linked-pulse').exists()).toBe(true);
+    });
+
+    it("M4：窄宽（240px）下收进「更多」的种类被选中时，按钮亮起选中态并回显当前种类名", async () => {
+        const observers: Array<{readonly callback: ResizeObserverCallback; readonly targets: Set<Element>}> = [];
+        const previousObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+        class ManualResizeObserver implements ResizeObserver {
+            private readonly entry: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>};
+            constructor(callback: ResizeObserverCallback) {
+                this.entry = {callback, targets: new Set()};
+                observers.push(this.entry);
+            }
+            observe(target: Element): void {
+                this.entry.targets.add(target);
+            }
+            unobserve(target: Element): void {
+                this.entry.targets.delete(target);
+            }
+            disconnect(): void {
+                this.entry.targets.clear();
+            }
+        }
+        Object.defineProperty(globalThis, "ResizeObserver", {configurable: true, writable: true, value: ManualResizeObserver});
+        cleanups.push(() => {
+            if (previousObserver === undefined) Reflect.deleteProperty(globalThis, "ResizeObserver");
+            else Object.defineProperty(globalThis, "ResizeObserver", previousObserver);
+        });
+
+        const wrapper = mount(ChapterCanonPane, {
+            props: {data: FULL_CANON, phase: "ready"},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        // 将容器宽度压至 240px 并触发 ResizeObserver：前排只保留前 2 类（地点、物品），组织/概念/世界规则收进「更多」。
+        Object.defineProperty(wrapper.element, "clientWidth", {configurable: true, get: () => 240});
+        for (const obs of observers) obs.callback([], {} as ResizeObserver);
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.findAll("[data-canon-kind]").map((btn) => btn.attributes("data-canon-kind"))).toEqual(["all", "地点", "物品"]);
+        const moreBtn = wrapper.get("[data-canon-kind-more]");
+        expect(moreBtn.attributes("aria-pressed")).toBe("false");
+
+        // 从「更多」菜单里选中原本第 3 位的「组织」
+        await moreBtn.trigger("click");
+        const orgItem = [...document.querySelectorAll<HTMLElement>("[role='menuitemradio'], [role='menuitem']")].find((el) => el.textContent?.trim() === "组织");
+        expect(orgItem).toBeTruthy();
+        orgItem!.click();
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.get("[data-canon-kind-more]").attributes("aria-pressed")).toBe("true");
+        expect(wrapper.get("[data-canon-kind-more]").text()).toContain("组织");
+        expect(wrapper.find('[data-canon-card="e10"]').exists()).toBe(true);
+        expect(wrapper.find('[data-canon-card="e27"]').exists()).toBe(false);
     });
 
     it("空章无出场命中时展示优雅空态并自动展开全书其余设定速查", () => {

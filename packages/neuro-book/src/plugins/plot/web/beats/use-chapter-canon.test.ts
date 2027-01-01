@@ -3,12 +3,16 @@
  */
 
 import {describe, expect, test} from "bun:test";
+import {effectScope, nextTick, ref, shallowRef} from "vue";
 
 import type {StoryChange, TellingItem} from "@notnotype/nb-canon/schema";
 import type {CanonNameRules, EntriesItem} from "nbook/plugins/canon/shared/contracts";
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
+import type {PlotAuthorClient} from "../author";
 import type {PlotText} from "../text";
-import {buildChapterCanonView, DEFAULT_NAME_RULES, scanProseCanonHits} from "./use-chapter-canon";
+import type {PlotBeatsSharedStore} from "./beats-store";
+import {buildChapterCanonView, DEFAULT_NAME_RULES, scanProseCanonHits, useChapterCanon} from "./use-chapter-canon";
 
 const text: PlotText = ((key: string, params?: Readonly<Record<string, unknown>>) => (
     params === undefined ? key : `${key}(${Object.entries(params).map(([k, v]) => `${k}=${String(v)}`).join(",")})`
@@ -178,5 +182,84 @@ describe("use-chapter-canon", () => {
         expect(bookHits).toHaveLength(1);
         expect(CH1_PROSE.slice(bookHits[0]!.rawStart, bookHits[0]!.rawEnd)).toBe("《如何做个好哥哥》");
         expect(bookHits[0]!.paragraph).toBe(3);
+    });
+
+    test("S2：单次全词表扫描中长设定词（如「星瑕城」）占住区间，不误判人物「星瑕」在场", () => {
+        const entries: readonly EntriesItem[] = [
+            ...XINGXIA_ENTRIES,
+            {id: "e99", name: "星瑕城", kind: "地点", parent: null, aliases: [], summary: "边境旧城", appeared: true},
+        ];
+        const view = buildChapterCanonView({
+            chapter: "5",
+            entries,
+            proseText: "远方的星瑕城灯火通明。",
+            rules: RULES,
+            changes: [],
+            tellings: [],
+            recordsByKind: {},
+            draftText: "",
+            presentPeople: [],
+            text,
+        });
+        expect(view.proseHits.map((h) => h.entry.id)).toEqual(["e99"]);
+        // 星瑕并未在场，因此她的住处「星家」(e12) 与关联组织「魔法少女部」(e8) 不应被误带进背景层。
+        expect(view.context.map((c) => c.entry.id)).toEqual(["e41"]);
+    });
+
+    test("M2：切章到无正文新章时立即清空旧章 proseText，且单次读取不重复并发调用 readProse", async () => {
+        const readCalls: string[] = [];
+        const proseByChapter: Record<string, string | null> = {
+            "2": CH2_PROSE,
+            "4": null,
+        };
+        const reads = {connection: shallowRef("online" as const)} as unknown as CanonReads;
+        const client = {
+            canonRead: async () => ({ok: true as const, value: {items: XINGXIA_ENTRIES, types: undefined}}),
+        } as unknown as PlotAuthorClient;
+        const beatsStore = {
+            dataRevision: ref(1),
+            snapshot: shallowRef({changes: [], tellings: [], recordsByKind: {}}),
+        } as unknown as PlotBeatsSharedStore;
+
+        const chapterId = ref<string | null>("2");
+        const line = ref<string | null>("main");
+        const active = ref(true);
+        const scope = effectScope();
+        try {
+            const state = scope.run(() => useChapterCanon({
+                reads,
+                client,
+                beatsStore,
+                chapterId,
+                line,
+                active,
+                presentPeople: ref<readonly string[]>([]),
+                draftText: ref(""),
+                source: {
+                    readProse: async (ch) => {
+                        readCalls.push(ch);
+                        return proseByChapter[ch] ?? null;
+                    },
+                    nameRules: () => RULES,
+                },
+                text,
+            }))!;
+
+            await nextTick();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(readCalls).toEqual(["2"]);
+            expect(state.data.value?.proseHits.map((h) => h.entry.id)).toEqual(["e27", "e13"]);
+
+            // 切到第 4 章（readProse 返回 null）：必须立刻清空旧章 proseText，绝不残留第 2 章的蛋糕店命中，且只调 1 次 readProse。
+            chapterId.value = "4";
+            await nextTick();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(readCalls).toEqual(["2", "4"]);
+            expect(state.data.value?.proseHits).toEqual([]);
+        } finally {
+            scope.stop();
+        }
     });
 });

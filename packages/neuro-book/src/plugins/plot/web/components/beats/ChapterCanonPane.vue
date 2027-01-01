@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** “本章剧情”独立「设定」页签（同名 .md）：词条博物签，复用 nb-ui 控件实现即时全书检索、无底槽色点分类筛选、三层归拢与正文双向定位。 */
-import {computed, nextTick, onBeforeUnmount, reactive, ref, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch} from "vue";
 
 import {Button, DropdownMenu, Input} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
@@ -8,6 +8,7 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import type {ReadPhase} from "../../beats/chapter-plot-reads";
 import type {CanonLinkCard, CanonProseCard, CanonSpecimen, ChapterCanonData, ProseTermHit} from "../../beats/use-chapter-canon";
 import {usePlotText} from "../../text";
+import ChapterCanonCard from "./ChapterCanonCard.vue";
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterCanonPane"});
@@ -33,15 +34,33 @@ const selectedKind = ref("");
 const expanded = reactive<Record<string, boolean>>({});
 const restExpanded = ref(false);
 const hitCursor = reactive<Record<string, number>>({});
-const linkedEntryId = ref<string | null>(null);
+const linkedEntryIds = ref<ReadonlySet<string>>(new Set());
 let pulseTimer: ReturnType<typeof setTimeout> | undefined;
 
-onBeforeUnmount(() => clearTimeout(pulseTimer));
+/** 容器实测宽度同步驱动前排分类芯片数，确保窄宽下收进「更多」的种类（如组织/物种）选中时按钮亮起并回显种类名。 */
+const paneWidth = ref<number | null>(null);
+let paneObserver: ResizeObserver | null = null;
+onMounted(() => {
+    const el = root.value;
+    if (el === null) return;
+    const sync = (): void => {
+        if (el.clientWidth > 0) paneWidth.value = el.clientWidth;
+    };
+    sync();
+    if (typeof ResizeObserver === "function") {
+        paneObserver = new ResizeObserver(sync);
+        paneObserver.observe(el);
+    }
+});
+onBeforeUnmount(() => {
+    clearTimeout(pulseTimer);
+    paneObserver?.disconnect();
+});
 
 // 换章时重置正文定位游标与脉冲高亮，保留搜索/展开习惯清晰自然。
 watch(() => props.data?.chapter ?? null, () => {
     for (const key of Object.keys(hitCursor)) delete hitCursor[key];
-    linkedEntryId.value = null;
+    linkedEntryIds.value = new Set();
     clearTimeout(pulseTimer);
 });
 
@@ -61,19 +80,24 @@ const kindShort = (kind: string): string => (kind === "世界规则" ? text("che
 const allEntries = computed<readonly CanonSpecimen[]>(() => props.data?.all ?? []);
 const availableKinds = computed<readonly string[]>(() => props.data?.kinds ?? []);
 
-/** 顶栏直接平铺最多 4 个高频种类（随窄宽渐进隐藏后 2 个进“更多”），其余一律收进“更多”。 */
-const primaryKinds = computed<readonly string[]>(() => availableKinds.value.slice(0, 4));
-const overflowKinds = computed<readonly string[]>(() => availableKinds.value.slice(4));
-/** “更多”菜单里同时放溢出的种类与窄屏会隐藏的种类（第 3、4 个），确保 240px 下每个种类都一步可达。 */
-const menuKinds = computed<readonly string[]>(() => [...primaryKinds.value.slice(2), ...overflowKinds.value]);
-const moreMenuItems = computed<DropdownMenuItemData[]>(() => menuKinds.value.map((kind) => ({
+/** 按容器实测宽决定顶栏直接平铺的高频种类数：<=270px 显 2 个，<=350px 显 3 个，宽栏显 4 个；其余一律收进「更多」。 */
+const visiblePrimaryCount = computed(() => {
+    const width = paneWidth.value;
+    if (width === null) return 4;
+    if (width <= 270) return 2;
+    if (width <= 350) return 3;
+    return 4;
+});
+const primaryKinds = computed<readonly string[]>(() => availableKinds.value.slice(0, visiblePrimaryCount.value));
+const hiddenKinds = computed<readonly string[]>(() => availableKinds.value.slice(visiblePrimaryCount.value));
+const moreMenuItems = computed<DropdownMenuItemData[]>(() => hiddenKinds.value.map((kind) => ({
     id: kind,
     type: "radio",
     group: "canon-kind",
     label: kind,
     checked: selectedKind.value === kind,
 })));
-const moreSelected = computed(() => selectedKind.value !== "" && overflowKinds.value.includes(selectedKind.value));
+const moreSelected = computed(() => selectedKind.value !== "" && hiddenKinds.value.includes(selectedKind.value));
 
 const isFiltering = computed(() => query.value.trim() !== "" || selectedKind.value !== "");
 
@@ -145,21 +169,27 @@ function resetFilter(): void {
     selectedKind.value = "";
 }
 
-/** 供宿主在作者点击左侧正文设定词时调用：自动定位、展开并柔光脉冲高亮对应词条卡。 */
+/** 供宿主在作者点击左侧正文设定词时调用：同名多条目（如概念+世界规则）全部展开并脉冲高亮，平滑滚至首条。 */
 function focusEntry(ids: readonly string[]): boolean {
-    const target = ids.find((id) => allEntries.value.some((entry) => entry.id === id));
-    if (target === undefined) return false;
+    const validIds = new Set(allEntries.value.map((entry) => entry.id));
+    const matched = [...new Set(ids.filter((id) => validIds.has(id)))];
+    if (matched.length === 0) return false;
     query.value = "";
     selectedKind.value = "";
-    expanded[target] = true;
-    if ((props.data?.rest ?? []).some((entry) => entry.id === target)) restExpanded.value = true;
-    linkedEntryId.value = target;
+    const restIds = new Set((props.data?.rest ?? []).map((entry) => entry.id));
+    for (const id of matched) {
+        expanded[id] = true;
+        if (restIds.has(id)) restExpanded.value = true;
+    }
+    const nextLinked = new Set(matched);
+    linkedEntryIds.value = nextLinked;
     clearTimeout(pulseTimer);
     pulseTimer = setTimeout(() => {
-        if (linkedEntryId.value === target) linkedEntryId.value = null;
+        if (linkedEntryIds.value === nextLinked) linkedEntryIds.value = new Set();
     }, 2000);
+    const first = matched[0]!;
     void nextTick(() => {
-        const card = root.value?.querySelector<HTMLElement>(`[data-canon-card="${CSS.escape(target)}"]`);
+        const card = root.value?.querySelector<HTMLElement>(`[data-canon-card="${CSS.escape(first)}"]`);
         card?.scrollIntoView({block: "nearest", behavior: "smooth"});
     });
     return true;
@@ -207,11 +237,10 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
                     </button>
 
                     <button
-                        v-for="(kind, idx) in primaryKinds"
+                        v-for="kind in primaryKinds"
                         :key="kind"
                         type="button"
                         class="ccp-filter-btn nb-ui-focus-ring"
-                        :class="{'ccp-hide-mid': idx === 3, 'ccp-hide-narrow': idx === 2}"
                         :aria-pressed="selectedKind === kind"
                         :data-canon-kind="kind"
                         @click="selectedKind = kind"
@@ -220,14 +249,14 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
                         <span class="nb-ui-bold-stable" :data-label="kindShort(kind)"><span>{{ kindShort(kind) }}</span></span>
                     </button>
 
-                    <DropdownMenu v-if="menuKinds.length > 0" :items="moreMenuItems" align="end" @select="(id: string) => (selectedKind = id)">
+                    <DropdownMenu v-if="hiddenKinds.length > 0" :items="moreMenuItems" align="end" @select="(id: string) => (selectedKind = id)">
                         <button
                             type="button"
                             class="ccp-filter-btn ccp-filter-btn--more nb-ui-focus-ring"
-                            :class="{'ccp-more-only-narrow': overflowKinds.length === 0}"
                             :aria-pressed="moreSelected"
                             data-canon-kind-more
                         >
+                            <span v-if="moreSelected" class="ccp-kind-dot" :style="{background: kindColor(selectedKind)}" aria-hidden="true" />
                             <span>{{ moreSelected ? kindShort(selectedKind) : text("cheat.canon.kindMore") }}</span>
                             <span class="i-lucide-chevron-down" aria-hidden="true" />
                         </button>
@@ -235,84 +264,40 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
                 </div>
             </div>
 
-            <!-- 检索 / 分类筛选态 -->
+            <!-- 检索 / 分类筛选态：跨全书统一列表 -->
             <section v-if="isFiltering" class="ccp-section" data-canon-search-results>
-                <div class="ccp-section__head">
-                    <h3 class="ccp-section__title">
-                        <span>{{ text("cheat.canon.sectionResults") }}</span>
-                        <span class="ccp-section__count">{{ text("cheat.canon.countItems", {count: filteredCards.length}) }}</span>
-                    </h3>
+                <header class="ccp-sec-head">
+                    <div class="ccp-sec-head__left">
+                        <span class="ccp-sec-head__title">{{ text("cheat.canon.sectionResults") }}</span>
+                        <span class="ccp-sec-head__count">{{ text("cheat.canon.countItems", {count: filteredCards.length}) }}</span>
+                    </div>
                     <Button size="xs" variant="ghost" data-canon-reset @click="resetFilter">{{ text("cheat.canon.resetFilter") }}</Button>
-                </div>
+                </header>
 
                 <div v-if="filteredCards.length > 0" class="ccp-list">
-                    <article
+                    <ChapterCanonCard
                         v-for="card in filteredCards"
                         :key="card.entry.id"
-                        class="ccp-card"
-                        :class="{'is-expanded': !!expanded[card.entry.id], 'is-linked-pulse': linkedEntryId === card.entry.id}"
-                        :data-canon-card="card.entry.id"
-                    >
-                        <div class="ccp-card__top" role="button" tabindex="0" :aria-expanded="!!expanded[card.entry.id]" @click="toggleEntry(card.entry.id)" @keydown.enter.prevent="toggleEntry(card.entry.id)" @keydown.space.prevent="toggleEntry(card.entry.id)">
-                            <div class="ccp-card__id">
-                                <span class="ccp-card__lead">
-                                    <span class="ccp-card__dot" :style="{background: kindColor(card.entry.kind)}" aria-hidden="true" />
-                                    <span class="ccp-card__name">{{ card.entry.name }}</span>
-                                </span>
-                                <span class="ccp-card__kind">{{ kindShort(card.entry.kind) }}</span>
-                                <span v-if="card.entry.aliases.length > 0" class="ccp-card__alias">{{ text("cheat.canon.aliasPrefix", {aliases: card.entry.aliases.join(text("fmt.list"))}) }}</span>
-                            </div>
-                            <button
-                                v-if="card.prose !== null"
-                                type="button"
-                                class="ccp-hit-btn nb-ui-focus-ring"
-                                :title="text('cheat.canon.proseHitTip', {word: card.prose.matchedWords[0] ?? card.entry.name})"
-                                data-canon-locate
-                                @click.stop="locateProse(card.prose)"
-                            >
-                                <span class="i-lucide-search" aria-hidden="true" />
-                                <span>{{ text("cheat.canon.proseHit", {count: card.prose.count}) }}</span>
-                            </button>
-                            <span v-else class="ccp-source-tag">{{ card.sourceTag }}</span>
-                        </div>
-
-                        <p v-if="card.entry.summary !== '' || (card.entry.ruleNote !== null && !expanded[card.entry.id])" class="ccp-card__summary" @click="toggleEntry(card.entry.id)">
-                            {{ card.entry.summary }}<template v-if="card.entry.ruleNote !== null && !expanded[card.entry.id]"><template v-if="card.entry.summary !== ''"> · </template>{{ card.entry.ruleNote }}</template>
-                        </p>
-
-                        <div v-if="expanded[card.entry.id]" class="ccp-detail" data-canon-detail>
-                            <div v-if="card.reason !== ''" class="ccp-kv">
-                                <span class="ccp-kv__k">{{ text("cheat.canon.relationLabel") }}</span>
-                                <span class="ccp-kv__v">{{ card.reason }}</span>
-                            </div>
-                            <div v-for="field in card.entry.fields" :key="`${field.label}:${field.value}`" class="ccp-kv">
-                                <span class="ccp-kv__k">{{ field.label }}</span>
-                                <span class="ccp-kv__v">{{ field.value }}</span>
-                            </div>
-                            <div v-if="card.entry.ruleNote !== null" class="ccp-rule-note">{{ card.entry.ruleNote }}</div>
-                            <template v-else-if="card.entry.textLines.length > 0">
-                                <p v-for="(line, lIdx) in card.entry.textLines" :key="lIdx" class="ccp-text-line">{{ line }}</p>
-                            </template>
-                            <div class="ccp-detail__foot">
-                                <Button v-if="card.prose !== null" size="xs" variant="paper" icon-class="i-lucide-locate-fixed" data-canon-locate-btn @click="locateProse(card.prose)">{{ text("cheat.canon.locateProse") }}</Button>
-                                <span v-else />
-                                <Button size="xs" variant="ghost" data-canon-open-entry @click="emit('open-entry', card.entry.id)">{{ text("cheat.canon.editEntry") }}</Button>
-                            </div>
-                        </div>
-                    </article>
+                        :entry="card.entry"
+                        :prose="card.prose"
+                        :source-tag="card.sourceTag"
+                        :reason="card.reason"
+                        :kind-color="kindColor(card.entry.kind)"
+                        :kind-short="kindShort(card.entry.kind)"
+                        :expanded="!!expanded[card.entry.id]"
+                        :linked="linkedEntryIds.has(card.entry.id)"
+                        @toggle="toggleEntry(card.entry.id)"
+                        @locate="locateProse"
+                        @open-entry="(id) => emit('open-entry', id)"
+                    />
                 </div>
-
                 <div v-else class="ccp-empty-card" data-canon-empty-search>
                     <p>{{ text("cheat.canon.emptySearch", {query: query.trim() || selectedKind}) }}</p>
-                    <div class="ccp-empty-card__acts">
-                        <Button size="xs" variant="paper" @click="emit('new-entry')">{{ text("cheat.canon.newEntry") }}</Button>
-                    </div>
                 </div>
             </section>
 
-            <!-- 默认三层博物签结构 -->
+            <!-- 默认三层归拢视图：本章出场 -> 在场背景与常驻规则 -> 全书其余设定 -->
             <template v-else>
-                <!-- 全书无非人物设定 -->
                 <div v-if="allEntries.length === 0" class="ccp-empty-card" data-canon-empty-book>
                     <p>{{ text("cheat.canon.emptyBook") }}</p>
                     <div class="ccp-empty-card__acts">
@@ -321,120 +306,57 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
                 </div>
 
                 <template v-else>
-                    <!-- 1. 本章出场 -->
+                    <!-- 第一层：本章出场（正文命中 + 节拍/粗纲关联） -->
                     <section class="ccp-section" data-canon-section="appear">
-                        <div class="ccp-section__head">
-                            <h3 class="ccp-section__title">
-                                <span>{{ text("cheat.canon.sectionAppear") }}</span>
-                                <span class="ccp-section__count">{{ text("cheat.canon.countItems", {count: appearTotal}) }}</span>
-                            </h3>
-                        </div>
+                        <header class="ccp-sec-head">
+                            <div class="ccp-sec-head__left">
+                                <span class="ccp-sec-head__title">{{ text("cheat.canon.sectionAppear") }}</span>
+                                <span class="ccp-sec-head__count">{{ text("cheat.canon.countItems", {count: appearTotal}) }}</span>
+                            </div>
+                        </header>
 
                         <template v-if="appearTotal > 0">
-                            <template v-if="props.data.proseHits.length > 0">
-                                <div class="ccp-subhead">{{ text("cheat.canon.subProseHits") }}</div>
-                                <div class="ccp-list" :class="{'ccp-list--spaced': props.data.beatLinks.length > 0}">
-                                    <article
+                            <div v-if="props.data.proseHits.length > 0" class="ccp-sub">
+                                <div class="ccp-sub__label">{{ text("cheat.canon.subProseHits") }}</div>
+                                <div class="ccp-list">
+                                    <ChapterCanonCard
                                         v-for="card in props.data.proseHits.map(proseCard)"
                                         :key="card.entry.id"
-                                        class="ccp-card"
-                                        :class="{'is-expanded': !!expanded[card.entry.id], 'is-linked-pulse': linkedEntryId === card.entry.id}"
-                                        :data-canon-card="card.entry.id"
-                                    >
-                                        <div class="ccp-card__top" role="button" tabindex="0" :aria-expanded="!!expanded[card.entry.id]" @click="toggleEntry(card.entry.id)" @keydown.enter.prevent="toggleEntry(card.entry.id)" @keydown.space.prevent="toggleEntry(card.entry.id)">
-                                            <div class="ccp-card__id">
-                                                <span class="ccp-card__lead">
-                                                    <span class="ccp-card__dot" :style="{background: kindColor(card.entry.kind)}" aria-hidden="true" />
-                                                    <span class="ccp-card__name">{{ card.entry.name }}</span>
-                                                </span>
-                                                <span class="ccp-card__kind">{{ kindShort(card.entry.kind) }}</span>
-                                                <span v-if="card.entry.aliases.length > 0" class="ccp-card__alias">{{ text("cheat.canon.aliasPrefix", {aliases: card.entry.aliases.join(text("fmt.list"))}) }}</span>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                class="ccp-hit-btn nb-ui-focus-ring"
-                                                :title="text('cheat.canon.proseHitTip', {word: card.prose!.matchedWords[0] ?? card.entry.name})"
-                                                data-canon-locate
-                                                @click.stop="locateProse(card.prose!)"
-                                            >
-                                                <span class="i-lucide-search" aria-hidden="true" />
-                                                <span>{{ text("cheat.canon.proseHit", {count: card.prose!.count}) }}</span>
-                                            </button>
-                                        </div>
-
-                                        <p v-if="card.entry.summary !== '' || (card.entry.ruleNote !== null && !expanded[card.entry.id])" class="ccp-card__summary" @click="toggleEntry(card.entry.id)">
-                                            {{ card.entry.summary }}<template v-if="card.entry.ruleNote !== null && !expanded[card.entry.id]"><template v-if="card.entry.summary !== ''"> · </template>{{ card.entry.ruleNote }}</template>
-                                        </p>
-
-                                        <div v-if="expanded[card.entry.id]" class="ccp-detail" data-canon-detail>
-                                            <div v-if="card.reason !== ''" class="ccp-kv">
-                                                <span class="ccp-kv__k">{{ text("cheat.canon.relationLabel") }}</span>
-                                                <span class="ccp-kv__v">{{ card.reason }}</span>
-                                            </div>
-                                            <div v-for="field in card.entry.fields" :key="`${field.label}:${field.value}`" class="ccp-kv">
-                                                <span class="ccp-kv__k">{{ field.label }}</span>
-                                                <span class="ccp-kv__v">{{ field.value }}</span>
-                                            </div>
-                                            <div v-if="card.entry.ruleNote !== null" class="ccp-rule-note">{{ card.entry.ruleNote }}</div>
-                                            <template v-else-if="card.entry.textLines.length > 0">
-                                                <p v-for="(line, lIdx) in card.entry.textLines" :key="lIdx" class="ccp-text-line">{{ line }}</p>
-                                            </template>
-                                            <div class="ccp-detail__foot">
-                                                <Button size="xs" variant="paper" icon-class="i-lucide-locate-fixed" data-canon-locate-btn @click="locateProse(card.prose!)">{{ text("cheat.canon.locateProse") }}</Button>
-                                                <Button size="xs" variant="ghost" data-canon-open-entry @click="emit('open-entry', card.entry.id)">{{ text("cheat.canon.editEntry") }}</Button>
-                                            </div>
-                                        </div>
-                                    </article>
+                                        :entry="card.entry"
+                                        :prose="card.prose"
+                                        :source-tag="card.sourceTag"
+                                        :reason="card.reason"
+                                        :kind-color="kindColor(card.entry.kind)"
+                                        :kind-short="kindShort(card.entry.kind)"
+                                        :expanded="!!expanded[card.entry.id]"
+                                        :linked="linkedEntryIds.has(card.entry.id)"
+                                        @toggle="toggleEntry(card.entry.id)"
+                                        @locate="locateProse"
+                                        @open-entry="(id) => emit('open-entry', id)"
+                                    />
                                 </div>
-                            </template>
+                            </div>
 
-                            <template v-if="props.data.beatLinks.length > 0">
-                                <div class="ccp-subhead">{{ text("cheat.canon.subBeatLinks") }}</div>
+                            <div v-if="props.data.beatLinks.length > 0" class="ccp-sub">
+                                <div class="ccp-sub__label">{{ text("cheat.canon.subBeatLinks") }}</div>
                                 <div class="ccp-list">
-                                    <article
+                                    <ChapterCanonCard
                                         v-for="card in props.data.beatLinks.map(linkCard)"
                                         :key="card.entry.id"
-                                        class="ccp-card"
-                                        :class="{'is-expanded': !!expanded[card.entry.id], 'is-linked-pulse': linkedEntryId === card.entry.id}"
-                                        :data-canon-card="card.entry.id"
-                                    >
-                                        <div class="ccp-card__top" role="button" tabindex="0" :aria-expanded="!!expanded[card.entry.id]" @click="toggleEntry(card.entry.id)" @keydown.enter.prevent="toggleEntry(card.entry.id)" @keydown.space.prevent="toggleEntry(card.entry.id)">
-                                            <div class="ccp-card__id">
-                                                <span class="ccp-card__lead">
-                                                    <span class="ccp-card__dot" :style="{background: kindColor(card.entry.kind)}" aria-hidden="true" />
-                                                    <span class="ccp-card__name">{{ card.entry.name }}</span>
-                                                </span>
-                                                <span class="ccp-card__kind">{{ kindShort(card.entry.kind) }}</span>
-                                                <span v-if="card.entry.aliases.length > 0" class="ccp-card__alias">{{ text("cheat.canon.aliasPrefix", {aliases: card.entry.aliases.join(text("fmt.list"))}) }}</span>
-                                            </div>
-                                            <span class="ccp-source-tag">{{ card.sourceTag }}</span>
-                                        </div>
-
-                                        <p v-if="card.entry.summary !== '' || (card.entry.ruleNote !== null && !expanded[card.entry.id])" class="ccp-card__summary" @click="toggleEntry(card.entry.id)">
-                                            {{ card.entry.summary }}<template v-if="card.entry.ruleNote !== null && !expanded[card.entry.id]"><template v-if="card.entry.summary !== ''"> · </template>{{ card.entry.ruleNote }}</template>
-                                        </p>
-
-                                        <div v-if="expanded[card.entry.id]" class="ccp-detail" data-canon-detail>
-                                            <div v-if="card.reason !== ''" class="ccp-kv">
-                                                <span class="ccp-kv__k">{{ text("cheat.canon.relationLabel") }}</span>
-                                                <span class="ccp-kv__v">{{ card.reason }}</span>
-                                            </div>
-                                            <div v-for="field in card.entry.fields" :key="`${field.label}:${field.value}`" class="ccp-kv">
-                                                <span class="ccp-kv__k">{{ field.label }}</span>
-                                                <span class="ccp-kv__v">{{ field.value }}</span>
-                                            </div>
-                                            <div v-if="card.entry.ruleNote !== null" class="ccp-rule-note">{{ card.entry.ruleNote }}</div>
-                                            <template v-else-if="card.entry.textLines.length > 0">
-                                                <p v-for="(line, lIdx) in card.entry.textLines" :key="lIdx" class="ccp-text-line">{{ line }}</p>
-                                            </template>
-                                            <div class="ccp-detail__foot">
-                                                <span />
-                                                <Button size="xs" variant="ghost" data-canon-open-entry @click="emit('open-entry', card.entry.id)">{{ text("cheat.canon.editEntry") }}</Button>
-                                            </div>
-                                        </div>
-                                    </article>
+                                        :entry="card.entry"
+                                        :prose="card.prose"
+                                        :source-tag="card.sourceTag"
+                                        :reason="card.reason"
+                                        :kind-color="kindColor(card.entry.kind)"
+                                        :kind-short="kindShort(card.entry.kind)"
+                                        :expanded="!!expanded[card.entry.id]"
+                                        :linked="linkedEntryIds.has(card.entry.id)"
+                                        @toggle="toggleEntry(card.entry.id)"
+                                        @locate="locateProse"
+                                        @open-entry="(id) => emit('open-entry', id)"
+                                    />
                                 </div>
-                            </template>
+                            </div>
                         </template>
 
                         <div v-else class="ccp-empty-card" data-canon-empty-appear>
@@ -445,112 +367,61 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
                         </div>
                     </section>
 
-                    <!-- 2. 在场背景与常驻规则 -->
+                    <!-- 第二层：在场背景与常驻规则 -->
                     <section v-if="props.data.context.length > 0" class="ccp-section" data-canon-section="context">
-                        <div class="ccp-section__head">
-                            <h3 class="ccp-section__title">
-                                <span>{{ text("cheat.canon.sectionContext") }}</span>
-                                <span class="ccp-section__count">{{ text("cheat.canon.countItems", {count: props.data.context.length}) }}</span>
-                            </h3>
-                        </div>
+                        <header class="ccp-sec-head">
+                            <div class="ccp-sec-head__left">
+                                <span class="ccp-sec-head__title">{{ text("cheat.canon.sectionContext") }}</span>
+                                <span class="ccp-sec-head__count">{{ text("cheat.canon.countItems", {count: props.data.context.length}) }}</span>
+                            </div>
+                        </header>
                         <div class="ccp-list">
-                            <article
+                            <ChapterCanonCard
                                 v-for="card in props.data.context.map(linkCard)"
                                 :key="card.entry.id"
-                                class="ccp-card"
-                                :class="{'is-expanded': !!expanded[card.entry.id], 'is-linked-pulse': linkedEntryId === card.entry.id}"
-                                :data-canon-card="card.entry.id"
-                            >
-                                <div class="ccp-card__top" role="button" tabindex="0" :aria-expanded="!!expanded[card.entry.id]" @click="toggleEntry(card.entry.id)" @keydown.enter.prevent="toggleEntry(card.entry.id)" @keydown.space.prevent="toggleEntry(card.entry.id)">
-                                    <div class="ccp-card__id">
-                                        <span class="ccp-card__lead">
-                                            <span class="ccp-card__dot" :style="{background: kindColor(card.entry.kind)}" aria-hidden="true" />
-                                            <span class="ccp-card__name">{{ card.entry.name }}</span>
-                                        </span>
-                                        <span class="ccp-card__kind">{{ kindShort(card.entry.kind) }}</span>
-                                        <span v-if="card.entry.aliases.length > 0" class="ccp-card__alias">{{ text("cheat.canon.aliasPrefix", {aliases: card.entry.aliases.join(text("fmt.list"))}) }}</span>
-                                    </div>
-                                    <span class="ccp-source-tag">{{ card.sourceTag }}</span>
-                                </div>
-
-                                <p v-if="card.entry.summary !== '' || (card.entry.ruleNote !== null && !expanded[card.entry.id])" class="ccp-card__summary" @click="toggleEntry(card.entry.id)">
-                                    {{ card.entry.summary }}<template v-if="card.entry.ruleNote !== null && !expanded[card.entry.id]"><template v-if="card.entry.summary !== ''"> · </template>{{ card.entry.ruleNote }}</template>
-                                </p>
-
-                                <div v-if="expanded[card.entry.id]" class="ccp-detail" data-canon-detail>
-                                    <div v-if="card.reason !== ''" class="ccp-kv">
-                                        <span class="ccp-kv__k">{{ text("cheat.canon.relationLabel") }}</span>
-                                        <span class="ccp-kv__v">{{ card.reason }}</span>
-                                    </div>
-                                    <div v-for="field in card.entry.fields" :key="`${field.label}:${field.value}`" class="ccp-kv">
-                                        <span class="ccp-kv__k">{{ field.label }}</span>
-                                        <span class="ccp-kv__v">{{ field.value }}</span>
-                                    </div>
-                                    <div v-if="card.entry.ruleNote !== null" class="ccp-rule-note">{{ card.entry.ruleNote }}</div>
-                                    <template v-else-if="card.entry.textLines.length > 0">
-                                        <p v-for="(line, lIdx) in card.entry.textLines" :key="lIdx" class="ccp-text-line">{{ line }}</p>
-                                    </template>
-                                    <div class="ccp-detail__foot">
-                                        <span />
-                                        <Button size="xs" variant="ghost" data-canon-open-entry @click="emit('open-entry', card.entry.id)">{{ text("cheat.canon.editEntry") }}</Button>
-                                    </div>
-                                </div>
-                            </article>
+                                :entry="card.entry"
+                                :prose="card.prose"
+                                :source-tag="card.sourceTag"
+                                :reason="card.reason"
+                                :kind-color="kindColor(card.entry.kind)"
+                                :kind-short="kindShort(card.entry.kind)"
+                                :expanded="!!expanded[card.entry.id]"
+                                :linked="linkedEntryIds.has(card.entry.id)"
+                                @toggle="toggleEntry(card.entry.id)"
+                                @locate="locateProse"
+                                @open-entry="(id) => emit('open-entry', id)"
+                            />
                         </div>
                     </section>
 
-                    <!-- 3. 全书其余设定速查（默认折成一行） -->
+                    <!-- 第三层：全书其余设定（默认收折成一行，空章自动展开速查） -->
                     <section v-if="props.data.rest.length > 0" class="ccp-section" data-canon-section="rest">
                         <button type="button" class="ccp-rest-toggle nb-ui-focus-ring" :aria-expanded="shouldShowRest" data-canon-rest-toggle @click="restExpanded = !restExpanded">
                             <span class="ccp-rest-toggle__main">
                                 <span class="ccp-rest-toggle__title">{{ text("cheat.canon.restTitle", {count: props.data.rest.length}) }}</span>
-                                <span class="ccp-rest-toggle__sub">{{ restPreview !== "" ? text("cheat.canon.restSub", {preview: restPreview}) : text("cheat.canon.restSubShort") }}</span>
+                                <span v-if="!shouldShowRest" class="ccp-rest-toggle__sub">{{ restPreview !== "" ? text("cheat.canon.restSub", {preview: restPreview}) : text("cheat.canon.restSubShort") }}</span>
                             </span>
                             <span class="ccp-rest-toggle__chevron i-lucide-chevron-down" aria-hidden="true" />
                         </button>
-
                         <Transition name="nb-ui-expand">
                             <div v-if="shouldShowRest" class="nb-ui-expand">
                                 <div>
                                     <div class="ccp-list ccp-list--rest">
-                                        <article
+                                        <ChapterCanonCard
                                             v-for="card in props.data.rest.map(restCard)"
                                             :key="card.entry.id"
-                                            class="ccp-card"
-                                            :class="{'is-expanded': !!expanded[card.entry.id], 'is-linked-pulse': linkedEntryId === card.entry.id}"
-                                            :data-canon-card="card.entry.id"
-                                        >
-                                            <div class="ccp-card__top" role="button" tabindex="0" :aria-expanded="!!expanded[card.entry.id]" @click="toggleEntry(card.entry.id)" @keydown.enter.prevent="toggleEntry(card.entry.id)" @keydown.space.prevent="toggleEntry(card.entry.id)">
-                                                <div class="ccp-card__id">
-                                                    <span class="ccp-card__lead">
-                                                        <span class="ccp-card__dot" :style="{background: kindColor(card.entry.kind)}" aria-hidden="true" />
-                                                        <span class="ccp-card__name">{{ card.entry.name }}</span>
-                                                    </span>
-                                                    <span class="ccp-card__kind">{{ kindShort(card.entry.kind) }}</span>
-                                                    <span v-if="card.entry.aliases.length > 0" class="ccp-card__alias">{{ text("cheat.canon.aliasPrefix", {aliases: card.entry.aliases.join(text("fmt.list"))}) }}</span>
-                                                </div>
-                                                <span class="ccp-source-tag">{{ card.sourceTag }}</span>
-                                            </div>
-
-                                            <p v-if="card.entry.summary !== '' || (card.entry.ruleNote !== null && !expanded[card.entry.id])" class="ccp-card__summary" @click="toggleEntry(card.entry.id)">
-                                                {{ card.entry.summary }}<template v-if="card.entry.ruleNote !== null && !expanded[card.entry.id]"><template v-if="card.entry.summary !== ''"> · </template>{{ card.entry.ruleNote }}</template>
-                                            </p>
-
-                                            <div v-if="expanded[card.entry.id]" class="ccp-detail" data-canon-detail>
-                                                <div v-for="field in card.entry.fields" :key="`${field.label}:${field.value}`" class="ccp-kv">
-                                                    <span class="ccp-kv__k">{{ field.label }}</span>
-                                                    <span class="ccp-kv__v">{{ field.value }}</span>
-                                                </div>
-                                                <div v-if="card.entry.ruleNote !== null" class="ccp-rule-note">{{ card.entry.ruleNote }}</div>
-                                                <template v-else-if="card.entry.textLines.length > 0">
-                                                    <p v-for="(line, lIdx) in card.entry.textLines" :key="lIdx" class="ccp-text-line">{{ line }}</p>
-                                                </template>
-                                                <div class="ccp-detail__foot">
-                                                    <span />
-                                                    <Button size="xs" variant="ghost" data-canon-open-entry @click="emit('open-entry', card.entry.id)">{{ text("cheat.canon.editEntry") }}</Button>
-                                                </div>
-                                            </div>
-                                        </article>
+                                            :entry="card.entry"
+                                            :prose="card.prose"
+                                            :source-tag="card.sourceTag"
+                                            :reason="card.reason"
+                                            :kind-color="kindColor(card.entry.kind)"
+                                            :kind-short="kindShort(card.entry.kind)"
+                                            :expanded="!!expanded[card.entry.id]"
+                                            :linked="linkedEntryIds.has(card.entry.id)"
+                                            @toggle="toggleEntry(card.entry.id)"
+                                            @locate="locateProse"
+                                            @open-entry="(id) => emit('open-entry', id)"
+                                        />
                                     </div>
                                 </div>
                             </div>
@@ -563,29 +434,17 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
 </template>
 
 <style scoped>
-/* 温和自然博物色与正文设定词暖赭洗底（明暗双态自适应，严禁使用蓝色） */
+/* 温和博物种类色点与正文设定词暖赭洗底：全部由 nb-ui L1 语义变量派生，零字面色，任意主题与明暗双态自动适配。 */
 .ccp {
-    --ccp-kind-place: #3e7a57;
-    --ccp-kind-item: #b06c22;
-    --ccp-kind-org: #3a647d;
-    --ccp-kind-species: #7d5789;
-    --ccp-kind-concept: #8a6443;
-    --ccp-kind-rule: #a94438;
-    --ccp-kind-manuscript: #6e6a61;
-    --ccp-prose-bg: rgb(168 108 42 / 0.11);
-    --ccp-prose-bg-hover: rgb(168 108 42 / 0.2);
-}
-
-:root[data-nb-appearance="dark"] .ccp {
-    --ccp-kind-place: #67b085;
-    --ccp-kind-item: #d89b4d;
-    --ccp-kind-org: #73a6c4;
-    --ccp-kind-species: #b68bc2;
-    --ccp-kind-concept: #c29b74;
-    --ccp-kind-rule: #df7b70;
-    --ccp-kind-manuscript: #a49c91;
-    --ccp-prose-bg: rgb(214 158 76 / 0.16);
-    --ccp-prose-bg-hover: rgb(214 158 76 / 0.27);
+    --ccp-kind-place: color-mix(in srgb, var(--status-success) 82%, var(--text-secondary));
+    --ccp-kind-item: color-mix(in srgb, var(--status-warning) 85%, var(--accent-main));
+    --ccp-kind-org: color-mix(in srgb, var(--status-info) 78%, var(--text-secondary));
+    --ccp-kind-species: color-mix(in srgb, var(--status-info) 48%, var(--status-danger));
+    --ccp-kind-concept: color-mix(in srgb, var(--status-warning) 55%, var(--text-secondary));
+    --ccp-kind-rule: color-mix(in srgb, var(--status-danger) 85%, var(--text-main));
+    --ccp-kind-manuscript: var(--text-muted);
+    --ccp-prose-bg: color-mix(in srgb, var(--status-warning) 13%, transparent);
+    --ccp-prose-bg-hover: color-mix(in srgb, var(--status-warning) 22%, transparent);
 }
 
 .ccp-state {
@@ -638,268 +497,83 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
 
 .ccp-filter-btn[aria-pressed="true"] {
     background: var(--surface-elevated, var(--bg-panel));
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 12%, transparent), 0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     color: var(--text-main);
     font-weight: 600;
+    box-shadow: var(--elevation-paper);
+}
+
+.ccp-filter-btn--more {
+    gap: 3px;
+    padding: 0 6px;
 }
 
 .ccp-filter-btn--more > .i-lucide-chevron-down {
-    width: 11px;
-    height: 11px;
-}
-
-.ccp-more-only-narrow {
-    display: none;
+    width: 11.5px;
+    height: 11.5px;
+    opacity: 0.72;
 }
 
 .ccp-kind-dot {
-    width: 6px;
-    height: 6px;
+    display: inline-block;
+    width: 5.5px;
+    height: 5.5px;
     flex: none;
     border-radius: 99px;
 }
 
-@container chapter-plot (max-width: 350px) {
-    .ccp-hide-mid {
-        display: none;
-    }
-
-    .ccp-more-only-narrow {
-        display: inline-flex;
-    }
+.ccp-section + .ccp-section {
+    margin-top: 16px;
 }
 
-@container chapter-plot (max-width: 270px) {
-    .ccp-hide-narrow {
-        display: none;
-    }
-}
-
-/* 分区标题 */
-.ccp-section {
-    margin-bottom: 16px;
-}
-
-.ccp-section:last-child {
-    margin-bottom: 0;
-}
-
-.ccp-section__head {
+.ccp-sec-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 0 2px 6px;
+    margin-bottom: 8px;
+    padding: 0 2px;
 }
 
-.ccp-section__title {
-    display: inline-flex;
-    align-items: center;
+.ccp-sec-head__left {
+    display: flex;
+    align-items: baseline;
     gap: 6px;
-    margin: 0;
-    color: var(--text-secondary);
+}
+
+.ccp-sec-head__title {
+    color: var(--text-main);
     font-size: 12px;
     font-weight: 600;
+    letter-spacing: 0.01em;
 }
 
-.ccp-section__count {
+.ccp-sec-head__count {
     color: var(--text-muted);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    font-weight: 400;
-    opacity: 0.85;
+    opacity: 0.8;
 }
 
-.ccp-subhead {
-    padding: 2px 2px 5px;
+.ccp-sub + .ccp-sub {
+    margin-top: 10px;
+}
+
+.ccp-sub__label {
+    margin-bottom: 6px;
+    padding: 0 2px;
     color: var(--text-muted);
     font-size: 11px;
     opacity: 0.85;
 }
 
-/* 博物纸签列表与卡片：素净纸面，无左竖色条 */
 .ccp-list {
     display: flex;
     flex-direction: column;
     gap: 7px;
 }
 
-.ccp-list--spaced {
-    margin-bottom: 10px;
-}
-
 .ccp-list--rest {
-    margin-top: 8px;
-}
-
-.ccp-card {
-    padding: 10px 12px;
-    border: 1px solid color-mix(in srgb, var(--border-color) 85%, transparent);
-    border-radius: 10px;
-    background: var(--bg-panel);
-    transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background-color var(--motion-fast);
-}
-
-.ccp-card:hover {
-    border-color: var(--border-strong);
-}
-
-.ccp-card.is-expanded {
-    border-color: var(--border-strong);
-    box-shadow: var(--elevation-paper);
-}
-
-.ccp-card.is-linked-pulse {
-    border-color: color-mix(in srgb, var(--ccp-kind-item) 65%, var(--border-strong));
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ccp-kind-item) 55%, transparent), var(--elevation-paper);
-}
-
-.ccp-card__top {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
-    cursor: pointer;
-    outline: none;
-}
-
-.ccp-card__id {
-    display: flex;
-    min-width: 0;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 6px;
-}
-
-.ccp-card__lead {
-    display: inline-flex;
-    min-width: 0;
-    max-width: 100%;
-    align-items: baseline;
-    gap: 6px;
-}
-
-.ccp-card__dot {
-    display: inline-block;
-    width: 6.5px;
-    height: 6.5px;
-    flex: none;
-    border-radius: 99px;
-    transform: translateY(-1px);
-}
-
-.ccp-card__name {
-    min-width: 0;
-    color: var(--text-main);
-    font-family: var(--cp-serif);
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.35;
-    overflow-wrap: break-word;
-}
-
-.ccp-card__kind,
-.ccp-card__alias {
-    color: var(--text-muted);
-    font-size: 11px;
-    opacity: 0.85;
-}
-
-.ccp-hit-btn {
-    display: inline-flex;
-    height: 21px;
-    flex: none;
-    align-items: center;
-    gap: 3px;
-    padding: 0 6px;
-    border-radius: 5px;
-    background: var(--ccp-prose-bg);
-    color: var(--text-secondary);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    transition: background-color var(--motion-fast), color var(--motion-fast);
-}
-
-.ccp-hit-btn:hover {
-    background: var(--ccp-prose-bg-hover);
-    color: var(--text-main);
-}
-
-.ccp-hit-btn > .i-lucide-search {
-    width: 11px;
-    height: 11px;
-}
-
-.ccp-source-tag {
-    flex: none;
-    padding-top: 2px;
-    color: var(--text-muted);
-    font-size: 11px;
-    opacity: 0.82;
-    white-space: nowrap;
-}
-
-.ccp-card__summary {
-    margin: 4px 0 0;
-    color: var(--text-secondary);
-    font-size: 12.5px;
-    line-height: 1.55;
-    cursor: pointer;
-    overflow-wrap: anywhere;
-}
-
-/* 展开的结构化字段详情 */
-.ccp-detail {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 9px;
-    padding-top: 9px;
-    border-top: 1px solid var(--cp-line);
-}
-
-.ccp-kv {
-    display: grid;
-    grid-template-columns: 54px minmax(0, 1fr);
-    gap: 6px;
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.ccp-kv__k {
-    color: var(--text-muted);
-    opacity: 0.88;
-}
-
-.ccp-kv__v {
-    color: var(--text-main);
-    overflow-wrap: anywhere;
-}
-
-.ccp-text-line {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: 12px;
-    line-height: 1.55;
-}
-
-.ccp-rule-note {
-    padding: 6px 8px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
-    color: var(--status-warning);
-    font-size: 12px;
-    line-height: 1.55;
-}
-
-.ccp-detail__foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    margin-top: 4px;
+    margin-top: 7px;
 }
 
 /* 全书其余设定折叠条 */
@@ -972,12 +646,6 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
 
 .ccp-empty-card__acts {
     margin-top: 9px;
-}
-
-@container chapter-plot (max-width: 280px) {
-    .ccp-card {
-        padding: 9px 10px;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {

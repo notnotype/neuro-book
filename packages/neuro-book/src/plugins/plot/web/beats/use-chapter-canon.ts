@@ -119,26 +119,25 @@ export function stripFrontmatterOffset(source: string): number {
     return match === null ? start : start + match[0].length;
 }
 
-/**
- * 复用 `buildNameIndex` 扫描本章正文中的所有非人物设定命中，返回按条目 id 分组的命中列表（按首次出现排序）。
- * 词表包含本章 `appeared` 的人物与伏笔（不含目标/剧情线），以便长人名占住区间，不误切子串；结果再过滤出非人物设定条目。
- */
-export function scanProseCanonHits(
+/** 一次 `buildNameIndex` 扫描同时提取非人物设定命中与正文提及的人物 ID，兼顾性能并由完整词表阻挡长词子串误判人物。 */
+function scanProseCanonAndPeople(
     source: string,
     entries: readonly EntriesItem[],
-    rules: CanonNameRules = DEFAULT_NAME_RULES,
-    excludedKinds: ReadonlySet<string> = EXCLUDED_CANON_KINDS,
-): ReadonlyMap<string, readonly ProseTermHit[]> {
-    const result = new Map<string, ProseTermHit[]>();
-    if (source.trim() === "" || entries.length === 0) return result;
+    rules: CanonNameRules,
+    excludedKinds: ReadonlySet<string>,
+): {readonly hits: ReadonlyMap<string, readonly ProseTermHit[]>; readonly peopleIds: ReadonlySet<string>} {
+    const hits = new Map<string, ProseTermHit[]>();
+    const peopleIds = new Set<string>();
+    if (source.trim() === "" || entries.length === 0) return {hits, peopleIds};
     const keptIds = new Set(entries.filter((entry) => !excludedKinds.has(entry.kind)).map((entry) => entry.id));
-    if (keptIds.size === 0) return result;
+    const personIds = new Set(entries.filter((entry) => entry.kind === ENTRY_KINDS.person).map((entry) => entry.id));
+    if (keptIds.size === 0 && personIds.size === 0) return {hits, peopleIds};
 
     const named: CanonNamedEntry[] = entries
         .filter((entry) => entry.appeared && !SCAN_SKIP_KINDS.has(entry.kind))
         .map(({id, name, aliases, kind, sameAs}) => ({id, name, aliases, kind, ...(sameAs === undefined ? {} : {sameAs})}));
     const index = buildNameIndex(named, rules);
-    if (index.size === 0) return result;
+    if (index.size === 0) return {hits, peopleIds};
 
     const bodyStart = stripFrontmatterOffset(source);
     const body = source.slice(bodyStart);
@@ -156,15 +155,29 @@ export function scanProseCanonHits(
             const rawEnd = lineRawStart + hit.to;
             const offset = Math.max(0, hit.from - trimLead);
             for (const entryId of hit.entries) {
+                if (personIds.has(entryId)) peopleIds.add(entryId);
                 if (!keptIds.has(entryId)) continue;
-                const list = result.get(entryId);
+                const list = hits.get(entryId);
                 const item: ProseTermHit = {rawStart, rawEnd, matchedText, paragraph, offset};
-                if (list === undefined) result.set(entryId, [item]);
+                if (list === undefined) hits.set(entryId, [item]);
                 else list.push(item);
             }
         }
     }
-    return result;
+    return {hits, peopleIds};
+}
+
+/**
+ * 复用 `buildNameIndex` 扫描本章正文中的所有非人物设定命中，返回按条目 id 分组的命中列表（按首次出现排序）。
+ * 词表包含本章 `appeared` 的人物与伏笔（不含目标/剧情线），以便长人名占住区间，不误切子串；结果再过滤出非人物设定条目。
+ */
+export function scanProseCanonHits(
+    source: string,
+    entries: readonly EntriesItem[],
+    rules: CanonNameRules = DEFAULT_NAME_RULES,
+    excludedKinds: ReadonlySet<string> = EXCLUDED_CANON_KINDS,
+): ReadonlyMap<string, readonly ProseTermHit[]> {
+    return scanProseCanonAndPeople(source, entries, rules, excludedKinds).hits;
 }
 
 /** 格式化条目字段值：把 `{ref}` / `{id}` 引用替换成真实条目名，不漏内部编号。 */
@@ -323,8 +336,8 @@ export function buildChapterCanonView(input: BuildChapterCanonInput): ChapterCan
         specimens.set(entry.id, extractSpecimen(entry, allNames, text, types));
     }
 
-    // 1. 正文设定词命中
-    const proseHitMap = scanProseCanonHits(proseText, entries, rules, EXCLUDED_CANON_KINDS);
+    // 1. 正文设定词命中（单次全词表扫描同时产出非人物设定命中与正文出场人物，既提速又防“星瑕城”类子串误判人物在场）
+    const {hits: proseHitMap, peopleIds: prosePeopleIds} = scanProseCanonAndPeople(proseText, entries, rules, EXCLUDED_CANON_KINDS);
     const proseHits: CanonProseCard[] = [];
     for (const [id, hits] of proseHitMap) {
         const entry = specimens.get(id);
@@ -400,23 +413,14 @@ export function buildChapterCanonView(input: BuildChapterCanonInput): ChapterCan
 
     // 3. 在场背景（在场人物所在地、所属组织）与全书常驻「世界规则」
     const presentSet = new Set<string>(presentPeople);
-    // 不依赖懒加载的「人物」页：同步纳入本章节拍涉及的人物条目
+    // 不依赖懒加载的「人物」页：同步纳入本章节拍涉及的人物与单次扫描命中的正文人物
     for (const change of changes) {
         if (!chapterChangeIds.has(change.id)) continue;
         for (const id of change.involves ?? []) {
             if (rawById.get(id)?.kind === ENTRY_KINDS.person) presentSet.add(id);
         }
     }
-    // 若正文里也提到了某人物（例如第 2 章星瑕、星瑾在场），一并纳入背景推算
-    if (proseText.trim() !== "") {
-        const peopleOnly: CanonNamedEntry[] = entries
-            .filter((entry) => entry.appeared && entry.kind === ENTRY_KINDS.person)
-            .map(({id, name, aliases, kind, sameAs}) => ({id, name, aliases, kind, ...(sameAs === undefined ? {} : {sameAs})}));
-        const peopleIdx = buildNameIndex(peopleOnly, rules);
-        for (const hit of peopleIdx.find(proseText.slice(stripFrontmatterOffset(proseText)))) {
-            for (const personId of hit.entries) presentSet.add(personId);
-        }
-    }
+    for (const personId of prosePeopleIds) presentSet.add(personId);
 
     const placePeople = new Map<string, string[]>();
     const orgPeople = new Map<string, string[]>();
@@ -549,6 +553,7 @@ export function useChapterCanon(options: {
         return {items, types};
     }
 
+    // 1) 全书非人物设定条目读取（单职责，不与正文读取并发竞态）
     watch(
         () => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value, active.value, line.value, attempt.value] as const,
         async ([chapter, , connection, wanted, worldLine]) => {
@@ -564,14 +569,9 @@ export function useChapterCanon(options: {
             }
             if (chapter === null || worldLine === null || !wanted || connection !== "online") return;
             try {
-                const [payload, prose] = await Promise.all([
-                    loadAllEntries(chapter, worldLine),
-                    source?.readProse?.(chapter).catch(() => null) ?? Promise.resolve(null),
-                ]);
+                const payload = await loadAllEntries(chapter, worldLine);
                 if (current !== seq) return;
                 loaded.value = {chapter, payload};
-                if (prose !== null) proseText.value = prose;
-                else if (chapter !== loaded.value.chapter) proseText.value = "";
                 held.value = false;
                 phase.value = "ready";
                 const key = `${chapter}\n${worldLine}`;
@@ -588,13 +588,18 @@ export function useChapterCanon(options: {
         {immediate: true},
     );
 
-    // 独立监听正文实时编辑（包括未保存打字）：仅在「设定」页签可见时响应编辑器输入，离开立即停掉。
+    // 2) 本章正文单点读取：切章时立即清空旧章残留，消除双 watch 并发竞态；仅在「设定」页签可见时响应正文变化。
     let proseSeq = 0;
+    let proseChapter: string | null = null;
     watch(
-        () => [chapterId.value, active.value, proseTick.value, beatsStore.dataRevision.value] as const,
+        () => [chapterId.value, active.value, proseTick.value, beatsStore.dataRevision.value, attempt.value] as const,
         async ([chapter, wanted]) => {
-            if (chapter === null || !wanted || source?.readProse === undefined) return;
             const current = ++proseSeq;
+            if (chapter !== proseChapter) {
+                proseChapter = chapter;
+                proseText.value = "";
+            }
+            if (chapter === null || !wanted || source?.readProse === undefined) return;
             const next = await source.readProse(chapter).catch(() => null);
             if (current !== proseSeq) return;
             proseText.value = next ?? "";
@@ -603,20 +608,46 @@ export function useChapterCanon(options: {
     );
 
     let inputTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleProseRefresh = (): void => {
+        if (!active.value) return;
+        clearTimeout(inputTimer);
+        inputTimer = setTimeout(() => {
+            proseTick.value += 1;
+        }, 350);
+    };
     const onProseInput = (event: Event): void => {
         if (!active.value) return;
         const target = event.target;
         if (target instanceof Element && target.closest(".ProseMirror") !== null) {
-            clearTimeout(inputTimer);
-            inputTimer = setTimeout(() => {
-                proseTick.value += 1;
-            }, 350);
+            scheduleProseRefresh();
         }
     };
     if (typeof document !== "undefined") {
         document.addEventListener("input", onProseInput, true);
+        // 同步观察 ProseMirror 文本/结构变更，覆盖 Ctrl+Z 撤回、AI 写稿或内联 AI 采纳等非原生 input 事务；离开页签即停。
+        let proseObserver: MutationObserver | null = null;
+        const stopObserver = (): void => {
+            proseObserver?.disconnect();
+            proseObserver = null;
+        };
+        const syncObserver = (): void => {
+            stopObserver();
+            if (!active.value || typeof MutationObserver !== "function") return;
+            const targets = document.querySelectorAll(".ProseMirror");
+            if (targets.length === 0) return;
+            proseObserver = new MutationObserver((records) => {
+                // 仅在字符数据或真实文本段落节点增删时刷新，忽略纯装饰/属性变更。
+                const textChanged = records.some((record) => record.type === "characterData" || record.addedNodes.length > 0 || record.removedNodes.length > 0);
+                if (textChanged) scheduleProseRefresh();
+            });
+            for (const target of targets) {
+                proseObserver.observe(target, {subtree: true, childList: true, characterData: true});
+            }
+        };
+        watch(() => [active.value, chapterId.value] as const, () => syncObserver(), {immediate: true, flush: "post"});
         onScopeDispose(() => {
             clearTimeout(inputTimer);
+            stopObserver();
             document.removeEventListener("input", onProseInput, true);
         });
     }

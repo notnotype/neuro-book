@@ -70,15 +70,15 @@ function formatLedgerSummary(ledger: OutlineLedger): string {
     const parts: string[] = [];
     if (ledger.secrets.length > 0) {
         const base = text("cheat.outline.ledgerReveals", {count: ledger.secrets.length});
-        parts.push(ledger.secrets.length === 1 && ledger.changes.length === 0 && ledger.seeds.length === 0 ? `${base}（${ledger.secrets[0]!.name}）` : base);
+        parts.push(ledger.secrets.length === 1 && ledger.changes.length === 0 && ledger.seeds.length === 0 ? text("cheat.outline.ledgerSingle", {base, detail: ledger.secrets[0]!.name}) : base);
     }
     if (ledger.seeds.length > 0) {
         const base = text("cheat.outline.ledgerSeeds", {count: ledger.seeds.length});
-        parts.push(ledger.seeds.length === 1 && ledger.changes.length === 0 && ledger.secrets.length === 0 ? `${base}（${ledger.seeds[0]!.label}）` : base);
+        parts.push(ledger.seeds.length === 1 && ledger.changes.length === 0 && ledger.secrets.length === 0 ? text("cheat.outline.ledgerSingle", {base, detail: ledger.seeds[0]!.label}) : base);
     }
     if (ledger.changes.length > 0) {
         const base = text("cheat.outline.ledgerChanges", {count: ledger.changes.length});
-        parts.push(ledger.changes.length === 1 && ledger.seeds.length === 0 && ledger.secrets.length === 0 ? `${base}（${ledger.changes[0]!.label}）` : base);
+        parts.push(ledger.changes.length === 1 && ledger.seeds.length === 0 && ledger.secrets.length === 0 ? text("cheat.outline.ledgerSingle", {base, detail: ledger.changes[0]!.label}) : base);
     }
     return parts.length === 0 ? "" : `${text("cheat.outline.ledgerPrefix")}${parts.join(text("fmt.dot"))}`;
 }
@@ -580,6 +580,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     font-size: 10.5px;
     font-weight: 500;
     opacity: 0.85;
+    user-select: none;
     vertical-align: 1px;
 }
 
@@ -802,8 +803,19 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 }
 
 @media (hover: none), (pointer: coarse) {
-    .cop-note,
+    .cop-note {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    /* 触屏下改为流式排在正文下方，绝不覆盖首行正文右侧文字。 */
     .cop-beat > .cop-beat__tools {
+        position: static;
+        grid-column: 2;
+        justify-self: start;
+        margin-top: 2px;
+        padding: 0;
+        background: none;
         opacity: 1;
         pointer-events: auto;
     }
