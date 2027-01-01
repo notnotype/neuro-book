@@ -31,7 +31,8 @@ const ROLES = {rewrite: "fast", continue: "main", beat: "main"} as const;
 const inputOf = (payload: InlinePayload) => ({text: payload.request.instruction.trim() === "" ? "（没有另写要求）" : payload.request.instruction, payload});
 
 export interface TalksOptions {
-    readonly agent: AgentService;
+    /** 没装、关掉了 Agent 插件时为 null：对话建不起来，说话交回 `no-agent`。 */
+    readonly agent: () => AgentService | null;
     readonly models: () => ModelPort | null;
     readonly storage: StorageService;
     readonly report: (code: string, message: string) => void;
@@ -101,6 +102,7 @@ export class Talk {
         return this.#in(async () => {
             // 窗口那边挡着，到这里的是漏掉的路径：照实说是处数超了，不进会话。
             if (payload.request.places.length > INLINE_PLACES_MAX) return {ok: false, reason: "too-many"};
+            if (this.options.agent() === null) return {ok: false, reason: "no-agent"};
             const model = this.#model(payload.request.task);
             if (typeof model !== "string") return {ok: false, reason: model.failure};
             const opened = (await this.#resume()) ?? (await this.#create());
@@ -151,7 +153,7 @@ export class Talk {
             const created = await this.#create();
             if (created === null) return false;
             opened.close();
-            const retired = await this.options.agent.retire(opened.id);
+            const retired = await this.options.agent()?.retire(opened.id) ?? {ok: true as const};
             if (!retired.ok) this.options.report("retire-failed", `换话题后旧会话没能退役：${retired.code}`);
             this.#tell();
             return true;
@@ -189,12 +191,15 @@ export class Talk {
     /** 接上记着的那个会话；没有、打不开（文件没了、坏了）时为 null，下一句话另建。 */
     async #resume(): Promise<Opened | null> {
         if (this.#opened !== null) return this.#opened;
+        if (this.options.agent() === null) return null;
         const id = await this.stored.read();
         if (id === null) return null;
         return this.#attach(id);
     }
     async #create(): Promise<Opened | null> {
-        const created = await this.options.agent.create({profile: INLINE_PROFILE, background: true, owner: {id: this.project ?? UNBOUND}, ...(this.project === null ? {} : {project: this.project})}, {asUser: true});
+        const agent = this.options.agent();
+        if (agent === null) return null;
+        const created = await agent.create({profile: INLINE_PROFILE, background: true, owner: {id: this.project ?? UNBOUND}, ...(this.project === null ? {} : {project: this.project})}, {asUser: true});
         if (!created.ok) {
             this.options.report("create-failed", `建不出稿纸上的对话：${created.code}`);
             return null;
@@ -204,12 +209,14 @@ export class Talk {
         return opened;
     }
     async #attach(id: string): Promise<Opened | null> {
-        const held = await this.options.agent.hold(id);
+        const agent = this.options.agent();
+        if (agent === null) return null;
+        const held = await agent.hold(id);
         if (!held.ok) {
             this.options.report("open-failed", `打不开稿纸上的对话 ${id}：${held.code}`);
             return null;
         }
-        const session = this.options.agent.session(id, {asUser: true});
+        const session = agent.session(id, {asUser: true});
         const log = new TalkLog();
         // 先订阅、再从头补：补的时候来的先攒着，按 seq 接上，不漏也不重。
         let through = 0;

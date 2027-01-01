@@ -79,9 +79,10 @@ export type InlineRequest = Static<typeof InlineRequestSchema>;
 
 /**
  * 没写成的几类原因：`unconfigured` 是主力还没选模型，别的角色没单独选时都跟着它；`unusable` 是选了、但那个模型停用了或没了；`auth` 是密钥没填或
- * 不对；`quota`、`rate-limit`、`network` 各自有不同的下一步；`too-many` 是一句话管的处数超过 `INLINE_PLACES_MAX`，没进会话；其余归 `provider`。
+ * 不对；`quota`、`rate-limit`、`network` 各自有不同的下一步；`too-many` 是一句话管的处数超过 `INLINE_PLACES_MAX`，没进会话；`no-agent` 是
+ * Agent 插件没装或关掉了，对话建不起来；其余归 `provider`。
  */
-const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("unusable"), Type.Literal("auth"), Type.Literal("quota"), Type.Literal("rate-limit"), Type.Literal("network"), Type.Literal("too-many"), Type.Literal("provider")]);
+const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("unusable"), Type.Literal("auth"), Type.Literal("quota"), Type.Literal("rate-limit"), Type.Literal("network"), Type.Literal("too-many"), Type.Literal("no-agent"), Type.Literal("provider")]);
 export type InlineFailure = Static<typeof FailureSchema>;
 
 export type InlineDelivery = "prompt" | "steer" | "followup";
@@ -359,7 +360,7 @@ export interface InlineTalk {
     /** 按先后，排着的在最后；写着的几处边写边长。 */
     readonly said: Readonly<Ref<readonly InlineSaid[]>>;
     readonly running: Readonly<Ref<boolean>>;
-    /** 连不上服务端时算 `network`；管的处数超了是 `too-many`。 */
+    /** 连不上服务端时算 `network`；管的处数超了是 `too-many`；没装或关掉 Agent 插件是 `no-agent`。 */
     say(message: {readonly id: string; readonly address: string | null; readonly request: InlineRequest}, delivery: InlineDelivery): Promise<InlineSayResult>;
     take(id: string): Promise<boolean>;
     revise(message: {readonly id: string; readonly address: string | null; readonly request: InlineRequest}): Promise<boolean>;

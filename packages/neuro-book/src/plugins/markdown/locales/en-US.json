@@ -131,6 +131,7 @@
             "rate-limit": "Too many requests; try again shortly",
             "network": "Can't reach the model service",
             "too-many": "A message can cover at most 10 passages; leave some out before sending",
+            "no-agent": "Inline AI needs the Agent plugin, which isn't enabled",
             "provider": "The model returned nothing this time; try again"
         },
         "chapter": {
