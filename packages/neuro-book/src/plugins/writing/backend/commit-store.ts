@@ -9,6 +9,7 @@ import type {DraftCommittedReceipt, SettledDraft} from "../shared/contracts";
 import {LazyDatabase} from "./database";
 
 export const MAX_COMMIT_RECEIPTS = 500;
+const MAX_VERSION_META = 2000;
 const TABLES = [
     `CREATE TABLE IF NOT EXISTS writing_commits (
         commit_id TEXT PRIMARY KEY,
@@ -27,9 +28,26 @@ const TABLES = [
         project TEXT NOT NULL,
         intent_json TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS writing_versions (
+        run_id TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        chapter_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        meta_json TEXT NOT NULL
+    )`,
 ];
 
-/** 存着的一条收下：回执之外，另记停在半截时的末尾，与写进去以前正文里就有的几句。 */
+/** 本章某次可用版本的轻量元信息（不含正文）：保证旧版被清扫后版号仍单调递增且不漂移。 */
+export interface StoredVersionMeta {
+    readonly runId: string;
+    readonly project: string;
+    readonly chapterId: string;
+    readonly version: number;
+    readonly batchId: string | null;
+    readonly instructionWithheld: boolean;
+}
+
+/** 存着的一条收下：回执之外，另记停在半截时的末尾、写前同句与原位换版锚点。 */
 export interface StoredCommit {
     readonly receipt: DraftCommittedReceipt;
     readonly at: number;
@@ -37,6 +55,15 @@ export interface StoredCommit {
     readonly tail: string;
     /** 写进去以前正文里就有的那几句，见 `draftKnown`。 */
     readonly known: string;
+    /** 写进正文时的规范 Markdown；旧记录缺失时回退读快照。 */
+    readonly landedText?: string;
+    /** 所属候选批次；旧记录为 undefined。 */
+    readonly batchId?: string;
+    /** 落盘区间前后的局部上下文与同句衔接前缀，供原位换版定位与消歧。 */
+    readonly beforeTail?: string;
+    readonly afterHead?: string;
+    readonly joinedPrefix?: string;
+    readonly priorOccurrences?: number;
 }
 
 /** 正要写进文件的一稿。`commit.receipt.savedBytesHash` 是写成以后文件的哈希。 */
@@ -53,9 +80,26 @@ interface CommitRow {
     readonly committed_at_ms: number;
 }
 
-/** 早先的记录少几项：按“换掉整章、写完了、没记节拍”读。 */
+interface VersionRow {
+    readonly run_id: string;
+    readonly project: string;
+    readonly chapter_id: string;
+    readonly version: number;
+    readonly meta_json: string;
+}
+
+/** 早先的记录少几项：按“换掉整章、写完了、没记节拍”读；缺少锚点字段时原样留空由调用方回退读快照。 */
 function parse({receipt_json, committed_at_ms}: CommitRow): StoredCommit[] {
-    let raw: Partial<DraftCommittedReceipt> & {readonly tail?: string; readonly known?: string};
+    let raw: Partial<DraftCommittedReceipt> & {
+        readonly tail?: string;
+        readonly known?: string;
+        readonly landedText?: string;
+        readonly batchId?: string;
+        readonly beforeTail?: string;
+        readonly afterHead?: string;
+        readonly joinedPrefix?: string;
+        readonly priorOccurrences?: number;
+    };
     try {
         raw = JSON.parse(receipt_json) as typeof raw;
     } catch {
@@ -72,7 +116,30 @@ function parse({receipt_json, committed_at_ms}: CommitRow): StoredCommit[] {
         at: committed_at_ms,
         tail: raw.tail ?? "",
         known: raw.known ?? "",
+        ...(typeof raw.landedText === "string" ? {landedText: raw.landedText} : {}),
+        ...(typeof raw.batchId === "string" ? {batchId: raw.batchId} : {}),
+        ...(typeof raw.beforeTail === "string" ? {beforeTail: raw.beforeTail} : {}),
+        ...(typeof raw.afterHead === "string" ? {afterHead: raw.afterHead} : {}),
+        ...(typeof raw.joinedPrefix === "string" ? {joinedPrefix: raw.joinedPrefix} : {}),
+        ...(typeof raw.priorOccurrences === "number" ? {priorOccurrences: raw.priorOccurrences} : {}),
     }];
+}
+
+function parseVersionRow(row: VersionRow): StoredVersionMeta {
+    let meta: {readonly batchId?: string | null; readonly instructionWithheld?: boolean} = {};
+    try {
+        meta = JSON.parse(row.meta_json) as typeof meta;
+    } catch {
+        meta = {};
+    }
+    return {
+        runId: row.run_id,
+        project: row.project,
+        chapterId: row.chapter_id,
+        version: row.version,
+        batchId: typeof meta.batchId === "string" ? meta.batchId : null,
+        instructionWithheld: meta.instructionWithheld === true,
+    };
 }
 
 const settledOf = ({receipt, at, tail}: StoredCommit): SettledDraft => ({
@@ -88,6 +155,7 @@ export class WritingCommitStore {
     /** 没有状态根时只存在内存里；有时一直为空，读都走库。 */
     readonly #commits: StoredCommit[] = [];
     readonly #dismissals: {readonly project: string; readonly settled: SettledDraft}[] = [];
+    readonly #versions = new Map<string, StoredVersionMeta>();
     readonly #db: LazyDatabase;
     readonly #intents = new Map<string, WritingIntent>();
     /** 已经写进文件、库此刻记不下的几条：先留在这里算数，下次写库时补上；进程没了就照 `writing_intents` 补。 */
@@ -142,15 +210,70 @@ export class WritingCommitStore {
         if (db === null) {
             this.#intents.delete(commit.receipt.runId);
             this.#commits.push(commit);
-            this.#commits.splice(0, this.#commits.length - MAX_COMMIT_RECEIPTS);
+            this.#trimMemoryCommits();
             return;
         }
-        const {receipt, at, tail, known} = commit;
+        const {receipt, at, tail, known, landedText, batchId, beforeTail, afterHead, joinedPrefix, priorOccurrences} = commit;
+        const payload = {
+            ...receipt,
+            tail,
+            known,
+            ...(landedText === undefined ? {} : {landedText}),
+            ...(batchId === undefined ? {} : {batchId}),
+            ...(beforeTail === undefined ? {} : {beforeTail}),
+            ...(afterHead === undefined ? {} : {afterHead}),
+            ...(joinedPrefix === undefined ? {} : {joinedPrefix}),
+            ...(priorOccurrences === undefined ? {} : {priorOccurrences}),
+        };
         db.transaction(() => {
             db.run("DELETE FROM writing_intents WHERE run_id = ?", [receipt.runId]);
-            db.run("INSERT OR REPLACE INTO writing_commits (commit_id, project, receipt_json, committed_at_ms) VALUES (?, ?, ?, ?)", [receipt.commitId, receipt.project, JSON.stringify({...receipt, tail, known}), at]);
-            db.run("DELETE FROM writing_commits WHERE commit_id NOT IN (SELECT commit_id FROM writing_commits ORDER BY committed_at_ms DESC, rowid DESC LIMIT ?)", [MAX_COMMIT_RECEIPTS]);
+            db.run("INSERT OR REPLACE INTO writing_commits (commit_id, project, receipt_json, committed_at_ms) VALUES (?, ?, ?, ?)", [receipt.commitId, receipt.project, JSON.stringify(payload), at]);
+            // 保住每章最近一条收下记录不被全局 500 条裁剪清掉，防止长篇多章下丢失早期章节的在用锚点。
+            const rows = db.query<{commit_id: string; project: string; receipt_json: string}, []>(
+                "SELECT commit_id, project, receipt_json FROM writing_commits ORDER BY committed_at_ms DESC, rowid DESC",
+            ).all();
+            if (rows.length > MAX_COMMIT_RECEIPTS) {
+                const keep = new Set<string>();
+                const seenChapter = new Set<string>();
+                for (let i = 0; i < rows.length; i++) {
+                    const row = rows[i]!;
+                    if (i < MAX_COMMIT_RECEIPTS) keep.add(row.commit_id);
+                    try {
+                        const chapterId = (JSON.parse(row.receipt_json) as {chapterId?: unknown}).chapterId;
+                        if (typeof chapterId === "string") {
+                            const key = `${row.project}\n${chapterId}`;
+                            if (!seenChapter.has(key)) {
+                                seenChapter.add(key);
+                                keep.add(row.commit_id);
+                            }
+                        }
+                    } catch {
+                        // 忽略损坏行
+                    }
+                }
+                for (const row of rows) {
+                    if (!keep.has(row.commit_id)) db.run("DELETE FROM writing_commits WHERE commit_id = ?", [row.commit_id]);
+                }
+            }
         }).immediate();
+    }
+
+    #trimMemoryCommits(): void {
+        if (this.#commits.length <= MAX_COMMIT_RECEIPTS) return;
+        const keep = new Set<string>();
+        const seenChapter = new Set<string>();
+        for (let i = this.#commits.length - 1; i >= 0; i--) {
+            const c = this.#commits[i]!;
+            if (this.#commits.length - i <= MAX_COMMIT_RECEIPTS) keep.add(c.receipt.commitId);
+            const key = `${c.receipt.project}\n${c.receipt.chapterId}`;
+            if (!seenChapter.has(key)) {
+                seenChapter.add(key);
+                keep.add(c.receipt.commitId);
+            }
+        }
+        for (let i = this.#commits.length - 1; i >= 0; i--) {
+            if (!keep.has(this.#commits[i]!.receipt.commitId)) this.#commits.splice(i, 1);
+        }
     }
 
     dismiss(project: string, settled: SettledDraft): void {
@@ -181,6 +304,95 @@ export class WritingCommitStore {
         if (db === null) return this.#commits.filter((item) => item.receipt.project === project);
         return db.query<CommitRow, [string]>("SELECT receipt_json, committed_at_ms FROM writing_commits WHERE project = ? ORDER BY committed_at_ms, rowid").all(project).flatMap(parse)
             .concat(this.#unsaved.filter((item) => item.receipt.project === project));
+    }
+
+    /** 判断某次运行是否是这部作品里某一章当前最近一次收下的版本（供工作流保留策略 `isPinned` 永不淘汰）。 */
+    isActiveRun(project: string, runId: string): boolean {
+        const all = this.commits(project);
+        const latestByChapter = new Map<string, string>();
+        for (const item of all) latestByChapter.set(item.receipt.chapterId, item.receipt.runId);
+        for (const activeRun of latestByChapter.values()) {
+            if (activeRun === runId) return true;
+        }
+        return false;
+    }
+
+    /** 读取一次运行登记的版本元信息（不存在为 null）。 */
+    versionOf(runId: string): StoredVersionMeta | null {
+        const db = this.#db.toRead();
+        if (db === null) return this.#versions.get(runId) ?? null;
+        const row = db.query<VersionRow, [string]>("SELECT run_id, project, chapter_id, version, meta_json FROM writing_versions WHERE run_id = ?").get(runId);
+        return row === null ? null : parseVersionRow(row);
+    }
+
+    /** 为一次产出可用稿的运行分配本章单调递增版号（已有则原样返回并可补齐元信息）。 */
+    ensureVersion(
+        project: string,
+        chapterId: string,
+        runId: string,
+        patch: {readonly batchId?: string | null; readonly instructionWithheld?: boolean} = {},
+    ): StoredVersionMeta {
+        const existing = this.versionOf(runId);
+        if (existing !== null) {
+            const nextBatch = patch.batchId !== undefined ? patch.batchId : existing.batchId;
+            const nextWithheld = patch.instructionWithheld !== undefined ? patch.instructionWithheld : existing.instructionWithheld;
+            if (nextBatch !== existing.batchId || nextWithheld !== existing.instructionWithheld) {
+                const updated: StoredVersionMeta = {...existing, batchId: nextBatch, instructionWithheld: nextWithheld};
+                this.#writeVersion(updated);
+                return updated;
+            }
+            return existing;
+        }
+        const maxVersion = this.#maxVersionOf(project, chapterId);
+        const created: StoredVersionMeta = {
+            runId,
+            project,
+            chapterId,
+            version: maxVersion + 1,
+            batchId: patch.batchId ?? null,
+            instructionWithheld: patch.instructionWithheld ?? false,
+        };
+        this.#writeVersion(created);
+        return created;
+    }
+
+    #maxVersionOf(project: string, chapterId: string): number {
+        const db = this.#db.toRead();
+        if (db === null) {
+            let max = 0;
+            for (const item of this.#versions.values()) {
+                if (item.project === project && item.chapterId === chapterId && item.version > max) max = item.version;
+            }
+            return max;
+        }
+        const row = db.query<{readonly max_v: number | null}, [string, string]>(
+            "SELECT MAX(version) AS max_v FROM writing_versions WHERE project = ? AND chapter_id = ?",
+        ).get(project, chapterId);
+        return row?.max_v ?? 0;
+    }
+
+    #writeVersion(meta: StoredVersionMeta): void {
+        const db = this.#db.toWrite();
+        if (db === null) {
+            this.#versions.set(meta.runId, meta);
+            while (this.#versions.size > MAX_VERSION_META) {
+                const oldest = this.#versions.keys().next().value;
+                if (oldest === undefined) break;
+                this.#versions.delete(oldest);
+            }
+            return;
+        }
+        const json = JSON.stringify({batchId: meta.batchId, instructionWithheld: meta.instructionWithheld});
+        db.transaction(() => {
+            db.run(
+                "INSERT OR REPLACE INTO writing_versions (run_id, project, chapter_id, version, meta_json) VALUES (?, ?, ?, ?, ?)",
+                [meta.runId, meta.project, meta.chapterId, meta.version, json],
+            );
+            db.run(
+                "DELETE FROM writing_versions WHERE rowid NOT IN (SELECT rowid FROM writing_versions ORDER BY rowid DESC LIMIT ?)",
+                [MAX_VERSION_META],
+            );
+        }).immediate();
     }
 
     /** 一部作品里每次运行最近的一次决定，早的在前。 */

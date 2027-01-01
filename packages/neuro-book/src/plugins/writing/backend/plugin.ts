@@ -44,6 +44,7 @@ function createRemote(core: WritingPipelineCore): RemoteImplementation<typeof wr
             start: async (input) => toRemoteResult(await core.start(input)),
             refineFromSnapshot: async (input) => toRemoteResult(await core.refineFromSnapshot(input)),
             commitDraft: async (input) => toRemoteResult(await core.commitDraft(input)),
+            listVersions: async ({project, chapterId, chapterPath}) => toRemoteResult(await core.listVersions(project, chapterId, chapterPath)),
             dismissDraft: async (input) => toRemoteResult(await core.dismissDraft(input)),
             listSettled: async ({project}) => {
                 const resolved = await core.projectIdOf(project);
@@ -146,13 +147,13 @@ export const writingBackendPlugin: PluginDefinition = {
                 ]);
 
                 const plotBrief: PlotPipelineBriefPort = {
-                    fetchPipelineBrief: async ({project, chapter, title, outline, rest, targetWords}) => {
+                    fetchPipelineBrief: async ({project, chapter, title, outline, rest, writingInstruction, targetWords}) => {
                         const res = await context.remote
                             .use(plotWorldContract)
                             .at({project})
-                            .pipelineBrief({chapter, ...(title === undefined ? {} : {title}), ...(outline === undefined ? {} : {outline}), ...(rest === undefined ? {} : {rest}), targetWords});
+                            .pipelineBrief({chapter, ...(title === undefined ? {} : {title}), ...(outline === undefined ? {} : {outline}), ...(rest === undefined ? {} : {rest}), ...(writingInstruction === undefined ? {} : {writingInstruction}), targetWords});
                         if (!res.ok || res.value === null || typeof res.value !== "object") return null;
-                        const payload = res.value as {text?: unknown; invariants?: unknown; beats?: unknown};
+                        const payload = res.value as {text?: unknown; invariants?: unknown; beats?: unknown; writingInstructionWithheld?: unknown};
                         if (typeof payload.text !== "string") return null;
                         return {
                             text: payload.text,
@@ -160,6 +161,7 @@ export const writingBackendPlugin: PluginDefinition = {
                                 ? (payload.invariants as PipelineInvariant[])
                                 : [],
                             beats: Array.isArray(payload.beats) ? (payload.beats as WrittenBeat[]) : [],
+                            ...(payload.writingInstructionWithheld === true ? {writingInstructionWithheld: true} : {}),
                         };
                     },
                 };
