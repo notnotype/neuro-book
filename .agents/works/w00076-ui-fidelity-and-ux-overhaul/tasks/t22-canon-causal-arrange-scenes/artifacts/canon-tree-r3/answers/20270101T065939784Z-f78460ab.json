@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "canon-tree-r3",
+    "answerId": "20270101T065939784Z-f78460ab",
+    "artifactVersion": 1,
+    "contentHash": "d47aa09369fbe280f4c907f41e41f59417c8ae8f14a8bf0270b8b3ab9ed1e238",
+    "submittedAt": "2027-01-01T06:59:31.081Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t22-tree3-common": "a"
+    },
+    "comments": {},
+    "note": null
+}
