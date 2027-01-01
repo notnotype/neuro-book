@@ -7,14 +7,11 @@ import {CANON_ENTRIES_VIEW_ID, STORY_VIEW_CONTAINER} from "nbook/plugins/canon/s
 import {SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 import type {SceneDeclaration} from "nbook/plugins/workbench/shared/contracts";
 
-import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, DUAL_VIEW_SHOWN_STATE, OPEN_DECISIONS_COMMAND, TOGGLE_DUAL_VIEW_COMMAND} from "./sidebar";
+import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DUAL_VIEW_SHOWN_STATE, TOGGLE_DUAL_VIEW_COMMAND} from "./sidebar";
 import {plotText} from "./text";
 
 export const CAUSAL_SCENE_ID = "nbook.scene.causal";
 export const ARRANGE_SCENE_ID = "nbook.scene.arrange";
-
-/** 编辑区前面是哪一页（`nbook.editor` 的公开状态）：动作的按下态读它。 */
-const ACTIVE_PAGE_STATE = "nbook.editor/activePageType";
 
 const PLOT_SCENE = {
     primaryRegion: "editor",
@@ -31,7 +28,7 @@ const PLOT_SCENE = {
 export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
     [CAUSAL_SCENE_ID]: {
         ...PLOT_SCENE,
-        // 网图、伏笔轴、知情表、目标表、时间轴都在主画布顶上的页签里，左栏没有要放的东西：画布占满。
+        // 网图、伏笔轴、知情表、目标表、时间轴、待定与约束都在主画布顶上的六页签里，左栏没有要放的东西：画布占满。
         sidebarContainer: null,
         visibleViews: [],
         title: plotText("scenes.causal.title"),
@@ -40,8 +37,14 @@ export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
         order: 25,
         stageSurface: CAUSAL_NET_PAGE,
         titlebarActions: [
-            {id: "dual-view", title: plotText("titleItems.dualView"), icon: "i-lucide-columns-2", command: {id: TOGGLE_DUAL_VIEW_COMMAND}, toggled: DUAL_VIEW_SHOWN_STATE},
-            {id: "decisions", title: plotText("scenes.causal.actions.decisions"), icon: "i-lucide-circle-help", command: {id: OPEN_DECISIONS_COMMAND}, toggled: {key: ACTIVE_PAGE_STATE, value: DECISIONS_PAGE}},
+            {
+                id: "dual-view",
+                title: plotText("scenes.dualViewShort"),
+                ariaLabel: plotText("scenes.causal.actions.dualViewLabel"),
+                icon: "i-lucide-columns-2",
+                command: {id: TOGGLE_DUAL_VIEW_COMMAND},
+                toggled: DUAL_VIEW_SHOWN_STATE,
+            },
         ],
     },
     [ARRANGE_SCENE_ID]: {
@@ -53,7 +56,14 @@ export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
         stageSurface: CHAPTER_ARRANGE_PAGE,
         onDemandAuxViews: [CHAPTER_CHEAT_VIEW],
         titlebarActions: [
-            {id: "dual-view", title: plotText("titleItems.dualView"), icon: "i-lucide-columns-2", command: {id: TOGGLE_DUAL_VIEW_COMMAND}, toggled: DUAL_VIEW_SHOWN_STATE},
+            {
+                id: "dual-view",
+                title: plotText("scenes.dualViewShort"),
+                ariaLabel: plotText("scenes.arrange.actions.dualViewLabel"),
+                icon: "i-lucide-columns-2",
+                command: {id: TOGGLE_DUAL_VIEW_COMMAND},
+                toggled: DUAL_VIEW_SHOWN_STATE,
+            },
             {
                 id: "cheat",
                 title: plotText("scenes.arrange.actions.cheat"),

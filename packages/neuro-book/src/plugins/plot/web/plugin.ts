@@ -111,7 +111,7 @@ import {entryForeshadowSource} from "./entry-foreshadows";
 import {provideBeatText} from "./beats/beat-text";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {createCausalHub} from "./beats/causal-hub";
-import {newGoalsState, newLedgerState, newSecretsState, newTimelineState} from "./pages";
+import {newDecisionsState, newGoalsState, newLedgerState, newSecretsState, newTimelineState} from "./pages";
 import type {CausalHubTab, CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState, TimelinePageState} from "./pages";
 import {guardCalendarDraft, newCalendarDraftSlot} from "./timeline/calendar-keep";
 import type {TimelineAsk, TimelineJumps} from "./timeline/jumps";
@@ -703,14 +703,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                 },
                 [OPEN_SECRETS_COMMAND]: {run: async () => openTable("secrets", SECRETS_PAGE)},
                 [OPEN_LEDGER_COMMAND]: {run: async () => openTable("ledger", LEDGER_PAGE)},
-                [OPEN_DECISIONS_COMMAND]: {
-                    run: async () => {
-                        if (commands === null) return missing;
-                        // 因果景不画标签条，顶栏这一枚是进出同一个入口：待定页已经在前面时再点一次就回到主画布。
-                        const back = causalHub.hosted.value && stateText(EDITOR_ACTIVE_PAGE_TYPE_KEY) === DECISIONS_PAGE;
-                        return commands.execute(OPEN_PAGE_COMMAND, {id: back ? CAUSAL_NET_PAGE : DECISIONS_PAGE});
-                    },
-                },
+                [OPEN_DECISIONS_COMMAND]: {run: async () => openTable("decisions", DECISIONS_PAGE)},
                 [OPEN_GOALS_COMMAND]: {run: async () => openTable("goals", GOALS_PAGE)},
             };
 
@@ -954,7 +947,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const audit = createAuditStats({
                 reads,
                 client,
-                counting: () => stateText(WORKBENCH_MODE_STATE) !== "scene",
+                counting: () => stateText(WORKBENCH_MODE_STATE) !== "scene" || stateText(WORKBENCH_ACTIVE_SCENE_STATE) === CAUSAL_SCENE_ID,
                 visible: () => navContext.value?.visible.value ?? false,
                 signal: context.signal,
             });
@@ -1062,6 +1055,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             beatsStore,
                             openArrange: (chapterId?: string) => execute(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}),
                             newEntry,
+                            decisionsStats: () => audit.stats.value.decisions,
                             // 时间轴只有在因果景里才是这一页的页签
                         }, () => causalHub.hosted.value && calendarDraft.draft !== null),
                         [CHAPTER_ARRANGE_PAGE]: tablePage<ChapterArrangePageState>("arrange", () => import("./components/beats/ChapterArrangePage.vue"), () => ({direction: "auto", layout: "single", sideOpen: null, rhythm: false, strands: true, strandScale: "coaxial"}), {
@@ -1082,7 +1076,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             open,
                             openChapter: (chapter: string) => execute(OPEN_ARRANGE_COMMAND, {chapter}),
                         }),
-                        [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), () => ({position: "", planned: false, segment: "pending", query: ""}), {reads, client, open}),
+                        [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), newDecisionsState, {reads, client, open}),
                         [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), newGoalsState, {reads, client, open}),
                     },
                     [MARKDOWN_ANNOTATIONS_POINT]: {[knowingMarks.id]: chapterNotes.knowing, [foreshadowMarks.id]: chapterNotes.foreshadow},
