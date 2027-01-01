@@ -874,6 +874,11 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     transition: color var(--motion-fast);
 }
 
+/* 六页时收紧一点：右岛平常那么宽也平铺得下，还留得出提醒点与两位数的页名；五页照旧。 */
+.ccv-tabs:has(> .ccv-tab:nth-of-type(6)) > .ccv-tab {
+    padding: 0 6.5px;
+}
+
 .ccv-tab:hover {
     color: var(--text-main);
 }
