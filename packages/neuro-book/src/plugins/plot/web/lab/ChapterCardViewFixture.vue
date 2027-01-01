@@ -41,7 +41,7 @@ onUnmounted(() => store.dispose());
             <ChapterCheatView :reads="reads" :client="client" :beats-store="store" :active-document="editing.document" :places="places" :on-open-causal-net="nothing" :on-open-arrange="nothing" :on-open-arrange-split="nothing" :on-open-ledger="nothing" :on-open-decisions="nothing" :on-open-models="nothing" />
         </div>
         <div v-for="card in PLOT_CARDS.filter((item) => out.has(item))" :key="card" class="card-lab__window">
-            <ChapterCardView :data-lab-subject="card === first ? '' : undefined" :card="card" :reads="reads" :client="client" :beats-store="store" :active-document="editing.document" :places="places" :on-open-causal-net="nothing" :on-open-arrange="nothing" :on-open-ledger="nothing" :on-open-decisions="nothing" />
+            <ChapterCardView :data-lab-subject="card === first ? '' : undefined" :card="card" :reads="reads" :client="client" :beats-store="store" :active-document="editing.document" :places="places" :on-open-causal-net="nothing" :on-open-arrange="nothing" :on-open-ledger="nothing" :on-open-decisions="nothing" :on-open-models="nothing" />
         </div>
     </div>
 </template>

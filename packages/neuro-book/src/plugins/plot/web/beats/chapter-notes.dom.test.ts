@@ -1,5 +1,5 @@
 /**
- * 节拍页上写作者注释（docs/specs/plot/author-ui.md 输出 39）：在真实世界服务上写、改、删、撤回，与写到一半时别处先动了手。归处与存法在
+ * 节拍、细纲两页上写作者注释（docs/specs/plot/author-ui.md 输出 39）：在真实世界服务上写、改、删、撤回，与写到一半时别处先动了手。归处与存法在
  * `core/outline/notes.test.ts`、`outline-notes.dom.test.ts`，刷新以后接上在 `typing-keep.test.ts`。
  */
 
@@ -182,4 +182,39 @@ it("细纲读不出时节拍页提示作者注释暂时没读出来，点重试�
     failOutline = false;
     await shown.wrapper.get("[data-cheat-notes-retry]").trigger("click");
     await waitUntil("重试后注释回来", () => !shown.wrapper.find("[data-cheat-notes-failed]").exists() && shown.wrapper.find("[data-cheat-beats-foot]").exists() && texts(shown.wrapper.get("[data-cheat-beats-foot]")).join() === "雨声要压过人声", WAIT);
+}, 60_000);
+
+it("细纲页上一条、一组、整章都能写，和节拍页是同一份；换章、换页时没存的字还在", async () => {
+    const {shown} = await open();
+    await shown.go("outline");
+    const sheet = () => shown.wrapper.get("[data-cheat-outline-sheet]");
+    const beat = (sentence: string) => shown.wrapper.findAll("[data-cheat-outline-beat]").find((item) => item.text().includes(sentence))!;
+    await waitUntil("细纲读到了", () => shown.wrapper.findAll("[data-cheat-outline-beat]").length === 3, WAIT);
+    const fill = async (words: string): Promise<void> => {
+        await waitUntil("框开了", () => sheet().find("[data-note-text]").exists());
+        await sheet().get("[data-note-text]").setValue(words);
+    };
+    await beat("拆开旧信").get("[data-note-open]").trigger("click");
+    await fill("先写手指发抖");
+    await sheet().get("[data-note-save]").trigger("click");
+    await waitUntil("细纲上有", () => texts(beat("拆开旧信")).join() === "先写手指发抖", WAIT);
+    await sheet().get("[data-note-open='group']").trigger("click");
+    await fill("这一段压着写");
+    await sheet().get("[data-note-save]").trigger("click");
+    await waitUntil("组上有了", () => texts(shown.wrapper.get("[data-cheat-outline-group]")).includes("这一段压着写"), WAIT);
+    await pickMenu(shown.wrapper.get("[data-cheat-more]").element, "记一句作者注释");
+    expect(shown.wrapper.find("[data-cheat-pane='outline']").exists()).toBe(true);
+    await fill("整章雨声不断");
+
+    // 写到一半换章又回来。
+    shown.activeDocument.value = chapterFile("1");
+    await waitUntil("换到第 1 章", () => shown.wrapper.findAll("[data-cheat-outline-beat]").length === 1, WAIT);
+    expect(sheet().find("[data-note-text]").exists()).toBe(false);
+    shown.activeDocument.value = chapterFile("2");
+    await waitUntil("字还在", () => shown.wrapper.findAll("[data-cheat-outline-beat]").length === 3 && (sheet().find("[data-note-text]").element as HTMLTextAreaElement | undefined)?.value === "整章雨声不断", WAIT);
+    await sheet().get("[data-note-save]").trigger("click");
+    await waitUntil("存在这一章的最下面", () => texts(shown.wrapper.get("[data-cheat-outline-foot]")).join() === "整章雨声不断", WAIT);
+
+    await shown.go("beats");
+    await waitUntil("节拍页是同一份", () => texts(shown.row("拆开旧信")).join() === "先写手指发抖" && texts(shown.wrapper.get("[data-cheat-beats-foot]")).includes("整章雨声不断"), WAIT);
 }, 60_000);

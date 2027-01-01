@@ -3,7 +3,7 @@ import {describe, expect, test} from "bun:test";
 import {dockTurn} from "./use-dock";
 import type {DockInput, DockPage, DockTurn} from "./use-dock";
 
-const idle: DockInput = {page: "items", unsaved: false, split: null, write: null, reply: false, outdated: false};
+const idle: DockInput = {page: "items", unsaved: false, split: null, write: null, reply: false, outdated: false, elsewhere: false};
 /** 底栏能说的每一件事，排在前面的先说。同一排的先后也照这里。 */
 const ORDER: readonly (readonly [string, Partial<DockInput>, DockTurn])[] = [
     ["正在拆", {split: "busy"}, "draft"],
@@ -25,6 +25,15 @@ describe("底栏同一时间只说一件事", () => {
             for (const [, later] of ORDER.slice(at)) expect(dockTurn({...idle, ...later, ...first})).toBe(turn);
         });
     }
+
+    test("没拆成而作者在别的页：盖过平常状态，让着正在写、没写成、刚改了什么", () => {
+        for (const page of ["outline", null] as const) {
+            const away: DockInput = {...idle, page, split: "failed", elsewhere: true};
+            for (const write of ["plain", "done", null] as const) expect(dockTurn({...away, write})).toBe("elsewhere");
+            expect([dockTurn({...away, write: "busy"}), dockTurn({...away, write: "failed"}), dockTurn({...away, reply: true})]).toEqual(["write", "write", "reply"]);
+        }
+        expect(dockTurn({...idle, page: "outline", unsaved: true, split: "failed", elsewhere: true})).toBe("draft");
+    });
 
     test("粗纲那张：正在对也说；没对成、对上几条不说，留给粗纲自己的", () => {
         const page: DockPage = "draft";

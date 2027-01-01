@@ -932,6 +932,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         inheritAttrs: false,
                         props: {context: {type: Object as PropType<ViewContext>, required: true}},
                         setup(props) {
+                            provide(SPLIT_PLACE, splitPlace);
                             const head = viewHeadOf(props.context);
                             const onFit = (height: number): void => {
                                 if (head?.fit !== undefined) head.fit.value = height;
