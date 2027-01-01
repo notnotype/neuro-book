@@ -23,7 +23,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/hero-en-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/hero-en.webp" />
-  <img src="docs/images/readme/hero-en.webp" width="100%" alt="NeuroBook, a writing IDE for long-form fiction: a manuscript page beside character dossiers that change with the story and a map of cause and effect" />
+  <img src="docs/images/readme/hero-en.webp" width="100%" alt="NeuroBook, a writing IDE for long-form fiction: the Writing scene with entity highlights, inline foreshadowing notes, chapter cards on the left, the five-tab Chapter Plot panel on the right, and a branching story worldline below" />
 </picture>
 
 </div>
@@ -48,7 +48,7 @@ A book is a folder on your computer and the manuscript is plain Markdown, so you
 
 ### Five scenes, one click from a full IDE
 
-Writing, Canon, Causality, Arrange, and Agent each bring one job to the front. The Writing scene is just a page and your chapter list. When you want the file tree, split editors, and bottom panel, switch to IDE mode; your open tabs and cursor stay where they were. Themes include Beige, Buff, Study, and macOS, each in light and dark.
+Writing, Canon, Causality, Arrange, and Agent (plus the experimental Roleplay scene) each bring one job to the front. The Writing scene gives you expandable chapter cards, a manuscript page with entity highlights and inline foreshadowing notes, a collapsible Chapter Plot panel on the right, and a Zen mode for distraction-free drafting. When you want the file tree, split editors, and bottom panel, switch to IDE mode; your open tabs and cursor stay where they were. Themes include Beige, Buff, Study, and macOS, each in light and dark.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/scenes-dark.gif" />
@@ -58,7 +58,7 @@ Writing, Canon, Causality, Arrange, and Agent each bring one job to the front. T
 
 ### World Engine: canon that follows the plot
 
-You record what changed ("in Chapter 2 she spends the money"), and NeuroBook works out where everyone stands. Move to any chapter and appearance, stats, belongings, and relationships return to that moment. Click a value to see which line of prose it came from, edit it in place, or undo it. Characters and places each get a dossier, and you can compare any two chapters side by side.
+You record what changed ("in Chapter 2 she spends the money"), and NeuroBook works out where everyone stands. Move to any chapter and appearance, stats, belongings, and relationships return to that moment. Click a value to see which line of prose it came from, edit it in place, or undo it. The Canon Atlas gathers every character, faction, place, item, and thread with its plot references; each entry has its own dossier, and you can compare any two chapters side by side.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/world-engine-timeline-dark.gif" />
@@ -68,7 +68,7 @@ You record what changed ("in Chapter 2 she spends the money"), and NeuroBook wor
 
 ### Story time: calendars, fuzzy dates, and worldlines
 
-Write time the way novels do: "early on the 5th of Frostmoon", "three days later", "the year she turned fourteen". Exact dates land on a calendar page. Vague ones are drawn as a range, never as an invented date. When two statements conflict, NeuroBook shows how far apart they are and which one to change. Define your own months, leap years, eras, and times of day, and see which lines a change affects before you save it. Time loops, branches, dreams, and what-ifs each get a worldline, and a day that repeats can be read next to the original. The timeline is the fifth tab of the Causality scene and is also in the Story sidebar.
+Write time the way novels do: "early on the 5th of Frostmoon", "three days later", "the year she turned fourteen". Exact dates land on a calendar page. Vague ones are drawn as a range, never as an invented date. When two statements conflict, NeuroBook shows how far apart they are and which one to change. The calendar editor gives you month and year views to customize months, leap years, eras, and times of day, showing which lines a change affects before you save. Time loops, branches, dreams, and what-ifs each get a worldline, and a day that repeats can be read next to the original. The timeline lives in the Causality scene and in the Plot sidebar.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/story-timeline-dark.webp" />
@@ -78,7 +78,7 @@ Write time the way novels do: "early on the 5th of Frostmoon", "three days later
 
 ### Cause, foreshadowing, and who knows what
 
-The plot is made of beats. Link them by cause and effect in the causal net, then arrange them into chapters. The same beats can be read in the order they happen or the order you tell them.
+The plot is made of beats. Link them by cause and effect in the causal net, then arrange them into chapters—even side by side in dual view. The same beats can be read in the order they happen or the order you tell them, alongside foreshadowing, knowledge, goals, timeline, and open decisions in one hub.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/causal-net-dark.webp" />
@@ -115,9 +115,9 @@ The plot is made of beats. Link them by cause and effect in the causal net, then
 
 ### Brief, rewrite, check
 
-- **Before you write**, gather the chapter's cast, secrets, forms of address, foreshadowing, and constraints into one brief for yourself or the AI.
-- **While you write**, select a passage and press `Ctrl/Cmd+J`. The new draft appears on the page, compared word by word, for you to accept or reject piece by piece.
-- **After you write**, have the AI check the chapter against your plot records. It lists possible continuity errors, early reveals, and unrecorded facts, each with the line it came from.
+- **Before you write**, keep your outline, beats, scene notes, cast, and threads at hand in the Chapter Plot panel; gather the chapter's cast, secrets, forms of address, foreshadowing, and constraints into one brief for yourself or the AI, and compare multiple draft takes.
+- **While you write**, canon entities highlight automatically with one-click jump to their dossiers, and foreshadowing or knowledge notes sit quietly under the line; select a passage and press `Ctrl/Cmd+J` to rewrite on the page and accept or reject changes piece by piece.
+- **After you write**, match prose against chapter beats or have the AI check the chapter against your plot records—listing possible continuity errors, early reveals, and unrecorded facts, each with the line it came from.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/inline-ai-dark.webp" />
@@ -156,8 +156,8 @@ The built-in writing assistant and bots can read your manuscript, canon, and plo
 </tr>
 </table>
 
-- **Bring your own model**: DeepSeek, Anthropic, OpenRouter, and other providers; any OpenAI-compatible endpoint; or local models through Ollama and LM Studio. Signing in with a ChatGPT account is available as a trial.
-- **Connect other agents**: Codex, Claude Code, and others can read and edit the same book over MCP or the `nbook` command.
+- **Bring your own model**: DeepSeek, Anthropic, OpenRouter, and other providers; any OpenAI-compatible endpoint; or local models through Ollama and LM Studio, with role-first model picking and adjustable reasoning effort. Signing in with a ChatGPT account is available as a trial.
+- **Connect other agents**: Dedicated external agent settings with status-bar usage limits; Codex, Claude Code, and others can read and edit the same book over MCP or the `nbook` command.
 
 > [!IMPORTANT]
 > Agents and Codex run with your user account's permissions and do not ask before each action by default. "Ask first" does not cover Codex's own commands and file edits. Keep important books in Git or backed up.
@@ -172,9 +172,12 @@ Import a text-based SillyTavern card and play it out turn by turn with a game ma
   <img src="docs/images/readme/roleplay.webp" width="100%" alt="The Roleplay scene: turns with the game master in the center, with the time, place, cast, and each character’s condition on the right" />
 </picture>
 
-### The study, and starting a new book
+### The study, market radar, and export
 
 With no book open, you are in the study: how much you wrote today, the passage where you stopped, and one click to continue. Start a new book from a template, or pick a star from a map of genres and work out the title, world, and characters with Lyra (trial).
+
+- **Market Radar (AI 扫榜)**: Open from the study topbar to track public web-fiction rankings, compare genre trends, spot newcomer opportunities, compare opening three chapters side by side, or hand a track to an agent or new-book draft (for local research).
+- **Export (EPUB / Markdown / TXT)**: Export the whole book, selected chapters, or the current chapter as standard EPUB (with cover, title page, volume dividers, and typography options), Markdown, or plain text—private notes are stripped automatically, and plugins can add custom formats.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/bookshelf-dark.webp" />

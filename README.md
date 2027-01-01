@@ -23,7 +23,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/hero-zh-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/hero-zh.webp" />
-  <img src="docs/images/readme/hero-zh.webp" width="100%" alt="NeuroBook：写长篇小说的创作 IDE。写作景里的稿纸，旁边是随章节演变的人物档案与因果网" />
+  <img src="docs/images/readme/hero-zh.webp" width="100%" alt="NeuroBook：写长篇小说的创作 IDE。新版写作场景里的暖白稿纸带实体高亮与伏笔行下标注，左侧是章节目录，右侧是本章剧情五页签面板，下方是带分叉的世界线" />
 </picture>
 
 </div>
@@ -46,7 +46,7 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 
 ### 五景，一键换到完整 IDE
 
-写作、设定、因果、编排、Agent，五个场景各把一件事摆到最前。写作景只有一张稿纸和章节目录；想要文件树、分栏和底部面板，点顶栏的 IDE，开着的标签和光标都还在原处。主题有米黄、缃黄、书房、macOS 等多套，亮暗都有。
+写作、设定、因果、编排、Agent（以及实验性的扮演），每个场景各把一件事摆到最前。写作景里有卡片式章节目录、带实体高亮与伏笔行下标注的稿纸，以及右侧随章展开的「本章剧情」面板，也能一键切进禅模式专注码字；想要文件树、分栏和底部面板，点顶栏的 IDE，开着的标签和光标都还在原处。主题有米黄、缃黄、书房、macOS 等多套，亮暗都有。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/scenes-dark.gif" />
@@ -56,7 +56,7 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 
 ### 世界引擎：设定跟着剧情走
 
-你记下的是“第 2 章，她花掉了一笔钱”这样的变化，人物此刻的样子由变化推算。换到任意一章，外貌、数值、持有物和关系就回到那时；点一个值能看到它从哪一句正文来，也能就地改、撤销。人物与地点各有一张档案卡，两章可以并排对比。
+你记下的是“第 2 章，她花掉了一笔钱”这样的变化，人物此刻的样子由变化推算。换到任意一章，外貌、数值、持有物和关系就回到那时；点一个值能看到它从哪一句正文来，也能就地改、撤销。世界观图鉴墙按人物、组织、地点、物品与伏笔汇总全部设定与牵涉剧情数，每个条目各有一张档案卡，两章可以并排对比。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/world-engine-timeline-dark.gif" />
@@ -66,7 +66,7 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 
 ### 故事时间：历法、模糊说法与世界线
 
-时间照小说里的说法写：“霜月 5 日清晨”“三天后”“她十四岁那年”。能确定的落在历纸上，只有范围的画成一段，不替你编一个日期；两句话对不上时，写明差多少、改哪一句能对上。月份、闰年、纪年和时段都能逐项自定义，存之前先告诉你会影响哪几句。回溯、分支、梦境和 IF 各成一条世界线，重来的那一天能与原来的并排看。时间轴是因果景的第五个页签，也在“故事”侧栏里。
+时间照小说里的说法写：“霜月 5 日清晨”“三天后”“她十四岁那年”。能确定的落在历纸上，只有范围的画成一段，不替你编一个日期；两句话对不上时，写明差多少、改哪一句能对上。历法编辑器提供真月历与年历视图，月份、闰年、纪年和时段都能逐项自定义，存之前先告诉你会影响哪几句。回溯、分支、梦境和 IF 各成一条世界线，重来的那一天能与原来的并排看。时间轴在因果景里，也在侧栏“剧情”里。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/story-timeline-dark.webp" />
@@ -76,7 +76,7 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 
 ### 因果、伏笔与知情
 
-剧情拆成一拍一拍，用前因后果连成因果网，再排进章节；同一批拍，可以按发生的先后看，也可以按讲述的顺序看。
+剧情拆成一拍一拍，用前因后果连成因果网，再排进章节，并支持与编排并排对照；同一批拍，可以按发生的先后看，也可以按讲述的顺序看。因果景把因果网、伏笔轴、知情表、目标表、时间轴与待定约束收在同一处。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/causal-net-dark.webp" />
@@ -113,9 +113,9 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 
 ### 写前简报、稿上改写、写后体检
 
-- **动笔前**：一键整理本章的在场人物、秘密、称谓、伏笔与约束，交给自己或 AI。
-- **写的时候**：选中一段按 `Ctrl/Cmd+J`，新稿直接出现在稿纸上，逐处对照，收下或拒绝。
-- **写完后**：AI 对着剧情账查一遍，把可能的穿帮、提前泄底和漏记的新事实列出来，并附正文原句。
+- **动笔前**：右侧「本章剧情」面板把粗纲、节拍、细纲、人物与伏笔收在手边；一键整理本章的在场人物、秘密、称谓、伏笔与约束，交给自己或 AI，也支持多版试写与翻看对比。
+- **写的时候**：正文自动标出设定实体（点击直达档案）与伏笔、知情的行下标注；选中一段按 `Ctrl/Cmd+J`，新稿直接出现在稿纸上，逐处对照，收下或拒绝。
+- **写完后**：一键把正文对上本章节拍，或让 AI 对着剧情账体检一遍，把可能的穿帮、提前泄底和漏记的新事实列出来，并附正文原句。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/inline-ai-dark.webp" />
@@ -154,8 +154,8 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 </tr>
 </table>
 
-- **模型自选**：DeepSeek、Anthropic、OpenRouter 等服务商，兼容 OpenAI 接口的中转站，Ollama、LM Studio 等本机模型；也可以试用 ChatGPT 账号登录。
-- **接外部 Agent**：Codex、Claude Code 等可以经 MCP 或 `nbook` 命令读写同一部作品。
+- **模型自选**：DeepSeek、Anthropic、OpenRouter 等服务商，兼容 OpenAI 接口的中转站，Ollama、LM Studio 等本机模型；选模型按角色优先并可调思考深度，也可以试用 ChatGPT 账号登录。
+- **接外部 Agent**：内置外部 Agent 设置页与底部状态栏额度查看；Codex、Claude Code 等也可以经 MCP 或 `nbook` 命令读写同一部作品。
 
 > [!IMPORTANT]
 > Agent 与 Codex 以你的系统用户身份运行，默认不逐次询问。“执行前先问”管不到 Codex 自带的命令和改文件。重要作品请用 Git 或备份保护。
@@ -170,9 +170,12 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
   <img src="docs/images/readme/roleplay.webp" width="100%" alt="扮演场景：中间是与主持的回合，右侧“此刻”列出时间、地点、在场的人与各人状态" />
 </picture>
 
-### 书房与开书
+### 书房、扫榜采风与导出
 
 不开作品时是书房：今天写了多少、最近停在哪一段，点一下接着写。想开新书，可以从模板起步，也可以在题材星海里挑一颗星，和星璃一起定下书名、世界与人物（试行）。
+
+- **AI 扫榜（扫榜采风）**：从书房顶栏打开，采集网文平台公开榜单，查看题材热度、新书机会与黄金三章开篇对照，也可按赛道直接立项开书或交给 Agent 研读（仅限本机研究使用）。
+- **多格式导出**：随时按全书、选定章节或当前章节导出标准 EPUB 电子书（支持封面、扉页、分卷与首行缩进版式）、Markdown 或纯文本，自动剥离私密批注，也可通过插件扩展导出格式。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/bookshelf-dark.webp" />
