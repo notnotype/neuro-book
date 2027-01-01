@@ -5,7 +5,7 @@ import WorkbenchSceneBar from "nbook/plugins/workbench/web/components/WorkbenchS
 import {type LabFixtureProps, useLabSubject} from "nbook/plugins/lab/web/scene-kit";
 
 const props = defineProps<LabFixtureProps>();
-const subject = useLabSubject<typeof WorkbenchSceneBar>(() => props.input, ["select-menu", "menu-open", "open-book", "open-project", "select-scene", "set-mode", "run-action", "run-item", "focus-waiting-bot"]);
+const subject = useLabSubject<typeof WorkbenchSceneBar>(() => props.input, ["select-menu", "menu-open", "open-book", "open-project", "select-scene", "set-mode", "run-item", "focus-waiting-bot"]);
 </script>
 
 <template>

@@ -104,6 +104,8 @@ const viewTarget = (tabId: string) => {
 defineSlots<{
     /** 当前视图的动作。 */
     actions?(): unknown;
+    /** 场景模式主舞台（如 Agent 景）头栏最右端流式承接的场景动作，常显且不随鼠标淡出。 */
+    "scene-actions"?(): unknown;
 }>();
 
 const TAB_MAX_WIDTH = 96;
@@ -344,6 +346,9 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
                     :data-panel-action="action.id"
                     @click="emit('action', action.id)"
                 />
+            </div>
+            <div v-if="$slots['scene-actions'] !== undefined" class="workbench-panel-head__scene-actions" data-no-drag>
+                <slot name="scene-actions"></slot>
             </div>
         </div>
     </header>
@@ -736,9 +741,16 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
         transform: translateY(-50%);
     }
 
-    :is(.workbench-panel-head--view-start, .workbench-panel-head--view-end) .workbench-panel-head__end:has(> .workbench-panel-head__view-end:not(:empty), > .workbench-panel-head__actions[data-hover-actions=""]) > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
+    :is(.workbench-panel-head--view-start, .workbench-panel-head--view-end) .workbench-panel-head__end:has(> .workbench-panel-head__view-end:not(:empty), > .workbench-panel-head__actions[data-hover-actions=""], > .workbench-panel-head__scene-actions) > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
         right: calc(100% + var(--space-1));
     }
+}
+
+.workbench-panel-head__scene-actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    order: 2;
 }
 
 /* 接管标题区时单独的展开标记。 */

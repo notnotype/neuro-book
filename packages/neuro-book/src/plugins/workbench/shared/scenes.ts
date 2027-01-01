@@ -113,15 +113,15 @@ export function sceneFormOf(forms: string, viewId: string): SceneViewForm | null
 
 const Name = Type.String({pattern: "\\S"});
 
-/** 顶栏右侧一个场景最多几枚动作：再多就该进菜单或岛头。 */
+/** 主画布头栏右端一个场景最多几枚动作：再多就该进菜单或岛头。 */
 export const SCENE_ACTIONS_MAX = 3;
 
 /**
- * 场景在顶栏右侧的一枚高频动作：点了执行命令，其余都是读公开状态画出来的样子，动作自己不带逻辑。
+ * 场景在主画布头栏最右端的一枚高频动作：点了执行命令，其余都是读公开状态画出来的样子，动作自己不带逻辑。
  * 命令不在目录里（贡献它的插件没启用），或 `args.viewId` 指的视图没有登记时，这一枚不画。
  */
 export const SceneActionSchema = Type.Object({
-    /** 场景内唯一；`data-titlebar-scene-action` 写它。 */
+    /** 场景内唯一；`data-scene-action` 写它。 */
     id: Type.String({pattern: "^[a-z][a-z0-9-]*$", maxLength: 64}),
     title: TextSchema,
     icon: Name,
@@ -211,7 +211,7 @@ export const SceneDeclarationSchema = Type.Object({
         words: Type.Optional(Name),
         today: Type.Optional(Name),
     }, {additionalProperties: false})),
-    /** 顶栏右侧的高频动作。 */
+    /** 主画布头栏最右端的高频动作（字段沿用 `titlebarActions` 兼容既有场景声明）。 */
     titlebarActions: Type.Optional(Type.Array(SceneActionSchema, {maxItems: SCENE_ACTIONS_MAX})),
 }, {additionalProperties: false});
 
@@ -281,9 +281,11 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                 {
                     id: "cheat",
                     title: workbenchText("scenes.writing.actions.cheat"),
-                    icon: "i-lucide-scroll-text",
+                    icon: "i-lucide-panel-right",
                     command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
                     toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
+                    // 候选稿待挑的公开状态由剧情线接入；尚未声明前自动安静隐藏。
+                    dot: "nbook.plot/hasPendingDrafts",
                 },
             ],
             zen: {

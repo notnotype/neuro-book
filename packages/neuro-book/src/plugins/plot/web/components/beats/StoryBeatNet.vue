@@ -6866,6 +6866,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     height: 46px;
     min-height: 46px;
     padding-left: var(--hub-start-pad, 12px);
+    padding-right: var(--hub-end-pad, 12px);
     border-bottom: 0;
     background: transparent;
 }

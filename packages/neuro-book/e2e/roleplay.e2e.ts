@@ -143,7 +143,7 @@ test("导入文字卡并清洗，开局演一回合，存档、读档、重来�
     await expect(turns(page).last().locator("[data-rp-thought-text]")).toHaveText("先不揭底。");
 
     // 此刻：记下的状态自己出现，就地改一项。
-    await page.locator('[data-titlebar-scene-action="radar"]').click();
+    await page.locator('[data-scene-action="radar"]').click();
     const island = page.locator("[data-rp-island]");
     const islandTab = (name: string) => page.locator("[data-rp-island-tabs]").getByRole("tab", {name});
     await expect(island.locator("[data-rp-cell='地点']")).toHaveText("旧邮局二层");
@@ -205,7 +205,7 @@ test("导入文字卡并清洗，开局演一回合，存档、读档、重来�
     await page.locator("[data-rp-back]").click();
     await expect(turns(page)).toHaveCount(5);
 
-    await expect(page.locator('[data-titlebar-scene-action="harvest"]')).toHaveAccessibleName("收拢入书");
+    await expect(page.locator('[data-scene-action="harvest"]')).toHaveAccessibleName("收拢入书");
 
     // 采摘两段，收拢：确认之前作品里没有新章。
     for (const index of [0, 2]) {
@@ -265,7 +265,7 @@ test("推演优先：转译卡里的变量，停在检定上掷骰再写，换�
     // 换成推演优先，选一份规则包：规则包与卡里的变量都在。
     const island = page.locator("[data-rp-island]");
     const showNow = async (): Promise<void> => {
-        if (!await island.isVisible()) await page.locator('[data-titlebar-scene-action="radar"]').click();
+        if (!await island.isVisible()) await page.locator('[data-scene-action="radar"]').click();
         await page.locator("[data-rp-island-tabs]").getByRole("tab", {name: "此刻"}).click();
     };
     await showNow();
@@ -349,7 +349,7 @@ for (const [width, height] of [[1280, 800], [1440, 900]] as const) {
         await page.setViewportSize({width, height});
         await openScene(page);
         const open = page.locator("[data-rp-open-rules]");
-        if (!await page.locator("[data-rp-island]").isVisible()) await page.locator('[data-titlebar-scene-action="radar"]').click();
+        if (!await page.locator("[data-rp-island]").isVisible()) await page.locator('[data-scene-action="radar"]').click();
         await page.locator("[data-rp-island-tabs]").getByRole("tab", {name: "设定与缓存"}).click();
         await open.click();
         const dialogBox = page.getByRole("dialog").filter({has: page.locator("[data-rp-rules]")});
@@ -427,7 +427,7 @@ function watchOutside(page: Page): {readonly errors: string[]; readonly outside:
     return {errors, outside};
 }
 const showIsland = async (page: Page, tab: string): Promise<void> => {
-    if (!await page.locator("[data-rp-island]").isVisible()) await page.locator('[data-titlebar-scene-action="radar"]').click();
+    if (!await page.locator("[data-rp-island]").isVisible()) await page.locator('[data-scene-action="radar"]').click();
     await page.locator("[data-rp-island-tabs]").getByRole("tab", {name: tab}).click();
 };
 

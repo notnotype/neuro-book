@@ -11,7 +11,11 @@ import type {Ref, ShallowRef} from "vue";
 
 import {ViewSwitch, type ViewSwitchOption} from "@notnotype/nb-ui/components";
 
+import SceneActionStrip from "nbook/ui/menus/SceneActionStrip.vue";
+import {useSceneStageActions} from "nbook/ui/menus/scene-actions";
+
 import type {CalendarDraftSlot, CanonReads} from "nbook/plugins/canon/shared/reads";
+import {CAUSAL_SCENE_ID} from "../../../shared/scenes";
 
 import type {PlotAuthorClient} from "../../author";
 import type {CausalHubController} from "../../beats/causal-hub";
@@ -44,6 +48,7 @@ const props = defineProps<{
 const text = usePlotText();
 const state = props.state;
 const hosted = computed(() => props.hub.hosted.value);
+const stageActions = useSceneStageActions(CAUSAL_SCENE_ID);
 const tab = computed<CausalHubTab>(() => (hosted.value ? (state.tab ?? "net") : "net"));
 provide(HUB_TAB_KEY, tab);
 // 页面只在它是所在组的活动标签时挂着：挂着就报告前面是哪个页签，卸下清掉。
@@ -206,8 +211,10 @@ const revealSecret = (point: string): void => {
  */
 const root = shallowRef<HTMLElement | null>(null);
 const tabs = shallowRef<HTMLElement | null>(null);
+const actionsEl = shallowRef<HTMLElement | null>(null);
 const rootWidth = shallowRef(1200);
 const tabsWidth = shallowRef(320);
+const actionsWidth = shallowRef(0);
 const stacked = computed(() => rootWidth.value < 860);
 /** 首次冷切因果景时把重图谱画布延后一帧挂载，让点击切景后下一帧立刻呈现页面骨架。 */
 const canvasReady = shallowRef(typeof requestAnimationFrame !== "function");
@@ -216,6 +223,7 @@ let observer: ResizeObserver | null = null;
 let measureFrame = 0;
 let pendingRootW: number | undefined;
 let pendingTabsW: number | undefined;
+let pendingActionsW: number | undefined;
 const applyMeasured = (): void => {
     measureFrame = 0;
     if (pendingRootW !== undefined) {
@@ -230,12 +238,21 @@ const applyMeasured = (): void => {
     } else if (tabs.value !== null && tabs.value.offsetWidth > 0) {
         tabsWidth.value = tabs.value.offsetWidth;
     }
+    if (pendingActionsW !== undefined) {
+        actionsWidth.value = pendingActionsW;
+        pendingActionsW = undefined;
+    } else if (actionsEl.value !== null) {
+        actionsWidth.value = actionsEl.value.offsetWidth;
+    } else {
+        actionsWidth.value = 0;
+    }
 };
 const scheduleMeasure = (entries?: ReadonlyArray<ResizeObserverEntry>): void => {
     if (entries !== undefined) {
         for (const entry of entries) {
             if (entry.target === root.value) pendingRootW = Math.round(entry.contentRect.width);
             else if (entry.target === tabs.value) pendingTabsW = Math.round(entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width);
+            else if (entry.target === actionsEl.value) pendingActionsW = Math.round(entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width);
         }
     }
     if (typeof requestAnimationFrame !== "function") {
@@ -258,11 +275,17 @@ onMounted(() => {
     observer = new ResizeObserver((entries) => scheduleMeasure(entries));
     if (root.value !== null) observer.observe(root.value);
     if (tabs.value !== null) observer.observe(tabs.value);
+    if (actionsEl.value !== null) observer.observe(actionsEl.value);
 });
 watch(tabs, (element, before) => {
     if (before != null) observer?.unobserve(before);
     if (element !== null) observer?.observe(element);
     if (element !== null && observer === null) applyMeasured();
+}, {flush: "post"});
+watch(actionsEl, (element, before) => {
+    if (before != null) observer?.unobserve(before);
+    if (element !== null) observer?.observe(element);
+    applyMeasured();
 }, {flush: "post"});
 onBeforeUnmount(() => {
     observer?.disconnect();
@@ -273,7 +296,8 @@ onBeforeUnmount(() => {
     leaveTimers.clear();
 });
 const lead = computed(() => (stacked.value ? 12 : tabsWidth.value + 28));
-const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px`} : {}));
+const endPad = computed(() => (stacked.value || stageActions.actions.value.length === 0 ? 12 : Math.max(12, actionsWidth.value + 20)));
+const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px`, "--hub-end-pad": `${endPad.value}px`} : {}));
 </script>
 
 <template>
@@ -291,6 +315,9 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
                     data-causal-hub-tabs
                     @update:model-value="(value) => go(value as CausalHubTab)"
                 />
+            </div>
+            <div v-if="stageActions.actions.value.length > 0" ref="actionsEl" class="chp-actions">
+                <SceneActionStrip :actions="stageActions.actions.value" :compact="rootWidth < 1160" :divider="!stacked" @run="stageActions.run" />
             </div>
         </div>
         <div class="chp-panes">
@@ -374,16 +401,29 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
     flex-direction: column;
     background: var(--bg-panel);
 }
-/* 页签与各块自己的岛头同一条 46px：页签浮在上面，各块的岛头按 `--hub-start-pad` 让开 */
+/* 页签与场景动作和各块自己的岛头同一条 46px：左右两端浮在上面、中间透传，各块的岛头按 `--hub-start-pad` 与 `--hub-end-pad` 让开 */
 .chp-bar {
     position: absolute;
     z-index: 8;
     top: 0;
+    right: 0;
     left: 0;
     display: flex;
     height: 46px;
     align-items: center;
-    padding-left: 12px;
+    justify-content: space-between;
+    padding: 0 12px;
+    pointer-events: none;
+}
+.chp-tabs,
+.chp-actions {
+    pointer-events: auto;
+}
+.chp-actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    margin-left: auto;
 }
 .chp:not(.is-stacked) .chp-tabs :deep([data-value="net"]) {
     margin-right: 4px;
@@ -392,10 +432,13 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
     position: relative;
     flex: none;
     height: 44px;
+    gap: 8px;
     padding: 4px 12px 0;
+    pointer-events: auto;
 }
 .chp.is-stacked .chp-tabs {
-    max-width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
     overflow-x: auto;
     scrollbar-width: none;
 }

@@ -325,7 +325,7 @@ const SHOTS: readonly Shot[] = [
             await page.locator("[data-rp-composer]").getByRole("textbox", {name: "写下这一轮"}).fill(action);
             await page.keyboard.press("Enter");
             await page.locator("[data-rp-stage]").getByText("你就该走了").waitFor();
-            await page.locator('[data-titlebar-scene-action="radar"]').click();
+            await page.locator('[data-scene-action="radar"]').click();
             await page.locator("[data-rp-island] [data-rp-cell='地点']").getByText("旧邮局二层").waitFor();
         },
     },

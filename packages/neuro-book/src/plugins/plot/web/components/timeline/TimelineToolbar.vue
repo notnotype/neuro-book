@@ -69,7 +69,7 @@ const redoLabel = computed(() => desk.store.future.value.at(-1)?.label ?? "");
 </script>
 
 <template>
-    <header class="tlt" :class="{'is-narrow': narrow}" :style="lead === undefined ? undefined : {paddingInlineStart: `${lead}px`}" data-tl-toolbar>
+    <header class="tlt" :class="{'is-narrow': narrow}" :style="lead === undefined ? undefined : {paddingInlineStart: `${lead}px`, paddingInlineEnd: 'var(--hub-end-pad, 12px)'}" data-tl-toolbar>
         <DropdownMenu v-if="many" :items="lineItems" align="start" @select="onLine">
             <Button size="sm" variant="ghost" focus-ring="inset" :icon-class="lineIcon(desk.line.value)" :aria-label="t('time.line.pick', {line: desk.lineName(desk.line.value)})" data-tl-line>
                 <span class="tlt-line">{{ desk.lineName(desk.line.value) }}</span>

@@ -29,6 +29,7 @@ import type SettingsRow from "nbook/ui/settings/SettingsRow.vue";
 import type SkillChip from "nbook/ui/SkillChip.vue";
 import type FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import type TitleActions from "nbook/ui/menus/TitleActions.vue";
+import type SceneActionStrip from "nbook/ui/menus/SceneActionStrip.vue";
 import {localeSetting} from "nbook/plugins/settings/shared/contracts";
 import {appearanceSetting} from "nbook/plugins/workbench/shared/contracts";
 
@@ -324,6 +325,22 @@ export const labFixtures: LabFixture[] = [
             ];
         })(),
         subject: () => import("nbook/ui/menus/TitleActions.vue"),
+    }),
+    defineSubjectFixture<typeof SceneActionStrip>({
+        component: "SceneActionStrip",
+        events: ["run"],
+        scenes: [
+            {id: "writing-closed", label: "写作「本章剧情」：关闭态", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: false, disabledReason: null}]}}},
+            {id: "writing-dot", label: "写作「本章剧情」：待挑稿子安静微点", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: true, disabledReason: null, ariaLabel: "本章剧情，有新稿子待挑"}]}}},
+            {id: "writing-docked", label: "写作「本章剧情」：右岛停靠按下态", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: true, floating: false, badge: null, dot: false, disabledReason: null, ariaLabel: "本章剧情，已打开"}]}}},
+            {id: "writing-floating", label: "写作「本章剧情」：轻浮窗按下态", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: true, floating: true, badge: null, dot: false, disabledReason: null, ariaLabel: "本章剧情，浮窗已打开"}]}}},
+            {id: "writing-compact-dot", label: "写作窄栏纯图标（340–460px）：保留微点", input: {props: {divider: true, compact: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: true, disabledReason: null, ariaLabel: "本章剧情，有新稿子待挑"}]}}},
+            {id: "writing-empty-floating", label: "写作无标签空态原位浮放（带微点）", input: {props: {floating: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: true, disabledReason: null, ariaLabel: "本章剧情，有新稿子待挑"}]}}},
+            {id: "canon-pending", label: "设定「待处理」：2 条待处理与 0 条占位", input: {props: {divider: true, actions: [{id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 2, hasBadge: true, dot: false, disabledReason: null, ariaLabel: "待处理，2 条"}]}}},
+            {id: "disabled", label: "不可用：禁用并说明原因", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, badge: null, dot: false, disabledReason: "先打开一章正文"}]}}},
+            {id: "english", label: "英文界面（Chapter plot + quiet dot）", input: {props: {divider: true, actions: [{id: "cheat", title: "Chapter plot", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: true, disabledReason: null, ariaLabel: "Chapter plot, new drafts ready"}]}}},
+        ],
+        subject: () => import("nbook/ui/menus/SceneActionStrip.vue"),
     }),
     defineLabFixture<typeof InlineChip>({
         component: "InlineChip",

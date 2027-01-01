@@ -138,8 +138,7 @@ test("写作景里还没打开正文就点“并排看编排”：打开这一�
     const fresh = await startAt(join(tmp, "fresh-state"), join(tmp, "Fresh"));
     try {
         await page.goto(new URL("/?project=book", fresh.url).href);
-        const titlebar = page.locator("[data-workbench-titlebar]");
-        await titlebar.locator('[data-titlebar-scene-action="cheat"]').click();
+        await page.locator('[data-scene-action="cheat"]').click();
         const cheat = page.locator("[data-plot-chapter-cheat]");
         await cheat.locator("[data-cheat-pick-chapter]").first().click();
         // 点了就是打开那一章的正文，面板跟着它走；正文关掉以后面板留着刚看的那一章。

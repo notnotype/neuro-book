@@ -202,7 +202,7 @@ test("生成简报、复制全文、跑体检看到发现与原句；写作景�
     // 写作景的右岛：同一章、同一份结果。
     await page.locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
     await page.getByRole("tab", {name: "用钱说话"}).first().click();
-    await page.locator('[data-titlebar-scene-action="cheat"]').click();
+    await page.locator('[data-scene-action="cheat"]').click();
     const island = page.locator("[data-plot-chapter-cheat]:visible");
     await expect(island).toHaveAttribute("data-cheat-chapter", "2");
     if (await island.locator("[data-chapter-check]").count() === 0) await openLoop(page);

@@ -11,9 +11,12 @@ import {computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch}
 
 import {Button} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
+import SceneActionStrip from "nbook/ui/menus/SceneActionStrip.vue";
+import {useSceneStageActions} from "nbook/ui/menus/scene-actions";
 
 import type {ChapterWordCounts} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+import {ARRANGE_SCENE_ID} from "../../../shared/scenes";
 
 import type {PlotAuthorClient} from "../../author";
 import {nodesPerChapter} from "../../beats/arrange-axis";
@@ -52,10 +55,22 @@ const props = withDefaults(defineProps<{
 
 const text = usePlotText();
 const port = useText();
+const stageActions = useSceneStageActions(ARRANGE_SCENE_ID);
+const rootRef = useTemplateRef<HTMLElement>("rootRef");
+const arrangeWidth = shallowRef(1200);
+const arrangeCompact = computed(() => arrangeWidth.value < 720);
+let arrangeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
     if (props.reads.connection.value !== "no-project") {
         void props.beatsStore.ensureLoaded();
+    }
+    if (typeof ResizeObserver !== "undefined" && rootRef.value !== null) {
+        arrangeObserver = new ResizeObserver((entries) => {
+            const w = entries[entries.length - 1]?.contentRect.width ?? rootRef.value?.clientWidth ?? 0;
+            if (w > 0) arrangeWidth.value = Math.round(w);
+        });
+        arrangeObserver.observe(rootRef.value);
     }
 });
 
@@ -149,6 +164,7 @@ onMounted(() => {
     }
 });
 onBeforeUnmount(() => {
+    arrangeObserver?.disconnect();
     if (canvasReadyFrame) cancelAnimationFrame(canvasReadyFrame);
     if (props.island?.page.value === islandPage) props.island.page.value = null;
     props.chapterWords?.want([]);
@@ -156,7 +172,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="cap-root" data-plot-page="arrange">
+    <div ref="rootRef" class="cap-root" data-plot-page="arrange">
         <div v-if="props.reads.connection.value === 'no-project'" class="cap-center">
             <p class="cap-muted">{{ text("page.unbound") }}</p>
         </div>
@@ -199,6 +215,9 @@ onBeforeUnmount(() => {
                     @update:rhythm-open="(open) => (props.state.rhythm = open)"
                     @update:strands-shown="(shown) => (props.state.strands = shown)"
                 >
+                    <template v-if="stageActions.actions.value.length > 0" #scene-actions>
+                        <SceneActionStrip :actions="stageActions.actions.value" :compact="arrangeCompact" divider @run="stageActions.run" />
+                    </template>
                     <template #rhythm="{axis, beats, written}">
                         <ArrangeRhythm :axis="axis" :words="wordsOf" :beats="beats" :written="written" :nodes="nodesOf" :now="nowChapter" />
                     </template>

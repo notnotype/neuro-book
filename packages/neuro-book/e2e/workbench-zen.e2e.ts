@@ -107,7 +107,7 @@ test("平时稿纸变窄重新折行，正在看的那一行停在原来的高�
     const top = await caretTop();
     const width = async (): Promise<number> => (await prose(page).boundingBox())!.width;
     const before = await width();
-    const cheat = page.locator('[data-titlebar-scene-action="cheat"]');
+    const cheat = page.locator('[data-scene-action="cheat"]');
     await cheat.click();
     await expect.poll(width).toBeLessThan(before - 40);
     await expect.poll(async () => Math.abs(await caretTop() - top)).toBeLessThanOrEqual(2);

@@ -58,6 +58,8 @@ const props = withDefaults(defineProps<{
     floats?: ReadonlyArray<GridFloatInput>;
     /** 不画标签条的主画布编辑组 id（如因果/编排景）：切换瞬间同步按 0 头高排版，不等 ResizeObserver 晚一帧回调导致主区竖跳 40px。 */
     stagePanel?: string | null;
+    /** 其余不画标签条的编辑组 id（如场景模式无打开标签的空画布）：同样同步按 0 头高排版。 */
+    headlessEditorPanels?: ReadonlySet<string>;
     /** 不留卡片的缝：禅模式里唯一的那块编辑组铺满窗口。颜色、圆角与投影的变量由外壳写。 */
     bare?: boolean;
     /**
@@ -65,7 +67,7 @@ const props = withDefaults(defineProps<{
      * 内容裁在这一列的卡片里，滑走的与换上来的之间隔一条缝。
      */
     swap?: Omit<GridSwap, "gap" | "window"> | null;
-}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, sceneHidden: () => new Set<string>(), sceneParts: () => new Set<string>(), lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, bare: false, swap: null});
+}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, sceneHidden: () => new Set<string>(), sceneParts: () => new Set<string>(), lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, headlessEditorPanels: () => new Set<string>(), bare: false, swap: null});
 
 const emit = defineEmits<{
     (event: "extent", extent: GridExtent | null): void;
@@ -233,7 +235,7 @@ const vEditorHead: Directive<HTMLElement> = {
  */
 function resolveEditorHeadHeight(panel: string): number {
     const measured = editorHeadHeights.value[panel];
-    if (panel === props.stagePanel) {
+    if (panel === props.stagePanel || props.headlessEditorPanels.has(panel)) {
         if (measured === undefined || measured === EDITOR_HEAD_ONE_ROW) return 0;
         return measured;
     }

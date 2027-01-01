@@ -22,7 +22,7 @@
 - 会话开始时焦点在原生输入框里（`input`、`textarea`；编辑器区里的除外）：菜单里的撤销、重做禁用并说明原因，根上带 `data-titlebar-native-editing`。
 - 菜单里的键盘由 nb-ui `Menubar`、`DropdownMenu` 负责（上下键、Home、End、Enter、Escape）。
 - 搜索按钮发 `search`；布局按钮发 `toggle-part`；点书名发 `open-book`（两种模式一样），没有打开作品时发 `open-project`。“打开项目…”“回到书架”在“文件”菜单与书籍信息窗口里。
-- 双维切换器发 `set-mode`（IDE 与场景模式均采用无底槽浮纸 `ViewSwitch`，`28px` 高、`8px` 圆角）。场景模式里换场景发 `select-scene`，场景动作发 `run-scene-action`，☰ 里的“软件设置”发 `toggle-settings`；菜单里的这一项与应用菜单项仍等菜单收完、焦点交还以后才发出。场景模式左岛收起/展开下沉至左岛头与主区左上角，头像、设置齿轮与明暗按钮移至最底细栏，不再经顶栏。
+- 双维切换器发 `set-mode`（IDE 与场景模式均采用无底槽浮纸 `ViewSwitch`，`28px` 高、`8px` 圆角）。场景模式里换场景发 `select-scene`，☰ 里的“软件设置”发 `toggle-settings`；菜单里的这一项与应用菜单项仍等菜单收完、焦点交还以后才发出。场景模式顶栏右段只留「场景 / IDE」（场景动作已迁至各自主画布头栏最右端）；左岛收起/展开下沉至左岛头与主区左上角，头像、设置齿轮与明暗按钮移至最底细栏，不再经顶栏。
 - 标志按钮发 `back-to-shelf`；按下后指针移动超过 4px 再松开不算点击（想拖窗口却按在了标志上），键盘触发的照常。
 
 ## 数据
@@ -48,8 +48,6 @@ type Props = {
     scenes?: ReadonlyArray<TitleBarSceneItem>;
     /** 当前激活的场景 id。 */
     activeSceneId?: string;
-    /** 当前场景在右侧的动作（`titlebarActions`），外壳算好按下态、计数与可用性。 */
-    sceneActions?: ReadonlyArray<ShownSceneAction>;
     /** 此刻生效的明暗：明暗按钮画相反的那一个；不给时 IDE 模式不画它。 */
     appearance?: "light" | "dark";
     /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，不画齿轮，应用菜单里也没有“软件设置”。 */
@@ -69,7 +67,6 @@ type Emits = {
     "back-to-shelf": [];
     "select-scene": [sceneId: string];
     "set-mode": [mode: "scene" | "ide"];
-    "run-scene-action": [actionId: string];
     "set-appearance": [appearance: "light" | "dark"];
     "toggle-settings": [];
     "focus-waiting-bot": [];

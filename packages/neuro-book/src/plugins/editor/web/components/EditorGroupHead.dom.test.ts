@@ -86,3 +86,29 @@ describe("EditorGroupHead 的组顶部提示", () => {
         expect(wrapper.get("[data-editor-notice] span").text()).toBe("Cannot open user://x.md: only files in the project can be opened to continue writing");
     });
 });
+
+describe("EditorGroupHead 的场景动作承接位（workbench-shell 输出 46）", () => {
+    it("场景模式把场景动作画在标签栏最右端，点击发出 scene-action；未传 sceneActions 时不渲染，不改动 IDE 结构", async () => {
+        const {wrapper} = mounted();
+        expect(wrapper.find("[data-scene-action]").exists()).toBe(false);
+        await wrapper.setProps({
+            sceneMode: true,
+            sceneActions: [{
+                id: "cheat",
+                title: "本章剧情",
+                icon: "i-lucide-panel-right",
+                pressed: false,
+                floating: false,
+                badge: null,
+                dot: true,
+                disabledReason: null,
+                ariaLabel: "本章剧情，有新稿子待挑",
+            }],
+        });
+        const btn = wrapper.get('[data-scene-action="cheat"]');
+        expect(btn.attributes("aria-label")).toBe("本章剧情，有新稿子待挑");
+        expect(btn.find("[data-scene-action-dot]").exists()).toBe(true);
+        await btn.trigger("click");
+        expect(wrapper.emitted("scene-action")).toEqual([["cheat"]]);
+    });
+});

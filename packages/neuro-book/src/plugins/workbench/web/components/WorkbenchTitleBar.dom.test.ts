@@ -264,7 +264,6 @@ describe("WorkbenchTitleBar", () => {
             {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"},
             {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"},
         ];
-        const action = {id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 3, dot: false, disabledReason: null};
         const line: StripEntry = {id: "nbook.canon.pinned-line", title: "故事线", alignment: "left", order: 10, priority: 50, command: {id: "nbook.canon.unpin-line", args: {}}, dismisses: true, text: "在看「回溯以后」", tooltip: null, state: "warning", icon: {name: "i-lucide-git-branch", spin: false, muted: false}, hover: null, disabledReason: null};
         const MockAvatar = markRaw(defineComponent({
             name: "MockAccountAvatar",
@@ -272,7 +271,7 @@ describe("WorkbenchTitleBar", () => {
             setup: (props) => () => h("button", {type: "button", "data-account-avatar": "", "data-placement": props.placement, "aria-label": "登录 NeuroBook"}, "夏"),
         }));
         const mountScene = (extra: Record<string, unknown> = {}) => mount(WorkbenchTitleBar, {
-            props: {project: "星瑕", menus, searchShortcut: null, layout, items: [line], shelf: "回到书架", mode: "scene" as const, scenes, activeSceneId: "nbook.scene.writing", sceneActions: [action], appearance: "light" as const, settings: {open: false}, account: MockAvatar, ...extra},
+            props: {project: "星瑕", menus, searchShortcut: null, layout, items: [line], shelf: "回到书架", mode: "scene" as const, scenes, activeSceneId: "nbook.scene.writing", appearance: "light" as const, settings: {open: false}, account: MockAvatar, ...extra},
             global: {provide: provideText(workbenchTestText("zh-CN"))},
             attachTo: document.body,
         });
@@ -290,17 +289,15 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("场景顶栏右端次序为「动作｜场景/IDE」，不画重复的日夜、齿轮与头像；应用菜单里仍有软件设置", async () => {
+        it("场景顶栏右端只留「场景 / IDE」，不画场景动作、日夜、齿轮与头像；应用菜单里仍有软件设置", async () => {
             const wrapper = mountScene();
             expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
             expectGrouped(wrapper.element);
             const end = wrapper.get(".scene-bar__end").element;
-            const ordered = [...end.querySelectorAll("[data-titlebar-scene-action], [data-titlebar-mode-switch], [data-titlebar-appearance], [data-titlebar-settings], [data-account-avatar]")].map((el) =>
-                el.hasAttribute("data-titlebar-scene-action") ? "action"
-                    : el.hasAttribute("data-titlebar-mode-switch") ? "mode"
-                        : "unexpected",
+            const ordered = [...end.querySelectorAll("[data-scene-action], [data-titlebar-scene-action], [data-titlebar-mode-switch], [data-titlebar-appearance], [data-titlebar-settings], [data-account-avatar]")].map((el) =>
+                el.hasAttribute("data-titlebar-mode-switch") ? "mode" : "unexpected",
             );
-            expect(ordered).toEqual(["action", "mode"]);
+            expect(ordered).toEqual(["mode"]);
             expect(wrapper.find("[data-titlebar-appearance]").exists()).toBe(false);
             expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
             expect(wrapper.find("[data-account-avatar]").exists()).toBe(false);
@@ -345,15 +342,16 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("最窄档（390px）先收作品名、前置条目与场景动作进 ☰，保留场景下拉与 IDE 按钮", async () => {
+        it("最窄档（390px）收作品名与前置条目进 ☰，保留场景下拉与 IDE 按钮，不画场景动作", async () => {
             const WorkbenchSceneBar = (await import("./WorkbenchSceneBar.vue")).default;
             const wrapper = mount(WorkbenchSceneBar, {
-                props: {width: 390, project: "星瑕", scenes, activeSceneId: "nbook.scene.writing", actions: [action], leading: [line], menuItems: [{id: "settings", label: "软件设置"}]},
+                props: {width: 390, project: "星瑕", scenes, activeSceneId: "nbook.scene.writing", leading: [line], menuItems: [{id: "settings", label: "软件设置"}]},
                 global: {provide: provideText(workbenchTestText("zh-CN"))},
                 attachTo: document.body,
             });
             expect(wrapper.get("[data-scene-tier]").attributes("data-scene-tier")).toBe("narrow");
             expect(wrapper.find("[data-titlebar-scene-action]").exists()).toBe(false);
+            expect(wrapper.find("[data-scene-action]").exists()).toBe(false);
             expect(wrapper.find("[data-titlebar-scene-dropdown]").exists()).toBe(true);
             expect(wrapper.find("[data-titlebar-mode-switch]").exists()).toBe(true);
             wrapper.unmount();
@@ -375,7 +373,7 @@ describe("WorkbenchTitleBar", () => {
         it("窄于 1020px 时整排场景优雅收敛为单个「当前场景 ▾」下拉选择器，选中场景发 select-scene", async () => {
             const WorkbenchSceneBar = (await import("./WorkbenchSceneBar.vue")).default;
             const wrapper = mount(WorkbenchSceneBar, {
-                props: {width: 920, project: "星瑕", scenes, activeSceneId: "nbook.scene.writing", actions: [action], leading: [line], menuItems: [{id: "settings", label: "软件设置"}]},
+                props: {width: 920, project: "星瑕", scenes, activeSceneId: "nbook.scene.writing", leading: [line], menuItems: [{id: "settings", label: "软件设置"}]},
                 global: {provide: provideText(workbenchTestText("zh-CN"))},
                 attachTo: document.body,
             });
@@ -392,21 +390,8 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("右侧：动作带计数与按下态，不可用时写原因；“IDE”发 set-mode 且 IDE 模式同样用 ViewSwitch", async () => {
+        it("右侧：“IDE”发 set-mode 且 IDE 模式同样用 ViewSwitch，IDE 顶栏明暗按钮照常发 set-appearance", async () => {
             const wrapper = mountScene();
-            const button = wrapper.get('[data-titlebar-scene-action="pending"]');
-            expect(button.attributes("aria-label")).toBe("待处理 3");
-            expect(button.attributes("aria-pressed")).toBe("false");
-            expect(button.get("[data-scene-action-badge]").text()).toBe("3");
-            await button.trigger("click");
-            expect(wrapper.emitted("run-scene-action")).toEqual([["pending"]]);
-            await wrapper.setProps({sceneActions: [{...action, pressed: null, badge: null, dot: true, disabledReason: "还没打开作品"}]});
-            const disabled = wrapper.get('[data-titlebar-scene-action="pending"]');
-            expect(disabled.attributes("disabled")).toBeDefined();
-            expect(disabled.attributes("title")).toBe("还没打开作品");
-            expect(disabled.attributes("aria-pressed")).toBeUndefined();
-            expect(disabled.find("[data-scene-action-dot]").exists()).toBe(true);
-
             await wrapper.get('[data-testid="mode-ide"]').trigger("click");
             expect(wrapper.emitted("set-mode")).toEqual([["ide"]]);
 
