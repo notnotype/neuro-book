@@ -9,8 +9,8 @@ import type {ComputedRef, Ref} from "vue";
 import type {WriteStatus} from "./chapter-write";
 import type {ChapterPlot} from "./use-chapter-plot";
 
-/** 有底栏的三张：粗纲、节拍、细纲；别的页为 null。 */
-export type DockPage = "draft" | "items" | "outline" | null;
+/** 有底栏的两张：粗纲、节拍；别的页为 null。 */
+export type DockPage = "draft" | "items" | null;
 /** 由谁来说：粗纲与拆分（`ChapterDraftDock`）、拆完那句、写正文与对上正文、刚改了什么、节拍写了几条。 */
 export type DockTurn = "draft" | "split" | "write" | "reply" | "count";
 
@@ -80,13 +80,13 @@ export function useDock({plot, page, detached, outdated, status, reply}: {
         outdated: outdated.value,
     }));
     const turn = computed(() => dockTurn(input.value));
-    const drafted = computed(() => turn.value === "draft" || (page.value === "draft" && turn.value !== "split"));
-    const stepless = computed(() => page.value === "outline" && split.state.value.kind === "failed");
+    const drafted = computed(() => turn.value === "draft" || ((page.value === "draft" || outdated.value) && turn.value !== "split"));
+    const stepless = computed(() => false);
     const written = computed(() => (slot.value?.draft.text.trim() ?? "") !== "");
     return {
         turn, drafted, stepless,
         key: computed(() => (drafted.value ? "draft" : turn.value === "reply" ? `reply:${reply.value?.text ?? ""}` : turn.value === "split" ? `split:${split.done.value?.revision ?? ""}` : turn.value === "write" ? `write:${status.value?.id ?? ""}` : "count")),
         leads: computed(() => split.available && drafted.value && !stepless.value && (live.splitting.value || outdated.value || (page.value === "draft" && (written.value || split.behind.value)))),
-        speaks: () => page.value !== "draft" && page.value !== null && dockTurn({...input.value, write: "done"}) === "write",
+        speaks: () => page.value === "items" && dockTurn({...input.value, write: "done"}) === "write",
     };
 }

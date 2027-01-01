@@ -33,6 +33,7 @@ import {MARK_IDS} from "../../shared/declarations";
 import {drafts} from "../../testing/world";
 import {createPlotAuthorClient} from "../author";
 import type {PlotAuthorClient} from "../author";
+import type {CheatPane, LegacyCheatPane} from "../beats/chapter-pane";
 import type {ChapterWriting} from "../beats/chapter-write";
 import type {DraftPlace} from "../beats/draft-place";
 import type {FirstChapter} from "../beats/first-chapter-record";
@@ -88,7 +89,7 @@ export const chapterFile = (id: string): string => `project://manuscripts.binder
 export const told = (chapter: string, order: number, marks: readonly Mark[] = []): TellingDraft => ({source: "outline", chapter, order, anchor: `${chapter}-${String(order)}`, marks: [...marks]});
 export const present = (...ids: readonly string[]) => ids.map((who) => ({who, role: "present" as const}));
 
-export function show(world: {readonly reads: CanonReads; readonly client: PlotAuthorClient}, chapter: string, place?: Ref<DraftPlace>, firstChapter: FirstChapter | null = null, writing: ChapterWriting | null = null, prepare: (store: PlotBeatsSharedStore) => void = () => undefined) {
+export function show(world: {readonly reads: CanonReads; readonly client: PlotAuthorClient}, chapter: string, place?: Ref<DraftPlace>, firstChapter: FirstChapter | null = null, writing: ChapterWriting | null = null, prepare: (store: PlotBeatsSharedStore) => void = () => undefined, initialState: LegacyCheatPane | null = null) {
     const store = createPlotBeatsSharedStore(world.reads, world.client);
     cleanups.push(() => store.dispose());
     prepare(store);
@@ -96,13 +97,14 @@ export function show(world: {readonly reads: CanonReads; readonly client: PlotAu
     const call = (name: string) => (...given: unknown[]): void => void calls.push([name, ...given]);
     const activeDocument = ref(chapter === "" ? "" : chapterFile(chapter));
     const shared = {reads: world.reads, client: world.client, beatsStore: store, activeDocument, onOpenEntry: call("entry"), onOpenModels: call("models")};
-    // 同工作台：草稿不叠着时另有一块画它。
+    // 同工作台：草稿不留在粗纲页时另有一块画它。
     const wrapper = mount(defineComponent(() => () => h(Fragment, [
         h(ChapterCheatView, {
             ...shared,
             draftPlace: place?.value ?? null,
             firstChapter,
             writing,
+            initialState,
             onOpenCausalNet: call("net"), onOpenArrange: call("arrange"), onOpenArrangeSplit: call("split"),
             onOpenLedger: call("ledger"), onOpenDecisions: call("decisions"), onOpenSecrets: call("secrets"),
         }),
@@ -114,7 +116,7 @@ export function show(world: {readonly reads: CanonReads; readonly client: PlotAu
     cleanups.push(() => wrapper.unmount());
     const items = (): string[] => wrapper.findAll("[data-cheat-beat] [data-cheat-toggle], [data-cheat-beat] [data-cheat-edit-text]").map((item) => (item.element instanceof HTMLTextAreaElement ? `改：${item.element.value}` : item.text()));
     const row = (sentence: string) => wrapper.findAll("[data-cheat-beat]").find((item) => item.find("[data-cheat-toggle]").exists() && item.get("[data-cheat-toggle]").text().includes(sentence))!;
-    const go = async (tab: "write" | "outline" | "people" | "seeds"): Promise<void> => {
+    const go = async (tab: CheatPane): Promise<void> => {
         await wrapper.get(`[data-tab-value="${tab}"]`).trigger("click");
         await waitUntil("换了页", () => wrapper.find(`[data-cheat-pane="${tab}"]`).exists());
     };

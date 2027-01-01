@@ -25,7 +25,6 @@ import ReadFailure from "../ReadFailure.vue";
 import ChapterBeatEditor from "./ChapterBeatEditor.vue";
 import ChapterBeatsLeaf from "./ChapterBeatsLeaf.vue";
 import ChapterCard from "./ChapterCard.vue";
-import ChapterOutlineLeaf from "./ChapterOutlineLeaf.vue";
 import ChapterPeoplePane from "./ChapterPeoplePane.vue";
 import ChapterSeedsPane from "./ChapterSeedsPane.vue";
 import ChapterSheetHead from "./ChapterSheetHead.vue";
@@ -56,18 +55,18 @@ const plot = useSharedChapterPlot({
     reads: props.reads, client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, follow: null, firstChapter: props.firstChapter, places: props.places,
     onOpenCausalNet: props.onOpenCausalNet, onOpenArrange: props.onOpenArrange, onOpenChapter: props.onOpenChapter, onOpenEntry: props.onOpenEntry,
 });
-const {loaded, chapterId, chapter, titleOf, chapterNo, chapterFull, readonlyReason, people, items, instruct, session, writes, actor, wholeBook, secret, seeds, peopleReads, outlineCount, peopleView, seedsView, stale, headProps, pickChapter, called} = plot;
+const {loaded, chapterId, chapter, titleOf, chapterNo, chapterFull, readonlyReason, people, items, written, instruct, session, writes, split, live, actor, wholeBook, secret, seeds, peopleReads, peopleView, seedsView, stale, headProps, pickChapter, called} = plot;
 const {reply} = writes;
+const beatsCount = computed(() => (items.value.length === 0 ? text("cheat.beatsZero") : text("cheat.beatsCount", {total: items.value.length, written: written.value})));
+const draftBehind = computed(() => split.available && split.plan.value.before && split.behind.value && !live.working.value && !live.splitting.value);
 
-const PANE = {beats: null, outline: "outline", relations: "people", knowing: "people", present: "people", wants: "seeds", seeds: "seeds", due: "seeds"} as const satisfies Readonly<Record<PlotCard, ReadPane | null>>;
+const PANE = {beats: null, relations: "people", knowing: "people", present: "people", wants: "seeds", seeds: "seeds", due: "seeds"} as const satisfies Readonly<Record<PlotCard, ReadPane | null>>;
 const pane = PANE[props.card];
 plot.watchPanes(() => new Set(pane === null ? [] : [pane]));
 /** 内容写的是哪一章：等着换的时候还是上一章的，窗头跟着内容走。 */
 const showing = computed(() => (pane === "people" ? peopleView.value.chapter : pane === "seeds" ? seedsView.value.chapter : (chapterId.value ?? "")));
 provide(CARD_FRAME, {places: props.places, floating: props.card, chapter: () => (showing.value === "" ? null : titleOf(showing.value)), fit: (height) => props.onFit?.(height)});
-/** 几扇的头都是章名：右边先写这一扇是什么，叠着露出头时分得清。 */
-const counted = (count: string | null): string => [text(CARD_NAMES[props.card]), ...(count === null ? [] : [count])].join(text("fmt.dot"));
-const held = computed(() => pane !== null && pane !== "outline" && stale[pane].value);
+const held = computed(() => pane !== null && stale[pane].value);
 
 const root = useTemplateRef<HTMLElement>("root");
 useKeepFocus(() => root.value);
@@ -102,10 +101,11 @@ const dy = computed<{readonly at: number; readonly by: number}>((before) => {
             <ReadFailure v-if="!loaded && props.beatsStore.error.value !== null" :failure="props.beatsStore.error.value" @retry="props.beatsStore.retry()" />
             <p v-else class="cp-blank" role="status">{{ text(props.reads.connection.value === "no-project" ? "page.unbound" : loaded ? "cheat.noChapterTitle" : "page.loading") }}</p>
         </ChapterCard>
-        <ChapterCard v-else-if="props.card === 'beats' || props.card === 'outline'" :card="props.card">
-            <template #sheet="{attrs}"><ChapterSheetHead v-bind="{...headProps, ...attrs}" :count="counted(props.card === 'outline' ? outlineCount : items.length === 0 ? null : text('cheat.count', {count: items.length}))" @pick="pickChapter" /></template>
-            <ChapterOutlineLeaf v-if="props.card === 'outline'" :plot="plot" />
-            <div v-else class="ccw__swap"><Transition name="cp-swap"><div :key="chapter.id"><ChapterBeatsLeaf v-for="id in [chapter.id]" :key="id" :plot="plot" :chapter-id="id" /></div></Transition></div>
+        <ChapterCard v-else-if="props.card === 'beats'" :card="props.card">
+            <template #sheet="{attrs}">
+                <ChapterSheetHead v-bind="{...headProps, ...attrs}" :heading="text('cheat.items')" :count="beatsCount" :badge="draftBehind ? text('cheat.split.draftChanged') : null" @pick="pickChapter" />
+            </template>
+            <div class="ccw__swap"><Transition name="cp-swap"><div :key="chapter.id"><ChapterBeatsLeaf v-for="id in [chapter.id]" :key="id" :plot="plot" :chapter-id="id" /></div></Transition></div>
             <template #foot>
                 <Transition name="nb-ui-expand"><div v-if="reply !== null" class="ccw__dock nb-ui-expand"><div><p class="cp-dock" role="status" data-cheat-card-dock><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text">{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="plot.stepHistory('undo', root)">{{ text("cheat.takeBack") }}</button></p></div></div></Transition>
             </template>

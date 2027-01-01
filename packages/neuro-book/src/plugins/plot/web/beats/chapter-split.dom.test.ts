@@ -16,6 +16,7 @@ import {chapterFile, chapterPlotVenue, cleanups, itemsAre, seed, setupWorld, sho
 import type {Shown} from "../testing/chapter-plot";
 import {composeMoveItemToChapter} from "../../core/beats/chapter-items";
 import type {PlotAuthorClient} from "../author";
+import {cheatSessionOf} from "./chapter-cheat-session";
 import {chapterDraftsOf} from "./chapter-draft-store";
 import {createChapterSplits, provideChapterSplits, STOP_GUARD_MS, TAKE_OVER_MS} from "./chapter-split";
 import type {ChapterSplits} from "./chapter-split";
@@ -37,7 +38,7 @@ async function open(options: {readonly chapter?: string; readonly draft?: string
     const client: PlotAuthorClient = {...world.client, split: stand.split};
     const chapter = options.chapter ?? CHAPTER;
     const make = (store: PlotBeatsSharedStore, mine: PlotAuthorClient): ChapterSplits => {
-        const made = createChapterSplits({project: "P", window: crypto.randomUUID(), client: mine, flows: stand.flows, drafts: chapterDraftsOf(mine), store, blocked: () => blocked, text: (key) => key, report: () => undefined, clock});
+        const made = createChapterSplits({project: "P", window: crypto.randomUUID(), client: mine, flows: stand.flows, drafts: chapterDraftsOf(mine), session: cheatSessionOf(mine), store, blocked: () => blocked, text: (key) => key, report: () => undefined, clock});
         cleanups.push(() => made.dispose());
         provideChapterSplits(mine, made);
         return made;
@@ -48,7 +49,7 @@ async function open(options: {readonly chapter?: string; readonly draft?: string
     await drafts.flush(chapter);
     const shown = show({reads: world.reads, client}, chapter, undefined, null, null, (store) => (splits = make(store, client)));
     await waitUntil("面板读到了", () => shown.wrapper.find("[data-cheat-dock]").exists(), WAIT);
-    if (shown.wrapper.find('[data-cheat-turn="draft"]').exists()) await shown.wrapper.get('[data-cheat-turn="draft"]').trigger("click");
+    if (shown.wrapper.find('[data-cheat-pane="draft"]').exists() === false) await shown.go("draft");
     const step = (id: string) => shown.wrapper.find(`[data-cheat-split="${id}"]`);
     const click = async (selector: string): Promise<void> => {
         await waitUntil(`有 ${selector}`, () => shown.wrapper.find(selector).exists(), WAIT);
@@ -62,8 +63,8 @@ const pay = (ids: Readonly<Record<string, string>>): SplitBeat[] => [
     beat("星瑕把钱都给了星瑾。", "星瑕把钱都给了星瑾", {cast: [{who: ids["tmp:xia"]!, role: "present"}], patches: [{op: "set", at: {entry: ids["tmp:xia"]!, path: "panel.金钱"}, value: 0}]}),
     beat("她转身走了", "星瑕转身走了", {causes: [{nth: 0}]}),
 ];
-/** 纸翻在哪一面。 */
-const leaf = (shown: Shown): string | undefined => shown.wrapper.find("[data-cheat-leaf]").attributes("data-cheat-leaf");
+/** 当前停在哪一页。 */
+const paneOf = (shown: Shown): string | undefined => shown.wrapper.find("[data-cheat-pane]").attributes("data-cheat-pane");
 const lines = (shown: Shown): string[] => shown.wrapper.findAll("[data-cheat-split-line]").map((line) => line.text());
 const told = (shown: Shown, chapter = CHAPTER): string[] => {
     const state = shown.store.beatState()!;
@@ -72,13 +73,13 @@ const told = (shown: Shown, chapter = CHAPTER): string[] => {
 const said = (shown: Shown): string => shown.wrapper.get("[data-cheat-split-done]").text();
 
 describe("拆出节拍", () => {
-    it("开拆就翻到节拍，一条条冒出来，没写进去以前不算数；拆完说多了几条、几条改设定；单独去掉一处以后仍是一步撤回，粗纲一字不动", async () => {
+    it("开拆就自动到节拍页，一条条冒出来，没写进去以前不算数；拆完说多了几条、几条改设定并给去看细纲；单独去掉一处以后仍是一步撤回，粗纲一字不动", async () => {
         const {shown, stand, ids, click, dockSays, drafts, step} = await open();
-        expect(leaf(shown)).toBe("draft");
+        expect(paneOf(shown)).toBe("draft");
         await click('[data-cheat-split="split"]');
         await dockSays("正在拆");
         await waitUntil("开始了", () => stand.started.length === 1);
-        await waitUntil("翻到节拍", () => leaf(shown) === "items");
+        await waitUntil("切到节拍页", () => paneOf(shown) === "beats");
         expect(shown.wrapper.get("[data-cheat-split-progress]").text()).toContain("正在从粗纲里拆出节拍");
         expect(shown.wrapper.find("[data-cheat-split-more]").exists()).toBe(true);
         expect(stand.started[0]).toMatchObject({chapter: CHAPTER, line: "main", text: DRAFT, passed: []});
@@ -91,6 +92,7 @@ describe("拆出节拍", () => {
         await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
         await waitUntil("说拆了几条", () => shown.wrapper.find("[data-cheat-split-done]").exists());
         expect(said(shown)).toBe("拆出 2 条 · 1 条改设定");
+        expect(shown.wrapper.find('[data-cheat-next="outline"]').exists()).toBe(false);
         expect([lines(shown), shown.wrapper.find("[data-cheat-split-progress]").exists()]).toEqual([[], false]);
         await waitUntil("运行收掉了", () => stand.finished.length === 1);
 
@@ -104,7 +106,7 @@ describe("拆出节拍", () => {
         await click("[data-cheat-split-undo]");
         await waitUntil("一步全撤回", () => shown.items().length === 0, WAIT);
         expect(drafts.slot(CHAPTER)!.draft.text).toBe(DRAFT);
-        await click('[data-cheat-turn="draft"]');
+        await shown.go("draft");
         // “已撤销”那句留着，按钮不能被它挡掉。
         expect(shown.wrapper.find("[data-cheat-undo-notice]").exists()).toBe(true);
         await waitUntil("又能拆", () => step("split").exists(), WAIT);
@@ -123,7 +125,7 @@ describe("拆出节拍", () => {
         await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
         await click("[data-cheat-split-undo]");
         await waitUntil("说撤回了", () => shown.items().length === 0 && shown.wrapper.find("[data-cheat-undo-notice]").exists(), WAIT);
-        await click('[data-cheat-turn="draft"]');
+        await shown.go("draft");
         await click('[data-cheat-split="split"]');
         await waitUntil("又开始了", () => stand.started.length === 2);
         stand.ready(pay(ids));
@@ -139,9 +141,10 @@ describe("拆出节拍", () => {
         stand.ready([beat("星瑕走了。", "星瑕走了")], {passed: ["这里要虐一点"]});
         await itemsAre(shown, ["星瑕走了"]);
         await waitUntil("记下来", () => drafts.slot(CHAPTER)!.draft.passed?.length === 1);
-        await shown.wrapper.get('[data-cheat-turn="draft"]').trigger("click");
-        await waitUntil("已经对上", () => step("outline").exists() || shown.wrapper.find("[data-cheat-split-done]").exists());
+        await shown.go("draft");
+        await waitUntil("已经对上", () => shown.wrapper.find("[data-cheat-draft-state]").exists() || shown.wrapper.find("[data-cheat-split-done]").exists());
         expect(step("split").exists()).toBe(false);
+        expect(step("outline").exists()).toBe(false);
     });
 
     it("Ctrl+回车就拆；双击的第二下、刚点下去那一会儿都停不掉它", async () => {
@@ -149,7 +152,7 @@ describe("拆出节拍", () => {
         shown.wrapper.get<HTMLTextAreaElement>("[data-cheat-draft-text]").element.focus();
         await shown.wrapper.get("[data-cheat-draft-text]").trigger("keydown", {key: "Enter", ctrlKey: true});
         await waitUntil("开始了", () => stand.started.length === 1);
-        await waitUntil("翻走以后焦点还在面板里", () => leaf(shown) === "items" && document.activeElement !== document.body && document.activeElement?.matches("textarea") === false);
+        await waitUntil("切走以后焦点还在面板里", () => paneOf(shown) === "beats" && document.activeElement !== document.body && document.activeElement?.matches("textarea") === false);
         await click('[data-cheat-split="stop"]');
         expect(stand.state()).toBe("running");
         clock.advance(STOP_GUARD_MS);
@@ -159,35 +162,34 @@ describe("拆出节拍", () => {
         await click('[data-cheat-split="stop"]');
         await waitUntil("停下了", () => stand.state() === "abandoned");
         await dockSays("停下了，什么都没改");
-        await waitUntil("翻回粗纲", () => leaf(shown) === "draft");
+        await waitUntil("回到粗纲页", () => paneOf(shown) === "draft");
         expect([told(shown), lines(shown)]).toEqual([[], []]);
         await waitUntil("又能拆", () => step("split").exists());
     });
 
-    it("在任务清单里停的，和这里停的一样：说停下了、翻回粗纲，那次运行收掉，不留一条能接着跑的", async () => {
+    it("在任务清单里停的，和这里停的一样：说停下了、回到粗纲页，那次运行收掉，不留一条能接着跑的", async () => {
         const {shown, stand, click, dockSays, step} = await open();
         await click('[data-cheat-split="split"]');
-        await waitUntil("翻到节拍", () => leaf(shown) === "items");
+        await waitUntil("切到节拍页", () => paneOf(shown) === "beats");
         stand.pauses();
         await dockSays("停下了，什么都没改");
-        await waitUntil("翻回粗纲", () => leaf(shown) === "draft");
+        await waitUntil("回到粗纲页", () => paneOf(shown) === "draft");
         await waitUntil("收掉了", () => stand.state() === "abandoned");
         await waitUntil("又能拆", () => step("split").exists());
     });
 
-    it("拆的时候自己翻回了粗纲：停下以后留在粗纲；拆完也不硬翻过去", async () => {
+    it("拆的时候自己切回了粗纲页：停下以后留在粗纲页；拆完也不硬切过去", async () => {
         const {shown, stand, ids, click, dockSays, clock} = await open();
         await click('[data-cheat-split="split"]');
-        await waitUntil("翻到节拍", () => leaf(shown) === "items");
-        await click('[data-cheat-turn="draft"]');
-        await waitUntil("回到粗纲", () => leaf(shown) === "draft");
-        expect(shown.wrapper.get('[data-cheat-turn="items"]').text()).toContain("正在拆");
+        await waitUntil("切到节拍页", () => paneOf(shown) === "beats");
+        await shown.go("draft");
+        await waitUntil("回到粗纲页", () => paneOf(shown) === "draft");
         stand.writes('{"from":[1,1],"text":"星瑕把钱都给了星瑾"}\n');
         await dockSays("已拆出 1 条");
         clock.advance(STOP_GUARD_MS);
         stand.ready(pay(ids));
         await waitUntil("写进去", () => told(shown).length === 2, WAIT);
-        expect(leaf(shown)).toBe("draft");
+        expect(paneOf(shown)).toBe("draft");
     });
 });
 
@@ -207,8 +209,8 @@ describe("拆到一半", () => {
     it("拆的时候作者又改了粗纲：改过的那句不写、说一声，当场就能更新", async () => {
         const {shown, stand, ids, click, drafts, step} = await open();
         await click('[data-cheat-split="split"]');
-        await waitUntil("翻到节拍", () => leaf(shown) === "items");
-        await click('[data-cheat-turn="draft"]');
+        await waitUntil("切到节拍页", () => paneOf(shown) === "beats");
+        await shown.go("draft");
         const now = "星瑕把钱都给了星瑾。她留了下来";
         await shown.wrapper.get("[data-cheat-draft-text]").setValue(now);
         stand.ready(pay(ids));
@@ -216,8 +218,8 @@ describe("拆到一半", () => {
         expect(told(shown)).toEqual(["星瑕把钱都给了星瑾"]);
         expect(drafts.slot(CHAPTER)!.draft.text).toBe(now);
         await waitUntil("说有一句没写", () => shown.wrapper.find("[data-cheat-split-done]").exists() && said(shown).includes("有 1 句你改过了没写"));
-        // 两处都接得上：在粗纲这面，在节拍那面。
-        await click('[data-cheat-turn="items"]');
+        // 两页都接得上：在粗纲页，在节拍页。
+        await shown.go("beats");
         await click('[data-cheat-next="update"]');
         await waitUntil("又开始了", () => stand.started.length === 2);
         expect(stand.started[1]!.text).toBe(now);
@@ -316,18 +318,18 @@ describe("没拆成", () => {
         await waitUntil("说明收起", () => !strip(shown).exists());
         stand.fails(code);
         await click("[data-cheat-split-back]");
-        await waitUntil("回到粗纲，说明还在", () => leaf(shown) === "draft" && strip(shown).exists());
+        await waitUntil("回到粗纲页，说明还在", () => paneOf(shown) === "draft" && strip(shown).exists());
         expect(strip(shown).find("[data-cheat-split-back]").exists()).toBe(false);
         await shown.wrapper.get("[data-cheat-draft-text]").setValue(`${DRAFT}。`);
         await waitUntil("那块收起", () => !strip(shown).exists());
     });
 
-    it("没接模型：不翻走，说现在能做什么；能去设置、能自己记；收起以后留着入口，接上了一点就拆", async () => {
+    it("没接模型：不切走，说现在能做什么；能去设置、能自己记；收起以后留着入口，接上了一点就拆", async () => {
         const {shown, stand, click, dockSays, step} = await open();
         stand.unconfigured = true;
         await click('[data-cheat-split="split"]');
         await waitUntil("画出说明", () => strip(shown).exists());
-        expect([leaf(shown), strip(shown).attributes("role")]).toEqual(["draft", "status"]);
+        expect([paneOf(shown), strip(shown).attributes("role")]).toEqual(["draft", "status"]);
         expect(strip(shown).text()).toContain("还没接模型");
         await dockSays("未接模型");
         await click("[data-cheat-split-models]");
@@ -340,10 +342,10 @@ describe("没拆成", () => {
         await waitUntil("还没接上，说明又出来", () => strip(shown).exists());
 
         await click("[data-cheat-split-note-self]");
-        await waitUntil("去记第一条", () => leaf(shown) === "items" && document.activeElement?.matches("[data-cheat-add-text]") === true);
+        await waitUntil("去节拍页记第一条", () => paneOf(shown) === "beats" && document.activeElement?.matches("[data-cheat-add-text]") === true);
         expect(strip(shown).exists()).toBe(false);
 
-        await click('[data-cheat-turn="draft"]');
+        await shown.go("draft");
         stand.unconfigured = false;
         await click('[data-cheat-split="connect"]');
         await waitUntil("开始了", () => stand.started.length === 1);
@@ -384,7 +386,7 @@ it("粗纲里去掉的话：节拍先留着、问一句，不问模型；说留�
     await waitUntil("开始了", () => stand.started.length === 1);
     stand.ready(pay(ids));
     await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
-    await shown.wrapper.get('[data-cheat-turn="draft"]').trigger("click");
+    await shown.go("draft");
     await waitUntil("回到粗纲", () => shown.wrapper.find("[data-cheat-draft-text]").exists());
     await shown.wrapper.get("[data-cheat-draft-text]").setValue("星瑕把钱都给了星瑾。");
     await waitUntil("只剩这一问也能点", () => step("split").exists());
@@ -405,7 +407,7 @@ it("改了几句再拆：拆的途中不问留不留；拆完才问，问着的�
     await waitUntil("开始了", () => stand.started.length === 1);
     stand.ready(pay(ids));
     await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
-    await click('[data-cheat-turn="draft"]');
+    await shown.go("draft");
     await waitUntil("回到粗纲", () => shown.wrapper.find("[data-cheat-draft-text]").exists());
     await shown.wrapper.get("[data-cheat-draft-text]").setValue("星瑕把钱都给了星瑾。月亮升起来了");
     await click('[data-cheat-split="split"]');
@@ -433,59 +435,61 @@ it("改了几句再拆：拆的途中不问留不留；拆完才问，问着的�
     expect([...told(shown)].sort()).toEqual(["星瑕把钱都给了星瑾", "月亮升起"].sort());
 });
 
-it("看着节拍时粗纲有了新内容：底栏当场给“更新节拍”", async () => {
+it("粗纲改过、节拍没跟上时：粗纲页和节拍页都看得出来，都能点“更新节拍”", async () => {
     const {shown, stand, ids, click, drafts, dockSays, clock} = await open();
     await click('[data-cheat-split="split"]');
     await waitUntil("开始了", () => stand.started.length === 1);
     stand.ready(pay(ids));
     await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
     await waitUntil("说拆了几条", () => shown.wrapper.find("[data-cheat-split-done]").exists());
-    expect(shown.wrapper.find("[data-cheat-back-badge]").exists()).toBe(false);
+    expect(shown.wrapper.find("[data-cheat-head-badge]").exists()).toBe(false);
     clock.advance(60_000);
     drafts.edit(CHAPTER, {text: `${DRAFT}。月亮升起来了`});
     await dockSays("粗纲有新内容");
-    expect(leaf(shown)).toBe("items");
-    const badge = () => shown.wrapper.find('[data-cheat-turn="draft"] [data-cheat-back-badge]');
-    expect(badge().text()).toBe("有新改动");
-    // 接着做的只有一步：粗纲的底栏给了“更新节拍”，面板不再另给一枚；翻到粗纲也一样。
+    expect(paneOf(shown)).toBe("beats");
+    const badge = () => shown.wrapper.find("[data-cheat-beats-sheet] [data-cheat-head-badge]");
+    expect(badge().text()).toBe("粗纲有改动");
+    // 两页都只有一枚“更新节拍”：粗纲页页签上同时点亮节拍提醒点。
     const steps = () => [shown.wrapper.findAll("[data-cheat-split]").map((step) => step.text()), shown.wrapper.findAll("[data-cheat-next]").length];
     expect(steps()).toEqual([["更新节拍"], 0]);
-    await click('[data-cheat-turn="draft"]');
-    await waitUntil("翻到粗纲", () => leaf(shown) === "draft");
+    await shown.go("draft");
+    await waitUntil("切到粗纲页", () => paneOf(shown) === "draft");
+    expect(shown.wrapper.find('[data-tab-value="beats"] [data-cheat-dot]').exists()).toBe(true);
     expect(steps()).toEqual([["更新节拍"], 0]);
-    await click('[data-cheat-turn="items"]');
+    await shown.go("beats");
     await click('[data-cheat-split="split"]');
     await waitUntil("又开始了", () => stand.started.length === 2);
     await waitUntil("拆着就不带小标", () => !badge().exists());
 });
 
-it("自己记过节拍、没拆过的章：看着节拍时不催着拆", async () => {
+it("自己记过节拍、没拆过的章：看着节拍页时不催着拆", async () => {
     const {shown, stand} = await open({chapter: "1"});
-    await shown.wrapper.get('[data-cheat-turn="items"]').trigger("click");
+    await shown.go("beats");
     await itemsAre(shown, ["星瑾枯等多年"]);
     await waitUntil("只写有几条", () => shown.wrapper.find("[data-cheat-count]").exists());
     expect(shown.wrapper.find("[data-cheat-split]").exists()).toBe(false);
     expect(stand.started).toEqual([]);
 });
 
-it("拆出来的全移出以后：粗纲那面说一声，点“再拆一遍”才重新拆", async () => {
+it("拆出来的全移出以后：粗纲页说一声，点“再拆一遍”才重新拆", async () => {
     const {shown, stand, ids, click, dockSays} = await open();
     await click('[data-cheat-split="split"]');
     await waitUntil("开始了", () => stand.started.length === 1);
     stand.ready(pay(ids));
     await itemsAre(shown, ["星瑕把钱都给了星瑾", "星瑕转身走了"]);
-    await click('[data-cheat-turn="draft"]');
+    await shown.go("draft");
     await shown.wrapper.get("[data-cheat-draft-text]").setValue("月亮升起来了");
     await click('[data-cheat-split="split"]');
     await waitUntil("又开始了", () => stand.started.length === 2);
     stand.ready([beat("月亮升起来了", "月亮升起")], {seen: shown.store.snapshot.value!.changes.map((change) => change.id)});
     await click("[data-cheat-split-remove]");
     await waitUntil("只剩新的", () => told(shown).join() === "月亮升起", WAIT);
-    await click('[data-cheat-turn="draft"]');
+    await shown.go("draft");
     await shown.wrapper.get("[data-cheat-draft-text]").setValue(" ");
     await click('[data-cheat-split="split"]');
     await click("[data-cheat-split-remove]");
     await waitUntil("一条都不剩", () => told(shown).length === 0, WAIT);
+    await shown.go("draft");
     await shown.wrapper.get("[data-cheat-draft-text]").setValue("月亮升起来了");
     await dockSays("拆出来的节拍都移出了");
     await click('[data-cheat-split="again"]');

@@ -42,7 +42,6 @@ import {useChapterSplit} from "./use-chapter-split";
 import {useChapterWrites} from "./use-chapter-writes";
 import {useOutlineNotes} from "./use-outline-notes";
 import {useSplitLive} from "./use-split-live";
-import {useTouchedBeats} from "./use-touched-beats";
 
 export interface ChapterPlotOptions {
     readonly reads: CanonReads;
@@ -58,8 +57,8 @@ export interface ChapterPlotOptions {
     readonly onOpenEntry?: (entryId: string) => void;
 }
 
-/** 要读的三页；谁正画着哪一页由画的人报上来，没人看的不读、不计时。 */
-export type ReadPane = "outline" | "people" | "seeds";
+/** 按需读的两页；谁正画着哪一页由画的人报上来，没人看的不读、不计时。 */
+export type ReadPane = "people" | "seeds";
 
 /** 点一处名字、标记或条目要去看的地方。 */
 export type PlotTarget =
@@ -215,7 +214,7 @@ function createChapterPlot(options: ChapterPlotOptions) {
         onScopeDispose(() => clearTimeout(timer));
         return late;
     }
-    const outlineLate = lateOf(() => isShown("outline") && outlineReads.held.value);
+    const outlineLate = lateOf(() => outlineReads.held.value);
     const outlineView = computed<OutlineView>((before) => {
         if (before !== undefined && outlineReads.held.value && !outlineLate.value) return before;
         return {chapter: chapterId.value ?? "", data: outlineReads.held.value ? null : outlineReads.value.value, items: items.value, avoid: slot.value?.avoid ?? []};
@@ -231,17 +230,6 @@ function createChapterPlot(options: ChapterPlotOptions) {
             return [...new Set([data?.names[id]?.name ?? entry?.name ?? id, ...(entry?.aliases ?? [])])];
         };
         return data === null ? new Map<string, never>() : cardsOf(data, {text, wordsOf});
-    });
-    const outlineCount = computed(() => {
-        const groups = outlineView.value.data?.groups ?? [];
-        const count = groups.reduce((sum, group) => sum + group.beats.length, 0);
-        const scenes = new Set(groups.flatMap((group) => (group.scene === null ? [] : [group.scene]))).size;
-        return count === 0 ? null : scenes === 0 ? text("cheat.count", {count}) : text("cheat.outline.scenes", {scenes, count});
-    });
-    const {lit, waiting: outlineChanged} = useTouchedBeats({
-        outline: computed(() => (outlineReads.held.value || outlineReads.value.value?.chapter !== chapterId.value ? null : outlineReads.value.value)),
-        scope: computed(() => `${viewLine.value ?? ""}:${chapterId.value ?? ""}`),
-        shown: computed(() => isShown("outline")),
     });
 
     const countOf = (list: readonly ChapterItem[], person: string): number => list.filter((item) => item.cast.some((member) => member.id === person)).length;
@@ -262,12 +250,10 @@ function createChapterPlot(options: ChapterPlotOptions) {
     });
     /** 手头画着的是上一章的。 */
     const stale = {
-        outline: computed(() => outlineView.value.chapter !== chapterId.value),
         people: computed(() => peopleView.value.chapter !== chapterId.value),
         seeds: computed(() => seedsView.value.chapter !== chapterId.value),
     } as const;
     const settled = {
-        outline: computed(() => outlineReads.value.value !== null && !outlineReads.held.value),
         people: computed(() => peopleReads.value.value !== null && !peopleReads.held.value),
         seeds: seedsSettled,
     } as const;
@@ -530,7 +516,7 @@ function createChapterPlot(options: ChapterPlotOptions) {
         options, text, session, drafts, writes, places, reads, beatsStore,
         pinned, loaded, beatState, idx, chapterId, chapter, titleOf, snapshot, place, chapterNo, chapterTight, chapterFull, readonlyReason,
         people, names, entryName, items, looks, written, due, quotes, slot, instruct, split, live,
-        actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, outlineCount, notes, noteCards, lit, outlineChanged, peopleView, seedsView, stale, settled, watchPanes,
+        actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, notes, noteCards, peopleView, seedsView, stale, settled, watchPanes,
         sceneMenu, expanded, metaOpen, spotlight, called, callToAdd, attachPanel, select, toggle, go, openMark, openName, onAction, addNew,
         moveTargets, headProps, pickChapter, stepHistory, onHistoryKey, claimEditor,
     };

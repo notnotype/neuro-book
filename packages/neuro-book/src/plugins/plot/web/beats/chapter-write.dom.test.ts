@@ -57,13 +57,12 @@ function desk() {
     return {writing, state, prose, matching, asked, result, matched, enabled, started, opened, opening};
 }
 
-async function outline(venue: ReturnType<typeof desk>) {
+async function onBeats(venue: ReturnType<typeof desk>) {
     const world = await setupWorld();
     const ids = await seed(world.other);
     await writeProse("正文里的一句。\n");
     const shown = show(world, "2", undefined, null, venue.writing);
     await waitUntil("节拍读到了", () => shown.items().length === 3, WAIT);
-    await shown.go("outline");
     /** 这几条写进了正文（程序对上的），或又从正文里没了。 */
     const settle = async (beats: readonly string[], source: "chapter" | "outline", more: object = {}): Promise<void> => {
         // 世界还没读到那一句时会拒收，读到了再写。
@@ -80,10 +79,10 @@ async function outline(venue: ReturnType<typeof desk>) {
     return {...shown, ids, settle, button, line};
 }
 
-describe("细纲页写正文", () => {
+describe("节拍页写正文", () => {
     it("点了就写，字数用作者定过的；写着、写好时按钮收起、左边说到了哪一步；写过一部分叫“继续写正文”，都写进去了就不再给", async () => {
         const venue = desk();
-        const {wrapper, ids, settle, button, line} = await outline(venue);
+        const {wrapper, ids, settle, button, line} = await onBeats(venue);
         const beats = [ids["tmp:b2"]!, ids["tmp:b3"]!, ids["tmp:b4"]!];
         expect(button().text()).toBe("写正文");
         await button().trigger("click");
@@ -116,7 +115,7 @@ describe("细纲页写正文", () => {
     it("正文里有没对过的字：主按钮是“对上正文”，“继续写正文”放进旁边；正在对时没有按钮；没对成的说原因", async () => {
         const venue = desk();
         venue.prose.value = {empty: false};
-        const {wrapper, button, line} = await outline(venue);
+        const {wrapper, button, line} = await onBeats(venue);
         const main = () => wrapper.find<HTMLButtonElement>("[data-cheat-next='match']");
         venue.matching.value = {phase: "needed", failure: null};
         await waitUntil("要对", () => main().exists() && main().text() === "对上正文" && line() === "unmatched");
@@ -138,17 +137,15 @@ describe("细纲页写正文", () => {
         expect(venue.matched).toEqual(["2", "2"]);
     });
 
-    it("对完了：底栏写着对上几条，旁边能撤回，粗纲页也说；有设定变化没生效的，都写到了也留着再试一次", async () => {
+    it("对完了：底栏写着对上几条，旁边能撤回；有设定变化没生效的，都写到了也留着再试一次", async () => {
         const venue = desk();
         venue.prose.value = {empty: false};
-        const {wrapper, ids, settle, go, line} = await outline(venue);
+        const {wrapper, ids, settle, line} = await onBeats(venue);
         const undone: string[] = [];
         const say = (key: string) => ({kind: "text" as const, ns: "nbook.plot", key});
         venue.result.value = {run: "m", text: say("cheat.write.done"), stuck: false, aloud: false, undoing: false, undo: async () => void undone.push("m")};
         await waitUntil("说了", () => line() === "matched");
         expect(wrapper.get("[data-cheat-write]").text()).toBe("节拍都写进正文了");
-        await go("write");
-        await waitUntil("粗纲页也说", () => line() === "matched");
         const undo = wrapper.get<HTMLButtonElement>("[data-cheat-undo-match]");
         expect(undo.text()).toBe("撤回对上");
         await undo.trigger("click");
@@ -156,7 +153,6 @@ describe("细纲页写正文", () => {
         venue.result.value = null;
         await waitUntil("照旧写条数", () => line() === undefined && wrapper.find("[data-cheat-count]").exists());
 
-        await go("outline");
         await settle([ids["tmp:b2"]!, ids["tmp:b3"]!, ids["tmp:b4"]!], "chapter");
         await waitUntil("都写了", () => line() === "done", WAIT);
         await settle([ids["tmp:b2"]!], "chapter", {dropped: [{at: 0, patch: {}}]});
@@ -170,7 +166,7 @@ describe("细纲页写正文", () => {
 
     it("“写完再审修”在旁边的小箭头里；作者选了纯手搓就没有入口", async () => {
         const venue = desk();
-        const {wrapper, button} = await outline(venue);
+        const {wrapper, button} = await onBeats(venue);
         await pickMenu(wrapper.get("[data-cheat-write-ways]").element, "写完再审修");
         expect(venue.started).toEqual([["2", {targetWords: null, review: true}]]);
         venue.enabled.value = false;
@@ -179,7 +175,7 @@ describe("细纲页写正文", () => {
 
     it("稿纸开着别的文件时先打开这一章，正文读到了才开始；打不开就说没有正文文件，之后自己打开它也不会突然写起来", async () => {
         const venue = desk();
-        const {activeDocument, button, line} = await outline(venue);
+        const {activeDocument, button, line} = await onBeats(venue);
         activeDocument.value = "project://notes/随笔.md";
         venue.opening.show = async () => false;
         await waitUntil("还能写", () => button().exists());

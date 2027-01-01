@@ -26,16 +26,13 @@ const props = withDefaults(defineProps<{
     split: ChapterSplitUi;
     /** 此刻不能写的原因：不能开拆。 */
     blocked?: string | null;
-    /** 对上以后有地方去看细纲。 */
-    outline?: boolean;
     /** 左边那句由外面说（刚撤回了什么），这里只留接着做的那一步。 */
     replied?: boolean;
     /** 拆到第几条已经画在上面的纸卡里（`ChapterSplitProgress`），这里不再数。 */
     counted?: boolean;
     /** 只说左边那句：右边那一步由外面给。 */
     stepless?: boolean;
-}>(), {blocked: null, outline: false, replied: false, counted: false, stepless: false});
-const emit = defineEmits<{outline: []}>();
+}>(), {blocked: null, replied: false, counted: false, stepless: false});
 
 const text = usePlotText();
 const slot = computed(() => props.drafts.slot(props.chapterId));
@@ -104,7 +101,7 @@ const next = computed<Step | null>(() => {
     if (split.behind.value) return {id: "split", label: text(before ? "cheat.split.update" : "cheat.split.start"), primary: true, run: () => split.start()};
     if (empty.value) return null;
     if (!before) return {id: "again", label: text("cheat.split.again"), run: () => split.start(true)};
-    return props.outline ? {id: "outline", label: text("cheat.goOutline"), run: () => emit("outline")} : null;
+    return null;
 });
 /** 按了以后换成下一枚（“拆出节拍”变“停下”），焦点跟着换过去，键盘不用从头再走。 */
 const go = useTemplateRef<HTMLButtonElement>("go");
