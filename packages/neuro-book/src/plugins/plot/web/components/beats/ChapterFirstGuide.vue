@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 第一次写一章时的指引（同名 .md）：摆在卡片下面的空白处，说现在做什么、做完得到什么。记过一章节拍以后不再出现。 */
+/** 卡片下面空白处的指引（同名 .md）：第一次写一章时带写作先后与下一步；老作者打开空节拍页时隐藏先后条，只说怎么来。 */
 import {computed} from "vue";
 
 import {usePlotText} from "../../text";
@@ -7,34 +7,51 @@ import "./chapter-plot.css";
 
 defineOptions({name: "ChapterFirstGuide"});
 
-/** 停在哪儿：粗纲还空着、粗纲写了字、正要记第一条节拍，和另外三页。 */
-export type GuideAt = "rough" | "drafted" | "beats" | "outline" | "people" | "seeds";
+/** 停在哪儿：粗纲还空着、粗纲写了字、节拍空着（粗纲空或已写）、以及另外两页。 */
+export type GuideAt = "rough" | "drafted" | "beats" | "beats-drafted" | "people" | "seeds";
 
-const props = defineProps<{at: GuideAt; /** 这个窗口拆得了粗纲：拆不了时不提“拆出节拍”，说自己记。 */ split?: boolean}>();
-const emit = defineEmits<{go: [to: "draft" | "beats"]}>();
+const props = withDefaults(defineProps<{
+    at: GuideAt;
+    /** 这个窗口拆得了粗纲：拆不了时不提“拆出节拍”，说自己记。 */
+    split?: boolean;
+    /** 是否画出顶部“粗纲 → 节拍 → 正文”先后条；首次写章时开，空节拍页常规提示时关。 */
+    flow?: boolean;
+}>(), {split: false, flow: true});
+const emit = defineEmits<{go: [to: "draft" | "beats" | "note"]}>();
 
 const text = usePlotText();
-const STEPS = ["rough", "beats", "outline", "prose"] as const;
+const STEPS = ["rough", "beats", "prose"] as const;
 type Step = (typeof STEPS)[number];
-const STEP = {rough: "cheat.guide.rough", beats: "cheat.guide.beats", outline: "cheat.guide.outline", prose: "cheat.guide.prose"} as const satisfies Readonly<Record<Step, string>>;
-const COPY = {
+const STEP = {rough: "cheat.guide.rough", beats: "cheat.guide.beats", prose: "cheat.guide.prose"} as const satisfies Readonly<Record<Step, string>>;
+interface GuideCopy {
+    readonly now: Step;
+    readonly done: Step | null;
+    readonly lead: string;
+    readonly sub: string;
+    readonly go: "draft" | "beats" | null;
+    readonly link: string | null;
+    readonly alt?: {readonly go: "note"; readonly link: string};
+}
+const COPY: Readonly<Record<GuideAt, GuideCopy>> = {
     rough: {now: "rough", done: null, lead: "cheat.guide.roughLead", sub: "cheat.guide.roughSub", go: null, link: null},
     drafted: {now: "beats", done: "rough", lead: "cheat.guide.draftedLead", sub: "cheat.guide.draftedSub", go: "beats", link: "cheat.guide.goBeats"},
-    beats: {now: "beats", done: null, lead: "cheat.guide.beatsLead", sub: "cheat.guide.beatsSub", go: null, link: null},
-    outline: {now: "outline", done: null, lead: "cheat.guide.outlineLead", sub: "cheat.guide.outlineSub", go: "draft", link: "cheat.guide.goFirst"},
+    beats: {now: "beats", done: null, lead: "cheat.beatsEmptyLead", sub: "cheat.beatsEmptySub", go: "draft", link: "cheat.beatsGoDraft", alt: {go: "note", link: "cheat.beatsNoteFirst"}},
+    "beats-drafted": {now: "beats", done: "rough", lead: "cheat.beatsDraftedLead", sub: "cheat.beatsDraftedSub", go: "draft", link: "cheat.beatsBackDraft", alt: {go: "note", link: "cheat.beatsNoteFirst"}},
     people: {now: "beats", done: null, lead: "cheat.guide.peopleLead", sub: "cheat.guide.peopleSub", go: "draft", link: "cheat.guide.goRough"},
     seeds: {now: "beats", done: null, lead: "cheat.guide.seedsLead", sub: "cheat.guide.seedsSub", go: "draft", link: "cheat.guide.goRough"},
-} as const satisfies Readonly<Record<GuideAt, {readonly now: Step; readonly done: Step | null; readonly lead: string; readonly sub: string; readonly go: "draft" | "beats" | null; readonly link: string | null}>>;
-const SPLIT_COPY = {
+};
+const SPLIT_COPY: Readonly<Partial<Record<GuideAt, GuideCopy>>> = {
     rough: {...COPY.rough, sub: "cheat.guide.roughSubSplit"},
     drafted: {...COPY.drafted, lead: "cheat.guide.draftedLeadSplit", sub: "cheat.guide.draftedSubSplit"},
-} as const;
-const copy = computed(() => (props.split && (props.at === "rough" || props.at === "drafted") ? SPLIT_COPY[props.at] : COPY[props.at]));
+    beats: {...COPY.beats, sub: "cheat.beatsEmptySubSplit"},
+    "beats-drafted": {...COPY["beats-drafted"], sub: "cheat.beatsDraftedSubSplit"},
+};
+const copy = computed(() => (props.split ? (SPLIT_COPY[props.at] ?? COPY[props.at]) : COPY[props.at]));
 </script>
 
 <template>
     <aside class="cfg cp-scope" :aria-label="text('cheat.guide.label')" :data-cheat-guide="props.at">
-        <ol class="cfg-flow" :aria-label="text('cheat.guide.flow')">
+        <ol v-if="props.flow" class="cfg-flow" :aria-label="text('cheat.guide.flow')">
             <li v-for="(step, at) in STEPS" :key="step" :aria-current="copy.now === step ? 'step' : undefined"><span v-if="at > 0" class="cfg-arrow" aria-hidden="true">→</span><span class="cfg-step" :data-state="copy.now === step ? 'now' : copy.done === step ? 'done' : undefined">{{ text(STEP[step]) }}</span></li>
         </ol>
         <div class="cfg-copy">
@@ -42,7 +59,10 @@ const copy = computed(() => (props.split && (props.at === "rough" || props.at ==
                 <div :key="props.at">
                     <p class="cfg-lead">{{ text(copy.lead) }}</p>
                     <p class="cfg-sub">{{ text(copy.sub) }}</p>
-                    <button v-if="copy.go !== null" type="button" class="cfg-go cp-hit nb-ui-focus-ring" data-cheat-guide-go @click="emit('go', copy.go)">{{ text(copy.link) }}<span class="i-lucide-arrow-right" aria-hidden="true" /></button>
+                    <div v-if="copy.go !== null || copy.alt !== undefined" class="cfg-acts">
+                        <button v-if="copy.go !== null" type="button" class="cfg-go cp-hit nb-ui-focus-ring" data-cheat-guide-go @click="emit('go', copy.go)">{{ text(copy.link!) }}<span class="i-lucide-arrow-right" aria-hidden="true" /></button>
+                        <button v-if="copy.alt !== undefined" type="button" class="cfg-alt cp-hit nb-ui-focus-ring" data-cheat-guide-note @click="emit('go', copy.alt.go)">{{ text(copy.alt.link) }}</button>
+                    </div>
                 </div>
             </Transition>
         </div>
@@ -119,16 +139,38 @@ const copy = computed(() => (props.split && (props.at === "rough" || props.at ==
     line-height: 1.62;
 }
 
-.cfg-go {
+.cfg-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin-top: 8px;
+}
+
+.cfg-go,
+.cfg-alt {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    margin-top: 8px;
     padding: 4px 0;
     border-radius: 6px;
-    color: var(--accent-text);
     font-size: 12.5px;
     font-weight: 500;
+}
+
+.cfg-go {
+    color: var(--accent-text);
+}
+
+.cfg-alt {
+    color: var(--text-secondary);
+    transition: color var(--motion-fast);
+}
+
+.cfg-alt:hover {
+    color: var(--text-main);
+    text-decoration: underline;
+    text-underline-offset: 4px;
 }
 
 .cfg-go:hover {

@@ -13,7 +13,7 @@ export interface CardPlaces {
     readonly available: boolean;
     floating(card: PlotCard | "draft"): boolean;
     /** 正拿着、此刻停在面板上面的那一张：松手就回来，面板给它让出地方。 */
-    readonly returning: PlotCard | null;
+    readonly returning: PlotCard | "draft" | null;
     set(card: PlotCard, floating: boolean): void;
     /** 浮着的全部收回。 */
     stackAll(): void;
@@ -23,7 +23,6 @@ export interface CardPlaces {
 
 export const CARD_NAMES = {
     beats: "cheat.items",
-    outline: "cheat.tabOutline",
     relations: "cheat.relations",
     knowing: "cheat.whoKnows",
     present: "cheat.peoplePresent",

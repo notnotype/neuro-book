@@ -9,6 +9,7 @@ import type {Ref, ShallowRef} from "vue";
 import type {NoteTarget} from "../../core/outline/note-writes";
 import type {PlotAuthorClient} from "../author";
 import type {KnownName} from "./chapter-items";
+import type {CheatPane} from "./chapter-pane";
 
 /** 写到一半的一条作者注释（`use-outline-notes.ts`）。 */
 export interface NoteDraft {
@@ -41,6 +42,8 @@ export interface CheatSession {
     readonly notes: Ref<Readonly<Record<string, NoteDraft>>>;
     /** 刚新建、还没落过光标的那一章：打开它时光标直接进粗纲。 */
     readonly fresh: Ref<string | null>;
+    /** 面板此刻停在哪一页；null 表示还没由作者或流程指定过，首次读完后按本章有没有节拍定。 */
+    readonly pane: Ref<CheatPane | null>;
 }
 
 /** 改一格写到一半的字；`words` 为 null 是拿掉。 */
@@ -55,7 +58,7 @@ const sessions = new WeakMap<PlotAuthorClient, CheatSession>();
 export function cheatSessionOf(client: PlotAuthorClient): CheatSession {
     const known = sessions.get(client);
     if (known !== undefined) return known;
-    const made: CheatSession = {pinned: ref(null), quote: shallowRef(null), openName: shallowRef(null), adding: shallowRef({}), editing: shallowRef({}), typing: shallowRef({}), notes: shallowRef({}), fresh: ref(null)};
+    const made: CheatSession = {pinned: ref(null), quote: shallowRef(null), openName: shallowRef(null), adding: shallowRef({}), editing: shallowRef({}), typing: shallowRef({}), notes: shallowRef({}), fresh: ref(null), pane: ref(null)};
     sessions.set(client, made);
     return made;
 }

@@ -74,8 +74,7 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     await expect(page.locator("[data-role-row='plot']")).toHaveCount(0);
 
     // 拆：第一次停下，第二次拆完。
-    await page.locator('[data-tab-value="write"]:visible').click();
-    if (await cheat(page).locator('[data-cheat-turn="draft"]').count() > 0) await cheat(page).locator('[data-cheat-turn="draft"]').click();
+    await page.locator('[data-tab-value="draft"]:visible').click();
     await cheat(page).locator("[data-cheat-draft-text]").fill(ROUGH);
     // 没额度时“去设置”跳到默认模型页的“剧情整理”行；写了额外要求后回话认不出来，“去设置”停在“拆节拍”那一处。
     const strip = cheat(page).locator("[data-cheat-split-strip]");
@@ -106,7 +105,7 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     await expect(cheat(page).locator("[data-cheat-split-done]")).toBeVisible();
 
     // 写正文：收下以后自动去对，头一次没额度。
-    await page.locator('[data-tab-value="outline"]:visible').click();
+    await page.locator('[data-tab-value="beats"]:visible').click();
     await venue.reply(PROSE);
     await venue.control("/scriptFor", {text: "<beats>", replies: [{status: 402}]});
     await writeButton(page).click();

@@ -41,7 +41,7 @@ export function useSplitLive(split: ChapterSplitUi, items: Readonly<Ref<readonly
 
 export interface SplitPanelOptions {
     readonly plot: ChapterPlot;
-    /** 正看着“粗纲”那一页，前面是哪张；别的页为 null。 */
+    /** 正看着粗纲页或节拍页；别的页为 null。 */
     readonly front: Readonly<Ref<"items" | "draft" | null>>;
     /** 粗纲单独摆着：拆分的事由它那边说。 */
     readonly detached: Readonly<Ref<boolean>>;
@@ -78,7 +78,7 @@ export function useSplitPanel({plot, front, detached, root, scroller}: SplitPane
     }, {flush: "post"});
     onBeforeUnmount(() => clearTimeout(seeking));
     // 冒出来的几条接在末尾，跟着往下滚。滚的途中又来一条时位置还没到底，所以记着“跟着”，不按此刻看不看得到末尾算。
-    const newest = (): Element | null => root.value?.querySelector(".ccv-leaf:not(.cp-swap-leave-active) [data-cheat-split-lines]")?.lastElementChild ?? null;
+    const newest = (): Element | null => root.value?.querySelector("[data-cheat-beats-sheet] .ccv-leaf:not(.cp-swap-leave-active) [data-cheat-split-lines]")?.lastElementChild ?? null;
     const growing = computed(() => live.working.value && front.value === "items");
     watch([() => live.incoming.value.length, growing], ([, on]) => {
         if (!on || !following || scroller.value === null) return;

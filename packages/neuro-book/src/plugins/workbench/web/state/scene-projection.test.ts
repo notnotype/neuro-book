@@ -566,4 +566,27 @@ describe("单树非破坏场景投影", () => {
         // 只是投影：底层文档没有记下收起。
         expect(doc.panels[regionAnchor(doc, "sidebar")!]?.collapsed).toBeUndefined();
     });
+
+    it("旧存档里浮着的细纲卡（nbook.plot.chapter-outline）打开时稳当地收掉，不报错也不影响粗纲和节拍浮窗", () => {
+        const doc = makeProductDoc();
+        const writing = sceneById(WRITING_SCENE_ID);
+        const ephemeral: SceneEphemeralState = {
+            ...BASE_EPHEMERAL,
+            auxView: {[WRITING_SCENE_ID]: "nbook.plot.chapter-cheat"},
+            arrangement: {
+                [WRITING_SCENE_ID]: {
+                    aux: {form: "island"},
+                    parts: {
+                        "nbook.plot.chapter-outline": {form: "float", position: {x: 420, y: 120}},
+                        "nbook.plot.chapter-beats": {form: "float", position: {x: 520, y: 140}},
+                        "nbook.plot.chapter-draft": {form: "float", position: {x: 200, y: 140}},
+                    },
+                },
+            },
+        };
+        const projected = projectSceneLayout(doc, {scene: writing, ephemeral}, 1440, PRODUCT_VIEWS);
+        const floatPanels = projected.doc.floats.map((win) => win.panel).sort();
+        expect(floatPanels).toEqual([sceneFloatPanelId("nbook.plot.chapter-beats"), sceneFloatPanelId("nbook.plot.chapter-draft")].sort());
+        expect(floatPanels).not.toContain(sceneFloatPanelId("nbook.plot.chapter-outline"));
+    });
 });

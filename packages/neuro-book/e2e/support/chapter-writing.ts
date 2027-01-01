@@ -109,8 +109,8 @@ export async function writeMore(page: Page): Promise<void> {
     if (await matchButton(page).isVisible()) await pickWay(page, "继续写正文");
     else await writeButton(page).click();
 }
-/** 细纲页上画成已写的几条节拍。 */
-export const writtenBeats = (page: Page): Locator => cheat(page).locator("[data-cheat-outline-beat]").filter({has: page.locator("[data-written]")});
+/** 节拍页上画成已写的几条节拍。 */
+export const writtenBeats = (page: Page): Locator => cheat(page).locator('[data-cheat-beat][data-cheat-status="written"]');
 /** 底栏左边写着写到了哪一步；换一句话时旧的那句淡出，不算。 */
 export const progress = (page: Page): Locator => cheat(page).locator("[data-cheat-dock]:not(.cp-fade-leave-active) [data-cheat-write]");
 
@@ -132,7 +132,7 @@ export async function goChapter(page: Page, chapter: string): Promise<void> {
     await expect(page.locator("[data-workbench-shell]").locator(`[data-editor-group-active] [data-editor-prose]:visible`)).toBeVisible();
 }
 
-/** 写作景里开着第 3 章的正文，右边是它的细纲。 */
+/** 写作景里开着第 3 章的正文，右边是它的节拍页。 */
 export async function openOutline(page: Page, venue: WritingVenue): Promise<void> {
     await page.goto(new URL("/?project=book", venue.server.url).href);
     // 冷启动：机器忙时第一次打开要二十几秒。
@@ -141,17 +141,17 @@ export async function openOutline(page: Page, venue: WritingVenue): Promise<void
     await goChapter(page, "3");
     await showOutline(page);
     // 上一条用例记下的，跟着清空的正文退回去了。
-    await expect(cheat(page).locator("[data-cheat-outline-beat]")).toHaveCount(3);
+    await expect(cheat(page).locator("[data-cheat-beat]")).toHaveCount(3);
     await expect(writtenBeats(page)).toHaveCount(0);
 }
 
-/** 右边开着“细纲”页。停在哪一页不记着：刷新以后要再点一次。 */
+/** 右边开着“节拍”页（原细纲页已并入节拍页）。 */
 export async function showOutline(page: Page, chapter = "3"): Promise<void> {
     const toggle = page.locator('[data-titlebar-scene-action="cheat"]');
     await expect(toggle).toBeVisible();
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", chapter);
     // 页签在面板头那一行，不在视图里面。
-    await page.locator('[data-tab-value="outline"]:visible').click();
-    await expect(cheat(page).locator('[data-cheat-pane="outline"]')).toBeVisible();
+    await page.locator('[data-tab-value="beats"]:visible').click();
+    await expect(cheat(page).locator('[data-cheat-pane="beats"]')).toBeVisible();
 }

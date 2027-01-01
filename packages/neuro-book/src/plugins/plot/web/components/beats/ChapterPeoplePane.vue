@@ -285,10 +285,14 @@ const pick = (id: string): void => emit("update:actor", id === EVERYONE ? null :
 }
 
 .cpp-when {
+    min-width: 0;
+    flex: 0 1 auto;
     margin-inline: auto 6px;
     color: var(--text-muted);
-    font-size: 12px;
-    font-weight: 400;
+    font: 400 11.5px/1 var(--font-ui);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .cpp-matrix table {

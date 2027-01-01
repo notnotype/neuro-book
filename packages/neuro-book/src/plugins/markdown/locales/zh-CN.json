@@ -2,7 +2,7 @@
     "editor": {
         "placeholder": "从这里开始写",
         "placeholderChapter": "从这里开始写正文",
-        "placeholderChapterWithOutline": "本章已有细纲，从这里开始写正文"
+        "placeholderChapterWithOutline": "已有节拍，从这里开始写正文"
     },
     "image": {
         "missing": "{{name}}（不在作品里，不显示）"
@@ -135,7 +135,7 @@
         },
         "chapter": {
             "label": "整章的新稿",
-            "byOutline": "照细纲写",
+            "byOutline": "照节拍写",
             "reviewing": "初稿写好了，正在审修",
             "cut": "停在半截，收下后可以接着写",
             "unchecked": "没审完，要你过目",

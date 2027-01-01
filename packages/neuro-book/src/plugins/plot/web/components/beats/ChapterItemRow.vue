@@ -37,12 +37,14 @@ const props = withDefaults(defineProps<{
     last?: boolean;
     /** 正被拿着拖（含放下后落回去的那一下）。 */
     held?: boolean;
+    /** 刚改过或新来的那一条：温和亮一下渐隐。 */
+    lit?: boolean;
     /** 从人物卡过来只看他的条目：是他的亮着，不是的变淡。 */
     spot?: "lit" | "dim" | null;
     menu: readonly DropdownMenuItemData[];
     /** 能归进的几场；空的不画那一枚。 */
     scenes?: readonly DropdownMenuItemData[];
-}>(), {scenes: () => [], quote: null, blocked: null, first: false, last: false, held: false, spot: null});
+}>(), {scenes: () => [], quote: null, blocked: null, first: false, last: false, held: false, lit: false, spot: null});
 
 const emit = defineEmits<{
     toggle: [];
@@ -176,6 +178,7 @@ function onRow(event: MouseEvent): void {
         :data-expanded="props.expanded ? '' : undefined"
         :data-hub="props.item.hub ? '' : undefined"
         :data-held="props.held ? '' : undefined"
+        :data-lit="props.lit ? '' : undefined"
         :data-cheat-spot="props.spot ?? undefined"
     >
         <div class="cir-head" @click="onRow">
@@ -274,6 +277,23 @@ function onRow(event: MouseEvent): void {
 
 .cir[data-expanded] {
     background: color-mix(in srgb, var(--accent-main) 4.5%, transparent);
+}
+
+.cir[data-lit] {
+    animation: cir-lit 1.5s var(--ease-layout);
+}
+
+@keyframes cir-lit {
+    from {
+        background-color: color-mix(in srgb, var(--accent-main) 18%, transparent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cir[data-lit] {
+        animation: none;
+        background: color-mix(in srgb, var(--accent-main) 10%, transparent);
+    }
 }
 
 .cir[data-cheat-spot="lit"] {

@@ -316,7 +316,7 @@ describe("ChaptersView", () => {
         expect(wrapper.get("[data-chapters-today]").text()).toBe("今日 −12 字");
     });
 
-    it("进度微标：写了、还有拍没写进正文、只有细纲、还没写，各有名字；字数没读到时不标", () => {
+    it("进度微标：写了、还有拍没写进正文、只有节拍、还没写，各有名字；字数没读到时不标", () => {
         const four = buildOutline(chapters(5), []);
         const {row} = view({
             outline: four,
@@ -324,9 +324,9 @@ describe("ChaptersView", () => {
             digests: {"1": {beats: 2, written: 2, line: "甲"}, "2": {beats: 2, written: 1, line: "乙"}, "3": {beats: 1, written: 0, line: "丙"}},
         });
         const mark = (id: string) => row(`chapter:${id}`).find("[role='img']");
-        expect(["1", "2", "3", "4"].map((id) => mark(id).attributes("aria-label"))).toEqual(["已写", "正在写", "只有细纲", "还没写"]);
+        expect(["1", "2", "3", "4"].map((id) => mark(id).attributes("aria-label"))).toEqual(["已写", "正在写", "只有节拍", "还没写"]);
         expect(mark("5").exists()).toBe(false);
-        expect(row("chapter:3").get("[data-chapter-words]").text()).toBe("细纲");
+        expect(row("chapter:3").get("[data-chapter-words]").text()).toBe("有节拍");
         expect(row("chapter:4").get("[data-chapter-words]").text()).toBe("未写");
     });
 

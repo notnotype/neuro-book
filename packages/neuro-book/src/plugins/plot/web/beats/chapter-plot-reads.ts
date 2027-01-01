@@ -33,6 +33,8 @@ export interface Reading<T> {
     readonly held: Readonly<Ref<boolean>>;
     /** 现在的：手上的就是最新的直接给，不是（还在读、读失败了、刚换了线）就再读一次；读不出来为 null。 */
     fresh(): Promise<T | null>;
+    /** 读失败时重新读一次，更新当前状态。 */
+    retry(): void;
 }
 
 export interface SeedReads {
@@ -86,6 +88,7 @@ export function useChapterPlotReads(options: {
         const value = shallowRef<T | null>(null);
         const phase = shallowRef<ReadPhase>("reading");
         const held = shallowRef(false);
+        const attempt = shallowRef(0);
         /** 读过的几章，按最近用过的排在后面。键带着线：同一章在两条线上不一样。 */
         const kept = new Map<string, T>();
         const keep = (key: string, result: T): void => {
@@ -96,7 +99,7 @@ export function useChapterPlotReads(options: {
         let readFor: string | null = null;
         let sequence = 0;
         let settled = false;
-        watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value, again(), options.line.value] as const, async ([chapter, , connection, wanted, line]) => {
+        watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value, again(), options.line.value, attempt.value] as const, async ([chapter, , connection, wanted, line]) => {
             const current = ++sequence;
             settled = false;
             if (connection === "no-project") kept.clear();
@@ -129,6 +132,9 @@ export function useChapterPlotReads(options: {
             const [chapter, line] = [chapterId.value, options.line.value];
             if (chapter === null || line === null) return null;
             return load(chapter, line).catch(() => null);
+        }, retry: () => {
+            if (phase.value === "failed") phase.value = "reading";
+            attempt.value += 1;
         }};
     }
     const taken = <T>(result: CanonResult<T>): T => {
