@@ -11,7 +11,7 @@ import {gunzipSync} from "node:zlib";
 import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 
-import {box, cheat, matchButton, openBeats, progress, writeButton, writingVenue} from "./support/chapter-writing";
+import {cheat, matchButton, openBeats, progress, ready, useButton, writeButton, writingVenue} from "./support/chapter-writing";
 import type {WritingVenue} from "./support/chapter-writing";
 
 test.use({viewport: {width: 1440, height: 900}});
@@ -52,6 +52,12 @@ async function recorded(directory = join(venue.stateRoot, "agent", "requests")):
     return parts.join("\n");
 }
 
+/** 在粗纲页点“拆出节拍”；没拆成、停下以后停在节拍页，先翻回来。 */
+async function split(page: Page): Promise<void> {
+    await page.locator('[data-tab-value="draft"]:visible').click();
+    await cheat(page).locator('[data-cheat-split="split"]').click();
+}
+
 test("在设置里选模型、写要求，拆、写、对正文各一次：记录里都点得开、看得全；停下的、没额度的写得清，密钥不在里面", async ({page}) => {
     await openBeats(page, venue);
 
@@ -78,7 +84,7 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     const strip = cheat(page).locator("[data-cheat-split-strip]");
     for (const [failed, words] of [[{status: 402}, "额度用完了"], ["好的，这一章写得很有张力。", "可能是额外要求"]] as const) {
         await venue.control("/scriptFor", {text: "<draft>", replies: [failed]});
-        await cheat(page).locator('[data-cheat-split="split"]').click();
+        await split(page);
         await expect(strip).toContainText(words);
         await strip.locator("[data-cheat-split-models]").click();
         await expect(section).toBeInViewport({ratio: 0.9});
@@ -87,23 +93,24 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
     }
     await venue.splits({车站: {text: "星瑕在车站等星瑾", people: ["星瑕"]}});
     await venue.control("/hold");
-    await cheat(page).locator('[data-cheat-split="split"]').click();
+    await split(page);
     await venue.control("/hold/arrived");
     // 开拆 0.7 秒以内点的不算停下（split.md 输出 11）：等它写出过了一秒。
     await expect(cheat(page).locator("[data-cheat-split-progress]")).toContainText(/[1-9]\d* 秒/u);
     await cheat(page).locator('[data-cheat-split="stop"]').click();
     await venue.control("/hold/release");
-    await cheat(page).locator('[data-cheat-split="split"]').click();
+    await split(page);
     await expect(cheat(page).locator("[data-cheat-split-done]")).toBeVisible();
 
-    // 写正文：收下以后自动去对，头一次没额度。
+    // 写正文：用了以后自动去对，头一次没额度；底栏说用了哪一版，也说没对上。
     await page.locator('[data-tab-value="outline"]:visible').click();
     await venue.reply(PROSE);
     await venue.control("/scriptFor", {text: "<beats>", replies: [{status: 402}]});
     await writeButton(page).click();
-    await expect(box(page)).toHaveAttribute("data-phase", "ready");
-    await box(page).locator("[data-inline-ai-accept]").click();
-    await expect(progress(page)).toHaveAttribute("data-cheat-write", "match-failed");
+    await ready(page);
+    await useButton(page).click();
+    await expect(progress(page)).toHaveAttribute("data-cheat-write", "used");
+    await expect(progress(page)).toContainText("额度用完了");
     await expect(page.locator("[data-notification-stack]").getByRole("button", {name: "去设置"})).toBeVisible();
     await venue.matches({星瑾在自己房间发现那只魔偶: "窗台上坐着一只魔偶"});
     await matchButton(page).click();
@@ -111,11 +118,11 @@ test("在设置里选模型、写要求，拆、写、对正文各一次：记�
 
     await openRequests(page);
     await page.locator('.art [data-request-filter="task"]').click();
-    const split = rows(page, "拆成节拍");
-    await expect(split).toHaveCount(4);
-    expect((await split.evaluateAll((items) => items.map((item) => item.getAttribute("data-status")))).toSorted()).toEqual(["aborted", "error", "ok", "ok"]);
+    const splits = rows(page, "拆成节拍");
+    await expect(splits).toHaveCount(4);
+    expect((await splits.evaluateAll((items) => items.map((item) => item.getAttribute("data-status")))).toSorted()).toEqual(["aborted", "error", "ok", "ok"]);
     // 最新的在最上面：头一条答完的是后来拆成的那次。
-    await split.and(page.locator('[data-status="ok"]')).first().click();
+    await splits.and(page.locator('[data-status="ok"]')).first().click();
     await expect(detail(page).locator("[data-role='reply']")).toContainText("星瑕在车站等星瑾");
     await openSent(page);
     await expect(detail(page)).toContainText(`[1] ${ROUGH}`);
