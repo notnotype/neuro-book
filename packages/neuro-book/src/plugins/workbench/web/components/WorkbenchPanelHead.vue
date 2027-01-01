@@ -719,7 +719,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     font-weight: 600;
 }
 
-.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle:focus-visible > [data-panel-head-title] > [data-panel-title-sr]) [data-panel-head-title] > [data-panel-title-sr] {
+.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle:focus-visible > [data-panel-head-title] > [data-panel-title-sr]) [data-panel-head-title] > :deep([data-panel-title-sr]) {
     position: static;
     width: auto;
     height: auto;
