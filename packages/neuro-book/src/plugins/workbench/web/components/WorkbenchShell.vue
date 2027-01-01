@@ -530,6 +530,9 @@ function stackPart(piece: ScenePiece): void {
     const {viewId, from, form} = piece;
     const scene = activeScene.value;
     if (scene === null || from === null) return;
+    // 同一张卡已在落回动画中：忽略连点或连按 Esc，不并发第二条动画，也不提前抢焦点。
+    const currentLifted = props.scenes?.state.ephemeral.lifted ?? null;
+    if (currentLifted?.landing !== undefined && currentLifted.viewId === viewId) return;
     const panel = panelOfView(viewId);
     const focused = panel !== null && document.activeElement?.closest(inPanel(panel)) != null;
     const main = panelOfView(from);
@@ -2224,7 +2227,8 @@ let capturedFloatDrag: {readonly viewId: string; readonly rect: LayoutFloatRect}
 function measureFloatRect(viewId: string): LayoutFloatRect | null {
     const [frame] = floatLayers(viewId);
     if (frame === undefined) return null;
-    const [x = 0, y = 0] = getComputedStyle(frame).translate.split(" ").map((part) => Number.parseFloat(part) || 0);
+    const raw = getComputedStyle(frame).getPropertyValue("translate") || "";
+    const [x = 0, y = 0] = raw.split(" ").map((part) => Number.parseFloat(part) || 0);
     return {x: frame.offsetLeft + x, y: frame.offsetTop + y, width: frame.offsetWidth, height: frame.offsetHeight};
 }
 const sceneDragRules: SceneDragRules = {
@@ -2236,7 +2240,23 @@ const sceneDragRules: SceneDragRules = {
         const {width, height} = piece.from === null
             ? layoutSceneFloat({...room, companion: false, placement: {position: null}}).rect
             : layoutSceneFloats([...scenePieceList.value.filter(({from, form}) => from === null && form === "float"), {viewId: piece.viewId, from: piece.from, inset: piece.inset, placement: {position: null}}], room).rects[piece.viewId]!;
-        return {size: {width: piece.placement.size?.width ?? width, height: piece.placement.size?.height ?? height}, places: () => scenePlaces(piece), lift: (origin) => (piece.form === "stacked" ? liftPiece(piece, origin) : null), over: (place) => props.scenes?.actions.setLifted({...(props.scenes.state.ephemeral.lifted ?? {rect: null}), viewId: piece.viewId, returning: place?.id === "stack"})};
+        return {
+            size: {width: piece.placement.size?.width ?? width, height: piece.placement.size?.height ?? height},
+            places: () => scenePlaces(piece),
+            lift: (origin) => (piece.form === "stacked" ? liftPiece(piece, origin) : null),
+            over: (place) => {
+                cancelActiveLanding({keepLifted: true});
+                const prev = props.scenes?.state.ephemeral.lifted ?? null;
+                const sameActive = prev !== null && prev.viewId === piece.viewId && prev.landing === undefined;
+                // 显式构造不含 `landing` 的对象，避免透传旧落回轮次导致旧动画收尾时把新拖动途中的浮窗误清。
+                props.scenes?.actions.setLifted({
+                    viewId: piece.viewId,
+                    rect: sameActive ? prev.rect : null,
+                    returning: place?.id === "stack",
+                    ...(sameActive && prev.peek === true ? {peek: true} : {}),
+                });
+            },
+        };
     },
     capture: () => {
         const lifted = props.scenes?.state.ephemeral.lifted ?? null;
@@ -2315,6 +2335,7 @@ let pickedUp: {readonly viewId: string; readonly card: GridExtent; readonly radi
  * 拿的是叠在后面、只露出一截的那张时量不到它多高，按画布放得下的给，窗跟着内容长。
  */
 function liftPiece({viewId}: ScenePiece, origin: GridDropPoint): {readonly panel: string; readonly rect: LayoutFloatRect} | null {
+    cancelActiveLanding({keepLifted: true});
     const at = sceneCard(viewId);
     const canvas = state.value.extent;
     if (at === null || canvas === null) return null;
@@ -2349,124 +2370,168 @@ function settledSlotRect(element: HTMLElement, stopAt: HTMLElement | null): {rea
     for (let at: HTMLElement | null = element; at !== null && at !== stopAt; at = at.parentElement) {
         const transform = getComputedStyle(at).transform;
         if (transform && transform !== "none") {
-            const matrix = new DOMMatrix(transform);
-            dx += matrix.m41;
-            dy += matrix.m42;
+            try {
+                const matrix = new DOMMatrix(transform);
+                if (Number.isFinite(matrix.m41) && Number.isFinite(matrix.m42)) {
+                    dx += matrix.m41;
+                    dy += matrix.m42;
+                }
+            } catch {
+                // 模拟 DOM 或非常规 transform 字符串解析失败时忽略该层偏移，避免中断落回动画收尾。
+            }
         }
     }
     return {left: box.left - dx, top: box.top - dy, width: box.width, height: box.height};
+}
+/** 当前在途的浮卡收回动画句柄：新起落回、起拖、切场景或卸载时统一取消并清理。 */
+interface ActiveLanding {
+    readonly turn: number;
+    readonly viewId: string;
+    readonly panel: string;
+    moves: Animation[];
+    layers: HTMLElement[];
+}
+let landings = 0;
+let activeLanding: ActiveLanding | null = null;
+let shellUnmounted = false;
+function cancelActiveLanding(options: {readonly keepLifted?: boolean} = {}): void {
+    const current = activeLanding;
+    if (current === null) return;
+    activeLanding = null;
+    for (const move of current.moves) move.cancel();
+    const layers = current.layers.length > 0 ? current.layers : floatLayersOf(current.panel);
+    for (const layer of layers) layer.removeAttribute("data-part-landing");
+    if (floatDragStyle?.panel !== current.panel) clearFloatDragStyle(layers);
+    if (!options.keepLifted && props.scenes?.state.ephemeral.lifted?.landing === current.turn) {
+        props.scenes.actions.setLifted(null);
+    }
 }
 /**
  * 浮卡收回主视图：手里或悬停的那扇窗滑进让出来的地方，到位了才在同一帧换成面板里的那张卡；两处画的是同一张，换过去看不出来。
  * 右栏关着或槽位不可见时，向“本章剧情”按钮方向轻柔收淡退场，不瞬闪消失。
  * 返回是否启动了异步落回动画（减弱动效或缺少浮窗层时返回 false）。
  */
-let landings = 0;
 function landWindow(lifted: LiftedPart, options: {readonly from?: LayoutFloatRect; readonly restoreFocusTo?: string | null} = {}): boolean {
     const {scenes} = props;
+    if (shellUnmounted || scenes === undefined) return false;
+    // 同一张卡已在落回途中：忽略重复触发，不并发第二条动画，也不重算起止坐标。
+    if (activeLanding !== null && activeLanding.viewId === lifted.viewId && scenes.state.ephemeral.lifted?.landing === activeLanding.turn) {
+        return true;
+    }
+    cancelActiveLanding({keepLifted: true});
     const panel = sceneFloatPanelId(lifted.viewId);
     const layers = floatLayers(lifted.viewId);
     const [frame] = layers;
     const duration = frame === undefined ? 0 : motionMs(frame, "--motion-move");
-    if (scenes === undefined || frame === undefined || duration <= 0) {
-        scenes?.actions.setLifted(null);
+    if (frame === undefined || duration <= 0) {
+        scenes.actions.setLifted(null);
         if (floatDragStyle?.panel !== panel) clearFloatDragStyle(layers);
         return false;
     }
-    const from = options.from ?? measureFloatRect(lifted.viewId)!;
+    const from = options.from ?? measureFloatRect(lifted.viewId);
+    if (from === null) {
+        scenes.actions.setLifted(null);
+        if (floatDragStyle?.panel !== panel) clearFloatDragStyle(layers);
+        return false;
+    }
     // 会话收场或收回按钮提交前把窗留在原处，直到滑到位；实际渲染时 `sceneFloatLayout` 可能按画布边界夹取 `left`/`top`，下面启动动画前按实测 `offsetLeft`/`offsetTop` 补偿起点与终点差值，确保起飞首帧与落位末帧零跳变。
     const turn = ++landings;
+    const handle: ActiveLanding = {turn, viewId: lifted.viewId, panel, moves: [], layers};
+    activeLanding = handle;
     const landing: LiftedPart = {viewId: lifted.viewId, returning: true, landing: turn, rect: from};
     scenes.actions.setLifted(landing);
-    const over = (): void => {
-        if (scenes.state.ephemeral.lifted?.landing === turn) scenes.actions.setLifted(null);
-    };
-    const cleanup = (moves: ReadonlyArray<Animation>, targetLayers: ReadonlyArray<HTMLElement>): void => {
-        for (const move of moves) move.cancel();
-        for (const layer of targetLayers) layer.removeAttribute("data-part-landing");
-        if (floatDragStyle?.panel !== panel) clearFloatDragStyle(targetLayers);
-    };
+    const owns = (): boolean => !shellUnmounted && activeLanding === handle && scenes.state.ephemeral.lifted?.landing === turn;
     // 提交与收场在同一个同步段里，到这里已经知道是收回还是取消。
     void nextTick(async () => {
-        const scene = activeScene.value;
-        const home = scene === null ? undefined : scenePieces(scene, {...scenes.state.ephemeral, lifted: null}, state.value.extent?.width ?? windowWidth.value).find(({viewId}) => viewId === lifted.viewId);
-        const liveLayers = floatLayers(lifted.viewId).filter((layer) => layer.isConnected);
-        const liveFrame = liveLayers[0];
-        // 面板开着时收回结果是 `home.form === "stacked"`；面板关着时 `scenePieces` 不再列出已收回的分片（`home === undefined`）。
-        // 只要它不再是 `"float"` 或 `"island"`，就说明这次收回已生效。
-        if ((home !== undefined && home.form !== "stacked") || liveFrame === undefined || scenes.state.ephemeral.lifted?.landing !== turn) {
-            over();
-            cleanup([], liveLayers.length > 0 ? liveLayers : layers);
-            return;
-        }
-        const canvasEl = hostEl.value?.querySelector<HTMLElement>("[data-workbench-surface]") ?? null;
-        const canvas = canvasEl?.getBoundingClientRect() ?? null;
-        if (canvas === null) {
-            over();
-            cleanup([], liveLayers);
-            return;
-        }
-        // `sceneFloatLayout` / `keepVisible` 可能把靠近右缘或底缘的 `landing.rect` 夹回画布内：用实测 `offsetLeft`/`offsetTop` 补偿，避免首帧被夹回跳动及末帧偏离槽位。
-        const actualLeft = liveFrame.offsetLeft;
-        const actualTop = liveFrame.offsetTop;
-        const startDx = from.x - actualLeft;
-        const startDy = from.y - actualTop;
-        const slot = hostEl.value?.querySelector<HTMLElement>(`[data-scene-slot="${CSS.escape(lifted.viewId)}"]`) ?? null;
-        if (slot !== null) {
-            const scrollBox = slot.closest<HTMLElement>("[data-cheat-scroll]");
-            if (scrollBox !== null) {
-                const sb = scrollBox.getBoundingClientRect();
-                const raw = slot.getBoundingClientRect();
-                if (raw.width > 0 && (raw.top < sb.top || raw.bottom > sb.bottom)) slot.scrollIntoView({block: "nearest", behavior: "instant"});
+        let liveLayers: HTMLElement[] = layers;
+        try {
+            if (!owns()) return;
+            const scene = activeScene.value;
+            const home = scene === null ? undefined : scenePieces(scene, {...scenes.state.ephemeral, lifted: null}, state.value.extent?.width ?? windowWidth.value).find(({viewId}) => viewId === lifted.viewId);
+            liveLayers = floatLayers(lifted.viewId).filter((layer) => layer.isConnected);
+            handle.layers = liveLayers;
+            const liveFrame = liveLayers[0];
+            // 面板开着时收回结果是 `home.form === "stacked"`；面板关着时 `scenePieces` 不再列出已收回的分片（`home === undefined`）。
+            // 只要它不再是 `"float"` 或 `"island"`，就说明这次收回已生效。
+            if ((home !== undefined && home.form !== "stacked") || liveFrame === undefined) return;
+            const canvasEl = hostEl.value?.querySelector<HTMLElement>("[data-workbench-surface]") ?? null;
+            const canvas = canvasEl?.getBoundingClientRect() ?? null;
+            if (canvas === null) return;
+            // `sceneFloatLayout` / `keepVisible` 可能把靠近右缘或底缘的 `landing.rect` 夹回画布内：用实测 `offsetLeft`/`offsetTop` 补偿，避免首帧被夹回跳动及末帧偏离槽位。
+            const actualLeft = liveFrame.offsetLeft;
+            const actualTop = liveFrame.offsetTop;
+            const startDx = from.x - actualLeft;
+            const startDy = from.y - actualTop;
+            const slot = hostEl.value?.querySelector<HTMLElement>(`[data-scene-slot="${CSS.escape(lifted.viewId)}"]`) ?? null;
+            if (slot !== null) {
+                const scrollBox = slot.closest<HTMLElement>("[data-cheat-scroll]");
+                if (scrollBox !== null) {
+                    const sb = scrollBox.getBoundingClientRect();
+                    const raw = slot.getBoundingClientRect();
+                    if (raw.width > 0 && (raw.top < sb.top || raw.bottom > sb.bottom)) slot.scrollIntoView({block: "nearest", behavior: "instant"});
+                }
+            }
+            const to = slot === null ? undefined : settledSlotRect(slot, canvasEl);
+            if (slot !== null && to !== undefined && to.width > 0) {
+                // 刷新后未曾量过原高时槽位写的是估算高度：收回时同步成浮窗当前高度，避免先压矮再弹高。
+                const estimated = slot.hasAttribute("data-scene-slot-estimated");
+                const wanted = estimated ? from.height : (Number.parseFloat(slot.style.height) || to.height);
+                if (estimated) slot.style.height = `${String(wanted)}px`;
+                const height = Math.min(wanted, Math.max(SHELL_ISLAND_HEAD_HEIGHT, visibleBottom(slot) - to.top));
+                const endDx = to.left - canvas.left - actualLeft;
+                const endDy = to.top - canvas.top - actualTop;
+                // 先一次性读完 `--ease-layout` 与各层 `offsetTop`，再批量写 `data-part-landing` 并启动动画，避免读写交错触发多余布局刷新。
+                const easing = getComputedStyle(liveFrame).getPropertyValue("--ease-layout").trim() || "ease-out";
+                const insetTops = liveLayers.map((layer) => layer.offsetTop - actualTop);
+                for (const layer of liveLayers) layer.setAttribute("data-part-landing", "");
+                handle.moves = liveLayers.map((layer, index) => {
+                    const insetTop = insetTops[index] ?? 0;
+                    const keyframes = [
+                        {translate: `${String(startDx)}px ${String(startDy)}px`, width: `${String(from.width)}px`, height: `${String(Math.max(0, from.height - insetTop))}px`},
+                        {translate: `${String(endDx)}px ${String(endDy)}px`, width: `${String(to.width)}px`, height: `${String(Math.max(0, height - insetTop))}px`},
+                    ];
+                    return layer.animate(keyframes, {duration, easing, fill: "forwards"});
+                });
+                // 浮窗里滚下去看过的，落回去时先回到开头：面板里的卡是从头画的。
+                for (const scroller of liveLayers.flatMap((layer) => [...layer.querySelectorAll<HTMLElement>("[data-window-scroll]")])) scroller.scrollTo({top: 0, behavior: "smooth"});
+            } else {
+                // 右栏关着或目标槽位未显示：朝右栏入口轻柔收淡退场，不凭空瞬闪消失。
+                const fast = motionMs(liveFrame, "--motion-fast") || duration;
+                const easing = getComputedStyle(liveFrame).getPropertyValue("--ease-dialog-leave").trim() || "ease-in";
+                const anchor = hostEl.value?.querySelector<HTMLElement>('[data-scene-action="cheat"]')?.getBoundingClientRect();
+                const rawDx = anchor === undefined ? 36 : (anchor.left + anchor.width / 2) - (from.x + canvas.left + from.width / 2);
+                const rawDy = anchor === undefined ? -12 : (anchor.top + anchor.height / 2) - (from.y + canvas.top + 22);
+                const dist = Math.hypot(rawDx, rawDy);
+                const scale = dist > 0 ? Math.min(44, dist * 0.22) / dist : 0;
+                const glideX = Math.round(rawDx * scale);
+                const glideY = Math.round(rawDy * scale);
+                for (const layer of liveLayers) layer.setAttribute("data-part-landing", "");
+                const keyframes = [
+                    {translate: `${String(startDx)}px ${String(startDy)}px`, transform: "scale(1)", transformOrigin: "top right", opacity: 1},
+                    {translate: `${String(startDx + glideX)}px ${String(startDy + glideY)}px`, transform: "scale(0.95)", transformOrigin: "top right", opacity: 0},
+                ];
+                handle.moves = liveLayers.map((layer) => layer.animate(keyframes, {duration: fast, easing, fill: "forwards"}));
+            }
+            await Promise.allSettled(handle.moves.map((move) => move.finished));
+            if (!owns()) return;
+            scenes.actions.setLifted(null);
+            await nextTick();
+            if (activeLanding !== handle || shellUnmounted) return;
+            activeLanding = null;
+            for (const move of handle.moves) move.cancel();
+            for (const layer of liveLayers) layer.removeAttribute("data-part-landing");
+            if (floatDragStyle?.panel !== panel) clearFloatDragStyle(liveLayers);
+            if (options.restoreFocusTo != null) recoverFocus(panelLandings(options.restoreFocusTo));
+        } finally {
+            if (activeLanding === handle) {
+                activeLanding = null;
+                if (scenes.state.ephemeral.lifted?.landing === turn) scenes.actions.setLifted(null);
+                for (const move of handle.moves) move.cancel();
+                const targetLayers = liveLayers.length > 0 ? liveLayers : layers;
+                for (const layer of targetLayers) layer.removeAttribute("data-part-landing");
+                if (floatDragStyle?.panel !== panel) clearFloatDragStyle(targetLayers);
             }
         }
-        const to = slot === null ? undefined : settledSlotRect(slot, canvasEl);
-        let moves: Animation[];
-        if (slot !== null && to !== undefined && to.width > 0) {
-            // 刷新后未曾量过原高时槽位写的是估算高度：收回时同步成浮窗当前高度，避免先压矮再弹高。
-            const estimated = slot.hasAttribute("data-scene-slot-estimated");
-            const wanted = estimated ? from.height : (Number.parseFloat(slot.style.height) || to.height);
-            if (estimated) slot.style.height = `${String(wanted)}px`;
-            const height = Math.min(wanted, Math.max(SHELL_ISLAND_HEAD_HEIGHT, visibleBottom(slot) - to.top));
-            const endDx = to.left - canvas.left - actualLeft;
-            const endDy = to.top - canvas.top - actualTop;
-            // 先读完 `--ease-layout` 再批量写 `data-part-landing` 并启动动画，避免循环内交替读写触发多次样式刷新。
-            const easing = getComputedStyle(liveFrame).getPropertyValue("--ease-layout").trim() || "ease-out";
-            for (const layer of liveLayers) layer.setAttribute("data-part-landing", "");
-            moves = liveLayers.map((layer) => {
-                const insetTop = layer.offsetTop - actualTop;
-                const keyframes = [
-                    {translate: `${String(startDx)}px ${String(startDy)}px`, width: `${String(from.width)}px`, height: `${String(Math.max(0, from.height - insetTop))}px`},
-                    {translate: `${String(endDx)}px ${String(endDy)}px`, width: `${String(to.width)}px`, height: `${String(Math.max(0, height - insetTop))}px`},
-                ];
-                return layer.animate(keyframes, {duration, easing, fill: "forwards"});
-            });
-            // 浮窗里滚下去看过的，落回去时先回到开头：面板里的卡是从头画的。
-            for (const scroller of liveLayers.flatMap((layer) => [...layer.querySelectorAll<HTMLElement>("[data-window-scroll]")])) scroller.scrollTo({top: 0, behavior: "smooth"});
-        } else {
-            // 右栏关着或目标槽位未显示：朝右栏入口轻柔收淡退场，不凭空瞬闪消失。
-            const fast = motionMs(liveFrame, "--motion-fast") || duration;
-            const easing = getComputedStyle(liveFrame).getPropertyValue("--ease-dialog-leave").trim() || "ease-in";
-            const anchor = hostEl.value?.querySelector<HTMLElement>('[data-scene-action="cheat"]')?.getBoundingClientRect();
-            const rawDx = anchor === undefined ? 36 : (anchor.left + anchor.width / 2) - (from.x + canvas.left + from.width / 2);
-            const rawDy = anchor === undefined ? -12 : (anchor.top + anchor.height / 2) - (from.y + canvas.top + 22);
-            const dist = Math.hypot(rawDx, rawDy);
-            const scale = dist > 0 ? Math.min(44, dist * 0.22) / dist : 0;
-            const glideX = Math.round(rawDx * scale);
-            const glideY = Math.round(rawDy * scale);
-            for (const layer of liveLayers) layer.setAttribute("data-part-landing", "");
-            const keyframes = [
-                {translate: `${String(startDx)}px ${String(startDy)}px`, transform: "scale(1)", transformOrigin: "top right", opacity: 1},
-                {translate: `${String(startDx + glideX)}px ${String(startDy + glideY)}px`, transform: "scale(0.95)", transformOrigin: "top right", opacity: 0},
-            ];
-            moves = liveLayers.map((layer) => layer.animate(keyframes, {duration: fast, easing, fill: "forwards"}));
-        }
-        await Promise.allSettled(moves.map((move) => move.finished));
-        over();
-        await nextTick();
-        // 中途又被拿起来的那扇窗还在，不能留着终点的样子；若已开启新一轮拖动，保留新拖动写入的抓点样式。
-        cleanup(moves, liveLayers);
-        if (options.restoreFocusTo != null) recoverFocus(panelLandings(options.restoreFocusTo));
     });
     return true;
 }
@@ -2476,16 +2541,22 @@ watch(() => {
     if (scene === null || props.scenes === undefined) return null;
     const width = state.value.extent?.width ?? windowWidth.value;
     const pieces = scenePieces(scene, {...props.scenes.state.ephemeral, lifted: null}, width);
+    const mainId = pieces.find(({from}) => from === null)?.viewId ?? "";
     return {
-        context: `${scene.id}\u0000${zen.value === null ? "0" : "1"}\u0000${width < SCENE_NARROW_WIDTH ? "1" : "0"}`,
+        context: `${scene.id}\u0000${mainId}\u0000${zen.value === null ? "0" : "1"}\u0000${width < SCENE_NARROW_WIDTH ? "1" : "0"}`,
         forms: new Map(pieces.filter(({from}) => from !== null).map(({viewId, form}) => [viewId, form] as const)),
     };
 }, (now, before) => {
-    if (now === null || before == null || now.context !== before.context) return;
+    if (now === null || before == null || now.context !== before.context) {
+        cancelActiveLanding();
+        return;
+    }
     if (props.scenes?.state.ephemeral.lifted != null) return;
     const retracted: string[] = [];
     for (const [viewId, prevForm] of before.forms) {
-        if (prevForm === "float" && now.forms.get(viewId) === "stacked") retracted.push(viewId);
+        const nextForm = now.forms.get(viewId);
+        // 面板开着时收回变成 `"stacked"`；面板关着时 `scenePieces` 不再列出已收回分片（`nextForm === undefined`）。
+        if (prevForm === "float" && (nextForm === "stacked" || nextForm === undefined)) retracted.push(viewId);
     }
     if (retracted.length === 1) landWindow({viewId: retracted[0]!, rect: null, returning: true});
 }, {flush: "sync"});
@@ -2556,6 +2627,7 @@ onMounted(() => {
                 clearFloatDragStyle(floatDragStyle.layers);
                 floatDragStyle = null;
             }
+            cancelActiveLanding();
             // 抬起、落下的放大都绕着手抓住的那一点，不绕中心：只写到该场景浮窗的三层元素，不碰工作台根元素。
             if (grab !== undefined && isSceneFloatPanel(panel)) {
                 const from = pickedUp !== null && panel === sceneFloatPanelId(pickedUp.viewId)
@@ -2584,6 +2656,8 @@ onMounted(() => {
     });
 });
 onBeforeUnmount(() => {
+    shellUnmounted = true;
+    cancelActiveLanding();
     floatDragStyleGen++;
     flushSettlingFloatStyle();
     if (floatDragStyle !== null) {

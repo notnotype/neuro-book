@@ -919,7 +919,11 @@ defineExpose({
     transition: scale var(--motion-move) var(--ease-layout), box-shadow var(--motion-move) var(--ease-layout), --part-radius var(--motion-move) var(--ease-layout);
 }
 
-/* 放回去：滑到位时和面板里的那张卡一个样，换过去看不出来。窗头按钮先收掉，它让出来的地方还给条数。 */
+/* 放回去：滑到位时和面板里的那张卡一个样，换过去看不出来。窗头按钮先收掉，它让出来的地方还给条数；飞回途中屏蔽指针，避免连点收回或半途再次抓拖。 */
+.workbench-surface :deep(:is(.nb-grid-frame, .nb-grid-content, .nb-grid-float-chrome)[data-part-landing]) {
+    pointer-events: none;
+}
+
 .workbench-surface :deep(:is(.nb-grid-frame, .nb-grid-content)[data-part-landing]) {
     --part-radius: var(--part-from-radius, 12px);
 }

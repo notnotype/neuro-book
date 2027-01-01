@@ -226,4 +226,47 @@ describe("createLayoutDrag 场景浮窗收尾时序", () => {
             drag.dispose();
         }
     });
+
+    it("快甩浮窗跨入右栏在 rAF 发布前同帧松手：end 收到松手时刻的 scene-dock 而非上一帧的 float，且提交收回", () => {
+        const {handle, drag, events, ends, placed} = setupSceneFloatDrag();
+        try {
+            handle.dispatchEvent(new PointerEvent("pointerdown", {pointerId: 3, button: 0, isPrimary: true, clientX: 160, clientY: 100, bubbles: true}));
+            // 先在画布内移动并发布一帧，让 `last.drop` 停留在 `float`。
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 3, buttons: 1, clientX: 320, clientY: 160, bubbles: true}));
+            drag.session.flush();
+            // 不调用 `flush()` 模拟 rAF 发布前快速甩入右栏并立即松手。
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 3, buttons: 1, clientX: 900, clientY: 200, bubbles: true}));
+            window.dispatchEvent(new PointerEvent("pointerup", {pointerId: 3, clientX: 900, clientY: 200, bubbles: true}));
+
+            expect(events.indexOf("capture")).toBeGreaterThanOrEqual(0);
+            expect(events.indexOf("capture")).toBeLessThan(events.indexOf("placeFloat:null"));
+            expect(ends).toHaveLength(1);
+            expect(ends[0]?.kind).toBe("committed");
+            expect(ends[0]?.action?.kind).toBe("scene-dock");
+            if (ends[0]?.action?.kind === "scene-dock") expect(ends[0].action.id).toBe("stack");
+            expect(placed()).toBe(1);
+        } finally {
+            drag.dispose();
+        }
+    });
+
+    it("浮窗停在右栏上后快甩回画布并在 rAF 发布前同帧松手：end 收到松手时刻的 float 而非上一帧的 scene-dock，且不提交收回", () => {
+        const {handle, drag, ends, placed} = setupSceneFloatDrag();
+        try {
+            handle.dispatchEvent(new PointerEvent("pointerdown", {pointerId: 4, button: 0, isPrimary: true, clientX: 160, clientY: 100, bubbles: true}));
+            // 先在右栏内发布一帧，让 `last.drop` 停留在 `scene-dock`。
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 4, buttons: 1, clientX: 900, clientY: 200, bubbles: true}));
+            drag.session.flush();
+            // 不调用 `flush()` 模拟 rAF 发布前快速甩回画布并松手。
+            window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 4, buttons: 1, clientX: 320, clientY: 160, bubbles: true}));
+            window.dispatchEvent(new PointerEvent("pointerup", {pointerId: 4, clientX: 320, clientY: 160, bubbles: true}));
+
+            expect(ends).toHaveLength(1);
+            expect(ends[0]?.kind).toBe("committed");
+            expect(ends[0]?.action?.kind).toBe("float");
+            expect(placed()).toBe(0);
+        } finally {
+            drag.dispose();
+        }
+    });
 });

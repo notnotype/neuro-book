@@ -18,15 +18,17 @@ import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import {SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {provideText} from "nbook/shared/testing/text-port";
 
-import {BUILTIN_SCENE_CONTRIBUTIONS, TOGGLE_ZEN_COMMAND, WRITING_SCENE_ID} from "../../shared/scenes";
-import type {WorkbenchMode} from "../../shared/scenes";
+import {BUILTIN_SCENE_CONTRIBUTIONS, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_ZEN_COMMAND, WRITING_SCENE_ID} from "../../shared/scenes";
+import type {SceneViewForm, WorkbenchMode} from "../../shared/scenes";
 import {workbenchTestText} from "../../testing/text";
 import {SET_PART_HIDDEN_COMMAND} from "../commands/part-commands";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {defaultLayoutDoc, openNewViewSection} from "../state/default-tree";
 import {layoutProjectionOptions} from "../state/layout-constraints";
+import {sceneFloatPanelId} from "../state/scene-floats";
 import {projectSceneLayout} from "../state/scene-projection";
-import type {SceneEntry, SceneEphemeralState, SceneStore, ZenState} from "../state/scene-store";
+import type {SceneArrangement} from "../state/records";
+import type {LiftedPart, SceneEntry, SceneEphemeralState, SceneStore, ZenState} from "../state/scene-store";
 import type {ShellChrome} from "../titlebar/titlebar-source";
 import type {ViewCatalog, ViewSource} from "../views/registry";
 import WorkbenchPanelHead from "./WorkbenchPanelHead.vue";
@@ -41,10 +43,14 @@ afterEach(() => {
 const CHAPTERS_VIEW = "nbook.canon.chapters";
 
 const CHEAT_VIEW = "nbook.plot.chapter-cheat";
+const BEATS_VIEW = "nbook.plot.chapter-beats";
+const DRAFT_VIEW = "nbook.plot.chapter-draft";
 
 const CATALOG: ViewCatalog = new Map([
     [CHAPTERS_VIEW, {title: "章节", icon: "i-lucide-list-tree", location: "sidebar", order: 10, layout: "fill"}],
     [CHEAT_VIEW, {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false, defaultPlaced: false}],
+    [BEATS_VIEW, {title: "细纲", icon: "i-lucide-list-ordered", location: "auxiliarybar", order: 21, layout: "fill", revealRegion: false, defaultPlaced: false, sceneOnly: true}],
+    [DRAFT_VIEW, {title: "粗纲", icon: "i-lucide-file-text", location: "auxiliarybar", order: 22, layout: "fill", revealRegion: false, defaultPlaced: false, sceneOnly: true}],
 ]);
 
 const SCENES: ReadonlyArray<SceneEntry> = [
@@ -88,6 +94,9 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         if (zen.value !== null) zen.value = {...zen.value, ...patch};
     };
     const auxView = ref<Record<string, string>>({});
+    const lifted = shallowRef<LiftedPart | null>(null);
+    const arrangement = ref<Record<string, SceneArrangement>>({});
+    const extent = shallowRef<{readonly width: number; readonly height: number} | null>({width: 1440, height: 900});
     const activated: string[] = [];
     const baseDoc = shallowRef<LayoutDoc>(defaultLayoutDoc(CATALOG));
     const executed: Array<{id: string; args: unknown}> = [];
@@ -96,7 +105,8 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const ephemeral = computed<SceneEphemeralState>(() => ({
         sidebarView: {},
         auxView: auxView.value,
-        lifted: null, arrangement: {},
+        lifted: lifted.value,
+        arrangement: arrangement.value,
         stageEditorOpen: false,
         panelOpen: panelOpen.value,
         sidebarHidden: sidebarHidden.value,
@@ -134,6 +144,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             get presented() { return {}; },
             get rail() { return null; },
             get railPreview() { return null; },
+            get extent() { return extent.value; },
             get floatRails() { return new Map(); },
             get problems() { return []; },
             get outsideSkeleton() { return false; },
@@ -145,7 +156,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             rendered: () => effectiveDoc.value,
             renderedPresentation: () => projection.value,
             projectionOptions: () => layoutProjectionOptions({doc: effectiveDoc.value, catalog: CATALOG, viewportWidth: 1440}),
-            floats: () => [],
+            floats: () => effectiveDoc.value.floats.map((item) => ({id: item.panel, rect: item.rect})),
             partVisible: (part: string) => (part === "sidebar" ? sidebarVisible.value : part === "panel" ? panelVisible.value : false),
             acceptRailBounds: () => undefined,
             acceptEditorDrag: () => undefined,
@@ -207,7 +218,30 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             setScenePanelContainer: () => undefined,
             setCompanionNarrow: () => undefined,
             setZenDirectory: (directory: boolean) => patchZen({directory}),
-            setAuxView: (_scene: string, auxView: string | null) => patchZen({auxView}),
+            setAuxView: (sceneId: string, nextAux: string | null) => {
+                if (zen.value !== null) {
+                    patchZen({auxView: nextAux});
+                    return;
+                }
+                const next = {...auxView.value};
+                if (nextAux === null) delete next[sceneId];
+                else next[sceneId] = nextAux;
+                auxView.value = next;
+            },
+            setLifted: (next: LiftedPart | null) => {
+                lifted.value = next;
+            },
+            arrangePart: (sceneId: string, viewId: string, form: SceneViewForm) => {
+                const prev = arrangement.value[sceneId] ?? {aux: {form: "island" as const, position: null}, parts: {}};
+                const prevPart = prev.parts?.[viewId] ?? {form: "stacked" as const, position: null};
+                arrangement.value = {
+                    ...arrangement.value,
+                    [sceneId]: {
+                        ...prev,
+                        parts: {...prev.parts, [viewId]: {...prevPart, form}},
+                    },
+                };
+            },
             yieldRightEdge: () => undefined,
             setAuxRect: () => undefined,
             setStageEditorOpen: () => undefined,
@@ -299,7 +333,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         attachTo: document.body,
     });
     mounted.push(wrapper);
-    return {wrapper, commands, zen, mode, activeSceneId, sidebarHidden, settingsOpen, account, executed, baseDoc, auxView, activated};
+    return {wrapper, commands, zen, mode, activeSceneId, sidebarHidden, settingsOpen, account, executed, baseDoc, auxView, lifted, arrangement, activated};
 }
 
 describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展开钮 + 标题栏的齿轮）", () => {
@@ -576,5 +610,218 @@ describe("借进场景的视图（IDE 布局里放在别处）", () => {
         expect(document.querySelector(`[data-dummy-location^="${CHEAT_VIEW}:"]`)?.getAttribute("data-dummy-location")).toBe(`${CHEAT_VIEW}:auxiliarybar`);
         head.vm.$emit("activate", `view:${CHEAT_VIEW}`);
         expect(fixture.activated).toEqual([]);
+    });
+});
+
+describe("场景浮卡收回动画并发与打断保护", () => {
+    interface PendingAnimation {
+        readonly element: HTMLElement;
+        readonly cancelled: boolean;
+        readonly settle: () => void;
+    }
+
+    function installControllableAnimations(layers: ReadonlyArray<HTMLElement>): {
+        readonly started: PendingAnimation[];
+        readonly finishAll: () => void;
+    } {
+        const started: PendingAnimation[] = [];
+        for (const layer of layers) {
+            layer.animate = () => {
+                let resolveFinished!: (value: Animation) => void;
+                let rejectFinished!: (reason?: unknown) => void;
+                const finished = new Promise<Animation>((resolve, reject) => {
+                    resolveFinished = resolve;
+                    rejectFinished = reject;
+                });
+                let cancelled = false;
+                const fake = {
+                    finished,
+                    cancel: () => {
+                        if (cancelled) return;
+                        cancelled = true;
+                        rejectFinished(new DOMException("cancelled", "AbortError"));
+                    },
+                } as unknown as Animation;
+                const record: PendingAnimation = {
+                    element: layer,
+                    get cancelled() { return cancelled; },
+                    settle: () => {
+                        if (!cancelled) resolveFinished(fake);
+                    },
+                };
+                started.push(record);
+                return fake;
+            };
+        }
+        return {
+            started,
+            finishAll: () => {
+                for (const item of started) item.settle();
+            },
+        };
+    }
+
+    async function mountFloatingBeats() {
+        document.documentElement.style.setProperty("--motion-move", "200ms");
+        document.documentElement.style.setProperty("--motion-fast", "140ms");
+        const fixture = createFixture("scene", WRITING_SCENE_ID);
+        fixture.auxView.value = {[WRITING_SCENE_ID]: CHEAT_VIEW};
+        fixture.arrangement.value = {
+            [WRITING_SCENE_ID]: {
+                aux: {form: "island", position: null},
+                parts: {[BEATS_VIEW]: {form: "float", position: {x: 620, y: 120}}},
+            },
+        };
+        await flushPromises();
+        await nextTick();
+        const surface = fixture.wrapper.get<HTMLElement>("[data-workbench-surface]").element;
+        surface.getBoundingClientRect = () => new DOMRect(0, 0, 1440, 900);
+        // happy-dom 没有 elementsFromPoint，拖动手势判定需要它返回画布。
+        Object.assign(document, {elementsFromPoint: () => [surface]});
+        const panelId = sceneFloatPanelId(BEATS_VIEW);
+        const layers = [
+            fixture.wrapper.get<HTMLElement>(`[data-leaf="${panelId}"]`).element,
+            fixture.wrapper.get<HTMLElement>(`[data-content-leaf="${panelId}"]`).element,
+            fixture.wrapper.get<HTMLElement>(`[data-float-chrome="${panelId}"]`).element,
+        ];
+        // happy-dom 的 getComputedStyle 不从 documentElement 继承自定义属性，直接写在浮窗外框上提供动效时长。
+        layers[0]!.style.setProperty("--motion-move", "200ms");
+        layers[0]!.style.setProperty("--motion-fast", "140ms");
+        const animations = installControllableAnimations(layers);
+        return {fixture, panelId, layers, animations};
+    }
+
+    afterEach(() => {
+        document.documentElement.style.removeProperty("--motion-move");
+        document.documentElement.style.removeProperty("--motion-fast");
+    });
+
+    it("连点浮卡收回钮与在浮窗内连按 Escape：不并发第二组动画，不提前剥离 data-part-landing，收尾干净清掉 lifted", async () => {
+        const {fixture, panelId, layers, animations} = await mountFloatingBeats();
+        const retractBtn = fixture.wrapper.get(`[data-leaf="${panelId}"] [data-panel-action="${TOGGLE_SCENE_VIEW_COMMAND}"]`);
+
+        await retractBtn.trigger("click");
+        await nextTick();
+        await nextTick();
+        expect(fixture.lifted.value?.landing).toBeTypeOf("number");
+        expect(animations.started).toHaveLength(layers.length);
+        for (const layer of layers) expect(layer.hasAttribute("data-part-landing")).toBe(true);
+
+        // 动画进行中再次点击收回钮与触发 Escape，均应被忽略。
+        await retractBtn.trigger("click");
+        layers[1]!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(animations.started).toHaveLength(layers.length);
+        expect(animations.started.every((item) => !item.cancelled)).toBe(true);
+        for (const layer of layers) expect(layer.hasAttribute("data-part-landing")).toBe(true);
+
+        // 放行动画收尾后，lifted 清空、动画全部 cancel、属性清理完毕。
+        animations.finishAll();
+        await flushPromises();
+        await nextTick();
+        expect(fixture.lifted.value).toBeNull();
+        expect(animations.started.every((item) => item.cancelled)).toBe(true);
+        for (const layer of layers) expect(layer.hasAttribute("data-part-landing")).toBe(false);
+    });
+
+    it("收回动画途中切换场景：立即取消在途 WAAPI 动画并清理 data-part-landing 与 lifted", async () => {
+        const {fixture, panelId, layers, animations} = await mountFloatingBeats();
+        const retractBtn = fixture.wrapper.get(`[data-leaf="${panelId}"] [data-panel-action="${TOGGLE_SCENE_VIEW_COMMAND}"]`);
+
+        await retractBtn.trigger("click");
+        await nextTick();
+        await nextTick();
+        expect(animations.started).toHaveLength(layers.length);
+        expect(fixture.lifted.value?.landing).toBeTypeOf("number");
+
+        // 落回途中切走场景：必须立刻取消在途动画并清理状态，不留悬挂 landing。
+        fixture.activeSceneId.value = "nbook.scene.causal";
+        await flushPromises();
+        await nextTick();
+        expect(animations.started.every((item) => item.cancelled)).toBe(true);
+        expect(fixture.lifted.value).toBeNull();
+        for (const layer of layers) expect(layer.hasAttribute("data-part-landing")).toBe(false);
+    });
+
+    it("第一张浮卡收回途中拖动第二张浮卡：立即取消旧动画并清理旧卡状态，旧动画结束不误清第二张浮卡的拖动状态", async () => {
+        const {fixture, panelId, layers, animations} = await mountFloatingBeats();
+        // 同时打开第二张浮卡（粗纲），验证第一张飞回途中拖动第二张不会互相干扰或被旧动画清掉 lifted。
+        fixture.arrangement.value = {
+            [WRITING_SCENE_ID]: {
+                aux: {form: "island", position: null},
+                parts: {
+                    [BEATS_VIEW]: {form: "float", position: {x: 620, y: 120}},
+                    [DRAFT_VIEW]: {form: "float", position: {x: 220, y: 140}},
+                },
+            },
+        };
+        await flushPromises();
+        await nextTick();
+        const draftPanelId = sceneFloatPanelId(DRAFT_VIEW);
+        const retractBtn = fixture.wrapper.get(`[data-leaf="${panelId}"] [data-panel-action="${TOGGLE_SCENE_VIEW_COMMAND}"]`);
+
+        await retractBtn.trigger("click");
+        await nextTick();
+        await nextTick();
+        expect(animations.started).toHaveLength(layers.length);
+        expect(fixture.lifted.value?.viewId).toBe(BEATS_VIEW);
+        expect(fixture.lifted.value?.landing).toBeTypeOf("number");
+
+        // 第一张卡飞行途中，抓住第二张浮卡（粗纲）的标题条并直接拖到右栏上触发 `sceneDragRules.item().over()`。
+        const auxLeaf = fixture.wrapper.get<HTMLElement>(`[data-leaf="section:${CHEAT_VIEW}"]`).element;
+        auxLeaf.getBoundingClientRect = () => new DOMRect(1040, 60, 380, 800);
+        const root = fixture.wrapper.get<HTMLElement>("[data-workbench-shell]").element;
+        root.setPointerCapture = () => undefined;
+        root.hasPointerCapture = () => true;
+        root.releasePointerCapture = () => undefined;
+        const draftHead = fixture.wrapper.get<HTMLElement>(`[data-leaf="${draftPanelId}"] [data-panel-head]`).element;
+        draftHead.dispatchEvent(new PointerEvent("pointerdown", {pointerId: 9, button: 0, isPrimary: true, clientX: 280, clientY: 160, bubbles: true}));
+        window.dispatchEvent(new PointerEvent("pointermove", {pointerId: 9, buttons: 1, clientX: 1100, clientY: 120, bubbles: true}));
+        await flushPromises();
+        await nextTick();
+
+        // 拖动已真正启动，旧卡在途动画全部取消、data-part-landing 已移除，新 lifted 属于粗纲且不携带旧 landing 轮次。
+        expect(document.documentElement.hasAttribute("data-workbench-dragging")).toBe(true);
+        expect(animations.started.every((item) => item.cancelled)).toBe(true);
+        for (const layer of layers) expect(layer.hasAttribute("data-part-landing")).toBe(false);
+        expect(fixture.lifted.value?.viewId).toBe(DRAFT_VIEW);
+        expect(fixture.lifted.value?.landing).toBeUndefined();
+
+        // 旧动画 promise 随后结束也不得清掉第二张卡正在拖动中的 lifted 或卸载第二张浮窗。
+        animations.finishAll();
+        await flushPromises();
+        expect(document.documentElement.hasAttribute("data-workbench-dragging")).toBe(true);
+        expect(fixture.lifted.value?.viewId).toBe(DRAFT_VIEW);
+        expect(fixture.lifted.value?.landing).toBeUndefined();
+        expect(fixture.wrapper.find(`[data-leaf="${draftPanelId}"]`).exists()).toBe(true);
+
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await flushPromises();
+        expect(document.documentElement.hasAttribute("data-workbench-dragging")).toBe(false);
+    });
+
+    it("目标槽位祖先携带非常规 transform 导致 DOMMatrix 抛错时，落回仍可安全收尾不卡死 lifted", async () => {
+        const {fixture, panelId, layers, animations} = await mountFloatingBeats();
+        // 在画布内构造一个带非法 transform 的目标槽位，验证 settledSlotRect 与 landWindow 的 try/finally 兜底。
+        const surface = fixture.wrapper.get<HTMLElement>("[data-workbench-surface]").element;
+        const badAncestor = document.createElement("div");
+        badAncestor.style.transform = "translateX(var(--broken-swap))";
+        const slot = document.createElement("div");
+        slot.setAttribute("data-scene-slot", BEATS_VIEW);
+        slot.getBoundingClientRect = () => new DOMRect(1059, 103, 365, 400);
+        badAncestor.appendChild(slot);
+        surface.appendChild(badAncestor);
+
+        const retractBtn = fixture.wrapper.get(`[data-leaf="${panelId}"] [data-panel-action="${TOGGLE_SCENE_VIEW_COMMAND}"]`);
+        await retractBtn.trigger("click");
+        await nextTick();
+        await nextTick();
+        expect(animations.started).toHaveLength(layers.length);
+
+        animations.finishAll();
+        await flushPromises();
+        await nextTick();
+        expect(fixture.lifted.value).toBeNull();
+        for (const layer of layers) expect(layer.hasAttribute("data-part-landing")).toBe(false);
     });
 });
