@@ -38,3 +38,4 @@ updated: 2026-12-30
 
 - 2027-01-01 评审板 `account-place-r1`：头像和设置选左下角窄栏，最底细栏也留作候选；场景与 IDE 必须同一个位置。第二轮把两种的栏里放什么画实，见 `feedback.md` 第 65 条。
 - 2027-01-01 评审板 `account-place-r2`：定最底细栏，只动场景模式，IDE 不动；场景模式加底部面板，缺省收起。见 `feedback.md` 第 66 条。
+- 2027-01-01 评审板 `writing-flow-r1`：挑版本选右栏“稿子”页（versions-c），记账单选右栏单子（ledger-a）；“只重写那一段”没看懂，重新提。见 `feedback.md` 第 71 条、`writing-flow.md` 末节。
