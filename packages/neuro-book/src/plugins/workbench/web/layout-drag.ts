@@ -24,8 +24,8 @@ import {motionMs} from "@notnotype/nb-ui/composables";
 import {nextTick, readonly, shallowRef} from "vue";
 import type {Ref} from "vue";
 
-import {centerOf, collapsedGeometry, heldTabIn, offset, sortedOffset, stripIndex, windowRect} from "./drag-geometry";
-import type {DragGeometry, EntryBand, FrozenGeometry, WindowDrag} from "./drag-geometry";
+import {buttonsAt, centerOf, collapsedGeometry, heldTabIn, offset, sortedOffset, stripIndex, windowRect} from "./drag-geometry";
+import type {DragGeometry, EntryBand, FrozenGeometry, PanelButtons, WindowDrag} from "./drag-geometry";
 import {barStops, pointOfCandidate} from "./drag-keyboard";
 import {applyEntryDrop, barSpotAt, dropKeyOf, dropStripOf, entryDropAt, entryStripOf, homeStripOf, isEntryAction, regionOfEntryStrip, soleRegionContainer} from "./entry-drop";
 import type {BarEntryRect, ContainerSource, EntryDropAction, WorkbenchDragSource, SceneDockAction, WorkbenchDropAction, WorkbenchJudgedAction} from "./entry-drop";
@@ -689,7 +689,30 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         const heldTab = heldTabOf(strips, source);
         // 跟手的位置（`measureSorted`）和判定用同一个抓点：标签画在哪，就按哪判。
         if (heldTab !== null) run.sort.grab = heldTab.grab;
-        return {geometry: measureGeometry(doc), strips, heldTab};
+        return {geometry: measureGeometry(doc), strips, heldTab, buttons: measureButtons()};
+    }
+
+    /** 各块面板里的按钮区（`data-no-drag`）。外壳只透传、不接指针的（浮动窗的缩放手柄那一层）按它里面接指针的算；看不见、点不着的不算。 */
+    function measureButtons(): ReadonlyArray<PanelButtons> {
+        const hit = (element: Element): readonly Element[] => (getComputedStyle(element).pointerEvents === "none" ? [...element.children].flatMap(hit) : [element]);
+        return [...root.querySelectorAll("[data-no-drag]")].flatMap((element) => {
+            const panel = leafOf(element);
+            return panel === null ? [] : hit(element).flatMap((target) => {
+                const rect = rectOf(target);
+                return rect === null || getComputedStyle(target).visibility !== "visible" ? [] : [{panel, rect}];
+            });
+        });
+    }
+    /** 这个元素画在哪块面板里：外框在布局层，内容在内容层。 */
+    function leafOf(element: Element): string | null {
+        const leaf = element.closest<HTMLElement>("[data-leaf], [data-content-leaf]");
+        return leaf?.dataset.leaf ?? leaf?.dataset.contentLeaf ?? null;
+    }
+    /** 指针在不接收的按钮区上。有预览时按拿起时量的那份答：预览把别的按钮推到静止的指针下面，不算停在按钮上。画在面板外面的（浮着的搭子）预览不动它，照旧问指针下是谁。 */
+    function onButtons(point: GridDropPoint, top: Element | null): boolean {
+        const under = top?.closest("[data-no-drag]") ?? null;
+        const kept = live.geometry();
+        return kept === null || (under !== null && leafOf(under) === null) ? under !== null : buttonsAt(kept, point);
     }
 
     /** 被拖的标签拿起时的矩形与按下的点（`heldTabIn`）：在自己的标签条里摘掉的那一个；只写标题的头没有标签条，取标题。 */
@@ -809,7 +832,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         const anchor = regionAnchor(doc, "auxiliarybar");
         const entries = anchor === null ? [] : doc.panels[anchor]?.entries ?? [];
         const placeBefore = before !== null && entries.includes(before) ? before : null;
-        const action = entryDropAt(doc, source, {kind: "between", before: placeBefore}, run.newContainer, "auxiliarybar");
+        const action = entryDropAt(doc, source, {kind: "gap", before: placeBefore}, run.newContainer, "auxiliarybar");
         if (action === null) return null;
         const result = guardPlacement(doc, applyEntryDrop(doc, source, action, options.policy(), {commit: true}), options.catalog());
         if (!result.ok) return null;
@@ -985,11 +1008,10 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         const {windowDrag} = run;
         if (windowDrag !== null) return covered ? NOT_JUDGED : judgementOf(windowDrop(windowDrag, {kind: "panel", panel: windowDrag.panel}, point));
         if (source.kind === "panel") return NOT_JUDGED;
-        // 来源收起、展开那一刻屏幕上的判定，指针没动之前一直是它（被拒绝、编辑器的拒绝跟着留下）。排在遮挡之前：预览重排可能让按钮区滑到静止的指针下，那一次判定不能把它盖掉。
+        // 来源收起、展开那一刻屏幕上的判定，指针没动之前一直是它（被拒绝、编辑器的拒绝跟着留下）。排在遮挡之前：换几何的那一次判定不能把它盖掉。
         if (region === null && live.unmoved(point)) return run.judged;
         const arranged = arrangedOf(source);
         if (arranged !== null) return covered ? NOT_JUDGED : judgementOf(arrangedDrop(arranged.size, source, point, region));
-        const onButtons = region === null && top?.closest("[data-no-drag]") != null;
         // 侧轨上入口带以外的地方（视图段、底段、展开按钮、手柄、展开时入口列下面的空白，输出 50 的“落点”）：拒收区，松手是取消、不开新窗，
         // 和停在面板上被拒绝同一种结果。入口带照常是落点（下面按几何判）。
         if (region === null && !covered && top?.closest("[data-drop-refuse]") != null && top.closest("[data-tool-band]") === null) {
@@ -997,7 +1019,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             return {drop: null, rejected: true, refusal: null};
         }
         try {
-            return covered || onButtons ? NOT_JUDGED : dropAt(source, point, region);
+            return covered || (region === null && onButtons(point, top)) ? NOT_JUDGED : dropAt(source, point, region);
         } finally {
             run.transient = null;
         }
@@ -1174,7 +1196,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
                         .filter((id) => {
                             const container = doc.panels[id]?.container;
                             if (container === undefined || containerRegion(doc, container) !== "auxiliarybar") return false;
-                            const action = entryDropAt(doc, source, {kind: "between", before: null}, run.newContainer, "auxiliarybar");
+                            const action = entryDropAt(doc, source, {kind: "gap", before: null}, run.newContainer, "auxiliarybar");
                             return action !== null && guardPlacement(doc, applyEntryDrop(doc, source, action, options.policy(), {commit: true}), options.catalog()).ok;
                         })
                     : [];

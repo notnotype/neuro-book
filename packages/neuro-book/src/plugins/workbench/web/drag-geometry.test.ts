@@ -11,8 +11,8 @@ import {previewPanelRects, removeTab, treeLeaves} from "@notnotype/nb-workbench-
 import type {GridDropRect, GridExtent} from "@notnotype/nb-layout";
 import type {LayoutDoc, LayoutDropPanelGeometry, LayoutResult} from "@notnotype/nb-workbench-layout";
 
-import {collapsedGeometry, heldTabIn, sortedOffset, stripIndex, windowRect} from "./drag-geometry";
-import type {EntryBand, FrozenGeometry} from "./drag-geometry";
+import {buttonsAt, collapsedGeometry, heldTabIn, sortedOffset, stripIndex, windowRect} from "./drag-geometry";
+import type {EntryBand, FrozenGeometry, PanelButtons} from "./drag-geometry";
 import type {ContainerCatalog} from "./state/containers";
 import {defaultLayoutDoc} from "./state/default-tree";
 import {FLOAT_KEEP_WIDTH, keepVisible, layoutProjectionOptions, PANEL_HEAD_HEIGHT, wholeInTree} from "./state/layout-constraints";
@@ -50,7 +50,7 @@ const LEAVES: Readonly<Record<string, GridDropRect>> = {
     "section:files": {left: 48, top: 0, right: 323, bottom: 436},
     "section:outline": {left: 48, top: 437, right: 323, bottom: 872},
     g0: {left: 324, top: 0, right: 1045, bottom: 671},
-    "section:terminal": {left: 324, top: 704, right: 1045, bottom: 872},
+    "section:terminal": {left: 324, top: 706, right: 1045, bottom: 872},
     "section:chat": {left: 1046, top: 36, right: 1440, bottom: 454},
     "section:notes": {left: 1046, top: 455, right: 1440, bottom: 872},
 };
@@ -80,12 +80,13 @@ const AUX_BAND: EntryBand = {
     rect: {left: 1046, top: 0, right: 1440, bottom: 36},
     entries: [{container: AUX, start: 1056, end: 1148}, {container: "view:canon", start: 1152, end: 1244}],
 };
-const PANEL_BAND: EntryBand = {region: "panel", axis: "x", row: {left: 324, top: 672, right: 1045, bottom: 704}, groupEnd: 385, merged: "section:terminal", rect: {left: 324, top: 672, right: 385, bottom: 704}, entries: [{container: "view:terminal", start: 328, end: 360}]};
+const PANEL_BAND: EntryBand = {region: "panel", axis: "x", row: {left: 324, top: 672, right: 1045, bottom: 706}, groupEnd: 385, merged: "section:terminal", rect: {left: 324, top: 672, right: 385, bottom: 706}, entries: [{container: "view:terminal", start: 328, end: 360}]};
 
 const KEPT: FrozenGeometry = {
     geometry: {panels: Object.keys(LEAVES).map(measured), floats: [], excluded: [], bands: [SIDEBAR_BAND, AUX_BAND, PANEL_BAND], origin: {x: 0, y: 0}},
     strips: new Map(),
     heldTab: {width: 90, grab: 0.25},
+    buttons: [],
 };
 
 function must(result: LayoutResult): LayoutDoc {
@@ -150,9 +151,33 @@ describe("来源收起后的判定几何", () => {
         expect(emptyAux.geometry.bands.map((band) => band.region)).toEqual(["sidebar", "panel"]);
     });
 
+    it("按钮区跟着它那块面板的头走：靠右的跟右端，靠左的跟左端，大小不变；面板没了就没了；浮动窗盖着的不算", () => {
+        const head = panelOf(KEPT, "section:outline")!.strip!;
+        const box = (left: number): PanelButtons["rect"] => ({left, top: head.top + 2, right: left + 40, bottom: head.top + 26});
+        const middle = (rect: PanelButtons["rect"]) => ({x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2});
+        const [start, end] = [box(head.left), box(head.right - 40)];
+        const kept: FrozenGeometry = {...KEPT, buttons: [{panel: "section:outline", rect: start}, {panel: "section:outline", rect: end}, {panel: "section:files", rect: box(head.left)}]};
+        expect(buttonsAt(kept, middle(end))).toBe(true);
+        expect(buttonsAt(kept, {x: middle(start).x + 60, y: middle(start).y})).toBe(false);
+
+        // 上面那节摘掉以后，这一节的头挪到了最上面：原来的地方不再是按钮，新的地方是。
+        const after = collapsedGeometry(kept, DOC, must(removeTab(DOC, "view:files")), LAYOUT);
+        const moved = panelOf(after, "section:outline")!.strip!;
+        expect(after.buttons).toEqual([
+            {panel: "section:outline", rect: {left: moved.left, top: moved.top + 2, right: moved.left + 40, bottom: moved.top + 26}},
+            {panel: "section:outline", rect: {left: moved.right - 40, top: moved.top + 2, right: moved.right, bottom: moved.top + 26}},
+        ]);
+        expect(buttonsAt(after, middle(end))).toBe(false);
+
+        const window = {id: "float", frame: {left: head.left, top: head.top, right: head.right, bottom: head.bottom + 200}, strip: null, body: head};
+        const covered: FrozenGeometry = {...kept, geometry: {...kept.geometry, floats: [window]}};
+        expect(buttonsAt(covered, middle(end))).toBe(false);
+        expect(buttonsAt({...covered, buttons: [{panel: "float", rect: end}]}, middle(end))).toBe(true);
+    });
+
     it("场景里右栏的入口在右轨上：摘掉一节后右轨还在，整条是落点，入口不动（输出 50）", () => {
         const rail: EntryBand = {region: "auxiliarybar", axis: "y", row: {left: 1392, top: 0, right: 1440, bottom: 872}, groupEnd: 872, merged: null, rect: {left: 1392, top: 0, right: 1440, bottom: 872}, entries: [{container: AUX, start: 8, end: 40}]};
-        const kept: FrozenGeometry = {geometry: {panels: [], floats: [], excluded: [], bands: [rail], origin: {x: 0, y: 0}}, strips: new Map(), heldTab: null};
+        const kept: FrozenGeometry = {geometry: {panels: [], floats: [], excluded: [], bands: [rail], origin: {x: 0, y: 0}}, strips: new Map(), heldTab: null, buttons: []};
         const layout = {...LAYOUT, projection: layoutProjectionOptions({doc: DOC, catalog: CATALOG, viewportWidth: EXTENT.width})};
         expect(collapsedGeometry(kept, DOC, must(removeTab(DOC, "view:notes")), layout).geometry.bands).toEqual([rail]);
     });
@@ -170,27 +195,27 @@ describe("来源收起后的判定几何", () => {
         const band: EntryBand = {
             region: "panel",
             axis: "x",
-            row: {left: 324, top: 672, right: 1132, bottom: 704},
+            row: {left: 324, top: 672, right: 1132, bottom: 706},
             groupEnd: 405,
             merged: "section:terminal",
-            rect: {left: 324, top: 672, right: 405, bottom: 704},
+            rect: {left: 324, top: 672, right: 405, bottom: 706},
             entries: [{container: "view:terminal", start: 328, end: 360}, {container: "view:output", start: 368, end: 400}],
         };
-        const kept: FrozenGeometry = {geometry: {panels: [], floats: [], excluded: [], bands: [band], origin: {x: 0, y: 0}}, strips: new Map(), heldTab: null};
+        const kept: FrozenGeometry = {geometry: {panels: [], floats: [], excluded: [], bands: [band], origin: {x: 0, y: 0}}, strips: new Map(), heldTab: null, buttons: []};
         const bandAfter = (tab: string): EntryBand | undefined => collapsedGeometry(kept, doc, must(removeTab(doc, tab)), layout).geometry.bands[0];
 
         it("侧栏收走了：入口条整条跟着它的叶左移 275，入口与组末端一起移，落点那一段只到入口这一组", () => {
             expect(bandAfter("view:files")).toEqual({
                 ...band,
-                row: {left: 49, top: 672, right: 1132, bottom: 704},
+                row: {left: 49, top: 672, right: 1132, bottom: 706},
                 groupEnd: 130,
-                rect: {left: 49, top: 672, right: 130, bottom: 704},
+                rect: {left: 49, top: 672, right: 130, bottom: 706},
                 entries: [{container: "view:terminal", start: 53, end: 85}, {container: "view:output", start: 93, end: 125}],
             });
         });
 
         it("最后一个入口的容器只有来源：入口没了，组末端往回补它自己的长度，入口条不动", () => {
-            expect(bandAfter("view:output")).toEqual({...band, groupEnd: 373, rect: {left: 324, top: 672, right: 373, bottom: 704}, entries: [{container: "view:terminal", start: 328, end: 360}]});
+            expect(bandAfter("view:output")).toEqual({...band, groupEnd: 373, rect: {left: 324, top: 672, right: 373, bottom: 706}, entries: [{container: "view:terminal", start: 328, end: 360}]});
         });
     });
 
