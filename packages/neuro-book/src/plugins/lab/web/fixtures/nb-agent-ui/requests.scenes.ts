@@ -12,6 +12,8 @@ const now = at(10, 31, 20);
 const usage = (input: number, cacheRead: number, output: number, cost: number | null) => ({input, output, cacheRead, cacheWrite: 0, cost});
 const HARBOR = {session: "s-harbor", title: "第二章改稿：雾港码头"};
 const LINZHAO = {session: "s-linzhao", title: "人物小传：林照"};
+/** 一次工作流运行发的请求：不属于会话。 */
+const SPLIT = {id: "run-split-3", kind: "nbook.plot.split", title: {"zh-CN": "粗纲拆成节拍", "en-US": "Split the draft into beats"}, note: "第三章 雾港", step: {name: "split", key: "split#1", label: "拆成节拍"}};
 const turn2 = {id: "t-harbor-2", index: 2, input: "把雾港码头那段改紧一点，删掉重复的天气描写"};
 const turn1 = {id: "t-harbor-1", index: 1, input: "检查林照在第一、三、五章里的年龄是否一致"};
 
@@ -23,6 +25,8 @@ const rows: RequestTraceRow[] = [
     {id: "r6", ...HARBOR, request: 7, purpose: "approval", model: "deepseek/deepseek-v4-flash", turn: turn1, startedAt: at(10, 25, 40), endedAt: at(10, 25, 43), status: "ok", stopReason: "stop", usage: usage(2_100, 0, 40, 0.0004), http: 200, toolsChanged: true, attempts: 1},
     {id: "r5", ...HARBOR, request: 6, purpose: "turn", model: "deepseek/deepseek-v4-flash", turn: turn1, startedAt: at(10, 25, 2), endedAt: at(10, 25, 38), firstContentAt: at(10, 25, 5), status: "ok", stopReason: "tool", usage: usage(860, 39_900, 540, 0.0029), http: 200, toolsChanged: false, attempts: 1},
     {id: "r4", session: "session-title-1", title: HARBOR.title, background: {owner: HARBOR.session}, request: 1, purpose: "turn", model: "deepseek/deepseek-v4-flash", turn: {id: "bg", index: 1}, startedAt: at(10, 24, 50), endedAt: at(10, 24, 52), status: "ok", stopReason: "tool", usage: usage(640, 0, 28, 0.0002), http: 200, toolsChanged: false, attempts: 1},
+    {id: "r3", task: SPLIT, request: 2, purpose: "background", model: "deepseek/deepseek-v4-flash", startedAt: at(10, 21, 14), endedAt: at(10, 21, 40), firstContentAt: at(10, 21, 16), status: "ok", stopReason: "stop", usage: usage(6_320, 1_024, 1_480, 0.0021), http: 200, resend: 2, toolsChanged: false, attempts: 1},
+    {id: "r2", task: SPLIT, request: 1, purpose: "background", model: "deepseek/deepseek-v4-flash", startedAt: at(10, 21, 2), endedAt: at(10, 21, 12), status: "aborted", stopReason: "aborted", toolsChanged: false, attempts: 1},
 ];
 
 const detail: RequestTraceDetail = {
@@ -61,7 +65,7 @@ const base = {
     rows,
     list: {state: "ready" as const, more: false},
     totals: {count: rows.length, input: 197_400, cacheRead: 81_500, cost: 0.0188},
-    facets: {sessions: [{id: HARBOR.session, count: 6, title: HARBOR.title}, {id: LINZHAO.session, count: 1, title: LINZHAO.title}], models: [{id: "deepseek/deepseek-v4-flash", count: 7}]},
+    facets: {sessions: [{id: HARBOR.session, count: 6, title: HARBOR.title}, {id: LINZHAO.session, count: 1, title: LINZHAO.title}], taskKinds: [{id: SPLIT.kind, count: 2, title: SPLIT.title}], models: [{id: "deepseek/deepseek-v4-flash", count: 9}]},
     selected: "r5",
     detail: {state: "ready" as const, value: detail},
     contents,

@@ -717,6 +717,11 @@ export const plotBrowserPlugin: PluginDefinition = {
                 const runs = await context.services.resolve(workflowRunsUiKey);
                 if (runs.status === "resolved" && !context.signal.aborted) {
                     const say = (ref: Text | TextRef): string => (windowText.status === "resolved" ? windowText.instance.port.t(ref) : "");
+                    // 运行列表里写它在拆哪一章；看运行的人多半是从后台任务点过来的。
+                    const chapterName = (chapter: string): string | null => {
+                        const found = beatsStore.beatState()?.chapters.find((item) => item.id === chapter);
+                        return found === undefined ? null : found.title.trim() === "" || found.title === found.label ? found.label : `${found.label} ${found.title}`;
+                    };
                     const splits = createChapterSplits({
                         project: boundProject.instance.project.id,
                         window: crypto.randomUUID(),
@@ -724,6 +729,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         flows: runs.instance,
                         drafts,
                         store: beatsStore,
+                        nameOf: chapterName,
                         blocked: () => (reads.writeBlocked.value !== null ? say(reads.writeBlocked.value) : reads.connection.value === "online" ? null : say(plotText("cheat.offlineReadonly"))),
                         text: (key) => say(plotText(SPLIT_WORDS[key])),
                         report: (message) => {
@@ -732,11 +738,6 @@ export const plotBrowserPlugin: PluginDefinition = {
                     });
                     provideChapterSplits(client, splits);
                     context.scope.register({kind: "plot-chapter-splits", label: `${descriptor.id} chapter splits`, value: splits, release: (value) => value.dispose()});
-                    // 运行列表里写它在拆哪一章；看运行的人多半是从后台任务点过来的。
-                    const chapterName = (chapter: string): string | null => {
-                        const found = beatsStore.beatState()?.chapters.find((item) => item.id === chapter);
-                        return found === undefined ? null : found.title.trim() === "" || found.title === found.label ? found.label : `${found.label} ${found.title}`;
-                    };
                     const project = boundProject.instance.project.id;
                     const Artifact = defineAsyncComponent(async () => (await import("./components/beats/SplitRunArtifact.vue")).default);
                     const Open = defineAsyncComponent(async () => (await import("./components/beats/SplitRunOpen.vue")).default);

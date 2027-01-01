@@ -108,7 +108,7 @@ export function remoteSplit(flows: WorkflowHost, models: ModelPort | null): Remo
     };
     return {
         methods: {
-            start: async ({project, requestId, window, ...input}) => {
+            start: async ({project, requestId, window, name, ...input}) => {
                 const model = models?.resolve({settings: {model: null, effort: null, approvalMode: "ask", readOnly: true}, purpose: "background", profile: SPLIT_FLOW, role: ROLE}) ?? {ok: false as const, code: "no-model"};
                 if (!model.ok) return {ok: false, code: "unconfigured", detail: {code: model.code}};
                 const listed = await flows.list(project);
@@ -120,7 +120,7 @@ export function remoteSplit(flows: WorkflowHost, models: ModelPort | null): Remo
                     const dropped = await flows.abandon(run.run);
                     if (!dropped.ok && dropped.code !== "ended") return refused(dropped.code);
                 }
-                const started = await flows.start({flow: SPLIT_FLOW, project, requestId, concurrencyKey: key, origin: window, input: json(input)});
+                const started = await flows.start({flow: SPLIT_FLOW, project, requestId, concurrencyKey: key, origin: window, note: name ?? `第 ${input.chapter} 章`, input: json(input)});
                 if (started.ok) return {ok: true, value: {run: started.value.run}};
                 // 另一个窗口抢先开始了：看它的。
                 return started.code === "already-active" && started.run !== undefined ? {ok: true, value: {run: started.run}} : refused(started.code);

@@ -134,7 +134,7 @@ describe("拆一次", () => {
         });
         expect(subscribed.ok).toBe(true);
         await waitUntil("问了模型", () => model.requests.length === 1);
-        expect(await rows()).toMatchObject([{state: "running", stoppable: true, title: {"zh-CN": "粗纲拆成节拍"}, message: {"zh-CN": "正在拆"}}]);
+        expect(await rows()).toMatchObject([{state: "running", stoppable: true, title: {"zh-CN": "粗纲拆成节拍 · 第 1 章"}, message: {"zh-CN": "正在拆"}}]);
         expect(chapterOfSplit(await summary(run))).toBe("1");
         release(1);
         await waitUntil("数得出一条", () => {

@@ -17,7 +17,7 @@ Agent 每发一次模型请求，都记下发出去的内容、回来的结果�
 
 不承诺：
 
-- 不经新内核会话的模型调用不记：nb-story 的问答（迁到新内核之前）、单次请求 `complete()`。
+- 说不出是谁发的模型调用不记：nb-story 的问答（迁到新内核之前）、单次请求 `complete()`。会话与工作流运行发的都记（输出 1、32）。
 - 不重发、不改写请求，也不从记录里恢复会话。
 - 不导出、不进诊断包、不同步到别的机器。
 - 图片不存内容，只记类型、字节数与哈希。
@@ -31,7 +31,8 @@ Agent 每发一次模型请求，都记下发出去的内容、回来的结果�
 - **用途**：对话、压缩、审批、后台，同 [`harness/runtime.md`](../harness/runtime.md) 的请求用途。
 - **HTTP 尝试**：适配器为这一次请求实际发出的一次 HTTP 请求；适配器内部重试时一次请求有几次尝试。
 - **相同前缀**：一次请求的消息从第一条起，与同一会话里前一次请求的消息逐条相同的那一段。
-- **重发**：同一会话里，请求内容与紧挨着的前一次完全相同的请求（运行的重发，见 [`harness/runtime.md`](../harness/runtime.md) 输出 62）。
+- **重发**：同一会话里，请求内容与紧挨着的前一次完全相同的请求（运行的重发，见 [`harness/runtime.md`](../harness/runtime.md) 输出 62）；工作流运行里是同一步的同一次执行又发了一样的（[`workflow/host.md`](../workflow/host.md) 输出 10）。
+- **后台任务的请求**：不属于任何会话、由一次工作流运行的步骤发的请求（拆节拍、写正文、对正文）。
 - **轮外**：不在任何一轮里的请求，例如手动压缩。
 
 ## 输入与前置条件
@@ -49,9 +50,10 @@ Agent 每发一次模型请求，都记下发出去的内容、回来的结果�
 
 | 入口 | 打开后 |
 |---|---|
-| 命令 `nbook.agent.open-requests`，命令面板标题“查看模型请求”，参数 `sessionId?`、`request?` | 见输出 26 |
+| 命令 `nbook.agent.open-requests`，命令面板标题“查看模型请求”，参数 `sessionId?`、`request?`、`task?` | 见输出 26 |
 | 对话顶栏菜单的“查看模型请求” | 只看这个会话 |
 | 每轮结果消息的操作“查看这次请求” | 只看这个会话，选中这条回复对应的请求 |
+| 工作流运行页顶栏的“查看模型请求” | 只看这一次运行，选中它最新的一条 |
 
 ## 输出与可观察行为
 
@@ -80,7 +82,7 @@ Agent 每发一次模型请求，都记下发出去的内容、回来的结果�
 13. 查看器是编辑区里的一页，标题“模型请求”。同一时间只有一页；从入口再打开时用已经开着的那一页，换成入口要的筛选与选中；没带参数时沿用已有的筛选。
 14. 列表新的在上，同一会话同一轮的相邻请求合成一组：组头写会话标题（只看一个会话时不写）、“第 N 轮”、那一轮用户的话（有时）与开始时间；后台标题会话的请求归到它所属的会话、写“后台”，找不到所属会话时单独一组；轮外的请求单独一组。每条写状态、用途、模型、会话里的序号、时间、输入、输出、缓存命中、总时长、费用；重发的标“重发”和第几次，工具声明与上一次不同的标出，没命中缓存的标出，进行中的写已经等了多久，失败的写 HTTP 状态与错误类别。
 15. 页面开着时来了新请求：按时间排、没有查找词、列表在顶部时它出现在列表顶部（不在当前筛选里的不出现），列表头的合计随之更新；否则不插进列表，顶部写“有 N 条新请求”，点了刷新。两种情况都不改当前选中。进行中的请求结束时原地更新，不换位置。选中的那条被新的筛选排除时，详情照样显示，列表头写明它不在结果里。
-16. 筛选常驻一行：会话、用途、状态（成功、失败、重发过、已中止、已中断、缓存没命中）、模型、时间（最近一小时、今天、全部）。选了的条件能一下清掉。排序：时间、总时长、输入 token、费用，缺省按时间；不按时间排时不分组。列表头写筛选后的条数、输入 token 合计、缓存命中、费用合计。列表每次取一页，滚到底接着取。
+16. 筛选常驻一行：会话、后台任务（输出 32）、用途、状态（成功、失败、重发过、已中止、已中断、缓存没命中）、模型、时间（最近一小时、今天、全部）。选了的条件能一下清掉。排序：时间、总时长、输入 token、费用，缺省按时间；不按时间排时不分组。列表头写筛选后的条数、输入 token 合计、缓存命中、费用合计。列表每次取一页，滚到底接着取。
 17. 全文查找：查请求与回复的正文、系统提示词、工具声明、工具调用的参数、错误文字，不查原始请求体；不分大小写，与筛选同时生效。列表只留有命中的请求，每条换写第一处命中：在哪一条消息、前后的字、这次请求里另外还有几处。一次查找扫的量有上限，扫不完时列表头写明只查了一部分，可以接着查。新的查找开始时，上一个还没完的作废。
 18. 打开页面时没有指定请求，选中最新的一条。详情顶部常驻概览：状态、用途、序号、时间、重发；会话、轮与 Profile；模型与推理档、输入、输出、缓存命中与读到的量、第一块内容的时间、总时长、费用、HTTP 状态与停止原因；改过这次请求的扩展；失败时一条错误。概览旁边有新一次、旧一次、打开会话、复制请求（JSON）。下面六页：消息（缺省）、系统提示词、工具、和上一次比较、原始请求体、响应。换一条记录时停在原来那一页。
 19. 消息页一条消息一行：序号、角色、一行预览、token 数。助手调用工具写成工具名与对象，工具结果写明是哪一条调用的结果；回复放在最后。与上一次请求相同的前缀缺省收成一行“第 1–N 条和 #M 相同”，点开逐条列出；这次新加的前面一条分隔线。点一行在原地展开全文。
@@ -90,12 +92,17 @@ Agent 每发一次模型请求，都记下发出去的内容、回来的结果�
 23. 页面窄到放不下左右两栏时，列表与详情来回切换：点一条进详情，详情顶上“请求列表”返回；新一次、旧一次照样能用。宽到放得下时回到左右两栏，选中不变。
 24. 没有记录时写“还没有模型请求”；`requestTrace` 关着且没有记录时写“没有在记录模型请求”和“打开记录”按钮，点了打开设置。
 25. “更多”菜单：显示记录占用；“记录设置…”打开设置窗口的那一节；“清空这个会话的记录”（筛选了一个会话时才有）与“清空全部记录”，都要先确认，进行中的记录不清。
-26. 命令带 `sessionId` 时筛选那个会话；带 `request` 时选中那一次。那一次没有记录时写“这次请求没有记录（记录关着，或已经清掉）”，列表照常显示。“查看这次请求”只在这条回复确实发过请求时出现。
+26. 命令带 `sessionId` 时筛选那个会话；带 `request` 时选中那一次；带 `task`（工作流运行的 id）时只看那一次运行。那一次没有记录时写“这次请求没有记录（记录关着，或已经清掉）”，列表照常显示。“查看这次请求”只在这条回复确实发过请求时出现。
 27. 页面关掉之后再从入口打开（没带参数）时从全部开始，不沿用关掉之前的筛选。（planned）
 28. 查找词是 `#N` 时，结果顶上多一项“跳到 #N”（当前只看一个会话时）。（planned）
 29. 消息页按轮分段；展开的长消息先露前几行，“看全文”看完；可以按角色筛选（用户、助手、工具结果、提醒）；从查找打开详情时多一个“有命中”的筛选。（planned）
 30. 比较页列出变了的系统提示词与工具的逐行差异。（planned）
 31. 响应页可以复制。（planned）
+32. **后台任务的请求。** 工作流步骤的每一次模型请求都有一条记录，内容、遮盖、天数、体积上限、开关与输出 1 到 12 相同；没装工作流或没装 Agent 时两边各自照常。
+    - 记录写明是哪一种事、这一次做的是哪一份（章名）、哪一步、这次运行的第几次，不写会话。用途是“后台”。名字在发请求时定下来，那条流程以后不在了照样认得出。
+    - 每次重发各是一条记录，标“重发”与第几次；同时在跑的几步各认各的。停下运行时进行中的那条变成“已中止”。
+    - 同一次运行的相邻请求合成一组，组头写“粗纲拆成节拍 · 第三章”，每条写是哪一步。详情顶部同样写这一句，没有“打开会话”。比较缺省和同一次运行里同一步的前一次比，可以换成同一次运行的别的一次。
+    - “后台任务”筛选列出各种事与条数；从运行页点过来时只看那一次运行，筛选条上写它的名字。选了后台任务就清掉会话，反过来也一样。
 
 ## 状态与转换
 
@@ -118,6 +125,7 @@ Agent 每发一次模型请求，都记下发出去的内容、回来的结果�
 ## 副作用与数据
 
 - 记录放在状态根下的 `agent/requests/`，不随作品走，只有本机看得到。相同的内容（一条消息、一段系统提示词、一个工具声明、一份回复）只存一份。
+- 后台任务的记录没有 `session`、有 `task`；先前写的记录都有 `session`，照常读。
 - 格式版本 1：读到不认识的版本时那部分不显示，也不改写、不清理。
 - 进程在写记录的中途退出：重开后已经写完的记录完整可读，没写完的那条不出现或记为“已中断”，不出现半条记录。
 - 清理按天数（输出 11）、原始请求体总量（输出 6）与清空（输出 25），之后没有记录用到的内容一并删掉。
@@ -152,8 +160,8 @@ Smoke：`packages/neuro-book/e2e/agent-request-trace.e2e.ts`（场景 1、4、6�
 
 ## 实现合同
 
-- **公开入口**：nb-harness 的 `@notnotype/nb-harness/kit/requests`（`RequestRecorder`、`traceModelPort`、`findMatches` 与记录的类型）；nb-agent-ui 的包根（`matchesQuery` 与查看器的视图类型）与 `@notnotype/nb-agent-ui/vue` 的 `AgentRequestTrace`；`nbook.agent` 的远程服务 `nbook.agent/requests`（`shared/requests.ts` 的 `agentRequestsContract`）、命令 `nbook.agent.open-requests`、编辑区页面 `nbook.agent.requests` 与“输入与前置条件”里的四个设置项。
-- **owner 与依赖方向**：记录器与存放在 nb-harness 的 `kit/requests`，不依赖应用；`nbook.agent` 的服务端把它接进所有会话的模型端口、补会话标题与后台会话的所属并交出远程服务，浏览器端的页面状态经远程服务取数；`AgentRequestTrace` 是纯视图，不取数、不写剪贴板，都交给宿主。nb-agent-ui 核心不在运行时依赖 nb-harness，查找的规则在两边各有一份，由契约测试核对。
+- **公开入口**：nb-harness 的 `@notnotype/nb-harness/kit/requests`（`RequestRecorder`、`traceModelPort`、`findMatches` 与记录的类型）；nb-agent-ui 的包根（`matchesQuery` 与查看器的视图类型）与 `@notnotype/nb-agent-ui/vue` 的 `AgentRequestTrace`；`nbook.agent` 的远程服务 `nbook.agent/requests`（`shared/requests.ts` 的 `agentRequestsContract`）、给别的插件包模型端口的服务 `requestTraceKey`、命令 `nbook.agent.open-requests`、编辑区页面 `nbook.agent.requests` 与“输入与前置条件”里的四个设置项。
+- **owner 与依赖方向**：记录器与存放在 nb-harness 的 `kit/requests`，不依赖应用；`nbook.agent` 的服务端把它接进所有会话的模型端口、经 `requestTraceKey` 把包端口的方法交给别的插件（`nbook.workflow` 在宿主里包一次，各条流程不用管）、补会话标题与后台会话的所属并交出远程服务，浏览器端的页面状态经远程服务取数；`AgentRequestTrace` 是纯视图，不取数、不写剪贴板，都交给宿主。nb-agent-ui 核心不在运行时依赖 nb-harness，查找的规则在两边各有一份，由契约测试核对。
 - **关键不变量**：
   - 记录在请求发给适配器之前写好；内容与请求体先写、索引行后写，中断只会留下没有行引用的文件与半行，打开时清掉（nb-harness 的 `kit/requests/recorder.test.ts`“场景 3”的三条）。
   - 内容按哈希只存一份，没有记录引用时才回收（`recorder.test.ts`“输出 11”）。
@@ -165,5 +173,6 @@ Smoke：`packages/neuro-book/e2e/agent-request-trace.e2e.ts`（场景 1、4、6�
 
 - 批准依据：开发者 2026-11-15 的决定与两轮界面评审（[t30](../../../.agents/works/w00032-agent-integration/tasks/t30-model-request-trace/README.md)）；开发者 2026-11-15 批准晋升为 `implemented`，没做的几项标为 planned、另建 Task。
 - 实现入口：nb-harness 的 [`kit/requests/recorder.ts`](../../../packages/nb-harness/src/kit/requests/recorder.ts)、[`port.ts`](../../../packages/nb-harness/src/kit/requests/port.ts)；[`backend/requests.ts`](../../../packages/neuro-book/src/plugins/agent/backend/requests.ts)、[`shared/requests.ts`](../../../packages/neuro-book/src/plugins/agent/shared/requests.ts)、[`web/requests-page.ts`](../../../packages/neuro-book/src/plugins/agent/web/requests-page.ts)；nb-agent-ui 的 [`request-trace.ts`](../../../packages/nb-agent-ui/src/request-trace.ts)、[`AgentRequestTrace.vue`](../../../packages/nb-agent-ui/src/vue/requests/AgentRequestTrace.vue)
+- 后台任务：`nbook.workflow` 的 [`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/plugin.ts) 与 [`backend/steps.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/steps.ts)，[`host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts) 的“输出 32”
 - 合同测试：nb-harness 的 [`kit/requests/recorder.test.ts`](../../../packages/nb-harness/src/kit/requests/recorder.test.ts)（含子进程）、[`tests/models.test.ts`](../../../packages/nb-harness/tests/models.test.ts)（真实 HTTP）；[`requests.test.ts`](../../../packages/neuro-book/src/plugins/agent/requests.test.ts)、[`requests-page.test.ts`](../../../packages/neuro-book/src/plugins/agent/requests-page.test.ts)（真实插件与本机的 OpenAI 兼容端点）；nb-agent-ui 的 [`request-trace.contract.test.ts`](../../../packages/nb-agent-ui/src/request-trace.contract.test.ts)、[`AgentRequestTrace.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/requests/AgentRequestTrace.dom.test.ts)
 - Smoke：[`agent-request-trace.e2e.ts`](../../../packages/neuro-book/e2e/agent-request-trace.e2e.ts)

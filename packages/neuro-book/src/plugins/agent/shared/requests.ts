@@ -16,7 +16,7 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import type {MessageOutline, RequestDetail, RequestHit, RequestMatch, RequestPage, RequestRow, RequestUsage} from "@notnotype/nb-harness/kit/requests/types";
 
 /**
- * 服务端补的上下文：`title` 是会话标题（后台标题会话取它所属会话的）；`background` 只在后台标题会话的请求上有，`owner` 是它所属的
+ * 服务端补的上下文，只有会话发的请求有：`title` 是会话标题（后台标题会话取它所属会话的）；`background` 只在后台标题会话的请求上有，`owner` 是它所属的
  * 会话，找不到时为 null（Spec 输出 14：归到所属会话、写“后台”，找不到时单独一组）。
  */
 export interface RowContext {
@@ -38,7 +38,7 @@ export interface SessionFacet {
 export type RequestPageView = Omit<RequestPage, "rows" | "facets"> & {
     readonly rows: readonly RequestRowView[];
     /** 会话的候选里，后台标题会话的条数并进它所属的会话。 */
-    readonly facets: {readonly sessions: readonly SessionFacet[]; readonly models: RequestPage["facets"]["models"]};
+    readonly facets: {readonly sessions: readonly SessionFacet[]; readonly taskKinds: RequestPage["facets"]["taskKinds"]; readonly models: RequestPage["facets"]["models"]};
 };
 
 export type RequestDetailView = Omit<RequestDetail, "messages"> & RowContext & {
@@ -80,6 +80,9 @@ const Purpose = Type.Union([Type.Literal("turn"), Type.Literal("approval"), Type
 
 const QueryFields = {
     sessions: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 200})),
+    /** 哪几种事、哪几次运行发的（Spec 输出 32）。 */
+    taskKinds: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 200})),
+    tasks: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 200})),
     purposes: Type.Optional(Type.Array(Purpose)),
     statuses: Type.Optional(Type.Array(Status)),
     models: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 200})),

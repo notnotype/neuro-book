@@ -12,6 +12,7 @@
 
 ### 新增
 
+- `ModelCallMeta.task`（`ModelCallTask`）：不经会话的调用写明是哪件事、哪一步、第几次，`traceModelPort` 就记下来；`RequestRow.session` 因此可能没有，`RequestQuery` 加 `taskKinds`、`tasks`，`RequestPage.facets` 加 `taskKinds`。
 - 新入口 `./kit/files/absolute`：`localPaths({guard})` 读写本机绝对路径，`guard` 拦下宿主要保护的位置；`expandLocalPath` 规范化路径。本机参考实现的选项多了 `localPaths`。
 - `shell` 工具多了参数 `cwd`：这一次从哪个目录执行，收本机绝对路径与资源地址。
 - `edit` 的目标、`grep` 与 `glob` 的搜索根在宿主开放时收本机绝对路径；`BuiltinToolTexts` 多了 `searchRoot`，写明搜索根收哪几种写法。

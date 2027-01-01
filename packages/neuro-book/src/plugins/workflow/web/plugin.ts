@@ -13,6 +13,7 @@ import type {Static} from "typebox";
 
 import {computed, watch} from "vue";
 
+import {OPEN_REQUESTS_COMMAND} from "nbook/plugins/agent/shared/contracts";
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
@@ -145,7 +146,11 @@ export const workflowBrowserPlugin: PluginDefinition = {
                 },
             };
             const runPage: EditorPageImplementation<{selected: string | null}> = {
-                ...boundComponent("WorkflowRunPage", () => import("./components/WorkflowRunPage.vue"), () => ({session})),
+                ...boundComponent("WorkflowRunPage", () => import("./components/WorkflowRunPage.vue"), () => ({
+                    session,
+                    // 没装 Agent 时没有“模型请求”页，入口不画。
+                    ...(commands.get(OPEN_REQUESTS_COMMAND).ok ? {onRequests: (run: string) => void commands.execute(OPEN_REQUESTS_COMMAND, {task: run}, {source: "user"})} : {}),
+                })),
                 initialState: () => ({selected: null}),
                 title: (arg) => {
                     const summary = store.runs.value.find((item) => item.run === arg);

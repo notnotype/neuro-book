@@ -195,7 +195,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     });
     const requestOwners = new RequestOwners();
     requests.onChange((change) => {
-        if (change.kind === "added") requestOwners.note(change.row.session);
+        if (change.kind === "added" && change.row.session !== undefined) requestOwners.note(change.row.session);
     });
     let sweepTimer: (() => void) | null = null;
     const bindings = () => options.settings.get(agentSettings.settings.toolBindings);

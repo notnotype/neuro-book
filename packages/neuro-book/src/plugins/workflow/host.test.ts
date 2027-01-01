@@ -30,7 +30,7 @@ afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function createWorld(existingRoot?: string, options?: {readonly withSubagents?: boolean}) {
+async function createWorld(existingRoot?: string, options?: {readonly withSubagents?: boolean; readonly withRequests?: boolean}) {
     const root = existingRoot ?? (await createTestTmpRoot("nbook-workflow", "host"));
     const world = await workflowWorld(root, options);
     cleanups.push(() => world.close());
@@ -526,6 +526,43 @@ describe("Spec workflow.host 串行预算预占、花费记账、早停选稿与
         }
         expect(pages).toBeGreaterThan(2);
         expect(assembled).toBe(expectedFull);
+    });
+});
+
+describe("Spec agent.request-trace 输出 32：流程步骤的模型请求都有记录", () => {
+    it("写明是哪条流程、哪一份、哪一步、第几次；重发的各算一条、停下的是已中止；进行中就看得到", async () => {
+        const {world} = await createWorld(undefined, {withRequests: true});
+        const {flows} = await world.owner("writer");
+        const flow: FlowDefinition = {
+            id: "test.writer.traced", version: 1, title: {"zh-CN": "拆节拍", "en-US": "Split"}, phases: {}, asks: {},
+            steps: {
+                split: {kind: "model", label: "拆", run: async (_in, ctx) => (await ctx.generate({system: "规矩", user: "粗纲", maxTokens: 64})).text},
+                check: {kind: "model", label: "核对", run: async (_in, ctx) => (await ctx.generate({system: "规矩", user: "核对", maxTokens: 64})).text},
+            },
+            run: async (wf) => {
+                await wf.step("split", null);
+                return await wf.step("check", null);
+            },
+        };
+        flows.register(flow);
+        world.model.queue(failed("network", {retryable: true}), replied("拆好了"), hanging);
+        const started = await flows.start({flow: flow.id, project: "book", requestId: "traced", note: "第三章", input: null});
+        if (!started.ok) throw new Error(started.detail);
+        const {run} = started.value;
+        const listed = async () => (await world.requests!.list({tasks: [run]})).rows.map((row) => [row.request, row.task?.step.label, row.status, row.resend]);
+        await waitUntil("核对那一次正在进行", async () => {
+            world.clock.advance(1000);
+            return (await listed()).length === 3;
+        });
+        expect(await listed()).toEqual([[3, "核对", "running", undefined], [2, "拆", "ok", 2], [1, "拆", "error", undefined]]);
+        await flows.stop(run);
+        await waitUntil("停下的记成已中止", async () => (await listed())[0]?.[2] === "aborted");
+
+        const {rows} = await world.requests!.list();
+        expect(rows[0]).toMatchObject({purpose: "background", task: {id: run, kind: flow.id, title: {"zh-CN": "拆节拍"}, note: "第三章"}});
+        expect(rows.every((row) => row.session === undefined)).toBe(true);
+        const detail = await world.requests!.read(rows[1]!.id);
+        expect([detail?.system[0]?.preview, detail?.messages[0]?.preview, detail?.reply?.preview]).toEqual(["规矩", "粗纲", "拆好了"]);
     });
 });
 

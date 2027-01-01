@@ -10,7 +10,7 @@
  */
 
 import {randomUUID} from "node:crypto";
-import type {JsonValue, ModelCallMeta, ModelRequest, ModelResponse, ModelWireAttempt, ModelWireObserver, RequestPurpose, StopReason, Usage} from "../../kernel/contracts.js";
+import type {JsonValue, ModelCallMeta, ModelCallTask, ModelRequest, ModelResponse, ModelWireAttempt, ModelWireObserver, RequestPurpose, StopReason, Usage} from "../../kernel/contracts.js";
 import {blockOutline, messageOutline, previewOf, replyOutline, toolOutline} from "./outline.js";
 import {maskHeaders, maskUrl, sha256, stripBlocks, stripMessage, stripPayloadImages} from "./sanitize.js";
 import {dayOf, FORMAT_VERSION, isRecordId, RequestFiles} from "./store.js";
@@ -35,8 +35,8 @@ export interface RequestRecorderOptions {
     readonly payloadLimit?: number;
 }
 
-/** 能记的调用：内核给了会话、请求序号与哈希。`complete()` 与不经内核的调用没有，不记。 */
-export type TracedCallMeta = ModelCallMeta & {readonly session: string; readonly request: number; readonly hash: string};
+/** 能记的调用：内核给了会话、请求序号与哈希，或别的插件写明是哪件事、第几次。`complete()` 都没有，不记。 */
+export type TracedCallMeta = ModelCallMeta & {readonly request: number; readonly hash: string} & ({readonly session: string; readonly task?: undefined} | {readonly session?: undefined; readonly task: ModelCallTask});
 
 /** 一条进行中的记录。`finish`、`fail` 只算第一次；都不等写盘。 */
 export interface RequestHandle {
@@ -86,7 +86,8 @@ interface LineBase {
 interface StartLine extends LineBase {
     readonly kind: "start";
     readonly at: number;
-    readonly session: string;
+    readonly session?: string;
+    readonly task?: ModelCallTask;
     readonly request: number;
     readonly hash: string;
     readonly purpose: RequestPurpose;
@@ -151,6 +152,7 @@ function rowOf(entry: Pick<Entry, "start" | "attempts" | "end">): RequestRow {
     return {
         id: start.id,
         session: start.session,
+        task: start.task,
         request: start.request,
         hash: start.hash,
         purpose: start.purpose,
@@ -170,6 +172,16 @@ function rowOf(entry: Pick<Entry, "start" | "attempts" | "end">): RequestRow {
         http: attempts.at(-1)?.status,
         attempts: attempts.length,
     };
+}
+
+/** 与谁比重发、比工具声明：同一会话同一用途，或同一次运行里同一步的同一次执行（并行的几步各比各的）。 */
+function streamOf(source: Pick<StartLine, "session" | "task">, purpose: RequestPurpose): string {
+    return `${source.task === undefined ? source.session ?? "" : `${source.task.id}\u0000${source.task.step.key}`}\u0000${purpose}`;
+}
+
+/** 前一次（详情缺省和它比）：同一会话同一用途，或同一次运行里同名的一步。 */
+function sameStream(a: StartLine, b: StartLine): boolean {
+    return a.session === b.session && a.purpose === b.purpose && a.task?.id === b.task?.id && a.task?.step.name === b.task?.step.name;
 }
 
 function payloadOf(entry: Entry): PayloadState {
@@ -197,8 +209,10 @@ const STATUS_TESTS: Readonly<Record<NonNullable<RequestQuery["statuses"]>[number
 const chosen = <T>(values: readonly T[] | undefined): values is readonly T[] => values !== undefined && values.length > 0;
 
 /** 一条是否符合筛选；`except` 是算那一项的筛选候选时不看的那一项。 */
-function matches(row: RequestRow, query: RequestQuery, except?: "sessions" | "models"): boolean {
-    if (except !== "sessions" && chosen(query.sessions) && !query.sessions.includes(row.session)) return false;
+function matches(row: RequestRow, query: RequestQuery, except?: "sessions" | "taskKinds" | "models"): boolean {
+    if (except !== "sessions" && chosen(query.sessions) && (row.session === undefined || !query.sessions.includes(row.session))) return false;
+    if (except !== "taskKinds" && chosen(query.taskKinds) && (row.task === undefined || !query.taskKinds.includes(row.task.kind))) return false;
+    if (chosen(query.tasks) && (row.task === undefined || !query.tasks.includes(row.task.id))) return false;
     if (except !== "models" && chosen(query.models) && !query.models.includes(row.model)) return false;
     if (chosen(query.purposes) && !query.purposes.includes(row.purpose)) return false;
     if (chosen(query.statuses) && !query.statuses.some((status) => STATUS_TESTS[status](row))) return false;
@@ -249,10 +263,11 @@ function decodeCursor(cursor: string): SortKey {
     return parsed as unknown as SortKey;
 }
 
-function facet(rows: readonly RequestRow[], pick: (row: RequestRow) => string): {readonly id: string; readonly count: number}[] {
+function facet(rows: readonly RequestRow[], pick: (row: RequestRow) => string | undefined): {readonly id: string; readonly count: number}[] {
     const counts = new Map<string, number>();
     for (const row of rows) {
         const id = pick(row);
+        if (id === undefined) continue;
         counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     return [...counts].map(([id, count]) => ({id, count})).sort((a, b) => b.count - a.count || (a.id < b.id ? -1 : 1));
@@ -357,8 +372,7 @@ export class RequestRecorder {
                     Promise.all(request.messages.map((message) => this.#store(message, () => stripMessage(message)))),
                     Promise.all(request.tools.map((tool) => this.#store(tool, () => tool))),
                 ]);
-                const key = `${meta.session}\u0000${request.purpose}`;
-                const previous = this.#last.get(key);
+                const previous = this.#last.get(streamOf(meta, request.purpose));
                 const toolsKey = tools.join(",");
                 const input = meta.turn?.input;
                 const line: StartLine = {
@@ -367,7 +381,7 @@ export class RequestRecorder {
                     id,
                     kind: "start",
                     at,
-                    session: meta.session,
+                    ...(meta.task === undefined ? {session: meta.session} : {task: meta.task}),
                     request: meta.request,
                     hash: meta.hash,
                     purpose: request.purpose,
@@ -390,7 +404,7 @@ export class RequestRecorder {
                 return this.#handle(entry, settings);
             });
         } catch (error) {
-            this.#options.report("requests.write-failed", `Could not record a model request: ${errorText(error)}`, {session: meta.session, request: meta.request});
+            this.#options.report("requests.write-failed", `Could not record a model request: ${errorText(error)}`, {...(meta.task === undefined ? {session: meta.session} : {task: meta.task.id}), request: meta.request});
             return null;
         }
     }
@@ -410,6 +424,9 @@ export class RequestRecorder {
         const from = after === null ? 0 : keyed.findIndex((item) => compareKeys(item.key, after) > 0);
         const limit = Math.min(Math.max(1, query.limit ?? PAGE_SIZE), MAX_PAGE_SIZE);
         const page = from < 0 ? [] : keyed.slice(from, from + limit);
+        const byTask = rows.filter((entry) => matches(entry.row, query, "taskKinds")).map((entry) => entry.row);
+        // 一种事的名字取最近一次请求上写的：换了名字以后不再显示旧的。
+        const titles = new Map(byTask.flatMap((row) => (row.task === undefined ? [] : [[row.task.kind, row.task.title] as const])));
         const last = page.at(-1);
         const more = from >= 0 && from + limit < keyed.length;
         const priced = filtered.flatMap((entry) => {
@@ -428,6 +445,7 @@ export class RequestRecorder {
             },
             facets: {
                 sessions: facet(rows.filter((entry) => matches(entry.row, query, "sessions")).map((entry) => entry.row), (row) => row.session),
+                taskKinds: facet(byTask, (row) => row.task?.kind).map((item) => ({...item, title: titles.get(item.id) ?? item.id})),
                 models: facet(rows.filter((entry) => matches(entry.row, query, "models")).map((entry) => entry.row), (row) => row.model),
             },
         };
@@ -567,11 +585,11 @@ export class RequestRecorder {
         };
     }
 
-    /** 同一会话、同一用途里紧挨着的前一次（按 `start` 的序号）。一次扫全部记录：只在读详情时调。 */
+    /** 紧挨着的前一次（`sameStream`，按 `start` 的序号）。一次扫全部记录：只在读详情时调。 */
     #previousOf(entry: Entry): Entry | null {
         let found: Entry | null = null;
         for (const other of this.#entries.values()) {
-            if (other.start.session !== entry.start.session || other.start.purpose !== entry.start.purpose || other.start.seq >= entry.start.seq) continue;
+            if (!sameStream(other.start, entry.start) || other.start.seq >= entry.start.seq) continue;
             if (found === null || other.start.seq > found.start.seq) found = other;
         }
         return found;
@@ -706,7 +724,7 @@ export class RequestRecorder {
         const start: StartLine = {...line, system: line.system.map((hash) => this.#intern(hash)), messages: line.messages.map((hash) => this.#intern(hash)), tools: line.tools.map((hash) => this.#intern(hash))};
         const entry: Entry = {day, start, attempts: [], row: rowOf({start, attempts: []})};
         this.#entries.set(line.id, entry);
-        this.#last.set(`${start.session}\u0000${start.purpose}`, {hash: start.hash, sends: start.resend ?? 1, tools: start.tools.join(",")});
+        this.#last.set(streamOf(start, start.purpose), {hash: start.hash, sends: start.resend ?? 1, tools: start.tools.join(",")});
         return entry;
     }
 
