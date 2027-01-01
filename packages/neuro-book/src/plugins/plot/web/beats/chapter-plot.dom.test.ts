@@ -676,4 +676,106 @@ describe("发给写手的内容与体检", () => {
         // 场地里第 1 章没有正文：服务拒绝，不调模型。
         await waitUntil("写明原因", () => check.attributes("data-check-failure") === "chapter-empty", {timeoutMs: 12_000});
         expect(wrapper.get("[data-chapter-check] [data-loop-status]").text()).toBe("这一章还没有正文，写完再体检");
-    });});
+    });
+});
+
+describe("页签图标与宽度响应", () => {
+    it("5 页与 6 页带各自 Lucide 图标：宽时图标与文字全显，窄时整体藏字只显图标并带滞回与可访问标签", async () => {
+        const observers: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>}[] = [];
+        const previousObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+        class ManualResizeObserver implements ResizeObserver {
+            private readonly entry: {readonly callback: ResizeObserverCallback; readonly targets: Set<Element>};
+            constructor(callback: ResizeObserverCallback) {
+                this.entry = {callback, targets: new Set()};
+                observers.push(this.entry);
+            }
+            observe(target: Element): void {
+                this.entry.targets.add(target);
+            }
+            unobserve(target: Element): void {
+                this.entry.targets.delete(target);
+            }
+            disconnect(): void {
+                this.entry.targets.clear();
+            }
+        }
+        Object.defineProperty(globalThis, "ResizeObserver", {configurable: true, writable: true, value: ManualResizeObserver});
+        cleanups.push(() => {
+            if (previousObserver === undefined) Reflect.deleteProperty(globalThis, "ResizeObserver");
+            else Object.defineProperty(globalThis, "ResizeObserver", previousObserver);
+        });
+
+        const world = await setupWorld();
+        await seed(world.other);
+        const shown = show(world, "2");
+        await waitUntil("页签画出来", () => shown.wrapper.findAll("[data-cheat-tabs] [role='tab']").length === 5, WAIT);
+
+        const tabs = shown.wrapper.get("[data-cheat-tabs]");
+        const header = tabs.element.closest("header")!;
+        const more = header.querySelector<HTMLElement>(".ccv-more")!;
+        const iconOf = (pane: string): string | undefined => [...(tabs.get(`[data-tab-value="${pane}"] .ccv-tab__icon`).element.classList)].find((name) => name.startsWith("i-lucide-"));
+        expect(["draft", "beats", "outline", "people", "seeds"].map(iconOf)).toEqual([
+            "i-lucide-pen-line",
+            "i-lucide-list-checks",
+            "i-lucide-list-tree",
+            "i-lucide-users",
+            "i-lucide-flag",
+        ]);
+        expect(tabs.attributes("data-tab-mode")).toBe("full");
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(5);
+
+        let headWidth = 460;
+        const fullWidth = 300;
+        let iconWidth = 150;
+        const endWidth = 84;
+        Object.defineProperty(header, "clientWidth", {configurable: true, get: () => headWidth});
+        Object.defineProperty(more, "offsetWidth", {configurable: true, get: () => endWidth});
+        Object.defineProperty(tabs.element, "scrollWidth", {
+            configurable: true,
+            get: () => (tabs.element.getAttribute("data-tab-mode") === "icon" ? iconWidth : fullWidth),
+        });
+        const fireResize = async (): Promise<void> => {
+            for (const item of observers) {
+                if (item.targets.has(header)) item.callback([], {} as ResizeObserver);
+            }
+            await Promise.resolve();
+            await shown.wrapper.vm.$nextTick();
+            await shown.wrapper.vm.$nextTick();
+        };
+
+        // 宽度充足（available = 460 - 84 - 24 = 352 >= 300 + 10）：图文全显。
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("full");
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(5);
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
+
+        // 缩窄到图文放不下（available = 380 - 84 - 24 = 272 < 310），纯图标宽 150：整体统一隐藏文字只显图标，不收下拉。
+        headWidth = 380;
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("icon");
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(0);
+        expect(tabs.findAll("[role='tab']")).toHaveLength(5);
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
+        expect(tabs.get('[data-tab-value="draft"]').attributes("aria-label")).toBe("粗纲");
+        expect(tabs.get('[data-tab-value="seeds"]').attributes("aria-label")).toContain("伏笔");
+
+        // 滞回区间内（available = 420 - 84 - 24 = 312，位于 310..327 之间）：保持纯图标态不抖动。
+        headWidth = 420;
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("icon");
+
+        // 放宽超过滞回（available = 440 - 84 - 24 = 332 >= 300 + 10 + 18）：统一恢复图文态。
+        headWidth = 440;
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("full");
+        expect(tabs.findAll(".ccv-tab__label")).toHaveLength(5);
+        expect(tabs.get('[data-tab-value="draft"]').attributes("aria-label")).toBeUndefined();
+
+        // 最窄 240px 下纯图标收紧为 124（available = 240 - 84 - 24 = 132 >= 124 + 4）：仍保持纯图标平铺，不进下拉。
+        iconWidth = 124;
+        headWidth = 240;
+        await fireResize();
+        expect(tabs.attributes("data-tab-mode")).toBe("icon");
+        expect(tabs.find("[data-cheat-tab-picker]").exists()).toBe(false);
+    });
+});

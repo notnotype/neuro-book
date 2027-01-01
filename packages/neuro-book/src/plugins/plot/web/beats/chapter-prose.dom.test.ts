@@ -54,6 +54,7 @@ describe("稿子页", () => {
     it("没写过的章没有这一页；写过的章写着有几版，换到没写过的章页签收掉、回到节拍", async () => {
         const venue = await onProse("review");
         expect(venue.tab().text()).toBe("稿子2");
+        expect(venue.tab().get(".ccv-tab__icon").classes()).toContain("i-lucide-file-text");
         expect(venue.wrapper.get("[data-prose-sheet] [data-cheat-sheet-count]").text()).toBe("共 2 版");
         venue.activeDocument.value = chapterFile("3");
         await waitUntil("收掉了", () => !venue.tab().exists() && ["beats", "draft"].includes(venue.at()), WAIT);

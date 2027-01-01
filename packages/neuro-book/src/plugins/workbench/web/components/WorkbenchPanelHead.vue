@@ -689,6 +689,24 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     padding-inline-start: calc(var(--workbench-title-inset-after, calc(var(--space-1) + var(--space-2))) - var(--space-2));
 }
 
+/* 标题只给读屏（唯一子节点为 `.sr-only`）且紧跟视图控件（如“本章剧情”页签）时，不占左端空宽与间距，让控件与下方纸卡左缘对齐并在 240px 下放得下全部纯图标；键盘聚焦仍浮出可见。 */
+.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle > [data-panel-head-title] > .sr-only:only-child) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    pointer-events: none;
+}
+
+.workbench-panel-head--view-start:has(.workbench-panel-head__view-after:not(:empty)) .workbench-panel-head__view-title:has(> .workbench-panel-head__view-handle > [data-panel-head-title] > .sr-only:only-child):focus-within {
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    pointer-events: auto;
+}
+
 .workbench-panel-head--view-start .workbench-panel-head__view-handle:not([aria-haspopup]):hover {
     background: transparent;
 }
