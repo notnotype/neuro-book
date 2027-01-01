@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "outline-canon-r1",
+    "ackId": "20270101T170817262Z-709fca7a",
+    "answers": [
+        "20270101T170724151Z-f766dede"
+    ],
+    "through": "20270101T170724151Z-f766dede",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/README.md"
+    ],
+    "ackedAt": "2027-01-01T17:08:17.262Z"
+}
