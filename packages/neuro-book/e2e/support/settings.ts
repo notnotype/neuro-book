@@ -20,7 +20,7 @@ export const settingsSection = (page: Page, id: string): Locator => settingsWind
  */
 export async function openSettingsWindow(page: Page): Promise<void> {
     if (await settingsWindow(page).isVisible()) return;
-    const button = page.locator("[data-shelf-settings], [data-scene-bottom-settings], [data-titlebar-settings]").first();
+    const button = page.locator("[data-shelf-settings], [data-titlebar-settings]").first();
     await expect(async () => {
         if (!(await settingsWindow(page).isVisible())) await (await button.isVisible() ? button.click() : page.keyboard.press("Control+,"));
         await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 1_000});

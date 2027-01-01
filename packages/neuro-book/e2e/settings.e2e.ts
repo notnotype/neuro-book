@@ -227,7 +227,7 @@ test("Lab 显示期间改产品主题：Lab 的文档根不变；回到产品页
 
 /** 左栏的“所有作品”与书名两块：换到其中一块。 */
 const chooseScope = (page: Page, which: "everywhere" | "book") => page.locator("[data-settings-tabs]").getByRole("radio").nth(which === "book" ? 1 : 0).click();
-const workbenchGear = (page: Page) => page.locator("[data-scene-bottom-settings], [data-titlebar-settings]").first();
+const workbenchGear = (page: Page) => page.locator("[data-titlebar-settings]").first();
 const shelfGear = (page: Page) => page.locator("[data-shelf-settings]");
 const row = (page: Page, key: string) => page.locator(`[data-settings-row="${key}"]`);
 /** 设置文件按 JSONC 读：删掉一个键时写入路径保留注释，可能留下合法的尾随逗号。 */
@@ -377,12 +377,13 @@ test("工作台标题栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗
     const problems: string[] = [];
     watchConsole(page, problems);
     await open(page, "/?project=book");
-    // 活动栏最下面依次是统计与账户插件贡献的可点头像（设置不在活动栏里，原不可点头像占位已删去）。
+    // 活动栏最下面只留统计；账号头像与设置齿轮统一在标题栏最右端，同一屏不重复。
     const bottom = page.locator("[data-activity-items] [data-activity-item]");
     await expect(bottom).toHaveCount(1);
     expect(await bottom.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-activity-item")))).toEqual(["nbook.stats.dashboard"]);
-    await expect(page.locator("[data-activity-account] [data-account-avatar]")).toBeVisible();
-    await expect(page.locator("[data-workbench-titlebar] [data-account-avatar]")).toHaveCount(0);
+    await expect(page.locator("[data-activity-account]")).toHaveCount(0);
+    await expect(page.locator("[data-workbench-titlebar] [data-account-avatar]")).toBeVisible();
+    await expect(page.locator("[data-account-avatar]")).toHaveCount(1);
     await expect(workbenchGear(page)).toHaveAttribute("aria-pressed", "false");
 
     await workbenchGear(page).click();

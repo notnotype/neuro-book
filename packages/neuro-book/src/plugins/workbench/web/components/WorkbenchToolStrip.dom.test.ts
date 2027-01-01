@@ -5,7 +5,7 @@
 
 import {enableAutoUnmount, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
-import {defineComponent, h, markRaw, nextTick} from "vue";
+import {nextTick} from "vue";
 
 import WorkbenchToolStrip from "./WorkbenchToolStrip.vue";
 import type {ToolStripEntry, ToolStripSegment} from "./WorkbenchToolStrip.vue";
@@ -49,27 +49,6 @@ describe("WorkbenchToolStrip", () => {
         expect(right.get("nav").attributes("data-rail")).toBe("auxiliarybar");
         expect(right.get("nav").attributes("data-rail-joined")).toBeUndefined();
         expect(right.findAll("[data-activity-items]")).toHaveLength(0);
-    });
-
-    it("左轨底部在传入 account 时渲染账号头像并传 placement=rail，接入方向键漫游；右轨不画", async () => {
-        const MockAvatar = markRaw(defineComponent({
-            name: "MockRailAvatar",
-            props: {placement: {type: String, default: "header"}},
-            setup: (props) => () => h("button", {type: "button", "data-account-avatar": "", "data-placement": props.placement, "data-rail-item": ""}, "夏"),
-        }));
-        const left = mount(WorkbenchToolStrip, {props: {label: "活动栏", moreLabel: "更多", entries: pressedAt(0, ["a"]), items, account: MockAvatar}, attachTo: document.body});
-        await nextTick();
-        const avatar = left.get("[data-activity-account] [data-account-avatar]");
-        expect(avatar.attributes("data-placement")).toBe("rail");
-        expect(avatar.attributes("tabindex")).toBe("-1");
-        const nav = left.get("nav").element;
-        (nav.querySelector<HTMLElement>('[data-tool-entry="a"]')!).focus();
-        (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", {key: "End", bubbles: true, cancelable: true}));
-        await nextTick();
-        expect(document.activeElement).toBe(avatar.element);
-
-        const right = mount(WorkbenchToolStrip, {props: {label: "右栏", moreLabel: "更多", entries: pressedAt(0, ["c"]), region: "auxiliarybar", account: MockAvatar}, attachTo: document.body});
-        expect(right.find("[data-activity-account]").exists()).toBe(false);
     });
 
     it("整条一个 Tab 停靠：按下的入口能 Tab 进来，上下方向键、Home、End 在条里走（入口到底段），走过的那一项成为下次 Tab 进来的", async () => {

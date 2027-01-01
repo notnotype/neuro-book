@@ -1,7 +1,7 @@
 /**
  * `nbook.account` 的浏览器入口（docs/specs/runtime/account-login.md“界面”）：把远程服务 `nbook.account/account` 包成窗口服务
  * （`accountWindowKey`，状态与轮询只有这一份），并向三处贡献界面：书架右上角的头像位（`projects.account`）、工作台头像位
- * （`workbench.account`，场景模式标题栏最右与 IDE 模式活动栏底部）与首次引导的登录步骤（`onboarding.account-step`）。
+ * （`workbench.account`，场景模式与 IDE 模式统一在顶栏最右端）与首次引导的登录步骤（`onboarding.account-step`）。
  * 各处的组件都在对应位置画出来时才加载。
  */
 

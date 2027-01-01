@@ -228,11 +228,11 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
     await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
     await expect(editorTab(page, "b")).toHaveAttribute("aria-selected", "true");
 
-    const boxes = async () => Promise.all(["[data-titlebar-project]", "[data-titlebar-scene-switch]", "[data-titlebar-mode-switch]"].map(async (selector) => titlebar(page).locator(selector).boundingBox()));
+    const boxes = async () => Promise.all(["[data-titlebar-project]", "[data-titlebar-scene-switch]", "[data-titlebar-mode-switch]", "[data-titlebar-appearance]", "[data-titlebar-settings]", "[data-titlebar-account]"].map(async (selector) => titlebar(page).locator(selector).boundingBox()));
     const before = await boxes();
     // 场景条居中。
     expect(Math.abs(before[1]!.x + before[1]!.width / 2 - 720)).toBeLessThanOrEqual(1);
-    for (const name of [...SCENES.slice(1), "writing"]) {
+    for (const name of [...SCENES.slice(1), "roleplay", "writing"]) {
         await selectScene(page, name);
         expect(await boxes(), name).toEqual(before);
         await expect(titlebar(page).locator("[data-scene-action]")).toHaveCount(0);
@@ -241,6 +241,13 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
             await expect(page.locator("[data-editor-tab]:visible")).toHaveCount(0);
         }
     }
+    // 场景模式 ↔ IDE 模式切换时，顶栏最右端的「场景/IDE + 日夜 + 设置 + 头像」保持稳固对齐。
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode", "ide");
+    const ideRight = await Promise.all(["[data-titlebar-mode-switch]", "[data-titlebar-appearance]", "[data-titlebar-settings]", "[data-titlebar-account]"].map(async (selector) => titlebar(page).locator(selector).boundingBox()));
+    expect(ideRight).toEqual(before.slice(2));
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode", "scene");
     await expect(editorTab(page, "b")).toHaveAttribute("aria-selected", "true");
     await expect(editorTab(page, "a")).toBeVisible();
 });
@@ -501,7 +508,9 @@ test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横�
 
     const root = page.locator("html");
     const appearance = await root.getAttribute("data-nb-appearance");
-    await page.locator("[data-scene-bottom-appearance]").click();
+    await expect(titlebar(page).locator("[data-titlebar-settings]")).toBeVisible();
+    await expect(titlebar(page).locator("[data-titlebar-account]")).toBeVisible();
+    await titlebar(page).locator("[data-titlebar-appearance]").click();
     await expect(root).toHaveAttribute("data-nb-appearance", appearance === "dark" ? "light" : "dark");
     await titlebar(page).locator("button[data-titlebar-mode-switch]").click();
     await expect(shell(page)).toHaveAttribute("data-workbench-mode", "ide");
@@ -532,12 +541,14 @@ test("场景最底细栏与底部面板：默认收起、开关/高度/页签/�
         await page.mouse.up();
     };
 
-    // 标题栏不再重复设置/明暗/禅模式，全部在最底细栏；禅模式禁用时读屏名仍含“禅模式”
+    // 日夜、设置与头像统一在顶栏右上角；最底细栏左端干净留空、右端保留禅模式/统计/面板；禅模式禁用时读屏名仍含“禅模式”
     await expect(bar).toBeVisible();
-    await expect(titlebar(page).locator("[data-titlebar-settings]")).toHaveCount(0);
-    await expect(titlebar(page).locator("[data-titlebar-appearance]")).toHaveCount(0);
-    await expect(bar.locator("[data-scene-bottom-settings]")).toBeVisible();
-    await expect(bar.locator("[data-scene-bottom-appearance]")).toBeVisible();
+    await expect(titlebar(page).locator("[data-titlebar-appearance]")).toBeVisible();
+    await expect(titlebar(page).locator("[data-titlebar-settings]")).toBeVisible();
+    await expect(titlebar(page).locator("[data-titlebar-account] [data-account-avatar]")).toBeVisible();
+    await expect(bar.locator("[data-scene-bottom-account]")).toHaveCount(0);
+    await expect(bar.locator("[data-scene-bottom-settings]")).toHaveCount(0);
+    await expect(bar.locator("[data-scene-bottom-appearance]")).toHaveCount(0);
     await expect(bar.locator("[data-scene-bottom-zen]")).toBeVisible();
     await expect(bar.locator("[data-scene-bottom-zen]")).toHaveAttribute("aria-label", /禅模式/u);
     await expect(bar.locator("[data-scene-bottom-stats]")).toBeVisible();

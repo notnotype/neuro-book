@@ -145,6 +145,7 @@ test("从“编辑”菜单撤销：点击与 F10 加方向键两条路径都让
 });
 
 test("逐级让位：从 1440 收到 390 依次收起横排标志、菜单栏、快捷键提示、布局按钮、项目名；任何宽度都有可点的菜单入口，关键按钮完整可见；放宽要多 40px", async ({page}) => {
+    test.slow();
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
     // 测量层里的复本不算
@@ -166,9 +167,10 @@ test("逐级让位：从 1440 收到 390 依次收起横排标志、菜单栏、
         await expect(live("[data-titlebar-layout]")).toHaveCount(level < 4 ? 3 : 0);
         await expect(live("[data-titlebar-appearance]")).toHaveCount(level < 4 ? 1 : 0);
         await expect(live("[data-titlebar-settings]")).toHaveCount(1);
+        await expect(live("[data-titlebar-account]")).toHaveCount(1);
         await expect(live(".titlebar-book__name")).toHaveCount(level < 5 ? 1 : 0);
         const entry = level < 2 ? titlebar(page).getByRole("menuitem", {name: "文件"}) : live("button[data-titlebar-menu-entry]");
-        for (const target of [entry, live("[data-titlebar-search]"), live("[data-titlebar-project]"), live("[data-titlebar-settings]")]) {
+        for (const target of [entry, live("[data-titlebar-search]"), live("[data-titlebar-project]"), live("[data-titlebar-settings]"), live("[data-titlebar-account]")]) {
             const box = await target.boundingBox();
             expect(box, `${String(width)} ${await target.textContent()}`).not.toBeNull();
             expect(box!.x).toBeGreaterThanOrEqual(0);

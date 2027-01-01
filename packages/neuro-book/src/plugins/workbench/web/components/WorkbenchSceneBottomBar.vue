@@ -1,12 +1,10 @@
 <script setup lang="ts">
 /**
  * 场景模式最底细栏（同名 .md，docs/specs/ui/workbench-shell.md 输出 46）：
- * 左端固定「头像 · 设置 · 日夜」，右端按需轻提示（后台任务/工作流运行中或未读通知）后接「禅模式（仅写作场景）· 写作统计 · 底部面板开关」；
+ * 左端干净留空（头像、设置与日夜已统一迁至顶栏右上角），右端按需轻提示（后台任务/工作流运行中或未读通知）后接「禅模式（仅写作场景）· 写作统计 · 底部面板开关」；
  * 仅在场景模式挂载到 `WorkbenchSurface` 的 `#statusbar` 槽，不触碰 IDE 模式的 `WorkbenchStatusBar`。
  */
-import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {computed} from "vue";
-import type {Component} from "vue";
 
 import {useWorkbenchText} from "../text";
 
@@ -26,11 +24,6 @@ export interface SceneBottomBarActivity {
 defineOptions({name: "WorkbenchSceneBottomBar"});
 
 const props = withDefaults(defineProps<{
-    appearance: "light" | "dark";
-    /** 设置窗口此刻开着没有与快捷键；没有设置插件时为 null，不画齿轮。 */
-    settings?: {readonly open: boolean; readonly shortcut?: string | null} | null;
-    /** 账号头像组件（`workbench.account`）；未启用或加载失败时为 null，不画头像。 */
-    account?: Component | null;
     /** 当前场景支持禅模式时传入；其余场景为 null，不画禅模式入口。 */
     zen?: SceneBottomBarZen | null;
     /** 写作统计命令已登记时为真；未安装统计插件时为假，不画统计入口。 */
@@ -44,8 +37,6 @@ const props = withDefaults(defineProps<{
     /** 未读通知条数；为 0 时不画铃铛，不占位置。 */
     unreadNotifications?: number;
 }>(), {
-    settings: null,
-    account: null,
     zen: null,
     statsAvailable: false,
     panelHidden: true,
@@ -55,8 +46,6 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{
-    (event: "toggle-appearance"): void;
-    (event: "toggle-settings"): void;
     (event: "toggle-zen"): void;
     (event: "open-stats"): void;
     (event: "toggle-panel"): void;
@@ -65,8 +54,6 @@ const emit = defineEmits<{
 }>();
 
 const text = useWorkbenchText();
-const appearanceTitle = computed(() => text(props.appearance === "dark" ? "titlebar.appearance.toLight" : "titlebar.appearance.toDark"));
-const settingsTitle = computed(() => (props.settings?.shortcut == null ? text("titlebar.appSettings") : `${text("titlebar.appSettings")} (${props.settings.shortcut})`));
 const zenTitle = computed(() => (props.zen?.disabledReason == null
     ? text("sceneBottomBar.zenTitle")
     : `${text("scenes.writing.actions.zen")}（${props.zen.disabledReason}）`));
@@ -76,35 +63,6 @@ const bellTitle = computed(() => text("statusBar.notificationsUnread", {count: p
 
 <template>
     <footer class="scene-bottom-bar" :aria-label="text('sceneBottomBar.label')" data-workbench-scene-bottom-bar>
-        <div class="scene-bottom-bar__start">
-            <span v-if="account != null" class="scene-bottom-bar__account" data-scene-bottom-account>
-                <component :is="account" placement="bottom-bar" />
-            </span>
-            <button
-                v-if="settings != null"
-                type="button"
-                class="scene-bottom-bar__btn scene-bottom-bar__btn--icon nb-ui-focus-ring-inset nbook-toggle"
-                :aria-label="text('titlebar.appSettings')"
-                :title="settingsTitle"
-                :aria-pressed="settings.open"
-                data-scene-bottom-settings
-                v-bind="nbTarget('workbench.titlebar', 'settings')"
-                @click="emit('toggle-settings')"
-            >
-                <span class="i-lucide-settings scene-bottom-bar__icon" aria-hidden="true"></span>
-            </button>
-            <button
-                type="button"
-                class="scene-bottom-bar__btn scene-bottom-bar__btn--icon nb-ui-focus-ring-inset"
-                :aria-label="appearanceTitle"
-                :title="appearanceTitle"
-                data-scene-bottom-appearance
-                @click="emit('toggle-appearance')"
-            >
-                <span :class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" class="scene-bottom-bar__icon" aria-hidden="true"></span>
-            </button>
-        </div>
-
         <div class="scene-bottom-bar__end">
             <!-- 静默按需提示（位于右段左侧）：无事时不挂载、不占宽；出现与消失均不推动右边的禅模式、统计与面板开关。 -->
             <button
@@ -180,7 +138,7 @@ const bellTitle = computed(() => text("statusBar.notificationsUnread", {count: p
     container-type: inline-size;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: var(--space-2);
     width: 100%;
     height: 100%;
@@ -193,20 +151,6 @@ const bellTitle = computed(() => text("statusBar.notificationsUnread", {count: p
     font-size: var(--text-xs);
     line-height: 1;
     user-select: none;
-    --account-avatar-cutout: var(--shell-ground, var(--bg-main));
-}
-
-.scene-bottom-bar__start {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 4px;
-}
-
-.scene-bottom-bar__account {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
 }
 
 .scene-bottom-bar__end {
@@ -322,7 +266,7 @@ const bellTitle = computed(() => text("statusBar.notificationsUnread", {count: p
     flex: none;
 }
 
-/* 窄窗口（< 720px）：右端动作收成纯图标，左端头像、设置与日夜始终保留。 */
+/* 窄窗口（< 720px）：右端动作收成纯图标，保证 390px 下无横向溢出。 */
 @container (max-width: 719px) {
     .scene-bottom-bar__label,
     .scene-bottom-bar__hint-label {

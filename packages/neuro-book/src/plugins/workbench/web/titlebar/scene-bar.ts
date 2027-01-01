@@ -1,11 +1,11 @@
 /**
  * 场景顶栏按宽度分的四档与场景条显隐判定（docs/specs/ui/workbench-shell.md 输出 46）。
  *
- * 顶栏采用三段居中网格（`minmax(0, 1fr) auto minmax(0, 1fr)`），右段只留「场景 / IDE」，场景动作归各自主画布头栏右端：
+ * 顶栏采用三段居中网格（`minmax(0, 1fr) auto minmax(max-content, 1fr)`），右段与 IDE 模式统一为「场景 / IDE｜日夜、设置、头像」，场景动作归各自主画布头栏右端：
  * - `wide`（≥ 1240）：作品名与前置条目完整显示，6 景（含扮演）平铺展开；
  * - `medium`（1020–1239）：紧凑内边距，作品名与前置条目保留，6 景完整展开；
  * - `compact`（720–1019）：宽度不足以放下整排场景，场景条整体收敛为单个「当前场景 ▾」下拉选择器，作品名与前置条目保留；
- * - `narrow`（< 720）：最窄档，作品名与前置条目收进作品菜单，场景条为下拉选择器，模式切换收为单枚 `IDE` 按钮。
+ * - `narrow`（< 720）：最窄档，作品名与前置条目收进作品菜单，场景条为下拉选择器，模式切换收为单枚 `IDE` 按钮，右端保留日夜、设置与头像。
  *
  * 绝不再出现“摆 5 个把第 6 个孤零零藏进 `...`”的情况：宽够全部展开，不够整体优雅收为下拉。
  */
@@ -18,7 +18,7 @@ export const SCENE_BAR_INLINE_MIN_WIDTH = 1020;
 const WIDE_PER_SCENE_PX = 74;
 const MEDIUM_PER_SCENE_PX = 66;
 const WIDE_SIDE_RESERVE_PX = 240;
-const MEDIUM_SIDE_RESERVE_PX = 180;
+const MEDIUM_SIDE_RESERVE_PX = 200;
 const GRID_CHROME_PX = 32;
 
 const WIDE_MIN_WIDTH = 1240;
