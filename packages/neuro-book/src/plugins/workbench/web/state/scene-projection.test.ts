@@ -95,12 +95,12 @@ describe("场景目录排序与扩展性", () => {
 });
 
 describe("单树非破坏场景投影", () => {
-    it("写作景：隐藏活动栏、状态栏与右栏/右轨，侧栏换成章节目录，底层文档与编辑器标签原样保留", () => {
+    it("写作景：隐藏活动栏与右栏/右轨，显示最底细栏，侧栏换成章节目录，底层文档与编辑器标签原样保留", () => {
         const doc = makeProductDoc();
         const projected = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: BASE_EPHEMERAL}, 1600);
 
         expect(projected.doc.hiddenBars).toContain("activitybar");
-        expect(projected.doc.hiddenBars).toContain("statusbar");
+        expect(projected.doc.hiddenBars).not.toContain("statusbar");
         expect(projected.doc.panels.sidebar?.hidden).toBeFalsy();
         expect(projected.doc.panels.sidebar?.activeContainer).toBe("view:nbook.canon.chapters");
         expect(projected.doc.panels.auxiliarybar?.hidden).toBe(true);
@@ -449,6 +449,21 @@ describe("单树非破坏场景投影", () => {
         }, 1600);
         expect(expanded.doc.panels.panel?.hidden).toBeFalsy();
         expect(expanded.doc.panels.panel?.activeContainer).toBe("view:nbook.canon.pending");
+
+        // 设定景展开底部面板后显式切到通知或后台任务等其他容器时，不再被强制拉回待处理容器
+        const withExtra = openNewViewSection(doc, "nbook.tasks.list", "panel", "view:nbook.tasks.list", new Map([
+            ...PRODUCT_VIEWS,
+            ["nbook.tasks.list", {title: "后台任务", icon: "i-lucide-list-checks", location: "panel", order: 10, layout: "fill"}],
+        ]));
+        if (!withExtra.ok) throw new Error(withExtra.message);
+        const switchedToTasks = projectSceneLayout(withExtra.doc, {
+            scene: sceneById(CANON_SCENE_ID),
+            ephemeral: {...BASE_EPHEMERAL, scenePanelOpen: true, panelContainer: "view:nbook.tasks.list"},
+        }, 1600);
+        expect(switchedToTasks.doc.panels.panel?.hidden).toBeFalsy();
+        expect(switchedToTasks.doc.panels.panel?.activeContainer).toBe("view:nbook.tasks.list");
+        // 底层 IDE 布局里的 panel 隐藏态不受场景展开影响
+        expect(withExtra.doc.panels.panel?.hidden).toBe(true);
     });
 
     it("Agent 景：舞台换看右栏里已有的另一个视图，底层布局不变；那个视图不在右栏时回到对话视图", () => {
@@ -530,6 +545,54 @@ describe("单树非破坏场景投影", () => {
         expect(left(splitProjection.rails[0]!.leaf)).toBeLessThan(left("section:nbook.agent.conversation"));
         expect(left("section:nbook.agent.conversation")).toBeLessThan(left(INITIAL_EDITOR_PANEL));
         expect(projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: BASE_EPHEMERAL}, extent.width).auxiliaryLeading).toBe(false);
+
+        // Agent 纯舞台里展开底部面板：面板放在主舞台下方（根节点垂直子节点），不横向并排抢主舞台宽度，左侧联系人轨仍在
+        const withPanel = projectSceneLayout(doc, {
+            scene: sceneById(AGENT_SCENE_ID),
+            ephemeral: {...BASE_EPHEMERAL, scenePanelOpen: true},
+        }, extent.width);
+        expect(withPanel.doc.panels.panel?.hidden).toBeFalsy();
+        const withPanelProj = projectLayoutDoc(withPanel.doc, layoutProjectionOptions({
+            doc: withPanel.doc,
+            catalog: PRODUCT_VIEWS,
+            viewportWidth: extent.width,
+            removed: withPanel.removedPanels,
+            unboundedAuxiliaryBar: withPanel.unboundedAuxiliaryBar,
+            hideAuxiliaryRail: withPanel.hideAuxiliaryRail,
+            allowStageRailFallback: withPanel.allowStageRailFallback,
+            auxiliaryLeading: withPanel.auxiliaryLeading,
+        }));
+        const withPanelResult = createGrid<string>(withPanelProj.input, {sashSize: withPanelProj.sashSize}).layout(extent);
+        const panelAnchorId = [...withPanelProj.regionAnchors].find(([, anchor]) => anchor === "panel")?.[0];
+        const stageAnchorId = [...withPanelProj.regionAnchors].find(([, anchor]) => anchor === "auxiliarybar")?.[0];
+        expect(panelAnchorId).toBeDefined();
+        expect(stageAnchorId).toBeDefined();
+        expect(withPanelResult.sizes[panelAnchorId!]!.width).toBeGreaterThanOrEqual(extent.width - 20);
+        expect(withPanelResult.sizes[panelAnchorId!]!.height).toBeLessThan(extent.height * 0.5);
+        expect(withPanelResult.sizes[stageAnchorId!]!.width).toBeGreaterThan(900);
+        expect(withPanelProj.rails.some((rail) => rail.region === "auxiliarybar")).toBe(true);
+        expect(doc.panels.panel?.hidden).toBe(true);
+
+        // Agent 景开“对照文档”时展开底部面板：同样横跨整个主舞台与对照文档下方，且使用场景自己的面板高度、不继承 IDE 的高度
+        const withSplitPanel = projectSceneLayout(doc, {
+            scene: sceneById(AGENT_SCENE_ID),
+            ephemeral: {...BASE_EPHEMERAL, stageEditorOpen: true, scenePanelOpen: true, panelHeight: 310},
+        }, extent.width);
+        const withSplitPanelProj = projectLayoutDoc(withSplitPanel.doc, layoutProjectionOptions({
+            doc: withSplitPanel.doc,
+            catalog: PRODUCT_VIEWS,
+            viewportWidth: extent.width,
+            removed: withSplitPanel.removedPanels,
+            unboundedAuxiliaryBar: withSplitPanel.unboundedAuxiliaryBar,
+            hideAuxiliaryRail: withSplitPanel.hideAuxiliaryRail,
+            auxiliaryLeading: withSplitPanel.auxiliaryLeading,
+            ...(withSplitPanel.stageAuxiliaryWidth === undefined ? {} : {regionWidth: withSplitPanel.stageAuxiliaryWidth}),
+        }));
+        const withSplitPanelResult = createGrid<string>(withSplitPanelProj.input, {sashSize: withSplitPanelProj.sashSize}).layout(extent);
+        const splitPanelId = [...withSplitPanelProj.regionAnchors].find(([, anchor]) => anchor === "panel")?.[0];
+        expect(splitPanelId).toBeDefined();
+        expect(withSplitPanelResult.sizes[splitPanelId!]!.width).toBeGreaterThanOrEqual(extent.width - 20);
+        expect(Math.abs(withSplitPanelResult.sizes[splitPanelId!]!.height - 310)).toBeLessThanOrEqual(4);
     });
 
     it("窄屏（< 640px）在写作/设定景默认自动收起侧栏让出正文宽度，用户显式展开后生效", () => {

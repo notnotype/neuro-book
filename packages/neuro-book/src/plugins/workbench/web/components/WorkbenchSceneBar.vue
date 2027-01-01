@@ -1,15 +1,13 @@
 <script setup lang="ts">
 /**
  * 场景模式的顶栏三段（同名 .md，w00076 t16 方案 A）：
- * 应用菜单、书名与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜场景动作｜无底槽「场景 / IDE」｜日夜、齿轮与账号头像。
- * 侧栏收起钮在左岛头右端（收起后在主区左上角露出展开钮），设置紧挨头像左边（和书架一致）；
+ * 应用菜单、书名与前置条目｜无底槽浮纸场景条（宽够全展含扮演，不够整收下拉）｜场景动作｜无底槽「场景 / IDE」。
+ * 侧栏收起钮在左岛头右端（收起后在主区左上角露出展开钮）；头像、设置与日夜已移至场景最底细栏，顶栏右端不留第二处；
  * 本组件画在 `WorkbenchTitleBar` 的三栏网格里，只发事件。
  */
-import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {DropdownMenu, IconButton, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
-import type {Component} from "vue";
 
 import type {WorkbenchMode} from "../../shared/scenes";
 import {useWorkbenchText} from "../text";
@@ -40,11 +38,6 @@ const props = defineProps<{
     actions: ReadonlyArray<ShownSceneAction>;
     /** 作品名右边的条目（`workbench.titlebar-items` 里 `alignment: "left"` 的），如固定看着的故事线。 */
     leading: ReadonlyArray<StripEntry>;
-    appearance: "light" | "dark";
-    /** 设置窗口此刻开着没有与它的快捷键；没有设置插件时为 null，不画齿轮。 */
-    settings?: {readonly open: boolean; readonly shortcut?: string | null} | null;
-    /** 账号头像组件（`workbench.account`）；账号插件未启用或加载失败时为 null，不画头像。 */
-    account?: Component | null;
     /** 是否有其它 Bot 正在等你处理：只在为真时于顶栏右端亮一枚安静的状态点（fusion.md 规则 5）。 */
     botWaiting?: boolean;
     /** 应用菜单：四组菜单与软件设置。 */
@@ -63,8 +56,6 @@ const emit = defineEmits<{
     (event: "set-mode", mode: WorkbenchMode): void;
     (event: "run-action", actionId: string): void;
     (event: "run-item", itemId: string): void;
-    (event: "toggle-appearance"): void;
-    (event: "toggle-settings"): void;
     (event: "focus-waiting-bot"): void;
 }>();
 
@@ -131,8 +122,6 @@ const menuItems = computed<DropdownMenuItemData[]>(() => {
     return hidden.length === 0 ? props.menuItems : [...hidden, {label: "", id: "scene-bar-sep", separator: true}, ...props.menuItems];
 });
 
-const appearanceTitle = computed(() => text(props.appearance === "dark" ? "titlebar.appearance.toLight" : "titlebar.appearance.toDark"));
-const settingsTitle = computed(() => (props.settings?.shortcut == null ? text("titlebar.appSettings") : `${text("titlebar.appSettings")} (${props.settings.shortcut})`));
 const actionTitle = (action: ShownSceneAction): string => action.disabledReason ?? (action.badge === null ? action.title : `${action.title} ${String(action.badge)}`);
 
 function onScene(value: unknown): void {
@@ -260,14 +249,6 @@ function onMode(value: unknown): void {
                 data-titlebar-mode-switch
                 @update:model-value="onMode"
             />
-            <span v-if="tier !== 'narrow'" class="scene-bar__divider" aria-hidden="true"></span>
-            <span class="scene-bar__tools">
-                <IconButton size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="scene-bar__icon" data-titlebar-appearance @click="emit('toggle-appearance')" />
-                <IconButton v-if="settings != null" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.appSettings')" :title="settingsTitle" :aria-pressed="settings.open" class="scene-bar__icon nbook-toggle" data-titlebar-settings v-bind="nbTarget('workbench.titlebar', 'settings')" @click="emit('toggle-settings')" />
-                <span v-if="account != null" class="scene-bar__account" data-titlebar-account>
-                    <component :is="account" placement="titlebar" />
-                </span>
-            </span>
         </div>
     </div>
 </template>
@@ -283,7 +264,7 @@ function onMode(value: unknown): void {
     min-width: 0;
 }
 
-/* 场景动作｜场景与 IDE｜日夜、齿轮、头像 之间的细分隔线：安静分层，不喧宾夺主。 */
+/* 场景动作｜场景与 IDE 之间的细分隔线：安静分层，不喧宾夺主。 */
 .scene-bar__divider {
     flex: none;
     width: var(--border-w);
@@ -297,34 +278,8 @@ function onMode(value: unknown): void {
     margin-inline: 2px;
 }
 
-/* 日夜、齿轮与账号头像是一组应用级入口：设置紧挨头像左边，和书架右上角保持一家。 */
-.scene-bar__tools {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 2px;
-    --account-avatar-cutout: var(--shell-ground, var(--bg-panel));
-}
-
-/* 图标 13px，比左边的动作（14px）轻一点；`IconButton` 的图标是字号的 1.25 倍。 */
-.scene-bar__tools > .scene-bar__icon {
-    font-size: 10.4px;
-}
-
-/* 头像的圆圈视觉体量比无框图标略重，多给 4px（连同组内 2px gap 共 6px）呼吸；窄屏收成 4px。 */
-.scene-bar__account {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    margin-inline-start: 4px;
-}
-
 [data-tier="narrow"] > .scene-bar__group {
     gap: 4px;
-}
-
-[data-tier="narrow"] .scene-bar__account {
-    margin-inline-start: 2px;
 }
 
 /* 桌面窗口的红绿灯与窗口按钮各占一头，变量由宿主写在 `<html>` 上，浏览器里是 0；留在栏里，中间那组仍在窗口正中。 */

@@ -69,7 +69,7 @@ const SCENES: ReadonlyArray<SceneEntry> = [
             visibleViews: [],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             agentMode: "floating",
             hideEditorTabs: true,
         },
@@ -81,6 +81,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const activeSceneId = ref(initialSceneId);
     const account = shallowRef<Component | null>(initialAccount);
     const sidebarHidden = ref<Record<string, boolean>>({});
+    const panelOpen = ref<Record<string, boolean>>({});
     const settingsOpen = ref(false);
     const zen = shallowRef<ZenState | null>(null);
     const patchZen = (patch: Partial<ZenState>): void => {
@@ -97,7 +98,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         auxView: auxView.value,
         lifted: null, arrangement: {},
         stageEditorOpen: false,
-        panelOpen: {},
+        panelOpen: panelOpen.value,
         sidebarHidden: sidebarHidden.value,
         agentRailCollapsed: false,
         stageContainer: {},
@@ -116,6 +117,9 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
         hideAuxiliaryRail: projected.value?.hideAuxiliaryRail,
     })));
     const sidebarVisible = computed(() => effectiveDoc.value.panels.sidebar?.hidden !== true);
+    const panelVisible = computed(() => (mode.value === "scene"
+        ? panelOpen.value[activeSceneId.value] === true
+        : effectiveDoc.value.panels.panel?.hidden !== true));
 
     const layout = {
         state: {
@@ -142,14 +146,14 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             renderedPresentation: () => projection.value,
             projectionOptions: () => layoutProjectionOptions({doc: effectiveDoc.value, catalog: CATALOG, viewportWidth: 1440}),
             floats: () => [],
-            partVisible: (part: string) => (part === "sidebar" ? sidebarVisible.value : false),
+            partVisible: (part: string) => (part === "sidebar" ? sidebarVisible.value : part === "panel" ? panelVisible.value : false),
             acceptRailBounds: () => undefined,
             acceptEditorDrag: () => undefined,
             acceptExtent: () => undefined,
             acceptCardSpacing: () => undefined,
             acceptPresented: () => undefined,
             acceptPreview: () => undefined,
-            commitGesture: () => null,
+            commitGesture: () => ({sidebar: null, panel: null, panelHeight: null}),
             focusPanel: () => undefined,
             raiseFloat: () => undefined,
             activate: (key: string) => void activated.push(key),
@@ -196,6 +200,11 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
             setSceneSidebarHidden: (sceneId: string, hidden: boolean) => {
                 sidebarHidden.value = {...sidebarHidden.value, [sceneId]: hidden};
             },
+            setScenePanelOpen: (sceneId: string, open: boolean) => {
+                panelOpen.value = {...panelOpen.value, [sceneId]: open};
+            },
+            setScenePanelHeight: () => undefined,
+            setScenePanelContainer: () => undefined,
             setCompanionNarrow: () => undefined,
             setZenDirectory: (directory: boolean) => patchZen({directory}),
             setAuxView: (_scene: string, auxView: string | null) => patchZen({auxView}),
@@ -220,6 +229,16 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
                     sidebarHidden.value = {...sidebarHidden.value, [activeSceneId.value]: nextHidden};
                 } else {
                     const updated = setPanelHidden(baseDoc.value, "sidebar", nextHidden);
+                    if (updated.ok) baseDoc.value = updated.doc;
+                }
+            }
+            if (id === SET_PART_HIDDEN_COMMAND && args.part === "panel") {
+                const currentOpen = panelOpen.value[activeSceneId.value] === true;
+                const nextHidden = typeof args.hidden === "boolean" ? args.hidden : currentOpen;
+                if (mode.value === "scene") {
+                    panelOpen.value = {...panelOpen.value, [activeSceneId.value]: !nextHidden};
+                } else {
+                    const updated = setPanelHidden(baseDoc.value, "panel", nextHidden);
                     if (updated.ok) baseDoc.value = updated.doc;
                 }
             }
@@ -248,7 +267,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const chrome: ShellChrome = {
         menus: () => [],
         searchShortcut: () => "Ctrl+Shift+P",
-        commandTitle: (id) => (id === TOGGLE_SETTINGS_COMMAND ? "设置" : null),
+        commandTitle: (id) => (id === TOGGLE_SETTINGS_COMMAND ? "设置" : id === TOGGLE_ZEN_COMMAND ? "禅模式" : null),
         statusEntries: () => [],
         statusMeasure: () => null,
         titleEntries: () => [],
@@ -297,14 +316,15 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(collapseBtn.attributes("aria-label")).toBe("收起侧栏");
         expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
 
-        // 设置的齿轮在标题栏里，左栏底没有设置那一行。
+        // 设置的齿轮在场景最底细栏里，左栏底和场景顶栏都没有第二处设置入口。
         expect(wrapper.find("[data-scene-sidebar-foot]").exists()).toBe(false);
-        const gear = wrapper.get("[data-titlebar-settings]");
+        expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
+        const gear = wrapper.get("[data-scene-bottom-settings]");
         expect(gear.attributes("aria-pressed")).toBe("false");
         await gear.trigger("click");
         await nextTick();
         expect(settingsOpen.value).toBe(true);
-        expect(wrapper.get("[data-titlebar-settings]").attributes("aria-pressed")).toBe("true");
+        expect(wrapper.get("[data-scene-bottom-settings]").attributes("aria-pressed")).toBe("true");
 
         // 点击左岛头收起钮 -> 左栏收起，主区左上角自然露出展开钮
         await collapseBtn.trigger("click");
@@ -321,7 +341,7 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(true);
     });
 
-    it("无左岛场景（因果景）：彻底不显示左岛收起钮、主区展开钮，标题栏的齿轮仍在", async () => {
+    it("无左岛场景（因果景）：彻底不显示左岛收起钮、主区展开钮，最底细栏的齿轮仍在且不画禅模式", async () => {
         const {wrapper} = createFixture("scene", "nbook.scene.causal");
         await nextTick();
         await nextTick();
@@ -329,22 +349,23 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
         expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(false);
         expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
-        expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(true);
+        expect(wrapper.find("[data-scene-bottom-settings]").exists()).toBe(true);
+        expect(wrapper.find("[data-scene-bottom-zen]").exists()).toBe(false);
     });
 
-    it("IDE 模式：齿轮也在标题栏里，不出现场景左岛收起钮、主区展开钮", async () => {
+    it("IDE 模式：齿轮仍在标题栏里，不渲染场景最底细栏，也不出现场景左岛收起钮、主区展开钮", async () => {
         const {wrapper, settingsOpen} = createFixture("ide", WRITING_SCENE_ID);
         await nextTick();
         await nextTick();
 
         expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(false);
         expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
-        // 齿轮与场景模式在同一个地方，点了执行同一条命令。
+        expect(wrapper.find("[data-workbench-scene-bottom-bar]").exists()).toBe(false);
         await wrapper.get("[data-titlebar-settings]").trigger("click");
         expect(settingsOpen.value).toBe(true);
     });
 
-    it("账号头像位：场景模式只在标题栏最右、IDE 模式活动栏显示时只在活动栏底部，隐藏活动栏时移到标题栏最右，同一屏不重复；账户未启用时不画头像", async () => {
+    it("账号头像位：场景模式只在最底细栏左端、IDE 模式活动栏显示时只在活动栏底部，隐藏活动栏时移到标题栏最右，同一屏不重复；账户未启用时不画头像", async () => {
         const MockAvatar = markRaw(defineComponent({
             name: "ShellMockAvatar",
             props: {placement: {type: String, default: "header"}},
@@ -354,7 +375,8 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         await nextTick();
         await nextTick();
         expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(1);
-        expect(wrapper.get("[data-workbench-titlebar] [data-account-avatar]").attributes("data-placement")).toBe("titlebar");
+        expect(wrapper.get("[data-workbench-scene-bottom-bar] [data-account-avatar]").attributes("data-placement")).toBe("bottom-bar");
+        expect(wrapper.find("[data-workbench-titlebar] [data-account-avatar]").exists()).toBe(false);
         expect(wrapper.find("[data-activity-account] [data-account-avatar]").exists()).toBe(false);
 
         // IDE 模式活动栏显示：只在活动栏底部，标题栏不重复。
@@ -387,6 +409,40 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         await nextTick();
         expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(0);
         expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(true);
+    });
+
+    it("场景模式最底细栏的底部面板开关默认收起、点开再点收起且与 IDE 独立；有未读通知时安静露铃铛、无未读时不占位", async () => {
+        const {wrapper, mode, baseDoc} = createFixture("scene", WRITING_SCENE_ID);
+        await nextTick();
+        await nextTick();
+        const toggle = () => wrapper.get("[data-scene-bottom-panel-toggle]");
+        expect(toggle().attributes("aria-pressed")).toBe("false");
+        expect(wrapper.get("[data-scene-bottom-zen]").attributes("aria-label")).toContain("禅模式");
+        expect(wrapper.find("[data-scene-bottom-notifications]").exists()).toBe(false);
+        expect(wrapper.find("[data-scene-bottom-activity]").exists()).toBe(false);
+
+        await toggle().trigger("click");
+        await nextTick();
+        await nextTick();
+        expect(toggle().attributes("aria-pressed")).toBe("true");
+        // IDE 底层文档里的 panel 仍保持隐藏，不互相污染
+        expect(baseDoc.value.panels.panel?.hidden).toBe(true);
+
+        await toggle().trigger("click");
+        await nextTick();
+        await nextTick();
+        expect(toggle().attributes("aria-pressed")).toBe("false");
+
+        await wrapper.setProps({unreadNotifications: 2});
+        await nextTick();
+        expect(wrapper.find("[data-scene-bottom-notifications]").exists()).toBe(true);
+        await wrapper.setProps({unreadNotifications: 0});
+        await nextTick();
+        expect(wrapper.find("[data-scene-bottom-notifications]").exists()).toBe(false);
+
+        mode.value = "ide";
+        await nextTick();
+        expect(wrapper.find("[data-workbench-scene-bottom-bar]").exists()).toBe(false);
     });
 });
 

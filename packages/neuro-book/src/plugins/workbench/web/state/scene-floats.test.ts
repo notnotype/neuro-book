@@ -53,6 +53,12 @@ describe("没动过的浮窗", () => {
         // 左岛 276 宽，稿纸的字从它右边约 48 开始。
         const short = layoutSceneFloat(input({area: {width: 1440, height: 600}, companion: true}));
         expect(short.rect.x + short.rect.width).toBeLessThanOrEqual(276 + 40);
+        // 底部面板开着（avoidSidebar）时，不往左侧目录上跳，留在右侧保持可用高度
+        const avoidDir = layoutSceneFloat(input({area: {width: 1180, height: 500}, companion: true, avoidSidebar: true}));
+        expect(avoidDir.rect.x).toBeGreaterThan(276);
+        expect(avoidDir.companionSize!.height).toBeGreaterThanOrEqual(320);
+        const spotAvoidDir = spotForCompanion({area: {width: 780, height: 440}, paperStart: 276, size: null, taken: [], clear: {top: 180, bottom: 220}, avoidSidebar: true});
+        expect(spotAvoidDir.x).toBeGreaterThanOrEqual(276);
         // 禅模式的稿纸在正中、不让位：再宽也不并排。
         expect(layoutSceneFloat(input({area: {width: 1920, height: 1080}, companion: true, zen: true, paperStart: 0})).companionSize).not.toBeNull();
     });

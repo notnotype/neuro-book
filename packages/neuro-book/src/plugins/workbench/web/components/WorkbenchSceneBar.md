@@ -11,8 +11,8 @@
 
 - 左段：最前是 ☰（28px 图标按钮，应用菜单），接着是书名按钮（[`TitlebarBookButton`](TitlebarBookButton.md)，没有打开作品时换成“打开项目…”），再是 `leading` 条目（如固定看着的故事线“在看「回溯以后」”：图标、文字，声明了 `dismisses` 时末尾一个 ×；`state` 为 `warning` 时是淡淡一层提醒色）。侧栏开关不在这里，在左岛头右端与收起后的主区左上角。
 - 中段：使用无底槽浮纸 [`ViewSwitch`](../../../../../../../packages/nb-ui/src/components/controls/ViewSwitch.md)（`size="sm"`，单格高 `28px`、圆角 `--radius-button-md` 即 `8px`，图标 `13px`，粗体预留宽 `.nb-ui-bold-stable`，切换零挪位）。宽够（`≥ 1020px` 时 6 景含扮演及放得下的插件自定义场景）全部平铺展开，绝不再只藏 1 个场景进“更多”；宽度不足以全部放下时，整排场景收敛为单个「当前场景 ▾」下拉选择器（最小宽 `96px`，防切换场景名时居中跳动）。
-- 右段：其它 Bot 等你处理的状态点（`botWaiting` 为真时亮一枚 8px `--status-warning` 静态圆点，不写 Bot 名，点它发 `focus-waiting-bot`）、场景动作（计数是数字徽标，提醒是 6px 圆点，两样都有时只画计数）、细分隔线（仅在左侧有动作或等待点时画）、无底槽浮纸 `ViewSwitch`「场景 / IDE」（`28px` 高、`8px` 圆角）、细分隔线，以及最右端的应用工具与身份组：明暗按钮、设置的齿轮（`settings` 为 null 时不画，窗口开着时按下，点了发 `toggle-settings`）与账号头像（`account` 为 null 时不画，经 `workbench.account` 贡献并传 `placement="titlebar"`，28×28 圆形紧挨齿轮右边，和书架一致）。
-- 分档与平铺判定写在 `titlebar/scene-bar.ts` 的 `sceneBarTier` 与 `scenesFitInline`，左段根上带 `data-scene-tier`。传给它的宽先扣掉桌面窗口按钮的宽：中段居中，一边被占，两边都少这么多。`wide`（≥ 1240，动作多于两枚时每枚再加 120：写作景三枚，从 1360 起）动作带字、6 景全展；`medium`（1020–1239）动作收为纯图标、6 景全展；`compact`（720–1019）场景条整收为「当前场景 ▾」下拉、作品名与前置条目保留；`narrow`（< 720）书名只留小书、前置条目与动作收进 ☰、模式切换收为单枚 `IDE` 按钮，明暗、设置齿轮与账号头像都保留。
+- 右段：其它 Bot 等你处理的状态点（`botWaiting` 为真时亮一枚 8px `--status-warning` 静态圆点，不写 Bot 名，点它发 `focus-waiting-bot`）、场景动作（计数是数字徽标，提醒是 6px 圆点，两样都有时只画计数）、细分隔线（仅在左侧有动作或等待点时画）与无底槽浮纸 `ViewSwitch`「场景 / IDE」（`28px` 高、`8px` 圆角）。账号头像、设置齿轮、日夜与写作景禅模式已迁至场景最底细栏（[`WorkbenchSceneBottomBar`](WorkbenchSceneBottomBar.md)），顶栏右端不留第二处，也不贴着桌面窗口关闭按钮。
+- 分档与平铺判定写在 `titlebar/scene-bar.ts` 的 `sceneBarTier` 与 `scenesFitInline`，左段根上带 `data-scene-tier`。传给它的宽先扣掉桌面窗口按钮的宽：中段居中，一边被占，两边都少这么多。`wide`（≥ 1240，动作多于两枚时每枚再加 120）动作带字、6 景全展；`medium`（1020–1239）动作收为纯图标、6 景全展；`compact`（720–1019）场景条整收为「当前场景 ▾」下拉、作品名与前置条目保留；`narrow`（< 720）书名只留小书、前置条目与动作收进 ☰、模式切换收为单枚 `IDE` 按钮。
 - 过渡只列颜色、阴影与箭头的旋转，减弱动效时都不过渡。浮纸切换的动效归 `ViewSwitch`。
 
 ## 交互
@@ -36,11 +36,6 @@ type Props = {
     actions: ReadonlyArray<ShownSceneAction>;
     /** `workbench.titlebar-items` 里 `alignment: "left"` 的。 */
     leading: ReadonlyArray<StripEntry>;
-    appearance: "light" | "dark";
-    /** 设置窗口开合与快捷键；没有设置插件时为 null。 */
-    settings?: {open: boolean; shortcut?: string | null} | null;
-    /** 账号头像组件（`workbench.account`）；未启用或加载失败时为 null。 */
-    account?: Component | null;
     /** 是否有其它 Bot 正在等你处理：为真时在右段最前亮一枚安静的状态点。 */
     botWaiting?: boolean;
     menuItems: DropdownMenuItemData[];
@@ -54,7 +49,6 @@ type Emits = {
     "set-mode": [mode: "scene" | "ide"];
     "run-action": [actionId: string];
     "run-item": [itemId: string];
-    "toggle-appearance": [];
     "focus-waiting-bot": [];
 };
 ```

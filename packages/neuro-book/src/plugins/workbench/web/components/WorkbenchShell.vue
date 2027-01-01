@@ -64,7 +64,7 @@ import {sceneSwitchingKey} from "../contracts";
 import type {PanelHeadSlots} from "../views/view-head";
 import {mountEditorArea} from "../editor-area";
 import type {EditorAreaSource} from "../editor-area";
-import {SHELL_ISLAND_HEAD_HEIGHT, SHELL_TITLEBAR_HEIGHT} from "../shell/sizes";
+import {SHELL_ISLAND_HEAD_HEIGHT, SHELL_STATUSBAR_HEIGHT, SHELL_TITLEBAR_HEIGHT} from "../shell/sizes";
 import WorkbenchDragFeedback from "./WorkbenchDragFeedback.vue";
 import WorkbenchPanelHead from "./WorkbenchPanelHead.vue";
 import type {PanelFrameAction, PanelHeadTab, PanelViewHead} from "./WorkbenchPanelHead.vue";
@@ -74,6 +74,8 @@ import type {AuxiliaryHeaderStore} from "../state/auxiliary-header-store";
 import WorkbenchAuxiliaryHeader from "./WorkbenchAuxiliaryHeader.vue";
 import WorkbenchRegionStrip from "./WorkbenchRegionStrip.vue";
 import type {RegionStripEntry} from "./WorkbenchRegionStrip.vue";
+import WorkbenchSceneBottomBar from "./WorkbenchSceneBottomBar.vue";
+import type {SceneBottomBarActivity, SceneBottomBarZen} from "./WorkbenchSceneBottomBar.vue";
 import WorkbenchStatusBar from "./WorkbenchStatusBar.vue";
 import type {StatusBarLocalService} from "./WorkbenchStatusBar.vue";
 import WorkbenchSurface from "./WorkbenchSurface.vue";
@@ -235,6 +237,7 @@ const companionMode = computed<CompanionMode>(() => {
  */
 const companionDockedWidth = ref(0);
 const windowWidth = ref(typeof window === "undefined" ? 1440 : window.innerWidth);
+const windowHeight = ref(typeof window === "undefined" ? 900 : window.innerHeight);
 /** 让位之后画布至少这么宽（场景侧栏约 280 加稿面 560），不够时停靠的搭子盖在上面。 */
 const COMPANION_YIELD_MIN_CANVAS = 840;
 /** 搭子浮着、没拖动过。 */
@@ -281,18 +284,54 @@ const scenePartPanels = computed<ReadonlySet<string>>(() => new Set(placedPieces
 const sceneDockable = computed(() => zen.value === null && windowWidth.value >= SCENE_NARROW_WIDTH);
 const regionWidth = (region: PanelName, shown: (panel: string) => boolean): number => Math.max(0, ...regionSections(effectiveDoc.value, region).filter(({panel}) => shown(panel)).map(({panel}) => state.value.presented[panel]?.width ?? 0));
 const islandWidth = computed(() => (sceneIslandView.value === null ? 0 : regionWidth("auxiliarybar", (panel) => pieceIn(effectiveDoc.value, panel) !== null)));
+/** 同一个量也写在外壳根上（`--workbench-corner-reserve`）：页面里贴右下角的浮钮（例如伏笔账本的“待排章”）按它往上让。 */
+const cornerReserve = ref(0);
+/** 场景最底细栏可见时，固定定位的写作搭子与通知气泡需在窗口底缘让出细栏与展开着 Scene 底部面板的高度（IDE 模式恒为 0）。 */
+const sceneBottomBarVisible = computed(() => workbenchMode.value === "scene" && zen.value === null && !effectiveDoc.value.hiddenBars.includes("statusbar"));
+const scenePanelReserve = computed(() => {
+    if (!sceneBottomBarVisible.value || !props.layout.actions.partVisible("panel")) return 0;
+    const hit = regionNodeOf(effectiveDoc.value, "panel");
+    if (hit === null) return 0;
+    const stripId = regionStripLeafId("panel");
+    const stripHeight = state.value.presented[stripId]?.height ?? 0;
+    let bodyHeight = 0;
+    for (const leaf of treeLeaves(hit.node)) {
+        if (leaf.id === stripId) continue;
+        bodyHeight = Math.max(bodyHeight, state.value.presented[leaf.id]?.height ?? 0);
+    }
+    const total = stripHeight + bodyHeight;
+    return total > 0 ? total + 5 : 0;
+});
+/**
+ * 底部面板展开时，只有面板上方留得下可用高度才把写作搭子与浮着的本章剧情抬到面板上方；
+ * 空间不够（1180×720 或面板拖高时）就留在右侧叠在面板上面，绝不压成细条也不跳到左侧目录上；收起面板后自动回到原位。
+ */
+const liftAboveScenePanel = computed(() => {
+    if (scenePanelReserve.value <= 0) return false;
+    const canvasH = state.value.extent?.height ?? Math.max(0, windowHeight.value - SHELL_TITLEBAR_HEIGHT);
+    const above = canvasH - SHELL_STATUSBAR_HEIGHT - scenePanelReserve.value;
+    const hasMainFloat = sceneFloats.value.some(({from}) => from === null);
+    const expandedCompanion = companionShown.value && companionMode.value !== "collapsed";
+    if (hasMainFloat && expandedCompanion) return above >= 646;
+    if (expandedCompanion) return above >= 480;
+    if (hasMainFloat) return above >= 380;
+    // 仅收起的搭子胶囊占 52px：上方留 ≥ 120px 即抬到面板上方，不挡面板头右端按钮。
+    return above >= 120;
+});
+const companionBottomInset = computed(() => (sceneBottomBarVisible.value ? SHELL_STATUSBAR_HEIGHT + (liftAboveScenePanel.value ? scenePanelReserve.value : 0) : 0));
 const sceneFloatRoom = computed((): SceneFloatRoom | null => {
     const area = state.value.extent;
     if (area === null || props.scenes === undefined) return null;
     // 停靠的搭子放不下、盖在画布上时，它盖住的那一段不算画布；右岛占的也不算。
     const covered = companionShown.value && companionMode.value === "dock" ? companionDockedWidth.value - companionYield.value : 0;
     return {
-        area: {width: area.width - covered - islandWidth.value, height: area.height},
+        area: {width: area.width - covered - islandWidth.value, height: Math.max(0, area.height - companionBottomInset.value)},
         paperStart: regionWidth("sidebar", () => true),
         corner: cornerReserve.value,
         // 开着右岛时搭子让着窗（`companionSpot`），窗不用管它。
         companion: companionAnchored.value && sceneIslandView.value === null && props.scenes.state.companion.size === undefined,
         zen: zen.value !== null,
+        avoidSidebar: scenePanelReserve.value > 0,
     };
 });
 const sceneFloatLayout = computed((): SceneFloatLayouts | null => {
@@ -333,8 +372,8 @@ function placeCompanion(): void {
     }
     const canvas = canvasRect();
     if (canvas === null) return;
-    const rect = spotForCompanion({area: room.area, paperStart: room.paperStart, size, taken: Object.values(sceneFloatLayout.value?.rects ?? {}), clear: writingLine(canvas)});
-    companionSpot.value = {rect, size: {width: rect.width, height: rect.height}, anchor: {right: window.innerWidth - canvas.left - rect.x - rect.width, bottom: window.innerHeight - canvas.top - rect.y - rect.height}};
+    const rect = spotForCompanion({area: room.area, paperStart: room.paperStart, size, taken: Object.values(sceneFloatLayout.value?.rects ?? {}), clear: writingLine(canvas), avoidSidebar: scenePanelReserve.value > 0});
+    companionSpot.value = {rect, size: {width: rect.width, height: rect.height}, anchor: {right: window.innerWidth - canvas.left - rect.x - rect.width, bottom: Math.max(0, window.innerHeight - canvas.top - rect.y - rect.height - companionBottomInset.value)}};
 }
 // 展开、右岛开合、窗口变了时找地方。浮窗自己挪动时不跟着动：新浮出来的会让开搭子，作者拖到搭子上的由作者。
 watch(() => (companionAnchored.value ? [sceneIslandView.value, sceneFloatRoom.value, props.scenes?.state.companion.size] : null), placeCompanion, {flush: "post"});
@@ -451,8 +490,10 @@ function commitGesture(...gesture: Parameters<LayoutDocStore["actions"]["commitG
     // 右岛上下两节的分高是场景的摆法：记比例，不写进主视图在 IDE 布局里那一节的高度。
     if (main !== undefined && part !== undefined && activeScene.value !== null && before[part.panel]?.height !== part.height) props.scenes?.actions.setPartRatio(activeScene.value.id, part.viewId, part.height / (main.height + part.height));
     const kept = Object.fromEntries((part === undefined ? [] : island).flatMap(({panel}) => (before[panel] === undefined ? [] : [[panel, before[panel]]])));
-    const sidebar = props.layout.actions.commitGesture(before, {...after, ...kept}, collapsed);
-    if (sidebar !== null && activeScene.value !== null) props.scenes?.actions.setSceneSidebarHidden(activeScene.value.id, sidebar);
+    const changed = props.layout.actions.commitGesture(before, {...after, ...kept}, collapsed);
+    if (changed.sidebar !== null && activeScene.value !== null) props.scenes?.actions.setSceneSidebarHidden(activeScene.value.id, changed.sidebar);
+    if (changed.panel !== null && activeScene.value !== null) props.scenes?.actions.setScenePanelOpen(activeScene.value.id, !changed.panel);
+    if (changed.panelHeight !== null) props.scenes?.actions.setScenePanelHeight(changed.panelHeight);
 }
 function closeSceneView(): void {
     const scene = activeScene.value;
@@ -497,6 +538,7 @@ function refocusSceneAction(within: string): void {
 }
 const onWindowResize = (): void => {
     windowWidth.value = window.innerWidth;
+    windowHeight.value = window.innerHeight;
 };
 onMounted(() => window.addEventListener("resize", onWindowResize));
 /**
@@ -530,23 +572,21 @@ const COMPANION_CORNER_GAP = 8;
 let cornerObserver: ResizeObserver | null = null;
 let cornerMutations: MutationObserver | null = null;
 let observedCornerAnchor: HTMLElement | null = null;
-let cachedCornerBottom: number | null = null;
 let cornerMeasureFrame = 0;
 let reportedCorner = -1;
-/** 同一个量也写在外壳根上（`--workbench-corner-reserve`）：页面里贴右下角的浮钮（例如伏笔账本的“待排章”）按它往上让。 */
-const cornerReserve = ref(0);
+
 function reportCorner(reserve: number): void {
-    if (reserve === reportedCorner) return;
-    reportedCorner = reserve;
-    cornerReserve.value = reserve;
-    props.reportCompanionCorner?.(reserve);
+    const barReserve = companionBottomInset.value;
+    const pageReserve = Math.max(0, reserve - barReserve);
+    const notificationReserve = Math.max(reserve, barReserve > 0 ? barReserve + COMPANION_CORNER_GAP : 0);
+    if (pageReserve === cornerReserve.value && notificationReserve === reportedCorner) return;
+    cornerReserve.value = pageReserve;
+    reportedCorner = notificationReserve;
+    props.reportCompanionCorner?.(notificationReserve);
 }
 function readCornerBottom(anchor: HTMLElement): number {
-    if (cachedCornerBottom === null) {
-        const parsed = Number.parseFloat(getComputedStyle(anchor).bottom);
-        cachedCornerBottom = Number.isFinite(parsed) ? parsed : Number.NaN;
-    }
-    return cachedCornerBottom;
+    const parsed = Number.parseFloat(getComputedStyle(anchor).bottom);
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 function measureCorner(anchor: HTMLElement, observedHeight?: number): void {
     const height = observedHeight ?? anchor.offsetHeight;
@@ -559,7 +599,6 @@ function stopCornerTracking(): void {
     cornerMutations?.disconnect();
     cornerMutations = null;
     observedCornerAnchor = null;
-    cachedCornerBottom = null;
     if (cornerMeasureFrame) {
         cancelAnimationFrame(cornerMeasureFrame);
         cornerMeasureFrame = 0;
@@ -571,7 +610,6 @@ function syncCornerAnchor(): void {
         cornerObserver?.disconnect();
         cornerObserver = null;
         observedCornerAnchor = null;
-        cachedCornerBottom = null;
         reportCorner(0);
         return;
     }
@@ -579,7 +617,6 @@ function syncCornerAnchor(): void {
         cornerObserver?.disconnect();
         cornerObserver = null;
         observedCornerAnchor = anchor;
-        cachedCornerBottom = null;
         if (typeof ResizeObserver !== "undefined") {
             const nativeObserver = Function.prototype.toString.call(ResizeObserver).includes("[native code]");
             cornerObserver = new ResizeObserver((entries) => {
@@ -603,7 +640,7 @@ function syncCornerAnchor(): void {
         measureCorner(anchor);
     }
 }
-watch([companionShown, companionMode, companionLayer], async () => {
+watch([companionShown, companionMode, companionLayer, companionBottomInset], async () => {
     stopCornerTracking();
     if (!companionShown.value || companionMode.value !== "collapsed") {
         reportCorner(0);
@@ -619,7 +656,7 @@ watch([companionShown, companionMode, companionLayer], async () => {
     // 搭子宿主是异步加载的（load()），胶囊里的按钮也要等联系人读完才挂上：监听子树变化，挂上即量并跟尺寸。
     if (typeof MutationObserver !== "undefined") {
         cornerMutations = new MutationObserver(() => syncCornerAnchor());
-        cornerMutations.observe(layer, {childList: true, subtree: true, attributes: true, attributeFilter: ["data-corner"]});
+        cornerMutations.observe(layer, {childList: true, subtree: true, attributes: true, attributeFilter: ["data-corner", "style"]});
     }
 }, {immediate: true, flush: "post"});
 onBeforeUnmount(() => {
@@ -1252,6 +1289,8 @@ function frameActionsOf(panelId: string): PanelFrameAction[] {
     };
     if (isFloating(renderedDoc.value, panelId)) return [describe(DOCK_COMMAND, DOCK_ICON, "commands.nbook.view.dock.title")];
     if (state.value.overlayPanel === panelId) return [describe(TOGGLE_PANEL_MAXIMIZED_COMMAND, "i-lucide-arrow-left", "shell.returnToEditor", true)];
+    // 场景模式的底部面板不提供“最大化”与“浮动”按钮：最大化会盖住目录与稿纸且不跨模式共享，浮动会把视图从 IDE 面板里摘走。
+    if (workbenchMode.value === "scene" && regionOf(renderedDoc.value, panelId) === "panel") return [];
     const viewId = viewIdOf(panel?.active ?? "");
     const floatable = viewId !== null && catalog.value.get(viewId)?.floatable !== false && catalog.value.get(viewId)?.movable !== false;
     return [
@@ -1615,8 +1654,8 @@ const slides = shallowRef<Readonly<Record<PanelName, number>>>({sidebar: 0, auxi
  * 没呈现出来的（放不下收走的）由网格忽略；入口条叶前后都在，不在交换里，所以它和卡片顶上那一行不动。右栏两个容器的右轨宽度不同时不给交换。
  */
 function prepareRegionSwap(region: PanelName, next: string): void {
-    // 读已提交的文档，不读入口（入口是拖动预览的）：交换比的是网格上一帧与这一次提交，两头都是已提交的。主舞台的当前容器只在场景的投影里。
-    const committed = region === "auxiliarybar" && stageScene.value !== null ? effectiveDoc.value : doc.value;
+    // 读已提交的文档，不读入口（入口是拖动预览的）：交换比的是网格上一帧与这一次提交，两头都是已提交的。主舞台与场景底部面板的当前容器只在场景的投影里。
+    const committed = (region === "auxiliarybar" && stageScene.value !== null) || (region === "panel" && workbenchMode.value === "scene") ? effectiveDoc.value : doc.value;
     const entries = regionEntries(committed, region, catalog.value, state.value.containers);
     const current = entries.find((entry) => entry.current)?.id;
     const maximized = state.value.maximized;
@@ -1650,6 +1689,17 @@ function selectRegionEntry(region: PanelName, container: string): void {
     if (region === "auxiliarybar" && stageScene.value !== null && props.scenes !== undefined) {
         prepareRegionSwap(region, container);
         props.scenes.actions.showStageContainer(stageScene.value.id, container === AGENT_CONVERSATION_CONTAINER ? null : container);
+        return;
+    }
+    // 场景模式的底部面板切换容器只记在场景状态里，不改 IDE 底层布局的面板开合与当前容器；点当前已展开容器对称收起场景底部面板。
+    if (region === "panel" && workbenchMode.value === "scene" && props.scenes !== undefined) {
+        const intent = regionEntryIntent(effectiveDoc.value, region, container, {regionVisible: regionShowing(region)});
+        if (intent.kind === "show") {
+            prepareRegionSwap(region, intent.container);
+            props.scenes.actions.setScenePanelContainer(intent.container);
+            if (activeScene.value !== null && !panelVisible.value) props.scenes.actions.setScenePanelOpen(activeScene.value.id, true);
+        }
+        if (intent.kind === "hide") run(SET_PART_HIDDEN_COMMAND, {part: "panel", hidden: true});
         return;
     }
     const intent = regionEntryIntent(doc.value, region, container, {regionVisible: regionShowing(region)});
@@ -1755,6 +1805,8 @@ const containerMenuItems = computed(() => (containerMenu.value === null ? [] : c
  * 这个入口开那个视图的“移动到”（输出 23），和别处点它的标题一样，末尾接上容器的“移到”；视图不让移动时只开容器的菜单。
  */
 function openStripMenu(region: PanelName, merged: string | null, container: string, at: {readonly x: number; readonly y: number}): void {
+    // 场景模式的底部面板页签不开放 IDE 的“移动到/浮动”右键菜单，避免改写 IDE 布局文档。
+    if (workbenchMode.value === "scene" && region === "panel") return;
     const section = merged === null ? undefined : renderedDoc.value.panels[merged];
     const key = section?.active ?? null;
     if (region === "panel" && section?.container === container && key !== null && canMoveView(key)) {
@@ -1813,11 +1865,56 @@ function openBook(): void {
 const BACK_TO_SHELF_COMMAND = "nbook.project.back-to-shelf";
 const shelfTitle = computed(() => props.chrome?.commandTitle(BACK_TO_SHELF_COMMAND, resolver) ?? null);
 
-/** 设置的入口在标题栏里（两种模式一样）；执行的命令与读的公开键同书架右上角的齿轮。 */
+/** 设置的入口在场景最底细栏与 IDE 标题栏里；执行的命令与读的公开键同书架右上角的齿轮。 */
 const settingsEntry = computed(() => {
     if ((props.chrome?.commandTitle(TOGGLE_SETTINGS_COMMAND, resolver) ?? null) === null) return null;
     return {open: props.chrome?.isOn(SETTINGS_WINDOW_OPEN_KEY) === true, shortcut: props.chrome?.commandShortcut(OPEN_SETTINGS_COMMAND) ?? null};
 });
+const STATS_SHOW_COMMAND = "nbook.stats.show";
+const TASKS_STATUS_ITEM_ID = "nbook.tasks.status";
+const WORKFLOW_RUNS_VIEW_ID = "nbook.workflow.runs";
+const EDITOR_HAS_COMMENTS_KEY = "nbook.editor/hasComments";
+const statsAvailable = computed(() => (props.chrome?.commandTitle(STATS_SHOW_COMMAND, resolver) ?? null) !== null);
+/** 场景最底细栏的禅模式入口：只在声明了 `zen` 的写作场景显示，没有打开正文时禁用并提示原因。 */
+const sceneBottomBarZen = computed<SceneBottomBarZen | null>(() => {
+    if (workbenchMode.value !== "scene" || activeScene.value?.declaration.zen === undefined) return null;
+    if ((props.chrome?.commandTitle(TOGGLE_ZEN_COMMAND, resolver) ?? null) === null) return null;
+    return {disabledReason: props.chrome?.isOn(EDITOR_HAS_COMMENTS_KEY) === true ? null : message("scenes.writing.actions.needsChapter")};
+});
+/** 场景最底细栏按需静默提示：只在有后台任务在跑/未看失败、或工作流在跑/待确认时出现，无事返回 null 不占位置。 */
+const sceneBottomBarActivity = computed<SceneBottomBarActivity | null>(() => {
+    if (workbenchMode.value !== "scene") return null;
+    const taskEntry = props.chrome?.statusEntries(resolver).find((entry) => entry.id === TASKS_STATUS_ITEM_ID) ?? null;
+    if (taskEntry !== null && (taskEntry.icon?.spin === true || taskEntry.state === "error")) {
+        return {
+            kind: "tasks",
+            label: taskEntry.text,
+            title: taskEntry.tooltip ?? taskEntry.title,
+            icon: taskEntry.icon?.name ?? "i-lucide-list-checks",
+            spin: taskEntry.icon?.spin === true,
+            tone: taskEntry.state === "error" ? "error" : "info",
+        };
+    }
+    const workflowBadge = props.views.entryOf?.(WORKFLOW_RUNS_VIEW_ID)?.stripBadge ?? null;
+    if (workflowBadge !== null) {
+        const badgeText = text(workflowBadge.text);
+        return {
+            kind: "workflow",
+            label: badgeText,
+            title: badgeText,
+            icon: "i-lucide-workflow",
+            tone: workflowBadge.tone === "warn" ? "warn" : "info",
+        };
+    }
+    return null;
+});
+function openSceneActivity(kind: "tasks" | "workflow"): void {
+    if (kind === "tasks") {
+        props.chrome?.runItem(TASKS_STATUS_ITEM_ID);
+        return;
+    }
+    run(OPEN_VIEW_COMMAND, {viewId: WORKFLOW_RUNS_VIEW_ID});
+}
 /** 其它 Bot 正在等你处理（`nbook.agent/otherBotWaiting`）：工作台顶栏只亮一枚安静的状态点，点了切过去（conversation.md 边界与兼容）。 */
 const OTHER_BOT_WAITING_KEY = "nbook.agent/otherBotWaiting";
 const FOCUS_WAITING_BOT_COMMAND = "nbook.agent.focus-waiting-bot";
@@ -2271,7 +2368,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :scene-actions="sceneActions"
                     :appearance="appearance"
                     :settings="settingsEntry"
-                    :account="effectiveDoc.hiddenBars.includes('activitybar') ? (chrome.account?.() ?? null) : null"
+                    :account="workbenchMode !== 'scene' && effectiveDoc.hiddenBars.includes('activitybar') ? (chrome.account?.() ?? null) : null"
                     :bot-waiting="otherBotWaiting"
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"
@@ -2377,7 +2474,27 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     />
                 </template>
                 <template #statusbar>
+                    <WorkbenchSceneBottomBar
+                        v-if="workbenchMode === 'scene'"
+                        :appearance="appearance ?? 'light'"
+                        :settings="settingsEntry"
+                        :account="chrome?.account?.() ?? null"
+                        :zen="sceneBottomBarZen"
+                        :stats-available="statsAvailable"
+                        :panel-hidden="!panelVisible"
+                        :panel-toggle-disabled="!state.ready"
+                        :activity="sceneBottomBarActivity"
+                        :unread-notifications="unreadNotifications ?? 0"
+                        @toggle-appearance="run(SWITCH_APPEARANCE_COMMAND, {appearance: appearance === 'dark' ? 'light' : 'dark'})"
+                        @toggle-settings="run(TOGGLE_SETTINGS_COMMAND)"
+                        @toggle-zen="run(TOGGLE_ZEN_COMMAND)"
+                        @open-stats="run(STATS_SHOW_COMMAND)"
+                        @toggle-panel="run(SET_PART_HIDDEN_COMMAND, {part: 'panel', hidden: panelVisible})"
+                        @open-activity="openSceneActivity"
+                        @open-notifications="run(OPEN_VIEW_COMMAND, {viewId: NOTIFICATIONS_VIEW})"
+                    />
                     <WorkbenchStatusBar
+                        v-else
                         :project="project"
                         :panel-hidden="!panelVisible"
                         :panel-toggle-disabled="!state.ready"
@@ -2542,6 +2659,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :anchor="companionSpot?.anchor ?? null"
                 :dockable="companionDockable"
                 :top-inset="floatTopInset"
+                :bottom-inset="companionBottomInset"
                 :active="companionShown"
                 data-workbench-companion
                 @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"

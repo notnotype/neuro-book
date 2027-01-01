@@ -227,7 +227,7 @@ test("Lab 显示期间改产品主题：Lab 的文档根不变；回到产品页
 
 /** 左栏的“所有作品”与书名两块：换到其中一块。 */
 const chooseScope = (page: Page, which: "everywhere" | "book") => page.locator("[data-settings-tabs]").getByRole("radio").nth(which === "book" ? 1 : 0).click();
-const workbenchGear = (page: Page) => page.locator("[data-titlebar-settings]");
+const workbenchGear = (page: Page) => page.locator("[data-scene-bottom-settings], [data-titlebar-settings]").first();
 const shelfGear = (page: Page) => page.locator("[data-shelf-settings]");
 const row = (page: Page, key: string) => page.locator(`[data-settings-row="${key}"]`);
 /** 设置文件按 JSONC 读：删掉一个键时写入路径保留注释，可能留下合法的尾随逗号。 */
@@ -878,8 +878,8 @@ test("左栏：自上而下是搜索框、范围两块、四组十三页，最�
 test("窄窗口：左栏变成顶上两行，搜索框与范围两块并排、各页横排一行；宽了再回到竖排", async ({page}) => {
     await page.setViewportSize({width: 560, height: 700});
     await open(page, "/?project=book");
-    // 这么窄的标题栏放不下齿轮：“软件设置”在 ☰ 里。
-    await expect(workbenchGear(page)).toHaveCount(0);
+    // 窄窗口里标题栏保留齿轮，同时 ☰ 里仍保留“软件设置”入口。
+    await expect(workbenchGear(page)).toHaveCount(1);
     await page.locator("button[data-titlebar-menu-entry]").click();
     await page.getByRole("menuitem", {name: "软件设置"}).click();
     await expect(settingsWindow(page)).toBeVisible();

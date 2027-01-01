@@ -1555,12 +1555,17 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
             expect(store.actions.requestRailExpanded(X1, true)).toEqual({ok: true, result: "too-narrow"});
         });
 
-        it("别的面板最大化时展开：先退出最大化（输出 50 的“预算”）", async () => {
+        it("IDE 里最大化了面板后切进场景：场景里不盖住别的区域，展开侧轨也不清掉 IDE 的最大化（切回 IDE 仍是最大化）", async () => {
             const {store} = await railed();
+            store.actions.acceptSceneProjection(null);
             expect(store.actions.toggleMaximized(INITIAL_EDITOR_PANEL)).toBe(true);
             expect(store.state.maximized).toBe(INITIAL_EDITOR_PANEL);
+            store.actions.acceptSceneProjection({scene: DOCKED_SCENE, ephemeral: {...NO_EPHEMERAL, sidebarHidden: {[DOCKED_SCENE.id]: false}}});
+            expect(store.state.maximized).toBeNull();
             expect(store.actions.requestRailExpanded(X1, true)).toEqual({ok: true, result: "done"});
             expect(store.state.maximized).toBeNull();
+            store.actions.acceptSceneProjection(null);
+            expect(store.state.maximized).toBe(INITIAL_EDITOR_PANEL);
         });
 
         it("视图浮出时意图带进窗、归位时带回；视图的“重置位置”（从别处回到声明的容器）同一次提交清掉它", async () => {

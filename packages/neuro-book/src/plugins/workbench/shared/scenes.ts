@@ -89,7 +89,6 @@ export const TOGGLE_STAGE_EDITOR_COMMAND = "nbook.view.toggle-stage-editor";
 /** 进出禅模式；暂时不画正文里的标记。 */
 export const TOGGLE_ZEN_COMMAND = "nbook.view.toggle-zen";
 export const TOGGLE_ZEN_MARKS_COMMAND = "nbook.view.toggle-zen-marks";
-const SET_PART_HIDDEN_COMMAND = "nbook.view.set-part-hidden";
 /** 别的插件与场景声明要读的工作台公开状态（`web/state/public-state.ts`）。 */
 export const WORKBENCH_MODE_STATE = "nbook.workbench/mode";
 export const WORKBENCH_ACTIVE_SCENE_STATE = "nbook.workbench/activeScene";
@@ -162,7 +161,7 @@ export const SceneDeclarationSchema = Type.Object({
     panelViews: Type.Optional(Type.Array(Type.String({pattern: "\\S"}), {maxItems: 16})),
     /** 是否显示左侧活动栏；场景模式默认 false（由顶栏场景条承担顶层导航）。 */
     showActivityBar: Type.Optional(Type.Boolean()),
-    /** 是否显示底部状态栏；默认 true。场景模式的三个内置场景都关掉，状态栏只在 IDE 模式里。 */
+    /** 是否显示底部状态栏/细栏；默认 true。场景模式显示最底细栏，禅模式自动隐藏。 */
     showStatusBar: Type.Optional(Type.Boolean()),
     /** 编辑区沉浸：收起面包屑与格式工具条，只留标签与稿面；默认 false。 */
     focusEditor: Type.Optional(Type.Boolean()),
@@ -263,7 +262,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             visibleViews: [CANON_CHAPTERS_VIEW],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             focusEditor: true,
             agentMode: "floating",
             tabScope: "manuscript",
@@ -280,13 +279,6 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                     icon: "i-lucide-scroll-text",
                     command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
                     toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
-                },
-                {
-                    id: "zen",
-                    title: workbenchText("scenes.writing.actions.zen"),
-                    icon: "i-lucide-maximize-2",
-                    command: {id: TOGGLE_ZEN_COMMAND},
-                    needs: {key: "nbook.editor/hasComments", reason: workbenchText("scenes.writing.actions.needsChapter")},
                 },
             ],
             zen: {
@@ -313,7 +305,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             panel: "collapsed-on-demand",
             panelViews: [CANON_PENDING_VIEW, CANON_REVISIONS_VIEW],
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             agentMode: "floating",
             tabScope: "canon",
             defaultPage: CANON_GALLERY_PAGE,
@@ -322,8 +314,8 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                     id: "pending",
                     title: workbenchText("scenes.canon.actions.pending"),
                     icon: "i-lucide-circle-alert",
-                    command: {id: SET_PART_HIDDEN_COMMAND, args: {part: "panel"}},
-                    toggled: "nbook.workbench/panelVisible",
+                    command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CANON_PENDING_VIEW}},
+                    toggled: {key: "nbook.workbench/panelActiveContainer", value: `view:${CANON_PENDING_VIEW}`},
                     badge: "nbook.canon/pendingCount",
                 },
             ],
@@ -342,7 +334,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             visibleViews: [AGENT_CONVERSATION_VIEW],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             agentMode: "stage",
             showEditorWithStage: false,
             tabScope: "all",
