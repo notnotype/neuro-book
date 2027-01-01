@@ -162,3 +162,24 @@ it("改到一半别处先改了：两边的字都摆着，留哪份由作者选�
     await foot().get("[data-note-save]").trigger("click");
     await waitUntil("另记了一条", () => texts(foot()).join() === "再改一次", WAIT);
 }, 60_000);
+
+it("细纲读不出时节拍页提示作者注释暂时没读出来，点重试恢复注释显示", async () => {
+    const world = await setupWorld();
+    await seed(world.other);
+    await publish(world.other.canon, [{ref: {kind: "record", id: "tmp:n"}, after: {id: "tmp:n", kind: RECORD_IDS.outlineNote, version: 1, data: {text: "雨声要压过人声", chapter: "2"}}}]);
+    let failOutline = true;
+    const client: typeof world.client = {
+        ...world.client,
+        call: ((method: string, args: unknown) => (method === "chapterOutline" && failOutline
+            ? Promise.resolve({ok: false, failure: {code: "external-failed", message: "boom"}})
+            : (world.client.call as (m: string, a: unknown) => Promise<unknown>)(method, args))) as typeof world.client.call,
+    };
+    const shown = show({reads: world.reads, client}, "2");
+    await itemsAre(shown, BEATS);
+    await waitUntil("提示注释暂时没读出来", () => shown.wrapper.find("[data-cheat-notes-failed]").exists(), WAIT);
+    expect(shown.wrapper.get("[data-cheat-notes-failed]").text()).toContain("作者注释暂时没读出来");
+
+    failOutline = false;
+    await shown.wrapper.get("[data-cheat-notes-retry]").trigger("click");
+    await waitUntil("重试后注释回来", () => !shown.wrapper.find("[data-cheat-notes-failed]").exists() && shown.wrapper.find("[data-cheat-beats-foot]").exists() && texts(shown.wrapper.get("[data-cheat-beats-foot]")).join() === "雨声要压过人声", WAIT);
+}, 60_000);

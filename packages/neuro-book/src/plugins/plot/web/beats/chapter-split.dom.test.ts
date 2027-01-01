@@ -4,10 +4,12 @@
  */
 
 import {describe, expect, it} from "vitest";
-import {nextTick, shallowRef} from "vue";
+import {computed, nextTick, ref, shallowRef} from "vue";
 
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import type {ChapterDraft, ChapterMatching} from "nbook/plugins/inline-ai/shared/contracts";
 
 import type {SplitBeat} from "../../shared/split";
 import {beat, splitStandIn} from "../testing/split-flows";
@@ -20,6 +22,7 @@ import {cheatSessionOf} from "./chapter-cheat-session";
 import {chapterDraftsOf} from "./chapter-draft-store";
 import {createChapterSplits, provideChapterSplits, STOP_GUARD_MS, TAKE_OVER_MS} from "./chapter-split";
 import type {ChapterSplits} from "./chapter-split";
+import type {ChapterWriting} from "./chapter-write";
 import type {PlotBeatsSharedStore} from "./shared-store";
 
 chapterPlotVenue();
@@ -28,7 +31,7 @@ const DRAFT = "星瑕把钱都给了星瑾。她转身走了";
 const CHAPTER = "3";
 
 /** 一个窗口：面板、粗纲、拆分。`stand` 可以两个窗口共用一份。 */
-async function open(options: {readonly chapter?: string; readonly draft?: string; readonly stand?: SplitStandIn} = {}) {
+async function open(options: {readonly chapter?: string; readonly draft?: string; readonly stand?: SplitStandIn; readonly writing?: ChapterWriting | null} = {}) {
     const world = await setupWorld();
     const ids = await seed(world.other);
     const stand = options.stand ?? splitStandIn();
@@ -47,7 +50,7 @@ async function open(options: {readonly chapter?: string; readonly draft?: string
     await drafts.open(chapter);
     if (options.draft !== "") drafts.edit(chapter, {text: options.draft ?? DRAFT});
     await drafts.flush(chapter);
-    const shown = show({reads: world.reads, client}, chapter, undefined, null, null, (store) => (splits = make(store, client)));
+    const shown = show({reads: world.reads, client}, chapter, undefined, null, options.writing ?? null, (store) => (splits = make(store, client)));
     await waitUntil("面板读到了", () => shown.wrapper.find("[data-cheat-dock]").exists(), WAIT);
     if (shown.wrapper.find('[data-cheat-pane="draft"]').exists() === false) await shown.go("draft");
     const step = (id: string) => shown.wrapper.find(`[data-cheat-split="${id}"]`);
@@ -377,6 +380,67 @@ describe("没拆成", () => {
         stand.ready(pay(ids).slice(0, 1), {half: true});
         await click('[data-cheat-split="half"]');
         await itemsAre(shown, ["星瑕把钱都给了星瑾"]);
+    });
+
+    it("已有节拍时拆失败：节拍页只说一句并能收起，写正文与对上正文照常能点，始终只有一个主按钮", async () => {
+        const matching = shallowRef<ChapterMatching | null>({phase: "needed", failure: null});
+        const matched: string[] = [];
+        const started: number[] = [];
+        const writing: ChapterWriting = {
+            enabled: ref(true),
+            open: (address) => shallowRef<ChapterDraft>({
+                state: shallowRef(null),
+                prose: computed(() => (address.value === null ? null : {empty: false})),
+                matching: () => matching.value,
+                matched: shallowRef(null),
+                match: async () => void matched.push("match"),
+                start: async () => void started.push(1),
+                stop: async () => undefined, step: () => undefined, again: async () => undefined, accept: async () => true, cancelConfirm: () => undefined, reject: async () => undefined, details: () => undefined,
+            }),
+            addressOf: async (chapter) => chapterFile(chapter),
+            show: async () => true,
+        };
+        const {shown, stand, click, dockSays} = await open({chapter: "2", draft: "星瑕在雨夜翻出旧信。", writing});
+        await click('[data-cheat-split="split"]');
+        await waitUntil("开始了", () => stand.started.length === 1);
+        stand.fails("model-provider");
+        await waitUntil("画出说明", () => strip(shown).exists());
+        await dockSays("没拆成，粗纲没有动");
+        expect(paneOf(shown)).toBe("beats");
+        // 已有节拍时：节拍页右边仍是“对上正文”唯一主按钮，没有“重试”抢位，且左边失败说明带“收起”。
+        expect(shown.wrapper.findAll("[data-cheat-split]").length).toBe(0);
+        expect(shown.wrapper.findAll("[data-cheat-next]").map((node) => node.text())).toEqual(["对上正文"]);
+        expect(shown.wrapper.find("[data-cheat-split-fold]").text()).toBe("收起");
+        // 先测点“收起”收掉失败说明与底栏失败提示。
+        await click("[data-cheat-split-fold]");
+        await waitUntil("说明和失败提示一起收起", () => !strip(shown).exists() && !shown.wrapper.find("[data-cheat-split-fold]").exists());
+
+        // 再次拆失败：不收起也能直接点“对上正文”或“继续写正文”。
+        await shown.go("draft");
+        await click('[data-cheat-split="split"]');
+        await waitUntil("第二次开始", () => stand.started.length === 2);
+        stand.fails("model-provider");
+        await waitUntil("再次画出说明", () => strip(shown).exists());
+        expect(paneOf(shown)).toBe("beats");
+        await shown.wrapper.get("[data-cheat-next='match']").trigger("click");
+        expect(matched).toEqual(["match"]);
+
+        // 再次拆失败，换成写正文状态：同样能直接点“继续写正文”。
+        matching.value = null;
+        await shown.go("draft");
+        await click('[data-cheat-split="split"]');
+        await waitUntil("第三次开始", () => stand.started.length === 3);
+        stand.fails("model-provider");
+        await waitUntil("第三次画出说明", () => strip(shown).exists());
+        expect(shown.wrapper.findAll("[data-cheat-split]").length).toBe(0);
+        await waitUntil("换成继续写正文", () => shown.wrapper.find("[data-cheat-next='prose']").exists());
+        expect(shown.wrapper.get("[data-cheat-next='prose']").text()).toBe("继续写正文");
+        await shown.wrapper.get("[data-cheat-next='prose']").trigger("click");
+        expect(started).toEqual([1]);
+
+        // 粗纲页重试照常在。
+        await shown.go("draft");
+        await waitUntil("粗纲页能拆", () => shown.wrapper.find('[data-cheat-split="split"]').exists());
     });
 });
 

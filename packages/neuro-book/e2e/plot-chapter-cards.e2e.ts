@@ -258,6 +258,76 @@ test("粗纲和节拍可以同时拖出来浮着，刷新后不报错、不丢�
     expect(errors).toEqual([]);
 });
 
+test("四页卡顶同高同基线，右栏最窄时四页仍同高且底栏严格单行", async ({page}) => {
+    await openChapterTwo(page);
+    const measureHeads = async (): Promise<Record<string, {height: number; top: number; headingTop: number}>> => {
+        const result: Record<string, {height: number; top: number; headingTop: number}> = {};
+        for (const tabValue of ["draft", "beats", "people", "seeds"] as const) {
+            const tabBtn = page.locator(`[data-tab-value="${tabValue}"]:visible`);
+            if (await tabBtn.count() > 0 && await tabBtn.getAttribute("role") === "tab") {
+                await tabBtn.click();
+            } else {
+                await page.locator("[data-cheat-tab-picker]:visible").click();
+                const labels = {draft: "粗纲", beats: "节拍", people: "人物", seeds: "伏笔"} as const;
+                await page.getByRole("menuitemradio", {name: labels[tabValue]}).click();
+            }
+            await expect(panel(page).locator("[data-cheat-pane]")).toHaveAttribute("data-cheat-pane", tabValue);
+            // 等待该页第一张卡的卡头可读（非占位态）。
+            const headSelector = tabValue === "draft"
+                ? "[data-cheat-draft-sheet] [data-cheat-head]"
+                : tabValue === "beats"
+                    ? "[data-cheat-beats-sheet] [data-cheat-head]"
+                    : `[data-cheat-${tabValue}] .cp-head`;
+            const head = panel(page).locator(headSelector).first();
+            await expect(head).toBeVisible();
+            const info = await head.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                const title = el.querySelector("h2, [data-cheat-heading], [data-cheat-label], span") ?? el;
+                const tr = title.getBoundingClientRect();
+                return {height: Math.round(r.height), top: Math.round(r.top), headingTop: Math.round(tr.top + tr.height / 2)};
+            });
+            result[tabValue] = info;
+        }
+        return result;
+    };
+
+    const wide = await measureHeads();
+    expect([wide.draft!.height, wide.beats!.height, wide.people!.height, wide.seeds!.height]).toEqual([44, 44, 44, 44]);
+    expect(Math.max(wide.draft!.top, wide.beats!.top, wide.people!.top, wide.seeds!.top) - Math.min(wide.draft!.top, wide.beats!.top, wide.people!.top, wide.seeds!.top)).toBeLessThanOrEqual(1);
+    expect(Math.max(wide.draft!.headingTop, wide.beats!.headingTop, wide.people!.headingTop, wide.seeds!.headingTop) - Math.min(wide.draft!.headingTop, wide.beats!.headingTop, wide.people!.headingTop, wide.seeds!.headingTop)).toBeLessThanOrEqual(2);
+
+    // 节拍页卡顶单行同时有“节拍”、章名下拉与条数。
+    await page.locator('[data-tab-value="beats"]:visible').click();
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-heading]")).toHaveText("节拍");
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-pick]")).toBeVisible();
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-sheet-count]")).toContainText("条");
+
+    // 把右栏缩到最窄（240px）。
+    const sash = page.locator('[role="separator"][aria-label*="chapter-cheat"]:visible').first();
+    await expect(sash).toBeVisible();
+    await sash.focus();
+    await page.keyboard.press("End");
+    await expect.poll(async () => (await boxOf(panel(page))).width).toBeLessThanOrEqual(245);
+    await expect(page.locator("[data-cheat-tab-picker]:visible")).toBeVisible();
+
+    const narrow = await measureHeads();
+    expect([narrow.draft!.height, narrow.beats!.height, narrow.people!.height, narrow.seeds!.height]).toEqual([44, 44, 44, 44]);
+
+    // 切回节拍页，核对最窄右栏下底栏严格单行、按钮完整可见不折行。
+    await page.locator("[data-cheat-tab-picker]:visible").click();
+    await page.getByRole("menuitemradio", {name: "节拍"}).click();
+    await expect(panel(page).locator("[data-cheat-pane]")).toHaveAttribute("data-cheat-pane", "beats");
+    const dock = panel(page).locator(".cp-dock");
+    await expect(dock).toBeVisible();
+    const dockBox = await boxOf(dock);
+    expect(dockBox.height).toBeLessThanOrEqual(48);
+    const state = dock.locator(".cp-dock__state").first();
+    if (await state.count() > 0 && await state.isVisible()) {
+        const stateBox = await boxOf(state);
+        expect(stateBox.height).toBeLessThanOrEqual(28);
+    }
+});
+
 test.describe("触屏", () => {
     test.use({hasTouch: true, viewport: {width: 1180, height: 480}});
 

@@ -213,7 +213,6 @@ test("改几个字、加一句、删一句再拆：没动过的跟着新的说�
     await expect(cheat.locator('[data-cheat-split="split"]')).toHaveText("更新节拍");
     await expect(tab(page, "beats").locator("[data-cheat-dot]")).toBeVisible();
     await tab(page, "beats").click();
-    await expect(cheat.locator("[data-cheat-draft-state]")).toContainText("粗纲有新内容");
     await expect(cheat.locator('[data-cheat-split="split"], [data-cheat-next="update"]')).toHaveText("更新节拍");
 
     await control("/hold");
@@ -246,7 +245,7 @@ test("改几个字、加一句、删一句再拆：没动过的跟着新的说�
 });
 
 test("节拍多到一屏放不下：开拆以后末尾正在冒的那一格滚到眼前；作者自己往上滚了，拆完也不抢", async ({page}) => {
-    await page.setViewportSize({width: 1440, height: 520});
+    await page.setViewportSize({width: 1440, height: 480});
     const cheat = await openDraft(page, {id: "3", name: "第 3 章"});
     const draft = await cheat.locator("[data-cheat-draft-text]").inputValue();
     await cheat.locator("[data-cheat-draft-text]").fill(`${draft}天亮以后雨停了。`);

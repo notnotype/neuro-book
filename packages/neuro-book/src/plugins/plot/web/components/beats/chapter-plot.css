@@ -380,8 +380,21 @@
     }
 
     .cp-dock {
-        gap: 6px;
-        padding: 0 10px;
+        gap: 4px;
+        padding: 0 8px;
+    }
+
+    .cp-dock__state {
+        gap: 4px;
+    }
+
+    .cp-dock__go--main {
+        gap: 4px;
+        padding: 0 10px 0 8px;
+    }
+
+    .cp-dock__ways {
+        width: 20px;
     }
 }
 

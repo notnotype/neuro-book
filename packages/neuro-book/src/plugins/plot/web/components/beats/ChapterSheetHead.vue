@@ -233,7 +233,12 @@ useWidthFollow(() => props.chapterId, () => name.value);
         padding: 0 10px 0 12px;
     }
 
+    .csh[data-titled] > :deep(.csh-pick) {
+        min-width: 28px;
+    }
+
     .csh-count {
+        flex: none;
         font-size: 11px;
     }
 }
