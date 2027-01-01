@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /** 节拍纸卡里的一条（同名 .md）：圆点、一句话、一行小片，点开是前因后果与能做的事。 */
-import {computed, nextTick, onMounted, ref, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
 
-import {DropdownMenu} from "@notnotype/nb-ui/components";
+import {DropdownMenu, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
 import {BEAT_TEXT_MAX} from "../../../core/beats/beats";
+import {packBeatChips} from "../../beats/beat-chip-pack";
 import {splitNames} from "../../beats/chapter-items";
 import type {ChapterItem, ItemLink, ItemMark, KnownName} from "../../beats/chapter-items";
 import {UNKNOWN_TINT} from "../../beats/chapter-people";
@@ -154,7 +155,125 @@ function onEditKey(event: KeyboardEvent): void {
 
 /** 画出来以后才读到的小片淡入。跟着条目一起画的不淡：卡从面板里拿起来时整张重画一遍，再淡一次就像闪了一下。 */
 let drawn = false;
-onMounted(() => (drawn = true));
+
+// ── 标签行严格单行排布：按容器可用宽计算前排可见枚数，放不下的收进末端 `+N` 小芯片 ──
+
+type StripChip =
+    | {readonly key: string; readonly kind: "person"; readonly person: ChapterItem["cast"][number]; readonly tooltip: string}
+    | {readonly key: string; readonly kind: "patch"; readonly patch: PatchLook; readonly tooltip: string}
+    | {readonly key: string; readonly kind: "mark"; readonly mark: ItemMark; readonly label: string; readonly tooltip: string}
+    | {readonly key: string; readonly kind: "cause"; readonly away: {readonly label: string; readonly title: string}; readonly tooltip: string}
+    | {readonly key: string; readonly kind: "effect"; readonly away: {readonly label: string; readonly title: string}; readonly tooltip: string};
+
+const stripChips = computed<readonly StripChip[]>(() => {
+    const list: StripChip[] = [];
+    for (const person of props.item.cast) {
+        list.push({key: `person:${person.id}`, kind: "person", person, tooltip: person.name});
+    }
+    for (const [at, patch] of props.patches.entries()) {
+        list.push({key: `patch:${String(at)}`, kind: "patch", patch, tooltip: patchLine(patch)});
+    }
+    for (const mark of props.item.marks) {
+        const label = mark.kind === "seed" ? text("cheat.seedChip", {role: text(SEED[mark.role]), name: mark.name}) : mark.name;
+        list.push({key: `mark:${mark.kind}:${mark.id}`, kind: "mark", mark, label, tooltip: label});
+    }
+    if (before.value !== null) {
+        list.push({key: "cause", kind: "cause", away: before.value, tooltip: `← ${before.value.label}`});
+    }
+    if (after.value !== null) {
+        list.push({key: "effect", kind: "effect", away: after.value, tooltip: `→ ${after.value.label}`});
+    }
+    return list;
+});
+const hasStrip = computed(() => stripChips.value.length > 0);
+const stripRef = useTemplateRef<HTMLElement>("strip");
+const measureRef = useTemplateRef<HTMLElement>("measure");
+const visibleCount = ref(stripChips.value.length);
+
+const clampedVisibleCount = computed(() => Math.min(visibleCount.value, stripChips.value.length));
+const visibleChips = computed(() => stripChips.value.slice(0, clampedVisibleCount.value));
+const hiddenChips = computed(() => stripChips.value.slice(clampedVisibleCount.value));
+const soloChip = computed(() => visibleChips.value.length === 1);
+const overflowSummary = computed(() => hiddenChips.value.map((chip) => chip.tooltip).join("\n"));
+const overflowAriaLabel = computed(() => text("cheat.moreChips", {
+    count: hiddenChips.value.length,
+    items: hiddenChips.value.map((chip) => chip.tooltip).join(text("fmt.list")),
+}));
+
+function chipWidthOf(element: HTMLElement | null): number {
+    if (element === null) return 0;
+    const rectW = element.getBoundingClientRect().width;
+    return rectW > 0 ? rectW : element.offsetWidth;
+}
+
+function measureStrip(): void {
+    const chips = stripChips.value;
+    if (chips.length === 0) {
+        visibleCount.value = 0;
+        return;
+    }
+    const strip = stripRef.value;
+    const layer = measureRef.value;
+    if (strip === null || layer === null) {
+        visibleCount.value = chips.length;
+        return;
+    }
+    const style = getComputedStyle(strip);
+    const padLeft = Number.parseFloat(style.paddingLeft) || 0;
+    const padRight = Number.parseFloat(style.paddingRight) || 0;
+    const available = strip.clientWidth - padLeft - padRight;
+    if (available <= 0) {
+        visibleCount.value = chips.length;
+        return;
+    }
+    const nodes = Array.from(layer.querySelectorAll<HTMLElement>("[data-measure-chip]"));
+    if (nodes.length !== chips.length) {
+        visibleCount.value = chips.length;
+        return;
+    }
+    const widths = nodes.map((node) => chipWidthOf(node));
+    if (widths.every((width) => width <= 0)) {
+        visibleCount.value = chips.length;
+        return;
+    }
+    const gap = Number.parseFloat(style.columnGap) || 5;
+    const singleOverflowW = chipWidthOf(layer.querySelector<HTMLElement>("[data-measure-overflow='1']")) || 26;
+    const doubleOverflowW = chipWidthOf(layer.querySelector<HTMLElement>("[data-measure-overflow='2']")) || 32;
+    visibleCount.value = packBeatChips({
+        widths,
+        available,
+        gap,
+        overflowWidth: (hidden) => (hidden >= 10 ? doubleOverflowW : singleOverflowW),
+    });
+}
+
+let stripObserver: ResizeObserver | null = null;
+let alive = true;
+onMounted(() => {
+    drawn = true;
+    if (typeof ResizeObserver === "function") {
+        stripObserver = new ResizeObserver(() => measureStrip());
+    }
+    watch([stripRef, measureRef], ([strip, layer], _previous, onCleanup) => {
+        if (strip === null || layer === null) return;
+        stripObserver?.observe(strip);
+        onCleanup(() => stripObserver?.disconnect());
+        measureStrip();
+    }, {immediate: true});
+    // 字体加载完毕后再量一次，防止字体替换后芯片变宽而溢出。
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+        void document.fonts.ready.then(() => {
+            if (alive) measureStrip();
+        });
+    }
+});
+onBeforeUnmount(() => {
+    alive = false;
+    stripObserver?.disconnect();
+    stripObserver = null;
+});
+
+watch(stripChips, () => measureStrip(), {flush: "post"});
 
 const hueOf = (id: string): Record<string, string> => {
     const person = props.people.get(id);
@@ -165,7 +284,7 @@ function toggle(event: MouseEvent): void {
     if (event.detail < 2) emit("toggle");
 }
 function onRow(event: MouseEvent): void {
-    if ((event.target as Element).closest("button, textarea") === null) toggle(event);
+    if ((event.target as Element).closest("button, textarea, [data-cheat-patch], [data-cheat-cause], [data-cheat-effect]") === null) toggle(event);
 }
 </script>
 
@@ -175,56 +294,128 @@ function onRow(event: MouseEvent): void {
         data-note-home
         :data-cheat-beat="props.item.beatId"
         :data-cheat-status="props.item.state"
+        :data-has-strip="hasStrip ? '' : undefined"
         :data-expanded="props.expanded ? '' : undefined"
         :data-hub="props.item.hub ? '' : undefined"
         :data-held="props.held ? '' : undefined"
         :data-lit="props.lit ? '' : undefined"
         :data-cheat-spot="props.spot ?? undefined"
     >
-        <div class="cir-head" @click="onRow">
-            <span class="cir-rail" :title="props.blocked ?? text('cheat.dragHint')" data-cheat-grip data-sortable-grab>
-                <span class="cir-node" role="img" :data-written="props.item.state === 'written' ? '' : undefined" :data-lost="props.item.state === 'lost' ? '' : undefined" :data-secret="secret ? '' : undefined" :aria-label="text(STATE[props.item.state])" :title="text(STATE[props.item.state])" data-cheat-node />
-            </span>
-            <div class="cir-body">
-                <textarea
-                    v-if="props.editing !== null"
-                    ref="box"
-                    v-model="draft"
-                    class="cir-edit"
-                    rows="1"
-                    :maxlength="BEAT_TEXT_MAX"
-                    :aria-label="text('cheat.editLine')"
-                    data-cheat-edit-text
-                    @input="emit('typing', draft)"
-                    @keydown="onEditKey"
-                    @blur="save"
-                />
-                <!-- 整行都能点开；这枚按钮给键盘与读屏用，名字就是这一句。 -->
-                <button v-else ref="sentence" type="button" class="cir-text nb-ui-focus-ring" :aria-expanded="props.expanded" data-cheat-toggle data-sortable-grab @click="toggle" @dblclick="editAt"><template v-for="(piece, at) in pieces" :key="at"><span v-if="piece.name !== null" class="cir-name" :data-kind="piece.name.kind" :data-lit="lit === piece.name.entry ? '' : undefined">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></button>
-            </div>
-            <DropdownMenu :items="[...props.menu]" align="end" @select="(id: string) => emit('menu', id)">
-                <button type="button" class="cir-more cp-hit nb-ui-focus-ring" :aria-label="text('cheat.lineMenu')" :title="text('cheat.lineMenu')" data-cheat-line-menu><span class="i-lucide-ellipsis" aria-hidden="true" /></button>
-            </DropdownMenu>
-        </div>
-
-        <!-- 改了设定的什么比条目晚一点读到：原来没有小片的那一条，这一行是展开出来的。 -->
-        <Transition name="nb-ui-expand">
-            <div v-if="props.item.cast.length + props.patches.length + props.item.marks.length > 0 || before !== null || after !== null" class="nb-ui-expand"><div><div class="cir-strip" data-cheat-strip>
-                <button v-for="person in props.item.cast" :key="person.id" type="button" class="cir-person cp-hit nb-ui-focus-ring" :style="hueOf(person.id)" :data-cheat-person="person.id" @pointerenter="lit = person.id" @pointerleave="lit = null" @click="emit('open-person', person.id)"><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(person.id)?.seal ?? person.name.slice(-1) }}</i><span>{{ person.name }}</span></button>
-                <span v-for="(patch, at) in props.patches" :key="`p${at}`" class="cir-delta" :data-late="drawn ? '' : undefined" :data-warn="patch.warn ? '' : undefined" :title="patchLine(patch)" data-cheat-patch>
-                    <template v-if="patch.chip !== null">{{ patch.chip }}</template>
-                    <template v-else-if="patch.bars !== null">
-                        <i class="cir-spark" aria-hidden="true"><b :style="{height: `${patch.bars[0]}px`}" /><b :data-trend="patch.trend" :style="{height: `${patch.bars[1]}px`}" /></i>{{ patch.field }} <span>{{ patch.before }} {{ patch.trend === "down" ? "↘" : "↗" }} {{ patch.after }}</span>
-                    </template>
-                    <template v-else>{{ chipValue(patch.before) }} → {{ chipValue(patch.after) }}</template>
+        <div class="cir-main" @click="onRow">
+            <div class="cir-head">
+                <span class="cir-rail" :title="props.blocked ?? text('cheat.dragHint')" data-cheat-grip data-sortable-grab>
+                    <span class="cir-node" role="img" :data-written="props.item.state === 'written' ? '' : undefined" :data-lost="props.item.state === 'lost' ? '' : undefined" :data-secret="secret ? '' : undefined" :aria-label="text(STATE[props.item.state])" :title="text(STATE[props.item.state])" data-cheat-node />
                 </span>
-                <button v-for="mark in props.item.marks" :key="`${mark.kind}:${mark.id}`" type="button" class="cir-mark cp-hit nb-ui-focus-ring" :data-kind="mark.kind" :data-done="mark.kind === 'seed' && mark.role === 'payoff' && props.item.state === 'written' ? '' : undefined" :title="mark.name" :data-cheat-mark="mark.id" @pointerenter="lit = mark.id" @pointerleave="lit = null" @click="emit('open-mark', mark)">
-                    <span :class="mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" aria-hidden="true" /><span class="cir-mark__name">{{ mark.kind === "seed" ? text("cheat.seedChip", {role: text(SEED[mark.role]), name: mark.name}) : mark.name }}</span>
-                </button>
-                <span v-if="before !== null" class="cir-away" :title="before.title" data-cheat-cause>← {{ before.label }}</span>
-                <span v-if="after !== null" class="cir-away" :title="after.title" data-cheat-effect>→ {{ after.label }}</span>
-            </div></div></div>
-        </Transition>
+                <div class="cir-body">
+                    <textarea
+                        v-if="props.editing !== null"
+                        ref="box"
+                        v-model="draft"
+                        class="cir-edit"
+                        rows="1"
+                        :maxlength="BEAT_TEXT_MAX"
+                        :aria-label="text('cheat.editLine')"
+                        data-cheat-edit-text
+                        @input="emit('typing', draft)"
+                        @keydown="onEditKey"
+                        @blur="save"
+                    />
+                    <!-- 整行都能点开；这枚按钮给键盘与读屏用，名字就是这一句。 -->
+                    <button v-else ref="sentence" type="button" class="cir-text nb-ui-focus-ring" :aria-expanded="props.expanded" data-cheat-toggle data-sortable-grab @click="toggle" @dblclick="editAt"><template v-for="(piece, at) in pieces" :key="at"><span v-if="piece.name !== null" class="cir-name" :data-kind="piece.name.kind" :data-lit="lit === piece.name.entry ? '' : undefined">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></button>
+                </div>
+                <DropdownMenu :items="[...props.menu]" align="end" @select="(id: string) => emit('menu', id)">
+                    <button type="button" class="cir-more cp-hit nb-ui-focus-ring" :aria-label="text('cheat.lineMenu')" :title="text('cheat.lineMenu')" data-cheat-line-menu><span class="i-lucide-ellipsis" aria-hidden="true" /></button>
+                </DropdownMenu>
+            </div>
+
+            <!-- 标签行严格单行：容器按实测宽保留前排完整标签，其余收进末端 `+N` 小芯片。 -->
+            <div
+                v-if="hasStrip"
+                ref="strip"
+                class="cir-strip"
+                :data-solo="soloChip ? '' : undefined"
+                :data-visible-chips="visibleChips.length"
+                :data-hidden-chips="hiddenChips.length"
+                data-cheat-strip
+            >
+                <template v-for="chip in visibleChips" :key="chip.key">
+                    <button
+                        v-if="chip.kind === 'person'"
+                        type="button"
+                        class="cir-person cp-hit nb-ui-focus-ring"
+                        :style="hueOf(chip.person.id)"
+                        :data-cheat-person="chip.person.id"
+                        @pointerenter="lit = chip.person.id"
+                        @pointerleave="lit = null"
+                        @click="emit('open-person', chip.person.id)"
+                    ><i class="cir-person__seal cp-seal" aria-hidden="true">{{ props.people.get(chip.person.id)?.seal ?? chip.person.name.slice(-1) }}</i><span class="cir-person__name">{{ chip.person.name }}</span></button>
+                    <span
+                        v-else-if="chip.kind === 'patch'"
+                        class="cir-delta"
+                        :data-late="drawn ? '' : undefined"
+                        :data-warn="chip.patch.warn ? '' : undefined"
+                        :title="chip.tooltip"
+                        data-cheat-patch
+                    >
+                        <template v-if="chip.patch.chip !== null"><span class="cir-delta__text">{{ chip.patch.chip }}</span></template>
+                        <template v-else-if="chip.patch.bars !== null">
+                            <i class="cir-spark" aria-hidden="true"><b :style="{height: `${chip.patch.bars[0]}px`}" /><b :data-trend="chip.patch.trend" :style="{height: `${chip.patch.bars[1]}px`}" /></i><span class="cir-delta__text">{{ chip.patch.field }} <span>{{ chip.patch.before }} {{ chip.patch.trend === "down" ? "↘" : "↗" }} {{ chip.patch.after }}</span></span>
+                        </template>
+                        <template v-else><span class="cir-delta__text">{{ chipValue(chip.patch.before) }} → {{ chipValue(chip.patch.after) }}</span></template>
+                    </span>
+                    <button
+                        v-else-if="chip.kind === 'mark'"
+                        type="button"
+                        class="cir-mark cp-hit nb-ui-focus-ring"
+                        :data-kind="chip.mark.kind"
+                        :data-done="chip.mark.kind === 'seed' && chip.mark.role === 'payoff' && props.item.state === 'written' ? '' : undefined"
+                        :title="chip.mark.name"
+                        :data-cheat-mark="chip.mark.id"
+                        @pointerenter="lit = chip.mark.id"
+                        @pointerleave="lit = null"
+                        @click="emit('open-mark', chip.mark)"
+                    >
+                        <span :class="chip.mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" aria-hidden="true" /><span class="cir-mark__name">{{ chip.label }}</span>
+                    </button>
+                    <span v-else-if="chip.kind === 'cause'" class="cir-away" :title="chip.away.title" data-cheat-cause><span class="cir-away__text">← {{ chip.away.label }}</span></span>
+                    <span v-else class="cir-away" :title="chip.away.title" data-cheat-effect><span class="cir-away__text">→ {{ chip.away.label }}</span></span>
+                </template>
+
+                <Tooltip v-if="hiddenChips.length > 0" :text="overflowSummary" :delay="150" side="top" align="end">
+                    <button
+                        type="button"
+                        class="cir-overflow cp-hit nb-ui-focus-ring"
+                        :aria-label="overflowAriaLabel"
+                        data-cheat-strip-overflow
+                        @click.stop
+                    >+{{ hiddenChips.length }}</button>
+                    <template #content>
+                        <ul class="cir-overflow__tip" data-cheat-strip-overflow-tip>
+                            <li v-for="chip in hiddenChips" :key="chip.key">{{ chip.tooltip }}</li>
+                        </ul>
+                    </template>
+                </Tooltip>
+
+                <!-- 离屏测量层：按自然宽度实测全部芯片与 `+N` 芯片，不进无障碍树、不挂交互或测试选择器。 -->
+                <div ref="measure" class="cir-strip__measure" aria-hidden="true" inert>
+                    <template v-for="chip in stripChips" :key="`m:${chip.key}`">
+                        <span v-if="chip.kind === 'person'" class="cir-person" data-measure-chip><i class="cir-person__seal cp-seal">{{ props.people.get(chip.person.id)?.seal ?? chip.person.name.slice(-1) }}</i><span>{{ chip.person.name }}</span></span>
+                        <span v-else-if="chip.kind === 'patch'" class="cir-delta" data-measure-chip>
+                            <template v-if="chip.patch.chip !== null"><span class="cir-delta__text">{{ chip.patch.chip }}</span></template>
+                            <template v-else-if="chip.patch.bars !== null">
+                                <i class="cir-spark"><b :style="{height: `${chip.patch.bars[0]}px`}" /><b :style="{height: `${chip.patch.bars[1]}px`}" /></i><span class="cir-delta__text">{{ chip.patch.field }} <span>{{ chip.patch.before }} {{ chip.patch.trend === "down" ? "↘" : "↗" }} {{ chip.patch.after }}</span></span>
+                            </template>
+                            <template v-else><span class="cir-delta__text">{{ chipValue(chip.patch.before) }} → {{ chipValue(chip.patch.after) }}</span></template>
+                        </span>
+                        <span v-else-if="chip.kind === 'mark'" class="cir-mark" :data-kind="chip.mark.kind" data-measure-chip><span :class="chip.mark.kind === 'seed' ? 'i-lucide-flag' : 'i-lucide-eye-off'" /><span class="cir-mark__name">{{ chip.label }}</span></span>
+                        <span v-else-if="chip.kind === 'cause'" class="cir-away" data-measure-chip>← {{ chip.away.label }}</span>
+                        <span v-else class="cir-away" data-measure-chip>→ {{ chip.away.label }}</span>
+                    </template>
+                    <span class="cir-overflow" data-measure-overflow="1">+9</span>
+                    <span class="cir-overflow" data-measure-overflow="2">+99</span>
+                </div>
+            </div>
+        </div>
 
         <Transition name="nb-ui-expand">
             <div v-if="props.expanded && props.editing === null" class="nb-ui-expand">
@@ -333,11 +524,20 @@ function onRow(event: MouseEvent): void {
     opacity: 0;
 }
 
+/* 主体区固定最小高度 46px（单行标题 22px + 单行标签 24px），叠加 .cir 上下内边距共 60px；0 标签条目在区中垂直居中，长标题自然撑开不截断。 */
+.cir-main {
+    display: flex;
+    min-height: 46px;
+    flex-direction: column;
+    justify-content: center;
+    cursor: pointer;
+}
+
 .cir-head {
     display: flex;
+    min-height: 22px;
     align-items: flex-start;
     gap: 8px;
-    cursor: pointer;
 }
 
 .cir-rail {
@@ -411,7 +611,7 @@ function onRow(event: MouseEvent): void {
     border-radius: 6px;
     color: var(--text-main);
     font-size: 13.5px;
-    line-height: 1.55;
+    line-height: 21px;
     overflow-wrap: anywhere;
     text-align: start;
 }
@@ -448,7 +648,7 @@ function onRow(event: MouseEvent): void {
     outline: 1.5px solid var(--accent-main);
     color: var(--text-main);
     field-sizing: content;
-    font: 13.5px/1.55 var(--font-ui);
+    font: 13.5px/21px var(--font-ui);
     overflow: hidden;
     resize: none;
 }
@@ -472,16 +672,43 @@ function onRow(event: MouseEvent): void {
 }
 
 .cir-strip {
+    position: relative;
     display: flex;
-    flex-wrap: wrap;
+    height: 24px;
+    box-sizing: border-box;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 4px 5px;
-    padding: 4px 2px 1px 18px;
+    gap: 5px;
+    padding: 4px 2px 0 18px;
+}
+
+.cir-strip__measure {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    display: flex;
+    max-width: 100%;
+    height: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5px;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    visibility: hidden;
+    white-space: nowrap;
+}
+
+.cir-strip__measure > .cir-mark {
+    max-width: none;
 }
 
 .cir-person {
     display: inline-flex;
     height: 20px;
+    box-sizing: border-box;
+    flex: none;
     align-items: center;
     gap: 4px;
     padding: 0 6px 0 2px;
@@ -490,6 +717,7 @@ function onRow(event: MouseEvent): void {
     color: var(--text-main);
     font-size: 11.5px;
     line-height: 1;
+    white-space: nowrap;
     transition: background-color var(--motion-fast);
 }
 
@@ -507,12 +735,15 @@ function onRow(event: MouseEvent): void {
 .cir-delta {
     display: inline-flex;
     height: 20px;
+    box-sizing: border-box;
+    flex: none;
     align-items: center;
     gap: 4px;
     padding: 0 6px;
     border-radius: 6px;
     background: var(--bg-subtle);
     color: var(--text-secondary);
+    cursor: default;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     transition: opacity var(--motion-base) var(--ease-layout);
@@ -534,6 +765,7 @@ function onRow(event: MouseEvent): void {
     display: inline-flex;
     width: 12px;
     height: 10px;
+    flex: none;
     align-items: flex-end;
     gap: 1.5px;
 }
@@ -557,12 +789,15 @@ function onRow(event: MouseEvent): void {
     display: inline-flex;
     max-width: 100%;
     height: 20px;
+    box-sizing: border-box;
+    flex: none;
     align-items: center;
     gap: 3px;
     padding: 0 6px;
     border-radius: 6px;
     font-size: 11px;
     line-height: 1;
+    white-space: nowrap;
 }
 
 .cir-mark > [class^="i-"] {
@@ -597,14 +832,67 @@ function onRow(event: MouseEvent): void {
 .cir-away {
     display: inline-flex;
     height: 20px;
+    box-sizing: border-box;
+    flex: none;
     align-items: center;
     padding: 0 5px;
     border-radius: 5px;
     background: color-mix(in srgb, var(--text-main) 5%, transparent);
     color: var(--text-muted);
+    cursor: default;
     font-size: 10.5px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+
+/* 极窄栏里仅留 1 枚超长芯片时，允许内部文字省略号收缩，避免撑破单行或挤掉 `+N`。 */
+.cir-strip[data-solo] > :is(.cir-person, .cir-delta, .cir-mark, .cir-away) {
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 auto;
+    overflow: hidden;
+}
+
+.cir-strip[data-solo] > :is(.cir-person, .cir-delta, .cir-mark, .cir-away) > :is(.cir-person__name, .cir-delta__text, .cir-mark__name, .cir-away__text) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cir-overflow {
+    display: inline-flex;
+    height: 20px;
+    box-sizing: border-box;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5.5px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-muted);
+    font-size: 10.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.cir-overflow:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--text-main) 11%, transparent);
+    color: var(--text-main);
+}
+
+.cir-overflow__tip {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 11.5px;
+    line-height: 1.45;
 }
 
 .cir-detail {
@@ -614,6 +902,10 @@ function onRow(event: MouseEvent): void {
     margin: 7px 2px 2px 18px;
     padding-top: 6px;
     border-top: 1px dashed color-mix(in srgb, var(--text-main) 9%, transparent);
+}
+
+.cir:not([data-has-strip]) .cir-detail {
+    margin-top: 2px;
 }
 
 .cir-quote {

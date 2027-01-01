@@ -203,6 +203,8 @@
         "listRemove": "− {{item}}",
         "goalChip": "Goal · {{status}}",
         "seedChip": "{{role}} · {{name}}",
+        "moreChips_one": "{{count}} more tag: {{items}}",
+        "moreChips_other": "{{count}} more tags: {{items}}",
         "dockCount": "{{total}} beats · none in the chapter yet",
         "dockWritten": "{{total}} beats · {{written}} in the chapter",
         "write": {
