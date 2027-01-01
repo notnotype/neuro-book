@@ -186,23 +186,22 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
                 const reason = disabledReason({title, command: action.command}, text) ?? missing;
                 const explicitAria = action.ariaLabel === undefined ? null : text.t(action.ariaLabel);
                 const emptyBadgeAria = action.emptyBadgeLabel === undefined ? null : text.t(action.emptyBadgeLabel);
+                const ariaBase = explicitAria ?? title;
                 const ariaLabel = reason !== null
-                    ? text.t(workbenchText("sceneActions.disabled", {title: explicitAria ?? title, reason}))
-                    : explicitAria !== null
-                        ? explicitAria
-                        : floating
-                            ? text.t(workbenchText("sceneActions.floating", {title}))
-                            : badge !== undefined && shownBadge === null && emptyBadgeAria !== null
-                                ? emptyBadgeAria
-                                : pressed === true && shownBadge !== null
-                                    ? text.t(workbenchText("sceneActions.withCountOpen", {title, count: String(shownBadge)}))
-                                    : pressed === true
-                                        ? text.t(workbenchText("sceneActions.open", {title}))
-                                        : shownBadge !== null
-                                            ? text.t(workbenchText("sceneActions.withCount", {title, count: String(shownBadge)}))
-                                            : dotOn
-                                                ? text.t(workbenchText("sceneActions.withDot", {title}))
-                                                : title;
+                    ? text.t(workbenchText("sceneActions.disabled", {title: ariaBase, reason}))
+                    : floating
+                        ? text.t(workbenchText("sceneActions.floating", {title: ariaBase}))
+                        : badge !== undefined && shownBadge === null && emptyBadgeAria !== null
+                            ? (pressed === true ? text.t(workbenchText("sceneActions.emptyBadgeOpen", {title: emptyBadgeAria})) : emptyBadgeAria)
+                            : pressed === true && shownBadge !== null
+                                ? text.t(workbenchText("sceneActions.withCountOpen", {title: ariaBase, count: String(shownBadge)}))
+                                : pressed === true
+                                    ? text.t(workbenchText("sceneActions.open", {title: ariaBase}))
+                                    : shownBadge !== null
+                                        ? text.t(workbenchText("sceneActions.withCount", {title: ariaBase, count: String(shownBadge)}))
+                                        : dotOn
+                                            ? text.t(workbenchText("sceneActions.withDot", {title: ariaBase}))
+                                            : ariaBase;
                 return [{
                     id: action.id,
                     title,

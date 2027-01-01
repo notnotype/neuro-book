@@ -509,6 +509,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "sceneActions.withDot": {"zh-CN": "{title}，有新稿子待挑", "en-US": "{title}, new drafts ready"},
     "sceneActions.withCount": {"zh-CN": "{title}，{count} 条", "en-US": "{title}, {count}"},
     "sceneActions.withCountOpen": {"zh-CN": "{title}，{count} 条，面板已打开", "en-US": "{title}, {count}, panel open"},
+    "sceneActions.emptyBadgeOpen": {"zh-CN": "{title}，面板已打开", "en-US": "{title}, panel open"},
     "sceneActions.disabled": {"zh-CN": "{title}，{reason}", "en-US": "{title}, {reason}"},
     "scenes.canon.actions.pending": {"zh-CN": "待处理", "en-US": "Pending"},
     "scenes.canon.actions.pendingEmpty": {"zh-CN": "待处理，当前无待处理项", "en-US": "Pending, no pending items"},

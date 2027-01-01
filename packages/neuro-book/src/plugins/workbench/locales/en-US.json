@@ -916,6 +916,7 @@
         "withDot": "{{title}}, new drafts ready",
         "withCount": "{{title}}, {{count}}",
         "withCountOpen": "{{title}}, {{count}}, panel open",
+        "emptyBadgeOpen": "{{title}}, panel open",
         "disabled": "{{title}}, {{reason}}"
     },
     "sceneCommands": {

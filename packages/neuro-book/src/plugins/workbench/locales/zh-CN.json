@@ -916,6 +916,7 @@
         "withDot": "{{title}}，有新稿子待挑",
         "withCount": "{{title}}，{{count}} 条",
         "withCountOpen": "{{title}}，{{count}} 条，面板已打开",
+        "emptyBadgeOpen": "{{title}}，面板已打开",
         "disabled": "{{title}}，{{reason}}"
     },
     "sceneCommands": {
