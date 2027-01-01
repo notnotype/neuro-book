@@ -6,6 +6,9 @@
  * 放宽回退加 24px 滞回防抖动。纯模块，不碰 DOM。
  */
 
+import {computed, inject, onBeforeUnmount, provide, watch} from "vue";
+import type {ComputedRef, InjectionKey, Ref} from "vue";
+
 export interface SceneActionItem {
     readonly id: string;
     readonly title: string;
@@ -84,4 +87,55 @@ export function estimateSceneActionsWidth(
         }
     }
     return total;
+}
+
+/**
+ * 工作台外壳向非编辑器主舞台（因果、编排、扮演等）提供场景动作承接能力的上下文：
+ * - `sceneId` 标记当前归属场景，双视图并排挂载多个舞台页面时只有对应当前场景的舞台认领并渲染，绝不重复；
+ * - 舞台挂载并调用 `claim()` 后，外壳不渲染任何浮放层；浮放层仅限无打开标签的空白编辑器画布。
+ */
+export interface SceneStageActionsContext {
+    readonly sceneId: Readonly<Ref<string | null>>;
+    readonly actions: Readonly<Ref<ReadonlyArray<SceneActionItem>>>;
+    readonly run: (id: string) => void;
+    readonly claim: () => () => void;
+}
+
+export const SCENE_STAGE_ACTIONS_KEY: InjectionKey<SceneStageActionsContext> = Symbol("nbook.scene-stage-actions");
+
+export function provideSceneStageActions(context: SceneStageActionsContext): void {
+    provide(SCENE_STAGE_ACTIONS_KEY, context);
+}
+
+/**
+ * 供自带头栏的非编辑器主舞台认领当前场景的动作并在自有头栏右端流式渲染 `<SceneActionStrip>`；
+ * 不在工作台外壳（如 Lab、单测）或非本场景（如 IDE 模式、双视图副窗）时静默返回空列表且不认领。
+ */
+export function useSceneStageActions(expectedSceneId: string): {
+    readonly active: ComputedRef<boolean>;
+    readonly actions: ComputedRef<ReadonlyArray<SceneActionItem>>;
+    readonly run: (id: string) => void;
+} {
+    const ctx = inject(SCENE_STAGE_ACTIONS_KEY, null);
+    const active = computed(() => ctx !== null && ctx.sceneId.value === expectedSceneId);
+    let release: (() => void) | null = null;
+    watch(active, (on) => {
+        if (on && release === null && ctx !== null) {
+            release = ctx.claim();
+        } else if (!on && release !== null) {
+            release();
+            release = null;
+        }
+    }, {immediate: true});
+    onBeforeUnmount(() => {
+        if (release !== null) {
+            release();
+            release = null;
+        }
+    });
+    const actions = computed<ReadonlyArray<SceneActionItem>>(() => (active.value && ctx !== null ? ctx.actions.value : []));
+    const run = (id: string): void => {
+        if (active.value && ctx !== null) ctx.run(id);
+    };
+    return {active, actions, run};
 }

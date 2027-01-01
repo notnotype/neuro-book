@@ -141,6 +141,9 @@ onBeforeUnmount(() => observer?.disconnect());
 
 <template>
     <div class="rp-stage" data-rp-stage @keydown="onKey">
+        <header v-if="$slots['scene-actions']" class="rp-stage__bar" data-rp-stage-bar>
+            <slot name="scene-actions" />
+        </header>
         <div ref="scroller" class="rp-stage__scroll" tabindex="-1" @scroll.passive="onScroll">
             <div class="rp-stage__column" :style="{paddingBottom: `${dockHeight + 40}px`}">
                 <header class="rp-title">
@@ -227,11 +230,23 @@ onBeforeUnmount(() => observer?.disconnect());
 <style scoped>
 .rp-stage {
     position: relative;
+    display: flex;
+    flex-direction: column;
     height: 100%;
     min-height: 0;
     overflow: hidden;
     background: var(--paper-surface);
     container: rp-stage / inline-size;
+}
+
+.rp-stage__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 40px;
+    padding: 6px 12px 0;
+    z-index: 2;
 }
 
 .rp-stage::before {
@@ -247,7 +262,8 @@ onBeforeUnmount(() => observer?.disconnect());
 }
 
 .rp-stage__scroll {
-    height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: hidden auto;
     outline: none;
     scrollbar-width: none;

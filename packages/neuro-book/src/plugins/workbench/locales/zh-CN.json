@@ -914,7 +914,8 @@
         "floating": "{{title}}，浮窗已打开",
         "withDot": "{{title}}，有新稿子待挑",
         "withCount": "{{title}}，{{count}} 条",
-        "withCountOpen": "{{title}}，{{count}} 条，已打开"
+        "withCountOpen": "{{title}}，{{count}} 条，已打开",
+        "disabled": "{{title}}，{{reason}}"
     },
     "sceneCommands": {
         "pickScene": "选择工作场景",

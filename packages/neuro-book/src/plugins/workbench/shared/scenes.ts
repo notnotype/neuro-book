@@ -276,7 +276,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                 {
                     id: "cheat",
                     title: workbenchText("scenes.writing.actions.cheat"),
-                    icon: "i-lucide-scroll-text",
+                    icon: "i-lucide-panel-right",
                     command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
                     toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
                     // 候选稿待挑的公开状态由剧情线接入；尚未声明前自动安静隐藏。

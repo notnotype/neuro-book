@@ -3921,6 +3921,7 @@ function onChapterHeadClick(chapterId: string) {
                     class="nbook-toggle" data-ba-side-toggle
                     @click="sideOpen = !sideOpen"
                 />
+                <slot name="scene-actions" />
             </div>
         </header>
 

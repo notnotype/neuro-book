@@ -12,7 +12,7 @@ import {editorSceneTier, estimateSceneActionsWidth} from "nbook/ui/menus/scene-a
 import type {EditorSceneTier, SceneActionItem} from "nbook/ui/menus/scene-actions";
 import TitleActions from "nbook/ui/menus/TitleActions.vue";
 import {titleModelFor} from "nbook/ui/menus/title-actions";
-import type {TitleActionsModel} from "nbook/ui/menus/title-actions";
+import type {TitleActionEntry, TitleActionsModel} from "nbook/ui/menus/title-actions";
 
 import {schemeTitle} from "nbook/plugins/files/shared/contracts";
 import type {PanelFrameControl} from "nbook/plugins/workbench/web/contracts";
@@ -227,17 +227,68 @@ const showTitleTool = computed(() => {
     return stripWidth.value === null || stripWidth.value >= EDITOR_TAB_STRIP_MIN + 50 + (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0);
 });
 const titleBudgetWidth = computed(() => (stripWidth.value === null ? null : Math.max(0, stripWidth.value - sceneActionsReserve.value - (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0) - (showTitleTool.value ? TITLE_TOOL_WIDTH : 0))));
+const TOOLBAR_TOGGLE_MENU_KEY = "editor-head:toolbar-toggle";
+const TITLE_TOOL_MENU_KEY = "editor-head:title-tool";
+const foldedToolRef = ref<HTMLElement | null>(null);
+const foldedToolTrigger = (): HTMLButtonElement | null => foldedToolRef.value?.querySelector<HTMLButtonElement>("button") ?? null;
+const sceneFoldedTools = computed(() => props.sceneMode && sceneTier.value >= 2);
+const foldedToolLabel = computed(() => {
+    if (!sceneFoldedTools.value || props.titleTool === null) return null;
+    const btn = foldedToolTrigger();
+    const label = btn?.getAttribute("aria-label") ?? btn?.getAttribute("title") ?? btn?.textContent?.trim();
+    return label && label.length > 0 ? label : null;
+});
 /** 标签都按全名摆要多宽，标签条给。多行时放不下就换行，标题动作只让出一张标签的位置。 */
 const tabsWant = ref(0);
 const titleReserve = computed(() => editorTitleReserve(props.wrapTabs ? EDITOR_TAB_ROW_WANTS : tabsWant.value));
 const titleModel = computed((): TitleActionsModel | null => {
+    if (props.titleActions === null && !(sceneFoldedTools.value && (props.toolbarToggle !== null || props.titleTool !== null))) return null;
+    // 场景模式档位 2（< 340px）：编辑器工具（含格式工具栏 Aa 与标记工具）全部收进 “⋯”，场景动作留外面作纯图标，确保至少 1 个活动标签看得全。
+    if (sceneFoldedTools.value) {
+        const base = props.titleActions?.model(0) ?? {buttons: [], menu: []};
+        const folded: TitleActionEntry[] = [];
+        if (props.toolbarToggle !== null) {
+            folded.push({
+                key: TOOLBAR_TOGGLE_MENU_KEY,
+                command: "nbook.editor.toggle-toolbar",
+                title: props.toolbarToggle.label,
+                icon: "i-lucide-type",
+                disabledReason: null,
+                pressed: props.toolbarToggle.active,
+            });
+        }
+        if (props.titleTool !== null) {
+            const label = foldedToolLabel.value;
+            if (label !== null) {
+                folded.push({
+                    key: TITLE_TOOL_MENU_KEY,
+                    command: "nbook.editor.title-tool",
+                    title: label,
+                    icon: "i-lucide-a-large-small",
+                    disabledReason: null,
+                });
+            }
+        }
+        if (folded.length === 0) return base;
+        return {buttons: base.buttons, menu: [folded, ...base.menu]};
+    }
     if (props.titleActions === null) return null;
-    // 场景模式档位 2（< 340px）：编辑器工具全部收进 “⋯”，场景动作留外面作纯图标，确保至少 1 个活动标签看得全。
-    if (props.sceneMode && sceneTier.value >= 2) return props.titleActions.model(0);
-    // 场景模式档位 0/1（>= 340px）：先收场景按钮文字、保留编辑器工具展开，标签区至少留 EDITOR_TAB_STRIP_MIN。
-    if (props.sceneMode) return titleModelFor(props.titleActions.model, titleBudgetWidth.value, EDITOR_TAB_STRIP_MIN, EDITOR_TITLE_MAX_BUTTONS);
+    // 仅承载了场景动作的最右最上栏在档位 0/1（>= 340px）改用固定最小预留，先收场景按钮文字、保留编辑器工具展开；
+    // 无场景动作的左/中分栏与 IDE 模式沿用 `titleReserve`，不挤占多标签空间。
+    if (props.sceneMode && props.sceneActions.length > 0) return titleModelFor(props.titleActions.model, titleBudgetWidth.value, EDITOR_TAB_STRIP_MIN, EDITOR_TITLE_MAX_BUTTONS);
     return titleModelFor(props.titleActions.model, titleBudgetWidth.value, titleReserve.value, EDITOR_TITLE_MAX_BUTTONS);
 });
+const onTitleActionRun = (key: string): void => {
+    if (key === TOOLBAR_TOGGLE_MENU_KEY) {
+        emit("toggle-toolbar");
+        return;
+    }
+    if (key === TITLE_TOOL_MENU_KEY) {
+        foldedToolTrigger()?.click();
+        return;
+    }
+    emit("title-action", key);
+};
 const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.value.buttons.length > 0 || titleModel.value.menu.length > 0));
 const hasToolsBeforeScene = computed(() => (showToolbarToggle.value && props.toolbarToggle !== null) || showTitleTool.value || hasTitleActions.value);
 </script>
@@ -307,17 +358,20 @@ const hasToolsBeforeScene = computed(() => (showToolbarToggle.value && props.too
             <div v-if="showTitleTool" class="editor-group-head__tool" data-editor-title-tool data-no-drag>
                 <component :is="titleTool" />
             </div>
+            <span v-else-if="sceneFoldedTools && titleTool !== null" ref="foldedToolRef" class="editor-group-head__folded-tool" aria-hidden="true" data-no-drag>
+                <component :is="titleTool" />
+            </span>
             <TitleActions
                 v-if="hasTitleActions"
                 class="editor-group-head__title-actions select-none"
                 :class="{'editor-group-head__title-actions--before-scene': sceneActions.length > 0}"
                 :model="titleModel!"
-                :identity="titleActions!.identity"
+                :identity="titleActions?.identity ?? groupId"
                 :more-label="t('area.moreActions')"
                 :return-focus="() => active"
                 data-editor-title-actions
                 data-no-drag
-                @run="(key: string) => emit('title-action', key)"
+                @run="onTitleActionRun"
             />
             <SceneActionStrip
                 v-if="sceneActions.length > 0"
@@ -437,6 +491,17 @@ const hasToolsBeforeScene = computed(() => (showToolbarToggle.value && props.too
     flex: none;
     margin-top: 9px;
     margin-inline-end: 4px;
+}
+
+.editor-group-head__folded-tool {
+    display: inline-flex;
+    flex: none;
+    width: 0;
+    height: 24px;
+    margin-top: 11px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
 }
 .editor-group-head__aa:hover {
     background: var(--bg-hover);

@@ -914,7 +914,8 @@
         "floating": "{{title}}, floating",
         "withDot": "{{title}}, new drafts ready",
         "withCount": "{{title}}, {{count}}",
-        "withCountOpen": "{{title}}, {{count}}, open"
+        "withCountOpen": "{{title}}, {{count}}, open",
+        "disabled": "{{title}}, {{reason}}"
     },
     "sceneCommands": {
         "pickScene": "Select Workbench Scene",

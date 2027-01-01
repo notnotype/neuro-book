@@ -183,17 +183,20 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
                 const floating = pressed === true && action.command.id === TOGGLE_SCENE_VIEW_COMMAND && typeof viewId === "string" && sceneFormOf(formsText, viewId) === "float";
                 const dotOn = dot !== undefined && readState(dot) === true;
                 const missing = needs !== undefined && pressed !== true && readState(needs.key) !== true ? text.t(needs.reason) : null;
-                const ariaLabel = floating
-                    ? text.t(workbenchText("sceneActions.floating", {title}))
-                    : pressed === true && shownBadge !== null
-                        ? text.t(workbenchText("sceneActions.withCountOpen", {title, count: String(shownBadge)}))
-                        : pressed === true
-                            ? text.t(workbenchText("sceneActions.open", {title}))
-                            : shownBadge !== null
-                                ? text.t(workbenchText("sceneActions.withCount", {title, count: String(shownBadge)}))
-                                : dotOn
-                                    ? text.t(workbenchText("sceneActions.withDot", {title}))
-                                    : title;
+                const reason = disabledReason({title, command: action.command}, text) ?? missing;
+                const ariaLabel = reason !== null
+                    ? text.t(workbenchText("sceneActions.disabled", {title, reason}))
+                    : floating
+                        ? text.t(workbenchText("sceneActions.floating", {title}))
+                        : pressed === true && shownBadge !== null
+                            ? text.t(workbenchText("sceneActions.withCountOpen", {title, count: String(shownBadge)}))
+                            : pressed === true
+                                ? text.t(workbenchText("sceneActions.open", {title}))
+                                : shownBadge !== null
+                                    ? text.t(workbenchText("sceneActions.withCount", {title, count: String(shownBadge)}))
+                                    : dotOn
+                                        ? text.t(workbenchText("sceneActions.withDot", {title}))
+                                        : title;
                 return [{
                     id: action.id,
                     title,
@@ -203,7 +206,7 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
                     badge: shownBadge,
                     hasBadge: badge !== undefined,
                     dot: dotOn,
-                    disabledReason: disabledReason({title, command: action.command}, text) ?? missing,
+                    disabledReason: reason,
                     ariaLabel,
                 }];
             });

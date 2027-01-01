@@ -16,7 +16,7 @@ import SceneActionStrip from "./SceneActionStrip.vue";
 const cheat = (patch: Partial<SceneActionItem> = {}): SceneActionItem => ({
     id: "cheat",
     title: "本章剧情",
-    icon: "i-lucide-scroll-text",
+    icon: "i-lucide-panel-right",
     pressed: false,
     floating: false,
     badge: null,
@@ -32,7 +32,7 @@ describe("SceneActionStrip", () => {
         const btn = wrapper.get('[data-scene-action="cheat"]');
         expect(btn.attributes("aria-pressed")).toBe("false");
         expect(btn.attributes("data-scene-action-form")).toBe("closed");
-        expect(btn.find(".i-lucide-scroll-text").exists()).toBe(true);
+        expect(btn.find(".i-lucide-panel-right").exists()).toBe(true);
         await btn.trigger("click");
         expect(wrapper.emitted("run")).toEqual([["cheat"]]);
 
@@ -40,7 +40,7 @@ describe("SceneActionStrip", () => {
         expect(btn.attributes("aria-pressed")).toBe("true");
         expect(btn.attributes("data-scene-action-form")).toBe("dock");
         expect(btn.attributes("aria-label")).toBe("本章剧情，已打开");
-        expect(btn.find(".i-lucide-scroll-text").exists()).toBe(true);
+        expect(btn.find(".i-lucide-panel-right").exists()).toBe(true);
 
         await wrapper.setProps({actions: [cheat({pressed: true, floating: true, ariaLabel: "本章剧情，浮窗已打开"})]});
         expect(btn.attributes("aria-pressed")).toBe("true");
@@ -89,7 +89,8 @@ describe("SceneActionStrip", () => {
         const btn = wrapper.get('[data-scene-action="pending"]');
         expect(btn.attributes("disabled")).toBeDefined();
         expect(btn.attributes("aria-pressed")).toBeUndefined();
-        expect(btn.attributes("title")).toBe("先打开一章正文");
+        expect(btn.attributes("aria-label")).toBe("待处理，先打开一章正文");
+        expect(btn.attributes("title")).toBe("待处理，先打开一章正文");
         wrapper.unmount();
     });
 });

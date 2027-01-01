@@ -127,6 +127,8 @@ type Emits = {
 type Slots = {
     /** 当前视图的动作。不给时没有这一段。 */
     actions?(): unknown;
+    /** 场景模式主舞台（如 Agent 景）头栏最右端流式承接的场景动作，常显且不随鼠标淡出。不给时没有这一段。 */
+    "scene-actions"?(): unknown;
 };
 ```
 

@@ -96,7 +96,7 @@ describe("EditorGroupHead 的场景动作承接位（workbench-shell 输出 46�
             sceneActions: [{
                 id: "cheat",
                 title: "本章剧情",
-                icon: "i-lucide-scroll-text",
+                icon: "i-lucide-panel-right",
                 pressed: false,
                 floating: false,
                 badge: null,

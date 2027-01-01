@@ -15,14 +15,14 @@
   - 完整态（`compact: false`）：左右内边距 `9px`，图标与文字间距 `5px`。带计数槽的按钮（`hasBadge: true`）最小宽 `90px`，计数为 `0` 时槽位保持占宽、`opacity: 0`，确保 `0 ↔ N` 变化 `0px` 位移。
   - 纯图标态（`compact: true`）：隐藏文字标签，左右内边距 `7px`、最小宽 `30px`（带计数槽最小宽 `44px`），保留安静微点与计数徽标，完整名称仍在 `aria-label` 与 `title` 里。
 - 写作“本章剧情”等带 `dot: true` 的动作：在关闭态（`pressed !== true`）且无数字计数时，于图标右上角（`top: -2px; right: -3px`）绘制静态 `6×6px` 强调色微点（`--accent-main` + `1.5px` 底色描边环），绝对定位，显隐引起 `0px` 宽度变化。
-- `floating: true`（作为浮放层落在无标签空画布或无标签条主舞台右上角时）：容器附带轻微背景与阴影适配底面，底色环跟随 `--panel-surface`。
+- `floating: true`（作为浮放层落在无打开标签的空白编辑器画布右上角时）：保持透明底（不画额外卡片阴影，贴合空白纸面），仅将微点描边环变量切为 `--panel-surface` 使其与纸面自然融合。
 - 整体不可选（`user-select: none`）。
 
 ## 交互
 
 - 点击或键盘 `Enter` / `Space` 触发 `run(id)`；禁用态（`disabledReason !== null`）不触发。
 - `aria-pressed` 仅在 `pressed !== null` 时输出（`true` / `false`），普通动作按钮不输出该属性。
-- `aria-label` 与 `title` 优先使用 `disabledReason`（不可用时）或 `ariaLabel`，否则回退到 `title`（带计数时附计数）。
+- `aria-label` 与 `title` 优先使用传入的 `ariaLabel`（由宿主合成含状态/原因的完整中英文读屏名）；未传入时不可用态回退为“标题，原因”（保留动作标题），其余回退到 `title`（带计数时附计数）。
 - 右侧视图处于轻浮窗态（`pressed === true && floating === true`）时，图标切换为 `floatIcon ?? "i-lucide-picture-in-picture-2"`，同时在按钮上标出 `data-scene-action-form="float"`（停靠为 `"dock"`，关闭为 `"closed"`）。
 
 ## 数据

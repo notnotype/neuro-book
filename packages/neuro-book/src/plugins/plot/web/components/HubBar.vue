@@ -17,7 +17,7 @@ const props = defineProps<{label: string}>();
     align-items: center;
     justify-content: flex-end;
     gap: 6px 8px;
-    padding: 6px 12px 6px var(--hub-start-pad, 12px);
+    padding: 6px var(--hub-end-pad, 12px) 6px var(--hub-start-pad, 12px);
 }
 .hub-bar::after {
     content: "";

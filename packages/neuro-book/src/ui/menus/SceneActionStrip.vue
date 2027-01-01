@@ -40,8 +40,8 @@ const showDotOf = (action: SceneActionItem): boolean => action.dot && action.pre
 const hasBadgeSlot = (action: SceneActionItem): boolean => action.hasBadge === true || action.badge !== null;
 
 const labelOf = (action: SceneActionItem): string => {
-    if (action.disabledReason !== null) return action.disabledReason;
     if (action.ariaLabel !== undefined && action.ariaLabel !== "") return action.ariaLabel;
+    if (action.disabledReason !== null) return `${action.title}，${action.disabledReason}`;
     return action.badge === null ? action.title : `${action.title} ${String(action.badge)}`;
 };
 </script>
@@ -225,6 +225,13 @@ const labelOf = (action: SceneActionItem): string => {
 .scene-action-strip__badge--zero {
     opacity: 0;
     pointer-events: none;
+}
+
+@media (forced-colors: active) {
+    .scene-action-strip__btn[aria-pressed="true"] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

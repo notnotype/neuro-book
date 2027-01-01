@@ -52,6 +52,7 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
                         <Button v-if="playing" size="md" variant="secondary" data-rp-back @click="emit('back')">{{ text("shelf.back") }}</Button>
                         <Button size="md" variant="secondary" data-rp-create @click="emit('create')">{{ text("library.create") }}</Button>
                         <Button size="md" variant="primary" data-rp-import @click="emit('import')">{{ text("library.import") }}</Button>
+                        <slot name="scene-actions" />
                     </div>
                 </header>
                 <p v-if="library === null && error === ''" class="rp-shelf__note" role="status">{{ text("common.loading") }}</p>
@@ -148,6 +149,7 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
 
 .rp-shelf__tools {
     display: flex;
+    align-items: center;
     gap: 8px;
     margin-left: auto;
 }

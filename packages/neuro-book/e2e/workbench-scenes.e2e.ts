@@ -693,4 +693,89 @@ test("写作景主画布头右端的“本章剧情”：分屏只在最右栏�
     const emptyBox = await settledBox(cheat);
     expect(Math.abs(emptyBox.y - cheatBox.y)).toBeLessThanOrEqual(2);
     expect(Math.abs((emptyBox.x + emptyBox.width) - (cheatBox.x + cheatBox.width))).toBeLessThanOrEqual(2);
+
+    // 无标签空态下打开停靠右岛：浮放按钮向左让出右岛宽度、y 不动、不与右岛重叠。
+    await cheat.click();
+    if (await cheat.getAttribute("data-scene-action-form") === "float") {
+        await page.locator('[data-panel-action="nbook.view.toggle-scene-view-float"]').click();
+    }
+    await expect(cheat).toHaveAttribute("data-scene-action-form", "dock");
+    const dockedIsland = page.locator('[data-leaf]:has([data-plot-chapter-cheat]), [data-content-leaf]:has([data-plot-chapter-cheat])').first();
+    await expect(dockedIsland).toBeVisible();
+    const [emptyDockedBtn, islandBox] = [await settledBox(cheat), await settledBox(dockedIsland)];
+    expect(Math.abs(emptyDockedBtn.y - emptyBox.y)).toBeLessThanOrEqual(2);
+    expect(emptyDockedBtn.x + emptyDockedBtn.width).toBeLessThanOrEqual(islandBox.x);
+    await cheat.click();
+    await expect(cheat).toHaveAttribute("data-scene-action-form", "closed");
+});
+
+test("因果、编排、Agent、扮演四景：主舞台头栏流式承接场景动作，外壳不叠浮放层，动作与舞台头栏按钮包围盒零相交且均可点（输出 46）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page);
+    const checkNoOverlap = async (scene: string, stageSelector: string): Promise<void> => {
+        await expect(titlebar(page).locator("[data-scene-action]"), `${scene} 顶栏无场景动作`).toHaveCount(0);
+        await expect(page.locator("[data-scene-stage-actions]"), `${scene} 不走外壳浮放层`).toHaveCount(0);
+        const actions = page.locator("[data-scene-action]:visible");
+        const actionCount = await actions.count();
+        expect(actionCount, `${scene} 至少一枚场景动作`).toBeGreaterThan(0);
+        const stageButtons = page.locator(stageSelector);
+        const stageCount = await stageButtons.count();
+        expect(stageCount, `${scene} 舞台头栏按钮可见`).toBeGreaterThan(0);
+        for (let i = 0; i < actionCount; i += 1) {
+            const ab = await settledBox(actions.nth(i));
+            for (let j = 0; j < stageCount; j += 1) {
+                const sb = await stageButtons.nth(j).boundingBox();
+                if (sb === null || sb.width === 0 || sb.height === 0) continue;
+                expect(overlap(ab, sb), `${scene} action#${i} 与 stage#${j} 重叠: ${JSON.stringify({ab, sb})}`).toBe(false);
+            }
+        }
+    };
+
+    // 1. 因果景
+    await selectScene(page, "causal");
+    await expect(page.locator("[data-beat-net]")).toBeVisible();
+    await expect(page.locator("[data-bn-checks-trigger]")).toBeVisible();
+    await checkNoOverlap("causal", "[data-bn-region='head'] button:visible");
+    await page.locator("[data-bn-checks-trigger]").click();
+    await expect(page.locator("[data-bn-checks-trigger]")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("[data-bn-checks-trigger]").click();
+    await page.locator('[data-scene-action="dual-view"]').click();
+    await expect(page.locator('[data-scene-action="dual-view"]')).toHaveAttribute("aria-pressed", "true");
+    await page.locator('[data-scene-action="dual-view"]').click();
+    await expect(page.locator('[data-scene-action="dual-view"]')).toHaveAttribute("aria-pressed", "false");
+
+    // 2. 编排景
+    await selectScene(page, "arrange");
+    await expect(page.locator("[data-story-beat-arrange]")).toBeVisible();
+    await expect(page.locator("[data-ba-new]")).toBeVisible();
+    await checkNoOverlap("arrange", "[data-ba-region='head'] button:not([data-scene-action]):visible");
+    await page.locator("[data-ba-new]").click();
+    await page.keyboard.press("Escape");
+    await page.locator('[data-scene-action="cheat"]').click();
+    await expect(page.locator('[data-scene-action="cheat"]')).toHaveAttribute("aria-pressed", "true");
+    await page.locator('[data-scene-action="cheat"]').click();
+    await expect(page.locator('[data-scene-action="cheat"]')).toHaveAttribute("aria-pressed", "false");
+
+    // 3. Agent 景
+    await selectScene(page, "agent");
+    await expect(page.locator("[data-messages-page=bot]")).toBeVisible();
+    await checkNoOverlap("agent", "[data-panel-head] button:not([data-scene-action]):visible");
+    await stageEditorToggle(page).click();
+    await expect(stageEditorToggle(page)).toHaveAttribute("aria-pressed", "true");
+    await stageEditorToggle(page).click();
+    await expect(stageEditorToggle(page)).toHaveAttribute("aria-pressed", "false");
+
+    // 4. 扮演景
+    await selectScene(page, "roleplay");
+    await expect(page.locator("[data-rp-shelf], [data-rp-stage]").first()).toBeVisible();
+    await checkNoOverlap("roleplay", "[data-rp-shelf] header button:not([data-scene-action]):visible, [data-rp-stage] header button:not([data-scene-action]):visible");
+    if (await page.locator("[data-rp-import]:visible").count() > 0) {
+        await page.locator("[data-rp-import]").click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await page.keyboard.press("Escape");
+    }
+    await page.locator('[data-scene-action="radar"]').click();
+    await expect(page.locator('[data-scene-action="radar"]')).toHaveAttribute("aria-pressed", "true");
+    await page.locator('[data-scene-action="radar"]').click();
+    await expect(page.locator('[data-scene-action="radar"]')).toHaveAttribute("aria-pressed", "false");
 });
