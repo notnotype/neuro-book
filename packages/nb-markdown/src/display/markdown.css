@@ -636,7 +636,8 @@
 
 /*
  * 画在正文原处的 AI 改稿（`editor/inline-draft.ts`），像拿一支绿笔在稿纸上改过：新写的字是笔的颜色、垫一块淡底，删掉的字用同一支笔划一道，没动的
- * 字照旧。平时大小、只换一两个字时也要一眼看得见，所以字色、底、划线三样都用。接着写的稿整段都是新字，不用靠底色分出来，只留笔色：几百字都垫着底读着累。
+ * 字照旧。平时大小、只换一两个字时也要一眼看得见，所以字色、底、划线三样都用。接着写的稿整段都是新字，没有旧字要对照：用正文的墨色，读着就是收下以后的样子，
+ * 只垫一层很淡的灰底表示还没收进正文（`.nb-inline-draft-new`）。
  *
  * 笔色从主题里表示“成了”的绿来，提亮一点、艳一点，隔着一行字也跳得出来，淡底上仍有 4.6:1。跟着主题与明暗走。不用蓝（留给选中与链接），也不用红褐、
  * 琥珀、紫：设定名、对白与行下小字的几套配色占着。不加粗：和作者自己加粗的字分不开；描边只有一丝，补上字色变浅后显得细下去的笔画。
@@ -646,8 +647,14 @@
     --nb-inline-draft-pen: oklch(from var(--status-success) calc(l + 0.03) calc(c * 1.25) h);
 }
 
+/* 说给 AI 听的那几个字，和选中是一回事：用强调色，与改出来的新字（笔色）分得开。正文左上角的号、底与框里引用的小片都取它。 */
+.nb-markdown,
+.nb-inline-cite-scope {
+    --nb-inline-cite: var(--accent-text, var(--accent-main));
+}
+
 /*
- * 行内改稿圈住待改的字（`editor/inline-draft.ts` 的 `heldOver`）：不用系统选区蓝，改用与绿笔、编号圆点同色相的柔和圆角底，
+ * 行内改稿圈住待改的字（`editor/inline-draft.ts` 的 `heldOver`）：强调色的淡底加圆角，
  * 裹住字身（`text-box: trim-both`），不盖行下小字与注音。带整句发送时，批注原本标出的字退掉批注暖黄底、改用同一底色的更浓一档，
  * 整句多带上的字用淡一档，同色相只分浓淡，不混脏。
  */
@@ -657,7 +664,7 @@
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
     text-box: trim-both cap alphabetic;
-    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 11%, transparent);
+    background-color: color-mix(in srgb, var(--nb-inline-cite) 11%, transparent);
 }
 
 .nb-markdown comment:not([done="true"]):has(.nb-inline-draft-target) {
@@ -665,12 +672,12 @@
 }
 
 .nb-markdown comment:not([done="true"]) .nb-markdown-held-selection.nb-inline-draft-target {
-    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 23%, transparent);
+    background-color: color-mix(in srgb, var(--nb-inline-cite) 23%, transparent);
 }
 
 .nb-markdown .nb-markdown-held-selection.nb-inline-draft-target comment:not([done="true"]) {
     border-radius: 0.24em;
-    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 14%, transparent);
+    background-color: color-mix(in srgb, var(--nb-inline-cite) 14%, transparent);
 }
 
 .nb-markdown .nb-inline-draft-added,
@@ -698,9 +705,16 @@
     -webkit-text-stroke: 0.018em currentColor;
 }
 
-/* 接着写的稿没有取舍（不带 `data-draft-hunk`）。 */
+/* 接着写的稿没有取舍（不带 `data-draft-hunk`）：平常的墨色，不描边。 */
 .nb-markdown .nb-inline-draft-added:not([data-draft-hunk]) {
+    --text-main: inherit;
     background-color: transparent;
+    color: inherit;
+    -webkit-text-stroke-width: 0;
+}
+
+.nb-markdown .nb-inline-draft-new .nb-inline-draft-added:not([data-draft-hunk], [data-plain]) {
+    background-color: color-mix(in srgb, currentcolor 5%, transparent);
 }
 
 /* 从中间拆成两段的一处：底由每一行字自己垫，后一段的缩进不染上。 */
@@ -797,8 +811,8 @@
 }
 
 /*
- * 几处一起改时，每一处开头的号：挂在头一个字上方的行距里，不占位，正文不因为圈了几处而挪动，也不压着字。写要求时几处不分主次，都涂实；之后只有
- * 正看着的那一处涂实。
+ * 几处一起改时，每一处开头的号：挂在头一个字上方的行距里，不占位，正文不因为圈了几处而挪动，也不压着字。像脚注的小数字，没有底：
+ * 圈了五六处时稿纸上也不花。写要求时几处不分主次；之后正看着的那一处最清楚，别的退淡。
  */
 .nb-markdown .nb-inline-draft-number {
     position: relative;
@@ -807,33 +821,25 @@
 .nb-markdown .nb-inline-draft-number::before {
     position: absolute;
     z-index: 1;
-    /* 字框比字身高出几像素；行距正好放得下这一枚。 */
-    bottom: calc(100% - 4px);
-    left: -5px;
-    display: grid;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--nb-inline-draft-pen);
-    box-shadow: 0 0 0 1.5px var(--bg-main);
-    color: var(--bg-main);
+    /* 字框比字身高出几像素；行距正好放得下这一个。 */
+    bottom: calc(100% - 5px);
+    left: -4px;
+    color: var(--nb-inline-cite);
     content: attr(data-number);
-    font: 600 10px/1 var(--font-ui);
+    font: 650 11px/1 var(--font-ui);
     font-variant-numeric: tabular-nums;
-    place-items: center;
     pointer-events: none;
     text-indent: 0;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 /* 头一个字上面有注音：让到注音左边，与它齐高。注音每边最多探出 0.45em（见上面 `ruby::before`）。 */
 .nb-markdown .nb-inline-draft-number[data-ruby]::before {
-    left: calc(-17px - 0.45em - var(--nb-inline-draft-lead, 0) * 1em);
+    left: calc(-10px - 0.45em - var(--nb-inline-draft-lead, 0) * 1em);
 }
 
 .nb-markdown .nb-inline-draft-number[data-current="false"]::before {
-    background: color-mix(in srgb, var(--nb-inline-draft-pen) 20%, var(--bg-main));
-    color: var(--nb-inline-draft-pen);
+    opacity: 0.6;
 }
 
 .nb-markdown .nb-inline-draft-break {
@@ -899,13 +905,15 @@
     animation: nb-inline-draft-accepted calc(var(--motion-enter) * 2) var(--ease-layout);
 }
 
+/* 接着写的字本来就是墨色，只褪那层灰底。 */
 .nb-markdown .nb-inline-draft-accepted[data-bare] {
-    --nb-inline-draft-wash: 0%;
+    --nb-inline-draft-ink: currentcolor;
+    --nb-inline-draft-wash: 5%;
 }
 
 @keyframes nb-inline-draft-accepted {
     from {
-        background-color: color-mix(in srgb, var(--nb-inline-draft-pen) var(--nb-inline-draft-wash, 15%), transparent);
-        color: var(--nb-inline-draft-pen);
+        background-color: color-mix(in srgb, var(--nb-inline-draft-ink, var(--nb-inline-draft-pen)) var(--nb-inline-draft-wash, 15%), transparent);
+        color: var(--nb-inline-draft-ink, var(--nb-inline-draft-pen));
     }
 }
