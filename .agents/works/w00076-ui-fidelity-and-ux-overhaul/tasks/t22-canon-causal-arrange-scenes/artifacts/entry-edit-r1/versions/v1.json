@@ -1,0 +1,106 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "entry-edit-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "设定中间：看、改、并排",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "0c612de0dc6a1f01bfba652a4c302a98a3f2aa029ab31e63df38976d8d616ee3",
+    "files": [
+        "a/index.html",
+        "c/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t22-edit-base",
+            "type": "single",
+            "label": "中间这一块，以哪一稿为底？",
+            "options": [
+                {
+                    "value": "c",
+                    "label": "甲（推荐）"
+                },
+                {
+                    "value": "a",
+                    "label": "乙"
+                },
+                {
+                    "value": "no",
+                    "label": "都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t22-edit-split",
+            "type": "single",
+            "label": "并排看和看历史，用哪一稿？",
+            "options": [
+                {
+                    "value": "c",
+                    "label": "甲（推荐）"
+                },
+                {
+                    "value": "a",
+                    "label": "乙"
+                },
+                {
+                    "value": "no",
+                    "label": "都要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t22-edit-number",
+            "type": "single",
+            "label": "改数字，用哪一稿？",
+            "options": [
+                {
+                    "value": "c",
+                    "label": "甲"
+                },
+                {
+                    "value": "a",
+                    "label": "乙（推荐）"
+                },
+                {
+                    "value": "no",
+                    "label": "都要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T07:42:46.894Z"
+}
