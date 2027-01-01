@@ -54,7 +54,7 @@ const bar = (page: Page): Locator => page.locator("[data-zen-bar]");
 const directory = (page: Page): Locator => page.locator("[data-zen-directory]");
 const prose = (page: Page): Locator => page.locator("[data-editor-prose]:visible");
 const paragraph = (page: Page, index: number): Locator => prose(page).locator("> p").nth(index);
-const zenAction = (page: Page): Locator => page.locator('[data-titlebar-scene-action="zen"]');
+const zenAction = (page: Page): Locator => page.locator("[data-scene-bottom-zen]");
 
 async function open(page: Page, chapter: string): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);

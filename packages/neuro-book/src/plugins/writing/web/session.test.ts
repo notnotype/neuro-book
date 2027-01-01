@@ -43,7 +43,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
     const log: string[] = [];
     const starts: StartWritingInput[] = [];
     const notices: string[] = [];
-    const refuse: {start: string | null; commit: string | null; settled: boolean} = {start: null, commit: null, settled: false};
+    const refuse: {start: string | null; startRole?: string; commit: string | null; settled: boolean} = {start: null, commit: null, settled: false};
 
     const changed = (): void => {
         for (const watcher of watchers) watcher({kind: "batch", events: [{type: "changed", path: PATH}]});
@@ -121,7 +121,7 @@ function world(options: {readonly body?: string | null; readonly saveFails?: boo
             remote: {
                 start: async (input: StartWritingInput) => {
                     starts.push(input);
-                    if (refuse.start !== null) return {ok: false, code: refuse.start, detail: ""};
+                    if (refuse.start !== null) return {ok: false, code: refuse.start, detail: {detail: "", ...(refuse.startRole === undefined ? {} : {role: refuse.startRole})}};
                     if (input.supersede !== undefined) patch(input.supersede, {state: "abandoned"});
                     return {ok: true, value: {run: addRun({...input})}};
                 },
@@ -334,7 +334,7 @@ describe("从细纲写出正文", () => {
         const failed = [...w.runs.keys()].at(-1)!;
         w.finish(failed, "", "failed", "model-quota");
         await flush();
-        const kept = {id: cut, phase: "ready", text: "门开了，他", cut: true, version: 1, versions: 1, failure: {text: writingText("errors.quota"), settings: "providers"}};
+        const kept = {id: cut, phase: "ready", text: "门开了，他", cut: true, version: 1, versions: 1, failure: {text: writingText("errors.quota"), settings: "roles", focus: "prose"}};
         expect(w.state()).toMatchObject(kept);
         const again = w.window().open();
         await flush();
@@ -367,31 +367,41 @@ describe("从细纲写出正文", () => {
 });
 
 describe("没写成、没收下", () => {
-    it("各种原因各有说法；去设置才解决得了的指过去", async () => {
-        const said = async (error: string) => {
+    it("各种原因各有说法；去设置才解决得了的指到具体角色或服务商", async () => {
+        const said = async (error: string, phase: string | null = null) => {
             const w = await writing();
-            w.finish(await w.write(), "", "failed", error);
+            const run = await w.write();
+            if (phase !== null) w.patch(run, {phase});
+            w.finish(run, "", "failed", error);
             await flush();
-            const {text, phase, failure} = w.state()!;
-            return [phase, text, failure?.text.key, failure?.settings];
+            const {text, phase: statePhase, failure} = w.state()!;
+            return [statePhase, text, failure?.text.key, failure?.settings, failure?.focus ?? null];
         };
-        expect(await said("no-model")).toEqual(["ready", "", "errors.unbound", "roles"]);
-        expect(await said("model-auth")).toEqual(["ready", "", "errors.auth", "providers"]);
-        expect(await said("model-quota")).toEqual(["ready", "", "errors.quota", "providers"]);
-        expect(await said("model-network")).toEqual(["ready", "", "errors.network", null]);
-        expect(await said("hard-gate-failed")).toEqual(["ready", "", "errors.gate", null]);
+        expect(await said("no-model")).toEqual(["ready", "", "errors.unbound", "roles", "main"]);
+        expect(await said("unknown-model")).toEqual(["ready", "", "errors.unavailable", "roles", "prose"]);
+        expect(await said("unknown-model", "review")).toEqual(["ready", "", "errors.unavailable", "roles", "fast"]);
+        expect(await said("model-auth")).toEqual(["ready", "", "errors.auth", "providers", null]);
+        expect(await said("model-quota")).toEqual(["ready", "", "errors.quota", "roles", "prose"]);
+        expect(await said("model-quota", "review")).toEqual(["ready", "", "errors.quota", "roles", "fast"]);
+        expect(await said("model-network")).toEqual(["ready", "", "errors.network", null, null]);
+        expect(await said("hard-gate-failed")).toEqual(["ready", "", "errors.gate", null, null]);
         const w = await writing();
         w.finish(await w.write(), "", "interrupted");
         await flush();
         expect(w.state()?.failure?.text).toEqual(writingText("errors.lost"));
-        expect(await said("某个没见过的")).toEqual(["ready", "", "errors.other", null]);
+        expect(await said("某个没见过的")).toEqual(["ready", "", "errors.other", null, null]);
     });
 
-    it("没能开始：说明原因，再试照原来的要求；退回就收起来", async () => {
+    it("没能开始：说明原因并带出问题的角色，再试照原来的要求；退回就收起来", async () => {
         const w = await writing();
-        w.refuse.start = "no-model";
+        w.refuse.start = "unknown-model";
+        w.refuse.startRole = "fast";
         await w.draft.start({targetWords: 2500, review: true});
-        expect(w.state()).toMatchObject({phase: "ready", text: "", failure: {text: writingText("errors.unbound"), settings: "roles"}});
+        expect(w.state()).toMatchObject({phase: "ready", text: "", failure: {text: writingText("errors.unavailable"), settings: "roles", focus: "fast"}});
+        w.refuse.start = "no-model";
+        w.refuse.startRole = undefined;
+        await w.draft.again("");
+        expect(w.state()).toMatchObject({phase: "ready", text: "", failure: {text: writingText("errors.unbound"), settings: "roles", focus: "main"}});
         w.refuse.start = null;
         await w.draft.again("");
         await flush();

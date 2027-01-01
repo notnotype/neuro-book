@@ -90,6 +90,8 @@ export interface CompanionHostProps {
     readonly dockable?: boolean;
     /** 标题栏的高度：浮窗拖动与停靠时让出这一条。 */
     readonly topInset: number;
+    /** 底部细栏的高度：浮窗拖动、停靠与收起胶囊让出这一条。 */
+    readonly bottomInset?: number;
     /** 当前场景是否展示搭子；外壳切去 Agent 景或 IDE 模式时通过 `v-show` 停放并传入 false，贡献方据此撤下与消息视图冲突的对话占用。 */
     readonly active?: boolean;
 }
@@ -101,6 +103,7 @@ const HOST_PROPS = {
     anchor: {type: Object as PropType<CompanionAnchor | null>, default: null},
     dockable: {type: Boolean, default: true},
     topInset: {type: Number, default: 0},
+    bottomInset: {type: Number, default: 0},
     active: {type: Boolean, default: true},
 } as const;
 const HOST_EMITS = ["expand", "update:mode", "update:position", "update:size", "update:dockedWidth"];
@@ -148,6 +151,7 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
                 anchor: props.anchor,
                 dockable: props.dockable,
                 topInset: props.topInset,
+                bottomInset: props.bottomInset,
                 active: props.active,
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),
@@ -172,6 +176,7 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
                 anchor: props.anchor,
                 dockable: props.dockable,
                 topInset: props.topInset,
+                bottomInset: props.bottomInset,
                 active: props.active,
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),

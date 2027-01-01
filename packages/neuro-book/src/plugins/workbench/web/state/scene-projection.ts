@@ -4,8 +4,10 @@
  * 绝不改写底层布局记录，也绝不销毁/重建树上已有面板与编辑器标签。
  */
 
-import {findTab, isFloating, openFloatPanel, raiseFloat, regionNodeOf, regionOf, removeTab, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, setSiblingShares, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {barOfRef, findTab, isFloating, openFloatPanel, raiseFloat, regionNodeOf, regionOf, removeTab, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, setSiblingShares, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutFloatRect, PanelName} from "@notnotype/nb-workbench-layout";
+
+import {SHELL_SIZE_DEFAULTS, SHELL_STATUSBAR_HEIGHT} from "../shell/sizes";
 
 import {implicitContainerOf, regionAnchor, regionSections} from "./containers";
 import {openNewViewSection} from "./default-tree";
@@ -13,7 +15,7 @@ import {viewKey} from "./layout-present";
 import {sceneFloatPanelId} from "./scene-floats";
 import {scenePieces, sceneSidebarView} from "./scene-store";
 import type {SceneEntry, SceneEphemeralState} from "./scene-store";
-import {CUSTOM_CONTAINER_PREFIX} from "../../shared/views";
+import {CUSTOM_CONTAINER_PREFIX, IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
 
 export const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
@@ -109,26 +111,39 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         }
     }
 
-    // 3. 底部面板：默认隐藏或按需展开，展开时优先切到场景声明的 panelViews
+    // 3. 底部面板：场景模式自己记开合、高度与当前容器（`workbench.scene-panel`），完全不写也不继承 IDE 面板的开合/折叠/高度/页签
     const panelOpenOverride = ephemeral.panelOpen[scene.id];
-    const panelOpen = !zen && (panelOpenOverride !== undefined ? panelOpenOverride : decl.panel === "visible");
+    const panelOpen = !zen && (panelOpenOverride !== undefined ? panelOpenOverride : (ephemeral.scenePanelOpen ?? (decl.panel === "visible")));
     const panelAnchor = regionAnchor(next, "panel");
-    if (panelOpen) for (const viewId of decl.panelViews ?? []) borrow(viewId, "panel");
+    const scenePanelHeight = ephemeral.panelHeight ?? SHELL_SIZE_DEFAULTS.panelHeight;
+    if (panelOpen) {
+        for (const viewId of decl.panelViews ?? []) borrow(viewId, "panel");
+        const explicitView = ephemeral.panelView ?? (ephemeral.panelContainer?.startsWith(IMPLICIT_CONTAINER_PREFIX) === true ? ephemeral.panelContainer.slice(IMPLICIT_CONTAINER_PREFIX.length) : null);
+        if (explicitView !== null && (catalog === undefined || catalog.has(explicitView))) borrow(explicitView, "panel");
+    }
     if (panelAnchor !== null) {
         if (!panelOpen) {
             next = applyResult(next, setPanelHidden(next, panelAnchor, true));
         } else {
             next = applyResult(next, setPanelHidden(next, panelAnchor, false));
+            next = applyResult(next, setPanelCollapsed(next, panelAnchor, false));
             const panelEntries = next.panels[panelAnchor]?.entries ?? [];
-            const activePanel = next.panels[panelAnchor]?.activeContainer ?? null;
-            const sections = regionSections(next, "panel");
-            const preferredContainers = (decl.panelViews ?? []).flatMap((viewId) => sections.find((section) => section.viewId === viewId)?.container ?? []);
-            if (preferredContainers.length > 0 && (activePanel === null || !preferredContainers.includes(activePanel))) {
-                const match = preferredContainers.find((container) => panelEntries.includes(container));
-                if (match !== undefined) {
-                    next = applyResult(next, setActiveContainer(next, panelAnchor, match));
+            const explicitContainer = ephemeral.panelContainer ?? null;
+            let chosenContainer: string | null = null;
+            if (explicitContainer !== null && panelEntries.includes(explicitContainer)) {
+                chosenContainer = explicitContainer;
+            } else {
+                const sections = regionSections(next, "panel");
+                const preferredContainers = (decl.panelViews ?? []).flatMap((viewId) => sections.find((section) => section.viewId === viewId)?.container ?? []);
+                chosenContainer = preferredContainers.find((container) => panelEntries.includes(container)) ?? panelEntries[0] ?? null;
+            }
+            if (chosenContainer !== null) {
+                next = applyResult(next, setActiveContainer(next, panelAnchor, chosenContainer));
+                for (const section of regionSections(next, "panel")) {
+                    if (section.container === chosenContainer) next = applyResult(next, setPanelCollapsed(next, section.panel, false));
                 }
             }
+            next = withPanelHeight(next, scenePanelHeight);
         }
     }
 
@@ -239,6 +254,8 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         if (sidebarHidden && !sidebarRailed) addRegionPanels(next, "sidebar", removed);
         if (!panelOpen) addRegionPanels(next, "panel", removed);
     }
+    // Agent 景（无论是否打开“对照文档”）底部面板一律横跨整个主舞台下方，不挤在右边编辑列里。
+    if (isStage && auxHasSections && panelOpen) next = placePanelBelowStage(next, scenePanelHeight);
 
     // Agent 景打开“对照文档”时三座岛的配比：舞台占窗口的 52%，剩下的给左边的联系人与右边的对照文档（文档至少 360px，里面含收着的侧轨）
     const stageAuxiliaryWidth = isStage && showEditorWithStage && viewportWidth > 0
@@ -332,6 +349,65 @@ function addRegionPanels(doc: LayoutDoc, region: PanelName, target: Set<string>)
     const hit = regionNodeOf(doc, region);
     if (hit === null) return;
     for (const leaf of treeLeaves(hit.node)) target.add(leaf.id);
+}
+
+/** 仅在投影副本中写入场景自己记住的底部面板高度，不改写 IDE 布局文档。 */
+function withPanelHeight(doc: LayoutDoc, height: number): LayoutDoc {
+    const panelHit = regionNodeOf(doc, "panel");
+    if (panelHit === null) return doc;
+    type SnapshotNode = LayoutDoc["tree"]["root"];
+    const updateTree = (node: SnapshotNode): SnapshotNode => {
+        if (node.id === panelHit.node.id) {
+            const resizeSubtree = (sub: SnapshotNode): SnapshotNode => (sub.kind === "leaf"
+                ? {...sub, size: {...sub.size, height}}
+                : {...sub, size: {...sub.size, height}, children: sub.children.map(resizeSubtree)});
+            return resizeSubtree(node);
+        }
+        if (node.kind === "leaf") return node;
+        const children = node.children.map(updateTree);
+        return children.every((child, index) => child === node.children[index]) ? node : {...node, children};
+    };
+    const nextRoot = updateTree(doc.tree.root);
+    return nextRoot === doc.tree.root ? doc : {...doc, tree: {...doc.tree, root: nextRoot}};
+}
+
+/**
+ * Agent 景（含开启/关闭“对照文档”）里将底部面板在投影副本中移至垂直根节点下、主体行与底栏之间，
+ * 使底部面板横跨整个主舞台下方，同时保留主舞台作为主体行直接子项以正常画左侧联系人轨。
+ */
+function placePanelBelowStage(doc: LayoutDoc, height: number): LayoutDoc {
+    const root = doc.tree.root;
+    if (root.kind !== "branch" || root.orientation !== "vertical") return doc;
+    const panelHit = regionNodeOf(doc, "panel");
+    if (panelHit === null) return doc;
+    const panelNode = panelHit.node;
+    type SnapshotNode = LayoutDoc["tree"]["root"];
+    const stripPanel = (node: SnapshotNode): SnapshotNode | null => {
+        if (node.id === panelNode.id) return null;
+        if (node.kind === "leaf") return node;
+        const children = node.children.map(stripPanel).filter((child): child is SnapshotNode => child !== null);
+        if (children.length === 0) return null;
+        return children.length === node.children.length && children.every((child, index) => child === node.children[index]) ? node : {...node, children};
+    };
+    const nextChildren: SnapshotNode[] = [];
+    let inserted = false;
+    for (const child of root.children) {
+        const isStatusbar = child.kind === "leaf" && barOfRef(child.ref) === "statusbar";
+        if (isStatusbar && !inserted) {
+            nextChildren.push({...panelNode, size: {width: root.size.width, height}});
+            inserted = true;
+        }
+        const stripped = stripPanel(child);
+        if (stripped === null) continue;
+        if (!isStatusbar && stripped.kind === "branch") {
+            const bodyHeight = Math.max(240, root.size.height - height - SHELL_STATUSBAR_HEIGHT);
+            nextChildren.push({...stripped, size: {...stripped.size, height: bodyHeight}});
+        } else {
+            nextChildren.push(stripped);
+        }
+    }
+    if (!inserted) nextChildren.push({...panelNode, size: {width: root.size.width, height}});
+    return {...doc, tree: {...doc.tree, root: {...root, children: nextChildren}}};
 }
 
 function applyResult(fallback: LayoutDoc, result: {readonly ok: boolean; readonly doc?: LayoutDoc}): LayoutDoc {

@@ -32,10 +32,14 @@ export const INLINE_INSTRUCTION_MAX = 1000;
 
 const NOTES = {maxItems: 40};
 const PlaceSchema = Type.Object({
-    /** 要改的原文；写新稿时为空。 */
+    /** 要改的原文（批注只标几个字时带上了所在的整句）；写新稿时为空。 */
     selection: Type.String({maxLength: INLINE_SELECTION_MAX}),
     /** 第一处是它前面的正文；后面的各处是与上一处之间的正文。 */
     before: Type.String({maxLength: INLINE_BEFORE_CHARS}),
+    /** 这一处自己的修改意见（来自批注）；没有时省略。 */
+    note: Type.Optional(Type.String({maxLength: INLINE_INSTRUCTION_MAX})),
+    /** 批注实际标出的局部字词（`selection` 扩成了整句时告诉模型重点改哪里）；与 `selection` 相同时省略。 */
+    focus: Type.Optional(Type.String({maxLength: INLINE_SELECTION_MAX})),
 }, {additionalProperties: false});
 const InlineRequestSchema = Type.Object({
     /** `rewrite` 改写各处的 `selection`；`continue` 接在 `before` 后面写一段；`beat` 按 `beat` 这一拍写。 */
@@ -137,8 +141,10 @@ export interface InlineChapterSource {
 /** 没写成、没收下的原因，写在稿纸底部的框里。 */
 export interface ChapterDraftFailure {
     readonly text: TextRef;
-    /** 要去设置里才解决得了的：选模型，或填密钥、看额度。 */
+    /** 要去设置里才解决得了的：选模型，或填密钥。 */
     readonly settings: "roles" | "providers" | null;
+    /** `settings === "roles"` 时要定位到的角色 id（例如 `prose`、`fast`、`plot`、`main`）。 */
+    readonly focus?: string | null;
     /** 这一稿放不进正文了，给作者一个复制它的按钮。 */
     readonly copy: boolean;
 }

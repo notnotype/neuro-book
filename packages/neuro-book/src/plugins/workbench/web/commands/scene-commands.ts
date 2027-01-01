@@ -8,7 +8,7 @@
  * - `nbook.view.toggle-companion`：在写作/设定等场景下展开或收起写作搭子浮层（`workbench.companions`），展开回到收起前的形态。
  */
 
-import {findTab, isFloating} from "@notnotype/nb-workbench-layout";
+import {findTab, isFloating, regionOf} from "@notnotype/nb-workbench-layout";
 import {Type} from "typebox";
 
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
@@ -17,11 +17,13 @@ import type {QuickPick} from "../../shared/contracts";
 import {ARRANGE_SCENE_VIEW_COMMAND, STACK_SCENE_VIEWS_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, TOGGLE_ZEN_COMMAND, TOGGLE_ZEN_MARKS_COMMAND} from "../../shared/scenes";
 import type {SceneViewForm, WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
+import {implicitContainerOf, regionAnchor} from "../state/containers";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
 import {sceneAuxPlacement, sceneAuxView, scenePieces, sceneSidebarView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
+import {presentInScene} from "./part-commands";
 
 export const SET_MODE_COMMAND = "nbook.view.set-mode";
 export const SELECT_SCENE_COMMAND = "nbook.view.select-scene";
@@ -192,8 +194,9 @@ export function sceneCommands(
             },
         },
         [TOGGLE_SCENE_VIEW_COMMAND]: {
-            run: (raw) => {
-                if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+            run: async (raw) => {
+                const store = layout();
+                if (store === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
                 const {viewId} = raw as {readonly viewId: string};
                 const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
                 const tabs = scene?.declaration.sidebarTabs ?? [];
@@ -203,8 +206,27 @@ export function sceneCommands(
                 }
                 if (scene !== null && tabs.includes(viewId)) {
                     // 正看着它、侧栏也开着才换回缺省的那个；侧栏收着时按它是要看见它。
-                    const showing = sceneSidebarView(scene, scenes.state.ephemeral) === viewId && layout()!.actions.partVisible("sidebar");
+                    const showing = sceneSidebarView(scene, scenes.state.ephemeral) === viewId && store.actions.partVisible("sidebar");
                     scenes.actions.showSidebarView(scene.id, showing ? tabs[0]! : viewId);
+                    return DONE;
+                }
+                if (scene !== null && ((scene.declaration.panelViews ?? []).includes(viewId) || store.state.catalog.get(viewId)?.location === "panel")) {
+                    const doc = store.actions.document();
+                    const hit = findTab(doc, viewKey(viewId));
+                    const targetContainer = hit !== null && !isFloating(doc, hit.panel) && regionOf(doc, hit.panel) === "panel"
+                        ? (doc.panels[hit.panel]?.container ?? implicitContainerOf(viewId))
+                        : implicitContainerOf(viewId);
+                    const effective = store.actions.effectiveDocument();
+                    const anchor = regionAnchor(effective, "panel");
+                    const activeContainer = anchor === null ? null : (effective.panels[anchor]?.activeContainer ?? null);
+                    // 面板开着且正停在这个视图才收起；收着或停在别的页签时一律打开并切到它，且不改写 IDE 布局。
+                    if (store.actions.partVisible("panel") && activeContainer === targetContainer) {
+                        scenes.actions.setScenePanelOpen(scene.id, false);
+                    } else {
+                        scenes.actions.setScenePanelOpen(scene.id, true);
+                        scenes.actions.setScenePanelContainer(targetContainer, viewId);
+                        await presentInScene(store, "panel");
+                    }
                     return DONE;
                 }
                 return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};

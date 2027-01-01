@@ -17,8 +17,8 @@ import {defineStore} from "nbook/shared/store/store";
 
 import {DEFAULT_SCENE_ID} from "../../shared/scenes";
 import type {SceneDeclaration, SceneViewForm, WorkbenchMode} from "../../shared/scenes";
-import {COMPANION_STATE_RECORDS, SCENE_ARRANGEMENT_RECORDS, SCENE_STATE_RECORDS} from "./records";
-import type {CompanionStateRecord, SceneArrangement, SceneArrangementsRecord, ScenePartPlacement, SceneStateRecord} from "./records";
+import {COMPANION_STATE_RECORDS, SCENE_ARRANGEMENT_RECORDS, SCENE_PANEL_RECORDS, SCENE_STATE_RECORDS} from "./records";
+import type {CompanionStateRecord, SceneArrangement, SceneArrangementsRecord, ScenePanelStateRecord, ScenePartPlacement, SceneStateRecord} from "./records";
 import {SCENE_NARROW_WIDTH} from "./scene-floats";
 
 /** 第三方场景未写 `order` 时的缺省排序，排在内置场景之后（同视图缺省 1000）。 */
@@ -112,8 +112,16 @@ export interface SceneEphemeralState {
     readonly arrangement: Readonly<Record<string, SceneArrangement>>;
     /** Agent 景按需打开的对照编辑区。 */
     readonly stageEditorOpen: boolean;
-    /** 场景内用户显式打开/关闭的底部面板（键为场景 id）。 */
+    /** 场景模式持久记住的底部面板开合（与 IDE 布局独立，缺省收起）。 */
+    readonly scenePanelOpen?: boolean;
+    /** 场景内用户显式打开/关闭的底部面板（键为场景 id，覆盖 `scenePanelOpen`）。 */
     readonly panelOpen: Readonly<Record<string, boolean>>;
+    /** 场景底部面板当前选中的容器 id（不改写 IDE 布局）；null 表示按场景声明或默认。 */
+    readonly panelContainer?: string | null;
+    /** 场景底部面板显式打开的视图 id（待命视图或被 IDE 移走时由投影借回底部面板）；不改写 IDE 布局。 */
+    readonly panelView?: string | null;
+    /** 场景底部面板自己记住的高度（px，不改写 IDE 布局）；null 表示走缺省高度。 */
+    readonly panelHeight?: number | null;
     /** 场景内用户显式隐藏/显示的侧栏（键为场景 id）。 */
     readonly sidebarHidden: Readonly<Record<string, boolean>>;
     /** Agent 景右轨默认展开联系人与会话列表；用户主动收起时记为 true。 */
@@ -129,7 +137,11 @@ const INITIAL_EPHEMERAL: SceneEphemeralState = {
     lifted: null,
     arrangement: {},
     stageEditorOpen: false,
+    scenePanelOpen: false,
     panelOpen: {},
+    panelContainer: null,
+    panelView: null,
+    panelHeight: null,
     sidebarHidden: {},
     agentRailCollapsed: false,
     stageContainer: {},
@@ -216,6 +228,9 @@ function defineSceneStore(bound: boolean) {
         const field = persist<SceneStateRecord>(SCENE_STATE_RECORDS[bound ? "project" : "user"], {
             initial: {mode: "scene", activeSceneId: DEFAULT_SCENE_ID},
         });
+        const panelField = persist<ScenePanelStateRecord>(SCENE_PANEL_RECORDS[bound ? "project" : "user"], {
+            initial: {open: false},
+        });
         const companionField = persist<CompanionStateRecord>(COMPANION_STATE_RECORDS[bound ? "project" : "user"], {initial: INITIAL_COMPANION});
         const arrangementField = persist<SceneArrangementsRecord>(SCENE_ARRANGEMENT_RECORDS[bound ? "project" : "user"], {initial: {scenes: {}}});
         const defaults = shallowRef<SceneDefaults>(INITIAL_DEFAULTS);
@@ -237,8 +252,22 @@ function defineSceneStore(bound: boolean) {
         effect(() => {
             if (opened || !field.ready) return;
             opened = true;
-            if (field.base?.status === "ok") {
-                local.value = field.base.value;
+            if (field.base?.status === "ok") local.value = field.base.value;
+        });
+
+        let panelOpened = false;
+        let panelTouched = false;
+        effect(() => {
+            if (panelOpened || !panelField.ready) return;
+            panelOpened = true;
+            if (!panelTouched && panelField.base?.status === "ok") {
+                const saved = panelField.base.value;
+                ephemeral.value = {
+                    ...ephemeral.value,
+                    scenePanelOpen: saved.open,
+                    panelHeight: saved.height ?? null,
+                    panelContainer: saved.container ?? null,
+                };
             }
         });
 
@@ -270,7 +299,7 @@ function defineSceneStore(bound: boolean) {
                 ?? null;
         });
         const activeSceneId = computed<string>(() => activeScene.value?.id ?? DEFAULT_SCENE_ID);
-        const ready = computed(() => field.ready);
+        const ready = computed(() => field.ready && panelField.ready);
         /**
          * 沉浸的稿面（写作景）旁边，右缘此刻被右岛或展开的搭子占着：批注页边让给它。IDE 模式与别的场景里没有稿纸要让，
          * 恒为假。
@@ -303,6 +332,18 @@ function defineSceneStore(bound: boolean) {
             if (next.mode === current.value.mode && next.activeSceneId === current.value.activeSceneId) return;
             local.value = next;
             void field.commit(() => next);
+        }
+
+        function commitPanelPatch(patch: Partial<ScenePanelStateRecord>): void {
+            panelTouched = true;
+            void panelField.commit((base) => {
+                const existing: ScenePanelStateRecord = base ?? {open: ephemeral.value.scenePanelOpen === true};
+                return {
+                    open: patch.open ?? existing.open,
+                    ...(patch.height !== undefined ? {height: patch.height} : existing.height !== undefined ? {height: existing.height} : {}),
+                    ...(patch.container !== undefined ? {container: patch.container} : existing.container !== undefined ? {container: existing.container} : {}),
+                };
+            });
         }
 
         function commitCompanion(next: CompanionStateRecord): void {
@@ -509,14 +550,29 @@ function defineSceneStore(bound: boolean) {
                     ephemeral.value = {...ephemeral.value, stageEditorOpen: next};
                     return next;
                 },
-                setScenePanelOpen(sceneId: string, open: boolean): void {
+                setScenePanelOpen(_sceneId: string, open: boolean): void {
                     // 底部面板在禅模式里没有地方画；关它没有东西可关，不改普通工作台的那一份。
                     if (zen.value !== null) {
                         if (!open) return;
                         setZen(null);
                     }
-                    if (ephemeral.value.panelOpen[sceneId] === open) return;
-                    ephemeral.value = {...ephemeral.value, panelOpen: {...ephemeral.value.panelOpen, [sceneId]: open}};
+                    const changed = ephemeral.value.scenePanelOpen !== open || Object.keys(ephemeral.value.panelOpen).length > 0;
+                    if (changed) {
+                        ephemeral.value = {...ephemeral.value, scenePanelOpen: open, panelOpen: {}};
+                        commitPanelPatch({open});
+                    }
+                },
+                setScenePanelHeight(height: number): void {
+                    const clamped = Math.max(80, Math.min(2000, Math.round(height)));
+                    if (ephemeral.value.panelHeight === clamped) return;
+                    ephemeral.value = {...ephemeral.value, panelHeight: clamped};
+                    commitPanelPatch({height: clamped});
+                },
+                setScenePanelContainer(container: string | null, viewId?: string | null): void {
+                    const nextView = viewId === undefined ? null : viewId;
+                    if ((ephemeral.value.panelContainer ?? null) === container && (ephemeral.value.panelView ?? null) === nextView) return;
+                    ephemeral.value = {...ephemeral.value, panelContainer: container, panelView: nextView};
+                    commitPanelPatch({container});
                 },
                 setSceneSidebarHidden(sceneId: string, hidden: boolean): void {
                     if (patchZen({directory: !hidden})) return;

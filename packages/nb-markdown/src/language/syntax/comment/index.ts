@@ -23,7 +23,7 @@ import {Mark as PMMark} from "@tiptap/pm/model";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {Plugin, PluginKey} from "@tiptap/pm/state";
 import type {EditorState, Transaction} from "@tiptap/pm/state";
-import {findWrapping, ReplaceStep} from "@tiptap/pm/transform";
+import {AddMarkStep, findWrapping, RemoveMarkStep, ReplaceStep} from "@tiptap/pm/transform";
 import type {Token} from "marked";
 
 import {escapeAttribute} from "@notnotype/nb-markdown-core";
@@ -126,12 +126,62 @@ const inheritKey = new PluginKey<Continuation | null>("nb-comment-inherit");
  * 整句话只有第一个字在批注里。所以补过之后记下“刚换进来的文字的末尾”（`Continuation`，插件状态），光标没有离开时紧接着
  * 在这里插入的行内文字也补上；光标被挪走（点击、方向键）、文档在别处改了（含撤销）就不再续。
  */
+/** 同一条批注跨 `done`/`body` 变更时的稳定身份：优先 `key`，没有 `key` 时退回 `id` 加意见。 */
+const markIdentity = (mark: PMMark): string =>
+    typeof mark.attrs.key === "string" && mark.attrs.key !== ""
+        ? mark.attrs.key
+        : `~${String(mark.attrs.id ?? "")}|${String(mark.attrs.body ?? "")}`;
+
+/**
+ * 同一事务里位于 `stepIndex` 之后的步骤对各批注身份的最新显式改动：
+ * - 被改成了新标记（如 `done: false -> true` 或改 `body`）时记录最新 `PMMark`；
+ * - 只被移除没再加回时记录为 `null`（不再补回旧标记）。
+ */
+function laterCommentUpdates(
+    transactions: ReadonlyArray<Transaction>,
+    trIndex: number,
+    stepIndex: number,
+): Map<string, PMMark | null> {
+    const updates = new Map<string, PMMark | null>();
+    for (let t = trIndex; t < transactions.length; t += 1) {
+        const steps = transactions[t]!.steps;
+        const fromStep = t === trIndex ? stepIndex + 1 : 0;
+        for (let s = fromStep; s < steps.length; s += 1) {
+            const next = steps[s]!;
+            if (next instanceof RemoveMarkStep && isCommentMark(next.mark)) {
+                updates.set(markIdentity(next.mark), null);
+            } else if (next instanceof AddMarkStep && isCommentMark(next.mark)) {
+                updates.set(markIdentity(next.mark), next.mark);
+            }
+        }
+    }
+    return updates;
+}
+
+/** 仅往尚未携带同身份批注标记的文字区间补加 `mark`，绝不让同一条批注在同一节点上出现 `done` 真假两份。 */
+function addCommentMarkIfAbsent(tr: Transaction, from: number, to: number, mark: PMMark): boolean {
+    const id = markIdentity(mark);
+    const commentType = mark.type;
+    const ranges: Array<{readonly from: number; readonly to: number}> = [];
+    tr.doc.nodesBetween(from, to, (node, pos, parent) => {
+        if (!node.isText || parent === null || !parent.isTextblock || !parent.type.allowsMarkType(commentType)) return true;
+        if (node.marks.some((existing) => isCommentMark(existing) && markIdentity(existing) === id)) return false;
+        const start = Math.max(from, pos);
+        const end = Math.min(to, pos + node.nodeSize);
+        if (end > start) ranges.push({from: start, to: end});
+        return false;
+    });
+    for (const range of ranges) tr.addMark(range.from, range.to, mark);
+    return ranges.length > 0;
+}
+
 function inheritComments(transactions: ReadonlyArray<Transaction>, before: EditorState, state: EditorState): Transaction | null {
     let appended: Transaction | null = null;
     let continuation: Continuation | null = null;
     const previous = inheritKey.getState(before) ?? null;
     transactions.forEach((tr, trIndex) => {
-        if (!tr.docChanged) return;
+        // 撤销与重做回放的是已记录的精确步骤（含同事务改批注 `done`），不能再把旧标记补回去。
+        if (!tr.docChanged || tr.getMeta("history$") !== undefined) return;
         tr.steps.forEach((step, index) => {
             if (!(step instanceof ReplaceStep) || step.slice.size === 0) return;
             const {from, to, slice} = step;
@@ -156,18 +206,38 @@ function inheritComments(transactions: ReadonlyArray<Transaction>, before: Edito
                 return;
             }
             if (marks.length === 0 || inserted.some((node) => node.marks.some((mark) => isCommentMark(mark) && !hasMark(marks, mark)))) return;
+            // 同事务后续步骤已经改过或移除的批注，按最新状态走，绝不把步前旧标记（例如旧 done:false）再叠回来。
+            const updates = laterCommentUpdates(transactions, trIndex, index);
+            const effective: PMMark[] = [];
+            for (const mark of marks) {
+                const id = markIdentity(mark);
+                if (updates.has(id)) {
+                    const latest = updates.get(id)!;
+                    if (latest !== null) effective.push(latest);
+                } else {
+                    effective.push(mark);
+                }
+            }
+            if (effective.length === 0) return;
             // 换进来的这一段在最终文档里的位置：映射过这一步之后的所有步。不用 `Mapping.appendMapping` 拼：它把切片底下的全部映射都追加进来，
             // 不管切片的范围。
             const mapLater = (pos: number, assoc: -1 | 1): number => transactions.slice(trIndex + 1).reduce((mapped, next) => next.mapping.map(mapped, assoc), tr.mapping.slice(index + 1).map(pos, assoc));
             const start = mapLater(from, 1);
             const end = mapLater(from + slice.size, -1);
             if (start >= end) return;
-            appended ??= state.tr;
-            for (const mark of marks) appended.addMark(start, end, mark);
-            continuation = {marks, end};
+            const targetTr = appended ?? state.tr;
+            let addedAny = false;
+            for (const mark of effective) {
+                if (addCommentMarkIfAbsent(targetTr, start, end, mark)) addedAny = true;
+            }
+            if (addedAny) appended = targetTr;
+            // 只要本次替换落在未处理批注里（即便换进来的字本身已带着同一标记而无需补加），就记下续写末尾，免得紧接着插字掉出批注。
+            const active = effective.filter((mark) => mark.attrs.done !== true);
+            if (active.length > 0) continuation = {marks: active, end};
         });
     });
-    return appended === null ? null : (appended as Transaction).setMeta(inheritKey, continuation);
+    if (appended === null && continuation === null) return null;
+    return (appended ?? state.tr).setMeta(inheritKey, continuation);
 }
 
 export const Comment = Mark.create({

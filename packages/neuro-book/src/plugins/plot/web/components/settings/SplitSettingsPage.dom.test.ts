@@ -1,4 +1,4 @@
-/** 设置里的“拆节拍”（SplitSettingsPage.md，docs/specs/plot/split.md 输出 13）：选模型、额外要求、只读的完整提示词。排版与展开的动画由截图看。 */
+/** 设置里的“拆节拍”（SplitSettingsPage.md，docs/specs/plot/split.md 输出 13）：展示“剧情整理”当前模型并可点过去改、额外要求、只读的完整提示词。 */
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -21,7 +21,6 @@ import {plotCatalogs} from "../../text";
 import SplitSettingsPage from "./SplitSettingsPage.vue";
 
 const port = testTextPort("zh-CN", {"nbook.plot": plotCatalogs, "nbook.models": modelsCatalogs, "nbook.settings": settingsCatalogs});
-const MODEL = splitSettings.settings["split.model"].key;
 const EXTRA = splitSettings.settings["split.extra"].key;
 
 const cleanup: Array<() => void> = [];
@@ -34,47 +33,52 @@ async function open(user: Record<string, string> = {}, snapshot: ModelsSnapshot 
     const options: SettingsPageSceneOptions = {plugin: "nbook.plot", settings: Object.values(splitSettings.settings) as ReadonlyArray<SettingDefinition<unknown>>, strict: true, user: {values: user}};
     const scene = createSettingsPageScene(options);
     const models = createSplitModels(createFakeModelsRemote(snapshot, {rows: SAMPLE_ROWS}).remote as unknown as Parameters<typeof createSplitModels>[0]);
-    const wrapper = mount(SplitSettingsPage, {props: {context: scene.context, settings: scene.settings, models}, global: {provide: provideText(port)}, attachTo: document.body});
+    let openedRole = 0;
+    const wrapper = mount(SplitSettingsPage, {props: {context: scene.context, settings: scene.settings, models, openRole: () => void (openedRole += 1)}, global: {provide: provideText(port)}, attachTo: document.body});
     cleanup.push(() => {
         wrapper.unmount();
         models.dispose();
         scene.host.dispose();
     });
-    const input = (): HTMLInputElement => wrapper.get<HTMLInputElement>("input[role='combobox']").element;
-    await waitUntil("能选模型", () => !input().disabled, {timeoutMs: 10_000});
-    await waitUntil("选用数据到齐", () => models.rows.value.rows.length > 0, {timeoutMs: 10_000});
+    await waitUntil("快照到达", () => models.snapshot.value !== null, {timeoutMs: 10_000});
+    const wanted = new Set(snapshot.roles.filter((role) => (role.id === "plot" || role.id === "main") && role.model !== null).map((role) => role.model!));
+    await waitUntil("引用取到", () => [...wanted].every((ref) => models.rows.value.lookup.has(ref)), {timeoutMs: 10_000});
     await flushPromises();
-    const pick = async (label: string): Promise<void> => {
-        input().focus();
-        input().click();
-        await flushPromises();
-        const option = [...document.querySelectorAll<HTMLElement>("[role='option']")].find((item) => item.textContent!.trim().startsWith(label))!;
-        option.dispatchEvent(new MouseEvent("mousedown", {bubbles: true}));
-        option.click();
-        await flushPromises();
-    };
     const part = (name: string): string => wrapper.get(`[data-split-prompt-part="${name}"] pre`).text();
-    return {wrapper, input, pick, part, user: () => scene.host.user.values()};
+    return {wrapper, part, user: () => scene.host.user.values(), openedRole: () => openedRole};
 }
 
-it("缺省跟着“主力”；选用途、选模型都写进设置，选回跟随就清掉", async () => {
-    // 样例里“主力”绑的那家没有密钥；这里看平常的样子。
-    const page = await open({}, {...SAMPLE_SNAPSHOT, roles: SAMPLE_SNAPSHOT.roles.map((role) => (role.id === "main" ? {...role, status: "ok" as const} : role))});
-    expect(page.input().value).toBe("跟随默认");
-    expect(page.wrapper.get("[data-split-model-follow]").text()).toContain("主力");
-    const row = SAMPLE_ROWS.anthropic![0]!;
-    await page.pick(row.name);
-    expect(page.user()).toEqual({[MODEL]: `anthropic/${row.id}`});
-    expect(page.input().value).toBe(row.name);
-    await page.pick("跟随默认");
-    expect(page.user()[MODEL] ?? "").toBe("");
+it("展示“剧情整理”和当前实际模型：跟主力时写出主力模型，单独绑定时写出自己的模型，点击后跳到默认模型页", async () => {
+    const healthyFollow = {
+        ...SAMPLE_SNAPSHOT,
+        roles: SAMPLE_SNAPSHOT.roles.map((role) => (role.id === "main" || role.id === "plot" ? {...role, status: "ok" as const} : role)),
+    };
+    const page = await open({}, healthyFollow);
+    expect(page.wrapper.find("input[role='combobox']").exists()).toBe(false);
+    expect(page.wrapper.get("[data-split-model-summary]").text()).toContain("剧情整理");
+    expect(page.wrapper.get("[data-split-model-summary]").text()).toContain("跟主力");
+    expect(page.wrapper.get("[data-split-model-summary]").text()).toContain("Claude Sonnet 4.5");
+    await page.wrapper.get("[data-split-model-link]").trigger("click");
+    expect(page.openedRole()).toBe(1);
+
+    const boundPlot = {
+        ...healthyFollow,
+        roles: healthyFollow.roles.map((role) => (role.id === "plot" ? {...role, model: "deepseek/deepseek-pro", status: "ok" as const} : role)),
+    };
+    const page2 = await open({}, boundPlot);
+    expect(page2.wrapper.get("[data-split-model-summary]").text()).toContain("剧情整理");
+    expect(page2.wrapper.get("[data-split-model-summary]").text()).toContain("DeepSeek Pro");
+    expect(page2.wrapper.get("[data-split-model-summary]").text()).not.toContain("跟主力");
 });
 
-it("选着的模型没了：写明用不了，下拉里仍看得到选的是谁", async () => {
-    const page = await open({[MODEL]: "anthropic/gone"});
-    await waitUntil("写出用不了", () => page.wrapper.find("[data-split-model-warning]").exists(), {timeoutMs: 10_000});
-    expect(page.wrapper.get("[data-split-model-warning]").text()).toContain("用不了");
-    expect(page.input().value).toBe("anthropic/gone");
+it("“剧情整理”所选模型不可用时写明用不了", async () => {
+    const brokenPlot = {
+        ...SAMPLE_SNAPSHOT,
+        roles: SAMPLE_SNAPSHOT.roles.map((role) => (role.id === "plot" ? {...role, model: "anthropic/gone", status: "unknown-model" as const} : role)),
+    };
+    const page = await open({}, brokenPlot);
+    expect(page.wrapper.get("[data-split-model-summary]").text()).toContain("剧情整理");
+    expect(page.wrapper.get("[data-split-model-summary]").text()).toContain("用不了");
 });
 
 it("额外要求离开输入框就存；提示词是完整的两段，要求接在正文后面、约束在它之后；复制的就是这两段", async () => {

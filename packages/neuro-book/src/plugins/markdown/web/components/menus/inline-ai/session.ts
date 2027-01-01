@@ -7,17 +7,20 @@
  * 不剩就停下生成、回到 `idle`。
  */
 
-import {applyInlineDraft, closeInlineDraft, decideInlineDraft, draftPlain, findInlineDraftPlace, inlineDraftPlace, inlineDrafts, inlineDraftSource, markInlineDrafts, openInlineDraft, plainInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
-import type {InlineDraftLabels, InlineDraftPlace, InlineDraftView} from "@notnotype/nb-markdown/editor";
+import {applyInlineDraft, closeInlineDraft, commentTouchedByRanges, decideInlineDraft, draftPlain, findInlineDraftPlace, inlineDraftPlace, inlineDrafts, inlineDraftSource, listComments, markInlineDrafts, openInlineDraft, plainInlineDraft, refOf, resetInlineDraft, resolveCommentInTransaction, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
+import type {CommentInfo, CommentRef, InlineDraftLabels, InlineDraftPlace, InlineDraftRejectReason, InlineDraftView} from "@notnotype/nb-markdown/editor";
 import {motionMs} from "@notnotype/nb-ui/composables";
 import type {Editor} from "@tiptap/core";
+import type {Node as PMNode} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
+import type {Mapping} from "@tiptap/pm/transform";
 import {computed, onScopeDispose, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import {INLINE_AFTER_CHARS, INLINE_BEFORE_CHARS, INLINE_BETWEEN_CHARS, INLINE_INSTRUCTION_MAX, INLINE_PLACES_MAX, INLINE_SELECTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
 import type {InlineAiService, InlineBeat, InlineChapter, InlineFailure, InlineRequest, InlineResult} from "nbook/plugins/inline-ai/shared/contracts";
 
+import {expandCommentSpans, expandSingleComment} from "./comment-span";
 import {typed} from "./typing";
 
 export type InlineTask = InlineRequest["task"];
@@ -37,14 +40,78 @@ interface Draft {
     readonly cut: boolean;
 }
 
+/** 批注跨事务跟踪信息：行内批注用稳定的内存 `group`（`key`），块批注用随事务映射的 `commentBlock` 节点起点 `pos`。 */
+type CommentTrack =
+    | {readonly block: false; readonly group: string}
+    | {readonly block: true; readonly pos: number};
+
+const trackOf = (info: CommentInfo): CommentTrack =>
+    info.block
+        ? {block: true, pos: info.segments[0]!.from}
+        : {block: false, group: info.group ?? info.identity};
+
+/**
+ * 在最新文档的未处理批注列表里认出 `spot` 对应的那一条：
+ * - 同文档事务（`mapping !== null`）：行内批注按稳定 `group` 认；块批注先按 `mapping.mapResult(pos, 1)` 映射后的节点位置认，
+ *   再以仍包裹草稿区间且意见一致的块批注兜底。真正被删或标了已处理时返回 undefined。
+ * - 换章回来/重载（`mapping === null`）：内存 `key` 与位置可能都变了，先试 `group`，否则按草稿区间包含/重合与内容指纹认。
+ */
+function matchComment(
+    spot: Pick<Spot, "comment" | "commentTrack">,
+    activeComments: readonly CommentInfo[],
+    draftRange: {readonly from: number; readonly to: number} | undefined,
+    mapping: Mapping | null,
+): CommentInfo | undefined {
+    const track = spot.commentTrack;
+    if (track === undefined) return undefined;
+    if (!track.block) {
+        const byGroup = activeComments.find((info) => !info.block && (info.group ?? info.identity) === track.group);
+        if (byGroup !== undefined || mapping !== null) return byGroup;
+        const ref = spot.comment;
+        if (ref === undefined) return undefined;
+        if (draftRange !== undefined) {
+            const inside = activeComments.find((info) => !info.block && info.body === ref.body && info.start < draftRange.to && info.end > draftRange.from);
+            if (inside !== undefined) return inside;
+        }
+        return activeComments.find((info) => !info.block && info.body === ref.body && info.quote === ref.quote);
+    }
+    if (mapping !== null) {
+        const mapped = mapping.mapResult(track.pos, 1);
+        if (!mapped.deleted) {
+            const atPos = activeComments.find((info) => info.block && info.segments[0]?.from === mapped.pos);
+            if (atPos !== undefined) return atPos;
+        }
+    }
+    const ref = spot.comment;
+    if (draftRange !== undefined) {
+        const wrapping = activeComments.find((info) => {
+            const seg = info.segments[0];
+            return info.block && seg !== undefined && seg.from < draftRange.from && draftRange.to < seg.to && (ref === undefined || info.body === ref.body);
+        });
+        if (wrapping !== undefined) return wrapping;
+    }
+    if (mapping === null && ref !== undefined) {
+        return activeComments.find((info) => info.block && info.body === ref.body && info.quote === ref.quote);
+    }
+    return undefined;
+}
+
 /** 这一轮管的一处。 */
 interface Spot {
     /** 编辑器里的草稿。 */
     readonly id: number;
     /** 正文与改写框里标的号，从 1 起。写要求时按正文里的先后排，开始写以后不再变。 */
     readonly number: number;
-    /** 原文开头几个字，在改写框里认它。 */
+    /** 原文开头几个字（批注来的则是原批注标出的字），在改写框里认它。 */
     readonly quote: string;
+    /** 这一处自己的修改意见（来自批注）；普通圈选为 undefined。 */
+    readonly note?: string;
+    /** 批注实际标出的局部字词（当草稿范围扩成了整句时发给模型）；与草稿原文相同时省略。 */
+    readonly focus?: string;
+    /** 对应的批注指纹；收下时在同一撤销步里把它标为已处理。 */
+    readonly comment?: CommentRef;
+    /** 对应的批注跨事务跟踪信息（行内按 `group`，块批注按映射位置）。 */
+    readonly commentTrack?: CommentTrack;
     readonly drafts: readonly Draft[];
     /** 看着第几版。 */
     readonly at: number;
@@ -78,6 +145,8 @@ interface Parked {
     readonly spots: ReadonlyArray<Spot & {readonly place: InlineDraftPlace; readonly rejected: readonly number[]}>;
     readonly currentId: number | null;
     readonly docked: boolean;
+    readonly overflow: number;
+    readonly overlapDeferred: number;
     readonly failure: InlineFailure | null;
     readonly plain: boolean;
     readonly run: Run | null;
@@ -98,19 +167,22 @@ export interface LostDraft {
     readonly numbers: readonly number[];
 }
 
-/** 改写框里的一处：标号、原文开头，与此刻到了哪一步。`missing` 是这一轮写完了、唯独它没有稿。 */
+/** 改写框里的一处：标号、原文开头（及可选的批注意见），与此刻到了哪一步。`missing` 是这一轮写完了、唯独它没有稿。 */
 export interface InlineSpot {
     readonly id: number;
     readonly number: number;
     readonly quote: string;
+    /** 来自批注时的意见；普通圈选为 undefined。 */
+    readonly note?: string;
     readonly state: "waiting" | "writing" | "ready" | "missing";
 }
 
-/** 刚写进正文的：收下了几处、撤销要退几步。 */
+/** 刚写进正文的：收下了几处、撤销要退几步；若有批注因没改到标出的字而留着未处理，记下条数供收尾条顺带说明。 */
 export interface AppliedDraft {
     readonly kind: "rewrite" | "insert";
     readonly places: number;
     readonly steps: number;
+    readonly untouchedComments?: number;
 }
 
 /** 刚整轮退回的：退了几处。撤回条留着的这一会儿还能原样找回来。 */
@@ -127,6 +199,10 @@ export interface OpenInline {
     readonly beat?: InlineBeat;
     /** 不等作者写要求，直接开始写（起稿菜单、底部的续写）。 */
     readonly start?: boolean;
+    /** 从底边小拉手打开时直接停在编辑区底部。 */
+    readonly docked?: boolean;
+    /** 单条“按批注改写”带来的原批注：发送时扩到整句，收下时标为已处理。 */
+    readonly comment?: CommentInfo;
 }
 
 export function createInlineAiSession(options: {
@@ -137,6 +213,8 @@ export function createInlineAiSession(options: {
     readonly labels: () => InlineDraftLabels;
     /** 作者往正在改的原文里打字、被拦下了。 */
     readonly onBlocked: () => void;
+    /** 收下前的底线校验（例如试写一遍 Markdown）；返回 false 时拒绝收下并保留草稿。 */
+    readonly validate?: (doc: PMNode) => boolean;
 }) {
     const {service, chapter} = options;
     const phase = ref<"idle" | InlineDraftView["phase"]>("idle");
@@ -153,8 +231,14 @@ export function createInlineAiSession(options: {
     /** 改写框落在编辑区底部：圈到第二处、或没选字就打开时，直到这一轮完。 */
     const docked = ref(false);
     const failure = ref<InlineFailure | null>(null);
+    /** 收下被底线守卫拦截的原因（未处理批注无处挂靠，或试写 Markdown 失败）；草稿留着，换操作即清。 */
+    const acceptBlocked = ref<InlineDraftRejectReason | null>(null);
     /** 又圈了一处，但已经圈满了。 */
     const full = ref(false);
+    /** 批注真正超过单次上限时，还有这么多条留到下一批处理。 */
+    const overflow = ref(0);
+    /** 因原范围与本批已选批注重叠而留到下一批处理的条数。 */
+    const overlapDeferred = ref(0);
     /** 编辑器里的几处草稿此刻的样子，按在正文里的先后。 */
     const views = shallowRef<readonly InlineDraftView[]>([]);
     const view = computed(() => views.value.find((item) => item.id === currentId.value) ?? null);
@@ -165,7 +249,7 @@ export function createInlineAiSession(options: {
     const applied = ref<AppliedDraft | null>(null);
     const dropped = shallowRef<DroppedDraft | null>(null);
     /** 刚整轮退回的那一份，与 `dropped` 同时有、同时没有。 */
-    let rejected: {readonly item: Parked; readonly steps: number; readonly places: number} | null = null;
+    let rejected: {readonly item: Parked; readonly steps: number; readonly places: number; readonly untouchedComments: number} | null = null;
     /** 刚作废的一份，作者拿走文字或关掉之前一直在。 */
     const lost = shallowRef<LostDraft | null>(null);
     /** 开过、接回过几次：换了一处时浮层据此重新定放哪一边。 */
@@ -179,9 +263,10 @@ export function createInlineAiSession(options: {
     let painted = 0;
     let undoTimer: ReturnType<typeof setTimeout> | null = null;
 
-    /** 这一轮里收下过几处、写了几步：作者中途自己改了正文就从头数，撤回条只退数得清的。 */
+    /** 这一轮里收下过几处、写了几步、有几条批注因没动到标出的字而留着未处理：作者中途自己改了正文就从头数，撤回条只退数得清的。 */
     let steps = 0;
     let places = 0;
+    let untouchedComments = 0;
 
     const spot = computed(() => spots.value.find((item) => item.id === currentId.value) ?? null);
     const current = computed(() => spot.value?.drafts[spot.value.at] ?? null);
@@ -201,13 +286,17 @@ export function createInlineAiSession(options: {
         currentId.value = null;
         docked.value = false;
         full.value = false;
+        overflow.value = 0;
+        overlapDeferred.value = 0;
         failure.value = null;
+        acceptBlocked.value = null;
         beat.value = null;
         instruction.value = "";
         refinement.value = "";
         resumed.value = false;
         steps = 0;
         places = 0;
+        untouchedComments = 0;
     }
     function forgetApplied(): void {
         if (undoTimer !== null) clearTimeout(undoTimer);
@@ -227,14 +316,53 @@ export function createInlineAiSession(options: {
             applied.value = null;
             steps = 0;
             places = 0;
+            untouchedComments = 0;
         }
         if (phase.value === "idle") return;
         views.value = inlineDrafts(editor.state);
-        if (mine) return;
+        // 本会话自己发起的改文档事务（例如先收下前面一处）也要同步映射剩余块批注的新位置与指纹，避免下一次打字认丢。
+        if (mine) {
+            if (transaction.docChanged && spots.value.some((item) => item.commentTrack !== undefined)) {
+                const activeComments = listComments(editor.state.doc);
+                spots.value = spots.value.map((item) => {
+                    if (item.commentTrack === undefined) return item;
+                    const draftRange = views.value.find((one) => one.id === item.id);
+                    const matched = matchComment(item, activeComments, draftRange, transaction.mapping);
+                    return matched === undefined ? item : {...item, comment: refOf(matched), commentTrack: trackOf(matched)};
+                });
+            }
+            return;
+        }
         const gone = spots.value.filter((item) => !views.value.some((one) => one.id === item.id));
-        if (gone.length === 0) return;
-        lose({gone, all: gone.length === spots.value.length, instruction: instruction.value, refinement: refinement.value, run: running});
-        remove(gone.map((item) => item.id));
+        if (gone.length > 0) {
+            lose({gone, all: gone.length === spots.value.length, instruction: instruction.value, refinement: refinement.value, run: running});
+            remove(gone.map((item) => item.id));
+        }
+        // 生成中、写要求或待收时，按稳定身份/映射位置核对批注：真被删掉或手动标了已处理才退出清单，并走“作废了可找回”提示，绝不静默丢稿。
+        if (transaction.docChanged && phase.value !== "idle" && spots.value.some((item) => item.commentTrack !== undefined)) {
+            const activeComments = listComments(editor.state.doc);
+            const droppedSpots: Spot[] = [];
+            const updated: Spot[] = [];
+            for (const item of spots.value) {
+                if (item.commentTrack === undefined) {
+                    updated.push(item);
+                    continue;
+                }
+                const draftRange = views.value.find((one) => one.id === item.id);
+                const matched = matchComment(item, activeComments, draftRange, transaction.mapping);
+                if (matched === undefined) droppedSpots.push(item);
+                else updated.push({...item, comment: refOf(matched), commentTrack: trackOf(matched)});
+            }
+            if (droppedSpots.length > 0) {
+                lose({gone: droppedSpots, all: droppedSpots.length === spots.value.length, instruction: instruction.value, refinement: refinement.value, run: running});
+                const droppedIds = droppedSpots.map((item) => item.id);
+                spots.value = updated;
+                act(() => closeInlineDraft(editor, droppedIds));
+                remove(droppedIds);
+            } else {
+                spots.value = updated;
+            }
+        }
     };
     /** 是这里自己在开、收草稿：少了的几处不是作废。 */
     let mine = false;
@@ -313,8 +441,9 @@ export function createInlineAiSession(options: {
         if (service === null || editor === null || !editor.isEditable) return false;
         const before = inlineDrafts(editor.state).map((item) => item.id);
         const kind = request.task === "rewrite" ? "rewrite" : "insert";
+        const expanded = kind === "rewrite" && request.comment !== undefined ? expandSingleComment(editor.state.doc, request.comment) : null;
         const id = act(() => {
-            const added = openInlineDraft(editor, {kind, ...labelled()});
+            const added = openInlineDraft(editor, {kind, ...(expanded === null ? {} : {at: {from: expanded.from, to: expanded.to}}), ...labelled()});
             if (added !== null) closeInlineDraft(editor, before);
             return added;
         });
@@ -330,18 +459,79 @@ export function createInlineAiSession(options: {
         task.value = request.task;
         beat.value = request.beat ?? null;
         instruction.value = request.instruction ?? "";
-        docked.value = kind === "insert";
+        docked.value = request.docked === true || kind === "insert";
         currentId.value = id;
+        if (expanded !== null) {
+            spots.value = [{
+                id,
+                number: 1,
+                quote: expanded.quote,
+                ...(expanded.focus === "" ? {} : {focus: expanded.focus}),
+                comment: refOf(expanded.comment),
+                commentTrack: trackOf(expanded.comment),
+                drafts: [],
+                at: 0,
+            }];
+        }
         arrange(editor);
         opened.value += 1;
         if (request.start === true) generate();
         return true;
     }
 
-    /** 写要求时再圈一处：这一句话也管它。盖着同一个字的换成这一处。圈满了、选区里没有字时返回 false。 */
+    /** 把本章未处理的批注（最多 `INLINE_PLACES_MAX` 条）一起载入底部行内编辑器，每处带上整句与自己的意见；超出的记在 `overflow`。 */
+    function openComments(comments: readonly CommentInfo[]): boolean {
+        const editor = options.editor();
+        if (service === null || editor === null || !editor.isEditable) return false;
+        const plan = expandCommentSpans(editor.state.doc, comments, INLINE_PLACES_MAX);
+        if (plan.items.length === 0) return false;
+        const before = inlineDrafts(editor.state).map((item) => item.id);
+        const created: Spot[] = [];
+        let extraSkipped = 0;
+        act(() => {
+            closeInlineDraft(editor, before);
+            for (const item of plan.items) {
+                const id = openInlineDraft(editor, {kind: "rewrite", at: {from: item.from, to: item.to}, ...labelled()});
+                if (id === null) {
+                    extraSkipped += 1;
+                    continue;
+                }
+                created.push({
+                    id,
+                    number: created.length + 1,
+                    quote: item.quote,
+                    note: item.comment.body.trim(),
+                    ...(item.focus === "" ? {} : {focus: item.focus}),
+                    comment: refOf(item.comment),
+                    commentTrack: trackOf(item.comment),
+                    drafts: [],
+                    at: 0,
+                });
+            }
+        });
+        if (created.length === 0) return false;
+        clear(true);
+        forgetApplied();
+        lost.value = null;
+        phase.value = "prompt";
+        task.value = "rewrite";
+        beat.value = null;
+        instruction.value = "";
+        docked.value = true;
+        overflow.value = plan.overflow + extraSkipped;
+        overlapDeferred.value = plan.overlapDeferred;
+        spots.value = created;
+        currentId.value = created[0]!.id;
+        arrange(editor);
+        opened.value += 1;
+        return true;
+    }
+
+    /** 写要求时再圈一处：这一句话也管它。盖着同一个字的换成这一处；原本在“接着写”时换成改写并保留写了一半的话。圈满了、选区里没有字时返回 false。 */
     function circle(): boolean {
         const editor = options.editor();
-        if (editor === null || phase.value !== "prompt" || task.value !== "rewrite") return false;
+        if (editor === null || phase.value !== "prompt" || (task.value !== "rewrite" && task.value !== "continue")) return false;
+        if (task.value === "continue") return open({task: "rewrite", instruction: instruction.value, docked: true});
         const {from, to} = editor.state.selection;
         // 盖着的几处会被换掉，不占数。
         full.value = views.value.filter((item) => item.to <= from || item.from >= to).length >= INLINE_PLACES_MAX;
@@ -396,15 +586,27 @@ export function createInlineAiSession(options: {
         running = run;
         asking.value = refine === "" ? instruction.value : refine;
         failure.value = null;
+        acceptBlocked.value = null;
         full.value = false;
         phase.value = "streaming";
         const previous = ids.length === 1 ? spots.value.find((item) => item.id === ids[0]) : undefined;
         // 本章参考永远全带，界面上不给关。
         const notes = (items: readonly string[] = []): string[] => items.slice(0, NOTES_MAX).map((item) => item.slice(0, NOTE_MAX));
+        const selectedSpots = ids.map((id) => spots.value.find((item) => item.id === id));
         const request: InlineRequest = {
             task: task.value,
             instruction: (refine === "" ? instruction.value : refine).trim().slice(0, INLINE_INSTRUCTION_MAX),
-            places: source.places.map((place) => ({...place})),
+            places: source.places.map((place, index) => {
+                const item = selectedSpots[index];
+                // 首轮生成与“再说一句，接着改”都带着这一处原本的批注意见，免得接着改时忘了原本为什么要改。
+                const note = item?.note !== undefined && item.note !== "" ? item.note.slice(0, INLINE_INSTRUCTION_MAX) : undefined;
+                const focus = item?.focus !== undefined && item.focus !== "" && item.focus !== place.selection ? item.focus.slice(0, INLINE_SELECTION_MAX) : undefined;
+                return {
+                    ...place,
+                    ...(note === undefined ? {} : {note}),
+                    ...(focus === undefined ? {} : {focus}),
+                };
+            }),
             after: source.after,
             beat: beat.value?.detail.slice(0, BEAT_MAX) ?? "",
             beats: notes(chapter.value?.beats.value.map((item) => item.detail)),
@@ -535,13 +737,15 @@ export function createInlineAiSession(options: {
         const item = spot.value;
         if (editor === null || item === null || phase.value !== "review" || item.drafts[item.at + by] === undefined) return;
         failure.value = null;
+        acceptBlocked.value = null;
         show(editor, item.id, item.at + by);
     }
 
-    /** 换到这一处；正在写、写要求时不换。 */
+    /** 换到这一处；正在写时不换。写要求时也允许定位看上下文。 */
     function pick(id: number): void {
         const editor = options.editor();
-        if (editor === null || phase.value !== "review" || !spots.value.some((item) => item.id === id)) return;
+        if (editor === null || (phase.value !== "review" && phase.value !== "prompt") || !spots.value.some((item) => item.id === id)) return;
+        acceptBlocked.value = null;
         currentId.value = id;
         mark(editor);
     }
@@ -556,6 +760,7 @@ export function createInlineAiSession(options: {
     function decide(id: number, hunk: number, accepted: boolean): void {
         const editor = options.editor();
         if (editor === null) return;
+        acceptBlocked.value = null;
         decideInlineDraft(editor, id, hunk, accepted);
         pick(id);
     }
@@ -568,7 +773,7 @@ export function createInlineAiSession(options: {
     function close(): void {
         const editor = options.editor();
         if (phase.value === "idle" || editor === null) return;
-        const done = {kind: task.value === "rewrite" ? "rewrite" as const : "insert" as const, places, steps};
+        const done: AppliedDraft = {kind: task.value === "rewrite" ? "rewrite" : "insert", places, steps, ...(untouchedComments > 0 ? {untouchedComments} : {})};
         const ids = spots.value.map((item) => item.id);
         clear(true);
         closeInlineDraft(editor, ids);
@@ -604,6 +809,8 @@ export function createInlineAiSession(options: {
             spots: kept,
             currentId: currentId.value,
             docked: docked.value,
+            overflow: overflow.value,
+            overlapDeferred: overlapDeferred.value,
             failure: failure.value,
             plain: view.value?.plain ?? false,
             run: running,
@@ -629,7 +836,7 @@ export function createInlineAiSession(options: {
     function dropAll(): void {
         const editor = options.editor();
         const item = editor === null || phase.value !== "review" ? null : snapshot(editor);
-        const before = {steps, places};
+        const before = {steps, places, untouchedComments};
         close();
         if (item === null) return;
         rejected = {item, ...before};
@@ -646,6 +853,7 @@ export function createInlineAiSession(options: {
         if (connect(editor, back.item) === "lost" || !counted) return;
         steps = back.steps;
         places = back.places;
+        untouchedComments = back.untouchedComments;
     }
 
     /**
@@ -660,11 +868,17 @@ export function createInlineAiSession(options: {
         return outcome;
     }
     function connect(editor: Editor, item: Parked): "resumed" | "lost" {
-        const back = item.spots.flatMap((spot) => {
+        const activeComments = listComments(editor.state.doc);
+        const back: Array<{readonly spot: Parked["spots"][number]; readonly id: number; readonly matched: CommentInfo | undefined}> = [];
+        for (const spot of item.spots) {
             const at = findInlineDraftPlace(editor.state.doc, spot.place);
-            const id = at === null ? null : openInlineDraft(editor, {kind: spot.place.kind, at, ...labelled()});
-            return id === null ? [] : [{spot, id}];
-        });
+            if (at === null) continue;
+            // 换章回来或文档重载时重新核对批注并刷新指纹与位置/内存组键；若离开期间该批注已被删掉或标已处理，归入作废可找回。
+            const matched = spot.commentTrack === undefined ? undefined : matchComment(spot, activeComments, at, null);
+            if (spot.commentTrack !== undefined && matched === undefined) continue;
+            const id = openInlineDraft(editor, {kind: spot.place.kind, at, ...labelled()});
+            if (id !== null) back.push({spot, id, matched});
+        }
         const gone = item.spots.filter((spot) => !back.some((one) => one.spot === spot));
         lost.value = null;
         if (gone.length > 0) lose({gone, all: back.length === 0, instruction: item.instruction, refinement: item.refinement, run: item.run});
@@ -677,7 +891,18 @@ export function createInlineAiSession(options: {
         refinement.value = item.refinement;
         failure.value = item.failure;
         docked.value = item.docked;
-        spots.value = back.map(({spot, id}) => ({id, number: spot.number, quote: spot.quote, drafts: spot.drafts, at: spot.at}));
+        overflow.value = item.overflow;
+        overlapDeferred.value = item.overlapDeferred;
+        spots.value = back.map(({spot, id, matched}) => ({
+            id,
+            number: spot.number,
+            quote: spot.quote,
+            ...(spot.note === undefined ? {} : {note: spot.note}),
+            ...(spot.focus === undefined ? {} : {focus: spot.focus}),
+            ...(matched !== undefined ? {comment: refOf(matched), commentTrack: trackOf(matched)} : spot.comment === undefined ? {} : {comment: spot.comment, ...(spot.commentTrack === undefined ? {} : {commentTrack: spot.commentTrack})}),
+            drafts: spot.drafts,
+            at: spot.at,
+        }));
         currentId.value = back.find((one) => one.spot.id === item.currentId)?.id ?? back[0]!.id;
         resumed.value = true;
         opened.value += 1;
@@ -704,17 +929,43 @@ export function createInlineAiSession(options: {
     }
 
     /**
-     * 收下：正看着的一处，或（`all`）剩下的每一处，每次是撤销里单独的一步。一处改动都没留时不写，返回 false。还有没定的就换到下一处。
+     * 收下：正看着的一处，或（`all`）剩下的每一处，每次是撤销里单独的一步；有对应批注的在同一事务里标成已处理，一次 Ctrl+Z 一起退。
+     * 一处改动都没留时不写，返回 false。还有没定的就换到下一处。
      */
     function accept(all = false): boolean {
         const editor = options.editor();
         if (editor === null || phase.value !== "review") return false;
         const ids = spots.value.filter((item) => all || item.id === currentId.value).map((item) => item.id);
         const kept = views.value.filter((item) => ids.includes(item.id) && (item.kind === "insert" || item.hunks.some((hunk) => hunk.accepted))).length;
-        if (!act(() => applyInlineDraft(editor, ids))) return false;
+        const commentById = new Map<number, CommentRef>();
+        for (const item of spots.value) if (ids.includes(item.id) && item.comment !== undefined) commentById.set(item.id, item.comment);
+        acceptBlocked.value = null;
+        let keptComments = 0;
+        const appliedNow = act(() => applyInlineDraft(editor, ids, {
+            ...(commentById.size === 0 ? {} : {
+                after: (tr, {ids: wrote, before, mapping, touched}) => {
+                    for (const id of wrote) {
+                        const target = commentById.get(id);
+                        if (target === undefined) continue;
+                        // 只有批注原本标出的那几个字真的收下了改动，才把这条批注标成已处理；只改了同句别处的留着未处理。
+                        if (commentTouchedByRanges(before, target, touched.get(id) ?? [])) {
+                            resolveCommentInTransaction(tr, before, target, mapping);
+                        } else {
+                            keptComments += 1;
+                        }
+                    }
+                },
+            }),
+            ...(options.validate === undefined ? {} : {validate: options.validate}),
+            onRejected: (reason) => {
+                acceptBlocked.value = reason;
+            },
+        }));
+        if (!appliedNow) return false;
         steps += 1;
         places += kept;
-        const done = {kind: task.value === "rewrite" ? "rewrite" as const : "insert" as const, places, steps};
+        untouchedComments += keptComments;
+        const done: AppliedDraft = {kind: task.value === "rewrite" ? "rewrite" : "insert", places, steps, ...(untouchedComments > 0 ? {untouchedComments} : {})};
         remove(ids);
         if (spots.value.length === 0) finish(done);
         return true;
@@ -738,16 +989,19 @@ export function createInlineAiSession(options: {
         refinement,
         asking,
         failure,
+        acceptBlocked,
         tooLong,
         full,
+        overflow,
+        overlapDeferred,
         docked,
         views,
         view,
         currentId,
         /** 这一轮还没定的几处。 */
-        spots: computed<readonly InlineSpot[]>(() => spots.value.map(({id, number, quote, drafts}) => {
+        spots: computed<readonly InlineSpot[]>(() => spots.value.map(({id, number, quote, note, drafts}) => {
             const drawn = views.value.find((item) => item.id === id)?.phase;
-            return {id, number, quote, state: drawn === "streaming" ? "writing" : drafts.length > 0 ? "ready" : phase.value === "review" ? "missing" : "waiting"};
+            return {id, number, quote, ...(note === undefined ? {} : {note}), state: drawn === "streaming" ? "writing" : drafts.length > 0 ? "ready" : phase.value === "review" ? "missing" : "waiting"};
         })),
         applied,
         current,
@@ -756,6 +1010,7 @@ export function createInlineAiSession(options: {
         version: computed(() => (spot.value?.at ?? 0) + 1),
         versions: computed(() => spot.value?.drafts.length ?? 0),
         open,
+        openComments,
         circle,
         generate,
         rush,

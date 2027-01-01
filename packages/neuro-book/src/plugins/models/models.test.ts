@@ -170,7 +170,7 @@ describe("压缩的触发点（输出 17）", () => {
 });
 
 describe("解析（输出 8）", () => {
-    test("角色未绑定为 role-unbound；没密钥为 no-credentials；设了密钥后能用，请求带上它；会话选的模型与 Profile 默认先于角色", async () => {
+    test("非主力角色未绑定跟主力，主力未绑定才报 role-unbound；没密钥为 no-credentials；设了密钥后能用，请求带上它；会话选的模型与 Profile 默认先于角色", async () => {
         const w = await world();
         const client = await w.window("w");
         const port = w.service.port((profile) => (profile === "lab.writer" ? {role: "deep"} : profile === "lab.pinned" ? {model: "nope/model"} : {}));
@@ -190,19 +190,26 @@ describe("解析（输出 8）", () => {
         expect((await resolution.call(request, new AbortController().signal, () => undefined)).stopReason).toBe("stop");
         expect(seen[0]!.authorization).toBe(`Bearer ${KEY}`);
 
-        expect(port.resolve(query({profile: "lab.writer"}))).toEqual({ok: false, code: "role-unbound", role: "deep"});
+        // 非主力角色（deep、fast、prose、plot、compaction）未绑定时自动跟主力。
+        expect(port.resolve(query({profile: "lab.writer"}))).toMatchObject({ok: true, info: {id: `${id}/qwen3:8b`}, role: "deep"});
         expect(port.resolve(query({profile: "lab.pinned"}))).toEqual({ok: false, code: "unknown-model"});
         expect(port.resolve(query({settings: {...CORE, model: `${id}/qwen3:8b`}, profile: "lab.writer"})).ok).toBe(true);
-        expect(port.resolve(query({purpose: "approval"}))).toEqual({ok: false, code: "role-unbound", role: "fast"});
-        expect(port.resolve(query({purpose: "compaction", role: "main"})).ok).toBe(true);
+        expect(port.resolve(query({purpose: "approval"}))).toMatchObject({ok: true, info: {id: `${id}/qwen3:8b`}, role: "fast"});
+        expect(port.resolve(query({purpose: "compaction"}))).toMatchObject({ok: true, info: {id: `${id}/qwen3:8b`}, role: "compaction"});
+        expect(port.resolve(query({role: "prose"}))).toMatchObject({ok: true, info: {id: `${id}/qwen3:8b`}, role: "prose"});
+        expect(port.resolve(query({role: "plot"}))).toMatchObject({ok: true, info: {id: `${id}/qwen3:8b`}, role: "plot"});
+
+        // 显式绑了坏模型的角色照旧报错，不悄悄回落到主力。
+        ok(await client.setRole({id: "deep", model: `${id}/missing-model`}));
+        expect(port.resolve(query({profile: "lab.writer"}))).toEqual({ok: false, code: "unknown-model", role: "deep"});
     });
 
-    test("会话选角色：跟着绑定走；没绑定是 role-unbound；角色不存在与空的是 unknown-model", async () => {
+    test("会话选角色：没绑定跟主力，主力也没绑才报 role-unbound；角色不存在与空的是 unknown-model", async () => {
         const w = await world();
         const client = await w.window("w");
         const port = w.service.port();
         const choose = (model: string) => port.resolve(query({settings: {...CORE, model}}));
-        expect(choose("role:deep")).toEqual({ok: false, code: "role-unbound", role: "deep"});
+        expect(choose("role:deep")).toEqual({ok: false, code: "role-unbound", role: "main"});
         expect(choose("role:没有这个角色")).toEqual({ok: false, code: "unknown-model"});
         expect(choose("role:")).toEqual({ok: false, code: "unknown-model"});
 
@@ -212,20 +219,50 @@ describe("解析（输出 8）", () => {
         const bound = choose("role:deep");
         if (!bound.ok) throw new Error(bound.code);
         expect(bound.info.id).toBe(`${id}/qwen3:8b`);
-        // 用途指名的角色仍然优先：压缩不跟着会话选的走。
-        expect(port.resolve(query({settings: {...CORE, model: "role:deep"}, purpose: "compaction"}))).toEqual({ok: false, code: "role-unbound", role: "compaction"});
+        // 用途指名的角色仍然优先：压缩不跟着会话选的 deep 走，主力未绑时仍报 role-unbound。
+        expect(port.resolve(query({settings: {...CORE, model: "role:deep"}, purpose: "compaction"}))).toEqual({ok: false, code: "role-unbound", role: "main"});
     });
 
-    test("第一次绑快速档时压缩跟着它（输出 14）；之后各改各的", async () => {
+    test("旧设置缺写正文与剧情整理时自动补上，保留用户自建角色且同名不冲突", async () => {
+        const w = await world();
+        const client = await w.window("w");
+        const file = JSON.parse(await readFile(w.settings.userFile, "utf8").catch(() => "{}")) as Record<string, unknown>;
+        file["nbook.models/roles"] = {
+            items: [
+                {id: "tiny", axis: "gradient", name: "", description: "", model: null},
+                {id: "fast", axis: "gradient", name: "", description: "", model: null},
+                {id: "main", axis: "gradient", name: "", description: "", model: null},
+                {id: "deep", axis: "gradient", name: "", description: "", model: null},
+                {id: "compaction", axis: "specialist", name: "", description: "", model: null},
+                {id: "custom-1", axis: "specialist", name: "剧情整理", description: "我的自建", model: null},
+            ],
+        };
+        await writeFile(w.settings.userFile, JSON.stringify(file));
+        await waitUntil("服务端读到旧设置并保留自建角色", () => {
+            w.settings.clock.advance(RELOAD_DELAY_MS);
+            return w.service.snapshot().roles.some((role) => role.id === "custom-1");
+        });
+        const snapshot = ok(await client.snapshot({}));
+        expect(snapshot.roles.map((role) => role.id)).toEqual(["tiny", "fast", "main", "deep", "compaction", "prose", "plot", "custom-1"]);
+        expect(snapshot.roles.find((role) => role.id === "prose")).toMatchObject({builtin: true, axis: "specialist", model: null});
+        expect(snapshot.roles.find((role) => role.id === "plot")).toMatchObject({builtin: true, axis: "specialist", model: null});
+        expect(snapshot.roles.find((role) => role.id === "custom-1")).toMatchObject({builtin: false, name: "剧情整理", description: "我的自建"});
+        expect(await client.removeRole({id: "prose"})).toMatchObject({ok: false, code: "builtin-role"});
+        expect(await client.removeRole({id: "plot"})).toMatchObject({ok: false, code: "builtin-role"});
+    });
+
+    test("第一次绑快速档时不顺手改动压缩角色（输出 14），压缩保持未绑定跟主力", async () => {
         const w = await world();
         const client = await w.window("w");
         const id = await addLocal(client);
+        ok(await client.setKey({provider: id, value: KEY}));
         ok(await client.upsertModel({provider: id, model: {id: "gemma3:12b", enabled: true, contextWindow: 8_000}}));
+        ok(await client.setRole({id: "main", model: `${id}/gemma3:12b`}));
         ok(await client.setRole({id: "fast", model: `${id}/qwen3:8b`}));
         const roles = () => Object.fromEntries(w.service.snapshot().roles.map((role) => [role.id, role.model]));
-        expect(roles()).toMatchObject({fast: `${id}/qwen3:8b`, compaction: `${id}/qwen3:8b`});
-        ok(await client.setRole({id: "fast", model: `${id}/gemma3:12b`}));
-        expect(roles()).toMatchObject({fast: `${id}/gemma3:12b`, compaction: `${id}/qwen3:8b`});
+        expect(roles()).toMatchObject({main: `${id}/gemma3:12b`, fast: `${id}/qwen3:8b`, compaction: null});
+        const compacted = w.service.port().resolve(query({purpose: "compaction"}));
+        expect(compacted.ok && compacted.info.id).toBe(`${id}/gemma3:12b`);
     });
 });
 

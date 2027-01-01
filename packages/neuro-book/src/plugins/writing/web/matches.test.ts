@@ -28,7 +28,7 @@ const written = (...ids: string[]): BeatInProse[] => ids.map((id) => ({id, writt
 function world(first: ChapterMatch | null = null) {
     const clock = new ManualClock();
     const runs = shallowRef<readonly FlowRunSummary[]>([]);
-    const store = {match: first, refuse: null as string | null, result: null as MatchResult | null};
+    const store = {match: first, refuse: null as string | null, refuseRole: undefined as string | undefined, result: null as MatchResult | null};
     const undone: string[] = [];
     const starts: unknown[] = [];
     let push: (match: ChapterMatch) => void = () => undefined;
@@ -39,7 +39,7 @@ function world(first: ChapterMatch | null = null) {
             result: async () => ({ok: true, value: store.result}),
             start: async (input: unknown) => {
                 starts.push(input);
-                return store.refuse === null ? {ok: true, value: {run: "m"}} : {ok: false, code: store.refuse, detail: {detail: ""}};
+                return store.refuse === null ? {ok: true, value: {run: "m"}} : {ok: false, code: store.refuse, detail: {detail: "", ...(store.refuseRole === undefined ? {} : {role: store.refuseRole})}};
             },
             events: {matched: {subscribe: async (_filter: unknown, sink: typeof push) => {
                 push = sink;
@@ -126,15 +126,23 @@ describe("正在对", () => {
         expect(w.see(open("a", "b"))).toMatchObject({phase: "needed"});
     });
 
-    test("点了就开始；服务端不肯的说原因，再点一次重来", async () => {
+    test("点了就开始；服务端不肯的说原因并指向对应角色，再点一次重来", async () => {
         const w = await known();
-        w.store.refuse = "no-model";
+        w.store.refuse = "unknown-model";
+        w.store.refuseRole = "plot";
         await w.matches.start(TARGET);
-        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.unbound"), settings: "roles", copy: false}});
+        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.unavailable"), settings: "roles", focus: "plot", copy: false}});
+        w.store.refuse = "no-model";
+        w.store.refuseRole = undefined;
+        await w.matches.start(TARGET);
+        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.unbound"), settings: "roles", focus: "main", copy: false}});
         w.store.refuse = null;
         await w.matches.start(TARGET);
         expect(w.see(open("a"))).toEqual({phase: "running", failure: null});
         expect(w.starts.at(-1)).toEqual({project: "P", requestId: "match:id", chapterId: CHAPTER, chapterPath: TARGET.path, chapterName: "渡口"});
+        w.run("m", "failed", "model-quota");
+        w.clock.advance(60_000);
+        expect(w.see(open("a"))).toEqual({phase: "needed", failure: {text: writingText("errors.quota"), settings: "roles", focus: "plot", copy: false}});
     });
 
     test("作者自己停下的不说原因；断了的说，对成了就不再提", async () => {
@@ -206,12 +214,13 @@ describe("对完以后说的那句", () => {
     });
 });
 
-test("没额度：说额度用完了、给“去设置”，底栏开着也给；断网这类只在底栏没开时说，给“再对一次”", async () => {
+test("没额度：说额度用完了、给“去设置”（指向剧情整理行），底栏开着也给；断网这类只在底栏没开时说，给“再对一次”", async () => {
     const w = await known();
     w.run("m", "failed", "model-quota");
     const {failure} = w.see(open("a"))!;
     expect(failure?.text).toEqual(writingText("errors.quota"));
-    expect([failedNotice(failure!, true), failedNotice(failure!, false)]).toEqual(["providers", "providers"]);
+    expect(failure?.focus).toBe("plot");
+    expect([failedNotice(failure!, true), failedNotice(failure!, false)]).toEqual(["roles", "roles"]);
     w.run("m", "failed", "model-network");
     const offline = w.see(open("a"))!.failure!;
     expect([failedNotice(offline, true), failedNotice(offline, false)]).toEqual([null, "again"]);

@@ -13,7 +13,7 @@ import type {CoreSettings, JsonValue, ModelPort, ModelRequest, ModelResponse, To
 import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 import {CANON_CAUSAL_CHECKS_POINT, ON_CANON_CAUSAL_CHECKS} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CausalChecks} from "nbook/plugins/canon/shared/contracts";
-import {modelsKey} from "nbook/plugins/models/shared/contracts";
+import {modelsKey, NBOOK_MODEL_ROLES} from "nbook/plugins/models/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {workflowHostKey} from "nbook/plugins/workflow/shared/contracts";
 import {projectsKey} from "nbook/shared/projects";
@@ -29,7 +29,7 @@ import {plotSplitContract, plotSplitWorkContract} from "../shared/split";
 import {splitSettings} from "../shared/split-settings";
 import type {SplitChoices} from "../shared/split-settings";
 import {remoteSplit, splitFlow} from "./split-flow";
-const ROLES: Readonly<Record<CheckRole, string>> = {ledger: "main", reader: "fast"};
+const ROLES: Readonly<Record<CheckRole, string>> = {ledger: NBOOK_MODEL_ROLES.plot, reader: "fast"};
 const TOOL_ID = "plot.answer";
 const PROFILE = "nbook.plot.check";
 const SETTINGS: CoreSettings = {model: null, effort: null, approvalMode: "ask", readOnly: true};
@@ -137,9 +137,9 @@ export const plotServerPlugin: PluginDefinition = {
             };
             const flows = workflow.status === "resolved" ? workflow.instance : null;
             const choices = (): SplitChoices => {
-                if (settings.status !== "resolved") return {model: "", extra: ""};
-                const {"split.model": model, "split.extra": extra} = splitSettings.settings;
-                return {model: settings.instance.get(model), extra: settings.instance.get(extra)};
+                if (settings.status !== "resolved") return {extra: ""};
+                const {"split.extra": extra} = splitSettings.settings;
+                return {extra: settings.instance.get(extra)};
             };
             const work = (project: string) => context.remote.use(plotSplitWorkContract).at({project});
             if (flows !== null) {

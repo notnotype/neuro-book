@@ -75,6 +75,7 @@ type WritingCompanionProps = {
     /** 此刻停靠得了；为假时“停靠到右侧”不可用、悬停写原因。缺省真。 */
     dockable?: boolean;
     topInset: number;
+    bottomInset?: number;
 };
 
 type WritingCompanionEmits = {

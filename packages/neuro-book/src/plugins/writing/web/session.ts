@@ -26,7 +26,7 @@ import type {ContractOverrides, DraftPlacement, KeepSpan, ReviewVerdict, Settled
 import {appendedDraft, draftTail, splitChapter} from "../shared/landing";
 import {chapterTarget, usable} from "./chapters";
 import type {ChapterTarget} from "./chapters";
-import {failureOf, reasonText, say} from "./failures";
+import {failureOf, failureRoleOf, reasonText, say} from "./failures";
 
 /** 收下以后编辑器最晚这么久读到新正文；打着字的，停下来才交给它。 */
 const REREAD_MS = 15_000;
@@ -219,7 +219,8 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
         const started = await remote.start({...request, project, requestId: options.newId(), chapterId: target.chapterId, chapterPath: target.path, ...named(target.address)});
         if (!started.ok) {
             report(`writing: start failed: ${started.code}`);
-            return {ok: false, failure: failureOf(started.code)};
+            const role = failureRoleOf(started.detail) ?? (started.code === "role-unbound" || started.code === "no-model" ? "main" : "prose");
+            return {ok: false, failure: failureOf(started.code, role)};
         }
         if (baseline !== null) baselines.set(started.value.run, baseline.hash);
         return {ok: true, run: started.value.run};

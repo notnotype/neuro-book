@@ -237,7 +237,7 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
                         </span>
                         <span class="provider-rail__name">{{ item.label }}</span>
                         <span
-                            v-if="item.alert"
+                            v-if="item.alert && selected !== subKey(item.id)"
                             class="provider-rail__alert-dot"
                             data-tone="danger"
                             data-nav-alert-dot

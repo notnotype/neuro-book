@@ -471,7 +471,7 @@ export const fixtures: LabFixture[] = [
         component: "WorkbenchSceneBar",
         scenes: (() => {
             const base = {
-                width: 1440, project: "星瑕" as string | null, book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, activeSceneId: "nbook.scene.writing", appearance: "light" as const, menuItems: [{id: "file", label: "文件"}, {id: "settings", label: "软件设置"}],
+                width: 1440, project: "星瑕" as string | null, book: {title: "星瑕", color: "#2f63a8", open: false, out: false}, activeSceneId: "nbook.scene.writing", menuItems: [{id: "file", label: "文件"}, {id: "settings", label: "软件设置"}],
                 scenes: [
                     {id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"},
                     {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"},

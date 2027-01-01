@@ -65,16 +65,16 @@ export function splitFlow(work: SplitWork, choices: ReadSplitChoices): FlowDefin
                     const prompt = worldRead(await work.prompt(project, input as unknown as SplitInput));
                     if (prompt === null) throw new FlowError(SPLIT_FAILURES.empty, "nothing left to split");
                     // 设置在这一步读一次、随结果记下：这次拆分里后面的重发都照它，中途改设置从下一次起算。
-                    const {model, extra} = choices();
-                    return json({...prompt, user: withExtra(prompt.user, extra), model});
+                    const {extra} = choices();
+                    return json({...prompt, user: withExtra(prompt.user, extra)});
                 }),
             },
             split: {
                 kind: "model",
                 label: "拆成节拍",
                 run: async (input, context) => {
-                    const {system, user, maxTokens, model} = input as unknown as SplitPrompt & {readonly model: string};
-                    const reply = await context.generate({...(model === "" ? {role: SPLIT_ROLE} : {model}), system, user, maxTokens, stream: {channel: "main"}, returnOnLength: true});
+                    const {system, user, maxTokens} = input as unknown as SplitPrompt;
+                    const reply = await context.generate({role: SPLIT_ROLE, system, user, maxTokens, stream: {channel: "main"}, returnOnLength: true});
                     return {text: reply.text, cut: reply.stopReason === "length"};
                 },
             },
@@ -118,11 +118,12 @@ export function remoteSplit(flows: WorkflowHost, models: ModelPort | null, choic
     return {
         methods: {
             start: async ({project, requestId, window, name, ...input}) => {
-                const chosen = choices().model;
-                const model = models?.resolve({settings: {model: chosen === "" ? null : chosen, effort: null, approvalMode: "ask", readOnly: true}, purpose: "background", profile: SPLIT_FLOW, ...(chosen === "" ? {role: SPLIT_ROLE} : {})}) ?? {ok: false as const, code: "no-model"};
-                // 单独给拆节拍选的用不了，不是没接模型：说清是哪一个，也不悄悄换成“主力”。
-                if (!model.ok && chosen !== "" && models !== null) return refused(model.code === "no-credentials" ? model.code : SPLIT_FAILURES.model);
-                if (!model.ok) return {ok: false, code: "unconfigured", detail: {code: model.code}};
+                const model = models?.resolve({settings: {model: null, effort: null, approvalMode: "ask", readOnly: true}, purpose: "background", profile: SPLIT_FLOW, role: SPLIT_ROLE}) ?? {ok: false as const, code: "no-model"};
+                if (!model.ok) {
+                    if (model.code === "no-credentials") return refused(model.code);
+                    if (model.code === "unknown-model") return refused(SPLIT_FAILURES.model);
+                    return {ok: false, code: "unconfigured", detail: {code: model.code}};
+                }
                 const listed = await flows.list(project);
                 if (!listed.ok) return refused(listed.code);
                 const key = splitKey(input.chapter);

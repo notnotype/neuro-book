@@ -77,4 +77,19 @@ describe("模型选择器的选项", () => {
         expect(described[0]).toEqual({kind: "text", ns: "nbook.models", key: "roles.builtin.main.description"});
         expect(described.slice(1)).toEqual(["写番外", undefined]);
     });
+
+    test("非主力角色未绑定时标 followingMain 并继承主力的模型名、图标与思考档", () => {
+        const main = {...snapshot.roles[0]!, effort: "high" as const};
+        const roles = [
+            main,
+            {id: "prose", axis: "specialist" as const, builtin: true, name: "", description: "", model: null, effort: null, icon: null, status: "ok" as const},
+            {id: "plot", axis: "specialist" as const, builtin: true, name: "", description: "", model: "ds-1/deepseek-pro", effort: "low" as const, icon: null, status: "ok" as const},
+        ];
+        const options = roleOptions({...snapshot, roles}, new Map([["ds-2/deepseek-flash", {name: "DeepSeek Flash"}], ["ds-1/deepseek-pro", {name: "DeepSeek Pro"}]]));
+        expect(options[0]).toMatchObject({id: "main", modelLabel: "DeepSeek Flash", effort: "high"});
+        expect(options[0]?.followingMain).toBeUndefined();
+        expect(options[1]).toMatchObject({id: "prose", followingMain: true, modelLabel: "DeepSeek Flash", modelIcon: {kind: "url"}, effort: "high"});
+        expect(options[2]).toMatchObject({id: "plot", modelLabel: "DeepSeek Pro", effort: "low"});
+        expect(options[2]?.followingMain).toBeUndefined();
+    });
 });

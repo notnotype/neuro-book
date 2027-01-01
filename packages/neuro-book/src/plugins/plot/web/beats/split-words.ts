@@ -34,23 +34,23 @@ const HINTS = {
     "cheat.split.failed.empty": "cheat.split.hint.empty",
     "cheat.split.failed.model": "cheat.split.hint.model",
 } as const;
-/** 要去设置里换模型、换密钥的。 */
-const IN_SETTINGS = new Set<string>(["cheat.split.failed.auth", "cheat.split.failed.quota", "cheat.split.failed.tooLong", "cheat.split.failed.model"]);
+/** 去默认模型里换“剧情整理”模型的。 */
+const TO_ROLE = new Set<string>(["cheat.split.failed.quota", "cheat.split.failed.tooLong", "cheat.split.failed.model"]);
+/** 去服务商页看密钥的。 */
+const TO_MODELS = new Set<string>(["cheat.split.failed.auth"]);
 
 export interface SplitFailureWords {
     readonly title: string;
     readonly detail: string;
-    /** 旁边的“去设置”到哪儿：服务商页，或“拆节拍”那一处；null 是不给。 */
-    readonly settings: "models" | "split" | null;
+    /** 旁边的“去设置”到哪儿：服务商页、默认模型的“剧情整理”行，或“拆节拍”那一处；null 是不给。 */
+    readonly settings: "models" | "role" | "split" | null;
 }
-const UNSET: SplitChoices = {model: "", extra: ""};
-/** `choices` 是作者在“拆节拍”设置里存着的：单独选了模型，要换的就是那一个；写了额外要求，模型可能照它答成了别的样子。 */
+const UNSET: SplitChoices = {extra: ""};
+/** `choices` 是作者在“拆节拍”设置里存着的：写了额外要求，模型可能照它答成了别的样子。 */
 export function splitFailureWords(code: string, text: PlotText, choices: SplitChoices = UNSET): SplitFailureWords {
     const key = code in WORDS ? WORDS[code as keyof typeof WORDS] : "cheat.split.failed.other";
     const title = text(key);
     if (key === "cheat.split.failed.unreadable" && choices.extra.trim() !== "") return {title, detail: text("cheat.split.hint.unreadableExtra"), settings: "split"};
-    const own = choices.model !== "";
-    if (key === "cheat.split.failed.auth" && own) return {title, detail: text("cheat.split.hint.authOwn"), settings: "split"};
     const detail = text(key in HINTS ? HINTS[key as keyof typeof HINTS] : "cheat.split.hint.other");
-    return {title, detail, settings: !IN_SETTINGS.has(key) ? null : own || key === "cheat.split.failed.model" ? "split" : "models"};
+    return {title, detail, settings: TO_ROLE.has(key) ? "role" : TO_MODELS.has(key) ? "models" : null};
 }

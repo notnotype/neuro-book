@@ -82,13 +82,15 @@ export const SAMPLE_LOGIN_PROVIDERS: SnapshotProvider[] = [
 const role = (id: string, axis: SnapshotRole["axis"], model: string | null, status: SnapshotRole["status"], extra: Partial<SnapshotRole> = {}): SnapshotRole => ({id, axis, builtin: true, name: "", description: "", model, effort: null, icon: null, status, ...extra});
 
 export const SAMPLE_ROLES: SnapshotRole[] = [
-    role("tiny", "gradient", null, "unbound"),
-    // fast 绑的模型不推理，存着的档位仍显示、能清除；main 设了默认档；自建的 polish 有自己的图标。
+    role("tiny", "gradient", null, "no-credentials"),
+    // fast 绑的模型不推理，存着的档位仍显示、能清除；main 设了默认档；内置专精含压缩、写正文、剧情整理；自建的 polish 有自己的图标。
     role("fast", "gradient", "deepseek/deepseek-flash", "ok", {effort: "low"}),
     role("main", "gradient", "anthropic/claude-sonnet-4-5", "no-credentials", {effort: "high"}),
     role("deep", "gradient", "deepseek/deepseek-legacy", "unknown-model"),
     role("compaction", "specialist", "deepseek/deepseek-flash", "ok"),
-    role("polish", "specialist", null, "unbound", {builtin: false, name: "润色", description: "改写段落的措辞"}),
+    role("prose", "specialist", null, "no-credentials"),
+    role("plot", "specialist", null, "no-credentials"),
+    role("polish", "specialist", null, "no-credentials", {builtin: false, name: "润色", description: "改写段落的措辞"}),
 ];
 
 /** 在线目录：三小时前取过一份。 */

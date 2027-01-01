@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** 改写框正在写、写完以后的那一行：停下，或收下、退回、接着改（同名 .md）。 */
+import type {InlineDraftRejectReason} from "@notnotype/nb-markdown/editor";
 import {Button, IconButton, Textarea} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onMounted, useTemplateRef, watch} from "vue";
 
@@ -16,6 +17,8 @@ const props = withDefaults(defineProps<{
     streaming: boolean;
     /** 说的是哪一处：换了一处，回车重新等一会儿才算收下。 */
     place: number | null;
+    /** 多处对照时，当前这一处对外展示的编号（1 起）：画在这一排左端，标明这一排管的是这一处。 */
+    spotNumber?: number | null;
     /** 几处一起写时，这一处模型没写出来（或停在它前面）。 */
     missing: boolean;
     /** 正在写时写在这一行里的要求。 */
@@ -32,11 +35,13 @@ const props = withDefaults(defineProps<{
     plain: boolean;
     cut: boolean;
     failure: InlineFailure | null;
+    /** 收下被底线校验拦截的原因（未处理批注无处挂靠，或试写 Markdown 失败）。 */
+    acceptBlocked?: InlineDraftRejectReason | null;
     /** 换文档回来时接上的：不抢焦点。 */
     quiet: boolean;
     /** 收下、退回正在办：先不能再点。 */
     busy?: boolean;
-}>(), {busy: false});
+}>(), {busy: false, acceptBlocked: null});
 defineSlots<{
     /** 几个动作前面再放一个按钮（整章的稿：看这一次的运行图）。 */
     tools?: () => unknown;
@@ -95,7 +100,7 @@ onMounted(() => {
 });
 
 function onKeydown(event: KeyboardEvent): void {
-    if (event.isComposing || !(event.target instanceof HTMLElement)) return;
+    if (event.isComposing || event.keyCode === 229 || !(event.target instanceof HTMLElement)) return;
     if (props.streaming) {
         if (event.target === root.value && (event.key === "Enter" || event.key === " ")) {
             event.preventDefault();
@@ -115,7 +120,7 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
     <div
         ref="root"
-        class="markdown-ai-bar"
+        class="markdown-ai-bar nb-inline-draft-pen"
         role="group"
         tabindex="-1"
         :aria-label="text(chapter ? 'ai.chapter.label' : props.kind === 'insert' ? 'ai.reviewInsert' : 'ai.review')"
@@ -133,7 +138,10 @@ function onKeydown(event: KeyboardEvent): void {
         </div>
         <template v-else>
             <div class="markdown-ai-bar__row" data-ready>
-                <span class="markdown-ai-bar__lead" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
+                <span v-if="props.spotNumber != null" class="markdown-ai-bar__spot-wrap" aria-hidden="true">
+                    <span class="markdown-ai-bar__spot" data-inline-ai-bar-spot>{{ props.spotNumber }}</span>
+                </span>
+                <span v-else class="markdown-ai-bar__lead" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
                 <Textarea v-model="refinement" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="22px" class="markdown-ai-bar__input" :placeholder="text(chapter && props.missing ? 'ai.chapter.placeholderMissing' : 'ai.refine')" :aria-label="text('ai.refineLabel')" :maxlength="INLINE_INSTRUCTION_MAX" data-inline-ai-refine />
                 <div class="markdown-ai-bar__tail">
                     <slot name="tools" />
@@ -156,6 +164,10 @@ function onKeydown(event: KeyboardEvent): void {
                 <span v-else-if="props.kind !== 'rewrite'">{{ text("ai.statInsert", {count: props.length}) }}</span>
                 <span v-if="props.cut" class="markdown-ai-bar__cut" data-inline-ai-cut>{{ text(chapter ? "ai.chapter.cut" : "ai.cut") }}</span>
                 <slot name="note" />
+            </p>
+            <p v-if="props.acceptBlocked !== null" class="markdown-ai-bar__blocked" role="alert" data-inline-ai-accept-blocked>
+                <span class="i-lucide-circle-alert" aria-hidden="true" />
+                <span>{{ text(props.acceptBlocked === "comment-unplaceable" ? "ai.acceptBlocked.commentUnplaceable" : "ai.acceptBlocked.unrepresentable") }}</span>
             </p>
             <slot name="failure"><MarkdownAiFailure v-if="props.failure !== null" :failure="props.failure" @settings="emit('settings', props.failure)" /></slot>
         </template>
@@ -186,6 +198,28 @@ function onKeydown(event: KeyboardEvent): void {
     height: 30px;
     color: var(--accent-main);
     font-size: 15px;
+    place-items: center;
+}
+
+.markdown-ai-bar__spot-wrap {
+    display: grid;
+    flex-shrink: 0;
+    width: 16px;
+    height: 30px;
+    place-items: center;
+}
+
+.markdown-ai-bar__spot {
+    display: grid;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--nb-inline-draft-pen);
+    color: var(--bg-panel);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1;
     place-items: center;
 }
 
@@ -260,6 +294,23 @@ function onKeydown(event: KeyboardEvent): void {
     color: var(--text-muted);
     font-size: var(--text-xs);
     line-height: 18px;
+}
+
+.markdown-ai-bar__blocked {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0 14px 9px 37px;
+    color: var(--status-danger);
+    font-size: var(--text-xs);
+    line-height: 18px;
+}
+
+.markdown-ai-bar__blocked > :first-child {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
 }
 
 .markdown-ai-bar__note .markdown-ai-bar__cut {

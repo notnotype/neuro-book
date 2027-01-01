@@ -148,13 +148,16 @@ onBeforeUnmount(() => {
     leaving = true;
 });
 
-/** 组字中的回车与 Esc 归输入法；Ctrl+Enter（macOS 上 ⌘Enter）保存，Esc 取消，回车换行。 */
+/** 输入法正在组字：`isComposing`，或 WebKit/旧浏览器组字结束最后一个键的 `keyCode` 229。 */
+const composing = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
+
+/** 组字中的回车与 Esc 归输入法；回车（及 Ctrl/⌘+Enter）直接保存，Shift+Enter 换行，Esc 取消。 */
 function onKeydown(event: KeyboardEvent): void {
-    if (props.mode !== "write" || event.isComposing) return;
+    if (props.mode !== "write" || composing(event)) return;
     if (event.key === "Escape") {
         event.preventDefault();
         emit("cancel");
-    } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+    } else if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         save();
     }

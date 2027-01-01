@@ -32,6 +32,8 @@ const props = withDefaults(defineProps<{
     dockInset?: number;
     /** 宿主顶部固定栏让位高度（px），同时用于 float 顶部钳制与 dock 顶距；默认 0。 */
     topInset?: number;
+    /** 宿主底部固定栏让位高度（px），同时用于 float 底部钳制、dock 底距与 bottom-* collapsed 停靠位；默认 0。 */
+    bottomInset?: number;
     /** float 拖拽与视口缩放时的边缘安全边距（px）；默认 12。 */
     viewportMargin?: number;
     /** float 未拖拽时的初始右距（px）；默认 22。 */
@@ -62,6 +64,7 @@ const props = withDefaults(defineProps<{
     dockWidth: 372,
     dockInset: 14,
     topInset: 0,
+    bottomInset: 0,
     viewportMargin: 12,
     floatRight: 22,
     floatBottom: 18,
@@ -137,8 +140,9 @@ function clampCoords(rawX: number, rawY: number, width: number, height: number):
     const vp = viewportBounds();
     const margin = Math.max(0, props.viewportMargin);
     const minTop = Math.max(margin, props.topInset + margin);
+    const bottomReserve = Math.max(margin, props.bottomInset + margin);
     const maxX = Math.max(margin, vp.width - width - margin);
-    const maxY = Math.max(minTop, vp.height - height - margin);
+    const maxY = Math.max(minTop, vp.height - height - bottomReserve);
     return {
         x: Math.round(Math.min(Math.max(margin, rawX), maxX)),
         y: Math.round(Math.min(Math.max(minTop, rawY), maxY)),
@@ -252,8 +256,8 @@ watch(() => props.mode, (nextMode) => {
     }
 });
 
-// 恢复来的位置可能是在更大的窗口里存的：挂上时与宿主换位置时都收回视口里。
-watch(() => props.position, clampPosition, {flush: "post"});
+// 恢复来的位置可能是在更大的窗口里存的：挂上时与宿主换位置或底栏让位时都收回视口里。
+watch([() => props.position, () => props.bottomInset], clampPosition, {flush: "post"});
 
 onMounted(() => {
     window.addEventListener("resize", clampPosition);
@@ -275,15 +279,16 @@ const shellStyle = computed<CSSProperties>(() => {
     if (props.mode === "dock") {
         const inset = Math.max(0, props.dockInset);
         const top = Math.max(0, props.topInset) + inset;
+        const bottom = Math.max(0, props.bottomInset) + inset;
         const dockW = Math.max(0, props.dockWidth);
         return {
             ...base,
             top: `${String(top)}px`,
             right: `${String(inset)}px`,
-            bottom: `${String(inset)}px`,
+            bottom: `${String(bottom)}px`,
             left: "auto",
             width: `min(${String(dockW)}px, calc(100% - ${String(inset * 2)}px))`,
-            height: `calc(100% - ${String(top + inset)}px)`,
+            height: `calc(100% - ${String(top + bottom)}px)`,
         };
     }
 
@@ -293,6 +298,7 @@ const shellStyle = computed<CSSProperties>(() => {
     const pos = activePosition.value;
     // 百分比按固定定位的包含块算（平时就是视口）；没拖过时右边留的是 `floatRight`，不是安全边距，左边才不会贴边。
     const sides = margin + (pos === null ? Math.max(margin, props.floatRight) : margin);
+    const floatBottom = Math.max(0, props.bottomInset) + Math.max(0, props.floatBottom);
 
     return {
         ...base,
@@ -300,23 +306,24 @@ const shellStyle = computed<CSSProperties>(() => {
         ...(heightValue ? {height: heightValue} : {}),
         ...(pos !== null
             ? {left: `${String(pos.x)}px`, top: `${String(pos.y)}px`, right: "auto", bottom: "auto"}
-            : {right: `${String(Math.max(0, props.floatRight))}px`, bottom: `${String(Math.max(0, props.floatBottom))}px`, left: "auto", top: "auto"}),
+            : {right: `${String(Math.max(0, props.floatRight))}px`, bottom: `${String(floatBottom)}px`, left: "auto", top: "auto"}),
     };
 });
 
 const collapsedStyle = computed<CSSProperties>(() => {
     const offset = `${String(Math.max(0, props.collapsedOffset))}px`;
     const topOffset = `${String(Math.max(0, props.topInset) + Math.max(0, props.collapsedOffset))}px`;
+    const bottomOffset = `${String(Math.max(0, props.bottomInset) + Math.max(0, props.collapsedOffset))}px`;
     const base: CSSProperties = {zIndex: effectiveZIndex.value};
     switch (props.collapsedCorner) {
         case "bottom-left":
-            return {...base, left: offset, bottom: offset};
+            return {...base, left: offset, bottom: bottomOffset};
         case "top-right":
             return {...base, right: offset, top: topOffset};
         case "top-left":
             return {...base, left: offset, top: topOffset};
         default:
-            return {...base, right: offset, bottom: offset};
+            return {...base, right: offset, bottom: bottomOffset};
     }
 });
 

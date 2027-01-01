@@ -20,9 +20,11 @@ import {Extension} from "@tiptap/core";
 import type {Editor} from "@tiptap/core";
 import type {Mark, Node as PMNode, NodeRange} from "@tiptap/pm/model";
 import {Plugin, PluginKey, TextSelection} from "@tiptap/pm/state";
-import type {EditorState} from "@tiptap/pm/state";
+import type {EditorState, Transaction} from "@tiptap/pm/state";
 import {findWrapping} from "@tiptap/pm/transform";
 import {Decoration, DecorationSet} from "@tiptap/pm/view";
+
+import {newCommentKey} from "../language/syntax/comment";
 
 interface Range {
     from: number;
@@ -270,6 +272,317 @@ export function setCommentBody(editor: Editor, ref: CommentRef, body: string): b
 /** 标为已处理：批注和意见留在文件里，正文上不再画。找不到返回 false。 */
 export const resolveComment = (editor: Editor, ref: CommentRef): boolean => patchComment(editor, ref, {done: true});
 
+/** 单个事务里经 `resolveCommentInTransaction` 显式结算的批注，供未处理批注保命逻辑排除本次目标批注。 */
+export interface ResolvedCommentsInTx {
+    readonly groups: Set<string>;
+    readonly blocks: Set<number>;
+}
+
+const resolvedByTx = new WeakMap<Transaction, ResolvedCommentsInTx>();
+
+function recordResolved(tr: Transaction, info: CommentInfo): void {
+    let entry = resolvedByTx.get(tr);
+    if (entry === undefined) {
+        entry = {groups: new Set(), blocks: new Set()};
+        resolvedByTx.set(tr, entry);
+    }
+    if (info.block) entry.blocks.add((info.segments[0] as Range).from);
+    else if (info.group !== null) entry.groups.add(info.group);
+}
+
+/** 取出本事务中已由 `resolveCommentInTransaction` 结算的批注集合。 */
+export function resolvedCommentsInTransaction(tr: Transaction): ResolvedCommentsInTx {
+    return resolvedByTx.get(tr) ?? {groups: new Set(), blocks: new Set()};
+}
+
+/** 判断 `before` 中的批注 `ref` 所标出的那几个字，是否与本次实际收下的改动范围 `ranges` 有交集。 */
+export function commentTouchedByRanges(before: PMNode, ref: CommentRef, ranges: ReadonlyArray<Readonly<Range>>): boolean {
+    if (ranges.length === 0) return false;
+    const info = findComment(before, ref);
+    if (info === null) return false;
+    const targets: ReadonlyArray<Readonly<Range>> = info.block ? [{from: info.start, to: info.end}] : info.segments;
+    for (const seg of targets) {
+        for (const edit of ranges) {
+            if (edit.from === edit.to) {
+                // 纯插入：落在批注范围内部（含紧贴边界）才算改到了这条批注。
+                if (edit.from >= seg.from && edit.from <= seg.to) return true;
+            } else if (edit.from < seg.to && edit.to > seg.from) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/** 往 `[from, to]` 中所有允许 `comment` 且尚无同 `group` 标记的文字节点补加 `mark`，避免重复挂同一批注。 */
+function addCommentMarkIfAbsent(tr: Transaction, from: number, to: number, mark: Mark, group: string): boolean {
+    const commentType = tr.doc.type.schema.marks.comment;
+    if (commentType === undefined || to <= from) return false;
+    const clampedFrom = Math.max(0, Math.min(from, tr.doc.content.size));
+    const clampedTo = Math.max(clampedFrom, Math.min(to, tr.doc.content.size));
+    if (clampedTo <= clampedFrom) return false;
+    const spans: Range[] = [];
+    tr.doc.nodesBetween(clampedFrom, clampedTo, (node, pos, parent) => {
+        if (!node.isText || parent === null || !parent.isTextblock || !parent.type.allowsMarkType(commentType)) return true;
+        if (node.marks.some((existing) => isComment(existing) && groupOf(existing) === group)) return false;
+        const start = Math.max(clampedFrom, pos);
+        const end = Math.min(clampedTo, pos + node.nodeSize);
+        if (end > start) spans.push({from: start, to: end});
+        return false;
+    });
+    for (const span of spans) tr.addMark(span.from, span.to, mark);
+    return spans.length > 0;
+}
+
+/** 在 `doc` 里找距离 `anchor` 最近的可挂 `comment` 标记的非空白文字片段（整段删空时保住未处理批注用）。 */
+function nearestCommentSpan(doc: PMNode, anchor: number): Range | null {
+    const commentType = doc.type.schema.marks.comment;
+    if (commentType === undefined) return null;
+    const clamped = Math.max(0, Math.min(anchor, doc.content.size));
+    let best: {readonly dist: number; readonly range: Range} | null = null;
+    const MAX_CHARS = 6;
+
+    doc.descendants((node, pos) => {
+        if (!node.isTextblock) return true;
+        if (node.type.spec.code === true || !node.type.allowsMarkType(commentType)) return false;
+        const blockStart = pos + 1;
+        const blockEnd = pos + node.nodeSize - 1;
+        if (blockEnd <= blockStart) return false;
+        // 只挑带实际文字节点、非纯空白的块
+        const text = node.textBetween(0, node.content.size, "", "\uFFFC");
+        if (text.replace(/\uFFFC/gu, "").trim() === "") return false;
+
+        // 在当前文本块中找具体文字节点上的非空白字符区间
+        const textSpans: Array<{readonly from: number; readonly to: number; readonly text: string}> = [];
+        node.forEach((child, offset) => {
+            if (!child.isText || (child.text ?? "") === "") return;
+            textSpans.push({from: blockStart + offset, to: blockStart + offset + child.nodeSize, text: child.text ?? ""});
+        });
+        if (textSpans.length === 0) return false;
+
+        let candidate: Range | null = null;
+        let dist = 0;
+        if (clamped >= blockStart && clamped <= blockEnd) {
+            dist = 0;
+            // 在块内：优先紧贴 anchor 之后，否则紧贴 anchor 之前
+            const after = textSpans.find((s) => s.to > clamped && s.text.slice(Math.max(0, clamped - s.from)).trim() !== "");
+            if (after !== undefined) {
+                let start = Math.max(clamped, after.from);
+                while (start < after.to && /\s/u.test(after.text[start - after.from]!)) start += 1;
+                const end = Math.min(after.to, start + MAX_CHARS);
+                if (end > start) candidate = {from: start, to: end};
+            }
+            if (candidate === null) {
+                for (let i = textSpans.length - 1; i >= 0; i -= 1) {
+                    const s = textSpans[i]!;
+                    if (s.from >= clamped) continue;
+                    let end = Math.min(clamped, s.to);
+                    while (end > s.from && /\s/u.test(s.text[end - 1 - s.from]!)) end -= 1;
+                    const start = Math.max(s.from, end - MAX_CHARS);
+                    if (end > start) {
+                        candidate = {from: start, to: end};
+                        break;
+                    }
+                }
+            }
+        } else if (blockEnd < clamped) {
+            dist = clamped - blockEnd;
+            for (let i = textSpans.length - 1; i >= 0; i -= 1) {
+                const s = textSpans[i]!;
+                let end = s.to;
+                while (end > s.from && /\s/u.test(s.text[end - 1 - s.from]!)) end -= 1;
+                const start = Math.max(s.from, end - MAX_CHARS);
+                if (end > start) {
+                    candidate = {from: start, to: end};
+                    break;
+                }
+            }
+        } else {
+            dist = blockStart - clamped;
+            for (const s of textSpans) {
+                let start = s.from;
+                while (start < s.to && /\s/u.test(s.text[start - s.from]!)) start += 1;
+                const end = Math.min(s.to, start + MAX_CHARS);
+                if (end > start) {
+                    candidate = {from: start, to: end};
+                    break;
+                }
+            }
+        }
+
+        if (candidate !== null && (best === null || dist < best.dist)) {
+            best = {dist, range: candidate};
+        }
+        return false;
+    });
+
+    return best?.range ?? null;
+}
+
+/** 收集 `doc` 中某个行内批注 `group` 当前覆盖的所有文字节点区间与合并文本。 */
+function commentSpansInDoc(doc: PMNode, group: string): {readonly spans: Range[]; readonly text: string} {
+    const spans: Range[] = [];
+    let text = "";
+    doc.descendants((node, pos) => {
+        if (!node.isText) return true;
+        if (node.marks.some((mark) => isComment(mark) && mark.attrs.done !== true && groupOf(mark) === group)) {
+            spans.push({from: pos, to: pos + node.nodeSize});
+            text += node.text ?? "";
+        }
+        return false;
+    });
+    return {spans, text};
+}
+
+export type PreserveCommentsResult =
+    | {readonly ok: true}
+    | {readonly ok: false; readonly reason: "comment-unplaceable"; readonly body: string};
+
+/**
+ * 守护 `before` 中除 `resolved` 之外的所有未处理批注：任何一次收下都不允许把未处理的批注吃掉或缩水到残缺。
+ *
+ * - 未受改动波及且原文完好的批注不动；
+ * - 重叠/嵌套/被改写覆盖导致消失或缩水的，带着原意见补挂到经 `mapping` 映过去的新字上；
+ * - 整段删掉导致映过去无字可挂时，挂到距离最近的可标文字上；
+ * - 全篇改完无任何可标文字可挂时返回 `{ok: false, reason: "comment-unplaceable"}`，由调用方拒绝本次收下。
+ */
+export function preserveUnresolvedCommentsInTransaction(
+    tr: Transaction,
+    before: PMNode,
+    mapping: Transaction["mapping"],
+    resolved: ResolvedCommentsInTx = {groups: new Set(), blocks: new Set()},
+): PreserveCommentsResult {
+    const commentType = tr.doc.type.schema.marks.comment;
+    if (commentType === undefined) return {ok: true};
+
+    for (const peer of listComments(before)) {
+        if (peer.block) {
+            const at = (peer.segments[0] as Range).from;
+            if (resolved.blocks.has(at)) continue;
+            const mapped = mapping.mapResult(at, 1);
+            const node = !mapped.deleted && mapped.pos < tr.doc.content.size ? tr.doc.nodeAt(mapped.pos) : null;
+            if (node !== null && node.type.name === "commentBlock" && node.attrs.done !== true) {
+                const inside = node.textBetween(0, node.content.size, "", "\uFFFC").replace(/\uFFFC/gu, "").trim();
+                if (inside !== "") continue;
+            }
+            // 未处理的块批注被删掉或掏空：带着原意见转为行内批注，优先挂在映过去的新字上，否则挂到最近文字。
+            const fallbackMark = commentType.create({id: null, body: peer.body, at: peer.at, done: false, key: newCommentKey()});
+            const fallbackGroup = groupOf(fallbackMark);
+            const mappedFrom = mapping.map(peer.start, -1);
+            const mappedTo = mapping.map(peer.end, 1);
+            let placed = false;
+            if (mappedTo > mappedFrom && tr.doc.textBetween(mappedFrom, mappedTo, "", "\uFFFC").replace(/\uFFFC/gu, "").trim() !== "") {
+                placed = addCommentMarkIfAbsent(tr, mappedFrom, mappedTo, fallbackMark, fallbackGroup);
+            }
+            if (!placed) {
+                const nearest = nearestCommentSpan(tr.doc, mappedFrom);
+                if (nearest === null) return {ok: false, reason: "comment-unplaceable", body: peer.body};
+                addCommentMarkIfAbsent(tr, nearest.from, nearest.to, fallbackMark, fallbackGroup);
+            }
+            continue;
+        }
+
+        if (peer.group === null || resolved.groups.has(peer.group)) continue;
+        // 取出原批注在 `before` 中的 Mark 实例与原文本
+        let original: Mark | null = null;
+        let origText = "";
+        inTextNodes(before, peer, (range, target) => {
+            original ??= target;
+            origText += before.textBetween(range.from, range.to, "", "");
+        });
+        if (original === null) continue;
+
+        const now = commentSpansInDoc(tr.doc, peer.group);
+        // 映射范围：检查原批注范围对应到新文档的区间
+        const mappedRanges = peer.segments
+            .map((seg) => ({from: mapping.map(seg.from, -1), to: mapping.map(seg.to, 1)}))
+            .filter((r) => r.to > r.from);
+        const mappedHasText = mappedRanges.some((r) => tr.doc.textBetween(r.from, r.to, "", "\uFFFC").replace(/\uFFFC/gu, "").trim() !== "");
+
+        // 情况 1：原文完好无损（未被改到）
+        if (now.spans.length > 0 && now.text === origText && now.text.trim() !== "") continue;
+
+        // 情况 2：消失了，或部分被改掉导致缩水/新字没继承批注 -> 先往映射的新字区间补挂
+        if (mappedHasText) {
+            for (const range of mappedRanges) {
+                addCommentMarkIfAbsent(tr, range.from, range.to, original, peer.group);
+            }
+        }
+
+        // 复查挂完之后是否有非空白文字承接这条未处理批注
+        const afterCheck = commentSpansInDoc(tr.doc, peer.group);
+        if (afterCheck.text.trim() !== "") continue;
+
+        // 情况 3：原范围整段删空（映过去无字或仅空白）-> 清理残留空壳标记，挂到最近的非空白字上
+        for (const span of afterCheck.spans) tr.removeMark(span.from, span.to, original);
+        const nearest = nearestCommentSpan(tr.doc, mapping.map(peer.start, -1));
+        if (nearest === null) return {ok: false, reason: "comment-unplaceable", body: peer.body};
+        addCommentMarkIfAbsent(tr, nearest.from, nearest.to, original, peer.group);
+    }
+
+    return {ok: true};
+}
+
+/**
+ * 在已有事务 `tr` 里把 `before` 文档中的批注 `ref` 标为已处理（`done: true`），不另派事务，供 `applyInlineDraft` 在同一个撤销步里一并结算。
+ *
+ * - 批注的标记或块仍在 `tr.doc` 里时，只改这一条的 `done` 并保持与重叠批注的先后（正向逆序移除、正序加回，撤销后标记顺序也逐字节一致）。
+ * - 批注所在的字整段被换掉（`tr.doc` 里已经没有这一条的标记）时，把原批注带着意见与 `done: true` 挂到 `mapping` 映过去的新字上；
+ *   改完一个字都不剩（整段删掉）时不挂，批注随字一起走，撤销时一起回来。
+ * - 相邻或重叠的别的批注不动；找不到原批注返回 false。
+ */
+export function resolveCommentInTransaction(tr: Transaction, before: PMNode, ref: CommentRef, mapping: Transaction["mapping"]): boolean {
+    const info = findComment(before, ref);
+    if (info === null) return false;
+    recordResolved(tr, info);
+    if (info.block) {
+        const at = (info.segments[0] as Range).from;
+        const result = mapping.mapResult(at, 1);
+        if (result.deleted) return false;
+        const node = tr.doc.nodeAt(result.pos);
+        if (node === null || node.type.name !== "commentBlock") return false;
+        tr.setNodeMarkup(result.pos, undefined, {...node.attrs, done: true});
+        return true;
+    }
+    let original: Mark | null = null;
+    inTextNodes(before, info, (_range, target) => {
+        original ??= target;
+    });
+    if (original === null) return false;
+    const surviving: Array<{readonly from: number; readonly to: number; readonly targets: Mark[]; readonly later: Mark[]}> = [];
+    tr.doc.descendants((node, pos) => {
+        if (!node.isText) return true;
+        const comments = node.marks.filter(isComment);
+        const firstAt = comments.findIndex((mark) => groupOf(mark) === info.group);
+        if (firstAt < 0) return false;
+        const targets = comments.filter((mark) => groupOf(mark) === info.group);
+        const later = comments.slice(firstAt + 1).filter((mark) => groupOf(mark) !== info.group);
+        surviving.push({from: pos, to: pos + node.nodeSize, targets, later});
+        return false;
+    });
+    if (surviving.length > 0) {
+        for (const {from, to, targets, later} of surviving) {
+            // 先逆序移除排在后面的批注、再移除目标，最后按原先后加回：这样撤销（逆序回放）时 `addMark` 顺序与原来完全一致。
+            for (const mark of [...later].reverse()) tr.removeMark(from, to, mark);
+            for (const mark of [...targets].reverse()) tr.removeMark(from, to, mark);
+            tr.addMark(from, to, (targets[0] as Mark).type.create({...(targets[0] as Mark).attrs, done: true}));
+            for (const mark of later) tr.addMark(from, to, mark);
+        }
+        return true;
+    }
+    const commentType = tr.doc.type.schema.marks.comment;
+    if (commentType === undefined) return false;
+    const resolved = original.type.create({...original.attrs, done: true});
+    let attached = false;
+    for (const segment of info.segments) {
+        const from = mapping.map(segment.from, -1);
+        const to = mapping.map(segment.to, 1);
+        if (to <= from) continue;
+        if (addCommentMarkIfAbsent(tr, from, to, resolved, info.group!)) attached = true;
+    }
+    return attached;
+}
+
 function patchComment(editor: Editor, ref: CommentRef, patch: {readonly body?: string; readonly done?: boolean}): boolean {
     const {state} = editor;
     const info = findComment(state.doc, ref);
@@ -282,8 +595,9 @@ function patchComment(editor: Editor, ref: CommentRef, patch: {readonly body?: s
         tr.setNodeMarkup(at, undefined, {...node.attrs, ...patch});
     } else {
         inTextNodes(state.doc, info, (range, target, later) => {
-            // 先去掉目标与排在它后面的，再按原先后加回：新加的标记排在同类的最后，直接去掉再加会让目标换到后面。
-            for (const mark of [target, ...later]) tr.removeMark(range.from, range.to, mark);
+            // 先逆序去掉排在后面的、再去掉目标，最后按原先后加回：正向与撤销后标记集合顺序都保持不变。
+            for (const mark of [...later].reverse()) tr.removeMark(range.from, range.to, mark);
+            tr.removeMark(range.from, range.to, target);
             tr.addMark(range.from, range.to, target.type.create({...target.attrs, ...patch}));
             for (const mark of later) tr.addMark(range.from, range.to, mark);
         });
@@ -304,8 +618,15 @@ export function removeComment(editor: Editor, ref: CommentRef): boolean {
         if (node === null) return false;
         const $at = state.doc.resolve(at);
         if (!$at.parent.canReplace($at.index(), $at.index() + 1, node.content)) return false;
-        tr.replaceWith(at, at + node.nodeSize, node.content);
-        // 整个容器换成它的内容，原来落在里面的光标会被映射到被替换范围的一端；容器的开标记没有了，里面的位置各减 1，后面的各减 2（输出 34：删后光标留在原处）。
+        // 优先用 `tr.lift` 只解开 `commentBlock` 壳：内部文字不整体替换，光标、装饰与行内草稿位置都按 -1 精确映射，
+        // 既不误触发行内草稿的“正文被改”拦截，又让上层会话感知到块批注已被删除并走作废可找回提示。
+        const inner = node.childCount > 0 ? state.doc.resolve(at + 1).blockRange(state.doc.resolve(at + node.nodeSize - 1)) : null;
+        if (inner !== null && inner.parent === node && inner.depth === $at.depth + 1) {
+            tr.lift(inner, $at.depth);
+        } else {
+            tr.replaceWith(at, at + node.nodeSize, node.content);
+        }
+        // 整个容器换成它的内容，容器的开标记没有了，里面的位置各减 1，后面的各减 2（输出 34：删后光标留在原处）。
         const {anchor, head} = state.selection;
         const end = at + node.nodeSize;
         const shift = (pos: number): number => (pos <= at ? pos : pos < end ? pos - 1 : pos - 2);

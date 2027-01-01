@@ -18,10 +18,10 @@ import type {RemoteImplementation, RemoteOutcome} from "@notnotype/nb-runtime/re
 import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 
 import {compactionTrigger, effectiveCompaction} from "../config/compaction";
-import {normalizeProviders} from "../config/normalize";
+import {normalizeProviders, normalizeRoles} from "../config/normalize";
 import {missingContextWindow, providerIdFor, referenceOf, roleOfReference, rolesUsing, seriesOf, splitReference} from "../config/rules";
-import {BLANK_API, BUILTIN_ROLES, DEFAULT_ROLES, isBlankTemplate, MODEL_ROLE_IDS} from "../config/shapes";
-import type {BlankTemplate, ModelConfig, ProviderConfig, ProviderIcon, ProviderProxy, RoleConfig, RolesConfig, StoredProvider} from "../config/shapes";
+import {BLANK_API, BUILTIN_ROLES, defaultRolesFor, isBlankTemplate, MODEL_ROLE_IDS} from "../config/shapes";
+import type {BlankTemplate, BuiltinRoleSpec, ModelConfig, ProviderConfig, ProviderIcon, ProviderProxy, RoleConfig, RolesConfig, StoredProvider} from "../config/shapes";
 import type {ModelsService, ProfileModelDefaults} from "../contract/service";
 import type {ModelsSettingsContract} from "../contract/settings-spec";
 import type {ApiCheck, CheckResult, KeyStatus, ModelRow, ModelsSnapshot, RoleStatus, SnapshotProvider, Template} from "../contract/shapes";
@@ -96,6 +96,8 @@ export interface ModelsCoreDeps {
      * `apiBase`（订阅通道的对话地址）只给测试，指向本机的假服务。
      */
     readonly chatgpt?: {readonly hostId: () => Promise<string>; readonly appName: string; readonly endpoints?: ChatgptEndpoints; readonly apiBase?: string; readonly preferredPort?: number; readonly revokeBackoffMs?: readonly number[]};
+    /** 应用声明的内置角色表（须含 `BUILTIN_ROLES` 里的全部基础角色）；不给时用 `BUILTIN_ROLES`。 */
+    readonly builtinRoles?: ReadonlyArray<BuiltinRoleSpec>;
     /** 诊断；事件名见各处 `record` 的调用（`models.catalog.*`、`models.sources.*`、`models.credentials.failed` 等）。 */
     readonly record: (level: "info" | "warn", event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
@@ -118,7 +120,6 @@ type Failure = {[Name in keyof Methods]: Exclude<RemoteOutcome<Methods[Name]>, {
 type Step<T> = {readonly ok: true; readonly value: T} | Failure;
 /** 详情是 `{detail}` 加上这个码要的别的字段；码只能是合同里有的，详情的形状由远程层按合同核对。 */
 const failure = (code: Failure["code"], detail: string, extra: Record<string, unknown> = {}): Failure => ({ok: false, code, detail: {detail, ...extra}}) as Failure;
-const BUILTIN = new Set(BUILTIN_ROLES.map((role) => role.id));
 /**
  * 把写入步骤的业务失败原样交给远程实现：每个步骤只产生它所在方法在合同里声明过的码（`mutate` 的配置失败映射、各方法自己的
  * 码），类型系统表达不出“这一步属于哪个方法”，在这一处断言。
@@ -188,9 +189,12 @@ const newUid = (): string => randomBytes(16).toString("hex");
 
 export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
     const {config, credentials, env} = deps;
+    const builtinList = deps.builtinRoles ?? BUILTIN_ROLES;
+    const builtinIds = new Set(builtinList.map((role) => role.id));
+    const defaultRoles = defaultRolesFor(builtinList);
     /** 设置里存着的值归一成 v2（v1 的读法见 `normalizeProviders`）；每次都现读现算，服务商数量与条目数都很小。 */
     const providers = (): readonly ProviderConfig[] => normalizeProviders(config.providers.read());
-    const roles = (): readonly RoleConfig[] => config.roles.read().items;
+    const roles = (): readonly RoleConfig[] => normalizeRoles(config.roles.read(), builtinList).items;
     const now = deps.now ?? Date.now;
     // ---- 用 ChatGPT 登录（输出 33）的内存状态；凭据本身只在凭据库 ----
     const auth: ChatgptAuth | null = deps.chatgpt === undefined ? null : createChatgptAuth({
@@ -509,8 +513,17 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
     };
     const resolveRole = (id: string): ModelResolution => {
         const role = roles().find((item) => item.id === id);
-        if (role === undefined || role.model === null) return {ok: false, code: "role-unbound", role: id};
-        // 失败带上角色：界面说的是“这个角色的模型用不了”，去改的是这个角色（docs/specs/models/service.md）。
+        if (role === undefined) return {ok: false, code: "role-unbound", role: id};
+        if (role.model === null) {
+            // 非主力角色没绑模型时自动用主力的模型和它的思考档；只有主力自己没绑才报 role-unbound（docs/specs/models/service.md 输出 8）。
+            if (id === MODEL_ROLE_IDS.main) return {ok: false, code: "role-unbound", role: MODEL_ROLE_IDS.main};
+            const main = roles().find((item) => item.id === MODEL_ROLE_IDS.main);
+            if (main === undefined || main.model === null) return {ok: false, code: "role-unbound", role: MODEL_ROLE_IDS.main};
+            const resolved = resolveReference(main.model);
+            if (resolved.ok) return {...resolved, role: id, ...(main.effort === undefined ? {} : {defaultEffort: main.effort})};
+            return {...resolved, role: MODEL_ROLE_IDS.main};
+        }
+        // 绑了但模型没了或没密钥：照旧报错，不悄悄换；失败带上角色，界面指出去改这个角色。
         const resolved = resolveReference(role.model);
         // 角色的默认档是这一次解析的属性，不进按引用缓存的 `info`：同一个模型绑给两个角色，各用各的。
         if (resolved.ok) return {...resolved, role: id, ...(role.effort === undefined ? {} : {defaultEffort: role.effort})};
@@ -524,9 +537,8 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
     };
 
     const roleStatus = (role: RoleConfig): RoleStatus => {
-        if (role.model === null) return "unbound";
-        const resolution = resolveReference(role.model);
-        return resolution.ok ? "ok" : resolution.code === "no-credentials" ? "no-credentials" : "unknown-model";
+        const resolution = resolveRole(role.id);
+        return resolution.ok ? "ok" : resolution.code === "role-unbound" ? "unbound" : resolution.code === "no-credentials" ? "no-credentials" : "unknown-model";
     };
 
     // ---- 模型行 ----
@@ -628,7 +640,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
         missingReported = missing;
         snapshotCache = {
             providers: list,
-            roles: roles().map((role) => ({id: role.id, axis: role.axis, builtin: BUILTIN.has(role.id), name: role.name, description: role.description, model: role.model, effort: role.effort ?? null, icon: role.icon ?? null, status: roleStatus(role)})),
+            roles: roles().map((role) => ({id: role.id, axis: role.axis, builtin: builtinIds.has(role.id), name: role.name, description: role.description, model: role.model, effort: role.effort ?? null, icon: role.icon ?? null, status: roleStatus(role)})),
             catalog: sources.catalogState(),
         };
         return snapshotCache;
@@ -688,7 +700,8 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             if (Buffer.byteLength(JSON.stringify(JSON.stringify(step.value.next))) > SETTINGS_FRAME_LIMIT) return failure("invalid-value", "the providers setting would exceed the 768 KiB limit; remove models or providers first");
             return {ok: true, value: {next: step.value.next, result: step.value.result}};
         });
-    const editRoles = <R>(transform: (value: RolesConfig) => Step<{next: RolesConfig; result: R}>) => mutate<RolesConfig, R>("roles", config.roles, structuredClone(DEFAULT_ROLES), transform);
+    const editRoles = <R>(transform: (value: RolesConfig) => Step<{next: RolesConfig; result: R}>) =>
+        mutate<RolesConfig, R>("roles", config.roles, structuredClone(defaultRoles), (stored) => transform(normalizeRoles(stored, builtinList)));
     const unknownProvider = (id: string): Failure => failure("unknown-provider", `no provider ${id}`);
     /** 删掉服务商或模型之后，绑着它们的角色解除绑定（变成未绑定，而不是指向不存在的模型）。 */
     const unbind = (provider: string, models?: readonly string[]): Promise<Step<null>> =>
@@ -1252,10 +1265,8 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 const step = await editRoles<null>((value) => {
                     const role = value.items.find((item) => item.id === input.id);
                     if (role === undefined) return failure("unknown-role", `no role ${input.id}`);
-                    const compaction = value.items.find((item) => item.id === MODEL_ROLE_IDS.compaction);
-                    // 第一次绑快速档而压缩还没绑：压缩跟着它（输出 14）。
-                    const seedCompaction = input.id === MODEL_ROLE_IDS.fast && role.model === null && compaction !== undefined && compaction.model === null && input.model !== undefined && input.model !== null;
-                    const items = value.items.map((item) => (item.id === input.id ? patchRole(item, input) : seedCompaction && item.id === MODEL_ROLE_IDS.compaction ? {...item, model: input.model!} : item));
+                    // 仅修改调用方指名的角色，不再顺带改写未动过的压缩角色（输出 14）。
+                    const items = value.items.map((item) => (item.id === input.id ? patchRole(item, input) : item));
                     return {ok: true, value: {next: {items}, result: null}};
                 });
                 return step.ok ? ctx.ok(null) : relay(step);
@@ -1271,7 +1282,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 return step.ok ? ctx.ok({id: step.value}) : relay(step);
             }),
             updateRole: (input, ctx) => queue(async () => {
-                if (BUILTIN.has(input.id)) return ctx.fail("builtin-role", {detail: `${input.id} is a built-in role`});
+                if (builtinIds.has(input.id)) return ctx.fail("builtin-role", {detail: `${input.id} is a built-in role`});
                 const step = await editRoles<null>((value) => {
                     if (!value.items.some((item) => item.id === input.id)) return failure("unknown-role", `no role ${input.id}`);
                     return {ok: true, value: {next: {items: value.items.map((item) => (item.id === input.id ? {...item, name: input.name, description: input.description} : item))}, result: null}};
@@ -1279,7 +1290,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 return step.ok ? ctx.ok(null) : relay(step);
             }),
             removeRole: (input, ctx) => queue(async () => {
-                if (BUILTIN.has(input.id)) return ctx.fail("builtin-role", {detail: `${input.id} is a built-in role`});
+                if (builtinIds.has(input.id)) return ctx.fail("builtin-role", {detail: `${input.id} is a built-in role`});
                 const step = await editRoles<null>((value) => {
                     if (!value.items.some((item) => item.id === input.id)) return failure("unknown-role", `no role ${input.id}`);
                     return {ok: true, value: {next: {items: value.items.filter((item) => item.id !== input.id)}, result: null}};

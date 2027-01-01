@@ -10,6 +10,7 @@ import {definePublicState} from "nbook/shared/store/public";
 import type {PublicBindings} from "nbook/shared/store/public";
 
 import {workbenchText} from "../../shared/text";
+import {regionAnchor} from "./containers";
 import type {LayoutDocStore} from "./layout-doc-store";
 import {sceneAuxView, scenePieces, sceneSidebarView} from "./scene-store";
 import type {SceneStore} from "./scene-store";
@@ -21,6 +22,8 @@ export const workbenchState = definePublicState("nbook.workbench", {
     hasCurrentPanel: {type: "boolean", unready: false, reason: workbenchText("state.hasCurrentPanel.reason")},
     maximized: {type: "boolean", unready: false, reason: workbenchText("state.maximized.reason")},
     panelVisible: {type: "boolean", unready: false, reason: workbenchText("state.panelVisible.reason")},
+    /** 底部面板当前激活的容器 id；面板未可见时为空串。 */
+    panelActiveContainer: {type: "string", unready: ""},
     sidebarVisible: {type: "boolean", unready: false, reason: workbenchText("state.sidebarVisible.reason")},
     auxiliaryBarVisible: {type: "boolean", unready: false, reason: workbenchText("state.auxiliaryBarVisible.reason")},
     activityBarVisible: {type: "boolean", unready: false, reason: workbenchText("state.activityBarVisible.reason")},
@@ -74,6 +77,13 @@ export function workbenchStateBindings(
         hasCurrentPanel: computed(() => ready.value && current.value !== null),
         maximized: computed(() => (layout.value?.state.maximized ?? null) !== null),
         panelVisible: computed(() => layout.value?.actions.partVisible("panel") ?? false),
+        panelActiveContainer: computed(() => {
+            const store = layout.value;
+            if (store === null || !store.actions.partVisible("panel")) return "";
+            const effective = store.actions.effectiveDocument();
+            const anchor = regionAnchor(effective, "panel");
+            return anchor === null ? "" : (effective.panels[anchor]?.activeContainer ?? "");
+        }),
         sidebarVisible: computed(() => layout.value?.actions.partVisible("sidebar") ?? false),
         auxiliaryBarVisible: computed(() => layout.value?.actions.partVisible("auxiliarybar") ?? false),
         activityBarVisible: computed(() => layout.value?.actions.partVisible("activitybar") ?? false),

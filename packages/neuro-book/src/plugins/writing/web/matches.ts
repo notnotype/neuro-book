@@ -18,7 +18,7 @@ import {writingText} from "../shared/text";
 import type {chapterMatchContract, ChapterMatch, MatchResult} from "../shared/match";
 import {isStuck, isWriting, matchedChapterOf} from "./chapters";
 import type {ChapterTarget} from "./chapters";
-import {failureOf, matchFailure} from "./failures";
+import {failureOf, failureRoleOf, matchFailure} from "./failures";
 
 /** 两段空档最多等这么久：过了就照看到的说。 */
 const GAP_MS = 8_000;
@@ -162,7 +162,8 @@ export function createChapterMatches({project, remote, runs, clock, newId, nameO
             const started = await remote.start({project, requestId: `match:${newId()}`, chapterId, chapterPath: path, ...(name === null ? {} : {chapterName: name})});
             if (started.ok) return gap(chapterId);
             report(`writing: matching ${chapterId} did not start: ${started.code}`);
-            refused.set(chapterId, failureOf(started.code));
+            const role = failureRoleOf(started.detail) ?? (started.code === "role-unbound" || started.code === "no-model" ? "main" : "plot");
+            refused.set(chapterId, failureOf(started.code, role));
         },
     };
 }

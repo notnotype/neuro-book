@@ -246,6 +246,7 @@ export default {
             title: "选择模型",
             sessionOnly: "只对这个会话生效",
             unbound: "还没选模型",
+            followMain: "跟主力",
             specialist: "专门用途",
             search: "搜索模型或服务商",
             noMatch: "没有匹配的模型",

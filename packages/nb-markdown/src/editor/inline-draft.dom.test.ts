@@ -5,6 +5,7 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
 import type {SourceMap} from "../language";
+import {listComments, refOf, resolveCommentInTransaction} from "./comments";
 import * as drafts from "./inline-draft";
 import type {InlineDraftView} from "./inline-draft";
 
@@ -574,5 +575,173 @@ describe("几处一起改", () => {
             expect(number.dataset.ruby === undefined ? null : number.style.getPropertyValue("--nb-inline-draft-lead"), text).toBe(lead);
             drafts.closeInlineDraft(editor, [id]);
         }
+    });
+});
+
+describe("收下时在同一撤销步标批注已处理", () => {
+    /** 校验存成 Markdown 再读回来、一次撤销逐字节回原样、再重做又回来。 */
+    function checkRoundTrip(editor: Editor, originalMarkdown: string, expectedAfter: {readonly unresolved: readonly string[]; readonly mustContain?: readonly string[]; readonly mustNotContain?: readonly string[]}): void {
+        const written = save(editor);
+        for (const part of expectedAfter.mustContain ?? []) expect(written).toContain(part);
+        for (const part of expectedAfter.mustNotContain ?? []) expect(written).not.toContain(part);
+        const reloaded = open(written);
+        expect(listComments(reloaded.state.doc).map((item) => item.body)).toEqual([...expectedAfter.unresolved]);
+        expect(save(reloaded)).toBe(written);
+        // 一次 Ctrl+Z：正文与批注一起逐字节回到收下之前。
+        editor.commands.undo();
+        expect(save(editor)).toBe(originalMarkdown);
+        // 再重做：改好的正文与已处理批注一起回来。
+        editor.commands.redo();
+        expect(save(editor)).toBe(written);
+    }
+
+    it("不传回调时行为与以前完全一样：批注留着没标，一次撤销回到原样", () => {
+        const source = `星瑾轻哼一声叫了声“<comment body="只叫哥哥">老哥</comment>”，转身进了屋。\n`;
+        const editor = open(source);
+        select(editor, "星瑾轻哼一声叫了声“老哥”，转身进了屋。");
+        const id = drafts.openInlineDraft(editor)!;
+        drafts.reviewInlineDraft(editor, id, "星瑾轻哼一声叫了声“哥哥”，转身进了屋。");
+        expect(drafts.applyInlineDraft(editor, [id])).toBe(true);
+        expect(listComments(editor.state.doc).map((item) => item.body)).toEqual(["只叫哥哥"]);
+        checkRoundTrip(editor, source, {unresolved: ["只叫哥哥"], mustContain: [`<comment body="只叫哥哥">哥哥</comment>`]});
+    });
+
+    it("标两字改整句：只改那两字、或连着边界整段换掉时，批注都带着意见标成已处理；一次撤销与重做逐字节还原", () => {
+        // 1) 仅改那两字（批注标记原位保留）
+        const source = `星瑾轻哼一声叫了声“<comment body="只叫哥哥" at="2026-12-31T10:00:00.000Z">老哥</comment>”，转身进了屋。\n`;
+        const exact = open(source);
+        const refExact = refOf(listComments(exact.state.doc)[0]!);
+        select(exact, "星瑾轻哼一声叫了声“老哥”，转身进了屋。");
+        const idExact = drafts.openInlineDraft(exact)!;
+        drafts.reviewInlineDraft(exact, idExact, "星瑾轻哼一声叫了声“哥哥”，转身进了屋。");
+        expect(drafts.applyInlineDraft(exact, [idExact], {after: (tr, {before, mapping}) => void resolveCommentInTransaction(tr, before, refExact, mapping)})).toBe(true);
+        expect(listComments(exact.state.doc)).toEqual([]);
+        checkRoundTrip(exact, source, {unresolved: [], mustContain: [`<comment body="只叫哥哥" at="2026-12-31T10:00:00.000Z" done="true">哥哥</comment>`]});
+
+        // 2) 批注所在的那一截连着周围一起被换掉：批注不消失，挂到换上来的新字上并标已处理
+        const wider = open(source);
+        const refWider = refOf(listComments(wider.state.doc)[0]!);
+        select(wider, "星瑾轻哼一声叫了声“老哥”，转身进了屋。");
+        const idWider = drafts.openInlineDraft(wider)!;
+        drafts.reviewInlineDraft(wider, idWider, "星瑾低头叫了声哥哥，转身进了屋。");
+        expect(drafts.applyInlineDraft(wider, [idWider], {after: (tr, {before, mapping}) => void resolveCommentInTransaction(tr, before, refWider, mapping)})).toBe(true);
+        expect(listComments(wider.state.doc)).toEqual([]);
+        checkRoundTrip(wider, source, {unresolved: [], mustContain: [`<comment body="只叫哥哥" at="2026-12-31T10:00:00.000Z" done="true">哥哥</comment>`]});
+
+        // 3) 整句全换掉、原批注文字一字不留：批注挂到新句上并标已处理
+        const replaced = open(source);
+        const refReplaced = refOf(listComments(replaced.state.doc)[0]!);
+        select(replaced, "星瑾轻哼一声叫了声“老哥”，转身进了屋。");
+        const idReplaced = drafts.openInlineDraft(replaced)!;
+        drafts.reviewInlineDraft(replaced, idReplaced, "她什么都没说，合上门走了。");
+        expect(drafts.applyInlineDraft(replaced, [idReplaced], {after: (tr, {before, mapping}) => void resolveCommentInTransaction(tr, before, refReplaced, mapping)})).toBe(true);
+        expect(listComments(replaced.state.doc)).toEqual([]);
+        checkRoundTrip(replaced, source, {unresolved: [], mustContain: [`<comment body="只叫哥哥" at="2026-12-31T10:00:00.000Z" done="true">她什么都没说，合上门走了</comment>。`]});
+    });
+
+    it("改完一个字都不剩（整段删掉）：批注随字一起走，一次撤销连段带批注一起回来，重做再删", () => {
+        const source = `第一段。\n\n<comment body="这一段多余，整段删掉">废话连篇的一整段。</comment>\n\n第三段。\n`;
+        const editor = open(source);
+        const ref = refOf(listComments(editor.state.doc)[0]!);
+        select(editor, "废话连篇的一整段。", "第三段。");
+        const id = drafts.openInlineDraft(editor)!;
+        drafts.reviewInlineDraft(editor, id, "第三段。");
+        expect(drafts.applyInlineDraft(editor, [id], {after: (tr, {before, mapping}) => void resolveCommentInTransaction(tr, before, ref, mapping)})).toBe(true);
+        expect(listComments(editor.state.doc)).toEqual([]);
+        checkRoundTrip(editor, source, {unresolved: [], mustNotContain: ["废话连篇", "这一段多余"]});
+    });
+
+    it("重叠批注与相邻批注：只标收下的那一条，别的批注意见与未处理状态都不被动到", () => {
+        const source = `<comment body="外层留着">她<comment body="里层要改">快步</comment>走过门口</comment>，<comment body="相邻留着">没回头</comment>。\n`;
+        const editor = open(source);
+        const all = listComments(editor.state.doc);
+        const inner = refOf(all.find((item) => item.body === "里层要改")!);
+        select(editor, "她快步走过门口，没回头。");
+        const id = drafts.openInlineDraft(editor)!;
+        drafts.reviewInlineDraft(editor, id, "她放慢脚步走过门口，没回头。");
+        expect(drafts.applyInlineDraft(editor, [id], {after: (tr, {before, mapping}) => void resolveCommentInTransaction(tr, before, inner, mapping)})).toBe(true);
+        expect(listComments(editor.state.doc).map((item) => item.body)).toEqual(["外层留着", "相邻留着"]);
+        checkRoundTrip(editor, source, {unresolved: ["外层留着", "相邻留着"], mustContain: [`body="里层要改" done="true"`, `body="外层留着"`, `body="相邻留着"`]});
+    });
+
+    it("多处里收两处退一处：两处批注标已处理、退回的那处留着，一次撤销全回原样", () => {
+        const source = [
+            `甲句里的<comment body="改甲">旧甲</comment>结束。`,
+            `乙句里的<comment body="改乙">旧乙</comment>结束。`,
+            `丙句里的<comment body="改丙">旧丙</comment>结束。`,
+        ].join("\n\n") + "\n";
+        const editor = open(source);
+        const refs = listComments(editor.state.doc).map(refOf);
+        const ids = ["甲句里的旧甲结束。", "乙句里的旧乙结束。", "丙句里的旧丙结束。"].map((sentence) => {
+            select(editor, sentence);
+            return drafts.openInlineDraft(editor)!;
+        }) as [number, number, number];
+        drafts.reviewInlineDraft(editor, ids[0], "甲句里的新甲结束。");
+        drafts.reviewInlineDraft(editor, ids[1], "乙句里的新乙结束。");
+        drafts.reviewInlineDraft(editor, ids[2], "丙句里的新丙结束。");
+        // 退回第二处，一起收下第一、第三处
+        drafts.closeInlineDraft(editor, [ids[1]]);
+        const byId = new Map([[ids[0], refs[0]!], [ids[1], refs[1]!], [ids[2], refs[2]!]]);
+        expect(drafts.applyInlineDraft(editor, [ids[0], ids[2]], {
+            after: (tr, {ids: wrote, before, mapping}) => {
+                for (const id of wrote) {
+                    const target = byId.get(id);
+                    if (target !== undefined) resolveCommentInTransaction(tr, before, target, mapping);
+                }
+            },
+        })).toBe(true);
+        expect(listComments(editor.state.doc).map((item) => item.body)).toEqual(["改乙"]);
+        checkRoundTrip(editor, source, {
+            unresolved: ["改乙"],
+            mustContain: [`<comment body="改甲" done="true">新甲</comment>`, `<comment body="改乙">旧乙</comment>`, `<comment body="改丙" done="true">新丙</comment>`],
+        });
+    });
+
+    it("回调抛错或试图改字：正文照样收下，批注留着不标，不让整次收下失败", () => {
+        const source = `她看了<comment body="改掉">一眼</comment>表。\n`;
+        // 1) 抛错
+        const throwing = open(source);
+        const ref1 = refOf(listComments(throwing.state.doc)[0]!);
+        select(throwing, "她看了一眼表。");
+        const id1 = drafts.openInlineDraft(throwing)!;
+        drafts.reviewInlineDraft(throwing, id1, "她抬腕看了眼表。");
+        expect(drafts.applyInlineDraft(throwing, [id1], {
+            after: (tr, {before, mapping}) => {
+                resolveCommentInTransaction(tr, before, ref1, mapping);
+                throw new Error("boom");
+            },
+        })).toBe(true);
+        expect(paragraphs(throwing)).toEqual(["她抬腕看了眼表。"]);
+        // 抛错前加的那一步也不生效
+        expect(listComments(throwing.state.doc).map((item) => item.body)).toEqual(["改掉"]);
+        throwing.commands.undo();
+        expect(save(throwing)).toBe(source);
+
+        // 2) 试图改字
+        const mutating = open(source);
+        const ref2 = refOf(listComments(mutating.state.doc)[0]!);
+        select(mutating, "她看了一眼表。");
+        const id2 = drafts.openInlineDraft(mutating)!;
+        drafts.reviewInlineDraft(mutating, id2, "她抬腕看了眼表。");
+        expect(drafts.applyInlineDraft(mutating, [id2], {
+            after: (tr, {before, mapping}) => {
+                resolveCommentInTransaction(tr, before, ref2, mapping);
+                tr.insertText("偷加的字", 1);
+            },
+        })).toBe(true);
+        expect(paragraphs(mutating)).toEqual(["她抬腕看了眼表。"]);
+        expect(listComments(mutating.state.doc).map((item) => item.body)).toEqual(["改掉"]);
+    });
+
+    it("块批注收下后标已处理，一次撤销与重做还原", () => {
+        const source = `<comment body="整段收紧">\n他站在门外，等了足足十分钟。\n</comment>\n`;
+        const editor = open(source);
+        const ref = refOf(listComments(editor.state.doc)[0]!);
+        select(editor, "他站在门外，等了足足十分钟。");
+        const id = drafts.openInlineDraft(editor)!;
+        drafts.reviewInlineDraft(editor, id, "他在门外等了十分钟。");
+        expect(drafts.applyInlineDraft(editor, [id], {after: (tr, {before, mapping}) => void resolveCommentInTransaction(tr, before, ref, mapping)})).toBe(true);
+        expect(listComments(editor.state.doc)).toEqual([]);
+        checkRoundTrip(editor, source, {unresolved: [], mustContain: [`<comment body="整段收紧" done="true">`, "他在门外等了十分钟。"]});
     });
 });

@@ -491,6 +491,13 @@
     "viewActions": {
         "instanceLoading": "The view has not loaded yet"
     },
+    "sceneBottomBar": {
+        "label": "Bottom utility bar",
+        "zenTitle": "Zen mode (distraction-free writing)",
+        "stats": "Stats",
+        "statsTitle": "Writing Statistics",
+        "panel": "Panel"
+    },
     "statusBar": {
         "label": "Status bar",
         "noProject": "No project open",

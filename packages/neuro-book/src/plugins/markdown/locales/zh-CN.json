@@ -52,7 +52,7 @@
         },
         "handoff": "转交写作搭子",
         "placeholder": "想怎么改，回车生成；再选一段能一起改",
-        "placeholderInsert": "接下来写什么，回车开始",
+        "placeholderInsert": "接下来写什么，回车开始；也可去正文选字一起改",
         "placeholderBeat": "这条节拍有什么要求，回车开始",
         "generate": "生成",
         "generateInsert": "开始写",
@@ -161,15 +161,23 @@
             }
         },
         "moreWays": "更多改写方式",
+        "handle": {
+            "open": "打开行内编辑器",
+            "close": "收起行内编辑器",
+            "openComments": "打开行内编辑器，{{count}} 条待处理批注",
+            "resume": "展开待定改稿（{{count}} 处）"
+        },
         "byPlan": "按本章安排改写",
         "byPlanInsert": "接着往下写",
         "refineLabel": "接着改的要求",
         "showPlain": "只看新稿",
         "placeholderMany": "这几处想怎么改，回车生成",
+        "placeholderComments": "补充一句管所有处的要求（可不填），回车按各处意见一起改",
         "missing": "这一处没写出来",
         "writeMissing": "写这一处",
         "appliedMany": "已收下 {{count}} 处",
         "appliedSome": "收下 {{count}} 处，退回 {{dropped}} 处",
+        "untouchedComments": "还有 {{count}} 条没改到标出的字，留着",
         "dropped": "已全部退回",
         "restore": "找回改稿",
         "places": {
@@ -181,7 +189,17 @@
             "next": "下一处",
             "acceptAll": "全部收下",
             "rejectAll": "全部退回",
-            "full": "一次最多圈 {{count}} 处"
+            "full": "一次最多圈 {{count}} 处",
+            "noNote": "未写意见",
+            "overflow": "一次最多改 {{limit}} 处，先改前 {{limit}} 条批注；还有 {{rest}} 条待处理，本批完成后继续",
+            "overlapDeferred": "另有 {{count}} 条与本批重叠的批注，处理完本批后可继续",
+            "overflowAndOverlap": "一次最多改 {{limit}} 处；还有 {{rest}} 条超出上限、{{overlap}} 条重叠，本批完成后继续",
+            "switchContinue": "改为接着写",
+            "switchComments": "按批注改 ({{count}})"
+        },
+        "acceptBlocked": {
+            "commentUnplaceable": "还有未处理的批注无处挂靠，没有收下；先处理批注或留一点正文",
+            "unrepresentable": "这处改稿写不回 Markdown，没有收下；可以退回或换个改法"
         }
     },
     "measure": {
