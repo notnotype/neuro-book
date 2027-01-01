@@ -13,9 +13,10 @@
   7. `2cf624376c` `Revert "feat(plot): 补齐写作待挑稿子公开状态 hasPendingDrafts 与 pendingDraftsCount"`（撤销 `443bcf9bb5`，避免与预览分支 `2e7a176001` 并入的写正文分支在 `plot/web/plugin.ts` 冲突）
   8. `e74a857bff` `fix(workbench,ui): 修正场景动作读屏名优先级、0 条已打开文案与带计数 100/54px 宽度预算`（审查建议改第 1、2、3 条）
   9. `76f0c97456` `fix(plot): 编排景打开待定与约束切至因果景第六页签并保留选中页签悬停白底`（审查建议改第 5 条、可不改第 2 条）
+  10. `08f782337b` `fix(plot): 恢复因果选中页签无灰边样式并仅禁止选中态悬停灰底`（修正 `76f0c97456` 漏出 `.nb-ui-plate` 灰边的问题，只改 `CausalHubPage.vue` 与 `CausalHubPage.md`）
 
 - 合并冲突核对（只读，未合并、未碰预览分支）：
-  - `git merge-tree --write-tree notnotype/w76-writing-scene-preview notnotype/w76-scene-actions`（预览分支最新头 `d7b6c77e91`）：退出码 `0`，无冲突（合并树 `d107671ba951c56d5827324ce08f19cc14eef427`）。
+  - `git merge-tree --write-tree notnotype/w76-writing-scene-preview notnotype/w76-scene-actions`（预览分支最新头 `d7b6c77e91`）：退出码 `0`，无冲突（合并树 `8aa859ac82c3fcad72d4a23aedb357834816e876`）。
 
 ### 改动文件清单（共 29 个文件）
 - `packages/neuro-book/src/plugins/canon/web/pending-view.ts`
@@ -84,7 +85,19 @@
 ### 审查 5 处小改真机 2 倍验证图（3 张）
 - `fix3-canon-badged-100px.webp`：设定景待处理带计数按钮 `min-width: 100px`（完整态 `0 / 2 / 12 / 99` 实测恒为 `x=1326, w=100, h=27`，紧凑态 `0 / 2 / 12 / 99` 恒为 `x=1372, w=54, h=27`，`0` 至 `99` 条零位移；`99+` 为 `107.36px`）
 - `fix4-arrange-palette-to-causal-tab6.webp`：编排景下命令面板执行「打开待定与约束」后自动切到因果景并落在第六页签「待定与约束」（六页签行完整保留，切回编排景舞台与头栏按钮完好）
-- `fix5-causal-selected-tab-hover.webp`：鼠标悬停在选中的第六页签「待定与约束」上时，`backgroundColor` 恒为 `color(srgb 1 0.998824 0.995294)` 白纸底（同时保留 `.nb-ui-plate:hover` 边框微提，不退回灰底）
+- `fix5-causal-selected-tab-hover.webp`（2 倍裁切三列并排：`2cf624376c idle` | `fixed idle (0px diff)` | `fixed hover`）：在 1440 宽真机实测选中页签三组样式值如下，修改后平时态与 `2cf624376c` 逐像素一致（`ImageChops.difference` 差异像素数为 `0`），悬停态无灰边、不叠 6% 灰底：
+  - **`2cf624376c` 平时态**：
+    - `border-color`: `rgba(0, 0, 0, 0)`
+    - `background`: `rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box`
+    - `box-shadow`: `color(srgb 0.290196 0.227451 0.109804 / 0.09) 0px 1px 2px 0px, color(srgb 0.290196 0.227451 0.109804 / 0.06) 0px 2px 6px 0px`
+  - **修改后（`08f782337b`）平时态**：
+    - `border-color`: `rgba(0, 0, 0, 0)`
+    - `background`: `rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box`
+    - `box-shadow`: `color(srgb 0.290196 0.227451 0.109804 / 0.09) 0px 1px 2px 0px, color(srgb 0.290196 0.227451 0.109804 / 0.06) 0px 2px 6px 0px`
+  - **修改后（`08f782337b`）悬停态**：
+    - `border-color`: `rgba(0, 0, 0, 0)`
+    - `background`: `rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box`
+    - `box-shadow`: `color(srgb 0.290196 0.227451 0.109804 / 0.12) 0px 2px 6px 0px`（沿用 `.nb-ui-plate:hover` 原生轻浮影，不再叠 6% 灰底）
 - 另经真机核对第 1 条：因果景「双视图」关闭时读屏名 `全书剧情双视图：与章节编排并排对照`，打开后读屏名 `全书剧情双视图：与章节编排并排对照，已打开`；全流程 `consoleErrors: []`、`pageErrors: []`。
 
 真机浏览器走查零控制台报错（`consoleErrors: []`、`pageErrors: []`），三场景切换顶栏场景条位移 `0.00px`（`x=512.13, y=8, w=415.75`）。
