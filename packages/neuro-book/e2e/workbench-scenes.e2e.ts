@@ -79,6 +79,7 @@ test("默认进写作景：没有状态栏；写作助手收起成右下角的�
     await expect(shell(page)).toHaveAttribute("data-workbench-mode", "scene");
     await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");
     await expect(page.locator("[data-workbench-status-bar]")).toHaveCount(0);
+    await expect(page.locator("[data-workbench-scene-bottom-bar]")).toBeVisible();
     await expect(page.locator("[data-chapters-view]")).toBeVisible();
 
     await expect(capsule(page)).toBeVisible();
@@ -499,7 +500,7 @@ test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横�
 
     const root = page.locator("html");
     const appearance = await root.getAttribute("data-nb-appearance");
-    await titlebar(page).locator("[data-titlebar-appearance]").click();
+    await page.locator("[data-scene-bottom-appearance]").click();
     await expect(root).toHaveAttribute("data-nb-appearance", appearance === "dark" ? "light" : "dark");
     await titlebar(page).locator("button[data-titlebar-mode-switch]").click();
     await expect(shell(page)).toHaveAttribute("data-workbench-mode", "ide");

@@ -95,12 +95,12 @@ describe("场景目录排序与扩展性", () => {
 });
 
 describe("单树非破坏场景投影", () => {
-    it("写作景：隐藏活动栏、状态栏与右栏/右轨，侧栏换成章节目录，底层文档与编辑器标签原样保留", () => {
+    it("写作景：隐藏活动栏与右栏/右轨，显示最底细栏，侧栏换成章节目录，底层文档与编辑器标签原样保留", () => {
         const doc = makeProductDoc();
         const projected = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: BASE_EPHEMERAL}, 1600);
 
         expect(projected.doc.hiddenBars).toContain("activitybar");
-        expect(projected.doc.hiddenBars).toContain("statusbar");
+        expect(projected.doc.hiddenBars).not.toContain("statusbar");
         expect(projected.doc.panels.sidebar?.hidden).toBeFalsy();
         expect(projected.doc.panels.sidebar?.activeContainer).toBe("view:nbook.canon.chapters");
         expect(projected.doc.panels.auxiliarybar?.hidden).toBe(true);

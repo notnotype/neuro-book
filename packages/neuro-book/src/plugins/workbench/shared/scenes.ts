@@ -163,7 +163,7 @@ export const SceneDeclarationSchema = Type.Object({
     panelViews: Type.Optional(Type.Array(Type.String({pattern: "\\S"}), {maxItems: 16})),
     /** 是否显示左侧活动栏；场景模式默认 false（由顶栏场景条承担顶层导航）。 */
     showActivityBar: Type.Optional(Type.Boolean()),
-    /** 是否显示底部状态栏；默认 true。场景模式的三个内置场景都关掉，状态栏只在 IDE 模式里。 */
+    /** 是否显示底部状态栏/细栏；默认 true。场景模式显示最底细栏，禅模式自动隐藏。 */
     showStatusBar: Type.Optional(Type.Boolean()),
     /** 编辑区沉浸：收起面包屑与格式工具条，只留标签与稿面；默认 false。 */
     focusEditor: Type.Optional(Type.Boolean()),
@@ -264,7 +264,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             visibleViews: [CANON_CHAPTERS_VIEW],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             focusEditor: true,
             agentMode: "floating",
             tabScope: "manuscript",
@@ -281,13 +281,6 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                     icon: "i-lucide-scroll-text",
                     command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
                     toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
-                },
-                {
-                    id: "zen",
-                    title: workbenchText("scenes.writing.actions.zen"),
-                    icon: "i-lucide-maximize-2",
-                    command: {id: TOGGLE_ZEN_COMMAND},
-                    needs: {key: "nbook.editor/hasComments", reason: workbenchText("scenes.writing.actions.needsChapter")},
                 },
             ],
             zen: {
@@ -314,7 +307,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             panel: "collapsed-on-demand",
             panelViews: [CANON_PENDING_VIEW, CANON_REVISIONS_VIEW],
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             agentMode: "floating",
             tabScope: "canon",
             defaultPage: CANON_GALLERY_PAGE,
@@ -343,7 +336,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             visibleViews: [AGENT_CONVERSATION_VIEW],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             agentMode: "stage",
             showEditorWithStage: false,
             tabScope: "all",

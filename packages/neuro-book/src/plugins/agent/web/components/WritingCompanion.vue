@@ -64,7 +64,8 @@ const props = withDefaults(defineProps<{
     anchor?: CompanionAnchor | null;
     dockable?: boolean;
     topInset: number;
-}>(), {anchor: null, dockable: true});
+    bottomInset?: number;
+}>(), {anchor: null, dockable: true, bottomInset: 0});
 
 const emit = defineEmits<{
     /** 点了胶囊：展开成哪种形态由宿主定（收起前的那种）。 */
@@ -261,7 +262,7 @@ watch(currentKey, () => void nextTick(scrollCurrentIntoView));
 
 /** 同 `FloatingShell` 的 `viewportMargin`。 */
 const EDGE = 12;
-const height = computed(() => (props.size === null ? "min(640px, calc(100vh - 96px))" : `min(${String(props.size.height)}px, calc(100vh - ${String(props.topInset + EDGE * 2)}px))`));
+const height = computed(() => (props.size === null ? `min(640px, calc(100vh - ${String(96 + props.bottomInset)}px))` : `min(${String(props.size.height)}px, calc(100vh - ${String(props.topInset + props.bottomInset + EDGE * 2)}px))`));
 const resizer = useTemplateRef<HTMLElement>("resizer");
 const shellElement = (): HTMLElement | null => resizer.value?.closest<HTMLElement>("[data-floating-shell]") ?? null;
 /** 手势进行中直接写的元素与它原来的样式；为 null 时没有手势。 */
@@ -271,7 +272,7 @@ function measureRect(): GridRect {
     const box = shellElement()?.getBoundingClientRect();
     return box === undefined ? {x: 0, y: 0, width: 0, height: 0} : {x: box.left, y: box.top, width: box.width, height: box.height};
 }
-const measureArea = (): GridRect => ({x: EDGE, y: props.topInset + EDGE, width: window.innerWidth - EDGE * 2, height: window.innerHeight - props.topInset - EDGE * 2});
+const measureArea = (): GridRect => ({x: EDGE, y: props.topInset + EDGE, width: window.innerWidth - EDGE * 2, height: window.innerHeight - props.topInset - props.bottomInset - EDGE * 2});
 /**
  * 拖动中只写外壳元素的样式，不改任何响应式状态：整份对话不会跟着每一帧重画。`data-dragging` 同时关掉外壳的尺寸过渡。
  * 取消（`null`）还原样式；松手时手柄在同一个同步段里接着发 `commit`，所以还原推迟一个微任务。
@@ -359,6 +360,7 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
         :mode="props.mode"
         :position="props.position"
         :top-inset="props.topInset"
+        :bottom-inset="props.bottomInset"
         :width="props.size?.width ?? COMPANION_DEFAULT_WIDTH"
         :float-right="props.anchor?.right"
         :float-bottom="props.anchor?.bottom"

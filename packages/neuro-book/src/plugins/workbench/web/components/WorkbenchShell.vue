@@ -64,7 +64,7 @@ import {sceneSwitchingKey} from "../contracts";
 import type {PanelHeadSlots} from "../views/view-head";
 import {mountEditorArea} from "../editor-area";
 import type {EditorAreaSource} from "../editor-area";
-import {SHELL_ISLAND_HEAD_HEIGHT, SHELL_TITLEBAR_HEIGHT} from "../shell/sizes";
+import {SHELL_ISLAND_HEAD_HEIGHT, SHELL_STATUSBAR_HEIGHT, SHELL_TITLEBAR_HEIGHT} from "../shell/sizes";
 import WorkbenchDragFeedback from "./WorkbenchDragFeedback.vue";
 import WorkbenchPanelHead from "./WorkbenchPanelHead.vue";
 import type {PanelFrameAction, PanelHeadTab, PanelViewHead} from "./WorkbenchPanelHead.vue";
@@ -74,6 +74,8 @@ import type {AuxiliaryHeaderStore} from "../state/auxiliary-header-store";
 import WorkbenchAuxiliaryHeader from "./WorkbenchAuxiliaryHeader.vue";
 import WorkbenchRegionStrip from "./WorkbenchRegionStrip.vue";
 import type {RegionStripEntry} from "./WorkbenchRegionStrip.vue";
+import WorkbenchSceneBottomBar from "./WorkbenchSceneBottomBar.vue";
+import type {SceneBottomBarZen} from "./WorkbenchSceneBottomBar.vue";
 import WorkbenchStatusBar from "./WorkbenchStatusBar.vue";
 import type {StatusBarLocalService} from "./WorkbenchStatusBar.vue";
 import WorkbenchSurface from "./WorkbenchSurface.vue";
@@ -530,23 +532,26 @@ const COMPANION_CORNER_GAP = 8;
 let cornerObserver: ResizeObserver | null = null;
 let cornerMutations: MutationObserver | null = null;
 let observedCornerAnchor: HTMLElement | null = null;
-let cachedCornerBottom: number | null = null;
 let cornerMeasureFrame = 0;
 let reportedCorner = -1;
 /** 同一个量也写在外壳根上（`--workbench-corner-reserve`）：页面里贴右下角的浮钮（例如伏笔账本的“待排章”）按它往上让。 */
 const cornerReserve = ref(0);
+/** 场景最底细栏可见时，固定定位的写作搭子与通知气泡需在窗口底缘让出它的高度（IDE 模式恒为 0）。 */
+const sceneBottomBarVisible = computed(() => workbenchMode.value === "scene" && zen.value === null && !effectiveDoc.value.hiddenBars.includes("statusbar"));
+const companionBottomInset = computed(() => (sceneBottomBarVisible.value ? SHELL_STATUSBAR_HEIGHT : 0));
+
 function reportCorner(reserve: number): void {
-    if (reserve === reportedCorner) return;
-    reportedCorner = reserve;
-    cornerReserve.value = reserve;
-    props.reportCompanionCorner?.(reserve);
+    const barReserve = companionBottomInset.value;
+    const pageReserve = Math.max(0, reserve - barReserve);
+    const notificationReserve = Math.max(reserve, barReserve > 0 ? barReserve + COMPANION_CORNER_GAP : 0);
+    if (pageReserve === cornerReserve.value && notificationReserve === reportedCorner) return;
+    cornerReserve.value = pageReserve;
+    reportedCorner = notificationReserve;
+    props.reportCompanionCorner?.(notificationReserve);
 }
 function readCornerBottom(anchor: HTMLElement): number {
-    if (cachedCornerBottom === null) {
-        const parsed = Number.parseFloat(getComputedStyle(anchor).bottom);
-        cachedCornerBottom = Number.isFinite(parsed) ? parsed : Number.NaN;
-    }
-    return cachedCornerBottom;
+    const parsed = Number.parseFloat(getComputedStyle(anchor).bottom);
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 function measureCorner(anchor: HTMLElement, observedHeight?: number): void {
     const height = observedHeight ?? anchor.offsetHeight;
@@ -559,7 +564,6 @@ function stopCornerTracking(): void {
     cornerMutations?.disconnect();
     cornerMutations = null;
     observedCornerAnchor = null;
-    cachedCornerBottom = null;
     if (cornerMeasureFrame) {
         cancelAnimationFrame(cornerMeasureFrame);
         cornerMeasureFrame = 0;
@@ -571,7 +575,6 @@ function syncCornerAnchor(): void {
         cornerObserver?.disconnect();
         cornerObserver = null;
         observedCornerAnchor = null;
-        cachedCornerBottom = null;
         reportCorner(0);
         return;
     }
@@ -579,7 +582,6 @@ function syncCornerAnchor(): void {
         cornerObserver?.disconnect();
         cornerObserver = null;
         observedCornerAnchor = anchor;
-        cachedCornerBottom = null;
         if (typeof ResizeObserver !== "undefined") {
             const nativeObserver = Function.prototype.toString.call(ResizeObserver).includes("[native code]");
             cornerObserver = new ResizeObserver((entries) => {
@@ -603,7 +605,7 @@ function syncCornerAnchor(): void {
         measureCorner(anchor);
     }
 }
-watch([companionShown, companionMode, companionLayer], async () => {
+watch([companionShown, companionMode, companionLayer, sceneBottomBarVisible], async () => {
     stopCornerTracking();
     if (!companionShown.value || companionMode.value !== "collapsed") {
         reportCorner(0);
@@ -619,7 +621,7 @@ watch([companionShown, companionMode, companionLayer], async () => {
     // 搭子宿主是异步加载的（load()），胶囊里的按钮也要等联系人读完才挂上：监听子树变化，挂上即量并跟尺寸。
     if (typeof MutationObserver !== "undefined") {
         cornerMutations = new MutationObserver(() => syncCornerAnchor());
-        cornerMutations.observe(layer, {childList: true, subtree: true, attributes: true, attributeFilter: ["data-corner"]});
+        cornerMutations.observe(layer, {childList: true, subtree: true, attributes: true, attributeFilter: ["data-corner", "style"]});
     }
 }, {immediate: true, flush: "post"});
 onBeforeUnmount(() => {
@@ -1813,10 +1815,19 @@ function openBook(): void {
 const BACK_TO_SHELF_COMMAND = "nbook.project.back-to-shelf";
 const shelfTitle = computed(() => props.chrome?.commandTitle(BACK_TO_SHELF_COMMAND, resolver) ?? null);
 
-/** 设置的入口在标题栏里（两种模式一样）；执行的命令与读的公开键同书架右上角的齿轮。 */
+/** 设置的入口在场景最底细栏与 IDE 标题栏里；执行的命令与读的公开键同书架右上角的齿轮。 */
 const settingsEntry = computed(() => {
     if ((props.chrome?.commandTitle(TOGGLE_SETTINGS_COMMAND, resolver) ?? null) === null) return null;
     return {open: props.chrome?.isOn(SETTINGS_WINDOW_OPEN_KEY) === true, shortcut: props.chrome?.commandShortcut(OPEN_SETTINGS_COMMAND) ?? null};
+});
+const STATS_SHOW_COMMAND = "nbook.stats.show";
+const EDITOR_HAS_COMMENTS_KEY = "nbook.editor/hasComments";
+const statsAvailable = computed(() => (props.chrome?.commandTitle(STATS_SHOW_COMMAND, resolver) ?? null) !== null);
+/** 场景最底细栏的禅模式入口：只在声明了 `zen` 的写作场景显示，没有打开正文时禁用并提示原因。 */
+const sceneBottomBarZen = computed<SceneBottomBarZen | null>(() => {
+    if (workbenchMode.value !== "scene" || activeScene.value?.declaration.zen === undefined) return null;
+    if ((props.chrome?.commandTitle(TOGGLE_ZEN_COMMAND, resolver) ?? null) === null) return null;
+    return {disabledReason: props.chrome?.isOn(EDITOR_HAS_COMMENTS_KEY) === true ? null : message("scenes.writing.actions.needsChapter")};
 });
 /** 其它 Bot 正在等你处理（`nbook.agent/otherBotWaiting`）：工作台顶栏只亮一枚安静的状态点，点了切过去（conversation.md 边界与兼容）。 */
 const OTHER_BOT_WAITING_KEY = "nbook.agent/otherBotWaiting";
@@ -2271,7 +2282,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :scene-actions="sceneActions"
                     :appearance="appearance"
                     :settings="settingsEntry"
-                    :account="effectiveDoc.hiddenBars.includes('activitybar') ? (chrome.account?.() ?? null) : null"
+                    :account="workbenchMode !== 'scene' && effectiveDoc.hiddenBars.includes('activitybar') ? (chrome.account?.() ?? null) : null"
                     :bot-waiting="otherBotWaiting"
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"
@@ -2377,7 +2388,20 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     />
                 </template>
                 <template #statusbar>
+                    <WorkbenchSceneBottomBar
+                        v-if="workbenchMode === 'scene'"
+                        :appearance="appearance ?? 'light'"
+                        :settings="settingsEntry"
+                        :account="chrome?.account?.() ?? null"
+                        :zen="sceneBottomBarZen"
+                        :stats-available="statsAvailable"
+                        @toggle-appearance="run(SWITCH_APPEARANCE_COMMAND, {appearance: appearance === 'dark' ? 'light' : 'dark'})"
+                        @toggle-settings="run(TOGGLE_SETTINGS_COMMAND)"
+                        @toggle-zen="run(TOGGLE_ZEN_COMMAND)"
+                        @open-stats="run(STATS_SHOW_COMMAND)"
+                    />
                     <WorkbenchStatusBar
+                        v-else
                         :project="project"
                         :panel-hidden="!panelVisible"
                         :panel-toggle-disabled="!state.ready"
@@ -2542,6 +2566,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :anchor="companionSpot?.anchor ?? null"
                 :dockable="companionDockable"
                 :top-inset="floatTopInset"
+                :bottom-inset="companionBottomInset"
                 :active="companionShown"
                 data-workbench-companion
                 @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"

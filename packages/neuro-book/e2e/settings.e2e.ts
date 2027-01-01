@@ -227,7 +227,7 @@ test("Lab 显示期间改产品主题：Lab 的文档根不变；回到产品页
 
 /** 左栏的“所有作品”与书名两块：换到其中一块。 */
 const chooseScope = (page: Page, which: "everywhere" | "book") => page.locator("[data-settings-tabs]").getByRole("radio").nth(which === "book" ? 1 : 0).click();
-const workbenchGear = (page: Page) => page.locator("[data-titlebar-settings]");
+const workbenchGear = (page: Page) => page.locator("[data-scene-bottom-settings], [data-titlebar-settings]").first();
 const shelfGear = (page: Page) => page.locator("[data-shelf-settings]");
 const row = (page: Page, key: string) => page.locator(`[data-settings-row="${key}"]`);
 /** 设置文件按 JSONC 读：删掉一个键时写入路径保留注释，可能留下合法的尾随逗号。 */

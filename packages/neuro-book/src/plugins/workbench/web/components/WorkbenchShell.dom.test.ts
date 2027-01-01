@@ -69,7 +69,7 @@ const SCENES: ReadonlyArray<SceneEntry> = [
             visibleViews: [],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             agentMode: "floating",
             hideEditorTabs: true,
         },
@@ -297,14 +297,15 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(collapseBtn.attributes("aria-label")).toBe("收起侧栏");
         expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
 
-        // 设置的齿轮在标题栏里，左栏底没有设置那一行。
+        // 设置的齿轮在场景最底细栏里，左栏底和场景顶栏都没有第二处设置入口。
         expect(wrapper.find("[data-scene-sidebar-foot]").exists()).toBe(false);
-        const gear = wrapper.get("[data-titlebar-settings]");
+        expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
+        const gear = wrapper.get("[data-scene-bottom-settings]");
         expect(gear.attributes("aria-pressed")).toBe("false");
         await gear.trigger("click");
         await nextTick();
         expect(settingsOpen.value).toBe(true);
-        expect(wrapper.get("[data-titlebar-settings]").attributes("aria-pressed")).toBe("true");
+        expect(wrapper.get("[data-scene-bottom-settings]").attributes("aria-pressed")).toBe("true");
 
         // 点击左岛头收起钮 -> 左栏收起，主区左上角自然露出展开钮
         await collapseBtn.trigger("click");
@@ -321,7 +322,7 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(true);
     });
 
-    it("无左岛场景（因果景）：彻底不显示左岛收起钮、主区展开钮，标题栏的齿轮仍在", async () => {
+    it("无左岛场景（因果景）：彻底不显示左岛收起钮、主区展开钮，最底细栏的齿轮仍在且不画禅模式", async () => {
         const {wrapper} = createFixture("scene", "nbook.scene.causal");
         await nextTick();
         await nextTick();
@@ -329,22 +330,23 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         expect(wrapper.find("[data-titlebar-scene-sidebar]").exists()).toBe(false);
         expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(false);
         expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
-        expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(true);
+        expect(wrapper.find("[data-scene-bottom-settings]").exists()).toBe(true);
+        expect(wrapper.find("[data-scene-bottom-zen]").exists()).toBe(false);
     });
 
-    it("IDE 模式：齿轮也在标题栏里，不出现场景左岛收起钮、主区展开钮", async () => {
+    it("IDE 模式：齿轮仍在标题栏里，不渲染场景最底细栏，也不出现场景左岛收起钮、主区展开钮", async () => {
         const {wrapper, settingsOpen} = createFixture("ide", WRITING_SCENE_ID);
         await nextTick();
         await nextTick();
 
         expect(wrapper.find('[data-panel-action="nbook.workbench.scene-sidebar-collapse"]').exists()).toBe(false);
         expect(wrapper.find("[data-scene-sidebar-expand]").exists()).toBe(false);
-        // 齿轮与场景模式在同一个地方，点了执行同一条命令。
+        expect(wrapper.find("[data-workbench-scene-bottom-bar]").exists()).toBe(false);
         await wrapper.get("[data-titlebar-settings]").trigger("click");
         expect(settingsOpen.value).toBe(true);
     });
 
-    it("账号头像位：场景模式只在标题栏最右、IDE 模式活动栏显示时只在活动栏底部，隐藏活动栏时移到标题栏最右，同一屏不重复；账户未启用时不画头像", async () => {
+    it("账号头像位：场景模式只在最底细栏左端、IDE 模式活动栏显示时只在活动栏底部，隐藏活动栏时移到标题栏最右，同一屏不重复；账户未启用时不画头像", async () => {
         const MockAvatar = markRaw(defineComponent({
             name: "ShellMockAvatar",
             props: {placement: {type: String, default: "header"}},
@@ -354,7 +356,8 @@ describe("WorkbenchShell 顶栏方案 A（左岛头收起钮 + 主区左上展�
         await nextTick();
         await nextTick();
         expect(wrapper.findAll("[data-account-avatar]")).toHaveLength(1);
-        expect(wrapper.get("[data-workbench-titlebar] [data-account-avatar]").attributes("data-placement")).toBe("titlebar");
+        expect(wrapper.get("[data-workbench-scene-bottom-bar] [data-account-avatar]").attributes("data-placement")).toBe("bottom-bar");
+        expect(wrapper.find("[data-workbench-titlebar] [data-account-avatar]").exists()).toBe(false);
         expect(wrapper.find("[data-activity-account] [data-account-avatar]").exists()).toBe(false);
 
         // IDE 模式活动栏显示：只在活动栏底部，标题栏不重复。

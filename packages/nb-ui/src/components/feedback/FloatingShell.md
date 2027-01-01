@@ -43,6 +43,8 @@ interface FloatingShellProps {
     dockInset?: number;
     /** 宿主顶部固定栏让位高度（px），同时用于 float 顶部钳制与 dock 顶距；默认 0 */
     topInset?: number;
+    /** 宿主底部固定栏让位高度（px），同时用于 float 底部钳制、dock 底距与 bottom-* 收起停靠位；默认 0 */
+    bottomInset?: number;
     /** float 拖拽与视口缩放时的边缘安全边距（px）；默认 12 */
     viewportMargin?: number;
     /** float 未拖拽时的初始右距（px）；默认 22 */

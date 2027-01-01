@@ -56,7 +56,7 @@ const props = defineProps<{
     appearance?: "light" | "dark";
     /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，不画齿轮，应用菜单里也没有“软件设置”。 */
     settings?: {readonly open: boolean; readonly shortcut?: string | null} | null;
-    /** 账号头像组件（`workbench.account`）；场景模式与 IDE 模式隐藏活动栏时由宿主传入并画在标题栏最右，活动栏可见时宿主传 null，同一屏不重复。 */
+    /** 账号头像组件（`workbench.account`）；IDE 模式隐藏活动栏时由宿主传入并画在标题栏最右，活动栏可见及场景模式（由最底细栏承接）时宿主传 null，同一屏不重复。 */
     account?: Component | null;
     /** 是否有其它 Bot 正在等你处理：顶栏右端亮一枚安静的状态点，不写 Bot 名。 */
     botWaiting?: boolean;
@@ -457,11 +457,8 @@ onBeforeUnmount(() => {
             :active-scene-id="activeSceneId"
             :actions="sceneActions ?? []"
             :leading="leadingItems"
-            :appearance="appearance ?? 'light'"
             :bot-waiting="botWaiting === true"
             :menu-items="fullMenuItems"
-            :settings="settings ?? null"
-            :account="account ?? null"
             @select-menu="select"
             @open-book="emit('open-book')"
             @open-project="emit('open-project')"
@@ -470,8 +467,6 @@ onBeforeUnmount(() => {
             @set-mode="(next) => emit('set-mode', next)"
             @run-action="(id) => emit('run-scene-action', id)"
             @run-item="(id) => emit('run-item', id)"
-            @toggle-appearance="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')"
-            @toggle-settings="emit('toggle-settings')"
             @focus-waiting-bot="emit('focus-waiting-bot')"
         />
         <template v-else>

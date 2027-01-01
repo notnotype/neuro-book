@@ -23,7 +23,7 @@ const PLOT_SCENE = {
     visibleViews: [CANON_ENTRIES_VIEW_ID],
     panel: "hidden",
     showActivityBar: false,
-    showStatusBar: false,
+    showStatusBar: true,
     agentMode: "floating",
     hideEditorTabs: true,
 } as const satisfies Partial<SceneDeclaration>;
