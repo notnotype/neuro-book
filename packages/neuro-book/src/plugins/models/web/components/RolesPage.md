@@ -20,7 +20,7 @@
   - 主力没选模型、所选模型不可用、模型不推理、不能调档时下拉停用，原因写在框里（“先选模型”“用不了”“不支持思考”“思考档位固定”）；已存的档位仍显示在原因前，旁边有清除按钮。
   - 已存的档位不在当前模型的选项里（换模型后）：补一个停用的项，写“当前模型没有这一档，实际用 X”（X 是请求时夹取的结果，同内核的优先级），不替用户改掉。
 - 自建项左边的图标按钮打开图标菜单（图标加中文名，当前的画勾，名字取自语言目录 `roles.icons.<键>`），选了写 `setRole` 的 `icon`；内置项只显示自己的图标。
-- 自建项的名字与说明在失焦或回车时写（`updateRole`），名字清空时恢复原名、不写。
+- 自建项的名字与说明在失焦或回车时写（`updateRole`），名字清空时恢复原名、不写。用户自建用途与任一内置用途重名时，两行分别标出“内置”与“自建”（`data-role-origin`），不改名、不删除。
 - “加一种用途”加一个名为“新用途”的条目（`addRole`），它出现后焦点进它的名字框并全选。
 - 别处改了角色时只换没在编辑的那几行的草稿，正在编辑的失焦后再以快照为准；回车之后紧接着失焦不重复写。
 - 删掉自建角色（`removeRole`）不确认：角色本身没有别的数据，绑定随之消失。
@@ -39,7 +39,7 @@ defineProps<{
 }>();
 ```
 
-没有 emits、slots 与 expose；attrs 落在根元素上。钩子：`data-models-roles-page`、`data-roles-rule`、`data-role-row`、`data-role-icon`、`data-role-unbound`、`data-role-problem`、`data-role-model`、`data-role-effort`、`data-role-effort-clear`、`data-role-add`。
+没有 emits、slots 与 expose；attrs 落在根元素上。钩子：`data-models-roles-page`、`data-roles-rule`、`data-role-row`、`data-role-icon`、`data-role-origin`、`data-role-unbound`、`data-role-problem`、`data-role-model`、`data-role-effort`、`data-role-effort-clear`、`data-role-add`。
 
 ## 状态
 

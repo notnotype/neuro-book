@@ -581,8 +581,21 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
                 outline: "测试",
                 preset: "fast",
             }),
-        ).toMatchObject({ok: false, code: "unknown-model"});
+        ).toMatchObject({ok: false, code: "unknown-model", role: "prose"});
         scene.model.brokenRoles.delete("prose");
+
+        scene.model.brokenRoles.set("fast", "unknown-model");
+        expect(
+            await scene.pipeline.start({
+                project: "book",
+                requestId: "req-fast-broken",
+                chapterId: "ch-lock-role",
+                chapterPath: "ch.md",
+                outline: "测试",
+                preset: "quality_review",
+            }),
+        ).toMatchObject({ok: false, code: "unknown-model", role: "fast"});
+        scene.model.brokenRoles.delete("fast");
 
         const baseParagraphs = [
             "---",

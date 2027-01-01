@@ -613,6 +613,8 @@ export type ComposerRoleView = {
     description?: string;
     /** “跟随默认”用的就是它：标一个“默认”，选它等于回到跟随。 */
     isDefault?: boolean;
+    /** 与其它角色重名时的区分轻标签（例如“内置”“自建”）。 */
+    tag?: string;
     /** 绑定的模型的显示名；跟随主力时为当前主力模型名，没绑定时为 null。 */
     modelLabel: string | null;
     /** 非主力角色未单独选模型、自动跟随主力时为 true：行尾以次要色写“跟主力”与主力模型名，不标红。 */

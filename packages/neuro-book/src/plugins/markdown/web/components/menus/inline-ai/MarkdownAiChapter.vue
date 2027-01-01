@@ -219,7 +219,12 @@ function again(instruction = ""): void {
     void draft.value?.again(instruction);
 }
 function openSettings(): void {
-    props.menus.execute(OPEN_SETTINGS_COMMAND, {section: state.value?.failure?.settings === "roles" ? ROLES_SECTION : PROVIDERS_SECTION});
+    const failure = state.value?.failure;
+    if (failure?.settings === "roles") {
+        props.menus.execute(OPEN_SETTINGS_COMMAND, {section: ROLES_SECTION, ...(failure.focus ? {focus: failure.focus} : {})});
+    } else {
+        props.menus.execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION});
+    }
 }
 /** 正在写时 Escape 停下，写出来的留着；写完以后回到正文，不丢掉整章的稿。 */
 function onKeydown(event: KeyboardEvent): void {

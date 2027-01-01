@@ -82,10 +82,19 @@ export function modelChoiceField(input: {
     const modelName = (reference: string | null): string | undefined => (reference === null ? undefined : findModel(reference)?.name ?? reference);
     const mainRole = snapshot.roles.find((role) => role.id === "main");
     const mainModelName = modelName(mainRole?.model ?? null);
+    const builtinNames = new Set(snapshot.roles.filter((role) => role.builtin).map((role) => roleName(role, text).trim()).filter((name) => name !== ""));
+    const collidingNames = new Set(snapshot.roles.filter((role) => !role.builtin).map((role) => roleName(role, text).trim()).filter((name) => name !== "" && builtinNames.has(name)));
     const roleDescription = (role: SnapshotRole): string => {
-        if (role.model !== null) return modelName(role.model)!;
-        if (role.id === "main") return text.t(modelsText("choice.unbound"));
-        return mainModelName === undefined ? text.t(modelsText("choice.followMain")) : text.t(modelsText("choice.followMainModel", {model: mainModelName}));
+        const base = role.model !== null
+            ? modelName(role.model)!
+            : role.id === "main"
+                ? text.t(modelsText("choice.unbound"))
+                : mainModelName === undefined
+                    ? text.t(modelsText("choice.followMain"))
+                    : text.t(modelsText("choice.followMainModel", {model: mainModelName}));
+        if (!collidingNames.has(roleName(role, text).trim())) return base;
+        const tag = text.t(modelsText(role.builtin ? "roles.builtinTag" : "roles.customTag"));
+        return `${tag} · ${base}`;
     };
     const roles = snapshot.roles.map((role): ModelChoiceOption => ({
         value: roleReference(role.id),

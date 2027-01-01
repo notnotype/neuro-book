@@ -149,11 +149,11 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
 
     设置写入失败的映射：`invalid-value` 原样；`conflict` 重试后仍冲突为 `write-conflict`；层文件有错、写盘失败、连不上为 `settings-unavailable`。任何响应、事件与诊断里都没有密钥；`keyStatus` 只说有没有、读的是哪个变量、变量有没有值。请求头的值照设置文件原样出现在快照与事件里（设置文件对浏览器本来可读，设置页要显示与编辑它们），不进诊断与错误原文；凭据类的值应写成 `env:<变量名>`（见“边界与兼容”的信任边界）。
 13. **`setKey`**：值以 `env:` 开头时先写 `apiKeyEnv`、再删库里的密钥；否则先写库、再清 `apiKeyEnv`。`apiKeyEnv` 有值时盖过库里的密钥，所以后一步失败时生效的仍是前一步之前的或之后的那一个、不会混用；这时返回 `partially-applied`，详情带写后的实际密钥状态。
-14. **压缩角色的初值**：第一次绑 `fast` 而 `compaction` 未绑时，同一次写把 `compaction` 设成同一个模型（压缩先跟着快速档，之后各改各的）。
+14. **压缩角色的初值**：`compaction` 与其它非 `main` 角色一样，未绑定时自动跟随 `main`；绑定 `fast` 或其它角色时只修改该角色自身，不自动改写用户未动过的 `compaction`。
 15. **删除时解除绑定**：删服务商、删模型、移出来源模型（进 `excluded`）之后，绑着它们的角色变成未绑定（`role-unbound`），不留指向不存在的模型的引用；停用模型不解除，角色这时解析为 `unknown-model`，重新启用即恢复。删服务商同时删掉凭据库里这家的密钥。
 16. **请求的传输**：每次请求现读两个超时设置交给适配器（[`harness/models.md`](../harness/models.md) 输出 18），`maxHttpAttempts` 固定为 1；检测同样这样。
 18. **角色的思考档**：
-    - 角色可以设默认档 `effort`（`off` 或档位，不写是跟随模型）与图标键 `icon`。`setRole` 按字段打补丁：省略的不改，`null` 清除（`model: null` 解除绑定，`effort: null` 跟随模型，`icon: null` 用默认图标）；只改档或图标时不带出 `model`，也不触发输出 14（压缩跟着快速档只在 `fast` 从未绑定变成绑定时）。改绑模型时已存的档位保留，请求时按新模型的档夹取，界面说明实际用哪一档。
+    - 角色可以设默认档 `effort`（`off` 或档位，不写是跟随模型）与图标键 `icon`。`setRole` 按字段打补丁：省略的不改，`null` 清除（`model: null` 解除绑定，`effort: null` 跟随模型，`icon: null` 用默认图标）；只改档或图标时不带出 `model`。改绑模型时已存的档位保留，请求时按新模型的档夹取，界面说明实际用哪一档。
     - 请求的档位：会话里明确选的 > 解析到的角色的默认档（非 `main` 角色未绑定时取 `main` 的默认档） > 不发（模型按自己的默认）。角色的默认档是**这一次解析的属性**（`ModelResolution.defaultEffort`），不写进按模型缓存的信息：同一个模型绑给两个角色，各用各的；会话直接选模型（不经角色）时没有角色默认档。走角色时解析也带角色 id（`ModelResolution.role`），会话快照的 `model` 带 `role` 与 `defaultEffort`：界面“用 X 的默认”回到哪个角色，按内核这次解析走的角色，不按 Profile 声明的角色自己推。夹取、`off` 的含义与各条请求怎么用见 [`harness/models.md`](../harness/models.md) 输出 12。
     - 快照里每个模型带 `thinking`（推理能力：`none`、`fixed`、`levels` 加 `off`、`unset`、`verified`），按真实的 OMP 模型算；建不出模型（目录漂移、自定义缺窗口）时按配置的 `reasoning` 退成 `fixed` 或 `none`。
     - 请求里的内容见验收 4。

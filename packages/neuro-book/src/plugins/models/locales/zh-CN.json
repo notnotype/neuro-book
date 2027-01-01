@@ -491,6 +491,8 @@
             }
         },
         "specialist": "专门用途",
+        "builtinTag": "内置",
+        "customTag": "自建",
         "unavailable": "用不了",
         "effort": {
             "follow": "思考：按模型默认",

@@ -1265,10 +1265,8 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 const step = await editRoles<null>((value) => {
                     const role = value.items.find((item) => item.id === input.id);
                     if (role === undefined) return failure("unknown-role", `no role ${input.id}`);
-                    const compaction = value.items.find((item) => item.id === MODEL_ROLE_IDS.compaction);
-                    // 第一次绑快速档而压缩还没绑：压缩跟着它（输出 14）。
-                    const seedCompaction = input.id === MODEL_ROLE_IDS.fast && role.model === null && compaction !== undefined && compaction.model === null && input.model !== undefined && input.model !== null;
-                    const items = value.items.map((item) => (item.id === input.id ? patchRole(item, input) : seedCompaction && item.id === MODEL_ROLE_IDS.compaction ? {...item, model: input.model!} : item));
+                    // 仅修改调用方指名的角色，不再顺带改写未动过的压缩角色（输出 14）。
+                    const items = value.items.map((item) => (item.id === input.id ? patchRole(item, input) : item));
                     return {ok: true, value: {next: {items}, result: null}};
                 });
                 return step.ok ? ctx.ok(null) : relay(step);

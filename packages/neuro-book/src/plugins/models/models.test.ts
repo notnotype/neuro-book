@@ -251,16 +251,18 @@ describe("解析（输出 8）", () => {
         expect(await client.removeRole({id: "plot"})).toMatchObject({ok: false, code: "builtin-role"});
     });
 
-    test("第一次绑快速档时压缩跟着它（输出 14）；之后各改各的", async () => {
+    test("第一次绑快速档时不顺手改动压缩角色（输出 14），压缩保持未绑定跟主力", async () => {
         const w = await world();
         const client = await w.window("w");
         const id = await addLocal(client);
+        ok(await client.setKey({provider: id, value: KEY}));
         ok(await client.upsertModel({provider: id, model: {id: "gemma3:12b", enabled: true, contextWindow: 8_000}}));
+        ok(await client.setRole({id: "main", model: `${id}/gemma3:12b`}));
         ok(await client.setRole({id: "fast", model: `${id}/qwen3:8b`}));
         const roles = () => Object.fromEntries(w.service.snapshot().roles.map((role) => [role.id, role.model]));
-        expect(roles()).toMatchObject({fast: `${id}/qwen3:8b`, compaction: `${id}/qwen3:8b`});
-        ok(await client.setRole({id: "fast", model: `${id}/gemma3:12b`}));
-        expect(roles()).toMatchObject({fast: `${id}/gemma3:12b`, compaction: `${id}/qwen3:8b`});
+        expect(roles()).toMatchObject({main: `${id}/gemma3:12b`, fast: `${id}/qwen3:8b`, compaction: null});
+        const compacted = w.service.port().resolve(query({purpose: "compaction"}));
+        expect(compacted.ok && compacted.info.id).toBe(`${id}/gemma3:12b`);
     });
 });
 

@@ -36,6 +36,7 @@
     },
     "errors": {
         "unbound": "No writing model has been chosen yet",
+        "unavailable": "The chosen model isn’t available — pick another",
         "auth": "The model service rejected the key",
         "quota": "The model service is out of credit",
         "rate-limit": "Too many requests, try again shortly",

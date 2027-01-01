@@ -168,11 +168,14 @@ export class ChapterRecorder {
     }
 
     /** 作者点了“对上正文”。 */
-    async match(input: {readonly project: string; readonly requestId: string; readonly chapterId: string; readonly chapterPath: string; readonly chapterName?: string}): Promise<{readonly ok: true; readonly run: string} | {readonly ok: false; readonly code: "no-model" | "not-a-chapter" | "store-unavailable"; readonly detail: string}> {
+    async match(input: {readonly project: string; readonly requestId: string; readonly chapterId: string; readonly chapterPath: string; readonly chapterName?: string}): Promise<{readonly ok: true; readonly run: string} | {readonly ok: false; readonly code: "no-model" | "role-unbound" | "unknown-model" | "no-credentials" | "not-a-chapter" | "store-unavailable"; readonly detail: string; readonly role?: string}> {
         const {project, chapterId: chapter} = input;
         if (!inBinder(chapter)) return {ok: false, code: "not-a-chapter", detail: chapter};
         const model = this.options.models?.resolve({settings: {model: null, effort: null, approvalMode: "ask", readOnly: true}, purpose: "background", profile: RECORD_FLOW_ID, role: ROLE}) ?? {ok: false as const, code: "no-model"};
-        if (!model.ok) return {ok: false, code: "no-model", detail: model.code};
+        if (!model.ok) {
+            const code = model.code === "role-unbound" || model.code === "unknown-model" || model.code === "no-credentials" ? model.code : "no-model";
+            return {ok: false, code, detail: model.code, role: "role" in model && model.role !== undefined ? model.role : ROLE};
+        }
         const started = await this.#oneByOne(this.#starting, `${project}\n${chapter}`, async () => {
             await this.#clear(project, chapter, (run) => !running(run));
             return this.#start(project, input.requestId, {chapter, path: input.chapterPath, draft: null, cut: false}, input.chapterName);

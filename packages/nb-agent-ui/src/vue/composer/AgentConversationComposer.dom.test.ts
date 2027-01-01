@@ -172,7 +172,8 @@ describe("AgentRoleModelPicker", () => {
         const picker = await open({
             roles: [
                 ...roles,
-                {key: "role:prose", name: "写正文", axis: "specialist" as const, modelLabel: "DeepSeek V4", followingMain: true},
+                {key: "role:prose", name: "写正文", axis: "specialist" as const, modelLabel: "DeepSeek V4", followingMain: true, tag: "内置"},
+                {key: "role:custom-1", name: "写正文", axis: "specialist" as const, modelLabel: "GPT", tag: "自建"},
             ],
         });
         inside("[data-model-picker-role='role:deep']").click();
@@ -184,6 +185,8 @@ describe("AgentRoleModelPicker", () => {
         expect(proseRow.textContent).toContain("跟主力");
         expect(proseRow.textContent).toContain("DeepSeek V4");
         expect(proseRow.textContent).not.toContain("还没选模型");
+        expect(proseRow.querySelector("[data-model-picker-role-tag]")?.textContent?.trim()).toBe("内置");
+        expect(inside("[data-model-picker-role='role:custom-1']").querySelector("[data-model-picker-role-tag]")?.textContent?.trim()).toBe("自建");
         proseRow.click();
         expect(picker.emitted("select-model")).toEqual([["role:deep"], ["role:prose"]]);
 

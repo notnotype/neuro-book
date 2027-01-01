@@ -233,4 +233,23 @@ describe("空服务商与规则说明", () => {
         await flushPromises();
         expect(writeCalls).toEqual([]);
     });
+
+    it("用户自建用途与内置用途重名时两行分别标出“内置”和“自建”，不改名也不删除", async () => {
+        const colliding = {
+            ...SAMPLE_SNAPSHOT,
+            roles: [
+                ...SAMPLE_SNAPSHOT.roles,
+                {id: "custom-prose", axis: "specialist" as const, builtin: false, name: "写正文", description: "我的自建写法", model: null, effort: null, icon: null, status: "ok" as const},
+            ],
+        };
+        render(colliding);
+        await waitUntil("重名自建行", () => document.querySelector("[data-role-row='custom-prose']") !== null, {timeoutMs: 10_000});
+
+        expect(document.querySelector("[data-role-row='prose'] [data-role-origin='builtin']")?.textContent?.trim()).toBe("内置");
+        expect(document.querySelector("[data-role-row='custom-prose'] [data-role-origin='custom']")?.textContent?.trim()).toBe("自建");
+        expect((document.querySelector("[data-role-row='custom-prose'] input") as HTMLInputElement).value).toBe("写正文");
+        // 未重名的内置角色和其它自建角色不画多余标签。
+        expect(document.querySelector("[data-role-row='plot'] [data-role-origin]")).toBeNull();
+        expect(document.querySelector("[data-role-row='polish'] [data-role-origin]")).toBeNull();
+    });
 });

@@ -494,6 +494,8 @@
             }
         },
         "specialist": "Specialized tasks",
+        "builtinTag": "Built-in",
+        "customTag": "Custom",
         "unavailable": "Unavailable",
         "effort": {
             "follow": "Thinking: model default",

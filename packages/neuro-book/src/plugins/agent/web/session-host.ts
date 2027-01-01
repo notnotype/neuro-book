@@ -25,7 +25,7 @@ import type {TextResolver} from "nbook/shared/localized-text";
 import type {TextRef} from "@notnotype/nb-ui/text";
 import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTarget, SessionOwner, SlashCommandInfo} from "@notnotype/nb-harness/kernel/contracts";
 
-import {roleOfReference, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
+import {modelsText, roleOfReference, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import {agentGlobalAddress} from "../shared/addresses";
 import {BOT_OWNER_PLUGIN} from "../shared/external-chats";
@@ -369,6 +369,8 @@ export interface RoleOption {
     /** 内置角色的名字是文字引用，按界面语言显示。 */
     readonly name: string | TextRef;
     readonly axis: "gradient" | "specialist";
+    /** 是否内置角色：自建用途与内置重名时用于标出区分标签。 */
+    readonly builtin?: boolean;
     readonly modelLabel: string | null;
     /** 非主力角色未单独选模型、自动跟随主力时为 true。 */
     readonly followingMain?: boolean;
@@ -2897,19 +2899,28 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 : profile?.role ?? "main";
         const followed = (settings.model ?? null) === null && model?.ok === true ? model.role : fallbackRole;
         const defaultRole = followed === undefined ? null : roleReference(followed);
-        const roles = (deps.roles() ?? []).map((role): ComposerRoleView => ({
-            key: role.key,
-            name: deps.text.t(role.name),
-            axis: role.axis,
-            modelLabel: role.modelLabel,
-            ...(role.followingMain ? {followingMain: true} : {}),
-            ...(role.status === "ok" ? {} : {unavailable: deps.text.t(agentText(ROLE_STATUS_KEYS[role.status]))}),
-            ...(role.icon === undefined ? {} : {icon: role.icon}),
-            ...(role.modelIcon === undefined ? {} : {modelIcon: role.modelIcon}),
-            effort: role.effort,
-            ...(role.description === undefined ? {} : {description: deps.text.t(role.description)}),
-            ...(role.key === defaultRole ? {isDefault: true} : {}),
-        }));
+        const rawRoles = deps.roles() ?? [];
+        const resolvedRoleNames = rawRoles.map((role) => deps.text.t(role.name));
+        const builtinNames = new Set(rawRoles.filter((role) => role.builtin === true).map((role, index) => resolvedRoleNames[rawRoles.indexOf(role)]!.trim()).filter((name) => name !== ""));
+        const collidingNames = new Set(rawRoles.filter((role) => role.builtin === false).map((role) => resolvedRoleNames[rawRoles.indexOf(role)]!.trim()).filter((name) => name !== "" && builtinNames.has(name)));
+        const roles = rawRoles.map((role, index): ComposerRoleView => {
+            const name = resolvedRoleNames[index]!;
+            const tag = role.builtin !== undefined && collidingNames.has(name.trim()) ? deps.text.t(modelsText(role.builtin ? "roles.builtinTag" : "roles.customTag")) : undefined;
+            return {
+                key: role.key,
+                name,
+                axis: role.axis,
+                modelLabel: role.modelLabel,
+                ...(role.followingMain ? {followingMain: true} : {}),
+                ...(role.status === "ok" ? {} : {unavailable: deps.text.t(agentText(ROLE_STATUS_KEYS[role.status]))}),
+                ...(role.icon === undefined ? {} : {icon: role.icon}),
+                ...(role.modelIcon === undefined ? {} : {modelIcon: role.modelIcon}),
+                effort: role.effort,
+                ...(role.description === undefined ? {} : {description: deps.text.t(role.description)}),
+                ...(role.key === defaultRole ? {isDefault: true} : {}),
+                ...(tag === undefined ? {} : {tag}),
+            };
+        });
         /**
          * 模型能力提示（conversation.md 输出 32）：`ready` 时的 `message` 不拦发送。模型列表是懒取的、只有可用的模型，查不到时不说：
          * 用不了的情况上面已经按 `profile-unavailable` 说了。

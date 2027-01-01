@@ -213,14 +213,15 @@ describe("模型端口按选择顺序解析（输出 8）", () => {
         expect(store.roles.read().items.find((role) => role.id === "custom-1")?.name).toBe("写正文");
     });
 
-    it("第一次绑快速档时压缩跟着它（输出 14）", async () => {
+    it("第一次绑快速档时不顺手改动压缩角色（输出 14）", async () => {
         const store = memoryModelsConfig({providers: [custom("one")]});
         const {call} = await start(store);
         expect(await call("setRole", {id: "fast", model: "one/qwen3:8b"})).toEqual({ok: true, value: null});
-        expect(store.roles.read().items.find((role) => role.id === "compaction")?.model).toBe("one/qwen3:8b");
+        expect(store.roles.read().items.find((role) => role.id === "fast")?.model).toBe("one/qwen3:8b");
+        expect(store.roles.read().items.find((role) => role.id === "compaction")?.model).toBeNull();
     });
 
-    it("只改档或图标不动绑定：省略的字段不改，null 清除；第一次绑定才让压缩跟着", async () => {
+    it("只改档或图标不动绑定：省略的字段不改，null 清除", async () => {
         const store = memoryModelsConfig({providers: [custom("one")], roles: bound({main: "one/qwen3:8b"})});
         const {call} = await start(store);
         const role = (id: string) => store.roles.read().items.find((item) => item.id === id)!;

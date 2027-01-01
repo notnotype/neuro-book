@@ -94,6 +94,7 @@ export function roleOptions(snapshot: ModelsSnapshot, lookup: ReadonlyMap<string
             id: role.id,
             name: roleNameOf(role),
             axis: role.axis,
+            builtin: role.builtin,
             modelLabel: followingMain ? mainModelLabel : role.model === null ? null : lookup.get(role.model)?.name ?? role.model,
             ...(followingMain ? {followingMain: true} : {}),
             status: role.status,

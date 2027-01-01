@@ -2137,6 +2137,21 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         await waitUntil("占位", () => placeholder() === "想补一句要求就写在这里");
     });
 
+    it("整章写作失败带具体角色时，点“去设置”直达默认模型页对应角色行", async () => {
+        const venue = desk(WRITTEN);
+        const executed: Array<{command: string; args?: unknown}> = [];
+        const shown = await opened("甲\n", undefined, undefined, {
+            menus: true,
+            wrapMenus: (menus) => ({...menus, execute: (command, args) => executed.push({command, ...(args === undefined ? {} : {args})})}),
+            inlineAi: venue.service,
+        });
+        await waitUntil("画上了", () => paper(shown.editor).includes("雨停了。"));
+        venue.state.value = {...WRITTEN, text: "", failure: {text: {kind: "text", ns: "nbook.markdown", key: "ai.chapter.goTo"}, settings: "roles", focus: "fast", copy: false}};
+        await waitUntil("去设置", () => box()?.querySelector("[data-inline-ai-settings]") != null);
+        await press("[data-inline-ai-settings]");
+        expect(executed).toEqual([{command: "nbook.settings.open", args: {section: "nbook.models.roles", focus: "fast"}}]);
+    });
+
     it("行内改稿没定时：底下留一条，说写到哪了、点得到停下，写好了说先定这一处；行内的框往上让，定完那一条收走、整章的框回来", async () => {
         const venue = desk({...WRITTEN, phase: "writing"});
         const {editor} = await lay("甲\n", venue);

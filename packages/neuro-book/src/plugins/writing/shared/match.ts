@@ -46,7 +46,7 @@ export const MatchResultSchema = Type.Object({
 }, {additionalProperties: false});
 export type MatchResult = Static<typeof MatchResultSchema>;
 
-const Detail = Type.Object({detail: Type.String()}, {additionalProperties: false});
+const Detail = Type.Object({detail: Type.String(), role: Type.Optional(Type.String())}, {additionalProperties: false});
 const ByRun = Type.Object({project: Id, run: Id}, {additionalProperties: false});
 const common = {"unknown-run": Detail, "project-unavailable": Detail, "store-unavailable": Detail};
 
@@ -61,7 +61,7 @@ export const chapterMatchContract = defineRemoteService({
             input: Type.Object({project: Id, requestId: Id, chapterId: Id, chapterPath: Id, chapterName: Type.Optional(Type.String({maxLength: 200}))}, {additionalProperties: false}),
             output: Type.Object({run: Id}, {additionalProperties: false}),
             effect: "write",
-            errors: {"no-model": Detail, "not-a-chapter": Detail, "project-unavailable": Detail, "store-unavailable": Detail},
+            errors: {"no-model": Detail, "role-unbound": Detail, "unknown-model": Detail, "no-credentials": Detail, "not-a-chapter": Detail, "project-unavailable": Detail, "store-unavailable": Detail},
         },
         /** 这一章最近一次对完的；没对过为 null。 */
         latest: {input: Type.Object({project: Id, chapterId: Id}, {additionalProperties: false}), output: Nullable(ChapterMatchSchema), effect: "read", errors: {"project-unavailable": Detail}},

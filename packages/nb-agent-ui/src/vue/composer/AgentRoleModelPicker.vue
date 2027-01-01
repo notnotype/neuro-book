@@ -737,6 +737,7 @@ onBeforeUnmount(() => {
                                 <span class="acv-role-picker__line">
                                     <span class="acv-role-picker__role-name">{{ role.name }}</span>
                                     <span v-if="role.isDefault" class="acv-role-picker__tag">{{ t("composer.model.default") }}</span>
+                                    <span v-if="role.tag !== undefined" class="acv-role-picker__tag" data-model-picker-role-tag>{{ role.tag }}</span>
                                     <span class="acv-role-picker__bound">
                                         <template v-if="role.followingMain">
                                             <span class="acv-role-picker__follow">{{ t("composer.model.followMain") }}</span>

@@ -169,6 +169,23 @@ function iconItemsFor(role: SnapshotRole) {
 const gradientRoles = computed(() => (snapshot.value?.roles ?? []).filter((role) => role.axis === "gradient"));
 const specialistRoles = computed(() => (snapshot.value?.roles ?? []).filter((role) => role.axis === "specialist"));
 
+/** 与内置用途同名的名称集合：出现重名时在两行分别标出“内置”和“自建”，不改名也不删除用户自建项。 */
+const collidingNames = computed(() => {
+    const roles = snapshot.value?.roles ?? [];
+    const builtin = new Set(roles.filter((role) => role.builtin).map((role) => roleName(text, role).trim()).filter((name) => name !== ""));
+    const colliding = new Set<string>();
+    for (const role of roles) {
+        if (role.builtin) continue;
+        const name = (drafts.value.get(role.id)?.name ?? role.name).trim();
+        if (name !== "" && builtin.has(name)) colliding.add(name);
+    }
+    return colliding;
+});
+const isColliding = (role: SnapshotRole): boolean => {
+    const name = role.builtin ? roleName(text, role).trim() : (drafts.value.get(role.id)?.name ?? role.name).trim();
+    return name !== "" && collidingNames.value.has(name);
+};
+
 function report(role: SnapshotRole, failure: ModelsFailure): void {
     props.reportWriteFailure(text("subject.role", {name: roleName(text, role)}), {reason: failureReason(port, failure), ...failureDetail(failure), uncertain: failure.code === "unknown-outcome"});
 }
@@ -293,6 +310,7 @@ function problem(role: SnapshotRole): string {
                         <div class="roles-page__label">
                             <span class="roles-page__name">
                                 {{ roleName(text, role) }}
+                                <span v-if="isColliding(role)" class="roles-page__origin" data-role-origin="builtin">{{ text("roles.builtinTag") }}</span>
                                 <span v-if="role.id === 'main' && role.model === null" class="roles-page__unbound" data-role-unbound>{{ text("roles.unbound") }}</span>
                             </span>
                             <span class="roles-page__muted">{{ roleDescription(text, role) }}</span>
@@ -350,12 +368,14 @@ function problem(role: SnapshotRole): string {
                             <template v-if="role.builtin">
                                 <span class="roles-page__name">
                                     {{ roleName(text, role) }}
+                                    <span v-if="isColliding(role)" class="roles-page__origin" data-role-origin="builtin">{{ text("roles.builtinTag") }}</span>
                                 </span>
                                 <span class="roles-page__muted">{{ roleDescription(text, role) }}</span>
                             </template>
                             <template v-else-if="drafts.get(role.id) !== undefined">
                                 <span class="roles-page__name">
                                     <Input v-model="drafts.get(role.id)!.name" size="sm" :aria-label="text('roles.nameOf', {name: role.name})" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
+                                    <span v-if="isColliding(role)" class="roles-page__origin" data-role-origin="custom">{{ text("roles.customTag") }}</span>
                                     <Tooltip :text="text('roles.remove', {name: role.name})">
                                         <IconButton size="xs" icon-class="i-lucide-trash-2" :aria-label="text('roles.remove', {name: role.name})" :disabled="disabled" @click="removeRole(role)" />
                                     </Tooltip>
@@ -489,6 +509,18 @@ function problem(role: SnapshotRole): string {
     font-weight: var(--weight-medium);
     line-height: 18px;
     color: var(--status-warning);
+    user-select: none;
+}
+
+.roles-page__origin {
+    flex-shrink: 0;
+    padding: 0 7px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--text-muted) 12%, transparent);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    line-height: 18px;
+    color: var(--text-secondary);
     user-select: none;
 }
 
