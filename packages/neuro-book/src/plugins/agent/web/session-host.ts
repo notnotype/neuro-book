@@ -190,7 +190,12 @@ function effortViewFor(reasoning: ModelReasoning, effective: string | null, sour
  * 角色与它的默认档来自内核的解析（Profile 声明的角色、会话选的角色、设置覆盖都已经算进去），这里不再自己推。
  */
 function followOf(model: {readonly role?: string; readonly defaultEffort?: string}, roles: readonly ComposerRoleView[]): ComposerEffortView["follow"] {
-    if (model.role !== undefined && model.defaultEffort !== undefined) return {source: "role", name: roles.find((item) => item.key === roleReference(model.role!))?.name ?? model.role};
+    if (model.role !== undefined && model.defaultEffort !== undefined) {
+        const matched = roles.find((item) => item.key === roleReference(model.role!));
+        // 非主力角色未绑定、实际跟随主力时，思考档来源于主力。
+        const effective = matched?.followingMain ? roles.find((item) => item.key === roleReference("main")) ?? matched : matched;
+        return {source: "role", name: effective?.name ?? model.role};
+    }
     return {source: "model"};
 }
 
@@ -365,6 +370,8 @@ export interface RoleOption {
     readonly name: string | TextRef;
     readonly axis: "gradient" | "specialist";
     readonly modelLabel: string | null;
+    /** 非主力角色未单独选模型、自动跟随主力时为 true。 */
+    readonly followingMain?: boolean;
     readonly status: "ok" | "unbound" | "unknown-model" | "no-credentials";
     readonly icon?: ComposerIcon;
     readonly modelIcon?: ComposerIcon;
@@ -2745,7 +2752,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
         if (chosen !== null && chosen !== "") {
             const role = roleOfReference(chosen);
-            return role === null ? chosen : deps.roleModel?.(role) ?? null;
+            if (role === null) return chosen;
+            return deps.roleModel?.(role) ?? (failure?.role === undefined ? null : deps.roleModel?.(failure.role) ?? null);
         }
         if (failure?.role !== undefined) {
             return deps.roleModel?.(failure.role) ?? null;
@@ -2894,6 +2902,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             name: deps.text.t(role.name),
             axis: role.axis,
             modelLabel: role.modelLabel,
+            ...(role.followingMain ? {followingMain: true} : {}),
             ...(role.status === "ok" ? {} : {unavailable: deps.text.t(agentText(ROLE_STATUS_KEYS[role.status]))}),
             ...(role.icon === undefined ? {} : {icon: role.icon}),
             ...(role.modelIcon === undefined ? {} : {modelIcon: role.modelIcon}),

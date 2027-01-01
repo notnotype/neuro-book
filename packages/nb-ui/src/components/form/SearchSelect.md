@@ -56,6 +56,10 @@ type SearchSelectProps = {
     filter?: boolean;
     /** 当前值不在 `options` 里时输入框显示的名字；远程模式下由宿主给。 */
     selectedLabel?: string;
+    /** 列表关闭且没在输入时，接在已选项名字后面的浅色补充（例如“跟主力”后面写主力模型名）；不影响搜索与读屏值。 */
+    selectedHint?: string;
+    /** 列表关闭且没在输入时，把已选项名字画成次要色（区分跟随与显式选择）。缺省 false。 */
+    selectedMuted?: boolean;
     /** 已选时外框里有清空按钮。缺省 false。 */
     clearable?: boolean;
     /** 清空按钮的可读名；缺省按显示语言取“清除选择”。 */

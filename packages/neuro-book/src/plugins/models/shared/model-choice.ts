@@ -80,10 +80,17 @@ export function modelChoiceField(input: {
     const findModel = (reference: string): ModelRow | null | undefined => selection.lookup.get(reference);
     const providerName = new Map(snapshot.providers.map((provider) => [provider.id, provider.name] as const));
     const modelName = (reference: string | null): string | undefined => (reference === null ? undefined : findModel(reference)?.name ?? reference);
+    const mainRole = snapshot.roles.find((role) => role.id === "main");
+    const mainModelName = modelName(mainRole?.model ?? null);
+    const roleDescription = (role: SnapshotRole): string => {
+        if (role.model !== null) return modelName(role.model)!;
+        if (role.id === "main") return text.t(modelsText("choice.unbound"));
+        return mainModelName === undefined ? text.t(modelsText("choice.followMain")) : text.t(modelsText("choice.followMainModel", {model: mainModelName}));
+    };
     const roles = snapshot.roles.map((role): ModelChoiceOption => ({
         value: roleReference(role.id),
         label: roleName(role, text),
-        description: modelName(role.model) ?? text.t(modelsText("choice.unbound")),
+        description: roleDescription(role),
         iconClass: "i-lucide-layers",
     }));
     const models = selection.rows.map((row): ModelChoiceOption => ({value: `${row.provider}/${row.id}`, label: row.name, description: providerName.get(row.provider) ?? row.provider}));
@@ -101,8 +108,11 @@ export function modelChoiceField(input: {
         const id = chosen ?? input.role;
         const role = snapshot.roles.find((candidate) => candidate.id === id);
         if (role === undefined) return text.t(modelsText("choice.roleGone"));
-        if (role.status === "ok") return gaps(role.model === null ? null : findModel(role.model));
-        return text.t(modelsText(role.status === "unbound" ? "choice.roleUnbound" : "choice.roleBroken", {role: roleName(role, text)}));
+        const effectiveRef = role.model ?? (role.id === "main" ? null : mainRole?.model ?? null);
+        if (role.status === "ok") return gaps(effectiveRef === null ? null : findModel(effectiveRef));
+        // 未绑定的非主力角色跟着主力失败时，指出是主力没选或不可用。
+        const blamed = role.model === null && role.id !== "main" && mainRole !== undefined ? mainRole : role;
+        return text.t(modelsText(role.status === "unbound" ? "choice.roleUnbound" : "choice.roleBroken", {role: roleName(blamed, text)}));
     })();
     // 选着的现在选不到时补一个停用的项：下拉里还看得到选的是谁，同模型角色页。
     if (value !== FOLLOW_MODEL && !options.some((option) => option.value === value)) {

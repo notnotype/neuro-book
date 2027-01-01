@@ -872,7 +872,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         const reviewerRoles =
             input.explicitReviewerRole !== undefined && input.explicitReviewerRole !== null
                 ? [input.explicitReviewerRole]
-                : ["fast", "main"];
+                : ["fast"];
 
         return {
             runId,
@@ -944,7 +944,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             stageId: "draft",
             run: async (_rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
                 const prepared = await this.#ensurePreparedInStep(ctx);
-                const writerRole = ctx.resolveRole(["main"]);
+                const writerRole = ctx.resolveRole(["prose"]);
                 if (!writerRole.ok) throw new FlowError(writerRole.code);
 
                 const compiled = compileWriterPrompt({
@@ -1011,7 +1011,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                 };
 
                 const reply = await ctx.generate({
-                    role: "main",
+                    role: "prose",
                     cacheScope: "writer",
                     system: compiled.system,
                     user: compiled.user,
@@ -1965,7 +1965,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                 missingKeepQuotesOnRetry: missingOnRetry,
             });
             const reply = await ctx.generate({
-                role: "main",
+                role: "prose",
                 cacheScope: "tune",
                 system: compiled.system,
                 user: compiled.user,
@@ -2018,9 +2018,9 @@ export class WritingPipelineCore implements WritingPipelineService {
         if (port === null) return failWriting("no-model", "models service is not available");
 
         const settings = {model: null, effort: null, approvalMode: "ask" as const, readOnly: true};
-        const writerRes = port.resolve({settings, purpose: "background", profile: QUALITY_WRITING_FLOW_ID, role: "main"});
+        const writerRes = port.resolve({settings, purpose: "background", profile: QUALITY_WRITING_FLOW_ID, role: "prose"});
         if (!writerRes.ok) {
-            return failWriting(writerRes.code as WritingFailureCode, `writer role "main" unavailable: ${writerRes.code}`);
+            return failWriting(writerRes.code as WritingFailureCode, `writer role "prose" unavailable: ${writerRes.code}`);
         }
         try {
             computeWriterModelBudget(writerRes.info, 4000 + outlineLength, targetWords ?? 3000);
@@ -2032,7 +2032,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         }
 
         if (preset === "quality_review" && maxRounds > 0) {
-            const reviewerChain = explicitReviewerRole !== undefined ? [explicitReviewerRole] : ["fast", "main"];
+            const reviewerChain = explicitReviewerRole !== undefined ? [explicitReviewerRole] : ["fast"];
             let reviewerOk = false;
             let lastCode: WritingFailureCode = "role-unbound";
             for (const role of reviewerChain) {

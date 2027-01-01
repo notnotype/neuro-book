@@ -52,6 +52,10 @@ const props = withDefaults(defineProps<{
     filter?: boolean;
     /** 当前值不在 `options` 里时输入框显示的名字（远程模式）。 */
     selectedLabel?: string;
+    /** 列表关闭且没在输入时，接在已选项名字后面的浅色补充（例如“跟主力”后面写主力模型名）；不影响搜索与读屏值。 */
+    selectedHint?: string;
+    /** 列表关闭且没在输入时，把已选项名字画成次要色（区分跟随与显式选择）。缺省 false。 */
+    selectedMuted?: boolean;
     /** 已选时外框里有一个清空按钮，点了发出空串。缺省 false。 */
     clearable?: boolean;
     /** 清空按钮的可读名；缺省按显示语言取“清除选择”。 */
@@ -69,6 +73,8 @@ const props = withDefaults(defineProps<{
     required: false,
     filter: true,
     selectedLabel: undefined,
+    selectedHint: undefined,
+    selectedMuted: false,
     clearable: false,
     clearLabel: undefined,
 });
@@ -111,6 +117,7 @@ const activeId = ref<string | null>(null);
 
 const selected = computed(() => props.options.find((option) => option.value === props.modelValue));
 const display = computed(() => query.value ?? selected.value?.label ?? (props.modelValue === "" ? "" : props.selectedLabel ?? ""));
+const showOverlay = computed(() => !open.value && query.value === null && display.value !== "" && Boolean(props.selectedHint));
 const clearButton = ref<HTMLElement | null>(null);
 const showClear = computed(() => props.clearable && props.modelValue !== "" && !props.disabled && !props.readonly);
 
@@ -235,34 +242,46 @@ const controlSizeClass = computed(() => isSmall.value
         <!-- 表单提交的是值，不是输入框里的文字。 -->
         <input v-if="props.name" type="hidden" :name="props.name" :value="props.modelValue">
         <span class="i-lucide-search h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true"></span>
-        <input
-            v-bind="inputAttrs"
-            :id="controlId"
-            ref="inputElement"
-            :value="display"
-            :placeholder="props.placeholder"
-            :disabled="props.disabled"
-            :readonly="props.readonly"
-            :required="props.required || field?.required.value"
-            role="combobox"
-            autocomplete="off"
-            spellcheck="false"
-            aria-autocomplete="list"
-            :aria-expanded="open ? 'true' : 'false'"
-            :aria-controls="open ? menuId : undefined"
-            :aria-activedescendant="activeDescendant"
-            :aria-describedby="field?.ariaDescribedby.value"
-            :aria-invalid="isInvalid || undefined"
-            :aria-readonly="props.readonly || undefined"
-            class="nb-ui-native-input min-w-0 flex-1 h-full bg-transparent font-medium text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed"
-            @focus="emit('focus', $event)"
-            @click="openMenu()"
-            @input="onInput"
-            @compositionstart="composing = true"
-            @compositionend="onCompositionEnd"
-            @keydown="onKeydown"
-            @blur="closeMenu"
-        >
+        <div class="relative flex h-full min-w-0 flex-1 items-center">
+            <input
+                v-bind="inputAttrs"
+                :id="controlId"
+                ref="inputElement"
+                :value="display"
+                :placeholder="props.placeholder"
+                :disabled="props.disabled"
+                :readonly="props.readonly"
+                :required="props.required || field?.required.value"
+                role="combobox"
+                autocomplete="off"
+                spellcheck="false"
+                aria-autocomplete="list"
+                :aria-expanded="open ? 'true' : 'false'"
+                :aria-controls="open ? menuId : undefined"
+                :aria-activedescendant="activeDescendant"
+                :aria-describedby="field?.ariaDescribedby.value"
+                :aria-invalid="isInvalid || undefined"
+                :aria-readonly="props.readonly || undefined"
+                class="nb-ui-native-input h-full min-w-0 flex-1 bg-transparent font-medium outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed"
+                :class="[showOverlay ? 'text-transparent caret-transparent' : props.selectedMuted ? 'text-[var(--text-secondary)]' : 'text-[var(--text-main)]']"
+                @focus="emit('focus', $event)"
+                @click="openMenu()"
+                @input="onInput"
+                @compositionstart="composing = true"
+                @compositionend="onCompositionEnd"
+                @keydown="onKeydown"
+                @blur="closeMenu"
+            >
+            <span
+                v-if="showOverlay"
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-0 flex min-w-0 items-center gap-[var(--space-1)] overflow-hidden"
+                :title="`${display} · ${props.selectedHint}`"
+            >
+                <span class="shrink-0 font-medium" :class="props.selectedMuted ? 'text-[var(--text-secondary)]' : 'text-[var(--text-main)]'">{{ display }}</span>
+                <span class="min-w-0 truncate font-normal text-[var(--text-muted)]">{{ props.selectedHint }}</span>
+            </span>
+        </div>
         <!-- 图标放在按钮里面：图标是遮罩画的，焦点光晕画在按钮自己身上会被遮罩一起裁掉。 -->
         <button
             v-if="showClear"

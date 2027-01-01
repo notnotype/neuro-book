@@ -738,7 +738,14 @@ onBeforeUnmount(() => {
                                     <span class="acv-role-picker__role-name">{{ role.name }}</span>
                                     <span v-if="role.isDefault" class="acv-role-picker__tag">{{ t("composer.model.default") }}</span>
                                     <span class="acv-role-picker__bound">
-                                        <template v-if="role.modelLabel !== null">
+                                        <template v-if="role.followingMain">
+                                            <span class="acv-role-picker__follow">{{ t("composer.model.followMain") }}</span>
+                                            <template v-if="role.modelLabel !== null">
+                                                <span class="acv-role-picker__bound-model" :title="role.modelLabel">{{ role.modelLabel }}</span>
+                                                <span v-if="role.effort !== undefined && role.effort !== null" class="acv-role-picker__fixed"><AgentThinkingMark :level="role.effort" inherited :sky-style="props.thinkingStyle" :size="13" />{{ levelLabel(role.effort) }}</span>
+                                            </template>
+                                        </template>
+                                        <template v-else-if="role.modelLabel !== null">
                                             <AgentIcon :icon="role.modelIcon ?? null" :size="13" />
                                             <span class="acv-role-picker__bound-model" :title="role.modelLabel">{{ role.modelLabel }}</span>
                                             <span v-if="role.effort !== undefined && role.effort !== null" class="acv-role-picker__fixed"><AgentThinkingMark :level="role.effort" inherited :sky-style="props.thinkingStyle" :size="13" />{{ levelLabel(role.effort) }}</span>
@@ -747,7 +754,7 @@ onBeforeUnmount(() => {
                                     </span>
                                 </span>
                                 <span v-if="role.locked !== undefined" class="acv-role-picker__sub">{{ role.locked }}</span>
-                                <span v-else-if="role.unavailable !== undefined && role.modelLabel !== null" class="acv-role-picker__sub is-problem" :title="role.unavailable">{{ role.unavailable }}</span>
+                                <span v-else-if="role.unavailable !== undefined && (role.modelLabel !== null || !role.followingMain)" class="acv-role-picker__sub is-problem" :title="role.unavailable">{{ role.unavailable }}</span>
                                 <span v-else-if="role.description !== undefined" class="acv-role-picker__sub" :title="role.description">{{ role.description }}</span>
                             </span>
                             <span class="acv-role-picker__check" :class="{'i-lucide-check': role === currentRole}" aria-hidden="true" />
@@ -1509,6 +1516,11 @@ onBeforeUnmount(() => {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.acv-role-picker__follow {
+    flex: none;
+    color: var(--text-muted);
 }
 
 .acv-role-picker__fixed {

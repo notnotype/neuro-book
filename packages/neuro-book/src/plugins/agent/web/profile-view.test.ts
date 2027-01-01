@@ -96,11 +96,23 @@ describe("模型一行的显示", () => {
         expect(field.warning).toBe(true);
     });
 
-    test("绑的角色没了、未绑定、绑的模型坏了都提示", () => {
+    test("绑的角色没了、未绑定、绑的模型坏了都提示；非主力角色未绑定跟主力，按主力核对能力", () => {
         expect(view({setting: {role: "ghost"}}).model).toMatchObject({value: "role:ghost", warning: true});
         expect(view({setting: {role: "ghost"}}).model.options.at(-1)).toMatchObject({value: "role:ghost", disabled: true});
         expect(view({snapshot: snapshot({roles: [{id: "main", axis: "gradient", builtin: false, name: "主力", description: "", model: null, status: "unbound"}]})}).model).toMatchObject({warning: true, hint: expect.stringContaining("主力")});
         expect(view({snapshot: snapshot({roles: [{id: "main", axis: "gradient", builtin: false, name: "主力", description: "", model: "p/x", status: "no-credentials"}]})}).model.warning).toBe(true);
+        const followShot = snapshot({
+            models: [model("a", {vision: false})],
+            roles: [
+                {id: "main", axis: "gradient", builtin: true, name: "", description: "", model: "p/a", status: "ok"},
+                {id: "fast", axis: "gradient", builtin: true, name: "", description: "", model: null, status: "ok"},
+            ],
+        });
+        const fastField = view({entry: entry({role: "fast"}), snapshot: followShot}).model;
+        expect(fastField).toMatchObject({warning: false});
+        expect(fastField.options.find((option) => option.value === "role:fast")?.description).toBe("跟主力 · A");
+        const seeingFast = view({entry: entry({role: "fast", modelNeeds: {vision: true}}), snapshot: followShot}).model;
+        expect(seeingFast).toMatchObject({warning: true, hint: expect.stringContaining("看图")});
     });
 
     test("模型服务不在：停用并写明；还在取时只停用", () => {

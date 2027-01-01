@@ -23,9 +23,10 @@ const text = usePlotText();
 const place = inject(SPLIT_PLACE, null);
 const choices = computed(() => place?.choices());
 const noModel = computed(() => isNoModel(props.code));
-const words = computed(() => (noModel.value ? {title: text("cheat.split.noModelTitle"), detail: text("cheat.split.noModelDetail"), settings: (choices.value?.model ?? "") === "" ? "models" : "split"} : splitFailureWords(props.code, text, choices.value)));
+const words = computed(() => (noModel.value ? {title: text("cheat.split.noModelTitle"), detail: text("cheat.split.noModelDetail"), settings: "models" as const} : splitFailureWords(props.code, text, choices.value)));
 function toSettings(): void {
     if (words.value.settings === "split" && place !== null) place.open();
+    else if (words.value.settings === "role" && place !== null) place.openRole();
     else emit("models");
 }
 </script>

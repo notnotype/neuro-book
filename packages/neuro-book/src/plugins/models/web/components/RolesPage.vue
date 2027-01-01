@@ -20,7 +20,8 @@ import {failureDetail, failureReason, roleDescription, roleName, useModelsText} 
 
 /**
  * “默认模型”子视图（docs/specs/models/settings-pages.md 输出 13 到 18）：顶部一行规则说明，下面按“按轻重分”与“专门用途”
- * 列出默认模型，每行选一个模型与默认思考档（立即写）；没选模型的标红，所选模型不可用时写原因。一家服务商都没有时同样画出 5 个内置项。
+ * 列出默认模型，每行选一个模型与默认思考档（立即写）；非主力没单独选的显示“跟主力”并浅色写出主力当前模型，不标红。
+ * 只有主力没选时在主力处给一处温和提醒；显式选的模型不可用时标红并写原因。一家服务商都没有时同样画出全部内置项。
  */
 const props = withDefaults(defineProps<{
     store: ModelsStore;
@@ -68,12 +69,35 @@ const filtered = computed(() => {
     return list.slice(0, MENU_LIMIT);
 });
 
-/** 清空已选模型的哨兵值：避免与空串 `""` 撞车导致未选态输入框重复显示“没选模型”。 */
+/** 清空主力模型的哨兵值；非主力角色清空时使用 `FOLLOW_MAIN` 回到“跟主力”。 */
 const CLEAR_MODEL = "__clear__";
+const FOLLOW_MAIN = "__follow_main__";
 
-/** 一行的选项：已选模型时首项放“不选模型”用于清空，未选时不放（输入框展示占位“选一个模型”）；已选但不在前 100 项里时补上该项。 */
+const mainRole = computed(() => (snapshot.value?.roles ?? []).find((role) => role.id === "main") ?? null);
+const mainModelName = computed(() => {
+    const ref = mainRole.value?.model ?? null;
+    if (ref === null) return "";
+    return modelsByRef.value.get(ref)?.name ?? ref;
+});
+const isFollowingMain = (role: SnapshotRole): boolean => role.id !== "main" && role.model === null;
+const isBroken = (role: SnapshotRole): boolean => role.model !== null && role.status !== "ok";
+const modelValueFor = (role: SnapshotRole): string => (isFollowingMain(role) ? FOLLOW_MAIN : role.model ?? "");
+const selectedLabelFor = (role: SnapshotRole): string => {
+    if (isFollowingMain(role)) return text("roles.followMain");
+    return role.model === null ? "" : modelsByRef.value.get(role.model)?.name ?? role.model;
+};
+const selectedHintFor = (role: SnapshotRole): string | undefined => (isFollowingMain(role) && mainModelName.value !== "" ? mainModelName.value : undefined);
+
+/** 一行的选项：非主力角色首项为“跟主力”（可随时从已选模型改回）；主力已选时首项为“不选模型”；已选但不在前 100 项里时补上该项。 */
 function optionsFor(role: SnapshotRole) {
-    const base = role.model === null ? [...filtered.value] : [{value: CLEAR_MODEL, label: text("roles.none")}, ...filtered.value];
+    const needle = searching.value.trim().toLowerCase();
+    const followOption = {value: FOLLOW_MAIN, label: text("roles.followMain"), ...(mainModelName.value === "" ? {} : {description: mainModelName.value})};
+    const showFollow = role.id !== "main" && (needle === "" || followOption.label.toLowerCase().includes(needle) || mainModelName.value.toLowerCase().includes(needle));
+    const base = role.id !== "main"
+        ? [...(showFollow ? [followOption] : []), ...filtered.value]
+        : role.model === null
+            ? [...filtered.value]
+            : [{value: CLEAR_MODEL, label: text("roles.none")}, ...filtered.value];
     if (role.model === null || base.some((option) => option.value === role.model)) return base;
     const known = modelsByRef.value.get(role.model);
     // 还没取到（`undefined`）时只显示引用，不先说它不可用。
@@ -93,9 +117,22 @@ type RoleEffort = NonNullable<RoleConfig["effort"]>;
 const FOLLOW = "__follow__";
 type EffortControl = {options: {value: string; label: string; description?: string; disabled?: boolean}[]; value: string; disabled: boolean; placeholder: string; clearable: boolean};
 
+function followMainEffortLabel(): string {
+    const main = mainRole.value;
+    if (main === null || main.model === null || main.effort === null) return text("roles.effort.followMain");
+    const mainModel = modelsByRef.value.get(main.model) ?? undefined;
+    const reasoning = mainModel?.thinking;
+    if (reasoning === undefined || reasoning.kind !== "levels") return text("roles.effort.followMain");
+    const actual = requestEffort(null, {info: {id: "", contextWindow: 0, capabilities: {vision: false, thinking: true}, efforts: reasoning.levels, reasoning}, defaultEffort: main.effort}).effective;
+    return actual === null ? text("roles.effort.followMain") : text("roles.effort.followMainLevel", {level: levelLabel(actual)});
+}
+
 function effortControl(role: SnapshotRole): EffortControl {
-    const stored = role.effort ?? "";
     const follow = {value: FOLLOW, label: text("roles.effort.follow")};
+    if (isFollowingMain(role)) {
+        return {options: [follow], value: "", disabled: true, placeholder: followMainEffortLabel(), clearable: false};
+    }
+    const stored = role.effort ?? "";
     const model: ModelRow | undefined = role.model === null ? undefined : modelsByRef.value.get(role.model) ?? undefined;
     const reasoning = model?.thinking;
     const reason = role.model === null ? text("roles.effort.unbound") : model === undefined ? text("roles.unavailable") : reasoning?.kind === "none" ? text("roles.effort.none") : reasoning?.kind === "fixed" ? text("roles.effort.fixed") : "";
@@ -138,7 +175,7 @@ function report(role: SnapshotRole, failure: ModelsFailure): void {
 
 async function bind(role: SnapshotRole, model: string): Promise<void> {
     if (disabled.value) return;
-    const next = model === "" || model === CLEAR_MODEL ? null : model;
+    const next = model === "" || model === CLEAR_MODEL || model === FOLLOW_MAIN ? null : model;
     if (next === role.model) return;
     const result = await props.store.call("setRole", {id: role.id, model: next});
     if (!result.ok) report(role, result.failure);
@@ -231,11 +268,13 @@ async function removeRole(role: SnapshotRole): Promise<void> {
 }
 
 function problem(role: SnapshotRole): string {
-    if (role.status === "unknown-model") return text("roles.status.unknown-model", {model: role.model ?? ""});
+    // 跟随主力的角色不重复报主力的错：问题只在主力那一行写一次。
+    if (role.model === null) return "";
+    if (role.status === "unknown-model") return text("roles.status.unknown-model", {model: role.model});
     if (role.status === "no-credentials") {
-        const provider = role.model === null ? undefined : splitReference(role.model)?.provider;
+        const provider = splitReference(role.model)?.provider;
         const signIn = snapshot.value?.providers.find((item) => item.id === provider)?.key.kind === "login";
-        return text(signIn ? "roles.status.no-login" : "roles.status.no-credentials", {model: role.model ?? ""});
+        return text(signIn ? "roles.status.no-login" : "roles.status.no-credentials", {model: role.model});
     }
     return "";
 }
@@ -254,7 +293,7 @@ function problem(role: SnapshotRole): string {
                         <div class="roles-page__label">
                             <span class="roles-page__name">
                                 {{ roleName(text, role) }}
-                                <span v-if="role.status === 'unbound'" class="roles-page__unbound" data-role-unbound>{{ text("roles.unbound") }}</span>
+                                <span v-if="role.id === 'main' && role.model === null" class="roles-page__unbound" data-role-unbound>{{ text("roles.unbound") }}</span>
                             </span>
                             <span class="roles-page__muted">{{ roleDescription(text, role) }}</span>
                             <span v-if="problem(role) !== ''" class="roles-page__problem" data-role-problem>{{ problem(role) }}</span>
@@ -262,16 +301,18 @@ function problem(role: SnapshotRole): string {
                         <div class="roles-page__controls">
                             <div class="roles-page__model" data-role-model>
                                 <SearchSelect
-                                    :model-value="role.model ?? ''"
+                                    :model-value="modelValueFor(role)"
                                     :options="optionsFor(role)"
                                     size="sm"
                                     :placeholder="text('roles.choose')"
                                     :empty-text="text('manage.noMatch')"
-                                    :invalid="role.status !== 'ok'"
+                                    :invalid="isBroken(role)"
                                     :disabled="disabled"
                                     :aria-label="roleName(text, role)"
                                     :filter="false"
-                                    :selected-label="role.model === null ? '' : modelsByRef.get(role.model)?.name ?? role.model"
+                                    :selected-label="selectedLabelFor(role)"
+                                    :selected-hint="selectedHintFor(role)"
+                                    :selected-muted="isFollowingMain(role)"
                                     @search="(query: string) => (searching = query)"
                                     @update:model-value="(value: string) => bind(role, value)"
                                 />
@@ -309,14 +350,12 @@ function problem(role: SnapshotRole): string {
                             <template v-if="role.builtin">
                                 <span class="roles-page__name">
                                     {{ roleName(text, role) }}
-                                    <span v-if="role.status === 'unbound'" class="roles-page__unbound" data-role-unbound>{{ text("roles.unbound") }}</span>
                                 </span>
                                 <span class="roles-page__muted">{{ roleDescription(text, role) }}</span>
                             </template>
                             <template v-else-if="drafts.get(role.id) !== undefined">
                                 <span class="roles-page__name">
                                     <Input v-model="drafts.get(role.id)!.name" size="sm" :aria-label="text('roles.nameOf', {name: role.name})" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
-                                    <span v-if="role.status === 'unbound'" class="roles-page__unbound" data-role-unbound>{{ text("roles.unbound") }}</span>
                                     <Tooltip :text="text('roles.remove', {name: role.name})">
                                         <IconButton size="xs" icon-class="i-lucide-trash-2" :aria-label="text('roles.remove', {name: role.name})" :disabled="disabled" @click="removeRole(role)" />
                                     </Tooltip>
@@ -328,16 +367,18 @@ function problem(role: SnapshotRole): string {
                         <div class="roles-page__controls">
                             <div class="roles-page__model" data-role-model>
                                 <SearchSelect
-                                    :model-value="role.model ?? ''"
+                                    :model-value="modelValueFor(role)"
                                     :options="optionsFor(role)"
                                     size="sm"
                                     :placeholder="text('roles.choose')"
                                     :empty-text="text('manage.noMatch')"
-                                    :invalid="role.status !== 'ok'"
+                                    :invalid="isBroken(role)"
                                     :disabled="disabled"
                                     :aria-label="roleName(text, role)"
                                     :filter="false"
-                                    :selected-label="role.model === null ? '' : modelsByRef.get(role.model)?.name ?? role.model"
+                                    :selected-label="selectedLabelFor(role)"
+                                    :selected-hint="selectedHintFor(role)"
+                                    :selected-muted="isFollowingMain(role)"
                                     @search="(query: string) => (searching = query)"
                                     @update:model-value="(value: string) => bind(role, value)"
                                 />
@@ -441,13 +482,13 @@ function problem(role: SnapshotRole): string {
 
 .roles-page__unbound {
     flex-shrink: 0;
-    padding: 0 6px;
+    padding: 0 7px;
     border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--status-danger) 12%, transparent);
+    background: color-mix(in srgb, var(--status-warning) 14%, transparent);
     font-size: var(--text-2xs);
     font-weight: var(--weight-medium);
     line-height: 18px;
-    color: var(--status-danger);
+    color: var(--status-warning);
     user-select: none;
 }
 
@@ -463,8 +504,9 @@ function problem(role: SnapshotRole): string {
     gap: 8px;
 }
 
+/* 给“跟主力 + 浅色主力模型名”留足展示宽度，同时 1440px 桌面保持单行不折。 */
 .roles-page__model {
-    width: 184px;
+    width: 224px;
 }
 
 /* 1440px 卡片宽约 588px 时保持每项单行排布；152px 足以完整显示“思考：按模型默认”“不支持思考”。 */

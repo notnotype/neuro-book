@@ -16,33 +16,37 @@ afterEach(() => {
     for (const dispose of cleanup.splice(0)) dispose();
 });
 
-function show(code: string, given: {model?: string; extra?: string} = {}) {
-    const choices = reactive({model: "", extra: "", ...given});
+function show(code: string, given: {extra?: string} = {}) {
+    const choices = reactive({extra: "", ...given});
     let split = 0;
-    const wrapper = mount(ChapterSplitStrip, {props: {code, onDraft: true}, global: {provide: {...provideText(port), [SPLIT_PLACE as symbol]: {choices: () => choices, open: () => void (split += 1)}}}});
+    let role = 0;
+    const wrapper = mount(ChapterSplitStrip, {props: {code, onDraft: true}, global: {provide: {...provideText(port), [SPLIT_PLACE as symbol]: {choices: () => choices, open: () => void (split += 1), openRole: () => void (role += 1)}}}});
     cleanup.push(() => wrapper.unmount());
     const settings = () => wrapper.find("[data-cheat-split-models]");
     /** 点一次“去设置”，说出到了哪儿；没有这枚按钮时为 null。 */
-    const goes = async (): Promise<"models" | "split" | null> => {
+    const goes = async (): Promise<"models" | "role" | "split" | null> => {
         if (!settings().exists()) return null;
-        const before = split;
+        const beforeSplit = split;
+        const beforeRole = role;
         await settings().trigger("click");
-        return split > before ? "split" : "models";
+        return split > beforeSplit ? "split" : role > beforeRole ? "role" : "models";
     };
     return {wrapper, choices, goes, models: () => wrapper.emitted("models")?.length ?? 0};
 }
 
-it.each(["model-quota", "model-auth", "no-credentials", "model-context-overflow"])("%s：没单独选模型去服务商页，单独选了去“拆节拍”那一处", async (code) => {
-    const {goes, choices, models} = show(code);
-    expect([await goes(), models()]).toEqual(["models", 1]);
-    choices.model = "deepseek/chat";
-    await nextTick();
-    expect([await goes(), models()]).toEqual(["split", 1]);
+it.each(["split-model", "model-quota", "model-context-overflow"])("%s：去默认模型页并停在“剧情整理”", async (code) => {
+    expect(await show(code).goes()).toBe("role");
 });
 
-it("单独选的用不了：总是去“拆节拍”那一处；没接模型的照旧去服务商页", async () => {
-    expect(await show("split-model", {model: "role:fast"}).goes()).toBe("split");
-    expect(await show("unconfigured").goes()).toBe("models");
+it.each(["model-auth", "no-credentials", "unconfigured"])("%s：去服务商页", async (code) => {
+    const {goes, models} = show(code);
+    expect([await goes(), models()]).toEqual(["models", 1]);
+});
+
+it("“剧情整理”选的模型用不了：文案指出剧情整理并给改回跟主力的提示", () => {
+    const {wrapper} = show("split-model");
+    expect(wrapper.text()).toContain("剧情整理");
+    expect(wrapper.text()).toContain("跟主力");
 });
 
 it("认不出来时写了额外要求才说可能是它引起的，并能点过去改；只有空白的不算，别的失败不提", async () => {

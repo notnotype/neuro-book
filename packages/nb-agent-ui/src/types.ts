@@ -613,8 +613,10 @@ export type ComposerRoleView = {
     description?: string;
     /** “跟随默认”用的就是它：标一个“默认”，选它等于回到跟随。 */
     isDefault?: boolean;
-    /** 绑定的模型的显示名；没绑定时为 null。 */
+    /** 绑定的模型的显示名；跟随主力时为当前主力模型名，没绑定时为 null。 */
     modelLabel: string | null;
+    /** 非主力角色未单独选模型、自动跟随主力时为 true：行尾以次要色写“跟主力”与主力模型名，不标红。 */
+    followingMain?: boolean;
     /** 用不了的原因。仍然能选：选了之后输入框说明原因，绑定好了就能用。 */
     unavailable?: string;
     /** 这场对话换不到角色上（原因由宿主写）：灰掉、不能选。 */

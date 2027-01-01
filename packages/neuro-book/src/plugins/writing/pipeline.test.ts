@@ -324,6 +324,7 @@ describe("Spec writing.pipeline 验收场景 1：私密备忘零出站、去自�
         ].join("\n");
         const tunedPara2 = "卫兵按住刀柄上前一步，盯着面前披斗篷的旅人，低声喝问路引。";
 
+        scene.model.boundRoles.add("prose");
         scene.model.queue(
             streamed([draftV0]),
             // 第 1 轮双尺并行审稿（plotRuler + styleRuler）
@@ -352,6 +353,7 @@ describe("Spec writing.pipeline 验收场景 1：私密备忘零出站、去自�
         const settled = await scene.workflow.settled(started.value.run, new AbortController().signal);
         expect(settled.ok && settled.value.state).toBe("completed");
         expect(scene.model.requests.length).toBe(6);
+        expect(scene.model.requests.map((r) => r.model)).toEqual(["fake/prose", "fake/fast", "fake/fast", "fake/prose", "fake/fast", "fake/fast"]);
 
         // 1. 全链路出站请求、缓存键、快照中私密哨兵与未揭晓绝密真相词、三栏自陈严格 0 命中！
         const allOutboundSerialized = JSON.stringify({
@@ -554,20 +556,33 @@ describe("Spec writing.pipeline 验收场景 2：共同确定性硬门与自适�
 describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keepSpans 重试核验、末版退化自动回退与快照前向精修", () => {
     it("单模型环境自动回退 main；第 4-5 段聚类单窗拆成 3 段逆序拼回、keepSpan 丢失触发重试找回、人工锁段与重复短句歧义安全保护、未改段逐字节不变", async () => {
         const scene = await createLightweightScene();
-        // 模拟新手引导仅绑定了 main 角色（fast 未绑）：默认精修畅通，显式锁 fast 则前置报 role-unbound。
+        // 模拟仅绑定了 main（prose 与 fast 未绑自动跟主力）；显式锁不存在的角色才报 role-unbound；绑了坏模型的角色照旧报错不回落。
         scene.model.boundRoles = new Set(["main"]);
 
         expect(
             await scene.pipeline.start({
                 project: "book",
-                requestId: "req-explicit-unbound",
+                requestId: "req-explicit-missing-role",
                 chapterId: "ch-lock-role",
                 chapterPath: "ch.md",
                 outline: "测试",
                 preset: "quality_review",
-                explicitReviewerRole: "fast",
+                explicitReviewerRole: "nonexistent-role",
             }),
         ).toMatchObject({ok: false, code: "role-unbound"});
+
+        scene.model.brokenRoles.set("prose", "unknown-model");
+        expect(
+            await scene.pipeline.start({
+                project: "book",
+                requestId: "req-prose-broken",
+                chapterId: "ch-lock-role",
+                chapterPath: "ch.md",
+                outline: "测试",
+                preset: "fast",
+            }),
+        ).toMatchObject({ok: false, code: "unknown-model"});
+        scene.model.brokenRoles.delete("prose");
 
         const baseParagraphs = [
             "---",
@@ -617,6 +632,8 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
         if (!fastRun.ok) throw new Error(fastRun.detail);
         const settledFast = await scene.workflow.settled(fastRun.value.run, new AbortController().signal);
         expect(settledFast.ok && settledFast.value.state).toBe("completed");
+        expect(scene.model.resolvedRoles).toContain("prose");
+        expect(scene.model.requests[0]?.model).toBe("fake/main");
 
         // 准备 refineFromSnapshot 的双尺、Tune（一次失败 + 一次重试成功）与复核回复：
         // 段落表按非空行编号：YAML 头占 p001..p003，正文第一段..第八段为 p004..p011（第四段 p007、第五段 p008、第七段人工锁 p010、第八段重复句 p011）。

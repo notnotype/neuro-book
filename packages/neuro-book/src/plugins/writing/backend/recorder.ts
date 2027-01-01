@@ -27,7 +27,7 @@ import {MatchStore, withText} from "./match-store";
 import type {StoredMatch} from "./match-store";
 import type {RecordWorld} from "./record-world";
 
-const ROLE = "main";
+const ROLE = "plot";
 /** 一次请求加宿主的两次重发。 */
 const MAX_CALLS = 3;
 /** 文件刚写完，世界要过一会儿才读到：隔这么久再问，最多等这么多次；还不一致就照世界读到的来。 */

@@ -89,10 +89,14 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
         headers: {...config.headers},
         ...((config.contextWindow ?? previous?.contextWindow ?? null) === null ? {status: "incomplete" as const, usable: false} : {status: "ok" as const, usable: config.enabled}),
     });
-    const unbind = (provider: string, models?: readonly string[]): SnapshotRole[] => roles.map((role) => {
+    const syncFollowStatuses = (list: readonly SnapshotRole[]): SnapshotRole[] => {
+        const mainStatus = list.find((item) => item.id === "main")?.status ?? "unbound";
+        return list.map((role) => (role.id !== "main" && role.model === null ? {...role, status: mainStatus} : role));
+    };
+    const unbind = (provider: string, models?: readonly string[]): SnapshotRole[] => syncFollowStatuses(roles.map((role) => {
         const hit = role.model !== null && role.model.startsWith(`${provider}/`) && (models === undefined || models.includes(role.model.slice(provider.length + 1)));
         return hit ? {...role, model: null, status: "unbound"} : role;
-    });
+    }));
     const setKey = async (id: string, status: KeyStatus, secret: string) => {
         await settled();
         const result = change(id, (state) => {
@@ -226,14 +230,15 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
                 ...(effort === undefined ? {} : {effort}),
                 ...(icon === undefined ? {} : {icon}),
             });
-            roles = roles.map((role) => (role.id === id ? patch(role) : role));
+            roles = syncFollowStatuses(roles.map((role) => (role.id === id ? patch(role) : role)));
             publish();
             return ok(null);
         },
         addRole: async ({name, description}) => {
             if (failing) return writeFailure;
             const id = `custom-${String(roles.length + 1)}`;
-            roles = [...roles, {id, axis: "specialist", builtin: false, name, description, model: null, effort: null, icon: null, status: "unbound"}];
+            const mainStatus = roles.find((item) => item.id === "main")?.status ?? "unbound";
+            roles = [...roles, {id, axis: "specialist", builtin: false, name, description, model: null, effort: null, icon: null, status: mainStatus}];
             publish();
             return ok({id});
         },

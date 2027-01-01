@@ -48,9 +48,12 @@ const state = (box: string, value: string) => ({op: "set" as const, at: {entry: 
 describe("收下一稿以后", () => {
     test("写到的标成已写，没写到的留着；说得出对上几条、还差几条", async () => {
         const [a, b] = [book.beat("1", "星瑾摔碎盒子", 1), book.beat("1", "星瑾离家", 2)];
+        app.model.boundRoles.add("plot");
         app.model.queue(reply([1, SMASH]));
         const run = await app.accept("1", SMASH);
         expect(run).toMatchObject({state: "completed", flow: "nbook.writing.record", note: "第 1 章"});
+        expect(app.model.resolvedRoles).toEqual(["plot"]);
+        expect(app.model.requests[0]?.model).toBe("fake/plot");
         expect(book.written()).toEqual([a]);
         expect(app.recorder.result(run.run)).toMatchObject({matched: 1, missing: 1, stuck: [], cut: false, undone: false});
         expect(app.recorder.latest(PROJECT, "1")).toMatchObject({beats: [a], seen: sentenceKeys(SMASH), undone: false});

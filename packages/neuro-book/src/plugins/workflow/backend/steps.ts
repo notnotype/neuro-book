@@ -9,6 +9,7 @@
 import {randomUUID} from "node:crypto";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
+import {requestEffort} from "@notnotype/nb-harness/kernel/contracts";
 import type {
     CoreSettings,
     ModelCallTask,
@@ -564,7 +565,20 @@ export class Execution {
         if (!resolved.ok) throw new FlowError(resolved.code);
 
         const {role: resolvedRole, resolution} = resolved;
-        const built = modelRequest(request, resolution.info.id, resolution.info.maxOutput);
+        const roleReasoning = request.effort === undefined && request.disableReasoning !== true && resolution.defaultEffort !== undefined
+            ? requestEffort(null, resolution)
+            : null;
+        const built = modelRequest(
+            roleReasoning === null
+                ? request
+                : {
+                    ...request,
+                    ...(roleReasoning.effort === undefined ? {} : {effort: roleReasoning.effort}),
+                    ...(roleReasoning.disableReasoning === true ? {disableReasoning: true} : {}),
+                },
+            resolution.info.id,
+            resolution.info.maxOutput,
+        );
         const cacheKey = `nb:wf:${this.project}:${this.flow.id}:${request.cacheScope ?? resolvedRole}`;
         const task: ModelCallTask = {
             id: this.run,

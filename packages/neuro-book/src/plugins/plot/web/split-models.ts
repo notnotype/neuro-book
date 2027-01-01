@@ -1,11 +1,13 @@
-/** “拆节拍”设置里选模型用的数据：模型服务的快照与能选的模型。打开那一页才开始读，之后跟着快照变。 */
+/** “拆节拍”设置里展示当前模型用的数据：模型服务的快照与“剧情整理”/“主力”所绑模型的显示名。打开那一页才开始读，之后跟着快照变。 */
 
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 import {computed, shallowRef} from "vue";
 import type {Ref} from "vue";
 
-import {createSelectionData, modelChoiceReferences} from "nbook/plugins/models/shared/contracts";
+import {createSelectionData} from "nbook/plugins/models/shared/contracts";
 import type {ModelChoiceRows, modelsSettingsContract, ModelsSnapshot, SelectionRemote} from "nbook/plugins/models/shared/contracts";
+
+import {SPLIT_ROLE} from "../shared/split-settings";
 
 export interface SplitModels {
     readonly snapshot: Readonly<Ref<ModelsSnapshot | null>>;
@@ -14,16 +16,17 @@ export interface SplitModels {
     readonly failed: Readonly<Ref<boolean>>;
     /** 页面挂上时调：开始读；上次没读成的再读一遍。 */
     start(): void;
-    /** 此刻选着的：它不在能选的里面时也要取到名字。 */
-    want(value: string): void;
     dispose(): void;
 }
+
+const wantedReferences = (snapshot: ModelsSnapshot): string[] => [
+    ...new Set(snapshot.roles.filter((role) => (role.id === SPLIT_ROLE || role.id === "main") && role.model !== null).map((role) => role.model!)),
+];
 
 export function createSplitModels(remote: RemoteUse<typeof modelsSettingsContract>): SplitModels {
     const snapshot = shallowRef<ModelsSnapshot | null>(null);
     const failed = shallowRef(false);
     const selection = createSelectionData({remote: remote as unknown as SelectionRemote, ref: (initial) => shallowRef(initial), usable: false});
-    let chosen = "";
     let release: (() => void) | null = null;
     let starting = false;
     let disposed = false;
@@ -31,7 +34,7 @@ export function createSplitModels(remote: RemoteUse<typeof modelsSettingsContrac
         if (disposed) return;
         snapshot.value = next;
         failed.value = false;
-        selection.want(modelChoiceReferences(next, chosen));
+        selection.want(wantedReferences(next));
         selection.attach(next);
     };
     const read = async (): Promise<void> => {
@@ -53,10 +56,6 @@ export function createSplitModels(remote: RemoteUse<typeof modelsSettingsContrac
             if (starting || disposed || (release !== null && snapshot.value !== null)) return;
             starting = true;
             void read().catch(() => void (failed.value = true)).finally(() => void (starting = false));
-        },
-        want: (value) => {
-            chosen = value;
-            if (snapshot.value !== null) selection.want(modelChoiceReferences(snapshot.value, value));
         },
         dispose: () => {
             disposed = true;
