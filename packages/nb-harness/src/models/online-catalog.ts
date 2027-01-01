@@ -11,7 +11,7 @@ import {zstdDecompressSync} from "node:zlib";
 import {mapModelsDevToModels, MODELS_DEV_PROVIDER_DESCRIPTORS, type Model} from "@oh-my-pi/pi-catalog";
 import {buildModel} from "@oh-my-pi/pi-catalog/build";
 
-import type {NetworkRoute} from "../kernel/index.js";
+import {normalizeModelCompat, type NetworkRoute} from "../kernel/index.js";
 import {DIRECT_ROUTE} from "./target.js";
 
 export const ONLINE_CATALOG_URL = "https://catalog.stencil.so/models.json.zstd";
@@ -65,7 +65,7 @@ export function parseOnlineCatalog(bytes: Uint8Array): OnlineCatalog {
         // OMP 的映射是容错的：缺的字段补默认、价目不是数字时当 0、窗口不要求整数。这里逐行验，不合格的行丢掉（不让一行坏数据变成
         // “已知免费”或页面上放不下的窗口），其余照收。
         if (!rowValid(spec, rawRow)) continue;
-        const model = buildModel({...spec, name: [...spec.name].slice(0, NAME_LIMIT).join("")}) as Model;
+        const model = normalizeModelCompat(buildModel({...spec, name: [...spec.name].slice(0, NAME_LIMIT).join("")}) as Model);
         const rows = providers.get(spec.provider) ?? [];
         rows.push({model, priced: rawRow !== undefined && typeof rawRow.cost === "object" && rawRow.cost !== null});
         providers.set(spec.provider, rows);

@@ -1,6 +1,9 @@
 /** 扮演发模型请求的唯一出口：不带工具，或只带一个收答案的工具（docs/specs/roleplay/trial.md 输出 16、21）。 */
 
+import {requestEffort} from "@notnotype/nb-harness/kernel/contracts";
 import type {JsonValue, ModelRequest, ModelResolution, ModelResponse, ToolDeclaration} from "@notnotype/nb-harness/kernel/contracts";
+
+import {sanitizeErrorSummary} from "nbook/backend/model-failure-log";
 
 import {ROLEPLAY_PLUGIN} from "../shared/contracts";
 import type {RoundFailure} from "../shared/contracts";
@@ -34,10 +37,15 @@ export const cardKey = (game: string): string => `nb:rp:card:${game}`;
 export const scribeKey = (game: string): string => `nb:rp:scribe:${game}`;
 
 export function callModel(model: Resolved, {system, messages, cacheKey, signal, onText, tool, maxTokens = REPLY_TOKENS}: Call): Promise<ModelResponse> {
+    const reasoning = requestEffort(null, model);
     const request: ModelRequest = {
         purpose: "background",
         model: model.info.id,
-        params: {maxTokens: Math.min(maxTokens, model.info.maxOutput ?? maxTokens)},
+        ...(reasoning.effort === undefined ? {} : {effort: reasoning.effort}),
+        params: {
+            maxTokens: Math.min(maxTokens, model.info.maxOutput ?? maxTokens),
+            ...(reasoning.disableReasoning === true ? {disableReasoning: true} : {}),
+        },
         headers: {},
         system: [{kind: "text", text: system, origin: ORIGIN}],
         messages: messages.map(({role, text}) => ({role, content: [{kind: "text", text, origin: ORIGIN}]})),
@@ -65,4 +73,4 @@ export const answerTool = (id: string, description: string, parameters: object):
 });
 
 /** 只交类别与已遮盖过密钥的短说明。 */
-export const failureOf = (response: ModelResponse): RoundFailure => ({code: response.stopReason === "aborted" ? "aborted" : (response.error?.kind ?? "provider"), detail: (response.error?.message ?? "").slice(0, 300)});
+export const failureOf = (response: ModelResponse): RoundFailure => ({code: response.stopReason === "aborted" ? "aborted" : (response.error?.kind ?? "provider"), detail: sanitizeErrorSummary(response.error?.message, 300)});

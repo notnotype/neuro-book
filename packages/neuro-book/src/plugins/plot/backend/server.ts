@@ -3,12 +3,16 @@
  * 答案经强制调用一个 `answer` 工具交回；项目入口按 schema 校验。拆粗纲的流程也在这里登记进 `nbook.workflow`（`split-flow.ts`）。
  */
 
+import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {fail, provideRemote} from "@notnotype/nb-runtime/remote";
 import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
+import {requestEffort} from "@notnotype/nb-harness/kernel/contracts";
 import type {CoreSettings, JsonValue, ModelPort, ModelRequest, ModelResponse, ToolDeclaration} from "@notnotype/nb-harness/kernel/contracts";
+
+import {modelFailureLogFields} from "nbook/backend/model-failure-log";
 
 import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 import {CANON_CAUSAL_CHECKS_POINT, ON_CANON_CAUSAL_CHECKS} from "nbook/plugins/canon/shared/contracts";
@@ -40,6 +44,8 @@ const usageOf = (response: ModelResponse): CheckUsage => ({input: response.usage
 const failedOutcome = (response: ModelResponse, usage: CheckUsage): AskOutcome => ({
     outcome: "failed",
     kind: response.error?.kind ?? "provider",
+    ...(response.error?.status === undefined ? {} : {status: response.error.status}),
+    ...(response.error?.code === undefined ? {} : {code: response.error.code}),
     retryable: response.error?.retryable === true,
     ...(response.error?.retryAfterMs === undefined ? {} : {retryAfterMs: response.error.retryAfterMs}),
     usage,
@@ -57,8 +63,11 @@ const toolOf = (answer: AnswerKind): ToolDeclaration => ({
     effect: "read",
 });
 
+/** 服务端诊断回调：后台模型调用失败时记录 HTTP 状态码、错误码与脱敏摘要。 */
+export type PlotModelReport = (event: string, message: string, data: Readonly<Record<string, unknown>>) => void;
+
 /** 提供方的实现（测试与真实模型的用例直接调它，不起插件宿主）。 */
-export function plotModelImplementation(port: ModelPort | null, consumer: Pick<ConsumerIdentity, "plugin">) {
+export function plotModelImplementation(port: ModelPort | null, consumer: Pick<ConsumerIdentity, "plugin">, report?: PlotModelReport) {
     const resolve = (role: CheckRole) => {
         if (port === null) return {ok: false as const, code: "no-model"};
         return port.resolve({settings: SETTINGS, purpose: "background", profile: PROFILE, role: ROLES[role]});
@@ -77,10 +86,16 @@ export function plotModelImplementation(port: ModelPort | null, consumer: Pick<C
                 if (!resolution.ok) return {ok: true as const, value: {outcome: "failed", kind: resolution.code, retryable: false, usage: ZERO_USAGE} satisfies AskOutcome};
                 const tool = toolOf(input.answer);
                 const limit = resolution.info.maxOutput ?? Number.POSITIVE_INFINITY;
+                const reasoning = requestEffort(null, resolution);
                 const request: ModelRequest = {
                     purpose: "background",
                     model: resolution.info.id,
-                    params: {maxTokens: Math.min(input.maxTokens, limit), cacheRetention: "short"},
+                    ...(reasoning.effort === undefined ? {} : {effort: reasoning.effort}),
+                    params: {
+                        maxTokens: Math.min(input.maxTokens, limit),
+                        cacheRetention: "short",
+                        ...(reasoning.disableReasoning === true ? {disableReasoning: true} : {}),
+                    },
                     headers: {},
                     system: [{kind: "text", text: input.system, origin: ORIGIN}],
                     messages: [{role: "user", content: [{kind: "text", text: input.user, origin: ORIGIN}]}],
@@ -89,6 +104,16 @@ export function plotModelImplementation(port: ModelPort | null, consumer: Pick<C
                 };
                 const cacheRole = input.role === "reader" ? "blind-reader" : "ledger";
                 const response = await resolution.call(request, context.signal, () => undefined, {session: `nb:plot:${input.project}:${cacheRole}`});
+                if (response.stopReason === "error") {
+                    report?.("plot.model.failed", "Background plot model request failed", {
+                        project: input.project,
+                        role: input.role,
+                        resolvedRole: resolution.role ?? ROLES[input.role],
+                        model: response.model || resolution.info.id,
+                        answer: input.answer,
+                        ...modelFailureLogFields(response.error),
+                    });
+                }
                 const usage = usageOf(response);
                 const outcome: AskOutcome =
                     response.stopReason === "aborted" ? {outcome: "aborted", usage}
@@ -116,10 +141,14 @@ export const plotServerPlugin: PluginDefinition = {
         location: "server",
         // 启动就登记流程：重启前没写完的那次拆分，登记方不在时显示“接不上”。
         activationEvents: [...PLOT_OBJECT_ACTIVATION, ON_CANON_CAUSAL_CHECKS, "onStartup"],
-        dependencies: [{key: modelsKey, required: false}, {key: projectsKey, required: false}, {key: workflowHostKey, required: false}, {key: settingsKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: modelsKey, required: false}, {key: projectsKey, required: false}, {key: workflowHostKey, required: false}, {key: settingsKey, required: false}],
         contributions: [...PLOT_OBJECT_CONTRIBUTIONS, {capability: CANON_CAUSAL_CHECKS_POINT, id: CAUSAL_CHECKS_ID, declaration: {}}],
         remoteProvides: [plotModelContract, plotSplitContract],
         activate: async (context) => {
+            const diagnostics = context.services.require(diagnosticsKey);
+            const reportModelFailure: PlotModelReport = (event, message, data) => {
+                diagnostics.record({level: "warn", event, message, data, source: {plugin: descriptor.id}});
+            };
             const [models, projects, workflow, settings] = await Promise.all([context.services.resolve(modelsKey), context.services.resolve(projectsKey), context.services.resolve(workflowHostKey), context.services.resolve(settingsKey)]);
             const port = models.status === "resolved" ? models.instance.port() : null;
             const agentServices = {projects: projects.status === "resolved" ? projects.instance : null, remote: context.remote};
@@ -148,7 +177,7 @@ export const plotServerPlugin: PluginDefinition = {
             }
             return {
                 remote: [
-                    provideRemote(plotModelContract, (consumer) => plotModelImplementation(port, consumer)),
+                    provideRemote(plotModelContract, (consumer) => plotModelImplementation(port, consumer, reportModelFailure)),
                     provideRemote(plotSplitContract, () => (flows === null ? withoutFlows : remoteSplit(flows, port, choices))),
                 ],
                 contributions: {

@@ -5,8 +5,10 @@
 
 import {afterAll, describe, expect, test} from "bun:test";
 import {getBundledModel, type Model} from "@oh-my-pi/pi-catalog";
+import {buildModel} from "@oh-my-pi/pi-catalog/build";
 import {requestEffort} from "../api/reasoning.js";
 import type {ModelRequest} from "../api/index.js";
+import {buildResolution} from "../../models/target.js";
 import {ompCall, ompModelInfo} from "./omp.js";
 import {reasoningOf} from "./reasoning.js";
 
@@ -173,5 +175,119 @@ describe("Anthropic 与 Gemini 与不发推理参数的路由（本机端点实�
         const model = local("moonshot", "kimi-k2.7-code");
         expect(await wire(model, null)).toEqual({});
         expect(await wire(model, "off")).toMatchObject({reasoning_effort: expect.any(String)});
+    });
+});
+
+describe("Gemini 4 新模型 thinkingConfig 兜底（本机端点实收）", () => {
+    /** 经 buildModel 构造未打包或自定义端点的 Google 模型，模拟 online catalog / 自定义 google-ai 服务商。 */
+    function builtGoogle(provider: string, id: string): Model {
+        return buildModel({
+            provider,
+            api: "google-generative-ai",
+            baseUrl: `http://127.0.0.1:${server.port}/v1beta`,
+            id,
+            name: id,
+            reasoning: true,
+            input: ["text"],
+            contextWindow: 1_000_000,
+            maxTokens: 65_536,
+            cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0},
+        }) as Model;
+    }
+
+    /** 直接以指定 effort（可为 undefined / minimal）调 ompCall，断言实际发出的 thinkingConfig。 */
+    async function directThinkingConfig(model: Model, effort?: string, disableReasoning?: boolean): Promise<Record<string, unknown> | undefined> {
+        const request: ModelRequest = {
+            purpose: "background",
+            model: `google-ai/${model.id}`,
+            ...(effort === undefined ? {} : {effort}),
+            params: disableReasoning === true ? {disableReasoning: true} : {},
+            headers: {},
+            system: [],
+            messages: [{role: "user", content: [{kind: "text", text: "你好", origin: {kind: "fixed", by: "kernel"}}]}],
+            tools: [],
+        };
+        bodies.length = 0;
+        const response = await ompCall({model, name: `google-ai/${model.id}`, apiKey: async () => "AIzaTestFakeKeyNotReal123456", priceKnown: false})(request, new AbortController().signal, () => undefined);
+        expect(response.stopReason).toBe("stop");
+        const sent = bodies[0] as {generationConfig?: {thinkingConfig?: Record<string, unknown>}};
+        return sent.generationConfig?.thinkingConfig;
+    }
+
+    test("google-ai/gemini-4-neon 与 gemini-4-carbon：剔除 minimal，未传或传 minimal 均不发 MINIMAL", async () => {
+        for (const id of ["gemini-4-neon", "gemini-4-carbon"]) {
+            for (const provider of ["google", "generic-endpoint"]) {
+                const raw = builtGoogle(provider, id);
+                expect(reasoningOf(raw)).toMatchObject({kind: "levels", off: "none", unset: "low"});
+                expect(ompModelInfo(raw, `google-ai/${id}`).efforts).not.toContain("minimal");
+                expect(ompModelInfo(raw, `google-ai/${id}`).efforts[0]).toBe("low");
+
+                expect(await directThinkingConfig(raw, undefined)).toEqual({includeThoughts: true, thinkingLevel: "LOW"});
+                expect(await directThinkingConfig(raw, "minimal")).toEqual({includeThoughts: true, thinkingLevel: "LOW"});
+                expect(await directThinkingConfig(raw, undefined, true)).toEqual({includeThoughts: true, thinkingLevel: "LOW"});
+                expect(await directThinkingConfig(raw, "high")).toEqual({includeThoughts: true, thinkingLevel: "HIGH"});
+            }
+        }
+    });
+
+    test("google-ai/gemini-helium：识别为 google-level，未传 effort 或传 off 均不发 thinkingBudget: 0", async () => {
+        for (const provider of ["google", "generic-endpoint"]) {
+            const raw = builtGoogle(provider, "gemini-helium");
+            expect(reasoningOf(raw)).toMatchObject({kind: "levels", off: "none"});
+
+            const unset = await directThinkingConfig(raw, undefined);
+            expect(unset?.thinkingBudget).toBeUndefined();
+            expect(unset?.thinkingLevel).toBeDefined();
+
+            const disabled = await directThinkingConfig(raw, undefined, true);
+            expect(disabled?.thinkingBudget).toBeUndefined();
+            expect(disabled?.thinkingLevel).toBeDefined();
+
+            expect(await directThinkingConfig(raw, "high")).toEqual({includeThoughts: true, thinkingLevel: "HIGH"});
+        }
+    });
+
+    test("经 buildResolution 构造的自定义 google-ai 端点同样对 neon / carbon / helium / argon 生效", async () => {
+        const provider = {
+            id: "google-ai",
+            template: "google",
+            follows: false,
+            api: "google-generative-ai" as const,
+            baseUrl: `http://127.0.0.1:${server.port}/v1beta`,
+            auth: "default" as const,
+        };
+        const access = {stored: () => "AIzaTestFakeKeyNotReal123456", env: {}};
+        for (const id of ["gemini-4-neon", "gemini-4-carbon", "gemini-4-argon"]) {
+            const built = buildResolution(provider, {id, contextWindow: 1_000_000, maxOutput: 65_536, reasoning: true}, access);
+            expect(built.ok).toBe(true);
+            if (!built.ok) continue;
+            expect(built.resolution.info.efforts).not.toContain("minimal");
+            expect(built.resolution.info.reasoning).toMatchObject({kind: "levels", off: "none", unset: "low"});
+            bodies.length = 0;
+            const res = await built.resolution.call(
+                {purpose: "background", model: built.resolution.info.id, params: {}, headers: {}, system: [], messages: [{role: "user", content: [{kind: "text", text: "你好", origin: {kind: "fixed", by: "kernel"}}]}], tools: []},
+                new AbortController().signal,
+                () => undefined,
+            );
+            expect(res.stopReason).toBe("stop");
+            const cfg = (bodies[0] as {generationConfig?: {thinkingConfig?: Record<string, unknown>}}).generationConfig?.thinkingConfig;
+            expect(cfg).toEqual({includeThoughts: true, thinkingLevel: "LOW"});
+        }
+        const helium = buildResolution(provider, {id: "gemini-helium", contextWindow: 1_000_000, maxOutput: 65_536, reasoning: true}, access);
+        expect(helium.ok).toBe(true);
+        if (helium.ok) {
+            expect(helium.model.thinking?.mode).toBe("google-level");
+            expect((helium.model.compat as {requiresSkipThoughtSignature?: boolean} | undefined)?.requiresSkipThoughtSignature).toBe(true);
+            bodies.length = 0;
+            const res = await helium.resolution.call(
+                {purpose: "background", model: helium.resolution.info.id, params: {}, headers: {}, system: [], messages: [{role: "user", content: [{kind: "text", text: "你好", origin: {kind: "fixed", by: "kernel"}}]}], tools: []},
+                new AbortController().signal,
+                () => undefined,
+            );
+            expect(res.stopReason).toBe("stop");
+            const cfg = (bodies[0] as {generationConfig?: {thinkingConfig?: Record<string, unknown>}}).generationConfig?.thinkingConfig;
+            expect(cfg?.thinkingBudget).toBeUndefined();
+            expect(cfg?.thinkingLevel).toBeDefined();
+        }
     });
 });

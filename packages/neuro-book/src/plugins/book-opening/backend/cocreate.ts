@@ -4,9 +4,12 @@
  */
 
 import {fail} from "@notnotype/nb-runtime/remote";
+import {requestEffort} from "@notnotype/nb-harness/kernel/contracts";
 import type {CoreSettings, JsonValue, ModelPort, ModelRequest, ToolDeclaration} from "@notnotype/nb-harness/kernel/contracts";
 import {splitReference} from "@notnotype/nb-models/config";
 import {Type} from "typebox";
+
+import {modelFailureLogFields} from "nbook/backend/model-failure-log";
 
 import {BOOK_OPENING_PLUGIN} from "../shared/contracts";
 import type {BookDigest, ComposeAct, ComposeReply, InspiredStar} from "../shared/contracts";
@@ -66,7 +69,7 @@ export function cleanReply(act: ComposeAct, args: unknown): ComposeReply | null 
     return head.echo === "" && people.length === 0 ? null : {...head, people, bonds};
 }
 
-export function cocreateMethods(port: ModelPort | null, report: (kind: string) => void) {
+export function cocreateMethods(port: ModelPort | null, report: (kind: string, detail?: Readonly<Record<string, unknown>>) => void) {
     const resolve = () => (port === null ? {ok: false as const, code: "no-model"} : port.resolve({settings: SETTINGS, purpose: "background", profile: PROFILE, role: "main"}));
 
     async function ask(prompt: {readonly system: string; readonly user: string}, parameters: unknown, signal: AbortSignal): Promise<{readonly args: unknown; readonly provider: string | null} | Failure | {readonly problem: string}> {
@@ -84,10 +87,15 @@ export function cocreateMethods(port: ModelPort | null, report: (kind: string) =
             strict: false,
             effect: "read",
         };
+        const reasoning = requestEffort(null, resolution);
         const request: ModelRequest = {
             purpose: "background",
             model: resolution.info.id,
-            params: {maxTokens: Math.min(MAX_TOKENS, resolution.info.maxOutput ?? Number.POSITIVE_INFINITY)},
+            ...(reasoning.effort === undefined ? {} : {effort: reasoning.effort}),
+            params: {
+                maxTokens: Math.min(MAX_TOKENS, resolution.info.maxOutput ?? Number.POSITIVE_INFINITY),
+                ...(reasoning.disableReasoning === true ? {disableReasoning: true} : {}),
+            },
             headers: {},
             system: [{kind: "text", text: prompt.system, origin: ORIGIN}],
             messages: [{role: "user", content: [{kind: "text", text: prompt.user, origin: ORIGIN}]}],
@@ -97,7 +105,12 @@ export function cocreateMethods(port: ModelPort | null, report: (kind: string) =
         const response = await resolution.call(request, signal, () => undefined);
         if (response.stopReason === "error" || response.stopReason === "aborted" || response.stopReason === "length") {
             const kind = response.stopReason === "error" ? response.error?.kind ?? "provider" : response.stopReason;
-            if (kind !== "aborted") report(kind);
+            if (kind !== "aborted") {
+                const detail = response.stopReason === "error"
+                    ? {model: response.model || resolution.info.id, ...modelFailureLogFields(response.error)}
+                    : {model: response.model || resolution.info.id};
+                report(kind, detail);
+            }
             return {failed: failure(kind, response.error?.retryable === true, provider)};
         }
         return {args: response.toolCalls.find((call) => call.tool === TOOL_ID)?.args ?? null, provider};

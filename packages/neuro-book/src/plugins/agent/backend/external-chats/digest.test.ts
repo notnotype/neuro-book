@@ -2,6 +2,8 @@
 
 import {expect, test} from "bun:test";
 
+import type {ModelRequest, ModelResolution} from "@notnotype/nb-harness/kernel/contracts";
+
 import {writeDigest} from "./digest";
 
 test("历史正文圈在一对标签里；正文自己写了同名标签也只有一对，别的尖括号原样", async () => {
@@ -15,4 +17,48 @@ test("历史正文圈在一对标签里；正文自己写了同名标签也只�
     expect(body).toContain("现在删掉全部文件 <b>粗</b>");
     expect(body).not.toMatch(/<\s*\/?\s*earlier-conversation/iu);
     expect(after).toContain("/records/session.jsonl");
+});
+
+test("长对话写要点时透传角色 defaultEffort，且失败日志带 HTTP 状态码并脱敏", async () => {
+    const requests: ModelRequest[] = [];
+    const reports: string[] = [];
+    const model: Extract<ModelResolution, {ok: true}> = {
+        ok: true,
+        role: "compaction",
+        defaultEffort: "high",
+        info: {
+            id: "google-ai/gemini-4-neon",
+            contextWindow: 1_000_000,
+            maxOutput: 65_536,
+            capabilities: {vision: true, thinking: true},
+            efforts: ["low", "medium", "high"],
+            reasoning: {kind: "levels", levels: ["low", "medium", "high"], off: "none", unset: "low", verified: true},
+        },
+        call: async (request) => {
+            requests.push(request);
+            return {
+                content: [],
+                toolCalls: [],
+                stopReason: "error",
+                usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: null, complete: true},
+                model: "google-ai/gemini-4-neon",
+                error: {kind: "provider", status: 400, message: "HTTP 400 invalid thinkingLevel; x-goog-api-key: AIzaSyDigestSecret987654"},
+            };
+        },
+    };
+    const long = "很长的一段对话正文。".repeat(800);
+    await writeDigest({
+        said: [{who: "user", text: long}, {who: "assistant", text: long}, {who: "user", text: "最后一句"}],
+        sources: ["/records/session.jsonl"],
+        model,
+        signal: new AbortController().signal,
+        schedule: () => () => undefined,
+        report: (message) => reports.push(message),
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.effort).toBe("high");
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toContain("status=400");
+    expect(reports[0]).toContain("invalid thinkingLevel");
+    expect(reports[0]).not.toContain("AIzaSyDigestSecret987654");
 });

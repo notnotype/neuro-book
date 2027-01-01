@@ -14,6 +14,7 @@ import type {LoreBudget, LoreHit, TavernCard} from "@notnotype/nb-tavern-card";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
+import {modelFailureLogFields} from "nbook/backend/model-failure-log";
 import type {EntriesItem} from "nbook/plugins/canon/shared/contracts";
 import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 
@@ -516,7 +517,13 @@ export class RoleplayService {
             });
             const text = answerText(response).trim().slice(0, CARD_TEXT_CHARS);
             if (text !== "" && response.stopReason !== "error" && response.stopReason !== "aborted") return {ok: true, value: {text}};
-            this.#options.report("card-generate-failed", "卡片界面请模型写的一段没有写成", {code: response.error?.kind ?? response.stopReason});
+            const fields = response.stopReason === "error" ? modelFailureLogFields(response.error) : null;
+            this.#options.report("card-generate-failed", "卡片界面请模型写的一段没有写成", {
+                ...(fields ?? {}),
+                code: response.error?.kind ?? response.stopReason,
+                ...(fields?.code === undefined ? {} : {errorCode: fields.code}),
+                model: response.model || model.info.id,
+            });
         } catch (error) {
             this.#options.report("card-generate-failed", "卡片界面请模型写的一段没有写成", {detail: String(error)});
         }
@@ -734,7 +741,12 @@ export class RoleplayService {
             const state = foldState([...settledOn(path), ...(target?.settled === undefined ? counted : [])], spec);
             const nodes = path.slice(Math.max(last + 1, path.length - STATE_NODES_MAX)).filter((node) => node.kind !== "director");
             const response = await callModel(usable, {system: STATE_RULES, messages: [{role: "user", text: stateMessage({state: stateText(state, spec), vars: varGuide(spec), knowledge: knowledgeText(state, user, "arbiter"), counted: changesText(counted), nodes, player: user, host: char})}], cacheKey: scribeKey(id), signal: AbortSignal.any([signal, this.#stopping.signal, AbortSignal.timeout(STATE_MS)]), tool: answerTool(STATE_TOOL, "交回这一段带来的状态变化。", STATE_ANSWER)});
-            if (response.stopReason === "error" || response.stopReason === "aborted") ({code} = failureOf(response));
+            if (response.stopReason === "error" || response.stopReason === "aborted") {
+                ({code} = failureOf(response));
+                if (response.stopReason === "error") {
+                    this.#options.report("state-failed", "这一段的状态没有记成", {model: response.model || usable.info.id, ...modelFailureLogFields(response.error)});
+                }
+            }
             else {
                 changes = readChanges(response.toolCalls.find((item) => item.tool === STATE_TOOL)?.args, spec);
                 if (changes === null) code = "empty-answer";
@@ -938,7 +950,12 @@ export class RoleplayService {
             additionalProperties: false,
         });
         const response = await callModel(model, {system: EXTRACT_RULES, messages: [{role: "user", text: extractMessage([parts.join("\n\n").slice(0, EXTRACT_CHARS_MAX)])}], cacheKey: scribeKey(id), signal: AbortSignal.any([signal, this.#stopping.signal]), tool});
-        if (response.stopReason === "error" || response.stopReason === "aborted") return {ok: false, code: "round-failed", detail: failureOf(response)};
+        if (response.stopReason === "error" || response.stopReason === "aborted") {
+            if (response.stopReason === "error") {
+                this.#options.report("extract-failed", "提取设定的模型调用失败", {model: response.model || model.info.id, ...modelFailureLogFields(response.error)});
+            }
+            return {ok: false, code: "round-failed", detail: failureOf(response)};
+        }
         const answer = response.toolCalls.find((item) => item.tool === EXTRACT_TOOL)?.args;
         if (!Value.Check(CandidatesSchema, answer)) return {ok: false, code: "round-failed", detail: {code: "empty-answer", detail: ""}};
         const seen = new Set<string>();
@@ -1152,7 +1169,10 @@ export class RoleplayService {
             if (answer.trim() !== "") run.text = answer;
             thought = response.content.flatMap((block) => (block.kind === "thinking" && block.redacted !== true ? [block.text.trim()] : [])).join("\n\n");
             partial = response.stopReason !== "stop" && response.stopReason !== "tool";
-            if (response.stopReason === "error") failure = failureOf(response);
+            if (response.stopReason === "error") {
+                failure = failureOf(response);
+                this.#options.report("round-failed", "这一轮没有完成", {model: response.model || model.info.id, ...modelFailureLogFields(response.error)});
+            }
         } catch (error) {
             partial = true;
             if (!(error instanceof Aborted)) {
@@ -1205,7 +1225,15 @@ export class RoleplayService {
         try {
             const response = await callModel(model, {system: RECAP_RULES, messages: [{role: "user", text: recapMessage(previous, folded, game.player.name)}], cacheKey: scribeKey(id), signal: AbortSignal.any([run.controller.signal, AbortSignal.timeout(RECAP_MS)])});
             if (response.stopReason === "stop") text = answerText(response).trim().slice(0, RECAP_MAX);
-            else this.#options.report("recap-failed", "更早的情节没有摘成，改用各段的头一句", {code: response.error?.kind ?? response.stopReason});
+            else {
+                const fields = response.stopReason === "error" ? modelFailureLogFields(response.error) : null;
+                this.#options.report("recap-failed", "更早的情节没有摘成，改用各段的头一句", {
+                    ...(fields ?? {}),
+                    code: response.error?.kind ?? response.stopReason,
+                    ...(fields?.code === undefined ? {} : {errorCode: fields.code}),
+                    model: response.model || model.info.id,
+                });
+            }
         } catch (error) {
             this.#options.report("recap-failed", "更早的情节没有摘成，改用各段的头一句", {detail: String(error)});
         }
@@ -1244,7 +1272,13 @@ export class RoleplayService {
             if (signal.aborted) return null;
             const read = response.stopReason === "error" || response.stopReason === "aborted" ? null : readSim(randomUUID(), response.toolCalls.find((item) => item.tool === ARBITER_TOOL)?.args, {spec: moment.spec, dice: game.ruleset?.dice ?? DEFAULT_DICE, player});
             if (read === null) {
-                this.#options.report("simulate-failed", "这一段没有推演成，直接写正文", {code: response.error?.kind ?? response.stopReason});
+                const fields = response.stopReason === "error" ? modelFailureLogFields(response.error) : null;
+                this.#options.report("simulate-failed", "这一段没有推演成，直接写正文", {
+                    ...(fields ?? {}),
+                    code: response.error?.kind ?? response.stopReason,
+                    ...(fields?.code === undefined ? {} : {errorCode: fields.code}),
+                    model: response.model || usable.info.id,
+                });
                 return null;
             }
             const said = await extensions.notes("afterSimulate", {game: id, brief: read.brief, check: read.check?.expr ?? null}, signal);

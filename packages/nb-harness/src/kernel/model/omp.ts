@@ -15,6 +15,7 @@ import {NO_AUTH_SENTINEL} from "@oh-my-pi/pi-ai/auth-retry";
 import {providerToolName, type ContentBlock, type JsonValue, type Message, type ModelCallMeta, type ModelDelta, type ModelInfo, type ModelOrigin, type ModelRequest, type ModelResponse, type ToolCall, type Usage} from "../api/index.js";
 import {extractProviderRetryHint} from "@oh-my-pi/pi-ai/utils/retry-after";
 import {classifyHttpFailure, classifyProviderError} from "./classify.js";
+import {normalizeModelCompat} from "./compat.js";
 import {reasoningOf} from "./reasoning.js";
 import {createFinishWatch} from "./finish-watch.js";
 import {redactText, sanitizeProviderText} from "./redact.js";
@@ -184,7 +185,8 @@ function firstEventWatch(parent: AbortSignal, timeoutMs: number | undefined): {r
 /** 请求头的值至少这么长才进遮盖：短值（`writing` 这类标记）不像凭据，遮了反而把错误正文里的普通词换掉。 */
 const SECRET_HEADER_MIN = 8;
 
-export function ompModelInfo(model: Model, name?: string): ModelInfo {
+export function ompModelInfo(rawModel: Model, name?: string): ModelInfo {
+    const model = normalizeModelCompat(rawModel);
     return {
         id: name ?? `${model.provider}/${model.id}`,
         contextWindow: model.contextWindow ?? 0,
@@ -379,8 +381,9 @@ function fromOmpContent(message: AssistantMessage, toolIds: ReadonlyMap<string, 
 
 /** 模型端口的 `call`：一次逻辑请求。失败不抛错，以 `stopReason: "error"`（或 `aborted`）的回复交回。 */
 export function ompCall(target: OmpTarget): (request: ModelRequest, signal: AbortSignal, onDelta: (delta: ModelDelta) => void, meta?: ModelCallMeta) => Promise<ModelResponse> {
-    const modelName = target.name ?? `${target.model.provider}/${target.model.id}`;
-    const publicProvider = modelName.split("/")[0] ?? target.model.provider;
+    const targetModel = normalizeModelCompat(target.model);
+    const modelName = target.name ?? `${targetModel.provider}/${targetModel.id}`;
+    const publicProvider = modelName.split("/")[0] ?? targetModel.provider;
     return async (request, signal, onDeltaToHost, meta) => {
         const observer = meta?.observe;
         let contentSeen = false;
@@ -424,8 +427,8 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         const configuredHeaders = Object.fromEntries(Object.entries(target.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]));
         let context: Context;
         try {
-            const vision = target.model.input.includes("image");
-            context = toContext(vision && lacksWebp(target.model) ? await withoutWebp(request) : request, target.model, Date.now(), target.identity);
+            const vision = targetModel.input.includes("image");
+            context = toContext(vision && lacksWebp(targetModel) ? await withoutWebp(request) : request, targetModel, Date.now(), target.identity);
         } catch (error) {
             if (error instanceof UnsupportedContent) return failed("local", error.message, {code: "unsupported-content"});
             throw error;
@@ -478,7 +481,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             if (!response.ok && maxHttpAttempts !== undefined && requests >= maxHttpAttempts && wire.ended === null) {
                 const raw = await (response.clone() as Response).text().catch(() => "");
                 const {kind, retryable} = classifyHttpFailure(response.status, raw);
-                const retryAfterMs = parseRetryAfterHeader(response.headers) ?? extractProviderRetryHint(target.model.provider, raw);
+                const retryAfterMs = parseRetryAfterHeader(response.headers) ?? extractProviderRetryHint(targetModel.provider, raw);
                 wire.cappedHttp = {
                     kind,
                     status: response.status,
@@ -535,7 +538,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             if (requests === 0 && body !== null && payload !== undefined) notify(() => payload.call(observer, body));
         };
         const watch = createFinishWatch();
-        const effort = request.effort === undefined ? undefined : clampThinkingLevelForModel(target.model, request.effort as Effort);
+        const effort = request.effort === undefined ? undefined : clampThinkingLevelForModel(targetModel, request.effort as Effort);
         const choice = toolChoiceOf(request);
         const transport = target.transport;
         const firstEvent = firstEventWatch(signal, transport?.firstEventTimeoutMs);
@@ -596,7 +599,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         };
         let message: AssistantMessage;
         try {
-            const stream = streamSimple(target.model, context, options);
+            const stream = streamSimple(targetModel, context, options);
             const announcedCalls = new Set<string>();
             for await (const event of stream) {
                 if (event.type !== "start") firstEvent.seen();
@@ -657,9 +660,9 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         const answeredBy = message.model ? `${publicProvider}/${message.model}` : modelName;
         const identity = target.identity;
         const origin: ModelOrigin | undefined = identity === undefined ? undefined : {
-            provider: message.provider || target.model.provider,
-            api: message.api || target.model.api,
-            model: message.model || target.model.id,
+            provider: message.provider || targetModel.provider,
+            api: message.api || targetModel.api,
+            model: message.model || targetModel.id,
             deployment: identity.deployment,
             ...(identity.credential === undefined ? {} : {credential: identity.credential}),
         };
@@ -668,7 +671,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             case "error": {
                 const {kind, status, retryable, code} = classifyProviderError(message);
                 const raw = message.errorMessage ?? "model request failed";
-                const retryAfterMs = extractProviderRetryHint(target.model.provider, raw);
+                const retryAfterMs = extractProviderRetryHint(targetModel.provider, raw);
                 return {...base, toolCalls: [], stopReason: "error", error: {kind, message: await providerText(raw), ...(status === null ? {} : {status}), ...(code === null ? {} : {code}), ...(retryable ? {retryable: true} : {}), ...(retryAfterMs === undefined ? {} : {retryAfterMs})}};
             }
             case "aborted":

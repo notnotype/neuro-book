@@ -18,7 +18,7 @@ import {judgeRequest} from "./trial";
 /** 模型调用的结果。`failure` 是错误类别（`network`、`auth`……），`cancelled` 是这次调用被取消或超时。 */
 export type AskResult =
     | {readonly ok: true; readonly answer: unknown; readonly usage: CheckUsage}
-    | {readonly ok: false; readonly failure: "retryable" | "fatal" | "length" | "cancelled"; readonly kind: string; readonly usage: CheckUsage};
+    | {readonly ok: false; readonly failure: "retryable" | "fatal" | "length" | "cancelled"; readonly kind: string; readonly status?: number; readonly usage: CheckUsage};
 
 /** 宿主提供的模型调用（输出：记账 Agent 与试读模型）。 */
 export interface CheckModels {
@@ -61,7 +61,7 @@ export function createLimiter(limit: number): Limiter {
     };
 }
 
-export type RunFailure = {readonly ok: false; readonly code: "plot-check-unavailable" | "plot-check-failed" | "plot-check-cancelled"; readonly resolution?: string; readonly kind?: string; readonly usage: CheckUsage};
+export type RunFailure = {readonly ok: false; readonly code: "plot-check-unavailable" | "plot-check-failed" | "plot-check-cancelled"; readonly resolution?: string; readonly kind?: string; readonly status?: number; readonly usage: CheckUsage};
 
 export interface RunInput {
     readonly plan: CheckPlan;
@@ -117,14 +117,14 @@ async function runCalls(input: RunInput, batch: AbortController): Promise<{reado
     let total: CheckUsage = ZERO_USAGE;
     const counts = {narrow: 0, fixed: 0, trial: 0, judge: 0, reused: 0};
     const countOf = (layer: string): keyof typeof counts => (layer === "fixed" ? "fixed" : layer === "reader" ? "trial" : layer === "judge" ? "judge" : "narrow");
-    let failed: {readonly code: RunFailure["code"]; readonly kind: string} | null = null;
-    const fail = (code: RunFailure["code"], kind: string) => {
-        failed ??= {code, kind};
+    let failed: {readonly code: RunFailure["code"]; readonly kind: string; readonly status?: number} | null = null;
+    const fail = (code: RunFailure["code"], kind: string, status?: number) => {
+        failed ??= {code, kind, ...(status === undefined ? {} : {status})};
         batch.abort();
     };
     /** 到此为止的结局。用量在所有在途的调用都结束以后才取，否则放弃那一刻还在途的调用不计。 */
     const finished = (): RunFailure | null => {
-        if (failed !== null) return {ok: false, code: failed.code, kind: failed.kind, usage: total};
+        if (failed !== null) return {ok: false, code: failed.code, kind: failed.kind, ...(failed.status === undefined ? {} : {status: failed.status}), usage: total};
         return signal.aborted ? {ok: false, code: "plot-check-cancelled", kind: "cancelled", usage: total} : null;
     };
 
@@ -153,7 +153,7 @@ async function runCalls(input: RunInput, batch: AbortController): Promise<{reado
             } else if (result.failure === "cancelled" && signal.aborted) {
                 return null;
             } else if (result.failure === "fatal") {
-                fail("plot-check-failed", result.kind);
+                fail("plot-check-failed", result.kind, result.status);
                 return null;
             } else if (result.failure === "length") {
                 if (lengthened) {
@@ -165,7 +165,7 @@ async function runCalls(input: RunInput, batch: AbortController): Promise<{reado
                 continue;
             }
             if (retried) {
-                fail("plot-check-failed", result.ok ? "invalid-answer" : result.kind);
+                fail("plot-check-failed", result.ok ? "invalid-answer" : result.kind, result.ok ? undefined : result.status);
                 return null;
             }
             retried = true;

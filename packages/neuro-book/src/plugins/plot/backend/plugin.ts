@@ -322,7 +322,7 @@ export const plotProjectPlugin: PluginDefinition = {
                     run: async (input) => {
                         if (!usable) return fail("storage-unavailable");
                         const result = await checks.run(input.chapter, input.followUps);
-                        if (!result.ok) return {ok: false as const, code: "plot" as const, detail: {code: result.code, usage: result.usage, ...(result.kind === undefined ? {} : {kind: result.kind}), ...(result.resolution === undefined ? {} : {resolution: result.resolution})}};
+                        if (!result.ok) return {ok: false as const, code: "plot" as const, detail: {code: result.code, usage: result.usage, ...(result.kind === undefined ? {} : {kind: result.kind}), ...(result.status === undefined ? {} : {status: result.status}), ...(result.resolution === undefined ? {} : {resolution: result.resolution})}};
                         const {record} = result;
                         return {ok: true as const, value: {chapter: record.chapter, calls: record.calls.length, unasked: record.unasked.length, incomplete: record.incomplete.length, usage: record.usage}};
                     },

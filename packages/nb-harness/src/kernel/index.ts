@@ -14,6 +14,7 @@ export {DEFAULT_CORE_SETTINGS} from "./state/kernel-state.js";
 export {createAgentHost, ExtensionRejected} from "./session/agent-host.js";
 export {PreviewUnavailable} from "./session/preview.js";
 export {KeyUnavailable, ompCall, ompModelInfo, proxySecrets, type NetworkRoute, type OmpFetchFailure, type OmpIdentity, type OmpTarget, type OmpTransport} from "./model/omp.js";
+export {normalizeModelCompat} from "./model/compat.js";
 export {reasoningOf} from "./model/reasoning.js";
 export {sanitizeProviderText} from "./model/redact.js";
 export {onProcessInterrupt, onProcessTermination, type TerminationSignal} from "./model/process.js";

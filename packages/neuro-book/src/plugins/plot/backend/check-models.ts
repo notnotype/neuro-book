@@ -54,15 +54,16 @@ export function remoteCheckModels(
                 case "aborted":
                     return {ok: false, failure: "cancelled", kind: "aborted", usage: outcome.usage};
                 case "failed": {
+                    const statusField = outcome.status === undefined ? {} : {status: outcome.status};
                     const waitMs = Math.max(RETRY_WAIT_MS, outcome.retryAfterMs ?? 0);
-                    if (!outcome.retryable || waitMs > RETRY_AFTER_CAP_MS) return {ok: false, failure: "fatal", kind: outcome.kind, usage: outcome.usage};
+                    if (!outcome.retryable || waitMs > RETRY_AFTER_CAP_MS) return {ok: false, failure: "fatal", kind: outcome.kind, ...statusField, usage: outcome.usage};
                     try {
                         await wait(waitMs, signal);
                     } catch {
                         // 只有中止会让等待 reject；这次失败的用量照记。
-                        return {ok: false, failure: "cancelled", kind: outcome.kind, usage: outcome.usage};
+                        return {ok: false, failure: "cancelled", kind: outcome.kind, ...statusField, usage: outcome.usage};
                     }
-                    return {ok: false, failure: "retryable", kind: outcome.kind, usage: outcome.usage};
+                    return {ok: false, failure: "retryable", kind: outcome.kind, ...statusField, usage: outcome.usage};
                 }
             }
         },
