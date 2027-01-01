@@ -14,6 +14,7 @@ import {clampThinkingLevelForModel, getSupportedEfforts, type Effort, type Model
 import {NO_AUTH_SENTINEL} from "@oh-my-pi/pi-ai/auth-retry";
 import {providerToolName, type ContentBlock, type JsonValue, type Message, type ModelCallMeta, type ModelDelta, type ModelInfo, type ModelOrigin, type ModelRequest, type ModelResponse, type ToolCall, type Usage} from "../api/index.js";
 import {extractProviderRetryHint} from "@oh-my-pi/pi-ai/utils/retry-after";
+import {isBillingCapUsageLimit} from "@oh-my-pi/pi-ai/error/rate-limit";
 import {classifyProviderError} from "./classify.js";
 import {reasoningOf} from "./reasoning.js";
 import {createFinishWatch} from "./finish-watch.js";
@@ -164,7 +165,8 @@ function classifyHttpStatusFailure(
     raw: string,
 ): {readonly kind: NonNullable<ModelResponse["error"]>["kind"]; readonly retryable: boolean} {
     const lower = raw.toLowerCase();
-    if (status === 402) return {kind: "quota", retryable: false};
+    // 账上没钱等多久都没用（`classify.ts` 的文件头）。
+    if (status === 402 || isBillingCapUsageLimit(status, raw)) return {kind: "quota", retryable: false};
     if (status === 429) {
         if (raw.trim() === "" || /insufficient_quota|billing|quota exceeded|credit balance/iu.test(lower)) {
             return {kind: "quota", retryable: true};

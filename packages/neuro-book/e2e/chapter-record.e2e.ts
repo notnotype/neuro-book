@@ -176,7 +176,9 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await matchButton(page).click();
     await expect(progress(page)).toHaveAttribute("data-cheat-write", "match-failed");
     await expect(progress(page)).toContainText("额度用完了");
-    await expect(notice(page, "节拍没对上正文")).toHaveCount(0);
+    // 去设置里才解决得了，底栏又没有去设置的地方：弹一条带着。
+    const broke = notice(page, "节拍没对上正文");
+    await expect(broke.getByRole("button", {name: "去设置"})).toBeVisible();
     await expectChapter(page, four, {prose: [first, second, third, EXTRA], written: [true, false, false], progress: "writing"});
     await matchButton(page).click();
     await expectChapter(page, four, {prose: [first, second, third, EXTRA], written: [true, true, true], progress: "written"});

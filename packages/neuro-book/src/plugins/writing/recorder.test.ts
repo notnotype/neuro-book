@@ -405,6 +405,13 @@ describe("没对成", () => {
         expect(book.written()).toEqual([a]);
     });
 
+    test("没额度：只问一次、不重发，原因是没额度，一条都不记", async () => {
+        book.beat("1", "星瑾摔碎盒子", 1);
+        app.model.queue(failed("quota", {message: "Insufficient Balance"}));
+        expect(await app.accept("1", SMASH)).toMatchObject({state: "failed", error: "model-quota", spend: {calls: 1}});
+        expect(book.written()).toEqual([]);
+    });
+
     test("停下：没写的不写，不会自己又跑起来；写到一半断电，重开接着做不写第二遍", async () => {
         const a = book.beat("1", "星瑾摔碎盒子", 1);
         app.model.queue(hanging);

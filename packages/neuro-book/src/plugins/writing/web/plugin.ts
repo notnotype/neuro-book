@@ -18,6 +18,8 @@ import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {documentCoordinatorKey, editorFileTitlesKey} from "nbook/plugins/editor/shared/contracts";
 import {filesKey} from "nbook/plugins/files/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
+import {PROVIDERS_SECTION, ROLES_SECTION} from "nbook/plugins/models/shared/contracts";
+import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
 import type {NotificationHandle} from "nbook/plugins/workbench/shared/contracts";
 import {workflowRunsUiKey} from "nbook/plugins/workflow/shared/contracts";
@@ -33,7 +35,7 @@ import {chapterMatchContract} from "../shared/match";
 import {createChapterDrafts, followFinished} from "./chapter-drafts";
 import {bestOf, chapterTarget, matchedChapterOf, WRITING_FLOWS} from "./chapters";
 import type {ChapterTarget} from "./chapters";
-import {createChapterMatches, followMatches, matchedText, worthSaying} from "./matches";
+import {createChapterMatches, failedNotice, followMatches, matchedText, worthSaying} from "./matches";
 import {createWritingSession, readRunInput} from "./session";
 import type {WritingSession} from "./session";
 
@@ -177,10 +179,14 @@ export const writingBrowserPlugin: PluginDefinition = {
                 runs: runsUi.runs,
                 since: Date.now(),
                 done: (run) => void matched(run),
-                failed: (run, {text}) => {
-                    if (!drafts.onDock(matchedChapterOf(run)!)) notifications.notify({
-                        tone: "warning", title: writingText("match.failed", {chapter: run.note ?? ""}), message: text, background: true,
-                        action: {label: writingText("match.again"), run: () => void again(run.run)},
+                failed: (run, failure) => {
+                    const next = failedNotice(failure, drafts.onDock(matchedChapterOf(run)!));
+                    if (next === null) return;
+                    notifications.notify({
+                        tone: "warning", title: writingText("match.failed", {chapter: run.note ?? ""}), message: failure.text, background: true,
+                        action: next === "again" || commands.status !== "resolved"
+                            ? {label: writingText("match.again"), run: () => void again(run.run)}
+                            : {label: writingText("match.settings"), run: () => void commands.instance.execute(OPEN_SETTINGS_COMMAND, {section: next === "roles" ? ROLES_SECTION : PROVIDERS_SECTION}, {source: "user"})},
                     });
                 },
             }));

@@ -110,7 +110,7 @@ export function fakeEndpoint(): FakeEndpoint {
             const standing = [...answers].find(([text]) => firstText.includes(text))?.[1];
             const reply = route?.replies.shift() ?? standing?.(wordsOf(firstUser?.content)) ?? queue.shift() ?? "好";
             calls += 1;
-            if (typeof reply === "object" && "status" in reply) return Response.json({error: {message: "Service overloaded"}}, {status: reply.status, ...(reply.headers === undefined ? {} : {headers: reply.headers})});
+            if (typeof reply === "object" && "status" in reply) return Response.json({error: {message: reply.status === 402 ? "Insufficient Balance" : "Service overloaded"}}, {status: reply.status, ...(reply.headers === undefined ? {} : {headers: reply.headers})});
             const texts = typeof reply === "string" ? [reply] : "chunks" in reply ? reply.chunks : null;
             const toolCalls = (scripted: {readonly tool: string; readonly args?: unknown}, index: number, chunked: boolean): string[] => {
                 const id = `call-${String(calls)}-${String(index)}`;

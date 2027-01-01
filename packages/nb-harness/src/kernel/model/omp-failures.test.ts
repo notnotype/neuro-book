@@ -47,6 +47,10 @@ describe("失败的归类", () => {
         ["400", () => failure(400, "bad input"), "provider", false],
         ["401", () => failure(401, "bad key"), "auth", false],
         ["402", () => failure(402, "pay"), "quota", false],
+        // OMP 认得出这几句是没钱，把它们标成“可重发”是为了换一把密钥；这里没有第二把。
+        ["402 余额不足", () => failure(402, "Insufficient Balance"), "quota", false],
+        ["403 余额不足", () => failure(403, "Insufficient balance"), "quota", false],
+        ["429 余额不足", () => failure(429, "You exceeded your current quota, please check your plan and billing details. insufficient_quota"), "quota", false],
         ["403", () => failure(403, "no"), "auth", false],
         ["404", () => failure(404, "no model"), "provider", false],
         ["408", () => failure(408, "timeout"), "network", true],
@@ -73,6 +77,13 @@ describe("失败的归类", () => {
             expect(result.requests).toBe(1);
         });
     }
+
+    test.each([[402, false, 1], [429, true, null]] as const)("宿主不限尝试次数时 %s：余额不足只发一次、不重发，普通限流照旧可重发", async (status, retryable, only) => {
+        const result = await run(() => failure(status, status === 402 ? "Insufficient Balance" : "Too many requests", {"retry-after": "0"}), {});
+        expect(result.response.error).toMatchObject({kind: status === 402 ? "quota" : "rate_limit", status});
+        expect(result.response.error?.retryable === true).toBe(retryable);
+        if (only !== null) expect(result.requests).toBe(only);
+    });
 
     test("模型重复循环：不重发，码 thinking-loop", async () => {
         const {response} = await run(() => finish("repetition_detected"));

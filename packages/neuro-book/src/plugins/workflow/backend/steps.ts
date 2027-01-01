@@ -630,11 +630,19 @@ export class Execution {
         signal.addEventListener("abort", onStop, {once: true});
 
         try {
+            /** 上一次为什么没成：要重发时才有。 */
+            let lastFailure: FlowError | null = null;
             for (let resends = 0; ; resends += 1) {
                 signal.throwIfAborted();
                 if (this.#sealed) throw this.#stopped ?? new FlowError(SELECTED);
                 // 同步串行预占额度（无 await 间隙，彻底杜绝并行双尺争抢最后 1 次额度双发 HTTP）。
-                const nth = this.hooks.reserveCall();
+                let nth: number;
+                try {
+                    nth = this.hooks.reserveCall();
+                } catch (error) {
+                    // 重发时次数用完：没成的原因是上一次请求的，说“用完了次数”会让人去调上限。
+                    throw lastFailure ?? error;
+                }
 
                 if (resends > 0 && activeStream !== null) {
                     shown = "";
@@ -743,9 +751,8 @@ export class Execution {
                 const failure = response.error;
                 const waitMs = Math.max(RESEND_WAIT_MS, failure?.retryAfterMs ?? 0);
                 const keepShown = !salvaged && shown !== "";
-                if (failure?.retryable !== true || keepShown || resends >= MAX_RESENDS || waitMs > RESEND_WAIT_CAP_MS) {
-                    throw new FlowError(`model-${(failure?.kind ?? "provider").replaceAll("_", "-")}`, failure?.message);
-                }
+                lastFailure = new FlowError(`model-${(failure?.kind ?? "provider").replaceAll("_", "-")}`, failure?.message);
+                if (failure?.retryable !== true || keepShown || resends >= MAX_RESENDS || waitMs > RESEND_WAIT_CAP_MS) throw lastFailure;
                 await sleep(services.clock, waitMs, signal);
             }
         } catch (error) {

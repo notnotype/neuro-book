@@ -190,6 +190,14 @@ export function followMatches(options: {
     }, {immediate: true});
 }
 
+/**
+ * 没对成时弹不弹通知、带什么动作。底栏开着时它自己写明原因、有“对上正文”，不另弹；只有去设置里才解决得了的（没额度、密钥不对、没选模型）
+ * 照弹：再对一次还是一样，而底栏没有去设置的地方。
+ */
+export function failedNotice({settings}: ChapterDraftFailure, docked: boolean): "again" | NonNullable<ChapterDraftFailure["settings"]> | null {
+    return settings ?? (docked ? null : "again");
+}
+
 /** 对完以后值不值得说一句：什么都没对上、本来也没什么可对的，不说。 */
 export const worthSaying = (result: MatchResult): boolean => result.matched > 0 || result.stuck.length > 0 || (!result.cut && result.missing > 0);
 
