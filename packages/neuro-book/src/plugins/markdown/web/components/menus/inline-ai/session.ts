@@ -7,24 +7,31 @@
  * 编辑器里的草稿会从外面没掉（撤销或磁盘重载动到了盖着的原文），所以这里不自己认为草稿还在：每次事务后看一眼，少了哪一处就作废哪一处。
  */
 
-import {applyInlineDraft, closeInlineDraft, commentTouchedByRanges, decideInlineDraft, draftPlain, findInlineDraftPlace, inlineDraftPlace, inlineDrafts, inlineDraftSource, listComments, markInlineDrafts, openInlineDraft, plainInlineDraft, refOf, resetInlineDraft, resolveCommentInTransaction, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
+import {applyInlineDraft, closeInlineDraft, commentTouchedByRanges, decideInlineDraft, draftPlain, findInlineDraftPlace, hoverInlineDraft, inlineDraftPlace, inlineDrafts, inlineDraftSource, listComments, markInlineDrafts, openInlineDraft, plainInlineDraft, refOf, resetInlineDraft, resolveCommentInTransaction, reviewInlineDraft, streamInlineDraft} from "@notnotype/nb-markdown/editor";
 import type {CommentInfo, CommentRef, InlineDraftLabels, InlineDraftPlace, InlineDraftRejectReason, InlineDraftView} from "@notnotype/nb-markdown/editor";
 import {motionMs} from "@notnotype/nb-ui/composables";
 import type {Editor} from "@tiptap/core";
 import type {Node as PMNode} from "@tiptap/pm/model";
+import {TextSelection} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
 import type {Mapping} from "@tiptap/pm/transform";
 import {computed, onScopeDispose, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
-import {INLINE_AFTER_CHARS, INLINE_BEFORE_CHARS, INLINE_BETWEEN_CHARS, INLINE_INSTRUCTION_MAX, INLINE_PLACES_MAX, INLINE_SELECTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
-import type {InlineAiService, InlineBeat, InlineChapter, InlineDelivery, InlineFailure, InlineRequest, InlineTalk} from "nbook/plugins/inline-ai/shared/contracts";
+import {INLINE_AFTER_CHARS, INLINE_BEFORE_CHARS, INLINE_BETWEEN_CHARS, INLINE_INSTRUCTION_MAX, INLINE_PLACES_MAX, INLINE_REFERENCE_EXCERPT_MAX, INLINE_REFERENCES_MAX, INLINE_SELECTION_MAX, INLINE_SKILL_INSTRUCTIONS_MAX, INLINE_SKILLS_MAX} from "nbook/plugins/inline-ai/shared/contracts";
+import type {InlineAiService, InlineBeat, InlineChapter, InlineDelivery, InlineFailure, InlineReference, InlineRequest, InlineSaid, InlineSkillRef, InlineTalk} from "nbook/plugins/inline-ai/shared/contracts";
 
 import {expandCommentSpans, expandSingleComment} from "./comment-span";
+import {isEditTask} from "./entries";
 import {keepDraft, keptDraft, releaseDrafts} from "./keep";
 import {typed} from "./typing";
 
 export type InlineTask = InlineRequest["task"];
+
+export interface InlineSendExtra {
+    readonly references?: readonly InlineReference[];
+    readonly skills?: readonly InlineSkillRef[];
+}
 
 /** 撤回条留多久。 */
 export const UNDO_BAR_MS = 8000;
@@ -118,10 +125,10 @@ interface Spot {
     /** 第一次说它时的那句话与任务：换一版照它再写。还没说出口为 null。 */
     readonly asked: {readonly text: string; readonly task: InlineTask; readonly beat: InlineBeat | null} | null;
     /**
-     * 接着写的那一处打开时要做的事（续写，或按哪一拍写）；圈着字的几处没有。停下、没写成以后它重新算引用着的，再发时照它定任务，
+     * 接着写的那一处打开时要做的事（续写、承接或按拍写）；圈着字的几处没有。停下、没写成以后它重新算引用着的，再发时照它定任务，
      * 不看框上一句说的是什么。
      */
-    readonly write?: {readonly task: Exclude<InlineTask, "rewrite">; readonly beat: InlineBeat | null};
+    readonly write?: {readonly task: "continue" | "bridge" | "beat"; readonly beat: InlineBeat | null};
     readonly drafts: readonly Draft[];
     /** 看着第几版。 */
     readonly at: number;
@@ -305,6 +312,12 @@ export function createInlineAiSession(options: {
     const opened = ref(0);
     /** 这一份是换文档回来时接上的，不是作者刚打开的：不抢焦点。 */
     const resumed = ref(false);
+    /** 当前会话里最近发出的纯对话消息 id（`chat` 模式不改正文，仅在舱内抽屉展示回复与思考）。 */
+    const activeChatId = ref<string | null>(null);
+    /** 当前正在运行的请求开始时刻（用于流式思考实时读秒）。 */
+    const runStartedAt = ref<number | null>(null);
+    /** 最近一次参与改稿的请求 id（用于在对照态继续查看本次思考过程或 `<summary>` 修改说明）。 */
+    const lastEditRunId = ref<string | null>(null);
 
     let watched: Editor | null = null;
     let frame: number | null = null;
@@ -330,6 +343,8 @@ export function createInlineAiSession(options: {
     function clear(): void {
         if (frame !== null) cancelAnimationFrame(frame);
         frame = null;
+        const editor = options.editor();
+        if (editor !== null) hoverInlineDraft(editor, null);
         runs.value = [];
         phase.value = "idle";
         views.value = [];
@@ -344,6 +359,7 @@ export function createInlineAiSession(options: {
         beat.value = null;
         instruction.value = "";
         resumed.value = false;
+        runStartedAt.value = null;
         pinned = false;
         steps = 0;
         places = 0;
@@ -487,9 +503,10 @@ export function createInlineAiSession(options: {
         let last = Math.max(0, ...settled.map((item) => item.number));
         const fresh = views.value.filter((item) => !settled.some((one) => one.id === item.id)).map((item): Spot => {
             const known = spots.value.find((one) => one.id === item.id);
-            // 号只给圈着的字：接着写的那一处没有原文可指。它记下打开时要续写还是按一拍写。
+            // 号只给圈着的字：接着写的那一处没有原文可指。它记下打开时要续写、承接还是按一拍写。
             const number = item.kind === "insert" ? 0 : (last += 1);
-            const write = item.kind === "insert" ? {task: task.value === "beat" ? "beat" as const : "continue" as const, beat: beat.value} : undefined;
+            const writeTask = task.value === "beat" ? "beat" as const : task.value === "bridge" ? "bridge" as const : "continue" as const;
+            const write = item.kind === "insert" ? {task: writeTask, beat: beat.value} : undefined;
             return known === undefined ? {id: item.id, key: newKey(), number, quote: quoteOf(editor, item), asked: null, ...(write === undefined ? {} : {write}), drafts: [], at: 0} : {...known, number};
         });
         spots.value = [...settled, ...fresh];
@@ -531,7 +548,7 @@ export function createInlineAiSession(options: {
         const editor = options.editor();
         if (talk === null || editor === null || !editor.isEditable) return false;
         const before = inlineDrafts(editor.state).map((item) => item.id);
-        const kind = request.task === "rewrite" ? "rewrite" : "insert";
+        const kind = isEditTask(request.task) ? "rewrite" : "insert";
         const expanded = kind === "rewrite" && request.comment !== undefined ? expandSingleComment(editor.state.doc, request.comment) : null;
         const id = act(() => {
             const added = openInlineDraft(editor, {kind, ...(expanded === null ? {} : {at: {from: expanded.from, to: expanded.to}}), ...labelled()});
@@ -550,7 +567,7 @@ export function createInlineAiSession(options: {
         task.value = request.task;
         beat.value = request.beat ?? null;
         instruction.value = request.instruction ?? "";
-        docked.value = request.docked === true || kind === "insert";
+        docked.value = request.docked === true || kind === "insert" || request.task === "chat";
         currentId.value = id;
         if (expanded !== null) {
             spots.value = [{
@@ -627,7 +644,7 @@ export function createInlineAiSession(options: {
     function circle(): boolean {
         const editor = options.editor();
         if (editor === null || phase.value === "idle") return false;
-        if (phase.value === "prompt" && runs.value.length === 0 && task.value === "continue") return open({task: "rewrite", instruction: instruction.value, docked: true});
+        if (phase.value === "prompt" && runs.value.length === 0 && (task.value === "continue" || task.value === "bridge" || task.value === "chat")) return open({task: "rewrite", instruction: instruction.value, docked: true});
         if (phase.value === "prompt" && task.value === "beat") return false;
         const {from, to} = editor.state.selection;
         const over = views.value.filter((item) => item.to > from && item.from < to);
@@ -661,27 +678,167 @@ export function createInlineAiSession(options: {
     const notes = (items: readonly string[] = []): string[] => items.slice(0, NOTES_MAX).map((item) => item.slice(0, NOTE_MAX));
     const short = (quote: string): string => quote.slice(0, 60);
 
+    /** 规范化并裁剪前端传入的 `@` 引用与 `$` 技能上下文，遵守合同上限。 */
+    function sanitizeExtra(extra?: InlineSendExtra): Pick<InlineRequest, "references" | "skills"> {
+        const refs = (extra?.references ?? [])
+            .filter((item) => item.label.trim() !== "" && item.excerpt.trim() !== "")
+            .slice(0, INLINE_REFERENCES_MAX)
+            .map((item) => ({
+                label: item.label.trim().slice(0, 160),
+                ...(item.address === undefined ? {} : {address: item.address.slice(0, 2000)}),
+                excerpt: item.excerpt.slice(0, INLINE_REFERENCE_EXCERPT_MAX),
+            }));
+        const skills = (extra?.skills ?? [])
+            .filter((item) => item.id.trim() !== "" && item.name.trim() !== "" && item.instructions.trim() !== "")
+            .slice(0, INLINE_SKILLS_MAX)
+            .map((item) => ({
+                id: item.id.trim().slice(0, 160),
+                name: item.name.trim().slice(0, 160),
+                instructions: item.instructions.slice(0, INLINE_SKILL_INSTRUCTIONS_MAX),
+            }));
+        return {
+            ...(refs.length > 0 ? {references: refs} : {}),
+            ...(skills.length > 0 ? {skills} : {}),
+        };
+    }
+
+    /** 舱内纯对话问答：不改动正文草稿，把当前关注片段或本章上下文随问句发给对话服务，流式回复进抽屉。 */
+    function sayChat(text: string, next: boolean, extra?: InlineSendExtra): boolean {
+        const editor = options.editor();
+        if (talk === null || editor === null || text.trim() === "") return false;
+        const drafts = inlineDrafts(editor.state);
+        const rewriteIds = cited.value.filter((item) => rewriting(item, drafts)).map((item) => item.id);
+        let places: InlineRequest["places"] = [];
+        let after = "";
+        if (rewriteIds.length > 0) {
+            const source = inlineDraftSource(editor.state, rewriteIds, {before: INLINE_BEFORE_CHARS, between: INLINE_BETWEEN_CHARS, after: INLINE_AFTER_CHARS});
+            if (source !== null) {
+                places = source.places.map((place, index) => {
+                    const item = spots.value.find((one) => one.id === rewriteIds[index]);
+                    return {
+                        key: item?.key ?? newKey(),
+                        quote: short(item?.quote ?? place.selection),
+                        ...place,
+                        ...(item?.note === undefined || item.note === "" ? {} : {note: item.note.slice(0, INLINE_INSTRUCTION_MAX)}),
+                    };
+                });
+                after = source.after;
+            }
+        } else {
+            const docSize = editor.state.doc.content.size;
+            const anchor = Math.max(0, Math.min(editor.state.selection.from, docSize));
+            const windowStart = Math.max(0, anchor - INLINE_BEFORE_CHARS);
+            const windowEnd = Math.min(docSize, anchor + INLINE_AFTER_CHARS);
+            const beforeText = editor.state.doc.textBetween(windowStart, anchor, "\n", "\n").slice(-INLINE_BEFORE_CHARS);
+            const afterText = editor.state.doc.textBetween(anchor, windowEnd, "\n", "\n").slice(0, INLINE_AFTER_CHARS);
+            if (beforeText.trim() !== "") {
+                places = [{key: newKey(), quote: "", selection: "", before: beforeText}];
+            }
+            after = afterText;
+        }
+        const messageId = crypto.randomUUID();
+        const request: InlineRequest = {
+            task: "chat",
+            instruction: text.trim().slice(0, INLINE_INSTRUCTION_MAX),
+            places,
+            after,
+            beat: "",
+            beats: notes(chapter.value?.beats.value.map((item) => item.detail)),
+            knowing: notes(chapter.value?.knowing.value.map((item) => item.text)),
+            foreshadows: notes(chapter.value?.foreshadows.value),
+            ...sanitizeExtra(extra),
+            previous: "",
+            refine: false,
+            outcomes: [],
+        };
+        const busy = talk.running.value || runs.value.length > 0;
+        const delivery: InlineDelivery = !busy ? "prompt" : next ? "followup" : "steer";
+        activeChatId.value = messageId;
+        runStartedAt.value = performance.now();
+        instruction.value = "";
+        failure.value = null;
+        void talk.say({id: messageId, address: options.address(), request}, delivery).then((result) => {
+            if (!result.ok) failure.value = result.reason;
+        });
+        return true;
+    }
+
+    /** 无选区执行审改全章（`rewrite`/`polish`/`expand`/`shorten`）：自动选取光标附近的非空正文段作为候选改写处（上限 10 处、4000 字）。 */
+    function selectNearbyParagraphsForAudit(editor: Editor): boolean {
+        const blocks: Array<{readonly from: number; readonly to: number; readonly text: string}> = [];
+        editor.state.doc.forEach((node, offset) => {
+            if (!node.isTextblock || node.type.spec.code === true) return;
+            const from = offset + 1;
+            const to = offset + node.nodeSize - 1;
+            const content = editor.state.doc.textBetween(from, to, " ", " ").trim();
+            if (content !== "") blocks.push({from, to, text: content});
+        });
+        if (blocks.length === 0) return false;
+        const cursor = editor.state.selection.from;
+        let center = blocks.findIndex((block) => block.to >= cursor);
+        if (center < 0) center = blocks.length - 1;
+        const picked: typeof blocks = [];
+        let chars = 0;
+        for (let step = 0; picked.length < INLINE_PLACES_MAX && (center - step >= 0 || center + step < blocks.length); step += 1) {
+            const candidates = step === 0 ? [blocks[center]!] : [blocks[center + step], blocks[center - step]].filter((item): item is (typeof blocks)[number] => item !== undefined);
+            for (const cand of candidates) {
+                if (picked.length >= INLINE_PLACES_MAX) break;
+                if (chars + cand.text.length > INLINE_SELECTION_MAX) continue;
+                picked.push(cand);
+                chars += cand.text.length;
+            }
+        }
+        if (picked.length === 0) return false;
+        picked.sort((a, b) => a.from - b.from);
+        const beforeIds = inlineDrafts(editor.state).map((item) => item.id);
+        const created: Spot[] = [];
+        act(() => {
+            closeInlineDraft(editor, beforeIds);
+            for (const block of picked) {
+                const id = openInlineDraft(editor, {kind: "rewrite", at: {from: block.from, to: block.to}, ...labelled()});
+                if (id === null) continue;
+                const words = [...block.text];
+                const quote = words.length > QUOTE_CHARS ? `${words.slice(0, QUOTE_CHARS).join("")}…` : block.text;
+                created.push({id, key: newKey(), number: created.length + 1, quote, asked: null, drafts: [], at: 0});
+            }
+        });
+        if (created.length === 0) return false;
+        spots.value = created;
+        currentId.value = created[0]!.id;
+        docked.value = true;
+        arrange(editor);
+        return true;
+    }
+
     /**
      * 把输入框里的话说出去。管的是哪几处：有刚引用的就是它们；没有时，正在写就是正在写的那几处（补充），等收就是正看着的那一处。没什么可说时返回
      * false。`next` 是排到下一轮（Ctrl+回车）；对话闲着时两种送法一样。
      */
-    function send(next = false): boolean {
+    function send(next = false, extra?: InlineSendExtra): boolean {
         const editor = options.editor();
         if (talk === null || editor === null || tooLong.value || tooMany.value) return false;
         const text = instruction.value;
+        if (task.value === "chat") return sayChat(text, next, extra);
         if (cited.value.length > 0) {
+            const drafts = inlineDrafts(editor.state);
+            const hasRewrites = cited.value.some((item) => rewriting(item, drafts));
+            if (isEditTask(task.value) && !hasRewrites && text.trim() !== "") {
+                // 无选区审改全章：自动把光标附近的非空段落圈成候选改写处，再按指定改写任务发给模型。
+                selectNearbyParagraphsForAudit(editor);
+            }
             const [first, ...rest] = plan(editor, cited.value, text);
-            if (first === undefined || !say(first.ids, first.asked, {next, refine: false})) return false;
+            if (first === undefined || !say(first.ids, first.asked, {next, refine: false, extra})) return false;
             // 后面几句（接着写的那一处）排在它后面，同一句要求。
-            for (const one of rest) say(one.ids, one.asked, {next: true, refine: false});
+            for (const one of rest) say(one.ids, one.asked, {next: true, refine: false, extra});
             return true;
         }
         if (text.trim() === "") return false;
         const writing = active();
-        if (writing !== null) return say(writing.ids.filter((id) => id >= 0), {text, task: writing.message.request.task, beat: null}, {next, refine: true, again: next ? "with-source" : "short"});
+        if (writing !== null) return say(writing.ids.filter((id) => id >= 0), {text, task: writing.message.request.task, beat: null}, {next, refine: true, again: next ? "with-source" : "short", extra});
         const item = spot.value;
         if (item === null || item.asked === null) return false;
-        return say([item.id], {text, task: item.asked.task, beat: null}, {next, refine: true});
+        const nextTask = isEditTask(task.value) ? task.value : item.asked.task;
+        return say([item.id], {text, task: nextTask, beat: null}, {next, refine: true, extra});
     }
     /** 正看着的那一处照原来的要求另写一版。 */
     function again(): void {
@@ -690,16 +847,20 @@ export function createInlineAiSession(options: {
     }
 
     /**
-     * 引用着的几处分成几句话，任务照每一处自己的种类定：圈着字的几处合成一句改写，原文全带上；接着写的那一处另成一句，照它打开时要的续写或按拍写。
-     * 两样一起引用着的，只有接着写这一句停下、没写成，写的时候又圈了字：两件事的提示词不同，合在一句里会把圈着的原文当成续写的前文丢掉，
-     * 回来的字却按改写盖在原句上。
+     * 引用着的几处分成几句话，任务照每一处自己的种类定：圈着字的几处合成一句改写（保留所选的改写/润色/扩写/缩写任务），原文全带上；
+     * 接着写的那一处另成一句，照它打开时或下拉选中的续写/承接/按拍任务写。
      */
     function plan(editor: Editor, items: readonly Spot[], text: string): Array<{readonly ids: number[]; readonly asked: NonNullable<Spot["asked"]>}> {
         const drafts = inlineDrafts(editor.state);
         const rewrites = items.filter((item) => rewriting(item, drafts)).map((item) => item.id);
+        const editTask: InlineTask = isEditTask(task.value) ? task.value : "rewrite";
+        const insertTask = (item: Spot): "continue" | "bridge" | "beat" => {
+            if (task.value === "bridge" || task.value === "continue" || task.value === "beat") return task.value;
+            return item.write?.task ?? "continue";
+        };
         return [
-            ...(rewrites.length === 0 ? [] : [{ids: rewrites, asked: {text, task: "rewrite" as const, beat: null}}]),
-            ...items.filter((item) => !rewriting(item, drafts)).map((item) => ({ids: [item.id], asked: {text, task: item.write?.task ?? "continue" as const, beat: item.write?.beat ?? null}})),
+            ...(rewrites.length === 0 ? [] : [{ids: rewrites, asked: {text, task: editTask, beat: null}}]),
+            ...items.filter((item) => !rewriting(item, drafts)).map((item) => ({ids: [item.id], asked: {text, task: insertTask(item), beat: item.write?.beat ?? beat.value}})),
         ];
     }
 
@@ -710,7 +871,7 @@ export function createInlineAiSession(options: {
     type Again = "short" | "with-source";
 
     /** 把一句话写成请求；圈着的几处在正文里都找不到了为 null。`ids` 按正文的先后交回。 */
-    function requestOf(editor: Editor, wanted: readonly number[], asked: NonNullable<Spot["asked"]>, refine: boolean, again: Again | null): {readonly ids: number[]; readonly request: Omit<InlineRequest, "outcomes">} | null {
+    function requestOf(editor: Editor, wanted: readonly number[], asked: NonNullable<Spot["asked"]>, refine: boolean, again: Again | null, extra?: InlineSendExtra): {readonly ids: number[]; readonly request: Omit<InlineRequest, "outcomes">} | null {
         const order = new Map(inlineDrafts(editor.state).map((item, index) => [item.id, index]));
         const ids = wanted.filter((id) => order.has(id)).sort((a, b) => order.get(a)! - order.get(b)!);
         const source = inlineDraftSource(editor.state, ids, {before: INLINE_BEFORE_CHARS, between: INLINE_BETWEEN_CHARS, after: INLINE_AFTER_CHARS});
@@ -738,25 +899,29 @@ export function createInlineAiSession(options: {
             beats: same ? [] : notes(chapter.value?.beats.value.map((item) => item.detail)),
             knowing: same ? [] : notes(chapter.value?.knowing.value.map((item) => item.text)),
             foreshadows: same ? [] : notes(chapter.value?.foreshadows.value),
+            ...sanitizeExtra(extra),
             previous: same ? "" : (only?.drafts[only.at]?.text ?? "").slice(0, INLINE_SELECTION_MAX * 3),
             refine,
         }};
     }
-    function say(wanted: readonly number[], asked: NonNullable<Spot["asked"]>, how: {readonly next: boolean; readonly refine: boolean; /** 就是正在写的那几处。 */ readonly again?: Again; /** 不是从输入框说的，框里的字留着。 */ readonly keep?: boolean}): boolean {
+    function say(wanted: readonly number[], asked: NonNullable<Spot["asked"]>, how: {readonly next: boolean; readonly refine: boolean; /** 就是正在写的那几处。 */ readonly again?: Again; /** 不是从输入框说的，框里的字留着。 */ readonly keep?: boolean; readonly extra?: InlineSendExtra}): boolean {
         const editor = options.editor();
         if (talk === null || editor === null || wanted.length === 0) return false;
-        const made = requestOf(editor, wanted, asked, how.refine, how.again ?? null);
+        const made = requestOf(editor, wanted, asked, how.refine, how.again ?? null, how.extra);
         if (made === null) return false;
         const {ids} = made;
         const request: InlineRequest = {...made.request, outcomes: outcomes.get(talk) ?? []};
         outcomes.delete(talk);
         const busy = talk.running.value || runs.value.length > 0;
         const delivery: InlineDelivery = !busy ? "prompt" : how.next ? "followup" : "steer";
+        const messageId = crypto.randomUUID();
         const run: Live = {
-            message: {id: crypto.randomUUID(), address: options.address(), request}, delivery, ids, shared: how.again !== undefined, seen: false, state: delivery === "prompt" ? "sending" : "waiting",
+            message: {id: messageId, address: options.address(), request}, delivery, ids, shared: how.again !== undefined, seen: false, state: delivery === "prompt" ? "sending" : "waiting",
             latest: ids.map(() => ""), result: null, index: 0, shown: 0, last: -1, tail: 0, rushed: false, begun: false, drawn: new Set(),
         };
         runs.value = [...runs.value, run];
+        lastEditRunId.value = messageId;
+        if (delivery === "prompt") runStartedAt.value = performance.now();
         for (const id of ids) if (spots.value.find((item) => item.id === id)?.asked === null) patch(id, {asked});
         if (how.keep !== true) instruction.value = "";
         beat.value = null;
@@ -790,7 +955,8 @@ export function createInlineAiSession(options: {
             const item = spots.value.find((one) => one.id === id);
             if (item !== undefined && item.drafts.length === 0 && !runs.value.some((other) => other.ids.includes(id))) {
                 // 刷新后接回来的一处没有 `write`，从它说过的那句话里认。
-                const write = item.write ?? (item.asked === null || item.asked.task === "rewrite" ? undefined : {task: item.asked.task, beat: item.asked.beat});
+                const askedTask = item.asked?.task;
+                const write = item.write ?? (askedTask === "continue" || askedTask === "bridge" || askedTask === "beat" ? {task: askedTask, beat: item.asked!.beat} : undefined);
                 patch(id, {asked: null, ...(write === undefined ? {} : {write})});
             }
         }
@@ -803,7 +969,7 @@ export function createInlineAiSession(options: {
         const drafts = inlineDrafts(editor.state);
         const insert = cited.value.find((item) => !rewriting(item, drafts));
         if (insert === undefined || cited.value.some((item) => rewriting(item, drafts))) {
-            task.value = "rewrite";
+            if (!isEditTask(task.value)) task.value = "rewrite";
             return;
         }
         task.value = insert.write?.task ?? "continue";
@@ -1376,6 +1542,55 @@ export function createInlineAiSession(options: {
         for (let step = 0; step < done.steps; step += 1) editor.commands.undo();
     }
 
+    /** 悬停进度珠或总览行时高亮对应正文，移出时传入 null 清除；不动文档与撤销历史。 */
+    function hover(id: number | null): void {
+        const editor = options.editor();
+        if (editor !== null) hoverInlineDraft(editor, id);
+    }
+    /** 切换任务类型（7 种任务下拉）。 */
+    function setTask(next: InlineTask): void {
+        task.value = next;
+    }
+    /** 将单处选区轻浮条落到底部停靠轻舱。 */
+    function setDocked(value: boolean): void {
+        docked.value = value;
+        const editor = options.editor();
+        if (editor !== null && phase.value !== "idle") mark(editor);
+    }
+    /** 单处选区轻浮条「存为批注」：将当前圈中选区与输入内容写入正文批注，返回是否成功。 */
+    function saveAsComment(body?: string): boolean {
+        const editor = options.editor();
+        const target = view.value;
+        if (editor === null || target === null || target.kind !== "rewrite") return false;
+        const note = (body ?? instruction.value).trim();
+        const {from, to} = target;
+        if (from >= to) return false;
+        close();
+        const {doc} = editor.state;
+        const clampedFrom = Math.max(0, Math.min(from, doc.content.size));
+        const clampedTo = Math.max(clampedFrom, Math.min(to, doc.content.size));
+        editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(doc.resolve(clampedFrom), doc.resolve(clampedTo))));
+        return editor.commands.addComment(note);
+    }
+
+    const activeChat = computed<InlineSaid | null>(() => {
+        if (talk === null) return null;
+        if (activeChatId.value !== null) {
+            const found = talk.said.value.find((item) => item.id === activeChatId.value);
+            if (found !== undefined) return found;
+        }
+        return talk.said.value.findLast((item) => item.task === "chat") ?? null;
+    });
+    const activeThinking = computed<InlineSaid | null>(() => {
+        if (talk === null) return null;
+        const runningId = active()?.message.id ?? lastEditRunId.value ?? activeChatId.value;
+        if (runningId !== null) {
+            const found = talk.said.value.find((item) => item.id === runningId);
+            if (found !== undefined) return found;
+        }
+        return talk.said.value.findLast((item) => (item.thinking !== null && item.thinking !== "") || (item.reply !== null && item.reply !== "")) ?? null;
+    });
+
     const stateOf = (item: Spot): InlineSpot["state"] => {
         if (isCited(item)) return "cited";
         const run = active();
@@ -1400,6 +1615,9 @@ export function createInlineAiSession(options: {
         view,
         currentId,
         talk,
+        activeChat,
+        activeThinking,
+        runStartedAt,
         /** 正在写的那句话；没有为 null。 */
         asking: computed(() => active()?.message.request.instruction ?? null),
         /** 手头的几处，按号。 */
@@ -1428,6 +1646,13 @@ export function createInlineAiSession(options: {
         decide,
         setPlain,
         setNote,
+        hover,
+        setTask,
+        setDocked,
+        saveAsComment,
+        clearChat: (): void => {
+            activeChatId.value = null;
+        },
         close,
         detach,
         park,

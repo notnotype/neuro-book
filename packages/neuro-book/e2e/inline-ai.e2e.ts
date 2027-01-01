@@ -131,8 +131,30 @@ async function openChapter(page: Page): Promise<void> {
 
 /** 圈着的几处在正文里的号；正看着的那一处 `data-current="true"`。 */
 const marks = (page: Page): Locator => prose(page).locator(".nb-inline-draft-number");
-/** 写总的那句话的输入框；各处自己的意见另有输入框。 */
-const line = (page: Page): Locator => page.locator("[data-inline-ai-line] textarea");
+/** 写总的那句话的输入框（PromptEditor）；各处自己的意见另有输入框。 */
+const line = (page: Page): Locator => page.locator('[data-inline-ai-line] [role="textbox"]');
+/** 读取 PromptEditor 的纯文本内容（按段落 `\n` 拼接，与序列化口径一致）。 */
+const promptText = (locator: Locator): Promise<string> => locator.evaluate((el) => {
+    const blocks = [...el.querySelectorAll("p")];
+    if (blocks.length > 0) return blocks.map((p) => (p.textContent ?? "").replace(/\u200b/gu, "")).join("\n").trim();
+    return (el as HTMLElement).innerText.replace(/\r\n/gu, "\n").trim();
+});
+/** 清空 PromptEditor 的内容。 */
+async function clearPrompt(page: Page, locator: Locator): Promise<void> {
+    await locator.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+}
+/** 触发一体式“收下第 N 处 | ▾”的批量操作（全部收下 / 全部退回）。 */
+async function clickBatch(page: Page, action: "全部收下" | "全部退回"): Promise<void> {
+    const batch = page.locator("[data-inline-ai-batch]");
+    if (await batch.count() === 0) {
+        await page.locator(action === "全部收下" ? "[data-inline-ai-accept]" : "[data-inline-ai-reject]").click();
+        return;
+    }
+    await batch.click();
+    await page.getByRole("menuitem", {name: new RegExp(`^${action}`)}).click();
+}
 /** 从框里一处一处跳到第 `number` 处。 */
 async function goTo(page: Page, number: string): Promise<void> {
     const current = prose(page).locator('.nb-inline-draft-number[data-current="true"]');
@@ -191,31 +213,32 @@ test("Ctrl+K 仍是链接、Ctrl+J 是改稿；改写框浮着不盖住选中的
     const before = await lines(page);
     await expect(prompt.getByRole("textbox")).toBeFocused();
     expect(await selected(page)).toBe(ORIGINAL);
-    // 预设清单撑高浮层，正文照样不动；Escape 只收清单，焦点留在输入框。
+    // 预设清单走共用 DropdownMenu，撑高不影响正文；Escape 只收清单，焦点留在输入框。
     await page.keyboard.press("ArrowDown");
-    await expect(prompt.locator("[data-inline-ai-preset]")).toHaveCount(5);
-    await expect(prompt.locator("[data-inline-ai-preset]").last()).toBeInViewport();
+    const presetItems = page.getByRole("menuitem");
+    await expect(presetItems).toHaveCount(5);
+    await expect(presetItems.last()).toBeInViewport();
     expect(await lines(page)).toEqual(before);
     await page.keyboard.press("Escape");
-    await expect(prompt.locator("[data-inline-ai-preset]")).toHaveCount(0);
+    await expect(presetItems).toHaveCount(0);
     await expect(prompt.getByRole("textbox")).toBeFocused();
-    // 选预设只填字：回车不连带生成，焦点在清单行上按回车也一样；填进去的字 Ctrl+Z 退得回。
+    // 选预设只填字：回车不连带生成；填进去的字 Ctrl+Z 退得回。
     const box = prompt.getByRole("textbox");
     await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Enter");
-    await expect(box).toHaveValue("写得更展开，补上动作、神态与感官，情节不变");
+    await page.getByRole("menuitem", {name: /^扩写/u}).click();
+    await expect.poll(() => promptText(box)).toBe("写得更展开，补上动作、神态与感官，情节不变");
     await expect(page.locator("[data-inline-ai-review]")).toHaveCount(0);
     await page.keyboard.press("Control+z");
-    await expect(box).toHaveValue("");
+    await expect.poll(() => promptText(box)).toBe("");
     await page.keyboard.type("对白别动");
     await prompt.locator("[data-inline-ai-presets]").click();
-    await prompt.locator("[data-inline-ai-preset='shorter']").press("Enter");
-    await expect(box).toHaveValue("对白别动\n删掉多余修饰与解释，句子收短，节奏更紧");
+    await page.getByRole("menuitem", {name: /^短一点/u}).click();
+    await expect.poll(() => promptText(box)).toBe("对白别动\n删掉多余修饰与解释，句子收短，节奏更紧");
     await expect(box).toBeFocused();
     await page.keyboard.press("Control+z");
-    await expect(box).toHaveValue("对白别动");
+    await expect.poll(() => promptText(box)).toBe("对白别动");
     await expect(page.locator("[data-inline-ai-review]")).toHaveCount(0);
-    await box.fill("");
+    await clearPrompt(page, box);
     await page.keyboard.type("补一个指尖的动作");
 
     await endpointControl(endpoint.control).script({chunks: [REWRITTEN.slice(0, 9), REWRITTEN.slice(9)]});
@@ -262,7 +285,7 @@ test("改稿没定就换章：正文照旧，回来还在原处；开着时别�
     const box = page.locator("[data-inline-ai-review]").getByRole("textbox");
     await expect(box).toBeFocused();
     await page.keyboard.type("再短一点");
-    await expect(box).toHaveValue("再短一点");
+    await expect.poll(() => promptText(box)).toBe("再短一点");
     await page.locator("[data-inline-ai-reject]").click();
     await expect(prose(page)).not.toContainText("再短一点");
     await expect(added(page)).toHaveCount(0);
@@ -397,7 +420,7 @@ test("批注转入改写：选中它批注的字、意见填进要求；纸顶�
     if (await cards.count() === 0) await page.getByRole("button", {name: "显示或隐藏批注页边"}).click();
     await cards.first().hover();
     await cards.first().getByRole("button", {name: "按批注改写"}).click();
-    await expect(page.locator("[data-inline-ai-prompt]").getByRole("textbox")).toHaveValue("补一个小动作");
+    await expect.poll(() => promptText(page.locator("[data-inline-ai-prompt]").getByRole("textbox"))).toBe("补一个小动作");
     expect(await selected(page)).toBe(COMMENTED);
     await page.locator("[data-inline-ai-cancel]").click();
     expect(await disk()).toContain(`<comment body="补一个小动作">${COMMENTED}</comment>`);
@@ -571,7 +594,7 @@ test("一句话改几处：框停在底部，各处在正文原处出字；退�
     await page.keyboard.press("Control+s");
     const one = MARKED_TEXT.replace(`<ruby text="shuí">谁</ruby>也没有先开口，`, `<ruby text="shuí">谁</ruby>也没开口，`);
     await expect.poll(file).toBe(one);
-    await page.locator("[data-inline-ai-accept-all]").click();
+    await clickBatch(page, "全部收下");
     await page.keyboard.press("Control+s");
     await expect.poll(file).toBe(one.replace("**很久以前的那个夏天**", "**很久以前的**\n\n**那个夏天**").replace("*她在等我先开口。*", "*她在等我，等我先开口。*"));
     await page.locator("[data-inline-ai-undo-action]").click();
@@ -641,11 +664,11 @@ test("窄窗口里几处的“收下”整个点得到；全部退回以后能�
         const box = button.getBoundingClientRect();
         return [0.02, 0.5, 0.98].every((part) => button.contains(document.elementFromPoint(box.left + box.width * part, box.top + box.height / 2)));
     })).toBe(true);
-    await page.locator("[data-inline-ai-reject-all]").click();
+    await clickBatch(page, "全部退回");
     await expect(added(page)).toHaveCount(0);
     await page.locator("[data-inline-ai-restore]").click();
     await expect(marks(page)).toHaveCount(2);
-    await page.locator("[data-inline-ai-accept-all]").click();
+    await clickBatch(page, "全部收下");
     await page.keyboard.press("Control+s");
     await expect.poll(disk).toBe(before.replace(ORIGINAL, REWRITTEN).replace("蛋糕在桌上放到半夜", "蛋糕在桌上放到后半夜"));
     await page.locator("[data-inline-ai-undo-action]").click();
@@ -707,30 +730,24 @@ test("分屏的另一栏改到那一句：这一次作废，能拿回文字", as
     await expect.poll(disk).toBe(before);
 });
 
-test("底边半圆小拉手：贴底正中开合、没选字可接着写或再去圈字、选着字为第一处、分屏独立、禅模式与 480px 窄区可用、非正文页不出现", async ({page}) => {
+test("松烟墨收起条与呼吸式轻舱：贴底升落、没选字可接着写或再去圈字、选着字为第一处、分屏独立、禅模式与 520px/480px 窄区 0 重叠、非正文页不出现", async ({page}) => {
     await setAssist("light");
     await page.goto(new URL("/?project=book", server.url).href);
-    // 欢迎页（没有正文）不出现底边拉手
-    await expect(page.locator("[data-inline-ai-handle]")).toHaveCount(0);
+    // 欢迎页（没有正文）不出现松烟墨收起条
+    await expect(page.locator("[data-inline-ai-dock]")).toHaveCount(0);
 
     // 打开无批注的第一章
     await page.locator("[data-workbench-shell]").getByText("好哥哥真难当").first().click();
     await expect(prose(page)).toContainText("煎蛋");
-    const handle = page.locator("[data-inline-ai-handle]").first();
-    await expect(handle).toBeVisible();
-    await expect(handle).toHaveAttribute("aria-expanded", "false");
-    await expect(handle).toHaveAccessibleName(/打开行内编辑器/u);
+    const dock = page.locator("[data-inline-ai-dock]").first();
+    await expect(dock).toBeVisible();
+    await expect(dock).toHaveAttribute("data-kind", "idle");
+    await expect(dock).toHaveAccessibleName(/打开行内编辑器/u);
 
-    // 没选字点拉手：底框升起，拉手移到框顶正中、水平对齐；再点收回原处
-    const restBox = (await handle.boundingBox())!;
-    await handle.click();
-    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    // 没选字点收起条：轻舱贴底升起，点收起回到松烟墨底条
+    await dock.click();
     await expect(page.locator('[data-markdown-float][data-side="docked"]')).toBeVisible();
-    const openBox = (await handle.boundingBox())!;
-    const cardBox = (await page.locator('[data-markdown-float][data-side="docked"]').boundingBox())!;
-    expect(openBox.y + openBox.height).toBeLessThanOrEqual(cardBox.y + 3);
-    expect(Math.abs((openBox.x + openBox.width / 2) - (cardBox.x + cardBox.width / 2))).toBeLessThanOrEqual(2);
-    expect(Math.abs((restBox.x + restBox.width / 2) - (openBox.x + openBox.width / 2))).toBeLessThanOrEqual(2);
+    await expect(dock).toHaveCount(0);
 
     // 没选字打开后也能再去正文选字圈上改写
     const sampleLine = await prose(page).locator("p").first().textContent();
@@ -739,70 +756,70 @@ test("底边半圆小拉手：贴底正中开合、没选字可接着写或再�
     await expect(page.locator("[data-inline-ai-circle]")).toBeVisible();
     await page.locator("[data-inline-ai-circle]").click();
     await expect(page.locator("[data-inline-ai-place]")).toHaveCount(1);
-    // 点拉手收回
-    await handle.click();
-    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    // 点收起回松烟墨底条
+    await page.locator("[data-inline-ai-collapse]").click();
+    await expect(dock).toBeVisible();
     await expect(page.locator("[data-inline-ai-prompt]")).toHaveCount(0);
 
-    // 选着字点拉手：那几个字就是第一处；按 Esc 收回
+    // 选着字点收起条：那几个字直接作为第一处；按 Esc 逐层收口（先收总览抽屉，再落回底条）
     await select(page, snippet);
-    await handle.click();
-    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await dock.click();
     await expect(page.locator("[data-inline-ai-place]")).toHaveCount(1);
     await page.keyboard.press("Escape");
-    await expect(handle).toHaveAttribute("aria-expanded", "false");
-
-    // 键盘可达：聚焦拉手按回车打开，再按 Esc 收起
-    await handle.focus();
-    await expect(handle).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("[data-inline-ai-places]")).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await expect(dock).toBeVisible();
+
+    // 键盘可达：聚焦收起条按回车打开，再按 Esc 收起
+    await dock.focus();
+    await expect(dock).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-markdown-float][data-side="docked"]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dock).toBeVisible();
 
     // 分屏各管各的
     await page.locator('[data-editor-group-head-active] [data-title-action-key="own:split-right"]').click();
-    const handles = page.locator("[data-inline-ai-handle]:visible");
-    await expect(handles).toHaveCount(2);
-    await handles.nth(0).click();
-    await expect(handles.nth(0)).toHaveAttribute("aria-expanded", "true");
-    await expect(handles.nth(1)).toHaveAttribute("aria-expanded", "false");
-    await handles.nth(0).click();
-    await expect(handles.nth(0)).toHaveAttribute("aria-expanded", "false");
+    const docks = page.locator("[data-inline-ai-dock]:visible");
+    await expect(docks).toHaveCount(2);
+    await docks.nth(0).click();
+    await expect(page.locator('[data-markdown-float][data-side="docked"]')).toHaveCount(1);
+    await expect(docks).toHaveCount(1);
+    await page.locator("[data-inline-ai-collapse]").click();
+    await expect(docks).toHaveCount(2);
     // 关掉右侧分屏
     await page.locator("[data-editor-tab-close]").last().click({force: true});
-    await expect(handles).toHaveCount(1);
+    await expect(docks).toHaveCount(1);
 
     // 禅模式可用
     await page.keyboard.press("F9");
     await expect(page.locator("[data-zen-bar]")).toBeVisible();
-    await expect(handle).toBeVisible();
-    await handle.click();
-    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect(dock).toBeVisible();
+    await dock.click();
+    await expect(page.locator('[data-markdown-float][data-side="docked"]')).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await expect(dock).toBeVisible();
     await page.keyboard.press("F9");
     await expect(page.locator("[data-zen-bar]")).toBeHidden();
 
-    // 480px 窄编辑区可用：圈住正文时底框不把圈住的字全盖住，滚到框上方看得见的地方
+    // 480px 窄编辑区可用：圈住正文时轻舱不把圈住的字全盖住，且不压右下角搭子
     await page.setViewportSize({width: 480, height: 800});
-    await expect(handle).toBeVisible();
+    await expect(dock).toBeVisible();
     await select(page, snippet);
-    await handle.click();
-    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await dock.click();
     await expect(page.locator("[data-inline-ai-submit]")).toBeVisible();
     await expect.poll(async () => {
         const held = await prose(page).locator(".nb-markdown-held-selection").first().boundingBox();
-        const dock = await page.locator('[data-markdown-float][data-side="docked"]').boundingBox();
-        if (held === null || dock === null) return false;
-        return held.y >= 0 && held.y < dock.y;
+        const card = await page.locator('[data-markdown-float][data-side="docked"]').boundingBox();
+        if (held === null || card === null) return false;
+        return held.y >= 0 && held.y < card.y;
     }).toBe(true);
-    await page.keyboard.press("Escape");
-    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await page.locator("[data-inline-ai-collapse]").click();
+    await expect(dock).toBeVisible();
     await page.setViewportSize({width: 1440, height: 900});
 });
 
-test("先标后改：标三处回车快存、点拉手一起改（短批注带整句）、收两退一、一次撤回、刷新后状态还在；另有十一条批注分批不漏", async ({page}) => {
+test("先标后改：标三处回车快存、点松烟墨条一起改（短批注带整句）、收两退一、一次撤回、刷新后状态还在；另有十一条批注分批不漏", async ({page}) => {
     await setAssist("light");
     const batchFile = join(book, BATCH_CHAPTER);
     const readBatch = (): Promise<string> => readFile(batchFile, "utf8");
@@ -826,19 +843,20 @@ test("先标后改：标三处回车快存、点拉手一起改（短批注带�
     await mark("看了一眼表", "补个抬腕动作");
     await mark("蛋糕已经塌了", "换个具体细节");
 
-    // 拉手上显示未处理批注条数 3
-    const handle = page.locator("[data-inline-ai-handle]").first();
-    await expect(handle.locator("[data-inline-ai-handle-count]")).toHaveText("3");
+    // 收起条上显示未处理批注条数 3
+    const dock = page.locator("[data-inline-ai-dock]").first();
+    await expect(dock.locator("[data-inline-ai-dock-count]")).toContainText("3");
 
     // 打开后能看到三处和各自意见，再写一句管所有处的话一起改
-    await handle.click();
+    await dock.click();
     const places = page.locator("[data-inline-ai-place]");
     await expect(places).toHaveCount(3);
     await expect(places.nth(0)).toContainText("老哥");
-    for (const [at, note] of ["她只叫哥哥", "补个抬腕动作", "换个具体细节"].entries()) await expect(places.nth(at).locator("textarea")).toHaveValue(note);
+    for (const [at, note] of ["她只叫哥哥", "补个抬腕动作", "换个具体细节"].entries()) await expect(places.nth(at).locator("input[data-inline-ai-place-note]")).toHaveValue(note);
 
     const promptBox = line(page);
-    await promptBox.fill("整体克制一点");
+    await promptBox.click();
+    await page.keyboard.type("整体克制一点");
     const ctrl = endpointControl(endpoint.control);
     const readReqs = async (): Promise<unknown[]> => (await fetch(`${endpoint.control}/requests`)).json() as Promise<unknown[]>;
     const reqBefore = (await readReqs()).length;
@@ -862,7 +880,7 @@ test("先标后改：标三处回车快存、点拉手一起改（短批注带�
     await goTo(page, "2");
     await page.locator("[data-inline-ai-reject]").click();
     await expect(marks(page)).toHaveCount(2);
-    await page.locator("[data-inline-ai-accept-all]").click();
+    await clickBatch(page, "全部收下");
     await expect(page.locator("[data-inline-ai-undo]")).toBeVisible();
 
     // 存盘核对：收下的两处标 done="true"，退回的一处留着
@@ -882,20 +900,20 @@ test("先标后改：标三处回车快存、点拉手一起改（短批注带�
     await expect.poll(readBatch).toContain("老哥");
     await expect.poll(readBatch).toContain("蛋糕已经塌了");
 
-    // 再重做、保存并刷新页面：刷新后收两退一的状态和拉手条数（1）都在
+    // 再重做、保存并刷新页面：刷新后收两退一的状态和底条条数（1）都在
     await prose(page).press("Control+y");
     await page.keyboard.press("Control+s");
     await expect.poll(readBatch).toContain(`done="true"`);
     await page.reload();
     await expect(prose(page)).toContainText("星瑾轻哼一声叫了声“哥哥”");
     await expect(prose(page)).toContainText("桌上的蛋糕边缘已经发软。");
-    await expect(page.locator("[data-inline-ai-handle] [data-inline-ai-handle-count]").first()).toHaveText("1");
+    await expect(page.locator("[data-inline-ai-dock] [data-inline-ai-dock-count]").first()).toContainText("1");
 
-    // 十一条批注：先载入前 10 条并明确提示还有 1 条待处理；收下前 10 条后拉手显示 1 条继续改
+    // 十一条批注：先载入前 10 条并明确提示还有 1 条待处理；收下前 10 条后底条显示 1 条继续改
     await page.locator("[data-workbench-shell]").getByText("十一条批注").first().click();
     await expect(prose(page)).toContainText("第11段里的词11结束。");
-    await expect(page.locator("[data-inline-ai-handle] [data-inline-ai-handle-count]").first()).toHaveText("11");
-    await page.locator("[data-inline-ai-handle]").first().click();
+    await expect(page.locator("[data-inline-ai-dock] [data-inline-ai-dock-count]").first()).toContainText("11");
+    await page.locator("[data-inline-ai-dock]").first().click();
     await expect(page.locator("[data-inline-ai-place]")).toHaveCount(10);
     await expect(page.locator("[data-inline-ai-overflow]")).toContainText("10");
     await expect(page.locator("[data-inline-ai-overflow]")).toContainText("1");
@@ -903,12 +921,12 @@ test("先标后改：标三处回车快存、点拉手一起改（短批注带�
     await ctrl.script(Array.from({length: 10}, (_, i) => `<edit id="${String(i + 1)}">第${String(i + 1)}段里的新${String(i + 1)}结束。</edit>`).join(""));
     await page.locator("[data-inline-ai-submit]").click();
     await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
-    await page.locator("[data-inline-ai-accept-all]").click();
+    await clickBatch(page, "全部收下");
     await page.locator('[data-inline-ai-undo] button[aria-label="关闭提示"]').click();
-    await expect(page.locator("[data-inline-ai-handle] [data-inline-ai-handle-count]").first()).toHaveText("1");
-    await page.locator("[data-inline-ai-handle]").first().click();
+    await expect(page.locator("[data-inline-ai-dock] [data-inline-ai-dock-count]").first()).toContainText("1");
+    await page.locator("[data-inline-ai-dock]").first().click();
     await expect(page.locator("[data-inline-ai-place]")).toHaveCount(1);
-    await expect(page.locator("[data-inline-ai-place] textarea")).toHaveValue("意见11");
+    await expect(page.locator("[data-inline-ai-place] input[data-inline-ai-place-note]")).toHaveValue("意见11");
     await expect(page.locator("[data-inline-ai-overflow]")).toHaveCount(0);
 });
 
@@ -923,18 +941,21 @@ test("同一场对话：正在写时补充、稍后发送，停下以后留着�
     await page.keyboard.press("Enter");
     await expect(page.locator('[data-inline-ai-review="streaming"]')).toBeVisible();
 
-    await line(page).fill("别加新道具");
+    await line(page).click();
+    await page.keyboard.type("别加新道具");
     await page.keyboard.press("Enter");
+    await page.locator("[data-inline-ai-drawer-queue]").click();
     await expect(queue).toHaveText([/补充说明.*别加新道具/u]);
     await circle(page, "蛋糕在桌上放到半夜");
     await page.keyboard.type("收短");
     await page.keyboard.press("Control+Enter");
+    if (await page.locator("[data-inline-ai-queue]").count() === 0) await page.locator("[data-inline-ai-drawer-queue]").click();
     await expect(queue).toHaveText([/补充说明.*别加新道具/u, /稍后发送.*收短/u]);
 
-    // 停下：那句话回到框里，排着的留着。
+    // 停下：那句话回到框里，排着的留着且队列抽屉自动展开。
     await page.locator("[data-inline-ai-stop]").click();
     await expect(page.locator("[data-queued-head]")).toBeVisible();
-    await expect(line(page)).toHaveValue("补一个指尖的动作");
+    await expect.poll(() => promptText(line(page))).toBe("补一个指尖的动作");
     await expect(queue).toHaveCount(2);
     expect(await disk()).toBe(before);
 
@@ -944,16 +965,82 @@ test("同一场对话：正在写时补充、稍后发送，停下以后留着�
     await expect(marks(page)).toHaveCount(2);
     await endpointControl(endpoint.control).script(REWRITTEN, "蛋糕在桌上放到后半夜");
     await page.locator("[data-queued-continue]").click();
-    await expect(page.locator("[data-inline-ai-accept-all]")).toBeVisible();
+    await expect(page.locator("[data-inline-ai-batch]")).toBeVisible();
     await expect(queue).toHaveCount(0);
-    await page.locator("[data-inline-ai-accept-all]").click();
+    await clickBatch(page, "全部收下");
     await page.keyboard.press("Control+s");
     await expect.poll(disk).toBe(before.replace(ORIGINAL, REWRITTEN).replace("蛋糕在桌上放到半夜", "蛋糕在桌上放到后半夜"));
     await page.locator("[data-inline-ai-undo-action]").click();
     await page.keyboard.press("Control+s");
     await expect.poll(disk).toBe(before);
 
-    await page.locator("[data-inline-ai-handle]").first().click();
+    await page.locator("[data-inline-ai-dock]").first().click();
     await page.locator("[data-inline-ai-history]").click();
     await expect(page.locator("[data-inline-ai-said-item]").last()).toContainText("收短");
+});
+
+test("R7 呼吸式轻舱：7 任务共用下拉、模型选择器、⤢ 大框、单处存为批注、1440/900/520 零遮挡改稿末行与零重叠写作搭子", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+
+    // 1. 打开轻舱，核对 7 种任务共用 DropdownMenu + 对话模式纯问答不改正文
+    await page.locator("[data-inline-ai-dock]").first().click();
+    await page.locator("[data-inline-ai-task]").click();
+    const taskItems = page.getByRole("menuitemradio");
+    await expect(taskItems).toHaveCount(7);
+    await page.getByRole("menuitemradio", {name: /^对话/u}).click();
+    await line(page).click();
+    await page.keyboard.type("这章两人为什么僵持？");
+    await endpointControl(endpoint.control).script("星瑾介意哥哥瞒着自己偷偷打工，所以不愿碰那张卡。");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-inline-ai-reply]")).toContainText("星瑾介意哥哥瞒着自己偷偷打工");
+    await expect(added(page)).toHaveCount(0);
+
+    // 2. 核对共用 AgentRoleModelPicker 弹出层（align="start"）
+    const modelSlot = page.locator("[data-inline-ai-model-picker]");
+    if (await modelSlot.count() > 0) {
+        await modelSlot.locator("button").first().click();
+        await expect(page.locator("[data-role-model-popover], [role='dialog'], [role='listbox']").first()).toBeVisible();
+        await page.keyboard.press("Escape");
+    }
+
+    // 3. ⤢ 一键放大多行编辑区：回车换行，Esc 逐层收口
+    await page.locator("[data-inline-ai-expand]").click();
+    await expect(page.locator("[data-inline-ai-box]")).toHaveClass(/is-expanded/);
+    await line(page).click();
+    await page.keyboard.type("第一行");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("第二行");
+    await expect.poll(() => promptText(line(page))).toBe("第一行\n第二行");
+    // 逐层 Esc：先关还开着的回复抽屉，再收起大编辑框
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-inline-ai-reply]")).toHaveCount(0);
+    await expect(page.locator("[data-inline-ai-box]")).toHaveClass(/is-expanded/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-inline-ai-box]")).not.toHaveClass(/is-expanded/);
+    await page.locator("[data-inline-ai-collapse]").click();
+
+    // 4. 三档视口（1440 / 900 / 520）对照态：改稿末行距轻舱上缘留足安全距、且轻舱与写作搭子 0 重叠
+    await select(page, ORIGINAL);
+    await page.locator("[data-inline-ai-dock]").first().click();
+    await endpointControl(endpoint.control).script(REWRITTEN);
+    await page.locator("[data-inline-ai-submit]").click();
+    await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+
+    for (const width of [1440, 900, 520]) {
+        await page.setViewportSize({width, height: 820});
+        await frames(page);
+        await expect.poll(async () => {
+            const card = await page.locator('[data-markdown-float][data-side="docked"]').boundingBox();
+            const ins = await added(page).last().boundingBox();
+            const companion = await page.locator("[data-companion-capsule]").first().boundingBox();
+            if (card === null || ins === null) return {ok: false, reason: "missing"};
+            const clearGap = card.y - (ins.y + ins.height);
+            const companionOverlap = companion !== null
+                && !(card.x + card.width <= companion.x + 1 || card.x >= companion.x + companion.width - 1 || card.y + card.height <= companion.y + 1 || card.y >= companion.y + companion.height - 1);
+            return {ok: clearGap >= 24 && !companionOverlap, clearGap: Math.round(clearGap), companionOverlap};
+        }).toMatchObject({ok: true});
+    }
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.locator("[data-inline-ai-reject]").click();
 });

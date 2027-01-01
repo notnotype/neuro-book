@@ -1,22 +1,55 @@
 <script setup lang="ts">
-/** 稿纸上的那个框（同名 .md）：从选字的小框到停在底部都是它。说一句、引用的几处、排着的话、正在改哪里、等着收的，都在这一块里。 */
-import {AgentQueuedMessages, useAgentText} from "@notnotype/nb-agent-ui/vue";
+/**
+ * 稿纸上的单层呼吸式 Agent 轻舱与单处选区轻浮条（同名 .md）：
+ * - 停底轻舱：Zone 1 单行活态脉搏轨 + 严格互斥抽屉 + Zone 2 PromptEditor 与空态 4 引导 + Zone 3 统一 28px 底工具栏；
+ * - 单处浮条：原文摘录头栏（记录 / 换话题 / 落底 / ×）+ PromptEditor + 底部任务 / 存为批注 / 预设 / 转交搭子 / 改这句；
+ * - 严格复用 `AgentRoleModelPicker`、`DropdownMenu`、`Tooltip`、`Button`、`IconButton`、`AgentQueuedMessages` 与 `PromptEditor`。
+ */
+import {AgentQueuedMessages, AgentRoleModelPicker, useAgentText} from "@notnotype/nb-agent-ui/vue";
 import type {InlineDraftRejectReason} from "@notnotype/nb-markdown/editor";
-import {Button, IconButton, Textarea} from "@notnotype/nb-ui/components";
+import {parsePromptText, PromptEditor, promptReferenceText} from "@notnotype/nb-markdown/prompt";
+import type {PromptEditorMenu, PromptEditorMenuContext, PromptEditorMenuItem, PromptNodeJSON} from "@notnotype/nb-markdown/prompt";
+import {promptSkillText} from "@notnotype/nb-markdown/prompt-text";
+import {Button, DropdownMenu, IconButton, Tooltip} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
-import {computed, nextTick, onMounted, ref, useTemplateRef, watch} from "vue";
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
 
-import {INLINE_INSTRUCTION_MAX, INLINE_PLACES_MAX, INLINE_SELECTION_MAX} from "nbook/plugins/inline-ai/shared/contracts";
-import type {InlineFailure, InlineSaid} from "nbook/plugins/inline-ai/shared/contracts";
+import {
+    INLINE_INSTRUCTION_MAX,
+    INLINE_PLACES_MAX,
+    INLINE_REFERENCE_EXCERPT_MAX,
+    INLINE_REFERENCES_MAX,
+    INLINE_SELECTION_MAX,
+    INLINE_SKILL_INSTRUCTIONS_MAX,
+    INLINE_SKILLS_MAX,
+} from "nbook/plugins/inline-ai/shared/contracts";
+import type {
+    InlineFailure,
+    InlineModelOverride,
+    InlineModelPicker,
+    InlineReference,
+    InlineResolvedModel,
+    InlineSaid,
+    InlineSessionSummary,
+    InlineSkillRef,
+} from "nbook/plugins/inline-ai/shared/contracts";
 import {usePluginText} from "nbook/shared/use-plugin-text";
 
 import type zhCN from "../../../../locales/zh-CN.json";
-import MarkdownAiCites from "./MarkdownAiCites.vue";
+import {classifyTarget, isFileTarget} from "../../../../shared/targets";
+import {nbookTargets} from "../../../host";
+import {markdownReferencesKey} from "../../../parts/references";
+import type {MarkdownReferenceCandidate, MarkdownSkillCandidate} from "../../../parts/references";
+import {INLINE_TASK_MODES, isEditTask, taskRoleFor} from "./entries";
+import type {InlineSelectableTask} from "./entries";
 import MarkdownAiFailure from "./MarkdownAiFailure.vue";
 import MarkdownAiSaid from "./MarkdownAiSaid.vue";
 import {INLINE_PRESETS} from "./presets";
 import type {InlinePresetId} from "./presets";
-import type {InlineSpot, InlineTask} from "./session";
+import type {InlineSendExtra, InlineSpot, InlineTask} from "./session";
+
+export type InlineDrawer = "thinking" | "places" | "queue" | "history" | "reply";
 
 /** 正看着的那一处的稿，按钮照它画。 */
 export interface BoxDraft {
@@ -36,13 +69,13 @@ export interface BoxDraft {
     readonly cut: boolean;
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     phase: "prompt" | "streaming" | "review";
-    /** 这句话要做的事；引用着字时是改写。 */
+    /** 这句话要做的事。 */
     task: InlineTask;
     /** 按节拍写时那一条的说法。 */
     beat: string | null;
-    /** 停在底部；浮在选中的字旁边时不列它引用了哪一处（它就在旁边）。 */
+    /** 停在底部轻舱；false 时为单处选区轻浮条。 */
     docked: boolean;
     spots: readonly InlineSpot[];
     /** 正看着的那一处。 */
@@ -55,6 +88,12 @@ const props = defineProps<{
     running: boolean;
     /** 对话里说过的，按先后，排着的在最后。 */
     said: readonly InlineSaid[];
+    /** 当前会话的对话模式回复（`task === "chat"`）。 */
+    activeChat?: InlineSaid | null;
+    /** 当前或最近一次请求的思考/修改说明记录。 */
+    activeThinking?: InlineSaid | null;
+    /** 当前运行开始时刻（`performance.now()`），用于实时思考读秒。 */
+    runStartedAt?: number | null;
     /** 这个窗口的号；别的窗口排的话不能在这里取出来改。 */
     window: string;
     numbersOf: (id: string) => readonly number[];
@@ -64,92 +103,300 @@ const props = defineProps<{
     acceptBlocked: InlineDraftRejectReason | null;
     full: boolean;
     tooLong: boolean;
-    /** 引用着的超过一句话的上限（排着的话取出来改时才会）：发不出去，说明去掉几处。 */
     tooMany: boolean;
     overflow: number;
     overlapDeferred: number;
-    /** 本章没处理的批注里，这句话还没引用的有几条。 */
+    /** 本章尚未处理的批注总数（用于空态快速引导 chip）。 */
     comments: number;
     /** 换文档回来时接上的：不抢焦点。 */
     quiet: boolean;
-}>();
+    /** 响应式模型选择器数据；未装配模型服务的单测替身可不传。 */
+    picker?: InlineModelPicker | null;
+    /** 当前模型与思考档覆写。 */
+    override?: InlineModelOverride;
+    /** 服务端解析的当前模型与思考能力。 */
+    resolvedModel?: InlineResolvedModel | null;
+    /** 当前激活行内会话 id。 */
+    sessionId?: string | null;
+    /** 当前行内会话标题。 */
+    sessionTitle?: string;
+    /** 本作品保留的历史行内会话列表。 */
+    sessions?: readonly InlineSessionSummary[];
+    /** 是否支持“转交写作搭子”命令。 */
+    canHandoff?: boolean;
+    /** 是否支持“打开到右栏”命令。 */
+    canPromote?: boolean;
+    /** 当前编辑文档地址（解析相对 `@` 引用用）。 */
+    address?: string | null;
+}>(), {
+    activeChat: null,
+    activeThinking: null,
+    runStartedAt: null,
+    picker: null,
+    override: () => ({model: null, effort: null}),
+    resolvedModel: null,
+    sessionId: null,
+    sessionTitle: "",
+    sessions: () => [],
+    canHandoff: false,
+    canPromote: false,
+    address: null,
+});
+
 const emit = defineEmits<{
-    /** 说出去；`next` 是排到下一轮。 */
-    (event: "send", next: boolean): void;
-    (event: "cancel"): void;
-    (event: "stop"): void;
-    /** 不看打字了，直接出完。 */
-    (event: "rush"): void;
-    (event: "accept"): void;
-    (event: "reject"): void;
-    (event: "acceptAll"): void;
-    (event: "rejectAll"): void;
-    (event: "again"): void;
-    (event: "step", by: 1 | -1): void;
-    (event: "move", by: 1 | -1): void;
-    (event: "plain", plain: boolean): void;
-    (event: "pick", id: number): void;
-    (event: "drop", id: number): void;
-    /** 改了一处自己的意见。 */
-    (event: "note", id: number, note: string): void;
-    (event: "takeBack", id: string): void;
-    (event: "discard", id: string): void;
-    (event: "resume"): void;
-    (event: "renew"): void;
-    /** 引用本章没处理的批注。 */
-    (event: "comments"): void;
-    /** 一处都不引用，接着写。 */
-    (event: "continue"): void;
-    (event: "settings", failure: InlineFailure): void;
+    send: [next: boolean, extra?: InlineSendExtra];
+    cancel: [];
+    collapse: [];
+    stop: [];
+    rush: [];
+    accept: [];
+    reject: [];
+    acceptAll: [];
+    rejectAll: [];
+    again: [];
+    step: [by: 1 | -1];
+    move: [by: 1 | -1];
+    plain: [plain: boolean];
+    pick: [id: number];
+    drop: [id: number];
+    hover: [id: number | null];
+    note: [id: number, note: string];
+    takeBack: [id: string];
+    discard: [id: string];
+    resume: [];
+    renew: [];
+    switchSession: [sessionId: string];
+    refreshSessions: [];
+    promote: [];
+    selectTask: [task: InlineSelectableTask];
+    configureModel: [patch: {readonly model?: string | null; readonly effort?: string | null}];
+    comments: [];
+    continue: [];
+    handoff: [];
+    dock: [];
+    saveComment: [];
+    retryModels: [];
+    settings: [failure: InlineFailure];
+    escape: [];
 }>();
+
 const input = defineModel<string>("input", {required: true});
-/** 预设清单、前面说过的开着；浮层要跟着长高，Escape 也要先收它们，所以由外面拿着。 */
 const presetsOpen = defineModel<boolean>("presetsOpen", {default: false});
-const saidOpen = defineModel<boolean>("saidOpen", {default: false});
+const activeDrawer = defineModel<InlineDrawer | null>("activeDrawer", {default: null});
+const expanded = defineModel<boolean>("expanded", {default: false});
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
-/** 补充说明、稍后发送这些叫法取聊天输入框的那一份，两边永远一样。 */
 const {t} = useAgentText();
+const referencesHost = inject(markdownReferencesKey, null);
+
+const root = useTemplateRef<HTMLElement>("root");
+const drawerBodyRef = useTemplateRef<HTMLElement>("drawerBody");
+const promptRef = useTemplateRef<{
+    focus(at?: "start" | "end" | "keep"): void;
+    insertText(text: string): void;
+    openTrigger(char: string): void;
+}>("promptRef");
+
+// ── 受控 PromptEditor 草稿同步 ──
+
+const draftVersion = ref(1);
+let lastEmittedText = input.value;
+
+watch(input, (next) => {
+    if (next === lastEmittedText) return;
+    lastEmittedText = next;
+    draftVersion.value += 1;
+});
+
+const editorDraft = computed(() => ({text: input.value, version: draftVersion.value}));
+
+function onPromptChange(value: string): void {
+    lastEmittedText = value;
+    input.value = value;
+    presetsOpen.value = false;
+}
+
+// ── 核心状态衍生 ──
 
 const cited = computed(() => props.spots.filter((spot) => spot.state === "cited" && spot.quote !== ""));
 const hasCited = computed(() => props.spots.some((spot) => spot.state === "cited"));
 const ready = computed(() => props.spots.filter((spot) => spot.state === "ready" || spot.state === "missing"));
 const writing = computed(() => props.spots.filter((spot) => spot.state === "writing" || spot.state === "waiting"));
-const now = computed(() => writing.value.find((spot) => spot.state === "writing") ?? null);
-const rewriting = computed(() => (props.phase === "prompt" ? props.task === "rewrite" : props.draft?.kind !== "insert"));
-/** 一处一处定的时候，这句话说的是哪一处：写在输入框前面。 */
-const about = computed(() => (props.docked && !hasCited.value && props.phase === "review" && ready.value.length > 1 ? ready.value.filter((spot) => spot.id === props.current && spot.quote !== "") : []));
-/** 输入框前面那枚小片最多写几个字。 */
-const ABOUT_CHARS = 6;
-/** 输入框前面只要认得出是哪一处：原文短一点，意见写在上面一行。 */
-const aboutShort = computed(() => about.value.map(({note: _note, ...spot}) => {
-    const words = [...spot.quote.replace(/…$/u, "")];
-    return {...spot, quote: words.length > ABOUT_CHARS ? `${words.slice(0, ABOUT_CHARS).join("")}…` : spot.quote};
-}));
+const fromComments = computed(() => cited.value.some((spot) => spot.note !== undefined));
 const canContinue = computed(() => props.phase === "prompt" && props.docked && (cited.value.length > 1 || fromComments.value) && props.spots.length === cited.value.length);
 const typed = computed(() => input.value.trim() !== "");
-/** 有话可说：打了字，或引用了几处（要求可以不写）。 */
-const sayable = computed(() => !props.tooLong && !props.tooMany && (hasCited.value || (typed.value && (props.phase !== "prompt" || props.spots.length > 0))));
-const showStop = computed(() => props.running && !typed.value && !hasCited.value);
-const fromComments = computed(() => cited.value.some((spot) => spot.note !== undefined));
+const isChatStreaming = computed(() => props.activeChat?.state === "writing");
+const activeSpots = computed(() => props.spots.filter((spot) => spot.quote !== ""));
+const activeSpot = computed(() => props.spots.find((spot) => spot.id === props.current) ?? ready.value[0] ?? props.spots[0] ?? null);
+const rewriting = computed(() => (props.phase === "prompt" ? isEditTask(props.task) : props.draft?.kind !== "insert"));
+const showNoModelGuide = computed(() => props.docked && props.picker?.needsModel.value === true && props.phase === "prompt" && cited.value.length === 0 && !props.running);
+const showGuideStrip = computed(() => props.docked && props.phase === "prompt" && cited.value.length === 0 && !typed.value && !props.running && !showNoModelGuide.value && props.beat === null);
+
+const sayable = computed(() => {
+    if (props.tooLong || props.tooMany) return false;
+    if (props.task === "chat") return typed.value;
+    if (props.phase === "prompt" && hasCited.value) return true;
+    if (hasCited.value && cited.value.length > 0) return true;
+    return typed.value && (props.phase !== "prompt" || props.spots.length > 0);
+});
+const showStop = computed(() => (props.running || isChatStreaming.value) && !typed.value && cited.value.length === 0);
+
+const label = computed(() => text(props.phase === "prompt" ? (rewriting.value ? "ai.region" : "ai.regionInsert") : rewriting.value ? "ai.review" : "ai.reviewInsert"));
 
 const placeholder = computed(() => {
     if (props.running) return t("composer.placeholderRunning");
-    if (props.phase === "review" && !hasCited.value) return text("ai.talk.refine");
-    if (props.task === "beat") return text("ai.placeholderBeat");
-    if (!hasCited.value || props.task === "continue") return text("ai.placeholderInsert");
-    return text(fromComments.value ? "ai.placeholderComments" : cited.value.length > 1 ? "ai.placeholderMany" : "ai.placeholder");
+    if (props.phase === "review" && cited.value.length === 0) {
+        return activeSpot.value !== null && activeSpot.value.number > 0
+            ? text("ai.placeholderReviewAt", {number: activeSpot.value.number})
+            : text("ai.talk.refine");
+    }
+    if (props.beat !== null || props.task === "beat") return text("ai.placeholderBeat");
+    if (props.task === "chat") {
+        return expanded.value ? text("ai.placeholderExpanded") : text("ai.placeholderChat");
+    }
+    if (fromComments.value) return text("ai.placeholderComments");
+    if (cited.value.length > 1) return text("ai.placeholderMany");
+    if (cited.value.length === 1) return text("ai.placeholder");
+    if (props.task === "bridge") return text("ai.placeholderBridge");
+    if (props.task === "continue") return text("ai.placeholderInsert");
+    return text("ai.placeholderEmpty");
 });
-const label = computed(() => text(props.phase === "prompt" ? (rewriting.value ? "ai.region" : "ai.regionInsert") : rewriting.value ? "ai.review" : "ai.reviewInsert"));
-const sendTitle = computed(() => (props.running ? `${t("composer.sendRunning")} (↵)` : t("composer.send")));
 
-// ── 排着的、说过的 ──
+const primarySendLabel = computed(() => {
+    if (!props.docked) return text("ai.float.rewriteThis");
+    if (props.task === "chat") return text("ai.send.chat");
+    if (fromComments.value) return text("ai.send.comments", {count: cited.value.length});
+    if (props.task === "continue") return text("ai.send.continue");
+    if (props.task === "bridge") return text("ai.send.bridge");
+    if (props.task === "polish") return text("ai.send.polish");
+    if (props.task === "expand") return text("ai.send.expand");
+    if (props.task === "shorten") return text("ai.send.shorten");
+    return text("ai.send.rewrite");
+});
+
+// ── 7 种任务下拉（复用 nb-ui DropdownMenu） ──
+
+const selectableTask = computed<InlineSelectableTask>(() => (props.task === "beat" ? "continue" : props.task));
+const activeTaskMeta = computed(() => INLINE_TASK_MODES.find((item) => item.id === selectableTask.value) ?? INLINE_TASK_MODES[1]!);
+
+const taskMenuItems = computed<DropdownMenuItemData[]>(() =>
+    INLINE_TASK_MODES.map((item) => ({
+        id: item.id,
+        label: text(`ai.mode.${item.id}.label`),
+        description: text(`ai.mode.${item.id}.desc`),
+        iconClass: item.icon,
+        type: "radio",
+        group: "inline-task",
+        checked: selectableTask.value === item.id,
+    })),
+);
+
+function onSelectTask(id: string): void {
+    const matched = INLINE_TASK_MODES.find((item) => item.id === id);
+    if (matched !== undefined) emit("selectTask", matched.id);
+}
+
+// ── 共用模型与思考深度选择器（nb-agent-ui AgentRoleModelPicker） ──
+
+const currentTaskRole = computed(() => taskRoleFor(props.task));
+const pickerRoles = computed(() => props.picker?.rolesFor(currentTaskRole.value) ?? []);
+const pickerModels = computed(() => props.picker?.models.value ?? []);
+const pickerGroups = computed(() => props.picker?.groups.value ?? []);
+const pickerHandy = computed(() => props.picker?.handy.value ?? null);
+const resolvedForPicker = computed<InlineResolvedModel | null>(() => {
+    const live = props.picker?.resolveFor({taskRole: currentTaskRole.value, override: props.override}) ?? null;
+    return live ?? props.resolvedModel;
+});
+const effectiveModelName = computed<string | null>(() => {
+    const id = resolvedForPicker.value?.model ?? null;
+    if (id === null) return null;
+    return props.picker?.effectiveModelName(id) ?? id;
+});
+const pickerEffort = computed(() => props.picker?.effortFor(resolvedForPicker.value) ?? null);
+const showModelPicker = computed(() => props.picker !== null && (pickerRoles.value.length > 0 || pickerModels.value.length > 1));
+const pickerFaultTone = computed<"warning" | "danger" | null>(() => {
+    if (props.failure === "unconfigured" || props.failure === "unusable" || props.failure === "auth") return "danger";
+    if (props.failure === "quota" || props.failure === "rate-limit") return "warning";
+    return null;
+});
+
+function onPickerOpen(): void {
+    props.picker?.ensure();
+}
+function onPickerSelectModel(modelKey: string): void {
+    if (modelKey !== "") props.picker?.used(modelKey);
+    emit("configureModel", {model: modelKey === "" ? null : modelKey});
+}
+function onPickerSelectThinking(level: string): void {
+    emit("configureModel", {effort: level});
+}
+function onPickerResetThinking(): void {
+    emit("configureModel", {effort: null});
+}
+function onPickerStarModel(modelKey: string, starred: boolean): void {
+    props.picker?.star(modelKey, starred);
+}
+
+// ── 预设下拉（复用 nb-ui DropdownMenu，只填字不发送） ──
+
+const presetMenuItems = computed<DropdownMenuItemData[]>(() =>
+    INLINE_PRESETS.map((preset) => ({
+        id: preset.id,
+        label: text(`ai.preset.${preset.id}.name`),
+        description: text(`ai.preset.${preset.id}.text`),
+        iconClass: preset.icon,
+    })),
+);
+
+const presetContentProps = {
+    onCloseAutoFocus: (event: Event) => {
+        event.preventDefault();
+        void nextTick(focus);
+    },
+};
+
+function onSelectPreset(id: string): void {
+    const matched = INLINE_PRESETS.find((preset) => preset.id === id);
+    if (matched !== undefined) fill(matched.id);
+}
+
+// ── 会话切换下拉（复用 nb-ui DropdownMenu） ──
+
+const sessionMenuItems = computed<DropdownMenuItemData[]>(() => {
+    if (props.sessions.length === 0) {
+        return [{
+            id: props.sessionId ?? "current",
+            label: props.sessionTitle || text("ai.session.current"),
+            type: "radio",
+            group: "inline-session",
+            checked: true,
+        }];
+    }
+    return props.sessions.map((item) => ({
+        id: item.id,
+        label: item.title || text("ai.session.untitled"),
+        shortcut: item.turns > 0 ? text("ai.session.turns", {count: item.turns}) : undefined,
+        type: "radio",
+        group: "inline-session",
+        checked: item.id === props.sessionId,
+    }));
+});
+
+function onSessionMenuOpen(open: boolean): void {
+    if (open) emit("refreshSessions");
+}
+
+function onSelectSession(id: string): void {
+    if (id !== props.sessionId && id !== "current") emit("switchSession", id);
+}
+
+// ── 排着的、说过的与队列微闪 ──
 
 const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const raised = (numbers: readonly number[]): string => numbers.map((number) => [...String(number)].map((digit) => SUPERSCRIPT[Number(digit)]).join("")).join(" ");
-const askedOf = (item: InlineSaid): string => item.text.trim() || text(item.task === "rewrite" ? "ai.talk.plain" : "ai.byPlanInsert");
-/** 每句话前面写着它管的是哪几处：号与正文里的相同；在别的文档、别的窗口里说的没有号，写原文开头。 */
+const askedOf = (item: InlineSaid): string => item.text.trim() || text(item.task === "chat" ? "ai.mode.chat.label" : item.task === "continue" || item.task === "bridge" || item.task === "beat" ? "ai.byPlanInsert" : "ai.talk.plain");
 const aimOf = (item: InlineSaid): string => raised(props.numbersOf(item.id)) || item.places.filter(({quote}) => quote !== "").map(({quote}) => `“${quote}”`).join("");
+
 const queue = computed(() => props.said.filter((item) => item.state === "queued" || item.state === "held").map((item) => ({
     id: item.id,
     text: [aimOf(item), askedOf(item)].filter((part) => part !== "").join(" "),
@@ -157,21 +404,148 @@ const queue = computed(() => props.said.filter((item) => item.state === "queued"
     editable: item.window === props.window,
     ...(item.state === "held" ? {held: {reason: text("ai.talk.held")}} : {}),
 })));
+
+const hasHeldQueue = computed(() => queue.value.some((item) => item.held !== undefined));
 const past = computed(() => props.said.filter((item) => item.state === "done" || item.state === "failed" || item.state === "stopped"));
-watch(() => past.value.length === 0, (none) => {
-    if (none) saidOpen.value = false;
+
+watch(hasHeldQueue, (held, before) => {
+    if (held && !before) activeDrawer.value = "queue";
+}, {immediate: true});
+
+watch(() => cited.value.length, (now, before) => {
+    if (props.docked && now > (before ?? 0) && !hasHeldQueue.value) {
+        activeDrawer.value = "places";
+    }
 });
 
-// ── 正看着的稿 ──
+const queueFlash = ref(false);
+let queueFlashTimer: ReturnType<typeof setTimeout> | null = null;
+watch(() => queue.value.length, (now, before) => {
+    if (now > before && before >= 0) {
+        queueFlash.value = true;
+        if (queueFlashTimer !== null) clearTimeout(queueFlashTimer);
+        queueFlashTimer = setTimeout(() => {
+            queueFlash.value = false;
+            queueFlashTimer = null;
+        }, 420);
+    }
+    if (now === 0 && activeDrawer.value === "queue") activeDrawer.value = null;
+});
+
+watch(() => past.value.length === 0, (none) => {
+    if (none && activeDrawer.value === "history") activeDrawer.value = null;
+});
+
+// ── 思考实时读秒 ──
+
+const thinkingSeconds = ref(0);
+let thinkingTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopThinkingClock(): void {
+    if (thinkingTimer !== null) {
+        clearInterval(thinkingTimer);
+        thinkingTimer = null;
+    }
+}
+
+watch(
+    [() => props.phase === "streaming" || isChatStreaming.value, () => props.runStartedAt, () => props.activeThinking?.thinkingMs],
+    ([streaming, startedAt, finishedMs]) => {
+        stopThinkingClock();
+        if (!streaming) {
+            thinkingSeconds.value = finishedMs !== null && finishedMs !== undefined ? +(finishedMs / 1000).toFixed(1) : 0;
+            return;
+        }
+        const origin = startedAt ?? performance.now();
+        const update = (): void => {
+            thinkingSeconds.value = Math.max(0.1, +((performance.now() - origin) / 1000).toFixed(1));
+        };
+        update();
+        thinkingTimer = setInterval(update, 100);
+    },
+    {immediate: true},
+);
+
+const thinkingBody = computed(() => props.activeThinking?.thinking?.trim() ?? "");
+const summaryBody = computed(() => {
+    const item = props.activeThinking;
+    if (item === null || item.task === "chat") return "";
+    return item.reply?.trim() ?? "";
+});
+
+// ── 回复复制反馈 ──
+
+const replyCopied = ref(false);
+let replyCopyTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function copyReply(): Promise<void> {
+    const body = props.activeChat?.reply?.trim() ?? "";
+    if (body === "") return;
+    try {
+        await navigator.clipboard?.writeText(body);
+    } catch {
+        // 剪贴板不可用时静默降级。
+    }
+    replyCopied.value = true;
+    if (replyCopyTimer !== null) clearTimeout(replyCopyTimer);
+    replyCopyTimer = setTimeout(() => {
+        replyCopied.value = false;
+        replyCopyTimer = null;
+    }, 1200);
+}
+
+onBeforeUnmount(() => {
+    stopThinkingClock();
+    if (queueFlashTimer !== null) clearTimeout(queueFlashTimer);
+    if (replyCopyTimer !== null) clearTimeout(replyCopyTimer);
+});
+
+// ── 对照态与批量操作 ──
 
 const same = computed(() => props.draft !== null && props.draft.kind === "rewrite" && !props.draft.missing && props.draft.total === 0);
 const takable = computed(() => props.draft !== null && !props.draft.missing && (props.draft.kind === "insert" || props.draft.accepted > 0));
-const acceptLabel = computed(() => (props.draft !== null && props.draft.kind === "rewrite" && props.draft.accepted > 0 && props.draft.accepted < props.draft.total ? text("ai.acceptSome", {count: props.draft.accepted}) : text("ai.accept")));
+const acceptLabel = computed(() => {
+    if (props.draft === null) return text("ai.accept");
+    if (props.draft.kind === "rewrite" && props.draft.accepted > 0 && props.draft.accepted < props.draft.total) {
+        return text("ai.acceptSome", {count: props.draft.accepted});
+    }
+    if (props.docked && activeSpot.value !== null && activeSpot.value.number > 0 && props.spots.length > 1) {
+        return text("ai.acceptPlace", {number: activeSpot.value.number});
+    }
+    return text("ai.accept");
+});
+
+const readyIndex = computed(() => {
+    if (ready.value.length <= 1) return 1;
+    const at = ready.value.findIndex((spot) => spot.id === props.current);
+    return at >= 0 ? at + 1 : 1;
+});
+
+const batchMenuItems = computed<DropdownMenuItemData[]>(() => [
+    {
+        id: "accept-all",
+        label: text("ai.places.acceptAllCount", {count: ready.value.length}),
+        iconClass: "i-lucide-check-check",
+        disabled: !props.acceptable,
+    },
+    {
+        id: "reject-all",
+        label: text("ai.places.rejectAllCount", {count: ready.value.length}),
+        iconClass: "i-lucide-undo-2",
+    },
+]);
+
+function onBatchSelect(id: string): void {
+    if (id === "accept-all") emit("acceptAll");
+    else if (id === "reject-all") emit("rejectAll");
+}
+
 const batchNotice = computed(() => {
     if (props.overflow > 0 && props.overlapDeferred > 0) return text("ai.places.overflowAndOverlap", {limit: INLINE_PLACES_MAX, rest: props.overflow, overlap: props.overlapDeferred});
     if (props.overflow > 0) return text("ai.places.overflow", {limit: INLINE_PLACES_MAX, rest: props.overflow});
     return props.overlapDeferred > 0 ? text("ai.places.overlapDeferred", {count: props.overlapDeferred}) : "";
 });
+
 const alert = computed(() => {
     if (props.full) return text("ai.places.full", {count: INLINE_PLACES_MAX});
     if (props.tooLong) return text("ai.tooLong", {count: INLINE_SELECTION_MAX});
@@ -180,98 +554,314 @@ const alert = computed(() => {
     return null;
 });
 
-// ── 焦点与按键 ──
+// ── 生成态进度描述 ──
 
-/** 稿刚出来这么久以内的回车不算收下：那多半是催它快点写完的那一下，作者还没读到。 */
+const writingPosition = computed(() => {
+    const total = Math.max(1, props.spots.length);
+    const activeIndex = props.spots.findIndex((spot) => spot.state === "writing");
+    const currentIndex = activeIndex >= 0 ? activeIndex + 1 : Math.min(total, ready.value.length + 1);
+    return {current: currentIndex, total};
+});
+
+// ── `@` 引用与 `$` 技能候选菜单（PromptEditor 原生触发） ──
+
+const fileResults = shallowRef<readonly MarkdownReferenceCandidate[]>([]);
+const skillResults = shallowRef<readonly MarkdownSkillCandidate[]>([]);
+const menuLoading = ref(false);
+let lastFileQuery: string | null = null;
+let findSeq = 0;
+
+function fetchFiles(query: string): void {
+    if (referencesHost === null || !referencesHost.bound || lastFileQuery === query) return;
+    lastFileQuery = query;
+    const token = ++findSeq;
+    menuLoading.value = true;
+    void referencesHost.find(query, 12).then((items) => {
+        if (token !== findSeq) return;
+        fileResults.value = items;
+        menuLoading.value = false;
+    }).catch(() => {
+        if (token === findSeq) menuLoading.value = false;
+    });
+}
+
+function fetchSkills(): void {
+    if (referencesHost === null) return;
+    void referencesHost.skills().then((items) => {
+        skillResults.value = items;
+    }).catch(() => undefined);
+}
+
+function onPromptMenuOpen(payload: {trigger: string}): void {
+    if (payload.trigger === "@") {
+        fetchFiles("");
+        fetchSkills();
+    } else if (payload.trigger === "$") {
+        fetchSkills();
+    }
+}
+
+const resolvePromptMenu = computed(() => {
+    const files = fileResults.value;
+    const skills = skillResults.value;
+    const loading = menuLoading.value;
+    return (context: PromptEditorMenuContext): PromptEditorMenu => {
+        const needle = context.query.trim().toLowerCase();
+        if (context.trigger === "@") {
+            fetchFiles(context.query.trim());
+            const items: PromptEditorMenuItem[] = [];
+            for (const file of files) {
+                const display = file.title?.trim() || file.name;
+                items.push({
+                    id: `file:${file.path}`,
+                    label: display,
+                    description: file.path,
+                    iconClass: "i-lucide-file-text",
+                    group: text("ai.mention.filesGroup"),
+                    insertText: promptReferenceText(display, `/${file.path}`, nbookTargets),
+                });
+            }
+            const matchedSkills = needle === ""
+                ? skills.slice(0, 6)
+                : skills.filter((item) => item.name.toLowerCase().includes(needle) || item.description.toLowerCase().includes(needle)).slice(0, 6);
+            for (const skill of matchedSkills) {
+                items.push({
+                    id: `skill:${skill.id}`,
+                    label: skill.name,
+                    description: skill.description,
+                    iconClass: "i-lucide-sparkles",
+                    group: text("ai.mention.skillsGroup"),
+                    insertText: promptSkillText(skill.name) ?? promptSkillText(skill.id) ?? `$${skill.name}`,
+                });
+            }
+            return {
+                title: text("ai.mention.title"),
+                items,
+                loading,
+                emptyText: text("ai.mention.empty"),
+            };
+        }
+        if (context.trigger === "$") {
+            const matchedSkills = needle === ""
+                ? skills
+                : skills.filter((item) => item.name.toLowerCase().includes(needle) || item.id.toLowerCase().includes(needle));
+            return {
+                title: text("ai.mention.skillsTitle"),
+                items: matchedSkills.map((skill) => ({
+                    id: `skill:${skill.id}`,
+                    label: skill.name,
+                    description: skill.description,
+                    iconClass: "i-lucide-sparkles",
+                    insertText: promptSkillText(skill.name) ?? promptSkillText(skill.id) ?? `$${skill.name}`,
+                })),
+                emptyText: text("ai.mention.skillsEmpty"),
+            };
+        }
+        return {items: []};
+    };
+});
+
+/** 递归收集 PromptEditor 解析树中的文件引用与技能标签。 */
+function collectPromptTokens(node: PromptNodeJSON, out: {refs: Array<{label: string; target: string}>; skills: string[]}): void {
+    if (node.type === "promptToken" && node.attrs !== undefined) {
+        const kind = node.attrs.kind;
+        if (kind === "reference" && typeof node.attrs.target === "string" && typeof node.attrs.label === "string") {
+            out.refs.push({label: node.attrs.label, target: node.attrs.target});
+        } else if (kind === "skill" && typeof node.attrs.label === "string") {
+            out.skills.push(node.attrs.label);
+        }
+    }
+    for (const child of node.content ?? []) collectPromptTokens(child, out);
+}
+
+/** 发送前按预算读取 `@` 引用文件与 `$` 技能说明；无引用/技能时同步发出以保持零延迟。 */
+function dispatchSend(next: boolean): void {
+    const parsed = parsePromptText(input.value, {commands: []});
+    const tokens = {refs: [] as Array<{label: string; target: string}>, skills: [] as string[]};
+    collectPromptTokens(parsed, tokens);
+    if ((tokens.refs.length === 0 && tokens.skills.length === 0) || referencesHost === null) {
+        emit("send", next);
+        return;
+    }
+    void (async () => {
+        const refs: InlineReference[] = [];
+        const seenRef = new Set<string>();
+        for (const item of tokens.refs) {
+            if (refs.length >= INLINE_REFERENCES_MAX) break;
+            const classified = classifyTarget(item.target, props.address);
+            if (!isFileTarget(classified.kind) || classified.address === null || seenRef.has(classified.address)) continue;
+            seenRef.add(classified.address);
+            const content = await referencesHost.read(classified.address).catch(() => null);
+            if (content !== null && content.trim() !== "") {
+                refs.push({
+                    label: item.label || classified.name,
+                    address: classified.address,
+                    excerpt: content.slice(0, INLINE_REFERENCE_EXCERPT_MAX),
+                });
+            }
+        }
+        const skills: InlineSkillRef[] = [];
+        if (tokens.skills.length > 0) {
+            const catalog = await referencesHost.skills().catch(() => []);
+            const seenSkill = new Set<string>();
+            for (const name of tokens.skills) {
+                if (skills.length >= INLINE_SKILLS_MAX) break;
+                const matched = catalog.find((entry) => entry.name === name || entry.id === name);
+                if (matched === undefined || seenSkill.has(matched.id)) continue;
+                seenSkill.add(matched.id);
+                const content = await referencesHost.read(matched.address).catch(() => null);
+                if (content !== null && content.trim() !== "") {
+                    skills.push({
+                        id: matched.id,
+                        name: matched.name,
+                        instructions: content.slice(0, INLINE_SKILL_INSTRUCTIONS_MAX),
+                    });
+                }
+            }
+        }
+        emit("send", next, {
+            ...(refs.length > 0 ? {references: refs} : {}),
+            ...(skills.length > 0 ? {skills} : {}),
+        });
+    })();
+}
+
+// ── 互斥抽屉切换动效 ──
+
+const drawerOpen = computed(() => activeDrawer.value !== null && !showNoModelGuide.value);
+
+function toggleDrawer(name: InlineDrawer): void {
+    activeDrawer.value = activeDrawer.value === name ? null : name;
+}
+
+watch(activeDrawer, async (now, before) => {
+    if (now === null) return;
+    presetsOpen.value = false;
+    if (before !== null && before !== now) {
+        await nextTick();
+        if (drawerBodyRef.value !== null) playContentEnter(drawerBodyRef.value);
+    }
+});
+
+// ── 4 快速引导 chip（空态） ──
+
+function applyGuide(kind: "ask" | "audit" | "continue" | "annotations"): void {
+    if (kind === "annotations") {
+        emit("comments");
+        return;
+    }
+    if (kind === "ask") {
+        emit("selectTask", "chat");
+        replaceInput(text("ai.guide.askPrompt"));
+    } else if (kind === "audit") {
+        emit("selectTask", "rewrite");
+        replaceInput(text("ai.guide.auditPrompt"));
+    } else {
+        emit("selectTask", "continue");
+        replaceInput(text("ai.guide.continuePrompt"));
+    }
+    void nextTick(focus);
+}
+
+// ── 焦点、预设填充与按键 ──
+
 const SETTLE_MS = 400;
 let readyAt = 0;
 watch(() => [props.draft?.place, props.running] as const, () => void (readyAt = performance.now()), {flush: "sync"});
 
-const root = useTemplateRef<HTMLElement>("root");
-const list = useTemplateRef<HTMLElement>("list");
-const area = (): HTMLTextAreaElement | null => root.value?.querySelector("[data-inline-ai-line] textarea") ?? null;
-function focus(): void {
-    const element = area();
-    if (element === null) return;
-    // 不让浏览器自己滚：框还在变形，位置由浮层自己管。
-    element.focus({preventScroll: true});
-    element.setSelectionRange(element.value.length, element.value.length);
+function replaceInput(next: string): void {
+    lastEmittedText = next;
+    input.value = next;
+    draftVersion.value += 1;
 }
+
+function focus(): void {
+    promptRef.value?.focus("end");
+}
+
 onMounted(() => {
     if (!props.quiet) focus();
 });
-/** 清单里此刻指着的一条：键盘上下换、回车用。 */
-const active = ref(0);
-watch(presetsOpen, async (open) => {
-    if (!open) return;
-    saidOpen.value = false;
-    active.value = 0;
-    await nextTick();
-    if (list.value !== null) playContentEnter(list.value);
-});
-watch(saidOpen, (open) => {
-    if (open) presetsOpen.value = false;
-});
-// 打了字就是要用自己写的这句：清单收起，回车发的是它。
-watch(input, () => void (presetsOpen.value = false));
-/**
- * 把一条预设的话写进输入框，不发。框里空着、或还是某条预设的原话时整框换掉，否则接在作者的字后面另起一行。
- *
- * 用 `insertText` 写而不是改模型值：它进浏览器自己的撤销栈，Ctrl+Z 能退回。接完超过字数上限的不写。
- */
+
 function fill(id: InlinePresetId): void {
     presetsOpen.value = false;
-    const element = area();
-    if (element === null) return;
-    const before = element.value;
-    const untouched = before.trim() === "" || INLINE_PRESETS.some((preset) => before === text(`ai.preset.${preset.id}.text`));
-    const added = `${untouched || before.endsWith("\n") ? "" : "\n"}${text(`ai.preset.${id}.text`)}`;
-    focus();
+    const before = input.value;
+    const presetText = text(`ai.preset.${id}.text`);
+    const empty = before.trim() === "";
+    const untouched = empty || INLINE_PRESETS.some((preset) => before === text(`ai.preset.${preset.id}.text`));
+    const added = `${untouched || before.endsWith("\n") ? "" : "\n"}${presetText}`;
     if ((untouched ? 0 : before.length) + added.length > INLINE_INSTRUCTION_MAX) return;
-    if (untouched) element.select();
-    // 没有 `execCommand` 的环境（测试用的 DOM）直接改模型值。
-    if (!document.execCommand?.("insertText", false, added)) input.value = untouched ? added : before + added;
+    if (empty && promptRef.value !== null) {
+        promptRef.value.focus("end");
+        promptRef.value.insertText(presetText);
+    } else if (untouched) {
+        replaceInput(presetText);
+    } else if (promptRef.value !== null) {
+        promptRef.value.focus("end");
+        promptRef.value.insertText(added);
+    } else {
+        replaceInput(before + added);
+    }
     void nextTick(focus);
 }
+
 defineExpose({focus, fill});
 
-/** 在输入框或“预设”上按键；别的按钮的回车归它自己。 */
-function onKeydown(event: KeyboardEvent): void {
-    const {target} = event;
-    if (event.isComposing || event.keyCode === 229 || !(target instanceof HTMLElement) || !target.matches("[data-inline-ai-line] textarea, [data-inline-ai-presets]")) return;
-    if (presetsOpen.value) {
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            move(event.key === "ArrowDown" ? 1 : -1);
-        } else if (event.key === "Enter" && !event.shiftKey) {
-            event.preventDefault();
-            fill(INLINE_PRESETS[active.value]!.id);
-        }
-        return;
-    }
-    if (rewriting.value && event.key === "ArrowDown" && !event.altKey && !typed.value) {
+function onBoxKeydownCapture(event: KeyboardEvent): void {
+    if (event.key === "Enter" && event.repeat) {
         event.preventDefault();
-        presetsOpen.value = true;
+        event.stopPropagation();
+    }
+}
+
+function onPromptSubmit(payload: {mod: boolean}): void {
+    if (sayable.value) {
+        dispatchSend(payload.mod);
         return;
     }
-    if (event.key !== "Enter" || event.shiftKey || !target.matches("textarea")) return;
-    event.preventDefault();
-    // 按住不放的那串回车不算：用回车选预设时手慢一点，不能接着把它发出去。
-    if (event.repeat) return;
-    if (sayable.value) emit("send", event.ctrlKey || event.metaKey);
-    else if (props.tooLong || props.tooMany) return;
-    else if (props.phase === "streaming" && props.draft === null) emit("rush");
-    else if (takable.value && performance.now() - readyAt > SETTLE_MS) emit("accept");
-    else if (props.phase === "prompt" && !typed.value && queue.value.some((item) => item.held !== undefined)) emit("resume");
+    if (props.tooLong || props.tooMany) return;
+    if (props.phase === "streaming" && props.draft === null) {
+        emit("rush");
+        return;
+    }
+    if (takable.value && performance.now() - readyAt > SETTLE_MS) {
+        emit("accept");
+        return;
+    }
+    if (props.phase === "prompt" && !typed.value && hasHeldQueue.value) {
+        emit("resume");
+    }
 }
-/** 换一条，清单矮到要滚时跟着露出来。自己算滚动量：`scrollIntoView` 会连浮层与稿面一起滚。 */
-function move(by: number): void {
-    active.value = (active.value + by + INLINE_PRESETS.length) % INLINE_PRESETS.length;
-    const box = list.value;
-    const row = box?.querySelectorAll<HTMLElement>("[data-inline-ai-preset]")[active.value];
-    if (box === null || row === undefined) return;
-    if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
+
+function onBoxKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "ArrowDown" && !event.altKey && !typed.value && !presetsOpen.value) {
+        const target = event.target;
+        if (target instanceof HTMLElement && target.closest("[data-inline-ai-line]") !== null) {
+            event.preventDefault();
+            presetsOpen.value = true;
+        }
+    }
+}
+
+function onNoteKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    focus();
+}
+
+function openMentionTrigger(): void {
+    fetchFiles("");
+    fetchSkills();
+    promptRef.value?.openTrigger("@");
+}
+
+function spotStatusLabel(spot: InlineSpot): string {
+    if (spot.state === "writing") return text("ai.places.statusWriting");
+    if (spot.state === "waiting" || spot.state === "queued") return text("ai.places.statusWaiting");
+    if (spot.state === "ready") return text("ai.places.statusReady");
+    if (spot.state === "missing") return text("ai.places.statusMissing");
+    return "";
 }
 </script>
 
@@ -279,446 +869,1743 @@ function move(by: number): void {
     <div
         ref="root"
         class="markdown-ai-box nb-inline-cite-scope"
+        :class="{'is-floating': !props.docked, 'is-streaming': props.phase === 'streaming' || isChatStreaming, 'is-expanded': expanded}"
         role="group"
         :aria-label="label"
         :data-phase="props.phase"
+        :data-docked="props.docked ? '' : undefined"
         :data-inline-ai-prompt="props.phase === 'prompt' ? '' : undefined"
         :data-inline-ai-review="props.phase === 'prompt' ? undefined : props.phase === 'streaming' ? 'streaming' : 'ready'"
         data-inline-ai-box
-        @keydown="onKeydown"
+        @keydown.capture="onBoxKeydownCapture"
+        @keydown="onBoxKeydown"
     >
-        <MarkdownAiSaid v-if="saidOpen && past.length > 0" :said="past" :renewable="!props.running && queue.length === 0 && props.phase === 'prompt'" @renew="emit('renew')" />
-        <div v-if="props.phase === 'streaming' || ready.length > 1" class="markdown-ai-box__now" role="status" data-inline-ai-now>
-            <template v-if="props.phase === 'streaming'">
-                <span class="markdown-ai-box__pulse" aria-hidden="true" />
-                <span class="markdown-ai-box__doing">{{ text(now !== null && now.quote !== "" ? "ai.talk.rewriting" : "ai.writing") }}</span>
-                <button v-if="now !== null && now.quote !== '' && props.docked" type="button" class="markdown-ai-box__where" tabindex="-1" @click="emit('pick', now.id)"><sup>{{ now.number }}</sup>{{ now.quote }}</button>
-                <span class="markdown-ai-box__asking" :title="props.asking ?? ''">{{ props.asking }}</span>
-                <button v-if="ready.length > 0" type="button" class="markdown-ai-box__left nb-ui-focus-ring" data-inline-ai-left @click="emit('move', 1)">{{ text("ai.talk.ready", {count: ready.length}) }}</button>
-            </template>
-            <template v-else>
-                <span class="markdown-ai-box__doing" data-inline-ai-left>{{ text("ai.talk.ready", {count: ready.length}) }}</span>
-                <span class="markdown-ai-box__turn">
-                    <IconButton size="xs" icon-class="i-lucide-chevron-up" :title="`${text('ai.places.previous')} (Alt+↑)`" :aria-label="text('ai.places.previous')" data-inline-ai-before @click="emit('move', -1)" />
-                    <IconButton size="xs" icon-class="i-lucide-chevron-down" :title="`${text('ai.places.next')} (Alt+↓)`" :aria-label="text('ai.places.next')" data-inline-ai-next @click="emit('move', 1)" />
+        <!-- ==================== 单处选区轻浮条顶栏（非停底态） ==================== -->
+        <header v-if="!props.docked" class="markdown-ai-box__float-head" data-inline-ai-float-head>
+            <div class="markdown-ai-box__float-cite">
+                <span class="markdown-ai-box__orb" :data-tone="props.phase === 'streaming' ? 'streaming' : props.phase === 'review' ? 'diff' : 'accent'" aria-hidden="true" />
+                <span class="markdown-ai-box__float-snippet" :title="activeSpot?.quote ?? ''">
+                    {{ activeSpot?.quote ? `“${activeSpot.quote}”` : label }}
                 </span>
-                <span class="markdown-ai-box__asking" :title="about[0]?.note ?? ''">{{ about[0]?.note }}</span>
-                <span class="markdown-ai-box__all">
-                    <Button size="xs" variant="ghost" data-inline-ai-reject-all @click="emit('rejectAll')">{{ text("ai.places.rejectAll") }}</Button>
-                    <Button size="xs" variant="ghost" :disabled="!props.acceptable" data-inline-ai-accept-all @click="emit('acceptAll')">{{ text("ai.places.acceptAll") }}</Button>
-                </span>
-            </template>
-        </div>
-        <div v-if="queue.length > 0" class="markdown-ai-box__queue" data-inline-ai-queue>
-            <AgentQueuedMessages compact :queued="queue" @edit="(id) => emit('takeBack', id)" @remove="(id) => emit('discard', id)" @continue="emit('resume')" />
-        </div>
-        <p v-if="batchNotice !== ''" class="markdown-ai-box__batch" role="status" :data-inline-ai-overflow="props.overflow > 0 ? '' : undefined" :data-inline-ai-overlap="props.overlapDeferred > 0 ? '' : undefined">{{ batchNotice }}</p>
-        <p v-if="props.beat !== null" class="markdown-ai-box__beat">{{ props.beat }}</p>
-        <div v-if="props.docked && cited.length > 0" class="markdown-ai-box__cites" data-inline-ai-places>
-            <MarkdownAiCites :spots="cited" @pick="(id) => emit('pick', id)" @drop="(id) => emit('drop', id)" @note="(id, note) => emit('note', id, note)" @done="focus" />
-        </div>
-        <div class="markdown-ai-box__write" data-inline-ai-line>
-            <span v-if="about.length === 0" class="markdown-ai-box__lead" :data-busy="props.phase === 'streaming' ? '' : undefined" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
-            <MarkdownAiCites v-else class="markdown-ai-box__about" :spots="aboutShort" :removable="false" data-inline-ai-bar-spot @pick="(id) => emit('pick', id)" />
-            <Textarea v-model="input" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="22px" class="markdown-ai-box__input" :placeholder="placeholder" :aria-label="placeholder" :maxlength="INLINE_INSTRUCTION_MAX" :invalid="props.tooLong" data-inline-ai-input />
-            <div class="markdown-ai-box__tail">
-                <span v-if="props.draft?.kind === 'insert' && !props.draft.missing && !props.draft.cut && !sayable" class="markdown-ai-box__count" data-inline-ai-stat>{{ text("ai.statInsert", {count: props.draft.length}) }}</span>
-                <Button v-if="props.phase === 'prompt' && cited.length === 0 && props.comments > 0" size="xs" variant="ghost" icon-class="i-lucide-message-square-quote" :title="text('ai.places.switchComments', {count: props.comments})" data-inline-ai-switch-comments @click="emit('comments')">{{ text("ai.talk.comments", {count: props.comments}) }}</Button>
-                <IconButton v-if="past.length > 0 && props.docked" size="sm" icon-class="i-lucide-history" :variant="saidOpen ? 'secondary' : 'default'" :aria-pressed="saidOpen" :title="text('ai.talk.label')" :aria-label="text('ai.talk.label')" data-inline-ai-history @click="saidOpen = !saidOpen" />
-                <template v-if="props.draft !== null && !props.draft.missing">
-                    <span v-if="props.draft.versions > 1" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.version', {at: props.draft.version, total: props.draft.versions})">
-                        <IconButton size="xs" icon-class="i-lucide-chevron-left" :title="text('ai.previous')" :aria-label="text('ai.previous')" :disabled="props.draft.version <= 1" @click="emit('step', -1)" />
-                        <span data-inline-ai-version>{{ props.draft.version }}/{{ props.draft.versions }}</span>
-                        <IconButton size="xs" icon-class="i-lucide-chevron-right" :title="text('ai.next')" :aria-label="text('ai.next')" :disabled="props.draft.version >= props.draft.versions" @click="emit('step', 1)" />
-                    </span>
-                    <IconButton v-if="props.draft.kind === 'insert' || props.draft.total > 0" size="sm" icon-class="i-lucide-eye" :variant="props.draft.plain ? 'secondary' : 'default'" :aria-pressed="props.draft.plain" :title="text('ai.showPlain')" :aria-label="text('ai.showPlain')" data-inline-ai-plain @click="emit('plain', !props.draft.plain)" />
-                    <IconButton size="sm" icon-class="i-lucide-refresh-cw" :title="text('ai.again')" :aria-label="text('ai.again')" data-inline-ai-again @click="emit('again')" />
-                </template>
-                <button v-if="canContinue" type="button" class="markdown-ai-box__presets nb-ui-focus-ring" data-inline-ai-switch-continue @click="emit('continue')">{{ text("ai.places.switchContinue") }}</button>
-                <button v-if="rewriting && props.phase === 'prompt' && props.draft === null" type="button" class="markdown-ai-box__presets nb-ui-focus-ring" :aria-expanded="presetsOpen" data-inline-ai-presets @click="presetsOpen = !presetsOpen">
-                    <span class="i-lucide-bookmark" aria-hidden="true" />
-                    <span>{{ text("ai.presets") }}</span>
+            </div>
+            <div class="markdown-ai-box__rail-right">
+                <button
+                    v-if="queue.length > 0"
+                    type="button"
+                    class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                    :class="{'is-active': activeDrawer === 'queue', 'is-warning': activeDrawer !== 'queue' && hasHeldQueue, 'is-flash': queueFlash}"
+                    :aria-expanded="activeDrawer === 'queue'"
+                    data-inline-ai-drawer-queue
+                    @click="toggleDrawer('queue')"
+                >
+                    <span class="markdown-ai-box__tabular">{{ text("ai.rail.queue", {count: queue.length}) }}</span>
+                    <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
                 </button>
-                <template v-if="props.draft !== null">
-                    <Button size="sm" variant="secondary" :kbd="props.running ? undefined : 'Esc'" class="markdown-ai-box__button" data-inline-ai-reject @click="emit('reject')">{{ text("ai.reject") }}</Button>
-                    <Button v-if="props.draft.missing" size="sm" :variant="sayable ? 'secondary' : 'primary'" class="markdown-ai-box__button" data-inline-ai-write @click="emit('again')">{{ text("ai.writeMissing") }}</Button>
-                    <Button v-else size="sm" :variant="sayable ? 'secondary' : 'primary'" :kbd="sayable ? undefined : '↵'" class="markdown-ai-box__button" :disabled="!takable" data-inline-ai-accept @click="emit('accept')">{{ acceptLabel }}</Button>
+                <button
+                    v-if="past.length > 0"
+                    type="button"
+                    class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                    :class="{'is-active': activeDrawer === 'history'}"
+                    :aria-expanded="activeDrawer === 'history'"
+                    data-inline-ai-history
+                    @click="toggleDrawer('history')"
+                >
+                    <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
+                    <span>{{ text("ai.rail.history", {count: past.length}) }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                    :disabled="props.running || queue.length > 0"
+                    data-inline-ai-renew
+                    @click="emit('renew')"
+                >
+                    {{ text("ai.rail.newTopic") }}
+                </button>
+                <Tooltip :text="text('ai.float.dockHint')" side="top">
+                    <button
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        data-inline-ai-dock-down
+                        @click="emit('dock')"
+                    >
+                        {{ text("ai.float.dock") }}
+                    </button>
+                </Tooltip>
+                <Tooltip :text="`${text('ai.cancel')} (Esc)`" side="top">
+                    <IconButton
+                        size="xs"
+                        icon-class="i-lucide-x"
+                        :aria-label="text('ai.cancel')"
+                        data-inline-ai-cancel
+                        @click="emit('cancel')"
+                    />
+                </Tooltip>
+            </div>
+        </header>
+
+        <!-- ==================== Zone 1: 停底轻舱单行活态脉搏轨（38px，全态统一三区节律） ==================== -->
+        <header v-else class="markdown-ai-box__rail" data-inline-ai-rail>
+            <div class="markdown-ai-box__rail-left">
+                <!-- ① 未接模型前置引导态 -->
+                <template v-if="showNoModelGuide">
+                    <span class="markdown-ai-box__orb" data-tone="danger" aria-hidden="true" />
+                    <span class="markdown-ai-box__rail-status">{{ text("ai.noModel.railTitle") }}</span>
                 </template>
-                <IconButton v-if="showStop" size="sm" icon-class="i-lucide-square" class="markdown-ai-box__primary is-stop" :title="`${t('composer.stop')} (Esc)`" :aria-label="t('composer.stop')" data-inline-ai-stop @click="emit('stop')" />
-                <IconButton v-else-if="props.draft === null || sayable" size="sm" icon-class="i-lucide-arrow-up" class="markdown-ai-box__primary" :disabled="!sayable" :title="sendTitle" :aria-label="sendTitle" v-bind="props.phase === 'review' ? {'data-inline-ai-send': ''} : {'data-inline-ai-submit': ''}" @click="(event: MouseEvent) => emit('send', event.ctrlKey || event.metaKey)" />
-                <IconButton v-if="!props.docked && props.phase === 'prompt'" size="sm" icon-class="i-lucide-x" :title="`${text('ai.cancel')} (Esc)`" :aria-label="text('ai.cancel')" data-inline-ai-cancel @click="emit('cancel')" />
+
+                <!-- ② 生成态 -->
+                <template v-else-if="props.phase === 'streaming'">
+                    <span class="markdown-ai-box__orb" data-tone="streaming" aria-hidden="true" />
+                    <span class="markdown-ai-box__rail-status" data-inline-ai-now>
+                        {{ writingPosition.total > 1 ? text("ai.rail.generatingAt", writingPosition) : text("ai.writing") }}
+                    </span>
+                    <div v-if="activeSpots.length > 0" class="markdown-ai-box__beads" role="group" :aria-label="text('ai.places.label')">
+                        <button
+                            v-for="spot in activeSpots"
+                            :key="spot.id"
+                            type="button"
+                            class="markdown-ai-box__bead nb-ui-focus-ring"
+                            :data-state="spot.state"
+                            :data-selected="spot.id === props.current ? '' : undefined"
+                            :data-inline-ai-bead="spot.number"
+                            @mouseenter="emit('hover', spot.id)"
+                            @mouseleave="emit('hover', null)"
+                            @click="emit('pick', spot.id)"
+                        >
+                            <span>{{ spot.number }}</span>
+                            <span v-if="spot.state === 'ready'" aria-hidden="true">✓</span>
+                        </button>
+                    </div>
+                </template>
+
+                <!-- ③ 对照态（重点减负） -->
+                <template v-else-if="props.phase === 'review'">
+                    <span class="markdown-ai-box__orb" data-tone="diff" aria-hidden="true" />
+                    <span class="markdown-ai-box__rail-status" data-inline-ai-left>
+                        {{ ready.length > 0 && props.draft?.kind !== "insert" ? text("ai.rail.pendingDiff", {count: ready.length}) : text("ai.reviewInsert") }}
+                    </span>
+                    <div v-if="activeSpots.length > 0" class="markdown-ai-box__beads" role="group" :aria-label="text('ai.places.label')">
+                        <button
+                            v-for="spot in activeSpots"
+                            :key="spot.id"
+                            type="button"
+                            class="markdown-ai-box__bead nb-ui-focus-ring"
+                            :data-state="spot.state"
+                            :data-selected="spot.id === props.current ? '' : undefined"
+                            :data-inline-ai-bead="spot.number"
+                            @mouseenter="emit('hover', spot.id)"
+                            @mouseleave="emit('hover', null)"
+                            @click="emit('pick', spot.id)"
+                        >
+                            <span>{{ spot.number }}</span>
+                        </button>
+                    </div>
+                </template>
+
+                <!-- ④ 批注/多处圈选态 -->
+                <template v-else-if="cited.length > 0">
+                    <span class="markdown-ai-box__orb" :data-tone="fromComments ? 'annot' : 'accent'" aria-hidden="true" />
+                    <span class="markdown-ai-box__rail-status">
+                        {{ fromComments ? text("ai.rail.loadedComments", {count: cited.length}) : text("ai.rail.selectedPlaces", {count: cited.length}) }}
+                    </span>
+                    <div class="markdown-ai-box__beads" role="group" :aria-label="text('ai.places.label')">
+                        <button
+                            v-for="spot in cited"
+                            :key="spot.id"
+                            type="button"
+                            class="markdown-ai-box__bead nb-ui-focus-ring"
+                            :data-selected="spot.id === props.current ? '' : undefined"
+                            :data-inline-ai-bead="spot.number"
+                            @mouseenter="emit('hover', spot.id)"
+                            @mouseleave="emit('hover', null)"
+                            @click="emit('pick', spot.id)"
+                        >
+                            <span>{{ spot.number }}</span>
+                        </button>
+                    </div>
+                </template>
+
+                <!-- ⑤ 空态 / 对话态 -->
+                <template v-else>
+                    <span class="markdown-ai-box__orb" :data-tone="isChatStreaming ? 'streaming' : 'accent'" aria-hidden="true" />
+                    <DropdownMenu
+                        :items="sessionMenuItems"
+                        side="bottom"
+                        align="start"
+                        :side-offset="6"
+                        menu-class="w-[256px]"
+                        :disabled="props.running || queue.length > 0"
+                        @update:open="onSessionMenuOpen"
+                        @select="onSelectSession"
+                    >
+                        <button
+                            type="button"
+                            class="markdown-ai-box__rail-btn markdown-ai-box__session-trigger nb-ui-focus-ring"
+                            data-inline-ai-session-menu
+                        >
+                            <span class="markdown-ai-box__session-name">{{ props.sessionTitle || text("ai.session.current") }}</span>
+                            <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                        </button>
+                    </DropdownMenu>
+                    <Tooltip :text="text('ai.session.newHint')" side="top">
+                        <IconButton
+                            size="xs"
+                            icon-class="i-lucide-plus"
+                            :disabled="props.running || queue.length > 0"
+                            :aria-label="text('ai.session.newHint')"
+                            data-inline-ai-new-session
+                            @click="emit('renew')"
+                        />
+                    </Tooltip>
+                </template>
+            </div>
+
+            <div class="markdown-ai-box__rail-right">
+                <template v-if="showNoModelGuide">
+                    <Tooltip :text="text('ai.rail.collapseHint')" side="top">
+                        <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
+                    </Tooltip>
+                </template>
+
+                <template v-else-if="props.phase === 'streaming'">
+                    <button
+                        v-if="activeSpots.length > 0"
+                        type="button"
+                        class="markdown-ai-box__rail-btn markdown-ai-box__hide-narrow nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'places'}"
+                        :aria-expanded="activeDrawer === 'places'"
+                        data-inline-ai-drawer-places
+                        @click="toggleDrawer('places')"
+                    >
+                        <span>{{ text("ai.rail.overview") }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="activeDrawer === 'thinking' ? 'is-active' : 'is-info'"
+                        :aria-expanded="activeDrawer === 'thinking'"
+                        data-inline-ai-drawer-thinking
+                        @click="toggleDrawer('thinking')"
+                    >
+                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.thinkingSeconds", {seconds: thinkingSeconds.toFixed(1)}) }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <button
+                        v-if="queue.length > 0"
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'queue', 'is-warning': activeDrawer !== 'queue' && hasHeldQueue, 'is-flash': queueFlash}"
+                        :aria-expanded="activeDrawer === 'queue'"
+                        data-inline-ai-drawer-queue
+                        @click="toggleDrawer('queue')"
+                    >
+                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.queue", {count: queue.length}) }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <Tooltip :text="text('ai.rail.rushHint')" side="top">
+                        <button
+                            type="button"
+                            class="markdown-ai-box__rail-btn markdown-ai-box__hide-narrow nb-ui-focus-ring"
+                            data-inline-ai-rush
+                            @click="emit('rush')"
+                        >
+                            {{ text("ai.rail.rush") }}
+                        </button>
+                    </Tooltip>
+                    <Tooltip :text="text('ai.rail.collapseHint')" side="top">
+                        <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
+                    </Tooltip>
+                </template>
+
+                <template v-else-if="props.phase === 'review'">
+                    <button
+                        v-if="activeSpots.length > 0"
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'places'}"
+                        :aria-expanded="activeDrawer === 'places'"
+                        data-inline-ai-drawer-places
+                        @click="toggleDrawer('places')"
+                    >
+                        <span>{{ text("ai.rail.overview") }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'thinking'}"
+                        :aria-expanded="activeDrawer === 'thinking'"
+                        data-inline-ai-drawer-thinking
+                        @click="toggleDrawer('thinking')"
+                    >
+                        <span>{{ text("ai.rail.notes") }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <button
+                        v-if="queue.length > 0"
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'queue', 'is-warning': activeDrawer !== 'queue' && hasHeldQueue}"
+                        :aria-expanded="activeDrawer === 'queue'"
+                        data-inline-ai-drawer-queue
+                        @click="toggleDrawer('queue')"
+                    >
+                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.queue", {count: queue.length}) }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <button
+                        v-if="past.length > 0"
+                        type="button"
+                        class="markdown-ai-box__rail-btn markdown-ai-box__hide-narrow nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'history'}"
+                        :aria-expanded="activeDrawer === 'history'"
+                        data-inline-ai-history
+                        @click="toggleDrawer('history')"
+                    >
+                        <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
+                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.history", {count: past.length}) }}</span>
+                    </button>
+                    <Tooltip :text="text('ai.rail.collapseHint')" side="top">
+                        <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
+                    </Tooltip>
+                </template>
+
+                <template v-else-if="cited.length > 0">
+                    <button
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'places'}"
+                        :aria-expanded="activeDrawer === 'places'"
+                        data-inline-ai-drawer-places
+                        @click="toggleDrawer('places')"
+                    >
+                        <span>{{ fromComments ? text("ai.rail.tuneNotes") : text("ai.rail.overview") }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <button
+                        v-if="canContinue"
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        data-inline-ai-switch-continue
+                        @click="emit('continue')"
+                    >
+                        {{ text("ai.places.switchContinue") }}
+                    </button>
+                    <button
+                        v-if="queue.length > 0"
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'queue', 'is-warning': activeDrawer !== 'queue' && hasHeldQueue, 'is-flash': queueFlash}"
+                        :aria-expanded="activeDrawer === 'queue'"
+                        data-inline-ai-drawer-queue
+                        @click="toggleDrawer('queue')"
+                    >
+                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.queue", {count: queue.length}) }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <button
+                        v-if="past.length > 0"
+                        type="button"
+                        class="markdown-ai-box__rail-btn markdown-ai-box__hide-narrow nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'history'}"
+                        :aria-expanded="activeDrawer === 'history'"
+                        data-inline-ai-history
+                        @click="toggleDrawer('history')"
+                    >
+                        <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
+                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.history", {count: past.length}) }}</span>
+                    </button>
+                    <Tooltip :text="text('ai.rail.collapseHint')" side="top">
+                        <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
+                    </Tooltip>
+                </template>
+
+                <template v-else>
+                    <button
+                        v-if="props.comments > 0 && !showGuideStrip"
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        data-inline-ai-switch-comments
+                        @click="emit('comments')"
+                    >
+                        <span class="markdown-ai-box__guide-dot" aria-hidden="true" />
+                        <span class="markdown-ai-box__tabular">{{ text("ai.guide.comments", {count: props.comments}) }}</span>
+                    </button>
+                    <button
+                        v-if="props.activeChat !== null"
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'reply'}"
+                        :aria-expanded="activeDrawer === 'reply'"
+                        data-inline-ai-drawer-reply
+                        @click="toggleDrawer('reply')"
+                    >
+                        <span>{{ text("ai.rail.reply") }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <button
+                        v-if="queue.length > 0"
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'queue', 'is-warning': activeDrawer !== 'queue' && hasHeldQueue}"
+                        :aria-expanded="activeDrawer === 'queue'"
+                        data-inline-ai-drawer-queue
+                        @click="toggleDrawer('queue')"
+                    >
+                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.queue", {count: queue.length}) }}</span>
+                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                    </button>
+                    <button
+                        v-if="past.length > 0"
+                        type="button"
+                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
+                        :class="{'is-active': activeDrawer === 'history'}"
+                        :aria-expanded="activeDrawer === 'history'"
+                        data-inline-ai-history
+                        @click="toggleDrawer('history')"
+                    >
+                        <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
+                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.history", {count: past.length}) }}</span>
+                    </button>
+                    <Tooltip v-if="props.canPromote" :text="text('ai.rail.openRightHint')" side="top">
+                        <button
+                            type="button"
+                            class="markdown-ai-box__rail-btn markdown-ai-box__hide-narrow nb-ui-focus-ring"
+                            data-inline-ai-promote
+                            @click="emit('promote')"
+                        >
+                            <span class="i-lucide-external-link markdown-ai-box__rail-icon" aria-hidden="true" />
+                            <span>{{ text("ai.rail.openRight") }}</span>
+                        </button>
+                    </Tooltip>
+                    <Tooltip :text="text('ai.rail.collapseHint')" side="top">
+                        <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
+                    </Tooltip>
+                </template>
+            </div>
+        </header>
+
+        <!-- ==================== 严格互斥抽屉区（.nb-ui-expand 平滑展开，最高 214px） ==================== -->
+        <Transition name="nb-ui-expand">
+            <div v-if="drawerOpen" class="nb-ui-expand markdown-ai-box__drawer-shell" :data-inline-ai-drawer="activeDrawer">
+                <div class="markdown-ai-box__drawer-scroll">
+                    <div ref="drawerBody" class="markdown-ai-box__drawer-inner">
+                        <!-- 1. 多处总览 / 批注原地可编辑意见 -->
+                        <section v-if="activeDrawer === 'places'" class="markdown-ai-box__places" data-inline-ai-places>
+                            <header class="markdown-ai-box__drawer-head">
+                                <span class="markdown-ai-box__drawer-title">
+                                    {{ props.phase === "prompt" && fromComments ? text("ai.drawer.placesCommentsTitle") : text("ai.drawer.placesOverviewTitle") }}
+                                </span>
+                                <Button size="xs" variant="ghost" @click="activeDrawer = null">{{ text("ai.drawer.collapse") }}</Button>
+                            </header>
+                            <div class="markdown-ai-box__drawer-content">
+                                <div
+                                    v-for="spot in activeSpots"
+                                    :key="spot.id"
+                                    class="markdown-ai-box__place-row"
+                                    :data-state="spot.state"
+                                    :data-selected="spot.id === props.current ? '' : undefined"
+                                    :data-inline-ai-place="spot.number"
+                                    @mouseenter="emit('hover', spot.id)"
+                                    @mouseleave="emit('hover', null)"
+                                >
+                                    <button type="button" class="markdown-ai-box__place-num nb-ui-focus-ring" @click="emit('pick', spot.id)">{{ spot.number }}</button>
+                                    <button type="button" class="markdown-ai-box__place-quote nb-ui-focus-ring" :title="spot.quote" @click="emit('pick', spot.id)">{{ spot.quote }}</button>
+                                    <template v-if="spot.state === 'cited'">
+                                        <label class="markdown-ai-box__place-note-wrap">
+                                            <span class="i-lucide-pencil markdown-ai-box__place-note-icon" aria-hidden="true" />
+                                            <input
+                                                type="text"
+                                                class="markdown-ai-box__place-note-input"
+                                                :value="spot.note ?? ''"
+                                                :placeholder="text('ai.places.ownNote')"
+                                                :aria-label="text('ai.places.noteLabel', {number: spot.number})"
+                                                :maxlength="INLINE_INSTRUCTION_MAX"
+                                                data-inline-ai-place-note
+                                                @input="emit('note', spot.id, ($event.target as HTMLInputElement).value)"
+                                                @keydown="onNoteKeydown"
+                                            >
+                                        </label>
+                                        <IconButton
+                                            size="2xs"
+                                            icon-class="i-lucide-x"
+                                            :aria-label="text('ai.places.drop')"
+                                            data-inline-ai-place-drop
+                                            @click="emit('drop', spot.id)"
+                                        />
+                                    </template>
+                                    <template v-else>
+                                        <span class="markdown-ai-box__place-note-text" :title="spot.note ?? ''">{{ spot.note || "" }}</span>
+                                        <span v-if="spotStatusLabel(spot) !== ''" class="markdown-ai-box__place-status" :data-state="spot.state">{{ spotStatusLabel(spot) }}</span>
+                                    </template>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- 2. 思考与修改说明 -->
+                        <section v-else-if="activeDrawer === 'thinking'" class="markdown-ai-box__thinking" data-inline-ai-thinking>
+                            <header class="markdown-ai-box__drawer-head">
+                                <span class="markdown-ai-box__drawer-title">
+                                    <span class="markdown-ai-box__orb" :data-tone="props.phase === 'streaming' ? 'streaming' : 'diff'" aria-hidden="true" />
+                                    <span>{{ text("ai.drawer.thinkingTitle") }}</span>
+                                    <span v-if="effectiveModelName" class="markdown-ai-box__drawer-sub">· {{ effectiveModelName }}</span>
+                                    <span v-if="thinkingSeconds > 0" class="markdown-ai-box__drawer-sub markdown-ai-box__tabular">({{ thinkingSeconds.toFixed(1) }}s)</span>
+                                </span>
+                                <Button size="xs" variant="ghost" @click="activeDrawer = null">{{ text("ai.drawer.collapse") }}</Button>
+                            </header>
+                            <div class="markdown-ai-box__drawer-content">
+                                <p v-if="summaryBody !== ''" class="markdown-ai-box__summary-text">{{ summaryBody }}</p>
+                                <p v-if="thinkingBody !== ''" class="markdown-ai-box__thinking-text">{{ thinkingBody }}</p>
+                                <p v-if="summaryBody === '' && thinkingBody === ''" class="markdown-ai-box__drawer-empty">
+                                    {{ props.phase === "streaming" ? text("ai.drawer.thinkingWaiting") : text("ai.drawer.thinkingEmpty") }}
+                                </p>
+                            </div>
+                        </section>
+
+                        <!-- 3. 队列管理（复用 AgentQueuedMessages） -->
+                        <section v-else-if="activeDrawer === 'queue'" class="markdown-ai-box__queue-drawer" data-inline-ai-queue>
+                            <header class="markdown-ai-box__drawer-head">
+                                <span class="markdown-ai-box__drawer-title">
+                                    {{ hasHeldQueue ? text("ai.drawer.queuePausedTitle", {count: queue.length}) : text("ai.drawer.queueTitle", {count: queue.length}) }}
+                                </span>
+                                <Button size="xs" variant="ghost" @click="activeDrawer = null">{{ text("ai.drawer.collapse") }}</Button>
+                            </header>
+                            <div class="markdown-ai-box__drawer-content">
+                                <AgentQueuedMessages
+                                    compact
+                                    :queued="queue"
+                                    @edit="(id) => emit('takeBack', id)"
+                                    @remove="(id) => emit('discard', id)"
+                                    @continue="emit('resume')"
+                                />
+                            </div>
+                        </section>
+
+                        <!-- 4. 多行完整可读历史（MarkdownAiSaid） -->
+                        <MarkdownAiSaid
+                            v-else-if="activeDrawer === 'history'"
+                            :said="past"
+                            :renewable="!props.running && queue.length === 0 && props.phase === 'prompt'"
+                            :session-title="props.sessionTitle"
+                            :sessions="props.sessions"
+                            :active-session-id="props.sessionId"
+                            @renew="emit('renew')"
+                            @switch-session="(id) => emit('switchSession', id)"
+                            @close="activeDrawer = null"
+                        />
+
+                        <!-- 5. 对话模式舱内回复 -->
+                        <section v-else-if="activeDrawer === 'reply'" class="markdown-ai-box__reply" data-inline-ai-reply>
+                            <header class="markdown-ai-box__drawer-head">
+                                <span class="markdown-ai-box__drawer-title">
+                                    <span>{{ text("ai.drawer.replyTitle") }}</span>
+                                    <span v-if="effectiveModelName" class="markdown-ai-box__drawer-sub">· {{ effectiveModelName }}</span>
+                                </span>
+                                <div class="markdown-ai-box__drawer-head-actions">
+                                    <Button v-if="(props.activeChat?.reply ?? '').trim() !== ''" size="xs" variant="ghost" @click="void copyReply()">
+                                        {{ replyCopied ? text("ai.lost.copied") : text("ai.history.copy") }}
+                                    </Button>
+                                    <Button size="xs" variant="ghost" @click="activeDrawer = null">{{ text("ai.drawer.collapse") }}</Button>
+                                </div>
+                            </header>
+                            <div class="markdown-ai-box__drawer-content">
+                                <p v-if="(props.activeChat?.reply ?? '').trim() !== ''" class="markdown-ai-box__reply-text">{{ props.activeChat?.reply }}</p>
+                                <p v-else class="markdown-ai-box__drawer-empty">
+                                    {{ isChatStreaming ? text("ai.drawer.replyStreaming") : text("ai.drawer.replyEmpty") }}
+                                </p>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </div>
+        </Transition>
+
+        <!-- ==================== 没接模型前置引导主体 ==================== -->
+        <div v-if="showNoModelGuide" class="markdown-ai-box__nomodel" data-inline-ai-nomodel>
+            <div class="markdown-ai-box__nomodel-copy">
+                <span class="markdown-ai-box__nomodel-title">{{ text("ai.noModel.title") }}</span>
+                <span class="markdown-ai-box__nomodel-desc">{{ text("ai.noModel.desc") }}</span>
+            </div>
+            <div class="markdown-ai-box__nomodel-actions">
+                <Button size="sm" variant="secondary" data-inline-ai-retry-models @click="emit('retryModels')">{{ text("ai.noModel.retry") }}</Button>
+                <Button size="sm" variant="primary" data-inline-ai-setup-models @click="emit('settings', 'unconfigured')">{{ text("ai.noModel.setup") }}</Button>
             </div>
         </div>
-        <div v-if="rewriting && presetsOpen" ref="list" class="markdown-ai-box__list" role="group" :aria-label="text('ai.presets')">
-            <button
-                v-for="(preset, at) in INLINE_PRESETS"
-                :key="preset.id"
-                type="button"
-                class="markdown-ai-box__preset nb-ui-focus-ring"
-                :data-active="at === active ? '' : undefined"
-                :data-inline-ai-preset="preset.id"
-                @pointermove="active = at"
-                @focus="active = at"
-                @click="fill(preset.id)"
-            >
-                <span class="markdown-ai-box__icon" :class="preset.icon" aria-hidden="true" />
-                <span class="markdown-ai-box__name">{{ text(`ai.preset.${preset.id}.name`) }}</span>
-                <span class="markdown-ai-box__desc">{{ text(`ai.preset.${preset.id}.text`) }}</span>
-            </button>
-        </div>
-        <p v-if="props.draft !== null && (same || props.draft.missing || props.draft.cut)" class="markdown-ai-box__stat" role="status" data-inline-ai-stat>
-            <span v-if="props.draft.missing" class="markdown-ai-box__cut">{{ text("ai.missing") }}</span>
-            <span v-else-if="same">{{ text("ai.same") }}</span>
-            <span v-if="props.draft.cut" class="markdown-ai-box__cut" data-inline-ai-cut>{{ text("ai.cut") }}</span>
-        </p>
-        <p v-if="alert !== null" class="markdown-ai-box__note" role="alert" :data-inline-ai-accept-blocked="props.acceptBlocked !== null ? '' : undefined"><span class="i-lucide-circle-alert" aria-hidden="true" /><span>{{ alert }}</span></p>
-        <MarkdownAiFailure v-if="props.failure !== null" class="markdown-ai-box__failure" :failure="props.failure" @settings="emit('settings', props.failure)" />
+
+        <!-- ==================== Zone 2: 主输入区（PromptEditor + ⤢ 一键放大 + 空态 4 引导） ==================== -->
+        <template v-else>
+            <p v-if="batchNotice !== ''" class="markdown-ai-box__batch" role="status" :data-inline-ai-overflow="props.overflow > 0 ? '' : undefined" :data-inline-ai-overlap="props.overlapDeferred > 0 ? '' : undefined">{{ batchNotice }}</p>
+            <p v-if="props.beat !== null" class="markdown-ai-box__beat">{{ props.beat }}</p>
+
+            <div class="markdown-ai-box__composer" data-inline-ai-line>
+                <div class="markdown-ai-box__input-row">
+                    <div class="markdown-ai-box__editor-wrap" :class="{'is-expanded': expanded}" data-inline-ai-input>
+                        <PromptEditor
+                            ref="promptRef"
+                            :draft="editorDraft"
+                            bare
+                            :fill="expanded"
+                            :enter-submits="!expanded"
+                            :triggers="['@', '$']"
+                            :resolve-menu="resolvePromptMenu"
+                            :placeholder="placeholder"
+                            :aria-label="placeholder"
+                            :min-height="34"
+                            :max-height="120"
+                            @change="onPromptChange"
+                            @submit="onPromptSubmit"
+                            @escape="emit('escape')"
+                            @menu-open="onPromptMenuOpen"
+                        />
+                    </div>
+                    <Tooltip v-if="props.docked" :text="expanded ? text('ai.editor.collapse') : text('ai.editor.expand')" side="top">
+                        <IconButton
+                            size="sm"
+                            :icon-class="expanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+                            :variant="expanded ? 'secondary' : 'default'"
+                            :aria-pressed="expanded"
+                            :aria-label="expanded ? text('ai.editor.collapse') : text('ai.editor.expand')"
+                            class="markdown-ai-box__expand-btn"
+                            data-inline-ai-expand
+                            @click="expanded = !expanded"
+                        />
+                    </Tooltip>
+                </div>
+
+                <!-- 空态 4 快速引导 chips（仅无选区无输入无批注载入时显现） -->
+                <div v-if="showGuideStrip" class="markdown-ai-box__guide" data-inline-ai-guide>
+                    <button type="button" class="markdown-ai-box__guide-chip nb-ui-focus-ring" data-inline-ai-guide-chip="ask" @click="applyGuide('ask')">
+                        <span class="i-lucide-message-square markdown-ai-box__guide-icon" aria-hidden="true" />
+                        <span>{{ text("ai.guide.ask") }}</span>
+                    </button>
+                    <button type="button" class="markdown-ai-box__guide-chip nb-ui-focus-ring" data-inline-ai-guide-chip="audit" @click="applyGuide('audit')">
+                        <span class="i-lucide-pencil markdown-ai-box__guide-icon" aria-hidden="true" />
+                        <span>{{ text("ai.guide.audit") }}</span>
+                    </button>
+                    <button type="button" class="markdown-ai-box__guide-chip nb-ui-focus-ring" data-inline-ai-guide-chip="continue" @click="applyGuide('continue')">
+                        <span class="i-lucide-pen-line markdown-ai-box__guide-icon" aria-hidden="true" />
+                        <span>{{ text("ai.guide.continue") }}</span>
+                    </button>
+                    <button
+                        v-if="props.comments > 0"
+                        type="button"
+                        class="markdown-ai-box__guide-chip nb-ui-focus-ring"
+                        data-inline-ai-switch-comments
+                        data-inline-ai-guide-chip="annotations"
+                        @click="applyGuide('annotations')"
+                    >
+                        <span class="markdown-ai-box__guide-dot" aria-hidden="true" />
+                        <span>{{ text("ai.guide.comments", {count: props.comments}) }}</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 状态/异常提示行 -->
+            <p v-if="props.draft !== null && (same || props.draft.missing || props.draft.cut || (props.draft.kind === 'insert' && !props.draft.missing && !props.draft.cut))" class="markdown-ai-box__stat" role="status" data-inline-ai-stat>
+                <span v-if="props.draft.missing" class="markdown-ai-box__cut">{{ text("ai.missing") }}</span>
+                <span v-else-if="same">{{ text("ai.same") }}</span>
+                <span v-else-if="props.draft.kind === 'insert' && !props.draft.cut">{{ text("ai.statInsert", {count: props.draft.length}) }}</span>
+                <span v-if="props.draft.cut" class="markdown-ai-box__cut" data-inline-ai-cut>{{ text("ai.cut") }}</span>
+            </p>
+            <p v-if="alert !== null" class="markdown-ai-box__note" role="alert" :data-inline-ai-accept-blocked="props.acceptBlocked !== null ? '' : undefined">
+                <span class="i-lucide-circle-alert" aria-hidden="true" />
+                <span>{{ alert }}</span>
+            </p>
+            <MarkdownAiFailure v-if="props.failure !== null" class="markdown-ai-box__failure" :failure="props.failure" @settings="emit('settings', props.failure)" />
+
+            <!-- ==================== Zone 3: 克制底工具栏（28px 统一行高，0px 悬停挪位，唯一实底主钮） ==================== -->
+            <footer class="markdown-ai-box__footer" data-inline-ai-footer>
+                <div class="markdown-ai-box__footer-left">
+                    <!-- 7 种任务类型下拉（共用 DropdownMenu） -->
+                    <DropdownMenu
+                        :items="taskMenuItems"
+                        side="top"
+                        align="start"
+                        :side-offset="6"
+                        menu-class="min-w-[228px]"
+                        @select="onSelectTask"
+                    >
+                        <button type="button" class="markdown-ai-box__tool-btn is-outlined nb-ui-focus-ring" data-inline-ai-task>
+                            <span :class="activeTaskMeta.icon" class="markdown-ai-box__tool-icon" aria-hidden="true" />
+                            <span>{{ text(`ai.mode.${activeTaskMeta.id}.label`) }}</span>
+                            <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                        </button>
+                    </DropdownMenu>
+
+                    <!-- 单处浮条：存为批注 -->
+                    <Tooltip v-if="!props.docked && props.phase === 'prompt' && rewriting" :text="text('ai.float.saveCommentHint')" side="top">
+                        <button type="button" class="markdown-ai-box__tool-btn nb-ui-focus-ring" data-inline-ai-save-comment @click="emit('saveComment')">
+                            <span class="i-lucide-message-square-plus markdown-ai-box__tool-icon" aria-hidden="true" />
+                            <span>{{ text("ai.float.saveComment") }}</span>
+                        </button>
+                    </Tooltip>
+
+                    <!-- 共用模型 + 思考深度选择器（停底态直接嵌入 AgentRoleModelPicker align="start"） -->
+                    <div v-if="props.docked && showModelPicker" class="markdown-ai-box__model-slot" data-inline-ai-model-picker>
+                        <AgentRoleModelPicker
+                            :roles="pickerRoles"
+                            :models="pickerModels"
+                            :model-key="props.override.model ?? ''"
+                            :effective-model="effectiveModelName"
+                            :thinking-levels="[]"
+                            :thinking="resolvedForPicker?.effort ?? null"
+                            :effort="pickerEffort"
+                            :groups="pickerGroups"
+                            :handy="pickerHandy"
+                            :anchor="root"
+                            align="start"
+                            :show-image-support="false"
+                            :can-manage="true"
+                            :can-manage-external="false"
+                            :fault-tone="pickerFaultTone"
+                            @open="onPickerOpen"
+                            @select-model="onPickerSelectModel"
+                            @select-thinking="onPickerSelectThinking"
+                            @reset-thinking="onPickerResetThinking"
+                            @star-model="onPickerStarModel"
+                            @manage="emit('settings', 'unconfigured')"
+                        />
+                    </div>
+
+                    <!-- `@` 引用与技能触发按钮 -->
+                    <Tooltip v-if="props.docked" :text="text('ai.mention.triggerHint')" side="top">
+                        <button
+                            type="button"
+                            class="markdown-ai-box__tool-btn is-icon nb-ui-focus-ring"
+                            :aria-label="text('ai.mention.triggerHint')"
+                            data-inline-ai-mention
+                            @click="openMentionTrigger"
+                        >
+                            <span class="i-lucide-at-sign markdown-ai-box__tool-icon" aria-hidden="true" />
+                        </button>
+                    </Tooltip>
+
+                    <!-- 预设下拉（共用 DropdownMenu，只填字不直接发送） -->
+                    <DropdownMenu
+                        v-model:open="presetsOpen"
+                        :items="presetMenuItems"
+                        side="top"
+                        align="start"
+                        :side-offset="6"
+                        menu-class="min-w-[248px]"
+                        :content-props="presetContentProps"
+                        :return-focus="() => false"
+                        @select="onSelectPreset"
+                    >
+                        <button
+                            type="button"
+                            class="markdown-ai-box__tool-btn nb-ui-focus-ring"
+                            :class="{'is-active': presetsOpen}"
+                            :aria-expanded="presetsOpen"
+                            :aria-label="text('ai.presetsHint')"
+                            data-inline-ai-presets
+                        >
+                            <span class="i-lucide-bookmark markdown-ai-box__tool-icon" aria-hidden="true" />
+                            <span class="markdown-ai-box__hide-medium">{{ text("ai.presets") }}</span>
+                        </button>
+                    </DropdownMenu>
+
+                    <!-- 转交写作搭子按钮 -->
+                    <Tooltip v-if="props.canHandoff" :text="text('ai.handoffHint')" side="top">
+                        <button
+                            type="button"
+                            class="markdown-ai-box__tool-btn nb-ui-focus-ring"
+                            :class="{'is-icon': props.docked}"
+                            :aria-label="text('ai.handoff')"
+                            data-inline-ai-handoff
+                            @click="emit('handoff')"
+                        >
+                            <span class="i-lucide-send markdown-ai-box__tool-icon" aria-hidden="true" />
+                            <span v-if="!props.docked">{{ text("ai.handoffShort") }}</span>
+                        </button>
+                    </Tooltip>
+                </div>
+
+                <div class="markdown-ai-box__footer-right">
+                    <!-- ① 生成态（无打字优先停下，有打字转为补充/稍后发送） -->
+                    <template v-if="props.phase === 'streaming' || isChatStreaming">
+                        <span class="markdown-ai-box__whisper markdown-ai-box__hide-narrow">{{ text("ai.footer.queueWhisper") }}</span>
+                        <Button
+                            v-if="showStop"
+                            size="sm"
+                            variant="danger"
+                            icon-class="i-lucide-square"
+                            class="markdown-ai-box__action-btn"
+                            data-inline-ai-stop
+                            @click="emit('stop')"
+                        >
+                            {{ text("ai.stop") }}
+                        </Button>
+                        <Button
+                            v-else
+                            size="sm"
+                            variant="primary"
+                            class="markdown-ai-box__action-btn"
+                            :disabled="!sayable"
+                            data-inline-ai-send
+                            @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
+                        >
+                            {{ text("ai.footer.enqueue") }}
+                        </Button>
+                    </template>
+
+                    <!-- ② 对照态 -->
+                    <template v-else-if="props.draft !== null">
+                        <span v-if="ready.length > 1" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.places.label')" data-inline-ai-place-pager>
+                            <Tooltip :text="text('ai.places.previous')" side="top">
+                                <IconButton size="xs" icon-class="i-lucide-chevron-left" :aria-label="text('ai.places.previous')" data-inline-ai-prev @click="emit('move', -1)" />
+                            </Tooltip>
+                            <span class="markdown-ai-box__tabular">{{ readyIndex }}/{{ ready.length }}</span>
+                            <Tooltip :text="text('ai.places.next')" side="top">
+                                <IconButton size="xs" icon-class="i-lucide-chevron-right" :aria-label="text('ai.places.next')" data-inline-ai-next @click="emit('move', 1)" />
+                            </Tooltip>
+                        </span>
+                        <template v-if="!props.draft.missing">
+                            <span v-if="props.draft.versions > 1" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.version', {at: props.draft.version, total: props.draft.versions})">
+                                <Tooltip :text="text('ai.previous')" side="top">
+                                    <IconButton size="xs" icon-class="i-lucide-chevron-left" :aria-label="text('ai.previous')" :disabled="props.draft.version <= 1" @click="emit('step', -1)" />
+                                </Tooltip>
+                                <span class="markdown-ai-box__tabular" data-inline-ai-version>{{ props.draft.version }}/{{ props.draft.versions }}</span>
+                                <Tooltip :text="text('ai.next')" side="top">
+                                    <IconButton size="xs" icon-class="i-lucide-chevron-right" :aria-label="text('ai.next')" :disabled="props.draft.version >= props.draft.versions" @click="emit('step', 1)" />
+                                </Tooltip>
+                            </span>
+                            <Tooltip v-if="props.draft.kind === 'insert' || props.draft.total > 0" :text="text('ai.showPlain')" side="top">
+                                <button
+                                    type="button"
+                                    class="markdown-ai-box__tool-btn nb-ui-focus-ring"
+                                    :class="{'is-active': props.draft.plain}"
+                                    :aria-pressed="props.draft.plain"
+                                    :aria-label="text('ai.showPlain')"
+                                    data-inline-ai-plain
+                                    @click="emit('plain', !props.draft.plain)"
+                                >
+                                    <span class="i-lucide-eye markdown-ai-box__tool-icon" aria-hidden="true" />
+                                    <span class="markdown-ai-box__hide-medium">{{ text("ai.showPlainShort") }}</span>
+                                </button>
+                            </Tooltip>
+                            <Tooltip :text="text('ai.again')" side="top">
+                                <button
+                                    type="button"
+                                    class="markdown-ai-box__tool-btn is-icon nb-ui-focus-ring"
+                                    :aria-label="text('ai.again')"
+                                    data-inline-ai-again
+                                    @click="emit('again')"
+                                >
+                                    <span class="i-lucide-refresh-cw markdown-ai-box__tool-icon" aria-hidden="true" />
+                                </button>
+                            </Tooltip>
+                        </template>
+
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            class="markdown-ai-box__action-btn"
+                            data-inline-ai-reject
+                            @click="emit('reject')"
+                        >
+                            {{ text("ai.reject") }}
+                        </Button>
+
+                        <!-- 若用户在对照态输入了新微调要求，唯一实底主钮让给“接着改”，收下与多处批量菜单退成次级操作 -->
+                        <template v-if="sayable">
+                            <Button
+                                v-if="props.draft.missing"
+                                size="sm"
+                                variant="secondary"
+                                class="markdown-ai-box__action-btn"
+                                data-inline-ai-write
+                                @click="emit('again')"
+                            >
+                                {{ text("ai.writeMissing") }}
+                            </Button>
+                            <Button
+                                v-else
+                                size="sm"
+                                variant="secondary"
+                                class="markdown-ai-box__action-btn"
+                                :disabled="!takable"
+                                data-inline-ai-accept
+                                @click="emit('accept')"
+                            >
+                                {{ acceptLabel }}
+                            </Button>
+                            <DropdownMenu
+                                v-if="ready.length > 1"
+                                :items="batchMenuItems"
+                                side="top"
+                                align="end"
+                                :side-offset="6"
+                                menu-class="min-w-[168px]"
+                                @select="onBatchSelect"
+                            >
+                                <button
+                                    type="button"
+                                    class="markdown-ai-box__tool-btn is-outlined is-icon nb-ui-focus-ring"
+                                    :aria-label="text('ai.footer.batchHint')"
+                                    data-inline-ai-batch
+                                >
+                                    <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                                </button>
+                            </DropdownMenu>
+                            <Button
+                                size="sm"
+                                variant="primary"
+                                class="markdown-ai-box__action-btn"
+                                data-inline-ai-send
+                                @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
+                            >
+                                {{ text("ai.refineSend") }} ↵
+                            </Button>
+                        </template>
+                        <div v-else-if="props.draft.missing && ready.length > 1" class="markdown-ai-box__split">
+                            <button
+                                type="button"
+                                class="markdown-ai-box__split-main nb-ui-focus-ring"
+                                data-inline-ai-write
+                                @click="emit('again')"
+                            >
+                                <span>{{ text("ai.writeMissing") }}</span>
+                            </button>
+                            <DropdownMenu
+                                :items="batchMenuItems"
+                                side="top"
+                                align="end"
+                                :side-offset="6"
+                                menu-class="min-w-[168px]"
+                                @select="onBatchSelect"
+                            >
+                                <button
+                                    type="button"
+                                    class="markdown-ai-box__split-more nb-ui-focus-ring"
+                                    :aria-label="text('ai.footer.batchHint')"
+                                    data-inline-ai-batch
+                                >
+                                    <span class="i-lucide-chevron-down" aria-hidden="true" />
+                                </button>
+                            </DropdownMenu>
+                        </div>
+                        <Button
+                            v-else-if="props.draft.missing"
+                            size="sm"
+                            variant="primary"
+                            class="markdown-ai-box__action-btn"
+                            data-inline-ai-write
+                            @click="emit('again')"
+                        >
+                            {{ text("ai.writeMissing") }}
+                        </Button>
+                        <!-- 多处对照态：一体式“收下第 N 处 ↵ | ▾”拆分按钮（批量菜单复用 DropdownMenu） -->
+                        <div v-else-if="ready.length > 1" class="markdown-ai-box__split" :data-disabled="!takable ? '' : undefined">
+                            <button
+                                type="button"
+                                class="markdown-ai-box__split-main nb-ui-focus-ring"
+                                :disabled="!takable"
+                                data-inline-ai-accept
+                                @click="emit('accept')"
+                            >
+                                <span>{{ acceptLabel }} ↵</span>
+                            </button>
+                            <DropdownMenu
+                                :items="batchMenuItems"
+                                side="top"
+                                align="end"
+                                :side-offset="6"
+                                menu-class="min-w-[168px]"
+                                @select="onBatchSelect"
+                            >
+                                <Tooltip :text="text('ai.footer.batchHint')" side="top">
+                                    <button
+                                        type="button"
+                                        class="markdown-ai-box__split-caret nb-ui-focus-ring"
+                                        :aria-label="text('ai.footer.batchHint')"
+                                        data-inline-ai-batch
+                                    >
+                                        <span class="i-lucide-chevron-down" aria-hidden="true" />
+                                    </button>
+                                </Tooltip>
+                            </DropdownMenu>
+                        </div>
+                        <Button
+                            v-else
+                            size="sm"
+                            variant="primary"
+                            class="markdown-ai-box__action-btn"
+                            :disabled="!takable"
+                            data-inline-ai-accept
+                            @click="emit('accept')"
+                        >
+                            {{ acceptLabel }} ↵
+                        </Button>
+                    </template>
+
+                    <!-- ③ 提示词 / 批注 / 对话输入态：唯一实底主按钮 -->
+                    <template v-else>
+                        <span v-if="expanded" class="markdown-ai-box__whisper markdown-ai-box__hide-narrow">{{ text("ai.footer.expandedSendWhisper") }}</span>
+                        <Button
+                            v-if="!sayable && hasHeldQueue"
+                            size="sm"
+                            variant="primary"
+                            class="markdown-ai-box__action-btn"
+                            data-inline-ai-resume
+                            @click="emit('resume')"
+                        >
+                            {{ text("ai.footer.resumeQueue") }}
+                        </Button>
+                        <Button
+                            v-else
+                            size="sm"
+                            variant="primary"
+                            class="markdown-ai-box__action-btn"
+                            :disabled="!sayable"
+                            data-inline-ai-submit
+                            @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
+                        >
+                            {{ primarySendLabel }} ↵
+                        </Button>
+                    </template>
+                </div>
+            </footer>
+        </template>
     </div>
 </template>
 
 <style scoped>
 .markdown-ai-box {
-    /* 输入框里的字从这里起：上下几行与它对齐。 */
-    --ai-indent: 37px;
-    /* “正在改”“补充说明”“稍后发送”占一样宽，后面的字从同一条竖线起。 */
-    --ai-label: 4.1em;
-
     display: flex;
     min-height: 0;
     flex-direction: column;
-    overflow-y: auto;
-    scrollbar-width: none;
+    color: var(--text-main);
+    font-family: var(--font-ui);
 }
 
 .markdown-ai-box > * {
     flex-shrink: 0;
 }
 
-/* 排着的每一行与“正在改”那一行、输入框里的字对成一列。 */
-.markdown-ai-box__queue {
-    --acv-queued-icon: 15px;
-    --acv-queued-label: var(--ai-label);
-
-    padding: 2px 9px 0 14px;
+.markdown-ai-box__tabular {
+    font-variant-numeric: tabular-nums;
 }
 
-.markdown-ai-box > .markdown-ai-box__queue:first-child {
-    padding-top: 7px;
+/* ── Zone 1: 活态脉搏轨 & 单处浮条头栏 ── */
+.markdown-ai-box__rail,
+.markdown-ai-box__float-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--divider);
 }
 
-.markdown-ai-box__now {
+.markdown-ai-box__rail {
+    min-height: 38px;
+    padding: 5px 8px 5px 12px;
+}
+
+.markdown-ai-box__float-head {
+    min-height: 33px;
+    padding: 0 8px 0 12px;
+    font-size: var(--text-xs);
+}
+
+.markdown-ai-box__rail-left,
+.markdown-ai-box__float-cite {
     display: flex;
     min-width: 0;
-    align-items: center;
-    gap: 8px;
-    height: 31px;
-    padding: 5px 8px 0 14px;
-    color: var(--text-muted);
-    font-size: 12px;
-}
-
-.markdown-ai-box__doing {
-    flex-shrink: 0;
-    min-width: var(--ai-label);
-    color: var(--text-secondary);
-}
-
-/* 正在写：一点墨在呼吸，不用转圈。 */
-.markdown-ai-box__pulse {
-    flex-shrink: 0;
-    width: 6px;
-    height: 6px;
-    margin-inline: 4.5px;
-    border-radius: 50%;
-    background: var(--accent-main);
-    animation: markdown-ai-pulse calc(var(--motion-layout) * 2.5) var(--ease-loop) infinite alternate;
-}
-
-@keyframes markdown-ai-pulse {
-    to {
-        opacity: 0.25;
-    }
-}
-
-.markdown-ai-box__where {
-    flex-shrink: 0;
-    max-width: 10em;
-    overflow: hidden;
-    color: var(--text-main);
-    font-family: var(--font-prose, var(--font-serif));
-    font-size: 12.5px;
-    line-height: 20px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.markdown-ai-box__where sup {
-    margin-inline-end: 2px;
-    color: var(--nb-inline-cite);
-    font-family: var(--font-ui);
-    font-size: 10px;
-    font-weight: 650;
-    line-height: 1;
-    vertical-align: 4px;
-}
-
-.markdown-ai-box__asking {
-    min-width: 0;
     flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.markdown-ai-box__left {
-    flex-shrink: 0;
-    padding-inline: 7px;
-    border-radius: 6px;
-    color: var(--accent-text);
-    line-height: 22px;
-}
-
-.markdown-ai-box__left:hover {
-    background: color-mix(in srgb, var(--text-main) 7%, transparent);
-}
-
-.markdown-ai-box__turn,
-.markdown-ai-box__all {
-    display: inline-flex;
-    flex-shrink: 0;
     align-items: center;
+    gap: 6px;
 }
 
-.markdown-ai-box__all {
-    gap: 2px;
-    margin-inline-start: auto;
-}
-
-.markdown-ai-box__batch,
-.markdown-ai-box__beat {
-    margin: 0;
-    padding: 7px 14px 0;
-    color: var(--text-secondary);
-    font-size: 12px;
-    line-height: 18px;
-}
-
-.markdown-ai-box__beat {
-    overflow: hidden;
-    padding-inline-start: var(--ai-indent);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.markdown-ai-box__cites {
-    padding: 9px 8px 1px 11px;
-}
-
-.markdown-ai-box__write {
+.markdown-ai-box__rail-right {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    min-height: 44px;
-    padding: 7px 8px 7px 14px;
-}
-
-.markdown-ai-box__about {
-    flex-shrink: 0;
-    margin: 3px 0 3px -5px;
-}
-
-.markdown-ai-box__lead {
-    display: grid;
-    flex-shrink: 0;
-    width: 15px;
-    height: 30px;
-    color: var(--accent-main);
-    font-size: 15px;
-    place-items: center;
-}
-
-.markdown-ai-box__input {
-    flex: 1;
-    min-width: 0;
-    margin-block: 4px;
-    font-size: 14px;
-}
-
-/* 占位只占一行：旁边的按钮多起来时裁掉，不把框撑高。 */
-.markdown-ai-box__input::placeholder {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.markdown-ai-box__tail {
-    display: inline-flex;
     flex-shrink: 0;
     align-items: center;
     gap: 3px;
-    height: 30px;
+}
+
+.markdown-ai-box__float-snippet {
+    max-width: 210px;
+    overflow: hidden;
+    color: var(--text-main);
+    font-family: var(--font-emphasis);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.markdown-ai-box__orb {
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-main);
+}
+
+.markdown-ai-box__orb[data-tone="streaming"] {
+    background: var(--status-info);
+    box-shadow: 0 0 0 3px var(--status-info-bg);
+    animation: markdown-ai-orb-pulse calc(var(--motion-layout) * 3) var(--ease-loop) infinite;
+}
+
+.markdown-ai-box__orb[data-tone="diff"] {
+    background: var(--status-success);
+    box-shadow: 0 0 0 3px var(--status-success-bg);
+}
+
+.markdown-ai-box__orb[data-tone="annot"] {
+    background: var(--status-warning);
+    box-shadow: 0 0 0 3px var(--status-warning-bg);
+}
+
+.markdown-ai-box__orb[data-tone="danger"] {
+    background: var(--status-danger);
+    box-shadow: 0 0 0 3px var(--status-danger-bg);
+}
+
+.markdown-ai-box__rail-status {
+    color: var(--text-main);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+}
+
+.markdown-ai-box__rail-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 7px;
+    border-radius: var(--radius-tag);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-ai-box__rail-btn:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+
+.markdown-ai-box__rail-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.markdown-ai-box__rail-btn.is-active {
+    background-color: var(--accent-bg);
+    color: var(--accent-text);
+    font-weight: var(--weight-medium);
+}
+
+.markdown-ai-box__rail-btn.is-info {
+    background-color: var(--status-info-bg);
+    color: var(--status-info);
+}
+
+.markdown-ai-box__rail-btn.is-warning {
+    background-color: var(--status-warning-bg);
+    color: var(--status-warning);
+}
+
+.markdown-ai-box__rail-btn.is-flash {
+    background-color: color-mix(in srgb, var(--accent-main) 22%, transparent);
+    color: var(--accent-text);
+    transition: background-color var(--motion-base) var(--ease-layout), color var(--motion-base) var(--ease-layout);
+}
+
+.markdown-ai-box__rail-icon {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+}
+
+.markdown-ai-box__chevron {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    transition: transform var(--motion-base) var(--ease-layout);
+}
+
+.markdown-ai-box__rail-btn.is-active .markdown-ai-box__chevron {
+    transform: rotate(180deg);
+}
+
+.markdown-ai-box__session-trigger {
+    max-width: 186px;
+}
+
+.markdown-ai-box__session-name {
+    overflow: hidden;
+    color: var(--text-main);
+    font-weight: var(--weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ── 进度珠 ── */
+.markdown-ai-box__beads {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.markdown-ai-box__bead {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-ai-box__bead:hover {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
+.markdown-ai-box__bead[data-state="writing"] {
+    background: var(--status-info-bg);
+    box-shadow: 0 0 0 1px var(--status-info-border);
+    color: var(--status-info);
+    animation: markdown-ai-bead-breathe calc(var(--motion-layout) * 3) var(--ease-loop) infinite;
+}
+
+.markdown-ai-box__bead[data-state="ready"] {
+    background: var(--status-success-bg);
+    color: var(--status-success);
+}
+
+.markdown-ai-box__bead[data-selected] {
+    background: var(--accent-bg);
+    box-shadow: 0 0 0 1.5px var(--accent-main);
+    color: var(--accent-text);
+}
+
+/* ── 互斥抽屉区 ── */
+.markdown-ai-box__drawer-shell {
+    border-bottom: 1px solid var(--divider);
+    background: var(--surface-subtle-on-paper);
+}
+
+.markdown-ai-box__drawer-scroll {
+    max-height: 214px;
+    overflow-y: auto;
+    scrollbar-color: color-mix(in srgb, var(--text-main) 18%, transparent) transparent;
+    scrollbar-width: thin;
+}
+
+.markdown-ai-box__drawer-inner {
+    display: flex;
+    flex-direction: column;
+}
+
+.markdown-ai-box__drawer-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 12px 5px;
+    background: var(--surface-subtle-on-paper);
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+}
+
+.markdown-ai-box__drawer-title {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    font-weight: var(--weight-medium);
+}
+
+.markdown-ai-box__drawer-sub {
+    color: var(--text-muted);
+    font-weight: var(--weight-normal);
+}
+
+.markdown-ai-box__drawer-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.markdown-ai-box__drawer-content {
+    padding: 2px 12px 10px;
+}
+
+.markdown-ai-box__drawer-empty {
+    margin: 0;
+    padding: 4px 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+/* 多处总览 & 批注原地可编辑意见 */
+.markdown-ai-box__place-row {
+    display: grid;
+    grid-template-columns: 20px minmax(104px, 0.9fr) minmax(132px, 1.3fr) auto;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 4px;
+    border-radius: var(--radius-tag);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-ai-box__place-row + .markdown-ai-box__place-row {
+    border-top: 1px solid color-mix(in srgb, var(--divider) 85%, transparent);
+}
+
+.markdown-ai-box__place-row:hover {
+    background-color: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+}
+
+.markdown-ai-box__place-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: calc(var(--radius-tag) - 1px);
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+}
+
+.markdown-ai-box__place-quote {
+    overflow: hidden;
+    color: var(--text-main);
+    font-family: var(--font-emphasis);
+    font-size: var(--text-xs);
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.markdown-ai-box__place-note-wrap {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border: 1px dashed color-mix(in srgb, var(--text-main) 18%, transparent);
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--bg-input) 88%, transparent);
+    transition:
+        border-color var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-ai-box__place-note-wrap:hover {
+    border-color: var(--control-outline-hover);
+    background: var(--bg-input);
+}
+
+.markdown-ai-box__place-note-wrap:focus-within {
+    border-style: solid;
+    border-color: var(--accent-main);
+    background: var(--bg-input);
+    box-shadow: 0 0 0 2px var(--accent-bg);
+}
+
+.markdown-ai-box__place-note-icon {
+    flex-shrink: 0;
+    width: 11px;
+    height: 11px;
+    color: var(--text-muted);
+    opacity: 0.72;
+}
+
+.markdown-ai-box__place-note-input {
+    min-width: 0;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--text-main);
+    font-size: var(--text-xs);
+    outline: none;
+}
+
+.markdown-ai-box__place-note-input::placeholder {
     color: var(--text-muted);
 }
 
-.markdown-ai-box__tail .markdown-ai-box__button {
-    gap: 7px;
-    height: 28px;
-    padding-inline: 10px 8px;
-    margin-inline-start: 3px;
-    font-size: 12.5px;
-    line-height: 18.75px;
+.markdown-ai-box__place-note-text {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.markdown-ai-box__place-status {
+    padding: 1px 6px;
+    border-radius: calc(var(--radius-tag) - 1px);
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+}
+
+.markdown-ai-box__place-status[data-state="writing"] {
+    background: var(--status-info-bg);
+    color: var(--status-info);
+}
+
+.markdown-ai-box__place-status[data-state="ready"] {
+    background: var(--status-success-bg);
+    color: var(--status-success);
+}
+
+.markdown-ai-box__place-status[data-state="missing"] {
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
+}
+
+.markdown-ai-box__thinking-text,
+.markdown-ai-box__summary-text,
+.markdown-ai-box__reply-text {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.64;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.markdown-ai-box__thinking-text {
+    color: var(--text-secondary);
+}
+
+.markdown-ai-box__summary-text {
+    margin-bottom: 6px;
+    color: var(--text-main);
+    font-weight: var(--weight-medium);
+}
+
+.markdown-ai-box__reply-text {
+    color: var(--text-main);
+}
+
+/* ── 没接模型引导 ── */
+.markdown-ai-box__nomodel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+}
+
+.markdown-ai-box__nomodel-copy {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.markdown-ai-box__nomodel-title {
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+}
+
+.markdown-ai-box__nomodel-desc {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+}
+
+.markdown-ai-box__nomodel-actions {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+}
+
+/* ── Zone 2: 主输入区 ── */
+.markdown-ai-box__batch,
+.markdown-ai-box__beat {
+    margin: 0;
+    padding: 6px 12px 0;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+}
+
+.markdown-ai-box__composer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 10px 6px 12px;
+}
+
+.markdown-ai-box__input-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.markdown-ai-box__editor-wrap {
+    flex: 1;
+    min-width: 0;
+    min-height: 36px;
+    transition: height var(--motion-move) var(--ease-layout);
+}
+
+.markdown-ai-box__editor-wrap.is-expanded {
+    height: 210px;
+}
+
+.markdown-ai-box__editor-wrap :deep(.prompt-editor__prosemirror) {
+    padding: 4px 0;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+.markdown-ai-box__expand-btn {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+/* 空态 4 快速引导 chips */
+.markdown-ai-box__guide {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 2px;
+}
+
+.markdown-ai-box__guide-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid color-mix(in srgb, var(--text-main) 8%, transparent);
+    border-radius: var(--radius-button-sm);
+    background: color-mix(in srgb, var(--bg-subtle) 85%, var(--bg-panel));
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-ai-box__guide-chip:hover {
+    border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
+    background: var(--bg-panel);
+    color: var(--text-main);
+}
+
+.markdown-ai-box__guide-icon {
+    width: 13px;
+    height: 13px;
+}
+
+.markdown-ai-box__guide-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: var(--radius-pill);
+    background: var(--status-warning-accent);
+}
+
+/* ── Zone 3: 底工具栏（28px 统一行高，0px 悬停挪位，至多 1 枚实底主按钮） ── */
+.markdown-ai-box__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 40px;
+    padding: 5px 10px 7px;
+    border-top: 1px solid color-mix(in srgb, var(--divider) 70%, transparent);
+}
+
+.markdown-ai-box__footer-left {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 3px;
+}
+
+.markdown-ai-box__footer-right {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 5px;
+    margin-inline-start: auto;
+}
+
+.markdown-ai-box__tool-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: var(--control-h-sm);
+    height: var(--control-h-sm);
+    padding: 0 7px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-button-sm);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-ai-box__tool-btn:hover {
+    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+
+.markdown-ai-box__tool-btn.is-outlined {
+    border-color: var(--control-outline);
+    background-color: color-mix(in srgb, var(--bg-panel) 84%, var(--bg-subtle));
+    color: var(--text-main);
+    font-weight: var(--weight-medium);
+}
+
+.markdown-ai-box__tool-btn.is-outlined:hover {
+    border-color: var(--control-outline-hover);
+}
+
+.markdown-ai-box__tool-btn.is-active {
+    border-color: color-mix(in srgb, var(--accent-main) 24%, transparent);
+    background-color: var(--accent-bg);
+    color: var(--accent-text);
+}
+
+.markdown-ai-box__tool-btn.is-icon {
+    width: var(--control-h-sm);
+    padding: 0;
+}
+
+.markdown-ai-box__tool-icon {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+.markdown-ai-box__model-slot {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+}
+
+.markdown-ai-box__whisper {
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
 }
 
 .markdown-ai-box__pager {
     display: inline-flex;
     align-items: center;
+    color: var(--text-secondary);
     font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
 }
 
-/* 发送与停下照聊天输入框的那一枚：没话可说时退成浅底，有话才亮；停下用危险色。 */
-.markdown-ai-box__tail .markdown-ai-box__primary {
-    width: 28px;
-    height: 28px;
-    margin-inline-start: 3px;
-    border: var(--border-w) solid transparent;
-    border-radius: var(--radius-control);
+.markdown-ai-box__action-btn {
+    height: var(--control-h-sm);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+}
+
+/* 一体式“收下第 N 处 ↵ | ▾”拆分主按钮 */
+.markdown-ai-box__split {
+    display: inline-flex;
+    align-items: stretch;
+    border-radius: var(--radius-button-md);
     background: var(--accent-main);
+    box-shadow: var(--button-primary-shadow);
     color: var(--text-inverse);
 }
 
-.markdown-ai-box__tail .markdown-ai-box__primary:disabled {
-    border-color: var(--divider);
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
-    color: var(--text-muted);
-    opacity: 1;
+.markdown-ai-box__split[data-disabled] {
+    opacity: 0.55;
 }
 
-.markdown-ai-box__tail .markdown-ai-box__primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent-main) 86%, var(--text-main));
-}
-
-.markdown-ai-box__tail .markdown-ai-box__primary.is-stop {
-    background: var(--status-danger);
-}
-
-.markdown-ai-box__tail .markdown-ai-box__primary.is-stop:hover {
-    background: color-mix(in srgb, var(--status-danger) 86%, var(--text-main));
-}
-
-.markdown-ai-box__presets {
+.markdown-ai-box__split-main {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 28px;
-    padding-inline: 8px;
-    border-radius: var(--radius-button-sm);
-    color: var(--text-muted);
-    font-size: 12px;
-    line-height: 18px;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    height: var(--control-h-sm);
+    padding: 0 9px 0 10px;
+    border-radius: var(--radius-button-md) 0 0 var(--radius-button-md);
+    color: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     white-space: nowrap;
-}
-
-.markdown-ai-box__presets > :first-child {
-    width: 13px;
-    height: 13px;
-}
-
-.markdown-ai-box__presets:hover,
-.markdown-ai-box__presets[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--text-main) 8.5%, transparent);
-    color: var(--text-main);
-}
-
-/*
- * 清单压不下时只有它在里面滚，上面一行一直在。
- *
- * 三列由清单定、每一行用 subgrid 跟着：图标列对齐输入框左边的图标，名字列对齐框里的字（`--ai-indent`），
- * 名字列宽取最长的那个名字，说明从同一条竖线起。
- */
-.markdown-ai-box > .markdown-ai-box__list {
-    position: relative;
-    display: grid;
-    min-height: 0;
-    flex: 0 1 auto;
-    align-content: start;
-    /* 首列含行的 6px 左内距：subgrid 行的内距占在两端的列里。 */
-    grid-template-columns: 21px max-content minmax(0, 1fr);
-    column-gap: 8px;
-    row-gap: 1px;
-    overflow-y: auto;
-    padding: 7px 8px 6px;
-    background: color-mix(in srgb, var(--bg-subtle) 54%, transparent);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent);
-    scrollbar-color: color-mix(in srgb, var(--text-main) 18%, transparent) transparent;
-    scrollbar-width: thin;
-}
-
-.markdown-ai-box__preset {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-    align-items: center;
-    height: 30px;
-    padding-inline: 6px 8px;
-    border-radius: 7px;
-    text-align: start;
+    cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-.markdown-ai-box__preset[data-active] {
-    background: color-mix(in srgb, var(--text-main) 8.5%, transparent);
+.markdown-ai-box__split-main:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.1);
 }
 
-.markdown-ai-box__icon {
-    width: 15px;
-    height: 15px;
-    color: var(--text-secondary);
+.markdown-ai-box__split-main:disabled {
+    cursor: default;
 }
 
-.markdown-ai-box__name {
-    color: var(--text-main);
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 19.5px;
-    white-space: nowrap;
+.markdown-ai-box__split-caret {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: var(--control-h-sm);
+    border-left: 1px solid color-mix(in srgb, var(--text-inverse) 22%, transparent);
+    border-radius: 0 var(--radius-button-md) var(--radius-button-md) 0;
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-.markdown-ai-box__desc {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: 12px;
-    line-height: 18px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.markdown-ai-box__split-caret:hover {
+    background: rgb(255 255 255 / 0.14);
 }
 
-.markdown-ai-box__count {
-    padding-inline-end: 4px;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
+/* ── 状态与错误提示 ── */
 .markdown-ai-box__stat {
     display: flex;
     gap: 10px;
     margin: 0;
-    padding: 0 14px 9px var(--ai-indent);
+    padding: 0 12px 6px;
     color: var(--text-muted);
     font-size: var(--text-xs);
-    line-height: 18px;
-}
-
-/* 与输入那一行隔开一点，自己成一块；它的字与输入框里的字对齐。 */
-.markdown-ai-box > .markdown-ai-box__failure {
-    margin: 1px 8px 8px;
-    padding: 5px 5px 5px 9px;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--status-danger) 5%, transparent);
+    line-height: 1.5;
 }
 
 .markdown-ai-box__cut {
@@ -729,13 +2616,13 @@ function move(by: number): void {
     display: flex;
     align-items: center;
     gap: 8px;
+    margin: 0 10px 6px;
     padding: 5px 10px;
-    border-radius: 7px;
-    margin: 1px 8px 8px;
-    background: color-mix(in srgb, var(--status-danger) 5%, transparent);
+    border-radius: var(--radius-button-sm);
+    background: var(--status-danger-bg);
     color: var(--status-danger);
     font-size: var(--text-xs);
-    line-height: 18px;
+    line-height: 1.5;
 }
 
 .markdown-ai-box__note > :first-child {
@@ -744,26 +2631,75 @@ function move(by: number): void {
     height: 13px;
 }
 
-/* 一行放不下输入框时，几个按钮落到下一行，主按钮仍在最右。 */
-@container (max-width: 520px) {
-    .markdown-ai-box:is([data-phase="review"], [data-phase="prompt"]) .markdown-ai-box__write {
+.markdown-ai-box > .markdown-ai-box__failure {
+    margin: 0 10px 6px;
+    padding: 5px 8px;
+    border-radius: var(--radius-button-sm);
+}
+
+/* ── 容器响应式（900px / 520px 零溢出） ── */
+@container (max-width: 620px) {
+    .markdown-ai-box__hide-medium {
+        display: none;
+    }
+}
+
+@container (max-width: 500px) {
+    .markdown-ai-box__hide-narrow {
+        display: none;
+    }
+
+    .markdown-ai-box__session-trigger {
+        max-width: 112px;
+    }
+
+    .markdown-ai-box__footer {
         flex-wrap: wrap;
-        row-gap: 2px;
+        row-gap: 6px;
     }
 
-    .markdown-ai-box:is([data-phase="review"], [data-phase="prompt"]) .markdown-ai-box__input {
-        flex-basis: 55%;
+    .markdown-ai-box__editor-wrap.is-expanded {
+        height: 170px;
     }
 
-    .markdown-ai-box:is([data-phase="review"], [data-phase="prompt"]) .markdown-ai-box__tail {
-        flex-basis: 100%;
-        justify-content: flex-end;
+    .markdown-ai-box__place-row {
+        grid-template-columns: 20px 1fr auto;
+    }
+
+    .markdown-ai-box__place-note-wrap {
+        grid-column: 2 / -1;
+    }
+}
+
+@keyframes markdown-ai-orb-pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.48;
+    }
+}
+
+@keyframes markdown-ai-bead-breathe {
+    0%, 100% {
+        box-shadow: 0 0 0 1px var(--status-info-border);
+    }
+
+    50% {
+        box-shadow: 0 0 0 3px var(--status-info-bg);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .markdown-ai-box__pulse {
+    .markdown-ai-box__orb[data-tone="streaming"],
+    .markdown-ai-box__bead[data-state="writing"] {
         animation: none;
+    }
+
+    .markdown-ai-box__editor-wrap,
+    .markdown-ai-box__chevron {
+        transition: none;
     }
 }
 </style>

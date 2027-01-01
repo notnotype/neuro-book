@@ -124,9 +124,11 @@ export function scrollForCaret(bottom: number, area: Area, side: Side | "docked"
     return Math.max(0, bottom - limit);
 }
 
-/** 停在底部时离稿面底缘多远：与撤回条、下一拍带子同一条线。 */
-const DOCK_GAP = 16;
-/** 停在底部时两边至少各让出这么宽：右下角是收起来的写作搭子（头像 48、离边 12），窄窗口里会压住“收下”。左边一样让，框还在版心正中。 */
+/** 停在底部时离稿面底缘多远：与松烟墨底条、撤回条同一条基线。 */
+const DOCK_GAP = 14;
+/** 停在底部轻舱上缘与目标改稿末行之间的安全余量（≥30px，确保 0px 遮挡改稿末行）。 */
+const DOCK_CLEAR_GAP = 34;
+/** 停在底部时两边至少各让出这么宽：右下角是收起来的写作搭子（头像 48、离边 12），窄窗口里不压住轻舱操作。左边一样让，框还在版心正中。 */
 const DOCK_ASIDE = 68;
 
 /** 停在底部时放在版心正中；宽度同浮在旁边时，稿面窄时再收一点。 */
@@ -135,10 +137,10 @@ export function dockSpan(column: {readonly left: number; readonly width: number}
     return {left: inset(column.left + (column.width - width) / 2, width, area), width};
 }
 export const dockTop = (area: Area, height: number): number => Math.round(area.height - DOCK_GAP - height);
-/** 预设清单展开时也留出上面一截正文。 */
-export const dockRoom = (area: Area): number => Math.max(CARD_MIN, Math.floor(area.height * 0.6));
-/** 停在底部的框上面还露着多少稿面。 */
-export const dockClear = (area: Area, height: number): Area => ({width: area.width, height: Math.max(0, dockTop(area, height) - CARD_GAP)});
+/** 抽屉或大编辑框展开时也留出上面一截正文。 */
+export const dockRoom = (area: Area): number => Math.max(CARD_MIN, Math.floor(area.height * 0.68));
+/** 停在底部的框上面还露着多少安全稿面（扣掉 DOCK_CLEAR_GAP 确保改稿末行 0px 遮挡）。 */
+export const dockClear = (area: Area, height: number): Area => ({width: area.width, height: Math.max(0, dockTop(area, height) - DOCK_CLEAR_GAP)});
 
 /**
  * 把那一处整个露出来要往下滚多少（负数是往上），已经露全时为 0。只差末尾几行时滚到刚好露全，不大动；整个在外面时放到上部三分之一；比露出来的

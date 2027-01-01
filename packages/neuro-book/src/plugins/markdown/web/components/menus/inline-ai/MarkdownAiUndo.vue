@@ -1,14 +1,15 @@
 <script setup lang="ts">
-/** 刚收下、刚全部退回改稿后的撤回条（同名 .md）。 */
-import {computed} from "vue";
+/** 刚收下、刚全部退回改稿后的撤回条（同名 .md）：带 8 秒轻柔进度条，悬停暂停同步。 */
+import {computed, ref} from "vue";
 
 import {Button, IconButton} from "@notnotype/nb-ui/components";
 
 import {usePluginText} from "nbook/shared/use-plugin-text";
 
 import type zhCN from "../../../../locales/zh-CN.json";
+import {UNDO_BAR_MS} from "./session";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     kind: "rewrite" | "insert";
     /** 收下了几处；一次撤回全部。只是退回时为 0。 */
     places: number;
@@ -18,7 +19,9 @@ const props = defineProps<{
     untouchedComments?: number;
     /** 撤销的按键写法，按平台写好。 */
     shortcut: string;
-}>();
+    /** 自动收起时长（毫秒），与 `session.ts` 保持一致。 */
+    durationMs?: number;
+}>(), {durationMs: UNDO_BAR_MS});
 const emit = defineEmits<{
     (event: "undo"): void;
     /** 把退回的几处找回来。 */
@@ -28,6 +31,20 @@ const emit = defineEmits<{
     (event: "hold", hold: boolean): void;
 }>();
 const text = usePluginText<typeof zhCN>("nbook.markdown");
+
+const holding = ref(false);
+const cycle = ref(0);
+
+function onEnter(): void {
+    holding.value = true;
+    emit("hold", true);
+}
+function onLeave(): void {
+    holding.value = false;
+    cycle.value += 1;
+    emit("hold", false);
+}
+
 const said = computed(() => {
     const base = (() => {
         if (props.dropped > 0) return props.places > 0 ? text("ai.appliedSome", {count: props.places, dropped: props.dropped}) : text("ai.dropped", {count: props.dropped});
@@ -38,12 +55,28 @@ const said = computed(() => {
     if (props.places > 0 && untouched > 0) return `${base} · ${text("ai.untouchedComments", {count: untouched})}`;
     return base;
 });
+
+const progressStyle = computed(() => ({
+    animationDuration: `${String(props.durationMs)}ms`,
+    animationPlayState: holding.value ? "paused" : "running",
+}));
 </script>
 
 <template>
-    <div class="markdown-ai-undo nb-surface-glass-elevated" role="status" data-inline-ai-undo @pointerenter="emit('hold', true)" @pointerleave="emit('hold', false)">
+    <div class="markdown-ai-undo nb-surface-glass-elevated" role="status" data-inline-ai-undo @pointerenter="onEnter" @pointerleave="onLeave">
         <span class="markdown-ai-undo__dot" :data-dropped="props.places === 0 && props.dropped > 0 ? '' : undefined" aria-hidden="true" />
         <span class="markdown-ai-undo__said" :title="said">{{ said }}</span>
+        <div
+            v-if="props.places > 0 || props.dropped > 0"
+            class="markdown-ai-undo__progress"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-label="said"
+            data-inline-ai-undo-progress
+        >
+            <div :key="cycle" class="markdown-ai-undo__progress-fill" :data-dropped="props.places === 0 && props.dropped > 0 ? '' : undefined" :style="progressStyle" />
+        </div>
         <Button v-if="props.dropped > 0" size="xs" variant="secondary" data-inline-ai-restore @mousedown.prevent @click="emit('restore')">{{ text("ai.restore") }}</Button>
         <Button v-if="props.places > 0" size="xs" variant="secondary" :kbd="props.shortcut" data-inline-ai-undo-action @mousedown.prevent @click="emit('undo')">{{ text("ai.undo") }}</Button>
         <IconButton size="xs" icon-class="i-lucide-x" :title="text('ai.dismiss')" :aria-label="text('ai.dismiss')" @mousedown.prevent @click="emit('close')" />
@@ -58,7 +91,7 @@ const said = computed(() => {
     gap: 10px;
     height: 34px;
     padding: 0 6px 0 12px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-menu);
     color: var(--text-main);
     font-size: var(--text-xs);
     white-space: nowrap;
@@ -74,11 +107,50 @@ const said = computed(() => {
     flex: none;
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     background: var(--status-success);
 }
 
 .markdown-ai-undo__dot[data-dropped] {
     background: var(--text-muted);
+}
+
+.markdown-ai-undo__progress {
+    flex: none;
+    width: 36px;
+    height: 3px;
+    overflow: hidden;
+    border-radius: var(--radius-inline);
+    background: var(--divider);
+}
+
+.markdown-ai-undo__progress-fill {
+    width: 100%;
+    height: 100%;
+    background: var(--status-success);
+    transform-origin: left center;
+    animation-name: markdown-ai-undo-drain;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+}
+
+.markdown-ai-undo__progress-fill[data-dropped] {
+    background: var(--text-muted);
+}
+
+@keyframes markdown-ai-undo-drain {
+    from {
+        transform: scaleX(1);
+    }
+
+    to {
+        transform: scaleX(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .markdown-ai-undo__progress-fill {
+        animation: none;
+    }
 }
 </style>

@@ -51,9 +51,18 @@
             }
         },
         "handoff": "转交写作搭子",
+        "handoffShort": "转交搭子",
+        "handoffHint": "把选区与已写要求转交写作搭子继续聊",
+        "handoffContext": "围绕这几处原文：{{quotes}}",
         "placeholder": "想怎么改，回车发送；再选几个字能一起改",
         "placeholderInsert": "接下来写什么，回车开始；也可以先选几个字来改",
         "placeholderBeat": "这条节拍有什么要求，回车开始",
+        "placeholderChat": "直接问这章的剧情、人物动机或伏笔，不会改动正文…",
+        "placeholderBridge": "交代前后两段之间想怎么过渡，回车补写…",
+        "placeholderEmpty": "交代写作助手做什么，输入 @ 引用设定或 $ 调技能…",
+        "placeholderExpanded": "大编辑区：回车换行，Ctrl+回车发送。输入 @ 引用设定或 $ 调技能…",
+        "placeholderReviewAt": "不满意就再说一句，或点下方「预设」微调第 {{number}} 处…",
+        "presetsHint": "常用改写预设（点选只填字，不直接发送）",
         "cancel": "取消",
         "stop": "停下",
         "caution": "留意：{{text}}",
@@ -65,6 +74,7 @@
         "same": "和原文一样，没有改动",
         "cut": "没写完，停在半截；后面的原文没动",
         "accept": "收下",
+        "acceptPlace": "收下第 {{number}} 处",
         "acceptSome": "收下 {{count}} 处",
         "reject": "退回",
         "again": "换一版",
@@ -79,6 +89,150 @@
         "appliedInsert": "新稿已写进正文",
         "undo": "撤回",
         "dismiss": "关闭提示",
+        "mode": {
+            "chat": {
+                "label": "对话",
+                "desc": "只问答推演，不改正文"
+            },
+            "rewrite": {
+                "label": "改写",
+                "desc": "按要求原位重写选区"
+            },
+            "polish": {
+                "label": "润色",
+                "desc": "保留原意，打磨文气节奏"
+            },
+            "expand": {
+                "label": "扩写",
+                "desc": "补细动作、感官与留白"
+            },
+            "shorten": {
+                "label": "缩写",
+                "desc": "去水分，压紧句式"
+            },
+            "continue": {
+                "label": "续写",
+                "desc": "从正文光标处往下接写"
+            },
+            "bridge": {
+                "label": "承接",
+                "desc": "补出前后两段之间的过渡"
+            }
+        },
+        "send": {
+            "chat": "提问",
+            "rewrite": "改写",
+            "polish": "润色",
+            "expand": "扩写",
+            "shorten": "缩写",
+            "continue": "续写",
+            "bridge": "承接",
+            "comments": "按 {{count}} 处批注改写"
+        },
+        "dock": {
+            "title": "写作助手",
+            "hintIdle": "随时交代",
+            "hintAnnotations": "载入先标后改",
+            "hintGenerating": "专心看正文，随时点开",
+            "hintDiff": "回到绿笔对照或继续微调",
+            "generating": "正在写…",
+            "generatingAt": "正在改第 {{current}}/{{total}} 处…",
+            "queued": "队列 {{count}}",
+            "pendingDiff": "{{count}} 处绿笔待收",
+            "pendingAnnotations": "{{count}} 条批注待改",
+            "stopHint": "停止生成并保留已写内容",
+            "ariaGenerating": "展开写作助手查看生成进度"
+        },
+        "rail": {
+            "generatingAt": "正在改第 {{current}}/{{total}} 处",
+            "pendingDiff": "{{count}} 处改稿待收",
+            "loadedComments": "已载入 {{count}} 条批注",
+            "selectedPlaces": "已圈选 {{count}} 处",
+            "overview": "总览",
+            "notes": "说明",
+            "tuneNotes": "微调意见",
+            "thinkingSeconds": "思考 {{seconds}}s",
+            "queue": "队列 {{count}}",
+            "rush": "一键出完",
+            "rushHint": "跳过逐字打出，立刻显示完整结果",
+            "reply": "Agent 回复",
+            "history": "记录 {{count}}",
+            "openRight": "打开到右栏",
+            "openRightHint": "在右侧对话面板承接本会话",
+            "newTopic": "换话题",
+            "collapseHint": "收起为松烟墨底条 (Esc)"
+        },
+        "session": {
+            "current": "当前行内会话",
+            "untitled": "未命名会话",
+            "newHint": "新建行内会话",
+            "turns": "{{count}} 轮"
+        },
+        "drawer": {
+            "collapse": "收起",
+            "placesCommentsTitle": "先标后改 · 原地微调各处意见（不动原文批注）",
+            "placesOverviewTitle": "多处执行总览 · 悬停高亮正文，点击直达对应段落",
+            "thinkingTitle": "思考与修改说明",
+            "thinkingWaiting": "模型正在思考这一轮改法…",
+            "thinkingEmpty": "本轮模型未返回单独的思考过程或修改说明。",
+            "queueTitle": "待发队列（{{count}} 条）",
+            "queuePausedTitle": "待发队列（已暂停 · {{count}} 条）",
+            "replyTitle": "写作助手回复",
+            "replyStreaming": "正在整理回复…",
+            "replyEmpty": "还没有对话回复。"
+        },
+        "history": {
+            "titleWithSession": "历史对话 · {{title}}",
+            "switchSession": "切会话",
+            "empty": "这个会话还没有历史记录。",
+            "copy": "复制",
+            "statusDone": "已完成",
+            "statusStopped": "已停下",
+            "statusFailed": "未完成"
+        },
+        "noModel": {
+            "railTitle": "写作助手尚未接通模型",
+            "title": "还没有接入可用模型",
+            "desc": "行内改写与对话至少需要启用一个模型。在设置里填入密钥即可直接开始，密钥仅存于本机。",
+            "retry": "重新检测",
+            "setup": "去设置模型"
+        },
+        "guide": {
+            "ask": "问这章",
+            "audit": "审改全章",
+            "continue": "光标处续写",
+            "comments": "载入 {{count}} 条待改批注",
+            "askPrompt": "这一章的节奏和人物反应自然吗？",
+            "auditPrompt": "通读这一章，找出节奏拖沓或情绪太直白的句子帮我局部精修",
+            "continuePrompt": "接着当前光标处往下续写一段"
+        },
+        "editor": {
+            "expand": "展开多行大编辑区",
+            "collapse": "收起大编辑区"
+        },
+        "mention": {
+            "triggerHint": "输入 @ 引用设定/章节，或 $ 调用技能",
+            "title": "引用作品文件或写作技能",
+            "filesGroup": "作品设定与章节",
+            "skillsGroup": "写作技能",
+            "empty": "没有匹配的文件或技能",
+            "skillsTitle": "写作技能",
+            "skillsEmpty": "暂无可用技能"
+        },
+        "footer": {
+            "queueWhisper": "↵ 补充 · ⌃↵ 稍后",
+            "expandedSendWhisper": "⌃↵ 发送",
+            "enqueue": "加入队列 ↵",
+            "resumeQueue": "继续执行 ↵",
+            "batchHint": "全部收下或全部退回"
+        },
+        "float": {
+            "dock": "落底",
+            "dockHint": "落到底部轻舱，方便多处改写与展开抽屉",
+            "saveComment": "存为批注",
+            "saveCommentHint": "将选中文字与已写意见存为正文批注",
+            "rewriteThis": "改这句"
+        },
         "away": {
             "prompt": "有一句要求还没写完",
             "streaming": "正在改前面那一段",
@@ -148,6 +302,7 @@
         "byPlanInsert": "接着往下写",
         "refineLabel": "接着改的要求",
         "showPlain": "只看新稿",
+        "showPlainShort": "新稿",
         "placeholderMany": "这几处想怎么改",
         "placeholderComments": "还有要补充的就写在这里，回车按各处意见改",
         "missing": "这一处没写出来",
@@ -164,7 +319,13 @@
             "drop": "不说这一处",
             "next": "下一处",
             "acceptAll": "全部收下",
+            "acceptAllCount": "全部收下（{{count}} 处）",
             "rejectAll": "全部退回",
+            "rejectAllCount": "全部退回（{{count}} 处）",
+            "statusWriting": "正在写…",
+            "statusWaiting": "排队中",
+            "statusReady": "待确认",
+            "statusMissing": "未写到",
             "full": "一句话最多说 {{count}} 处，正在写、还没写完的几处也算在内",
             "tooMany": "一句话最多说 {{count}} 处，去掉几处再发",
             "overflow": "一次最多改 {{limit}} 处，先改前 {{limit}} 条批注；还有 {{rest}} 条待处理，本批完成后继续",
