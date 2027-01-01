@@ -149,7 +149,7 @@ function onScroll(event: Event): void {
             <div v-for="group in groups" :key="group.key" class="arl__group" role="group" :aria-label="grouped ? groupLabel(group) : undefined">
                 <div v-if="grouped && group.task !== undefined" class="arl__group-head">
                     <!-- 只看一次运行时组头照写：它就是这一页在看的东西。 -->
-                    <span class="arl__group-session" :title="groupLabel(group)" data-request-task>{{ groupLabel(group) }}</span>
+                    <span class="arl__group-session arl__group-session--task" :title="groupLabel(group)" data-request-task>{{ groupLabel(group) }}</span>
                     <span class="arl__group-time">{{ formatClock(group.startedAt, locale) }}</span>
                 </div>
                 <div v-else-if="grouped" class="arl__group-head">
@@ -302,6 +302,10 @@ function onScroll(event: Event): void {
     font-weight: var(--weight-medium);
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+/* 后台任务的组头只有这一段，末尾是哪一章：给足整行，不按会话名那样截短。 */
+.arl__group-session--task {
+    max-width: none;
 }
 .arl__group-turn {
     flex: none;
