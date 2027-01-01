@@ -427,6 +427,17 @@
         "capabilities": "能力",
         "collapsed": "{{count}} 个模型"
     },
+    "choice": {
+        "follow": "跟随默认",
+        "followHint": "跟随默认时用“{{role}}”",
+        "unbound": "没选模型",
+        "unavailable": "不可用",
+        "serviceUnavailable": "模型服务不可用",
+        "modelGone": "这个模型现在用不了",
+        "roleGone": "这项用途已经不在了",
+        "roleUnbound": "“{{role}}”还没选模型",
+        "roleBroken": "“{{role}}”选的模型现在用不了"
+    },
     "roles": {
         "title": "默认模型",
         "rule": "不同用途默认用哪个模型。聊天里没另选时，用“主力”。没选模型的，用到时会报错，不会自动换别的。",

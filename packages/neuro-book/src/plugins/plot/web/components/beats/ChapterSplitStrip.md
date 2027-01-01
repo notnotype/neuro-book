@@ -7,8 +7,8 @@
 
 纸卡标题下面的一块说明，合同见 [`plot.split`](../../../../../../../../docs/specs/plot/split.md) 输出 10 与“失败与恢复”。
 
-- 没拆成：淡红底，`role="alert"`。写出了什么事、粗纲动没动、怎么办；要换密钥、换模型的给“去设置”，看着节拍时给“回到粗纲修改”。重试在底栏，这里不重复。
-- 还没接模型（`isNoModel(code)`）：暖底，`role="status"`。写现在照常能做什么，给“去设置”“自己记节拍”。收起由底栏的“收起提示”管。
+- 没拆成：淡红底，`role="alert"`。写出了什么事、粗纲动没动、怎么办，右上角可点收起；要换密钥、换模型的给“去设置”：给拆节拍单独选了模型、或写了额外要求而回话认不出来的，打开“拆节拍”那一处，别的发 `models`。看着节拍时给“回到粗纲修改”。重试在底栏，这里不重复。
+- 还没接模型（`isNoModel(code)`）：暖底，`role="status"`。写现在照常能做什么，给“去设置”“自己记节拍”，右上角与底栏均可收起。
 
 ## 数据
 
@@ -18,9 +18,9 @@ type Props = {
     onDraft: boolean; // 眼前就是粗纲，不给“回到粗纲修改”
     noteless?: boolean; // 这里没有节拍可记，不给“自己记节拍”
 };
-type Emits = {back: []; note: []; models: []};
+type Emits = {back: []; note: []; models: []; dismiss: []};
 ```
 
 ## 隐藏通道理由
 
-- `state:inject`：经 `usePlotText()` 取翻译端口。
+- `state:inject`：经 `usePlotText()` 取翻译端口；经 `SPLIT_PLACE`（[`split-place.ts`](../../beats/split-place.ts)）读“拆节拍”设置、打开那一处。两个视图都画它，都不用知道这些设置；没给时“去设置”一律发 `models`。

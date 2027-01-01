@@ -37,6 +37,8 @@ const EMPTY_TOTALS: RequestTraceTotals = {count: 0, input: 0, cacheRead: 0, cost
 function listInput(query: RequestTraceQuery) {
     return {
         ...(query.sessions === undefined ? {} : {sessions: [...query.sessions]}),
+        ...(query.taskKinds === undefined ? {} : {taskKinds: [...query.taskKinds]}),
+        ...(query.tasks === undefined ? {} : {tasks: [...query.tasks]}),
         ...(query.purposes === undefined ? {} : {purposes: [...query.purposes]}),
         ...(query.statuses === undefined ? {} : {statuses: [...query.statuses]}),
         ...(query.models === undefined ? {} : {models: [...query.models]}),
@@ -61,7 +63,7 @@ export class RequestsPage {
     readonly rows: ShallowRef<readonly RequestRowView[]> = shallowRef([]);
     readonly list: ShallowRef<RequestTraceListState> = shallowRef({state: "loading", more: false});
     readonly totals: ShallowRef<RequestTraceTotals> = shallowRef(EMPTY_TOTALS);
-    readonly facets: ShallowRef<RequestTraceFacets> = shallowRef({sessions: [], models: []});
+    readonly facets: ShallowRef<RequestTraceFacets> = shallowRef({sessions: [], taskKinds: [], models: []});
     readonly query: ShallowRef<RequestTraceQuery> = shallowRef({});
     /** 按别的排序时来了的新请求（不插进列表，点了刷新）。 */
     readonly pending: ShallowRef<number> = shallowRef(0);
@@ -145,8 +147,19 @@ export class RequestsPage {
         await this.refresh();
     }
 
-    /** 命令“查看模型请求”（输出 26）：带会话时只看它，带请求序号时选中那一次；什么都不带时沿用现有的筛选。 */
-    async open(target: {readonly sessionId?: string; readonly request?: number}): Promise<void> {
+    /** 命令“查看模型请求”（输出 26）：带会话时只看它，带请求序号时选中那一次；带一件事（一次运行）时只看它发的；什么都不带时沿用现有的筛选。 */
+    async open(target: {readonly sessionId?: string; readonly request?: number; readonly task?: string}): Promise<void> {
+        if (target.task !== undefined) {
+            this.query.value = {...(this.query.value.sort === undefined ? {} : {sort: this.query.value.sort}), tasks: [target.task]};
+            this.search.value = "";
+            this.hits.value = null;
+            // 从那次运行点过来：右边也要是它的，不留着上次看的那一条。
+            this.selected.value = null;
+            this.detail.value = {state: "idle"};
+            this.#pick = true;
+            if (this.#release !== null) await this.refresh();
+            return;
+        }
         if (target.sessionId === undefined) return;
         this.query.value = {...(this.query.value.sort === undefined ? {} : {sort: this.query.value.sort}), sessions: [target.sessionId]};
         // 要看的是这个会话的请求：上一次留下的查找词会把列表换成命中行，要选中的那次可能不在里面。

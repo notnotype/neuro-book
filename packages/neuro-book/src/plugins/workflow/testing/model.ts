@@ -111,6 +111,8 @@ export interface ScriptedModel {
     readonly metas: Array<ModelCallMeta | undefined>;
     readonly resolvedRoles: string[];
     boundRoles: Set<string>;
+    /** 能直接指名的模型（`<服务商>/<模型>`）。 */
+    readonly known: Set<string>;
     infoOverrides: Partial<ModelInfo>;
     queue(...replies: readonly Reply[]): void;
     fallback: Reply;
@@ -122,11 +124,13 @@ export function scriptedModel(): ScriptedModel {
     const port: ModelPort = {
         resolve: (query) => {
             if (model.unresolved !== null) return {ok: false, code: model.unresolved};
-            const role = query.role ?? "main";
+            const chosen = query.role === undefined ? query.settings.model : null;
+            if (chosen !== null && !chosen.startsWith("role:") && !model.known.has(chosen)) return {ok: false, code: "unknown-model"};
+            const role = query.role ?? (chosen?.startsWith("role:") === true ? chosen.slice("role:".length) : "main");
             if (!model.boundRoles.has(role)) return {ok: false, code: "role-unbound"};
             model.resolvedRoles.push(role);
             const baseInfo: ModelInfo = {
-                id: `fake/${role}`,
+                id: chosen !== null && model.known.has(chosen) ? chosen : `fake/${role}`,
                 contextWindow: 200_000,
                 maxOutput: 16_384,
                 capabilities: {vision: false, thinking: false},
@@ -159,6 +163,7 @@ export function scriptedModel(): ScriptedModel {
         metas: [],
         resolvedRoles: [],
         boundRoles: new Set(["main", "fast"]),
+        known: new Set(),
         infoOverrides: {},
         queue: (...replies) => void queue.push(...replies),
         fallback: replied("draft"),

@@ -26,16 +26,13 @@ const props = withDefaults(defineProps<{
     split: ChapterSplitUi;
     /** 此刻不能写的原因：不能开拆。 */
     blocked?: string | null;
-    /** 对上以后有地方去看细纲。 */
-    outline?: boolean;
     /** 左边那句由外面说（刚撤回了什么），这里只留接着做的那一步。 */
     replied?: boolean;
     /** 拆到第几条已经画在上面的纸卡里（`ChapterSplitProgress`），这里不再数。 */
     counted?: boolean;
     /** 只说左边那句：右边那一步由外面给。 */
     stepless?: boolean;
-}>(), {blocked: null, outline: false, replied: false, counted: false, stepless: false});
-const emit = defineEmits<{outline: []}>();
+}>(), {blocked: null, replied: false, counted: false, stepless: false});
 
 const text = usePlotText();
 const slot = computed(() => props.drafts.slot(props.chapterId));
@@ -104,7 +101,7 @@ const next = computed<Step | null>(() => {
     if (split.behind.value) return {id: "split", label: text(before ? "cheat.split.update" : "cheat.split.start"), primary: true, run: () => split.start()};
     if (empty.value) return null;
     if (!before) return {id: "again", label: text("cheat.split.again"), run: () => split.start(true)};
-    return props.outline ? {id: "outline", label: text("cheat.goOutline"), run: () => emit("outline")} : null;
+    return null;
 });
 /** 按了以后换成下一枚（“拆出节拍”变“停下”），焦点跟着换过去，键盘不用从头再走。 */
 const go = useTemplateRef<HTMLButtonElement>("go");
@@ -120,6 +117,7 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
     <button v-else-if="slot?.phase === 'unreadable'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-draft-reread @click="props.drafts.open(props.chapterId)">{{ text("page.retry") }}</button>
     <button v-else-if="trouble === null && (props.split.state.value.kind === 'half' || said.id === 'passed' && next?.id !== 'again')" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="props.blocked !== null" data-cheat-split-again @click="props.split.start(true)">{{ text("cheat.split.again") }}</button>
     <button v-else-if="trouble === null && said.id === 'no-model' && next?.primary !== true" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-split-fold @click="props.split.fold()">{{ text("cheat.split.noModelFold") }}</button>
+    <button v-else-if="trouble === null && said.id === 'failed'" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-split-fold @click="props.split.fold()">{{ text("cheat.split.dismiss") }}</button>
     <Transition name="cp-fade">
         <button v-if="next !== null" ref="go" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cdd-go': next.primary, 'cdd-stop': next.stop}" :disabled="inert" :title="inert ? props.blocked ?? undefined : undefined" :data-cheat-split="next.id" @click="(event) => event.detail <= 1 && next?.run()"><i v-if="next.stop" class="cdd-square" aria-hidden="true" />{{ next.label }}</button>
     </Transition>
@@ -144,11 +142,6 @@ const inert = computed(() => props.blocked !== null && next.value !== null && ["
 
 .cp-dock__state[data-tone="danger"] i {
     background: var(--status-danger);
-}
-
-/* 没写进去的原因要读得全。 */
-.cp-dock__state[data-tone="warn"] .cdd-said {
-    white-space: normal;
 }
 
 .cdd-go {

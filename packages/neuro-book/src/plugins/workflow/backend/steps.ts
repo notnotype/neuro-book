@@ -11,6 +11,7 @@ import {randomUUID} from "node:crypto";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {
     CoreSettings,
+    ModelCallTask,
     ModelInfo,
     ModelPort,
     ModelRequest,
@@ -26,6 +27,7 @@ import type {
     WorkflowGraphNodeKind,
 } from "@notnotype/nb-workflow/protocol";
 
+import {isTextRef} from "@notnotype/nb-ui/text";
 import {Value} from "typebox/value";
 
 import type {ProjectsService} from "nbook/shared/projects";
@@ -78,8 +80,8 @@ export interface StepServices {
 }
 
 export interface ExecutionHooks {
-    /** 同步串行预占一次模型/子代理调用：越过 `calls` 或显式 `cost` 上限时立即抛 `FlowError("limit-reached")`。 */
-    reserveCall(): void;
+    /** 同步串行预占一次模型/子代理调用：越过 `calls` 或显式 `cost` 上限时立即抛 `FlowError("limit-reached")`。交回这是这次运行的第几次（接着做时往下数）。 */
+    reserveCall(): number;
     closeCall(usage: CallUsage): void;
     writeStarted(key: string): void;
     writeSettled(key: string): void;
@@ -117,6 +119,8 @@ export class Execution {
         readonly project: string,
         readonly flow: FlowDefinition,
         readonly origin: string | null,
+        /** 这一次做的是哪一份（章名）：模型请求的记录上写着它。 */
+        readonly note: string | null,
         private readonly hooks: ExecutionHooks,
     ) {}
 
@@ -556,12 +560,20 @@ export class Execution {
         const candidateRoles = request.roles !== undefined && request.roles.length > 0
             ? request.roles
             : [request.role ?? "main"];
-        const resolved = resolveRolesWithPort(services.models, this.flow.id, candidateRoles);
+        const resolved = request.model === undefined ? resolveRolesWithPort(services.models, this.flow.id, candidateRoles) : resolveChosen(services.models, this.flow.id, request.model);
         if (!resolved.ok) throw new FlowError(resolved.code);
 
         const {role: resolvedRole, resolution} = resolved;
         const built = modelRequest(request, resolution.info.id, resolution.info.maxOutput);
         const cacheKey = `nb:wf:${this.project}:${this.flow.id}:${request.cacheScope ?? resolvedRole}`;
+        const task: ModelCallTask = {
+            id: this.run,
+            kind: this.flow.id,
+            // 目录里的键要登记它的插件还在才解得开，记录要留十几天：退回流程 id。
+            title: isTextRef(this.flow.title) ? this.flow.id : this.flow.title,
+            ...(this.note === null ? {} : {note: this.note}),
+            step: {name: meta.stepName, key: stepKey, label: meta.label},
+        };
         const streamOpts = request.stream;
         const stripThink = streamOpts?.stripThinkTags !== false;
         const effectiveRound = streamOpts?.round ?? stepRound;
@@ -618,11 +630,19 @@ export class Execution {
         signal.addEventListener("abort", onStop, {once: true});
 
         try {
+            /** 上一次为什么没成：要重发时才有。 */
+            let lastFailure: FlowError | null = null;
             for (let resends = 0; ; resends += 1) {
                 signal.throwIfAborted();
                 if (this.#sealed) throw this.#stopped ?? new FlowError(SELECTED);
                 // 同步串行预占额度（无 await 间隙，彻底杜绝并行双尺争抢最后 1 次额度双发 HTTP）。
-                this.hooks.reserveCall();
+                let nth: number;
+                try {
+                    nth = this.hooks.reserveCall();
+                } catch (error) {
+                    // 重发时次数用完：没成的原因是上一次请求的，说“用完了次数”会让人去调上限。
+                    throw lastFailure ?? error;
+                }
 
                 if (resends > 0 && activeStream !== null) {
                     shown = "";
@@ -658,7 +678,7 @@ export class Execution {
                             if (delta.part !== "text" || delta.text === "") return;
                             show(stripThink ? stripper.push(delta.text) : delta.text);
                         },
-                        {session: cacheKey},
+                        {session: cacheKey, task, request: nth},
                     );
                 } catch (error) {
                     this.hooks.closeCall({input: 0, cached: 0, output: 0, cost: null, complete: false});
@@ -731,9 +751,8 @@ export class Execution {
                 const failure = response.error;
                 const waitMs = Math.max(RESEND_WAIT_MS, failure?.retryAfterMs ?? 0);
                 const keepShown = !salvaged && shown !== "";
-                if (failure?.retryable !== true || keepShown || resends >= MAX_RESENDS || waitMs > RESEND_WAIT_CAP_MS) {
-                    throw new FlowError(`model-${(failure?.kind ?? "provider").replaceAll("_", "-")}`, failure?.message);
-                }
+                lastFailure = new FlowError(`model-${(failure?.kind ?? "provider").replaceAll("_", "-")}`, failure?.message);
+                if (failure?.retryable !== true || keepShown || resends >= MAX_RESENDS || waitMs > RESEND_WAIT_CAP_MS) throw lastFailure;
                 await sleep(services.clock, waitMs, signal);
             }
         } catch (error) {
@@ -761,6 +780,13 @@ function resolveRolesWithPort(
         lastCode = resolution.code;
     }
     return {ok: false, code: lastCode};
+}
+
+/** 作者选的模型：不点名角色，按会话里选模型那样解析。 */
+function resolveChosen(port: ModelPort | null, profile: string, model: string): ReturnType<typeof resolveRolesWithPort> {
+    if (port === null) return {ok: false, code: "no-model"};
+    const resolution = port.resolve({settings: {...SETTINGS, model}, purpose: "background", profile});
+    return resolution.ok ? {ok: true, role: model, resolution} : {ok: false, code: resolution.code};
 }
 
 function resolveRoles(

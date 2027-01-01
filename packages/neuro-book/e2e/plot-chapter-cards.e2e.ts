@@ -103,9 +103,9 @@ test("节拍拖出来单独摆：稿纸不变窄，关面板、换章、刷新�
     await expect(panel(page).locator("[data-cheat-beat]").first()).toBeVisible();
 });
 
-test("从菜单逐张浮出八张：每张的头都露着、拖得动", async ({page}) => {
+test("从菜单逐张浮出七张：每张的头都露着、拖得动", async ({page}) => {
     await openChapterTwo(page);
-    const names = ["beats", "outline", "relations", "knowing", "present", "wants", "seeds", "due"];
+    const names = ["beats", "relations", "knowing", "present", "wants", "seeds", "due"];
     await openPlaces(page);
     for (const at of names.keys()) {
         await page.getByRole("menuitemcheckbox").nth(at).click();
@@ -132,30 +132,31 @@ test("从菜单逐张浮出八张：每张的头都露着、拖得动", async ({
     await expect(page.locator("[data-plot-card]")).toHaveCount(0);
 });
 
-test("浮着的细纲里写整章注释：Escape 先只离开输入框，字留着；记下以后能撤回", async ({page}) => {
+test("浮着的节拍里写整章注释：Escape 先只离开输入框，字留着；记下以后能撤回", async ({page}) => {
     await openChapterTwo(page);
     await openPlaces(page);
-    await page.getByRole("menuitemcheckbox", {name: "细纲"}).click();
-    const outline = card(page, "outline");
-    await expect(outline).toBeVisible();
+    await page.getByRole("menuitemcheckbox", {name: "节拍"}).click();
+    const beatsCard = card(page, "beats");
+    await expect(beatsCard).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
 
-    const notes = outline.locator("[data-cheat-outline-foot] [data-note-body]");
+    const notes = beatsCard.locator("[data-cheat-beats-foot] [data-note-body]");
     await expect(notes).toHaveCount(0);
-    await outline.locator('[data-note-open="chapter"]').click();
-    const box = outline.locator("[data-note-text]");
+    await page.locator("[data-cheat-more]:visible").click();
+    await page.getByRole("menuitem", {name: "记一句作者注释"}).click();
+    const box = beatsCard.locator("[data-note-text]");
     await expect(box).toBeFocused();
     // 不用 keyboard.type：刚聚焦就直接塞进中文，Chrome 会把光标留在开头；真实按键没有这回事。
     await box.fill("整章雨声不断");
     await page.keyboard.press("Escape");
     await expect(box).not.toBeFocused();
-    await expect(outline).toBeVisible();
+    await expect(beatsCard).toBeVisible();
     await expect(box).toHaveValue("整章雨声不断");
     await box.click();
     await page.keyboard.press("Control+Enter");
     await expect(notes).toHaveText(["整章雨声不断"]);
-    await outline.locator("[data-cheat-undo]").click();
+    await beatsCard.locator("[data-cheat-undo]").click();
     await expect(notes).toHaveCount(0);
 
     await openPlaces(page);
@@ -163,30 +164,25 @@ test("浮着的细纲里写整章注释：Escape 先只离开输入框，字留�
     await expect(page.locator("[data-plot-card]")).toHaveCount(0);
 });
 
-test("在展开的节拍里写的注释，细纲页跟在同一条下面", async ({page}) => {
+test("在节拍里写的注释：收起后仍紧跟在那一条下面，撤回和重做即时同步", async ({page}) => {
     await openChapterTwo(page);
     const row = panel(page).locator("[data-cheat-beat]").first();
-    const beat = (await row.getAttribute("data-cheat-beat"))!;
     await row.locator("[data-cheat-toggle]").click();
     await row.locator('[data-cheat-act="note"]').click();
     await expect(row.locator("[data-note-text]")).toBeFocused();
     await row.locator("[data-note-text]").fill("这里压着写");
     await row.locator("[data-note-save]").click();
     await expect(row.locator("[data-note-body]")).toHaveText(["这里压着写"]);
+    // 收起节拍行后，已写的注释依然紧跟在这条下面展示。
+    await row.locator("[data-cheat-toggle]").click();
+    await expect(row.locator("[data-note-body]")).toHaveText(["这里压着写"]);
     // 点按钮记下以后焦点还在面板里：接着按的撤回、重做都有反应。
     await page.keyboard.press("Control+z");
     await expect(row.locator("[data-note-body]")).toHaveCount(0);
     await page.keyboard.press("Control+Shift+z");
     await expect(row.locator("[data-note-body]")).toHaveText(["这里压着写"]);
-    await page.locator('[data-tab-value="outline"]').click();
-    const below = panel(page).locator(`[data-cheat-outline-beat="${beat}"] [data-note-body]`);
-    await expect(below).toHaveText(["这里压着写"]);
-    // 细纲页的底栏说正文写没写，不让别的页上的回话盖着；回到记下它的那一页，撤回还在。
-    await page.locator('[data-tab-value="write"]').click();
     await panel(page).locator("[data-cheat-undo]").click();
     await expect(row.locator("[data-note-body]")).toHaveCount(0);
-    await page.locator('[data-tab-value="outline"]').click();
-    await expect(below).toHaveCount(0);
 });
 
 test("拖条目换次序：松手落进让开的位置，撤回以后还原", async ({page}) => {
@@ -208,18 +204,142 @@ test("拖条目换次序：松手落进让开的位置，撤回以后还原", as
     await expect.poll(order).toEqual(before);
 });
 
+test("粗纲和节拍可以同时拖出来浮着，刷新后不报错、不丢卡，收回时各自回到自己那一页", async ({page}) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(`${error.name}: ${error.message}`));
+    await openChapterTwo(page);
+    await expect(panel(page).locator('[data-cheat-pane="beats"]')).toBeVisible();
+    await expect(panel(page).locator("[data-cheat-heading]")).toHaveText("节拍");
+
+    // 先把节拍卡拖出来浮着。
+    const beatsHead = page.locator('[data-scene-detach="nbook.plot.chapter-beats"]').first();
+    const beatsFrom = await boxOf(beatsHead);
+    await page.mouse.move(beatsFrom.x + beatsFrom.width * 0.62, beatsFrom.y + beatsFrom.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(580, 240, {steps: 12});
+    await page.mouse.up();
+    await expect(card(page, "beats")).toBeVisible();
+    await expect(card(page, "beats").locator("[data-cheat-heading]")).toHaveText("节拍");
+
+    // 切到粗纲页，再把粗纲卡拖出来浮着：两张卡同时浮着对着看。
+    await page.locator('[data-tab-value="draft"]:visible').click();
+    await expect(panel(page).locator("[data-cheat-draft-sheet]")).toBeVisible();
+    const draftHead = page.locator('[data-scene-detach="nbook.plot.chapter-draft"]').first();
+    const draftFrom = await boxOf(draftHead);
+    await page.mouse.move(draftFrom.x + draftFrom.width * 0.62, draftFrom.y + draftFrom.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(260, 240, {steps: 12});
+    await page.mouse.up();
+    await expect(page.locator("[data-plot-chapter-draft]")).toBeVisible();
+    await expect(card(page, "beats")).toBeVisible();
+    await expect(panel(page).locator('[data-cheat-away="draft"]')).toBeVisible();
+
+    // 刷新页面：存下的双浮窗摆法稳当地恢复，不报错、不丢卡。
+    await page.reload();
+    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
+    await expect(card(page, "beats")).toBeVisible();
+    await expect(page.locator("[data-plot-chapter-draft]")).toBeVisible();
+    expect(errors).toEqual([]);
+
+    // 收回粗纲：回到粗纲页，节拍仍浮着。
+    if (await toggle(page).getAttribute("aria-pressed") !== "true") await toggle(page).click();
+    await page.locator('[data-tab-value="draft"]:visible').click();
+    await panel(page).locator('[data-cheat-away="draft"]').click();
+    await expect(page.locator("[data-plot-chapter-draft]")).toHaveCount(0);
+    await expect(panel(page).locator("[data-cheat-draft-sheet]")).toBeVisible();
+    await expect(card(page, "beats")).toBeVisible();
+
+    // 收回节拍：回到节拍页。
+    await openPlaces(page);
+    await page.getByRole("menuitem", {name: "全部收回"}).click();
+    await expect(page.locator("[data-plot-card]")).toHaveCount(0);
+    await page.locator('[data-tab-value="beats"]:visible').click();
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-beat]").first()).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test("四页卡顶同高同基线，右栏最窄时四页仍同高且底栏严格单行", async ({page}) => {
+    await openChapterTwo(page);
+    const measureHeads = async (): Promise<Record<string, {height: number; top: number; headingTop: number}>> => {
+        const result: Record<string, {height: number; top: number; headingTop: number}> = {};
+        for (const tabValue of ["draft", "beats", "people", "seeds"] as const) {
+            const tabBtn = page.locator(`[data-tab-value="${tabValue}"]:visible`);
+            if (await tabBtn.count() > 0 && await tabBtn.getAttribute("role") === "tab") {
+                await tabBtn.click();
+            } else {
+                await page.locator("[data-cheat-tab-picker]:visible").click();
+                const labels = {draft: "粗纲", beats: "节拍", people: "人物", seeds: "伏笔"} as const;
+                await page.getByRole("menuitemradio", {name: labels[tabValue]}).click();
+            }
+            await expect(panel(page).locator("[data-cheat-pane]")).toHaveAttribute("data-cheat-pane", tabValue);
+            // 等待该页第一张卡的卡头可读（非占位态）。
+            const headSelector = tabValue === "draft"
+                ? "[data-cheat-draft-sheet] [data-cheat-head]"
+                : tabValue === "beats"
+                    ? "[data-cheat-beats-sheet] [data-cheat-head]"
+                    : `[data-cheat-${tabValue}] .cp-head`;
+            const head = panel(page).locator(headSelector).first();
+            await expect(head).toBeVisible();
+            const info = await head.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                const title = el.querySelector("h2, [data-cheat-heading], [data-cheat-label], span") ?? el;
+                const tr = title.getBoundingClientRect();
+                return {height: Math.round(r.height), top: Math.round(r.top), headingTop: Math.round(tr.top + tr.height / 2)};
+            });
+            result[tabValue] = info;
+        }
+        return result;
+    };
+
+    const wide = await measureHeads();
+    expect([wide.draft!.height, wide.beats!.height, wide.people!.height, wide.seeds!.height]).toEqual([44, 44, 44, 44]);
+    expect(Math.max(wide.draft!.top, wide.beats!.top, wide.people!.top, wide.seeds!.top) - Math.min(wide.draft!.top, wide.beats!.top, wide.people!.top, wide.seeds!.top)).toBeLessThanOrEqual(1);
+    expect(Math.max(wide.draft!.headingTop, wide.beats!.headingTop, wide.people!.headingTop, wide.seeds!.headingTop) - Math.min(wide.draft!.headingTop, wide.beats!.headingTop, wide.people!.headingTop, wide.seeds!.headingTop)).toBeLessThanOrEqual(2);
+
+    // 节拍页卡顶单行同时有“节拍”、章名下拉与条数。
+    await page.locator('[data-tab-value="beats"]:visible').click();
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-heading]")).toHaveText("节拍");
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-pick]")).toBeVisible();
+    await expect(panel(page).locator("[data-cheat-beats-sheet] [data-cheat-sheet-count]")).toContainText("条");
+
+    // 把右栏缩到最窄（240px）。
+    const sash = page.locator('[role="separator"][aria-label*="chapter-cheat"]:visible').first();
+    await expect(sash).toBeVisible();
+    await sash.focus();
+    await page.keyboard.press("End");
+    await expect.poll(async () => (await boxOf(panel(page))).width).toBeLessThanOrEqual(245);
+    await expect(page.locator("[data-cheat-tab-picker]:visible")).toBeVisible();
+
+    const narrow = await measureHeads();
+    expect([narrow.draft!.height, narrow.beats!.height, narrow.people!.height, narrow.seeds!.height]).toEqual([44, 44, 44, 44]);
+
+    // 切回节拍页，核对最窄右栏下底栏严格单行、按钮完整可见不折行。
+    await page.locator("[data-cheat-tab-picker]:visible").click();
+    await page.getByRole("menuitemradio", {name: "节拍"}).click();
+    await expect(panel(page).locator("[data-cheat-pane]")).toHaveAttribute("data-cheat-pane", "beats");
+    const dock = panel(page).locator(".cp-dock");
+    await expect(dock).toBeVisible();
+    const dockBox = await boxOf(dock);
+    expect(dockBox.height).toBeLessThanOrEqual(48);
+    const state = dock.locator(".cp-dock__state").first();
+    if (await state.count() > 0 && await state.isVisible()) {
+        const stateBox = await boxOf(state);
+        expect(stateBox.height).toBeLessThanOrEqual(28);
+    }
+});
+
 test.describe("触屏", () => {
-    test.use({hasTouch: true, viewport: {width: 1180, height: 820}});
+    test.use({hasTouch: true, viewport: {width: 1180, height: 480}});
 
     test("按住面板里的卡头拖得出来，不被当成滚动", async ({page}) => {
         await openChapterTwo(page);
-        await page.locator('[data-tab-value="outline"]').click();
-        const head = panel(page).locator('[data-scene-detach="nbook.plot.chapter-outline"]').first();
+        await page.locator('[data-tab-value="beats"]').click();
+        const head = panel(page).locator('[data-scene-detach="nbook.plot.chapter-beats"]').first();
         await expect(head).toBeVisible();
-        // 细纲这一页自己能滚，浏览器才会来抢这个手势。
+        // 节拍这一页在矮视口里自己能滚，浏览器才会来抢这个手势。
         await expect.poll(() => panel(page).locator("[data-cheat-scroll]").evaluate((area) => area.scrollHeight > area.clientHeight)).toBe(true);
         const from = await boxOf(head);
-        const at = {x: Math.round(from.x + from.width * 0.62), y: Math.round(from.y + 20)};
+        const at = {x: Math.round(from.x + from.width * 0.62), y: Math.round(from.y + 18)};
         const touch = await page.context().newCDPSession(page);
         await touch.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [at]});
         // 外面看不出按够了没有：原地轻轻晃（手指总会抖一点），晃到拿起来为止。
@@ -227,12 +347,12 @@ test.describe("触屏", () => {
         await expect(async () => {
             step += 1;
             await touch.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: at.x - step % 2, y: at.y}]});
-            await expect(card(page, "outline")).toBeVisible({timeout: 50});
+            await expect(card(page, "beats")).toBeVisible({timeout: 50});
         }).toPass();
         for (let i = 1; i <= 10; i++) await touch.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: at.x - i * 42, y: at.y + i * 9}]});
         await touch.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
-        await expect(card(page, "outline")).toBeVisible();
-        await expect.poll(async () => (await boxOf(card(page, "outline"))).x).toBeLessThan(from.x - 300);
+        await expect(card(page, "beats")).toBeVisible();
+        await expect.poll(async () => (await boxOf(card(page, "beats"))).x).toBeLessThan(from.x - 300);
         await openPlaces(page);
         await page.getByRole("menuitem", {name: "全部收回"}).click();
         await expect(page.locator("[data-plot-card]")).toHaveCount(0);

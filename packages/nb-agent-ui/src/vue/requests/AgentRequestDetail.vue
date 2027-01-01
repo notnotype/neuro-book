@@ -35,7 +35,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{action: [action: RequestTraceAction]; back: []}>();
 
-const {t, locale} = useAgentText();
+const {t, locale, text} = useAgentText();
 
 type Tab = "messages" | "system" | "tools" | "compare" | "payload" | "response";
 const tab = ref<Tab>("messages");
@@ -136,9 +136,13 @@ const facts = computed(() => {
     ];
 });
 
+/** “打开会话”要去的那个；别的事发的请求没有会话可开。 */
+const openableSession = computed(() => value.value?.background?.owner ?? value.value?.session);
+
 const sessionLine = computed(() => {
     const detail = value.value;
     if (detail === null) return "";
+    if (detail.task !== undefined) return [text(detail.task.title), detail.task.note].filter(Boolean).join(" · ");
     const turn = detail.background !== undefined ? t("requests.group.background") : detail.turn === undefined ? t("requests.group.outside") : t("requests.group.turn", {index: detail.turn.index});
     return [detail.title ?? t("requests.filter.untitled"), turn, detail.profile].filter(Boolean).join(" · ");
 });
@@ -308,13 +312,13 @@ watch(currentContent, (state, before) => {
                 <div class="ard__head">
                     <span class="ard__status" :data-status="value.status" role="img" :aria-label="t(`requests.status.${value.status}`)"><span :class="STATUS_ICON[value.status]" aria-hidden="true"></span></span>
                     <span class="ard__title">{{ t("requests.detail.title", {number: value.request}) }}</span>
-                    <Badge size="sm" variant="soft" :tone="PURPOSE_TONE[value.purpose]">{{ t(`requests.purpose.${value.purpose}`) }}</Badge>
+                    <Badge size="sm" variant="soft" :tone="PURPOSE_TONE[value.purpose]">{{ value.task?.step.label ?? t(`requests.purpose.${value.purpose}`) }}</Badge>
                     <span class="ard__when">{{ t(`requests.status.${value.status}`) }} · {{ formatClock(value.startedAt, locale) }}</span>
                     <Badge v-if="value.resend !== undefined" size="sm" variant="outline">{{ t("requests.detail.resend", {count: value.resend}) }}</Badge>
                     <span class="ard__actions">
                         <IconButton size="xs" icon-class="i-lucide-chevron-up" :aria-label="t('requests.detail.newer')" :title="t('requests.detail.newer')" :disabled="newer === null" data-request-newer @click="newer !== null && emit('action', {type: 'request.select', id: newer})" />
                         <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="t('requests.detail.older')" :title="t('requests.detail.older')" :disabled="older === null" data-request-older @click="older !== null && emit('action', {type: 'request.select', id: older})" />
-                        <IconButton size="xs" icon-class="i-lucide-messages-square" :aria-label="t('requests.detail.openSession')" :title="t('requests.detail.openSession')" @click="emit('action', {type: 'request.open-session', session: value.background?.owner ?? value.session})" />
+                        <IconButton v-if="openableSession !== undefined" size="xs" icon-class="i-lucide-messages-square" :aria-label="t('requests.detail.openSession')" :title="t('requests.detail.openSession')" @click="emit('action', {type: 'request.open-session', session: openableSession})" />
                         <IconButton size="xs" icon-class="i-lucide-copy" :aria-label="t('requests.detail.copy')" :title="t('requests.detail.copy')" @click="emit('action', {type: 'request.copy', id: value.id, what: 'request'})" />
                     </span>
                 </div>

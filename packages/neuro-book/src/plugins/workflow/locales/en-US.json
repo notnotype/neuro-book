@@ -36,6 +36,7 @@
         "failed": "Couldn't connect to this run",
         "retry": "Retry",
         "resume": "Resume",
+        "requests": "Show model requests",
         "gateElsewhere": "Handle this step where the run was started"
     },
     "failure": {

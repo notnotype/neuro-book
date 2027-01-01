@@ -40,11 +40,13 @@ const props = withDefaults(defineProps<{
     addFailure?: string | null;
     /** 只看这个人的条目：他在场的亮着，别的变淡。 */
     spotlight?: string | null;
+    /** 刚改过或新来的那几条：温和亮一下渐隐。 */
+    lit?: ReadonlySet<string>;
     /** 不画“记一条”：正在拆，末尾那一格让给冒出来的几条（`tail` 插槽）。 */
     addless?: boolean;
     /** 换次序，`before` 是放到哪一条前面，null 是末尾。写完（成或不成都说过原因）才完成：这段时间列表留着放下的样子。模板里写 `@reorder`。 */
     onReorder?: (beat: string, before: string | null) => void | PromiseLike<unknown>;
-}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], sceneMenu: () => () => [], adding: "", addBusy: false, addFailure: null, spotlight: null, addless: false, onReorder: undefined});
+}>(), {editing: null, blocked: null, hasNext: true, moveTargets: () => [], sceneMenu: () => () => [], adding: "", addBusy: false, addFailure: null, spotlight: null, lit: () => new Set<string>(), addless: false, onReorder: undefined});
 
 const emit = defineEmits<{
     toggle: [beat: string];
@@ -201,6 +203,7 @@ defineExpose({focusAdd: () => addBox.value?.focus({preventScroll: false})});
                     :data-sortable-key="item.beatId"
                     :data-sortable-section="SECTION"
                     :held="held === item.beatId"
+                    :lit="props.lit.has(item.beatId)"
                     :spot="props.spotlight === null ? null : item.cast.some((person) => person.id === props.spotlight) ? 'lit' : 'dim'"
                     :menu="menuOf(item, at)"
                     :scenes="props.sceneMenu(item.beatId)"

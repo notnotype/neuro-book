@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** 纸卡里标题下面那块说明（同名 .md）：没拆成时说出了什么事、粗纲动没动；还没接模型时说现在能做什么。 */
-import {computed} from "vue";
+import {computed, inject} from "vue";
 
 import {isNoModel} from "../../beats/chapter-split";
+import {SPLIT_PLACE} from "../../beats/split-place";
 import {splitFailureWords} from "../../beats/split-words";
 import {usePlotText} from "../../text";
 import "./chapter-plot.css";
@@ -16,19 +17,26 @@ const props = defineProps<{
     /** 这里没有节拍可记（粗纲单独摆着）：不给“自己记节拍”。 */
     noteless?: boolean;
 }>();
-const emit = defineEmits<{back: []; note: []; /** 去设置里接模型、换密钥。 */ models: []}>();
+const emit = defineEmits<{back: []; note: []; /** 去服务商页接模型、换密钥；要改的是“拆节拍”设置时不发，直接打开那一处。 */ models: []; /** 收起这次失败说明。 */ dismiss: []}>();
 
 const text = usePlotText();
+const place = inject(SPLIT_PLACE, null);
+const choices = computed(() => place?.choices());
 const noModel = computed(() => isNoModel(props.code));
-const words = computed(() => (noModel.value ? {title: text("cheat.split.noModelTitle"), detail: text("cheat.split.noModelDetail"), settings: true} : splitFailureWords(props.code, text)));
+const words = computed(() => (noModel.value ? {title: text("cheat.split.noModelTitle"), detail: text("cheat.split.noModelDetail"), settings: (choices.value?.model ?? "") === "" ? "models" : "split"} : splitFailureWords(props.code, text, choices.value)));
+function toSettings(): void {
+    if (words.value.settings === "split" && place !== null) place.open();
+    else emit("models");
+}
 </script>
 
 <template>
     <div class="css cp-scope" :data-kind="noModel ? 'no-model' : 'failed'" :role="noModel ? 'status' : 'alert'" data-cheat-split-strip>
         <span class="css-icon" :class="noModel ? 'i-lucide-plug' : 'i-lucide-circle-alert'" aria-hidden="true" />
         <p class="css-words"><b>{{ words.title }}</b><span>{{ words.detail }}</span></p>
-        <p v-if="words.settings || !props.onDraft || (noModel && !props.noteless)" class="css-acts">
-            <button v-if="words.settings" type="button" class="css-act nb-ui-focus-ring" :data-primary="noModel ? '' : undefined" data-cheat-split-models @click="emit('models')">{{ text("cheat.split.toModels") }}</button>
+        <button type="button" class="css-close cp-hit nb-ui-focus-ring" :aria-label="text('cheat.split.dismiss')" :title="text('cheat.split.dismiss')" data-cheat-split-dismiss @click="emit('dismiss')"><span class="i-lucide-x" aria-hidden="true" /></button>
+        <p v-if="words.settings !== null || !props.onDraft || (noModel && !props.noteless)" class="css-acts">
+            <button v-if="words.settings !== null" type="button" class="css-act nb-ui-focus-ring" :data-primary="noModel && props.onDraft ? '' : undefined" data-cheat-split-models @click="toSettings">{{ text("cheat.split.toModels") }}</button>
             <button v-if="noModel && !props.noteless" type="button" class="css-act nb-ui-focus-ring" data-cheat-split-note-self @click="emit('note')">{{ text("cheat.split.noModelNote") }}</button>
             <button v-if="!noModel && !props.onDraft" type="button" class="css-act nb-ui-focus-ring" data-cheat-split-back @click="emit('back')">{{ text("cheat.split.backToDraft") }}</button>
         </p>
@@ -38,12 +46,12 @@ const words = computed(() => (noModel.value ? {title: text("cheat.split.noModelT
 <style scoped>
 .css {
     display: grid;
-    padding: 10px 14px;
+    padding: 10px 10px 10px 14px;
     border-block: 1px solid var(--cp-line);
     background: color-mix(in srgb, var(--status-danger) 7%, transparent);
     font-size: 12px;
     gap: 8px;
-    grid-template-columns: 15px minmax(0, 1fr);
+    grid-template-columns: 15px minmax(0, 1fr) auto;
     line-height: 1.5;
 }
 
@@ -84,7 +92,28 @@ const words = computed(() => (noModel.value ? {title: text("cheat.split.noModelT
     flex-wrap: wrap;
     margin: 0;
     gap: 6px;
-    grid-column: 2;
+    grid-column: 2 / -1;
+}
+
+.css-close {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    margin: -2px -2px 0 0;
+    border-radius: 6px;
+    color: var(--text-muted);
+    place-items: center;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.css-close:hover {
+    background: var(--cp-wash);
+    color: var(--text-main);
+}
+
+.css-close > span {
+    width: 13px;
+    height: 13px;
 }
 
 .css-act {

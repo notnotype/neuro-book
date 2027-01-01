@@ -72,13 +72,10 @@ const row = (page: Page, plan: Plan) => page.locator(`[data-chapters-view] [data
 const BINDER = "manuscripts.binder";
 const body = async (plan: Plan): Promise<string> => (await venue.disk(join(BINDER, `${plan.id.padStart(5, "0")}-${plan.name}.md`))).trim();
 
-/** 这一章此刻：正文、每条节拍写了没有，目录、粗纲、细纲三处说的是不是一样。 */
+/** 这一章此刻：正文、每条节拍写了没有，目录与节拍页两处说的是不是一样。 */
 async function expectChapter(page: Page, plan: Plan, state: {readonly prose: readonly string[]; readonly written: readonly boolean[]; readonly progress: "blank" | "outline" | "writing" | "written"}): Promise<void> {
     await expect.poll(() => body(plan)).toBe(state.prose.join("\n\n"));
     const marks = state.written.map((written) => (written ? "已写" : "未写"));
-    const outline = cheat(page).locator("[data-cheat-outline-beat]");
-    await expect.poll(() => outline.evaluateAll((beats) => beats.map((beat) => (beat.querySelector("[data-written]") === null ? "未写" : "已写")))).toEqual(marks);
-    // 粗纲那一页只是收着，说法同样要跟上。
     await expect.poll(() => cheat(page).locator("[data-cheat-beat]").evaluateAll((beats) => beats.map((beat) => (beat.getAttribute("data-cheat-status") === "written" ? "已写" : "未写")))).toEqual(marks);
     await expect(row(page, plan)).toHaveAttribute("data-progress", state.progress);
     const left = state.written.filter((written) => !written).length;
@@ -98,7 +95,7 @@ async function newChapter<T extends Draft>(page: Page, after: string, draft: T):
     const toggle = page.locator('[data-titlebar-scene-action="cheat"]');
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", plan.id);
-    await page.locator('[data-tab-value="write"]:visible').click();
+    await page.locator('[data-tab-value="draft"]:visible').click();
     return plan;
 }
 
@@ -115,8 +112,7 @@ async function planChapter(page: Page, after: string, draft: Draft): Promise<Pla
         await add.press("Enter");
         await expect(cheat(page).locator("[data-cheat-beat]")).toHaveCount(at + 1);
     }
-    await cheat(page).locator('[data-cheat-next="outline"]').click();
-    await expect(cheat(page).locator("[data-cheat-outline-beat]")).toHaveCount(plan.beats.length);
+    await expect(cheat(page).locator('[data-cheat-pane="beats"]')).toBeVisible();
     await expectChapter(page, plan, {prose: [], written: plan.beats.map(() => false), progress: "outline"});
     return plan;
 }
@@ -176,11 +172,14 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await matchButton(page).click();
     await expect(progress(page)).toHaveAttribute("data-cheat-write", "match-failed");
     await expect(progress(page)).toContainText("额度用完了");
-    await expect(notice(page, "节拍没对上正文")).toHaveCount(0);
+    // 去设置里才解决得了，底栏又没有去设置的地方：弹一条带着。
+    const broke = notice(page, "节拍没对上正文");
+    await expect(broke.getByRole("button", {name: "去设置"})).toBeVisible();
     await expectChapter(page, four, {prose: [first, second, third, EXTRA], written: [true, false, false], progress: "writing"});
     await matchButton(page).click();
     await expectChapter(page, four, {prose: [first, second, third, EXTRA], written: [true, true, true], progress: "written"});
     await expect(progress(page)).toHaveText("对上 2 条节拍");
+    await expect(broke).toHaveCount(0);
 
     // 下一章：收下以后把右边收起来，对上几条就并进正文底下那一条，两个撤回各管各的。
     const five = await planChapter(page, four.id, DINNER);
@@ -290,10 +289,9 @@ test("从粗纲到写完：拆出节拍、改两条、写注释、写正文、�
     const rows = cheat(page).locator("[data-cheat-beat]");
     const row = (text: string) => rows.filter({hasText: text});
     const done = cheat(page).locator("[data-cheat-split-done]");
-    /** 翻到粗纲那张，写成 `rough`，点主按钮，等拆完。 */
+    /** 翻到粗纲页，写成 `rough`，点主按钮，等拆完。 */
     const split = async (rough: string): Promise<void> => {
-        await page.locator('[data-tab-value="write"]:visible').click();
-        if (await cheat(page).locator('[data-cheat-turn="draft"]').count() > 0) await cheat(page).locator('[data-cheat-turn="draft"]').click();
+        await page.locator('[data-tab-value="draft"]:visible').click();
         await cheat(page).locator("[data-cheat-draft-text]").fill(rough);
         await cheat(page).locator('[data-cheat-split="split"]').click();
         await expect(done).toBeVisible();

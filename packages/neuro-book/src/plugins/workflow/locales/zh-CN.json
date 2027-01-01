@@ -36,6 +36,7 @@
         "failed": "没能连上这次运行",
         "retry": "重试",
         "resume": "接着做",
+        "requests": "查看模型请求",
         "gateElsewhere": "这一步在发起它的地方处理"
     },
     "failure": {

@@ -15,6 +15,21 @@ function row(fields: Partial<RequestTraceRow> = {}): RequestTraceRow {
 
 const turn = (id: string, index: number, input?: string) => ({id, index, ...(input === undefined ? {} : {input})});
 
+describe("别的事发的请求（输出 32）", () => {
+    const task = (id: string) => ({id, kind: "flow.split", title: "拆成节拍", note: "第三章", step: {name: "split", key: id, label: "拆"}});
+    const ofTask = (id: string): RequestTraceRow => {
+        const {session: _session, ...rest} = row({task: task(id), purpose: "background"});
+        return rest;
+    };
+
+    it("同一次运行的相邻请求一组，不归到任何会话；按事、按哪一次筛选", () => {
+        const rows = [ofTask("r1"), ofTask("r1"), ofTask("r2"), row()];
+        expect(groupRequests(rows).map((group) => [group.task?.id, group.session, group.rows.length])).toEqual([["r1", undefined, 2], ["r2", undefined, 1], [undefined, "s1", 1]]);
+        const kept = (query: Parameters<typeof matchesQuery>[1]): number => rows.filter((item) => matchesQuery(item, query)).length;
+        expect([kept({taskKinds: ["flow.split"]}), kept({tasks: ["r1"]}), kept({sessions: ["s1"]}), kept({taskKinds: ["other"]})]).toEqual([3, 2, 1, 0]);
+    });
+});
+
 describe("分组（输出 14）", () => {
     it("相邻、同一会话同一轮的请求合成一组；几个会话交错时组也交错，不先按会话聚拢", () => {
         const rows = [

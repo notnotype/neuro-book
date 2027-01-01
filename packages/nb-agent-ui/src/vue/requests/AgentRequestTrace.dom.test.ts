@@ -70,7 +70,7 @@ function mountTrace(props: Partial<InstanceType<typeof AgentRequestTrace>["$prop
             rows,
             list: {state: "ready", more: false},
             totals: {count: 3, input: 2000, cacheRead: 1800, cost: 0.0021},
-            facets: {sessions: [{id: "s1", count: 3, title: "第二章改稿"}], models: [{id: "deepseek/deepseek-flash", count: 3}]},
+            facets: {sessions: [{id: "s1", count: 3, title: "第二章改稿"}], taskKinds: [], models: [{id: "deepseek/deepseek-flash", count: 3}]},
             query: {},
             selected: "r1",
             detail: {state: "ready", value: detail},
@@ -119,6 +119,29 @@ describe("列表（输出 14、16）", () => {
         expect(view.findAll(".arl__group-session")).toHaveLength(0);
         await view.get("[data-request-clear-filters]").trigger("click");
         expect(view.emitted("update:query")?.at(-1)).toEqual([{sort: "time"}]);
+        view.unmount();
+    });
+
+    it("后台任务发的请求：组头写哪件事、哪一份，行上写哪一步；筛它就清掉会话；没有“打开会话”（输出 32）", async () => {
+        const task = {id: "run-1", kind: "flow.split", title: {"zh-CN": "粗纲拆成节拍", "en-US": "Split"}, note: "第三章", step: {name: "split", key: "split#1", label: "拆成节拍"}};
+        const {session: _session, title: _title, turn: _turn, ...plain} = rows[2]!;
+        const own: RequestTraceRow = {...plain, id: "b1", purpose: "background", task};
+        const {session: _from, title: _named, turn: _inTurn, profile: _profile, ...bare} = detail;
+        const view = mountTrace({
+            rows: [own, ...rows],
+            facets: {sessions: [{id: "s1", count: 3, title: "第二章改稿"}], taskKinds: [{id: "flow.split", count: 1, title: task.title}], models: []},
+            query: {sessions: ["s1"]},
+            selected: "b1",
+            detail: {state: "ready", value: {...bare, ...own}},
+        });
+        expect(view.get("[data-request-task]").text()).toBe("粗纲拆成节拍 · 第三章");
+        expect(view.get("[data-request-row='b1']").text()).toContain("拆成节拍");
+        expect(view.get(".ard__session").text()).toBe("粗纲拆成节拍 · 第三章");
+        expect(view.find("[aria-label='打开会话']").exists()).toBe(false);
+        await choose(view, "[data-request-filter='task']", "粗纲拆成节拍 (1)");
+        expect(view.emitted("update:query")).toEqual([[{taskKinds: ["flow.split"]}]]);
+        await view.setProps({query: {tasks: ["run-1"]}});
+        expect(view.get("[data-request-filter='task']").text()).toContain("粗纲拆成节拍 · 第三章");
         view.unmount();
     });
 

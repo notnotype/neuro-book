@@ -77,13 +77,9 @@ export const chapterPlotParts = {
     row: (text: PlotText) => ({...base, item: ITEMS[2]!, patches: patches(text).get("x-bottle")!, chapterLabel: (chapter: string) => `第${chapter}章`, menu: [{id: "edit", label: "改这句"}, {id: "next", label: "挪到下一章"}]}),
     list: (text: PlotText) => ({...base, items: ITEMS, patches: patches(text), quotes: new Map([["x-bottle", "小瓶滚下去，露出刻痕"]]), chapterLabel: (chapter: string) => `第${chapter}章`}),
     draft: () => base,
-    outline: (text: PlotText, scene: string) => ({
-        ...notesOf(text, scene), people, items: ITEMS, avoid: ["父母的事先别说破"], lit: new Set(scene === "touched" ? ["x-bottle"] : []),
-        nameOf: (id: string) => names[id] ?? null, chapterNo: (chapter: string) => chapter, chapterLabel: (chapter: string) => `第${chapter}章`,
-    }),
     notes: (text: PlotText, scene: string) => {
         const {notes, cards} = notesOf(text, scene);
-        return {notes, cards: ["n-chapter", "n-lost"].map((id) => cards.get(id)!), fresh: notes.open.value.filter((draft) => draft.edit === null), at: "outline"};
+        return {notes, cards: ["n-chapter", "n-lost"].map((id) => cards.get(id)!), fresh: notes.open.value.filter((draft) => draft.edit === null), at: "beats"};
     },
     head: () => ({chapterId: XINGXIA_CHAPTER, items: [{id: "previous", label: "上一章"}, {id: "next", label: "下一章"}]}),
     clash: () => {
@@ -91,7 +87,7 @@ export const chapterPlotParts = {
         return {mine, theirs: {...mine, text: mine.text.replace("自己上了", "跟着彗上了"), target: 3000}};
     },
     dock: (scene: string) => {
-        const slot: DraftSlot = {phase: "ready", draft: {...EMPTY_CHAPTER_DRAFT, text: "雨夜，星瑾自己上了旧钟楼。"}, saving: "idle", failure: null, saved: true, theirs: null, wants: "", avoid: [], leaf: null, caret: null, ...DOCKS[scene]};
+        const slot: DraftSlot = {phase: "ready", draft: {...EMPTY_CHAPTER_DRAFT, text: "雨夜，星瑾自己上了旧钟楼。"}, saving: "idle", failure: null, saved: true, theirs: null, wants: "", avoid: [], caret: null, ...DOCKS[scene]};
         return {drafts: {slot: () => slot, flush: () => Promise.resolve(), open: () => Promise.resolve()}, chapterId: XINGXIA_CHAPTER, reason: () => "世界服务还没启动"};
     },
     meta: () => ({saveAvoid: () => Promise.resolve(null)}),

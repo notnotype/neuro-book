@@ -15,7 +15,7 @@ import {RECORD_FLOW_ID, RECORD_KEY, sentenceKeys} from "../shared/match";
 import type {ChapterMatch, MatchResult} from "../shared/match";
 import {writingText} from "../shared/text";
 import {chapterTarget} from "./chapters";
-import {createChapterMatches, followMatches} from "./matches";
+import {createChapterMatches, failedNotice, followMatches} from "./matches";
 import type {ChapterMatchesOptions} from "./matches";
 
 const CHAPTER = "12";
@@ -204,6 +204,17 @@ describe("对完以后说的那句", () => {
         expect(w.see(beats)).toMatchObject({phase: "needed", failure: {text: writingText("errors.world")}});
         expect(w.see(written("a"))).toBeNull();
     });
+});
+
+test("没额度：说额度用完了、给“去设置”，底栏开着也给；断网这类只在底栏没开时说，给“再对一次”", async () => {
+    const w = await known();
+    w.run("m", "failed", "model-quota");
+    const {failure} = w.see(open("a"))!;
+    expect(failure?.text).toEqual(writingText("errors.quota"));
+    expect([failedNotice(failure!, true), failedNotice(failure!, false)]).toEqual(["providers", "providers"]);
+    w.run("m", "failed", "model-network");
+    const offline = w.see(open("a"))!.failure!;
+    expect([failedNotice(offline, true), failedNotice(offline, false)]).toEqual([null, "again"]);
 });
 
 test("对完、没对成各说一次；早就结束的、作者停下的、被新的一稿顶掉的不说", () => {

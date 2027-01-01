@@ -34,6 +34,7 @@ export interface SplitRow {
 export interface WritingVenue {
     readonly server: ProductServer;
     readonly book: string;
+    readonly stateRoot: string;
     control(path: string, body?: unknown): Promise<unknown>;
     /** 写手的下一次回复。 */
     reply(...replies: unknown[]): Promise<unknown>;
@@ -50,7 +51,8 @@ export interface WritingVenue {
     close(): Promise<void>;
 }
 
-export async function writingVenue(name: string): Promise<WritingVenue> {
+/** `settings` 盖在场地的设置上；`headers` 是给假服务商的每次请求带的头。 */
+export async function writingVenue(name: string, options: {readonly settings?: Readonly<Record<string, unknown>>; readonly headers?: Readonly<Record<string, string>>} = {}): Promise<WritingVenue> {
     const tmp = await createTestTmpRoot("neuro-book-e2e", name);
     const book = join(tmp, "Book");
     const stateRoot = join(tmp, "state");
@@ -59,14 +61,16 @@ export async function writingVenue(name: string): Promise<WritingVenue> {
     const child = spawn("bun", [join("e2e", "support", "agent-endpoint.ts")], {cwd: PACKAGE_ROOT, stdio: ["pipe", "pipe", "pipe"]});
     const endpoint = track(child);
     const [, baseUrl, controlUrl] = await endpoint.waitFor(/READY (\S+) (\S+)/u);
+    const models = localModelSettings(baseUrl!);
+    if (options.headers !== undefined) models["nbook.models/providers"] = (models["nbook.models/providers"] as readonly object[]).map((provider) => ({...provider, headers: options.headers}));
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: book}]}));
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!), "nbook.onboarding/aiAssist": "light"}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...models, "nbook.onboarding/aiAssist": "light", ...options.settings}));
     const server = await startProductServer(stateRoot);
     const control = async (path: string, body: unknown = {}): Promise<unknown> => (await fetch(`${controlUrl!}${path}`, {method: "POST", body: JSON.stringify(body)})).json();
     let copies = 0;
     return {
-        server, book, control,
+        server, book, stateRoot, control,
         splits: (rows) => control("/splits", {rows}),
         plot: async (chapter) => {
             copies += 1;
@@ -105,8 +109,8 @@ export async function writeMore(page: Page): Promise<void> {
     if (await matchButton(page).isVisible()) await pickWay(page, "继续写正文");
     else await writeButton(page).click();
 }
-/** 细纲页上画成已写的几条节拍。 */
-export const writtenBeats = (page: Page): Locator => cheat(page).locator("[data-cheat-outline-beat]").filter({has: page.locator("[data-written]")});
+/** 节拍页上画成已写的几条节拍。 */
+export const writtenBeats = (page: Page): Locator => cheat(page).locator('[data-cheat-beat][data-cheat-status="written"]');
 /** 底栏左边写着写到了哪一步；换一句话时旧的那句淡出，不算。 */
 export const progress = (page: Page): Locator => cheat(page).locator("[data-cheat-dock]:not(.cp-fade-leave-active) [data-cheat-write]");
 
@@ -128,7 +132,7 @@ export async function goChapter(page: Page, chapter: string): Promise<void> {
     await expect(page.locator("[data-workbench-shell]").locator(`[data-editor-group-active] [data-editor-prose]:visible`)).toBeVisible();
 }
 
-/** 写作景里开着第 3 章的正文，右边是它的细纲。 */
+/** 写作景里开着第 3 章的正文，右边是它的节拍页。 */
 export async function openOutline(page: Page, venue: WritingVenue): Promise<void> {
     await page.goto(new URL("/?project=book", venue.server.url).href);
     // 冷启动：机器忙时第一次打开要二十几秒。
@@ -137,17 +141,17 @@ export async function openOutline(page: Page, venue: WritingVenue): Promise<void
     await goChapter(page, "3");
     await showOutline(page);
     // 上一条用例记下的，跟着清空的正文退回去了。
-    await expect(cheat(page).locator("[data-cheat-outline-beat]")).toHaveCount(3);
+    await expect(cheat(page).locator("[data-cheat-beat]")).toHaveCount(3);
     await expect(writtenBeats(page)).toHaveCount(0);
 }
 
-/** 右边开着“细纲”页。停在哪一页不记着：刷新以后要再点一次。 */
+/** 右边开着“节拍”页（原细纲页已并入节拍页）。 */
 export async function showOutline(page: Page, chapter = "3"): Promise<void> {
     const toggle = page.locator('[data-titlebar-scene-action="cheat"]');
     await expect(toggle).toBeVisible();
     if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     await expect(cheat(page)).toHaveAttribute("data-cheat-chapter", chapter);
     // 页签在面板头那一行，不在视图里面。
-    await page.locator('[data-tab-value="outline"]:visible').click();
-    await expect(cheat(page).locator('[data-cheat-pane="outline"]')).toBeVisible();
+    await page.locator('[data-tab-value="beats"]:visible').click();
+    await expect(cheat(page).locator('[data-cheat-pane="beats"]')).toBeVisible();
 }

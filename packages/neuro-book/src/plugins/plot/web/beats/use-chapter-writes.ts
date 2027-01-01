@@ -309,6 +309,7 @@ export function useChapterWrites(options: {
         step,
         leave,
         hush: () => {
+            done.value = null;
             failure.value = null;
             stepped.value = null;
         },

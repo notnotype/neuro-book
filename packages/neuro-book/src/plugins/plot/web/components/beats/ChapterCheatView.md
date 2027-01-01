@@ -9,17 +9,17 @@
 
 ## 布局与交互
 
-- **头**：四个页签（粗纲、细纲、人物、伏笔）与“更多”，合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 33 到 38。面板头给了位置（`headSlots`）时，标题送进 `title`（只给读屏念）、页签进 `afterTitle`、“更多”进 `end`；没有时画在自己顶上。
-- **版面**：四页都是一摞纸卡，标题写在卡里，头、底栏与内容之间不画线，滚动时两头淡出。第一张卡在同一个高度起，左缘和选中页签的浮纸对齐，卡里的字和页签、底栏的字对齐；换页时头与底栏不动。纸卡只有一种边与投影（`chapter-plot.css` 的 `.cp-card`，投影取 nb-ui 的 `--elevation-paper`，边在投影里），单独摆着的粗纲与粗纲冲突的两块也用它；选中的页签是 `nb-ui-plate`。
-- **粗纲**：两张叠着的纸，粗纲（[`ChapterDraftLeaf`](ChapterDraftLeaf.md)）与节拍（[`ChapterMetaStrip`](ChapterMetaStrip.md)、[`ChapterItemList`](ChapterItemList.md)）。后面那张从上边露出一截（[`ChapterSheetBack`](ChapterSheetBack.md)），点它、或停在这一页时再点一次页签，就换到前面，按住能直接拖出去单独摆。一条节拍都没有时粗纲后面没有东西。卡头是 [`ChapterSheetHead`](ChapterSheetHead.md)。粗纲能单独摆（`draftPlace`）时，“更多”里有“粗纲的摆法”，卡头能拖出去；拿出去以后（[`ChapterDraftView`](ChapterDraftView.md)）前面只有节拍，点露出来的那一截收回来。下面是章节体检（[`ChapterLoop`](ChapterLoop.md)），从“更多”打开，收起时只藏着。
-- **更多**：先是写的时候用的（记一条节拍、记一句作者注释、看发给写手的内容、本章作用与字数、章节体检），再是粗纲的摆法、单独摆，去编排、因果网、伏笔账本、谁知道什么收在“去别处看”里。章名的菜单里每章写这条线讲到几条，看着的写“当前”。
-- **细纲**（[`ChapterOutlinePane`](ChapterOutlinePane.md)）跟着节拍变：不在这一页时改了节拍，页签上有一个点；改到的几条亮一下就算看过，整章第一次出现不标（`web/beats/use-touched-beats.ts`）。卡下面是“发给写手的内容”（[`ChapterBriefCard`](ChapterBriefCard.md)），一条节拍都没有时没有。
+- **头**：四个页签（粗纲、节拍、人物、伏笔，按写作先后排列）与“更多”，合同见 [`plot/author-ui`](../../../../../../../../docs/specs/plot/author-ui.md) 输出 33 到 40。面板头给了位置（`headSlots`）时，标题送进 `title`（只给读屏念）、页签进 `afterTitle`、“更多”进 `end`；没有时画在自己顶上。右栏收窄到四个字签放不下时（如最窄 240 像素或英文界面），页签自动收成带纸片的「当前页 ▾」下拉，当前页名始终可见，不换行、不裁半、不与右端按钮挤。
+- **版面**：四页都是一摞纸卡，标题写在卡里，四页卡顶统一为 44 像素单行、主标题同字体同基线，来回切换第一行不跳；头、底栏与内容之间不画线，滚动时两头淡出。第一张卡在同一个高度起，左缘和选中页签的浮纸对齐，卡里的字和页签、底栏的字对齐；换页时头与底栏不动。纸卡只有一种边与投影（`chapter-plot.css` 的 `.cp-card`，投影取 nb-ui 的 `--elevation-paper`，边在投影里），单独摆着的粗纲与粗纲冲突的两块也用它；选中的页签是 `nb-ui-plate`。
+- **粗纲页**：只有粗纲卡（[`ChapterSheetHead`](ChapterSheetHead.md) + [`ChapterDraftLeaf`](ChapterDraftLeaf.md)）。粗纲能单独摆（`draftPlace`）时，“更多”里有“粗纲的摆法”，卡头能拖出去（[`ChapterDraftView`](ChapterDraftView.md)），原处留一行“单独摆着 · 点此收回”，拖回面板或点收回时回到粗纲页。
+- **节拍页**：只有节拍卡（[`ChapterCard`](ChapterCard.md) 包 [`ChapterBeatsLeaf`](ChapterBeatsLeaf.md)），原细纲页已并入本页。卡头单行排布“节拍”、次级章名下拉与“N 条 · 已写 M”（空章“0 条”）；粗纲改过、节拍没跟上时底栏给“更新节拍”，“节拍”页签在别的页时带警告提醒点；别处更新了节拍时“节拍”页签带蓝色提示点、切回后刚变过的节拍温和亮一下渐隐（`web/beats/use-touched-beats.ts`）。作者注释紧跟在对应节拍下（已写的始终展示，没有注释时不占额外空位），整章注释与历史组注释/无主注释在节拍卡底部（无内容时不占位）；后台汇总读失败时提示“作者注释暂时没读出来”并可重试。空节拍页在卡片下面的空白处说明怎么来（去写粗纲，或自己记第一条），不写进卡片。要守住的秘密（[`ChapterSecretsCard`](ChapterSecretsCard.md)）、发给写手的内容（[`ChapterBriefCard`](ChapterBriefCard.md)）与章节体检（[`ChapterLoop`](ChapterLoop.md)）均从“更多”菜单按需展开在卡下面，支持查看全文与复制。
+- **更多**：先是写的时候用的（记一条节拍、记一句作者注释、要守住的秘密、发给写手的内容、本章作用与字数、章节体检），再是粗纲的摆法、单独摆、“拆节拍设置…”（给了 `onOpenSplitSettings` 才有），去编排、因果网、伏笔账本、谁知道什么收在“去别处看”里。章名的菜单里每章写这条线讲到几条，看着的写“当前”。
 - **人物**（[`ChapterPeoplePane`](ChapterPeoplePane.md)）、**伏笔**（[`ChapterSeedsPane`](ChapterSeedsPane.md)）。
-- **单独摆**（`places`，写作景里才有）：节拍、细纲、人物关系、谁知道什么、在场人物、读者惦记、本章伏笔、到期与待定这八张卡（[`ChapterCard`](ChapterCard.md)）按住头能拿出去各自浮着（[`ChapterCardView`](ChapterCardView.md)），也能从“更多”的“单独摆”里勾，最后一项全部收回。原处留一行，点了收回。节拍拿出去以后粗纲在前；粗纲也单独摆着时两行都在。
-- **第一次写一章**时，卡片下面有指引（[`ChapterFirstGuide`](ChapterFirstGuide.md)），四页都有。
-- 从人物卡点“本章有 N 条”回到条目，他的亮着、别的变淡；点亮着的以外任何地方、换页或换章就恢复。
-- **拆粗纲**：开拆时 `ChapterSplits` 把纸翻到节拍，标题下面是进度（[`ChapterSplitProgress`](ChapterSplitProgress.md)），节拍下面一条条冒出来（[`ChapterSplitLines`](ChapterSplitLines.md)），跟着往下滚，作者自己往上滚了就不跟；停下翻回来。没拆成、没接模型时标题下面是 [`ChapterSplitStrip`](ChapterSplitStrip.md)。规则见 [`plot.split`](../../../../../../../../docs/specs/plot/split.md) 输出 10 到 12。
-- **底栏**同一时间只说一件事，先后定在 `web/beats/use-dock.ts`。左边写着手头这一张的状态：节拍写几条、写了几条，刚改过时写做了什么与“撤回”；粗纲写存了没有、没存上的原因、拆到哪了（[`ChapterDraftDock`](ChapterDraftDock.md)）。拆完换成 [`ChapterSplitNote`](ChapterSplitNote.md)，它的清单与“留不留”在底栏上面（[`ChapterSplitPanel`](ChapterSplitPanel.md)）；拆的时候翻到哪一面都看得到进度；看着节拍而粗纲有了新内容时，这里当场给“更新节拍”。右边是接着做的那一步（有节拍时“去看细纲”，没有时“先手记节拍”；粗纲写了字以后由 `ChapterDraftDock` 给），没有接得上的就不画按钮。细纲页的那一步是“写正文”（正文写过一部分时叫“继续写正文”），旁边的小箭头里另有“写完再审修”；正文里可能写过几条、还没对过时，主按钮是“对上正文”，“继续写正文”收进小箭头，对过了、还有没认出来的时小箭头里也有“对上正文”；点了就在稿纸上写，稿纸开着别的章时先打开这一章。写着、审着、正在对、等作者收下、没写成时按钮收起，左边写一句到了哪一步，停、收下、退回都在稿纸底部的框里；节拍都写进正文了也写一句。刚对完时写对上几条，旁边是“撤回对上”，正文再变才收走；有设定变化没生效时写几条，按钮是“再试一次”；这几句粗纲页也写。人物、伏笔与空着的细纲没有底栏。粗纲在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），哪一页、哪一张都在；粗纲单独摆着时这两样都跟着它走，这里不再写。移出一条要改设定时，在那一条里列出来等作者确认（[`ChapterAside`](ChapterAside.md)）。拆的时候跟着滚在 `web/beats/use-split-live.ts`。
+- **单独摆**（`places`，写作景里才有）：粗纲与节拍、人物关系、谁知道什么、在场人物、读者惦记、本章伏笔、到期与待定这几张卡按住头都能拖出来各自浮着（[`ChapterDraftView`](ChapterDraftView.md) / [`ChapterCardView`](ChapterCardView.md)），好对着看；收回或拖回面板时自动翻到并落回自己那一页。原处留一行，点了收回；“更多”的“单独摆”里能一次全部收回。旧存档里已并入节拍页的细纲浮窗记录打开时自动收掉不报错。
+- **第一次写一章与空节拍页**：卡片下面的空白处有指引（[`ChapterFirstGuide`](ChapterFirstGuide.md)），首次写章四页都有，老作者打开空节拍页也会在卡下看到怎么来。
+- 从人物卡点“本章有 N 条”、从粗纲页点“去记第一条节拍”或“记一条节拍”都切到节拍页。
+- **拆粗纲**：开拆时 `ChapterSplits` 自动切到节拍页，标题下面是进度（[`ChapterSplitProgress`](ChapterSplitProgress.md)），节拍下面一条条冒出来（[`ChapterSplitLines`](ChapterSplitLines.md)），跟着往下滚，作者自己往上滚了就不跟；停下时若没自己换过页则切回粗纲页。没拆成、没接模型时标题下面是 [`ChapterSplitStrip`](ChapterSplitStrip.md)。规则见 [`plot.split`](../../../../../../../../docs/specs/plot/split.md) 输出 10 到 12。
+- **底栏**同一时间只说一件事，先后定在 `web/beats/use-dock.ts`，单行展示，窄时先收说明、按钮不动。粗纲页底栏只管保存、拆出与更新节拍（[`ChapterDraftDock`](ChapterDraftDock.md)）。节拍页底栏统一承载拆节拍反馈/更新节拍与写正文/对上正文，同一时刻只有一个主按钮：拆分中为“停下”；拆分失败时无节拍为“重试”，已有节拍则左边只说一句并可收起、右边照常留给写正文或对上正文（重试在粗纲页）；粗纲改过未同步为“更新节拍”；其余时候按节拍与正文状态给出“写正文”（写过一部分叫“继续写正文”）、旁边的小箭头里带“写完再审修”；正文里有未对过的内容时主按钮是“对上正文”，“继续写正文”收进小箭头，对过仍有未认出时小箭头里也有“对上正文”。写着、审着、正在对、等作者收下、没写成时按钮收起，左边写一句到了哪一步；刚对完写对上几条与“撤回对上”，有设定变化没生效时写几条并给“再试一次”。拆完在节拍页左边换成 [`ChapterSplitNote`](ChapterSplitNote.md)（“拆出 N 条 · 撤回”），它的清单与“留不留”在底栏上面（[`ChapterSplitPanel`](ChapterSplitPanel.md)），右边接着给“写正文”或“更新节拍”。空节拍页无状态且无按钮时不留空底栏，不与卡下引导重复；人物、伏笔两页没有底栏。粗纲在别处也改过时，底栏上面列出两边不一样的那一段等作者选（[`ChapterDraftClash`](ChapterDraftClash.md)），粗纲单独摆着时跟着它走。移出一条要改设定时，在那一条里列出来等作者确认（[`ChapterAside`](ChapterAside.md)）。拆的时候跟着滚在 `web/beats/use-split-live.ts`。
 - 焦点在面板里、不在输入框时，Ctrl/Cmd+Z 撤回、加 Shift 重做。按钮与按键是同一串，能一步步往回退。写入或撤回拿掉了焦点所在的那一行时，焦点回到面板自己身上（`web/beats/keep-focus.ts`），接着按还有反应。撤销栈是几处共用的，栈顶是在这里做的才有“撤回”。
 - 写到一半的字不丢：正改着的一句在换章、换页、关面板时存进它自己那一章；“记一条”“不能说破”“读者惦记”没存的字按章留在 `chapter-cheat-session.ts`，重开面板还在；这几样连同正改着的一句在本机也留一份（`typing-keep.ts`），刷新、关页以后还在。输入法选字时的回车、Esc、Ctrl+回车都不算（`web/beats/composing.ts`）。
 - 刚新建的一章打开后，光标直接进粗纲。
@@ -30,7 +30,7 @@
 时长与缓动都取令牌，减弱动效时只淡不挪、高度直接到位。都能从半路接上，连着点时停在最后点的那一页、那一章。
 
 - **换一份内容**（`chapter-plot.css` 的 `cp-swap`）：旧的淡出、新的晚一点点淡入，按方向挪几像素。几页按页签的左右；换到前面的那张从上面落下来，原来那张往下退；换章按先后（往后翻从下面来）。纸卡的高跟着内容走（`useHeightFollow`）。
-- **要读的先等一下**：点了“细纲”“人物”“伏笔”先把手头这一页留着，读到就换，超过 160 毫秒换成占位的纸卡；指着“人物”页签时就开始读。换章时上一章的细纲、人物、伏笔变淡、不可点，超过 610 毫秒换成占位。读过的章留着八章，回去时马上出来、同时重读。
+- **要读的先等一下**：点了“人物”“伏笔”先把手头这一页留着，读到就换，超过 160 毫秒换成占位的纸卡；指着“人物”页签时就开始读。换章时上一章的人物、伏笔变淡、不可点，超过 610 毫秒换成占位。读过的章留着八章，回去时马上出来、同时重读。
 - 页签的选中块滑过去、悬停块跟着鼠标（nb-ui 的 `useActiveSlide`、`useHoverSlide`）；提醒的点从中心长出、缩回；作用与字数、移出前核对、简报与体检、粗纲冲突、底栏按高度展开（`nb-ui-expand`）；底栏换一件事说时先淡出再淡入，条数变了直接改。
 - 打开关上、停靠与浮窗互换由工作台的壳做。
 
@@ -57,6 +57,8 @@ type Props = {
     onOpenLedger: () => void;
     onOpenDecisions: () => void;
     onOpenSecrets?: () => void;
+    /** 打开设置里“拆节拍”那一处；拆不了的地方不给，菜单里没有这一项。 */
+    onOpenSplitSettings?: () => void;
     /** 去设置里配模型（章节体检没有可用的模型时）。 */
     onOpenModels: () => void;
     headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
@@ -68,8 +70,10 @@ type Props = {
     places?: CardPlaces | null;
     /** 这位作者记过第一章没有；不给时不画指引。 */
     firstChapter?: FirstChapter | null;
-    /** 从细纲写出正文；宿主没有写作能力时不给，细纲页的底栏就没有“写正文”。作者选了纯手搓时它的 `enabled` 为假，同样没有。 */
+    /** 从节拍写出正文；宿主没有写作能力时不给，节拍页的底栏就没有“写正文”。作者选了纯手搓时它的 `enabled` 为假，同样没有。 */
     writing?: ChapterWriting | null;
+    /** 以前存下的分页或旧版叠放状态；按 `migrateCheatPane` 兼容迁到四页（旧 `outline` 落到 `beats`）。 */
+    initialState?: LegacyCheatPane | null;
 };
 ```
 
@@ -78,8 +82,8 @@ type Props = {
 ## 状态
 
 - 没有作品、读不出来（带重试）各一句话；第一次读取时是占位的纸卡，很快读到就不画。
-- 细纲、伏笔与人物按章另读：换了章还没读到时上一章的变淡、不可点，不拿它当这一章的；断开时留着读到过的。
-- 本章没有节拍时先看粗纲；没有出场的人、没有伏笔、还没有细纲各是一张只有一句话的纸，没有保密的事、没有要定的事时整块不出现。
+- 伏笔与人物按章另读：换了章还没读到时上一章的变淡、不可点，不拿它当这一章的；断开时留着读到过的。
+- 本章没有节拍时先看粗纲；没有出场的人、没有伏笔各是一张只有一句话的纸，没有保密的事、没有要定的事时整块不出现。
 
 ## 不支持
 
@@ -87,5 +91,5 @@ type Props = {
 
 ## 隐藏通道理由
 
-- `state:local`：看的是哪一章、哪一页、展开着哪一条；各章没存的字在 `chapter-cheat-session.ts`，粗纲与哪一张在前面在按窗口共用的粗纲存储里。
+- `state:local`：看的是哪一章、哪一页、展开着哪一条；各章没存的字与当前分页在 `chapter-cheat-session.ts`，粗纲内容在按窗口共用的粗纲存储里。
 - `state:inject`：经 `usePlotText()` 取翻译端口。

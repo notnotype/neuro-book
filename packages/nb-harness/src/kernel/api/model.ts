@@ -229,6 +229,18 @@ export interface ModelResolutionChoice {
  * 内核调 `call` 时给的这次调用的说明（docs/specs/harness/runtime.md 输出 89）。`complete()` 不给；不认识它的端口照常工作。
  * `observe` 不是内核给的：宿主把端口包一层时塞进来，适配器把线上事实交给它（docs/specs/harness/models.md 输出 20）。
  */
+/** 一件事：同一次运行的几次请求 `id` 相同，同一种事 `kind` 相同。 */
+export interface ModelCallTask {
+    readonly id: string;
+    readonly kind: string;
+    /** 一种语言的文字，或按语言给的几份（`zh-CN`、`en-US`）。 */
+    readonly title: string | Readonly<Record<string, string>>;
+    /** 这一次做的是哪一份（“第三章”）。 */
+    readonly note?: string;
+    /** 哪一步发的。`key` 认这一步的这一次执行：同一个 `key` 里内容相同的请求是重发。 */
+    readonly step: {readonly name: string; readonly key: string; readonly label: string};
+}
+
 export interface ModelCallMeta {
     readonly session?: string;
     /** 与这次的 `modelStarted.request`、`hash` 相同。 */
@@ -236,6 +248,11 @@ export interface ModelCallMeta {
     readonly hash?: string;
     /** 轮外（手动压缩）不给；没有用户输入的轮（继续运行）不给 `input`。`index` 只供显示，同一序号回退后可能出现两次，认轮用 `id`。 */
     readonly turn?: {readonly id: string; readonly index: number; readonly input?: string};
+    /**
+     * 不属于会话的调用写明是哪件事发的（例如一次工作流运行）。给了它就不给 `session` 作会话 id：`session` 可能只是服务商那边的
+     * 缓存键。标题在发请求时就定下来，登记这件事的插件以后不在了也认得出。
+     */
+    readonly task?: ModelCallTask;
     /** 只算这一次请求经过的那几层（`modelStarted.modifiedBy` 同此）。 */
     readonly modifiedBy?: readonly {readonly extension: string; readonly fields: readonly string[]}[];
     readonly observe?: ModelWireObserver;

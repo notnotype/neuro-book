@@ -760,7 +760,7 @@ export class WorkflowHostCore {
             return entry.row;
         };
 
-        return new Execution(run, entry.row.project, flow, entry.row.origin, {
+        return new Execution(run, entry.row.project, flow, entry.row.origin, entry.row.note, {
             reserveCall: () => {
                 // 同步串行预占检查：calls 已包含所有在途 openCalls 与已结束请求。
                 if (entry.row.spend.calls >= entry.row.limits.calls) {
@@ -769,7 +769,7 @@ export class WorkflowHostCore {
                 if (entry.row.limits.cost !== null && entry.row.spend.cost >= entry.row.limits.cost) {
                     throw new FlowError("limit-reached", `cost limit ($${String(entry.row.limits.cost)}) reached`);
                 }
-                mutateStore(() => store.callOpened(run, this.options.clock.now()));
+                return mutateStore(() => store.callOpened(run, this.options.clock.now())).spend.calls;
             },
             closeCall: (usage) => {
                 mutateStore(() => store.callClosed(run, usage, this.options.clock.now()));

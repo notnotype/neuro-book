@@ -29,7 +29,9 @@ import type {DropPatchResult, SplitReport} from "../../core/split/compose";
 import {chapterOfSplit} from "../../shared/split";
 import type {SplitResult} from "../../shared/split";
 import type {PlotAuthorClient} from "../author";
+import type {CheatSession} from "./chapter-cheat-session";
 import type {ChapterDrafts} from "./chapter-draft-store";
+import type {CheatPane} from "./chapter-pane";
 import {changesNothing} from "./item-patch";
 import type {PlotBeatsSharedStore} from "./shared-store";
 
@@ -117,9 +119,12 @@ export interface ChapterSplits {
 export interface ChapterSplitsOptions {
     readonly project: string;
     readonly window: string;
+    /** 一章在这个窗口里的名字；说不出时为 null。 */
+    readonly nameOf: (chapter: string) => string | null;
     readonly client: Pick<PlotAuthorClient, "split" | "call">;
     readonly flows: Pick<WorkflowRunsUi, "runs" | "track">;
-    readonly drafts: Pick<ChapterDrafts, "slot" | "open" | "flush" | "edit" | "turn">;
+    readonly drafts: Pick<ChapterDrafts, "slot" | "open" | "flush" | "edit">;
+    readonly session?: Pick<CheatSession, "pane">;
     readonly store: Pick<PlotBeatsSharedStore, "runWorldWrite" | "canonView" | "dataRevision" | "past" | "onHistory">;
     /** 此刻不能写的原因；能写为 null。 */
     readonly blocked: () => string | null;
@@ -143,13 +148,13 @@ export const isNoModel = (code: string): boolean => NO_MODEL.has(code);
 const isEnded = (run: FlowRunSummary): boolean => run.state !== "running" && run.state !== "waiting";
 
 export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplits {
-    const {project, client, flows, drafts, store, report} = options;
+    const {project, client, flows, drafts, session, store, report} = options;
     const clock = options.clock ?? systemClock;
     const states = shallowReactive(new Map<string, SplitState>());
     /** 要问作者“粗纲里去掉的几句，节拍留不留”的章。 */
     const asking = shallowReactive(new Set<string>());
-    /** 开拆时纸翻在哪一面：停下时翻回去。 */
-    const cameFrom = new Map<string, "items" | "draft">();
+    /** 开拆时停在哪一页：停下时换回去。 */
+    const cameFrom = new Map<string, CheatPane>();
     /** 每章正跟着的那次运行。 */
     const following = shallowRef<ReadonlyMap<string, {readonly run: string; readonly handle: WorkflowRunHandle}>>(new Map());
     /** 这个窗口开始的运行。 */
@@ -240,11 +245,11 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
         }
     }
 
-    /** 停下了：作者没自己翻过的话，回到开拆时那一面。 */
+    /** 停下了：作者没自己换页的话，回到开拆时那一页。 */
     function goBack(chapter: string): void {
         const from = cameFrom.get(chapter);
         cameFrom.delete(chapter);
-        if (from !== undefined && drafts.slot(chapter)?.leaf === "items") drafts.turn(chapter, from);
+        if (from !== undefined && session?.pane.value === "beats") session.pane.value = from;
     }
 
     const showing = (chapter: string): boolean => [...shown].some((ref) => ref.value === chapter);
@@ -434,7 +439,8 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
                 set(chapter, IDLE);
                 return;
             }
-            const started = await call(() => client.split!("start", {project, requestId: crypto.randomUUID(), window: options.window, chapter, line, text: draft.text, passed: [...(draft.passed ?? [])], again}));
+            const name = options.nameOf(chapter);
+            const started = await call(() => client.split!("start", {project, requestId: crypto.randomUUID(), window: options.window, ...(name === null ? {} : {name: name.slice(0, 200)}), chapter, line, text: draft.text, passed: [...(draft.passed ?? [])], again}));
             if (disposed) return;
             if (!started.ok) {
                 if (!asked.stopped) set(chapter, {kind: "failed", code: started.code});
@@ -445,12 +451,14 @@ export function createChapterSplits(options: ChapterSplitsOptions): ChapterSplit
             if (asked.stopped) await end(chapter, run);
             else {
                 follow(chapter, run);
-                // 真开始了才翻：没接模型时停在粗纲，那块说明就在眼前。没指定过哪一面的，有节拍时看着的是节拍。
-                const view = viewOf(line);
-                const leaf = drafts.slot(chapter)?.leaf ?? (view !== null && chapterTellingsView(view, chapter).length > 0 ? "items" : "draft");
-                // 没拆成以后在节拍这一面点的重试：停下时还是回最初那一面。
-                if (leaf === "draft" || !cameFrom.has(chapter)) cameFrom.set(chapter, leaf);
-                if (drafts.slot(chapter)?.leaf !== "items") drafts.turn(chapter, "items");
+                // 真开始了才换到节拍页：没接模型时停在粗纲，那块说明就在眼前。
+                if (session !== undefined) {
+                    const view = viewOf(line);
+                    const from: CheatPane = session.pane.value ?? (view !== null && chapterTellingsView(view, chapter).length > 0 ? "beats" : "draft");
+                    // 没拆成以后在节拍页点的重试：停下时还是回最初那一页。
+                    if (from === "draft" || !cameFrom.has(chapter)) cameFrom.set(chapter, from);
+                    if (session.pane.value !== "beats") session.pane.value = "beats";
+                }
             }
         } finally {
             starting.delete(chapter);

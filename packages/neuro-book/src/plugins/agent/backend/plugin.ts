@@ -19,6 +19,7 @@ import type {PluginDefinition, TriggerActivationResult} from "@notnotype/nb-runt
 import {createDialects} from "@notnotype/nb-harness/kit/commands";
 import {createJsonlStore} from "@notnotype/nb-harness/kernel";
 import type {ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
+import {traceModelPort} from "@notnotype/nb-harness/kit/requests";
 import {sessionMetaExtension} from "@notnotype/nb-harness/kit/sessions";
 import {SessionEditStores} from "@notnotype/nb-harness/kit/tools";
 
@@ -34,7 +35,7 @@ import {stickersServiceKey} from "nbook/plugins/stickers/shared/contracts";
 import type {StickerPackEntry} from "nbook/plugins/stickers/shared/contracts";
 
 import {descriptor} from "../plugin";
-import {agentKey, EXTERNAL_PROFILE, externalAgentKey, MAIN_PROFILE, RULES_EXTENSION} from "../shared/contracts";
+import {agentKey, EXTERNAL_PROFILE, externalAgentKey, MAIN_PROFILE, requestTraceKey, RULES_EXTENSION} from "../shared/contracts";
 import {agentExternalContract} from "../shared/external";
 import {externalApprovalsContract} from "../shared/external-approvals";
 import {BOT_OWNER_PLUGIN, externalChatsContract} from "../shared/external-chats";
@@ -104,7 +105,7 @@ export const agentBackendPlugin: PluginDefinition = {
         id: "server",
         location: "server",
         dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: stateRootKey}, {key: clockKey}, {key: workspaceFilesKey}, {key: modelsKey, required: false}, {key: tasksKey, required: false}, {key: runningWorkKey, required: false}, {key: serverStoppingKey, required: false}, {key: serverAddressKey, required: false}, {key: pluginPackagesKey, required: false}, {key: stickersServiceKey, required: false}, {key: projectsKey, required: false}],
-        provides: [agentKey, externalAgentKey],
+        provides: [agentKey, externalAgentKey, requestTraceKey],
         remoteProvides: [agentSessionsContract, agentExternalContract, externalApprovalsContract, externalChatsContract, modelSwitchContract, agentRequestsContract],
         receives: [EXTENSIONS_POINT, TOOLS_POINT, PROFILES_POINT, COMPACTION_METHODS_POINT, SKILLS_POINT],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, ...AGENT_SCHEMES.map((id) => ({capability: SCHEMES_POINT, id, declaration: {}})), ...BUILTIN_TOOL_CONTRIBUTIONS, ...JOB_TOOL_CONTRIBUTIONS, ...SUBAGENT_TOOL_CONTRIBUTIONS, ...BUILTIN_COMPACTION_CONTRIBUTIONS, ...BUILTIN_PROFILE_CONTRIBUTIONS, ...GUARD_CONTRIBUTIONS, ...MODES_CONTRIBUTIONS, RULES_CONTRIBUTION, SESSION_META_CONTRIBUTION, {capability: TOOLS_POINT, id: EVAL_TOOL, declaration: evalDeclaration}, {capability: EXTENSIONS_POINT, id: EVAL_STATE_EXTENSION, declaration: {}}, {capability: EXTENSIONS_POINT, id: SUBAGENTS_EXTENSION, declaration: {}}, {capability: EXTENSIONS_POINT, id: SKILLS_EXTENSION, declaration: {}}, {capability: EXTENSIONS_POINT, id: STICKERS_EXTENSION, declaration: {}}],
@@ -386,7 +387,7 @@ export const agentBackendPlugin: PluginDefinition = {
             });
             return {
                 // 别的插件拿到按调用方生成的门面：视图的发出者由门面盖章（sessions.md 输出 21）。
-                services: [provideServicePerConsumer(agentKey, (consumer) => agentFacade(runtime.service, consumer), {release: (facade) => revokeAgentFacade(facade)}), provideService(externalAgentKey, externalAgent)],
+                services: [provideServicePerConsumer(agentKey, (consumer) => agentFacade(runtime.service, consumer), {release: (facade) => revokeAgentFacade(facade)}), provideService(externalAgentKey, externalAgent), provideService(requestTraceKey, {trace: (port) => traceModelPort(port, runtime.requests)})],
                 remote: [provideRemote(agentSessionsContract, () => agentRemote({service: runtime.service, profileAdmin: runtime.profileAdmin, sessions: runtime.sessions, clock, catalog: runtime.catalog, hasTemps: async (sessionId) => tempContainer !== null && (await lstat(join(tempContainer, sessionId)).then((stats) => stats.isDirectory(), () => false)), skills: skillCatalog, skillInstaller: installer, skillsFolder: {path: userSkills, open: () => openFolder(userSkills, process.env, process.platform)}, previewApproval, subagents: {relations: runtime.relations, jobs: runtime.jobs, tree: runtime.tree, entry: (id) => runtime.sessionEntry(id), sessionsRoot: runtime.sessionsRoot, report}}, previews)), provideRemote(agentExternalContract, () => externalRemote({sessions: externalSessions, calls: externalCalls, agent: externalAgent, files: context.services.require(workspaceFilesKey), ownerRoots, projectNames: runtime.projectNames})), provideRemote(externalApprovalsContract, () => externalApprovalsRemote({approvals, previews, titleOf: async (id) => {
                     const read = projects.status === "resolved" ? await projects.instance.readMetadata(id).catch(() => null) : null;
                     return read?.ok === true ? read.metadata.title : null;

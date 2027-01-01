@@ -15,7 +15,7 @@ import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plug
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {provideRemote} from "@notnotype/nb-runtime/remote";
 
-import {agentKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
+import {agentKey, requestTraceKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 import type {AgentService} from "nbook/plugins/agent/shared/contracts";
 import {modelsKey} from "nbook/plugins/models/shared/contracts";
 import {tasksKey} from "nbook/plugins/tasks/shared/contracts";
@@ -129,6 +129,7 @@ export const workflowBackendPlugin: PluginDefinition = {
             {key: projectsKey},
             {key: modelsKey, required: false},
             {key: agentKey, required: false},
+            {key: requestTraceKey, required: false},
             {key: tasksKey, required: false},
             {key: runningWorkKey, required: false},
         ],
@@ -147,17 +148,20 @@ export const workflowBackendPlugin: PluginDefinition = {
                     source: {plugin: descriptor.id},
                 });
             };
-            const [models, agent, tasks, work] = await Promise.all([
+            const [models, agent, trace, tasks, work] = await Promise.all([
                 context.services.resolve(modelsKey),
                 context.services.resolve(agentKey),
+                context.services.resolve(requestTraceKey),
                 context.services.resolve(tasksKey),
                 context.services.resolve(runningWorkKey),
             ]);
+            // 流程步骤的模型请求都经这一个端口，所以在这里包一层就都进“模型请求”页；没装 Agent 时没有那一页，照常发。
+            const port = models.status === "resolved" ? models.instance.port() : null;
             const core = new WorkflowHostCore({
                 path: join(context.services.require(stateRootKey).path, "workflow", "runs.sqlite"),
                 clock,
                 projects: context.services.require(projectsKey),
-                models: models.status === "resolved" ? models.instance.port() : null,
+                models: port !== null && trace.status === "resolved" ? trace.instance.trace(port) : port,
                 subagentExecutor: agent.status === "resolved" ? createAgentSubagentExecutor(agent.instance) : null,
                 report,
             });

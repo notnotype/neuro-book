@@ -1,4 +1,4 @@
-/** 细纲页上刚变的那几条：和这一章上一次的细纲比出来，亮一下就算看过。 */
+/** 节拍页上刚变的那几条：和这一章上一次的汇总比出来，亮一下就算看过。 */
 
 import {computed, onScopeDispose, shallowRef, watch} from "vue";
 import type {ComputedRef, Ref} from "vue";
@@ -6,12 +6,12 @@ import type {ComputedRef, Ref} from "vue";
 import type {ChapterOutline} from "../../core/outline";
 import {beatLooks, touchedBeats} from "./chapter-outline-view";
 
-/** 亮着的时间，同 `ChapterOutlinePane.vue` 里那段渐隐。 */
+/** 亮着的时间，同 `ChapterItemRow.vue` 里那段渐隐。 */
 export const TOUCHED_MS = 1500;
 const NONE: ReadonlySet<string> = new Set();
 
 /**
- * `outline` 是这一章的细纲（等着换章时为 null），`scope` 是哪一章、按哪条线，`shown` 是正停在细纲页。
+ * `outline` 是这一章的汇总（等着换章时为 null），`scope` 是哪一章、按哪条线，`shown` 是正停在节拍页（或节拍卡单独浮着）。
  * 一章第一次读到时只记下来，不算变：整章都亮等于没标。在组件的 `setup` 里调用。
  */
 export function useTouchedBeats(options: {readonly outline: Readonly<Ref<ChapterOutline | null>>; readonly scope: Readonly<Ref<string>>; readonly shown: Readonly<Ref<boolean>>}): {

@@ -14,7 +14,7 @@ import {clampThinkingLevelForModel, getSupportedEfforts, type Effort, type Model
 import {NO_AUTH_SENTINEL} from "@oh-my-pi/pi-ai/auth-retry";
 import {providerToolName, type ContentBlock, type JsonValue, type Message, type ModelCallMeta, type ModelDelta, type ModelInfo, type ModelOrigin, type ModelRequest, type ModelResponse, type ToolCall, type Usage} from "../api/index.js";
 import {extractProviderRetryHint} from "@oh-my-pi/pi-ai/utils/retry-after";
-import {classifyProviderError} from "./classify.js";
+import {classifyHttpFailure, classifyProviderError} from "./classify.js";
 import {reasoningOf} from "./reasoning.js";
 import {createFinishWatch} from "./finish-watch.js";
 import {redactText, sanitizeProviderText} from "./redact.js";
@@ -157,34 +157,6 @@ function parseRetryAfterHeader(headers: Headers): number | undefined {
         }
     }
     return undefined;
-}
-
-function classifyHttpStatusFailure(
-    status: number,
-    raw: string,
-): {readonly kind: NonNullable<ModelResponse["error"]>["kind"]; readonly retryable: boolean} {
-    const lower = raw.toLowerCase();
-    if (status === 402) return {kind: "quota", retryable: false};
-    if (status === 429) {
-        if (raw.trim() === "" || /insufficient_quota|billing|quota exceeded|credit balance/iu.test(lower)) {
-            return {kind: "quota", retryable: true};
-        }
-        return {kind: "rate_limit", retryable: true};
-    }
-    if (status === 401 || status === 403) {
-        if (/insufficient_quota|credit balance is too low|billing hard limit/iu.test(lower)) {
-            return {kind: "quota", retryable: false};
-        }
-        return {kind: "auth", retryable: false};
-    }
-    if (status === 413 || (status === 400 && /maximum context length|context_length_exceeded|prompt is too long|too many tokens/iu.test(lower))) {
-        return {kind: "context_overflow", retryable: false};
-    }
-    if (status === 408 || status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 524)) {
-        return {kind: "network", retryable: true};
-    }
-    if (status >= 500) return {kind: "provider", retryable: true};
-    return {kind: "provider", retryable: false};
 }
 
 /** 只有 `openai-completions` 原生认 `maxHttpAttempts`；在 `ompCall` 的 `fetch` 计数层统一截断超额重发，使全协议都严守上限。 */
@@ -505,7 +477,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             }
             if (!response.ok && maxHttpAttempts !== undefined && requests >= maxHttpAttempts && wire.ended === null) {
                 const raw = await (response.clone() as Response).text().catch(() => "");
-                const {kind, retryable} = classifyHttpStatusFailure(response.status, raw);
+                const {kind, retryable} = classifyHttpFailure(response.status, raw);
                 const retryAfterMs = parseRetryAfterHeader(response.headers) ?? extractProviderRetryHint(target.model.provider, raw);
                 wire.cappedHttp = {
                     kind,
