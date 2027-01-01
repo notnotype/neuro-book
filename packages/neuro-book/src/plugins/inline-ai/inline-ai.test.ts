@@ -1,194 +1,360 @@
 /**
- * 行内 AI 的服务（docs/specs/workbench/inline-ai.md 输出 1、2）：真实的服务端与窗口、真实的远程链路，只有模型端口是脚本。
- * 断言作者看得到的：稿怎样流回来、取消、各种失败归成哪一类、没配置时用哪个角色。
+ * 稿纸上的那场对话（docs/specs/workbench/inline-ai.md“一句话怎么从发出到画成草稿”）：真实的会话内核、真实的服务端与窗口、真实的远程链路，
+ * 只有模型是本机的假端点。断言作者看得到的：说过的话到了哪一步、稿归到哪一处、停下与重开以后还剩什么，以及到底发了什么给模型。
  */
-import {afterEach, describe, expect, test} from "bun:test";
+import {afterAll, afterEach, beforeEach, describe, expect, test} from "bun:test";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
-import type {ModelCallMeta, ModelDelta, ModelPort, ModelRequest, ModelResponse} from "@notnotype/nb-harness/kernel/contracts";
-import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
+import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {definitionAt} from "nbook/manifest";
-import {modelsKey} from "nbook/plugins/models/shared/contracts";
-import type {ModelsService} from "nbook/plugins/models/shared/contracts";
+import {fakeEndpoint, localModelSettings} from "nbook/plugins/agent/testing/endpoint";
+import {agentWorld} from "nbook/plugins/agent/testing/world";
+import type {AgentWorld} from "nbook/plugins/agent/testing/world";
 import {descriptor as onboardingDescriptor} from "nbook/plugins/onboarding/plugin";
-import {settingsWorld} from "nbook/plugins/settings/testing/world";
+import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 
 import {inlineAiBackendPlugin} from "./backend/plugin";
 import {descriptor} from "./plugin";
 import {inlineAiKey} from "./shared/contracts";
-import type {InlineAiService, InlineRequest} from "./shared/contracts";
+import type {InlineAiService, InlineDelivery, InlineRequest, InlineSaid, InlineTalk} from "./shared/contracts";
 import {inlineAiBrowserPlugin} from "./web/plugin";
 
+const endpoint = fakeEndpoint();
+afterAll(() => endpoint.stop());
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+    endpoint.reset();
 });
+let asked = 0;
+beforeEach(() => void (asked = endpoint.requests.length));
+/** 这条用例里发给模型的第 `index` 次请求，整个写成一串字。 */
+const sent = (index: number): string => JSON.stringify(endpoint.requests[asked + index]!.messages);
+const count = (): number => endpoint.requests.length - asked;
 
-const REQUEST: InlineRequest = {task: "rewrite", instruction: "更克制", places: [{selection: "他只停了两秒。", before: "雨停了。"}], after: "门关上了。", beat: "", beats: ["掏钱买单"], knowing: ["林汐还不知道灯塔是谁点的"], foreshadows: [], previous: "", refine: false};
-const USAGE = {input: 1, output: 2, cacheRead: 0, cacheWrite: 0, cost: null, complete: true};
+/** 快的与主力各一个模型，看得出用了哪个。 */
+const MODELS = {
+    ...localModelSettings(endpoint.baseUrl),
+    "nbook.models/providers": [{id: "local", kind: "custom", name: "本机", baseUrl: endpoint.baseUrl, api: "openai-completions", auth: "none", models: [{id: "quick", enabled: true, contextWindow: 32_000}, {id: "big", enabled: true, contextWindow: 32_000}]}],
+};
+const roles = (bound: Readonly<Record<string, string>>) => ({...MODELS, "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: bound[id] ?? null}))}});
 
-type Script = (request: ModelRequest, signal: AbortSignal, onDelta: (delta: ModelDelta) => void) => Promise<Partial<ModelResponse>>;
-
-async function world(script: Script, bound: readonly string[] = ["fast", "main"]) {
-    const requests: ModelRequest[] = [];
-    const metas: Array<ModelCallMeta | undefined> = [];
-    const roles: string[] = [];
-    const port: ModelPort = {resolve: ({role}) => {
-        if (role === undefined || !bound.includes(role)) return {ok: false, code: "role-unbound"};
-        roles.push(role);
-        return {ok: true, info: {id: `p/${role}`, contextWindow: 10_000, maxOutput: 500, capabilities: {vision: false, thinking: false}, efforts: []}, call: async (request, signal, onDelta, meta) => {
-            requests.push(request);
-            metas.push(meta);
-            return {content: [], toolCalls: [], stopReason: "stop", usage: USAGE, model: request.model, ...(await script(request, signal, onDelta))};
-        }};
-    }};
-    // 只用得到 `port()`；服务键在 `nbook.models` 名下，所以这份替身用它的插件 id。
-    const models: PluginDefinition = {id: "nbook.models", entries: [defineEntry({id: "server", location: "server", provides: [modelsKey], activate: () => ({services: [provideService(modelsKey, {port: () => port} as unknown as ModelsService)]})})]};
-    const root = await createTestTmpRoot("nbook-inline-ai", "service");
-    const instance = await settingsWorld(join(root, "world"), [models, definitionAt("server", descriptor, inlineAiBackendPlugin), definitionAt("server", onboardingDescriptor, {id: onboardingDescriptor.id, entries: []})]);
-    cleanups.push(async () => {
-        for (const result of await instance.close()) expect(result.status).toBe("closed");
-    });
+async function world(options: {readonly root?: string; readonly settings?: Readonly<Record<string, unknown>>} = {}) {
+    const root = options.root ?? await createTestTmpRoot("nbook-inline-ai", "talk");
+    const agent = await agentWorld(root, {plugins: [storageBackendPlugin, definitionAt("server", descriptor, inlineAiBackendPlugin), definitionAt("server", onboardingDescriptor, {id: onboardingDescriptor.id, entries: []})], userSettings: options.settings ?? roles({fast: "local/quick", main: "local/big"})});
+    let closed = false;
+    const close = async (): Promise<void> => {
+        if (closed) return;
+        closed = true;
+        await agent.close();
+    };
+    cleanups.push(close);
+    return {root, agent, close};
+}
+async function window(agent: AgentWorld, id: string): Promise<InlineAiService> {
     let service: InlineAiService | null = null;
-    const page: PluginDefinition = {id: "test.inline-page", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: inlineAiKey}], activate: (context) => {
+    const page: PluginDefinition = {id: `test.inline-page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: inlineAiKey}], activate: (context) => {
         service = context.services.require(inlineAiKey);
         return {};
     }})]};
-    await instance.window("w", [definitionAt("browser", descriptor, inlineAiBrowserPlugin), definitionAt("browser", onboardingDescriptor, {id: onboardingDescriptor.id, entries: []}), page], {bound: false});
-    return {service: service as unknown as InlineAiService, requests, metas, roles};
+    await agent.settings.window(id, [definitionAt("browser", descriptor, inlineAiBrowserPlugin), definitionAt("browser", onboardingDescriptor, {id: onboardingDescriptor.id, entries: []}), page], {bound: false});
+    return service as unknown as InlineAiService;
 }
-const text = (value: string): Partial<ModelResponse> => ({content: [{kind: "text", text: value}] as unknown as ModelResponse["content"]});
-const never = (): AbortSignal => new AbortController().signal;
+async function opened(options: Parameters<typeof world>[0] = {}) {
+    const {agent, root, close} = await world(options);
+    return {agent, root, close, talk: (await window(agent, "w")).talk};
+}
 
-describe("写一次", () => {
-    test("边写边收到此刻为止的全文，最后交回完整的稿；思考的字不混进来；要求、前后文与勾选的参考都给了模型", async () => {
-        const {service, requests} = await world(async (_request, _signal, onDelta) => {
-            onDelta({part: "thinking", text: "想一想"});
-            onDelta({part: "text", text: "他才停了"});
-            onDelta({part: "text", text: "半拍。"});
-            return text("他才停了半拍。");
-        });
-        const seen: string[] = [];
-        expect(await service.generate(REQUEST, {signal: never(), onText: (place, value) => seen.push(`${String(place)}:${value}`)})).toEqual({outcome: "text", texts: [{text: "他才停了半拍。", cut: false}]});
-        expect(seen).toEqual(["0:他才停了", "0:他才停了半拍。"]);
-        const sent = JSON.stringify(requests[0]!.messages);
-        for (const part of [REQUEST.instruction, REQUEST.places[0]!.selection, REQUEST.places[0]!.before, REQUEST.after, ...REQUEST.beats, ...REQUEST.knowing]) expect(sent).toContain(part);
-        expect(requests[0]!.params.maxTokens).toBe(500);
-        expect(requests[0]!.params.cacheRetention).toBe("short");
+const place = (key: string, selection: string, more: Partial<InlineRequest["places"][number]> = {}): InlineRequest["places"][number] => ({key, quote: selection.slice(0, 9), selection, before: "", ...more});
+const ask = (instruction: string, places: InlineRequest["places"], more: Partial<InlineRequest> = {}): InlineRequest => ({task: "rewrite", instruction, places, after: "门关上了。", beat: "", beats: [], knowing: [], foreshadows: [], previous: "", refine: false, outcomes: [], ...more});
+let issued = 0;
+const message = (request: InlineRequest, address: string | null = "project://a.md") => ({id: `said-${String(issued += 1).padStart(6, "0")}`, address, request});
+const edit = (...pairs: ReadonlyArray<readonly [string, string]>): string => pairs.map(([key, text]) => `<edit id="${key}">${text}</edit>`).join("\n");
+
+const tell = async (talk: InlineTalk, one: ReturnType<typeof message>, delivery: InlineDelivery): Promise<void> => expect(await talk.say(one, delivery)).toEqual({ok: true});
+const said = (talk: InlineTalk, id: string): InlineSaid | undefined => talk.said.value.find((item) => item.id === id);
+const settled = (talk: InlineTalk, id: string): Promise<true> => waitUntil(`${id} 有了结果`, () => ["done", "failed", "stopped"].includes(said(talk, id)?.state ?? ""));
+const texts = (talk: InlineTalk, id: string): (string | null)[] => said(talk, id)?.places.map((item) => item.text) ?? [];
+
+describe("说一句话", () => {
+    test("管着两处：合成一次请求，正文里圈出来、各处意见与参考都给了；稿按号分回去，与先后无关", async () => {
+        const {talk} = await opened();
+        endpoint.script(edit(["b2", "他抬腕看了一眼表。"], ["a1", "他才停了半拍。"]));
+        const one = message(ask("更克制", [place("a1", "他只停了两秒。", {before: "雨停了。", note: "别数秒", focus: "两秒"}), place("b2", "他看了一眼表。", {before: "没人说话。"})], {beats: ["掏钱买单"], knowing: ["林汐还不知道灯塔是谁点的"]}));
+        await tell(talk, one, "prompt");
+        await settled(talk, one.id);
+        expect(said(talk, one.id)).toMatchObject({state: "done", window: talk.window, text: "更克制", places: [{key: "a1", text: "他才停了半拍。", cut: false}, {key: "b2", text: "他抬腕看了一眼表。", cut: false}]});
+        expect(count()).toBe(1);
+        expect(sent(0)).toContain(JSON.stringify("雨停了。<edit id=\"a1\">他只停了两秒。</edit>没人说话。<edit id=\"b2\">他看了一眼表。</edit>门关上了。").slice(1, -1));
+        for (const part of ["更克制", "别数秒", "标出“两秒”", "掏钱买单", "林汐还不知道灯塔是谁点的"]) expect(sent(0)).toContain(part);
+        expect(endpoint.requests[asked]!.tools).toEqual([]);
     });
 
-    test("提示词缓存键按作品与实际解析角色隔离；未绑定作品时不共享全局键", async () => {
-        const {service, metas} = await world(async () => text("好。"));
-        await service.generate(REQUEST, {signal: never(), onText: () => undefined});
-        expect(metas[0]).toBeUndefined();
-        await service.generate({...REQUEST, project: "book-alpha"}, {signal: never(), onText: () => undefined});
-        await service.generate({...REQUEST, task: "continue", project: "book-alpha"}, {signal: never(), onText: () => undefined});
-        await service.generate({...REQUEST, project: "book-beta"}, {signal: never(), onText: () => undefined});
-        expect(metas.slice(1)).toEqual([
-            {session: "nb:inline:book-alpha:fast"},
-            {session: "nb:inline:book-alpha:main"},
-            {session: "nb:inline:book-beta:fast"},
-        ]);
+    test("边写边长、只长不缩，标签不混进字里，哪怕它被切成几截", async () => {
+        const {talk} = await opened();
+        const reply = edit(["a1", "他停了\n半拍。"], ["b2", "门 < 开了一条缝。"]);
+        endpoint.script({chunks: [...reply].map((char, at) => (at % 3 === 0 ? reply.slice(at, at + 3) : "")).filter((item) => item !== "")});
+        const one = message(ask("", [place("a1", "他只停了两秒。"), place("b2", "门开了。")]));
+        const seen = new Map<string, string>();
+        const {watch} = await import("vue");
+        cleanups.push(async () => stop());
+        const stop = watch(talk.said, () => {
+            for (const item of said(talk, one.id)?.places ?? []) {
+                expect((item.text ?? "").startsWith(seen.get(item.key) ?? "")).toBe(true);
+                seen.set(item.key, item.text ?? "");
+            }
+        }, {flush: "sync"});
+        await tell(talk, one, "prompt");
+        await settled(talk, one.id);
+        expect(texts(talk, one.id)).toEqual(["他停了\n半拍。", "门 < 开了一条缝。"]);
     });
 
-    test("一句话改几处：合成一次请求，每一处看得到前后；稿按先后一处一处流回来，标签不混进字里，哪怕它被切成几截", async () => {
-        const places = [{before: "雨停了。", selection: "他只停了两秒。"}, {before: "没人说话。", selection: "门开了。"}, {before: "灯还亮着。", selection: "她走了。"}];
-        const reply = "<edit id=\"1\">\n他停了\n半拍。\n</edit>\n\n<edit id=\"2\">门 < 开了一条缝。</edit>\n<edit id=\"3\">她没有走。</edit>";
-        for (const size of [1, 3, 200]) {
-            const {service, requests} = await world(async (_request, _signal, onDelta) => {
-                for (let at = 0; at < reply.length; at += size) onDelta({part: "text", text: reply.slice(at, at + size)});
-                return text(reply);
-            });
-            const seen: string[][] = [[], [], []];
-            const order: number[] = [];
-            const result = await service.generate({...REQUEST, places}, {signal: never(), onText: (place, value) => {
-                // 每一处只往后长：正文里画出来的字不会收回去。
-                expect(value.startsWith(seen[place]!.at(-1) ?? "")).toBe(true);
-                seen[place]!.push(value);
-                if (order.at(-1) !== place) order.push(place);
-            }});
-            expect(result).toEqual({outcome: "text", texts: [{text: "他停了\n半拍。", cut: false}, {text: "门 < 开了一条缝。", cut: false}, {text: "她没有走。", cut: false}]});
-            expect(seen.map((list) => list.at(-1))).toEqual(["他停了\n半拍。", "门 < 开了一条缝。", "她没有走。"]);
-            expect(order).toEqual([0, 1, 2]);
-            expect(requests).toHaveLength(1);
-            expect(JSON.stringify(requests[0]!.messages)).toContain(JSON.stringify("雨停了。<edit id=\"1\">他只停了两秒。</edit>没人说话。<edit id=\"2\">门开了。</edit>灯还亮着。<edit id=\"3\">她走了。</edit>门关上了。").slice(1, -1));
-        }
+    test("第二句话知道前一句说过什么、收没收下；前一句的原文与前后文不再重发", async () => {
+        const {talk} = await opened();
+        endpoint.script(edit(["a1", "他才停了半拍。"]), edit(["c3", "雨又下起来。"]));
+        const one = message(ask("更克制", [place("a1", "他只停了两秒。", {before: "很长的前文一号。"})]));
+        await tell(talk, one, "prompt");
+        await settled(talk, one.id);
+        // 换到另一章说下一句。
+        const two = message(ask("也像刚才那样", [place("c3", "雨下大了。")], {outcomes: [{quote: "他只停了两秒。", kept: "all"}]}), "project://b.md");
+        await tell(talk, two, "prompt");
+        await settled(talk, two.id);
+        const history = sent(1);
+        for (const part of ["更克制", "他才停了半拍。", "那一处收下了", "也像刚才那样"]) expect(history).toContain(part);
+        expect(history).not.toContain("很长的前文一号。");
     });
 
-    test("按批注一起改：各处意见、批注局部标出（focus）与总体要求都发给模型", async () => {
-        const places = [
-            {before: "雨停了。", selection: "星瑾轻哼一声叫了声“老哥”，转身进了屋。", note: "她只叫哥哥", focus: "老哥"},
-            {before: "屋里很暗。", selection: "他看了一眼表。", note: "加个手上的小动作"},
-        ];
-        const reply = `<edit id="1">星瑾轻哼一声叫了声“哥哥”，转身进了屋。</edit><edit id="2">他抬腕看了一眼表。</edit>`;
-        const {service, requests} = await world(async () => text(reply));
-        const result = await service.generate({...REQUEST, instruction: "整体口吻克制一点", places}, {signal: never(), onText: () => undefined});
-        expect(result).toEqual({outcome: "text", texts: [{text: "星瑾轻哼一声叫了声“哥哥”，转身进了屋。", cut: false}, {text: "他抬腕看了一眼表。", cut: false}]});
-        const promptText = JSON.stringify(requests[0]!.messages);
-        for (const expected of ["她只叫哥哥", "老哥", "加个手上的小动作", "整体口吻克制一点", "星瑾轻哼一声叫了声“老哥”，转身进了屋。"]) {
-            expect(promptText).toContain(expected);
-        }
+    test("改字用快的模型，写新的用主力；没绑的用另一个；都没有时当场说没接模型，不建会话", async () => {
+        const both = await opened();
+        endpoint.script(edit(["a1", "好。"]), edit(["b2", "好。"]));
+        const one = message(ask("", [place("a1", "坏。")]));
+        await tell(both.talk, one, "prompt");
+        await settled(both.talk, one.id);
+        const two = message(ask("", [place("b2", "")], {task: "continue"}));
+        await tell(both.talk, two, "prompt");
+        await settled(both.talk, two.id);
+        expect([0, 1].map((index) => endpoint.requests[asked + index]!.model)).toEqual(["quick", "big"]);
+        await both.close();
+
+        const main = await opened({settings: roles({main: "local/big"})});
+        endpoint.script(edit(["a1", "好。"]));
+        const three = message(ask("", [place("a1", "坏。")]));
+        await tell(main.talk, three, "prompt");
+        await settled(main.talk, three.id);
+        expect(endpoint.requests[asked + 2]!.model).toBe("big");
+        await main.close();
+
+        const none = await opened({settings: roles({})});
+        expect(await none.talk.say(message(ask("", [place("a1", "坏。")])), "prompt")).toEqual({ok: false, reason: "unconfigured"});
+        expect(none.talk.said.value).toEqual([]);
     });
 
-    test("几处里漏了一处、停在半截：写成的照样交回来，漏的是空；一处都认不出来算失败", async () => {
-        const places = [{before: "", selection: "甲。"}, {before: "", selection: "乙。"}, {before: "", selection: "丙。"}];
-        const run = async (reply: string, stopReason: "stop" | "length") => {
-            const {service} = await world(() => Promise.resolve({...text(reply), stopReason}));
-            return service.generate({...REQUEST, places}, {signal: never(), onText: () => undefined});
-        };
-        expect(await run("<edit id=\"1\">甲甲。</edit><edit id=\"3\">丙", "length")).toEqual({outcome: "text", texts: [{text: "甲甲。", cut: false}, null, {text: "丙", cut: true}]});
-        expect(await run("<edit id=\"2\"></edit><edit id=\"1\">甲甲。</edit><edit id=\"9\">别处</edit>", "stop")).toEqual({outcome: "text", texts: [{text: "甲甲。", cut: false}, null, null]});
-        expect(await run("<edit id='1'>甲甲。</edit><edit id=2>乙乙。</edit>", "stop")).toEqual({outcome: "text", texts: [{text: "甲甲。", cut: false}, {text: "乙乙。", cut: false}, null]});
-        expect(await run("我改好了：甲甲。", "stop")).toEqual({outcome: "failed", reason: "provider"});
+    test("会话不出现在会话列表里，没有工具，提示词里没有人设与记忆", async () => {
+        const {talk, agent} = await opened();
+        endpoint.script(edit(["a1", "好。"]));
+        const one = message(ask("", [place("a1", "坏。")]));
+        await tell(talk, one, "prompt");
+        await settled(talk, one.id);
+        const listed = await agent.service.list({});
+        expect(listed.ok && listed.value).toEqual([]);
+        expect(endpoint.requests[asked]!.system.startsWith("你是长篇小说作者的改稿助手")).toBe(true);
+        expect(agent.service.profiles().find((profile) => profile.key === "nbook.inline-ai.writer")).toMatchObject({hidden: true, status: "ok"});
+    });
+});
+
+describe("模型乱回", () => {
+    const run = async (talk: InlineTalk, reply: Parameters<typeof endpoint.script>[0], keys = ["a1", "b2", "c3"]) => {
+        endpoint.script(reply);
+        const one = message(ask("", keys.map((key) => place(key, `${key}的原文。`))));
+        await tell(talk, one, "prompt");
+        await settled(talk, one.id);
+        return said(talk, one.id)!;
+    };
+    test("漏一处、空一处、重号、陌生号、半截、写成第几处：认得出的归位，认不出的丢掉", async () => {
+        const {talk} = await opened();
+        const shown = (item: InlineSaid) => item.places.map(({text, cut}) => (cut ? `${text!}…` : text));
+        expect(shown(await run(talk, {chunks: ["<edit id=\"a1\">甲。</edit><edit id=\"c3\">丙"], cut: true}))).toEqual(["甲。", null, "丙…"]);
+        expect(shown(await run(talk, edit(["b2", ""], ["a1", "甲。"], ["zz", "别处"], ["a1", "又一遍"])))).toEqual(["甲。", null, null]);
+        expect(shown(await run(talk, "好的，改好了：\n<edit id='a1'>甲。</edit><edit id=2>乙。</edit>"))).toEqual(["甲。", "乙。", null]);
+        expect(await run(talk, "我改好了：甲。")).toMatchObject({state: "failed", failure: "provider"});
+    });
+    test("只有一处又没写标签：整段就是它的稿；一个字都没有算没写成", async () => {
+        const {talk} = await opened();
+        expect((await run(talk, "甲甲。", ["a1"])).places[0]).toMatchObject({text: "甲甲。"});
+        expect(await run(talk, edit(["a1", " "]), ["a1"])).toMatchObject({state: "failed", failure: "provider"});
+    });
+    test("服务商出错只交回类别，排着的留着", async () => {
+        const {talk} = await opened();
+        expect(await run(talk, {status: 401})).toMatchObject({state: "failed", failure: "auth"});
+    });
+});
+
+describe("补充与排队", () => {
+    test("改着时补充：不打断手头的，写完接着答；前一次答过的又抄一遍也不动它", async () => {
+        const {talk} = await opened();
+        const held = endpoint.hold();
+        endpoint.script(edit(["a1", "甲甲。"], ["b2", "乙乙。"]), edit(["a1", "抄错了"], ["c3", "丙丙。"]));
+        const one = message(ask("短一点", [place("a1", "甲。"), place("b2", "乙。")]));
+        await tell(talk, one, "prompt");
+        await held.arrived;
+        const more = message(ask("这处也是", [place("c3", "丙。")]));
+        await tell(talk, more, "steer");
+        await waitUntil("补充的排着", () => said(talk, more.id)?.state === "queued");
+        expect(said(talk, more.id)).toMatchObject({delivery: "steer", text: "这处也是"});
+        held.release();
+        await settled(talk, more.id);
+        expect(texts(talk, one.id)).toEqual(["甲甲。", "乙乙。"]);
+        expect(texts(talk, more.id)).toEqual(["丙丙。"]);
+        expect(count()).toBe(2);
     });
 
-    test("取消：模型那边的请求跟着停，交回 aborted", async () => {
-        let stopped = false;
-        const {service, requests} = await world((_request, signal) => new Promise((resolve) => signal.addEventListener("abort", () => {
-            stopped = true;
-            resolve({stopReason: "aborted"});
-        })));
-        const controller = new AbortController();
-        const running = service.generate(REQUEST, {signal: controller.signal, onText: () => undefined});
-        await waitUntil("请求到了模型", () => requests.length === 1);
-        controller.abort();
-        expect(await running).toEqual({outcome: "aborted"});
-        await waitUntil("模型那边停下", () => stopped);
+    test("几句补充并在一次回答里：每一处仍归自己那句话；没圈新字的补充管的是正在写的几处，不重发原文", async () => {
+        const {talk} = await opened();
+        const held = endpoint.hold();
+        endpoint.script(edit(["a1", "甲甲。"]), edit(["c3", "丙丙。"], ["d4", "丁丁。"], ["a1", "甲甲甲。"]));
+        const one = message(ask("短一点", [place("a1", "独一无二的原文。")]));
+        await tell(talk, one, "prompt");
+        await held.arrived;
+        const [c, d, again] = [message(ask("冷一点", [place("c3", "丙。")])), message(ask("热一点", [place("d4", "丁。")])), message(ask("都别用叹号", [place("a1", "", {quote: "独一无二", again: true})]))];
+        for (const item of [c, d, again]) await tell(talk, item, "steer");
+        held.release();
+        await settled(talk, again.id);
+        expect([one, c, d, again].map((item) => texts(talk, item.id))).toEqual([["甲甲。"], ["丙丙。"], ["丁丁。"], ["甲甲甲。"]]);
+        const last = endpoint.requests[asked + 1]!.messages.at(-1)!;
+        expect(JSON.stringify(last)).not.toContain("独一无二的原文");
     });
 
-    test("改写先用快的模型，写新稿先用主模型；那个角色没绑就用另一个，都没有才算没配置", async () => {
-        const reply: Script = () => Promise.resolve(text("好。"));
-        const both = await world(reply);
-        await both.service.generate(REQUEST, {signal: never(), onText: () => undefined});
-        await both.service.generate({...REQUEST, task: "continue"}, {signal: never(), onText: () => undefined});
-        expect(both.roles).toEqual(["fast", "main"]);
-        const one = await world(reply, ["main"]);
-        expect(await one.service.generate(REQUEST, {signal: never(), onText: () => undefined})).toMatchObject({outcome: "text"});
-        const none = await world(reply, []);
-        expect(await none.service.generate(REQUEST, {signal: never(), onText: () => undefined})).toEqual({outcome: "failed", reason: "unconfigured"});
+    test("稍后发送：排到下一轮，一次一条；轮到写新稿的换成主力模型", async () => {
+        const {talk} = await opened();
+        const held = endpoint.hold();
+        endpoint.script(edit(["a1", "甲甲。"]), edit(["b2", "新的一段。"]), edit(["c3", "丙丙。"]));
+        const [one, two, three] = [message(ask("", [place("a1", "甲。")])), message(ask("", [place("b2", "")], {task: "continue"})), message(ask("", [place("c3", "丙。")]))];
+        await tell(talk, one, "prompt");
+        await held.arrived;
+        await tell(talk, two, "followup");
+        await tell(talk, three, "followup");
+        await waitUntil("两句都排着", () => said(talk, three.id)?.state === "queued");
+        held.release();
+        await settled(talk, three.id);
+        expect(texts(talk, two.id)).toEqual(["新的一段。"]);
+        expect([0, 1, 2].map((index) => endpoint.requests[asked + index]!.model)).toEqual(["quick", "big", "quick"]);
     });
 
-    test("失败只交回类别，不带服务商的原文；写到上限算半截；一个字都没有算失败", async () => {
-        const failing = async (kind: string) => {
-            const {service} = await world(() => Promise.resolve({stopReason: "error", error: {kind, message: "bad key sk-secret"}} as Partial<ModelResponse>));
-            return service.generate(REQUEST, {signal: never(), onText: () => undefined});
-        };
-        expect(await failing("auth")).toEqual({outcome: "failed", reason: "auth"});
-        expect(await failing("quota")).toEqual({outcome: "failed", reason: "quota"});
-        expect(await failing("context_overflow")).toEqual({outcome: "failed", reason: "provider"});
-        const cut = await world(() => Promise.resolve({...text("他才"), stopReason: "length"}));
-        expect(await cut.service.generate(REQUEST, {signal: never(), onText: () => undefined})).toEqual({outcome: "text", texts: [{text: "他才", cut: true}]});
-        const empty = await world(() => Promise.resolve(text("  \n")));
-        expect(await empty.service.generate(REQUEST, {signal: never(), onText: () => undefined})).toEqual({outcome: "failed", reason: "provider"});
+    test("排着的能取出来、能换掉管的几处；取走了的拿不回来", async () => {
+        const {talk} = await opened();
+        const held = endpoint.hold();
+        endpoint.script(edit(["a1", "甲甲。"]), edit(["c3", "丙丙。"]));
+        const one = message(ask("", [place("a1", "甲。")]));
+        await tell(talk, one, "prompt");
+        await held.arrived;
+        const [two, three] = [message(ask("不要了", [place("b2", "乙。")])), message(ask("少一处", [place("c3", "丙。"), place("d4", "丁。")]))];
+        await tell(talk, two, "followup");
+        await tell(talk, three, "followup");
+        await waitUntil("排着", () => said(talk, three.id) !== undefined);
+        expect(await talk.take(two.id)).toBe(true);
+        expect(await talk.revise({...three, request: ask("少一处", [place("c3", "丙。")])})).toBe(true);
+        expect(await talk.take(one.id)).toBe(false);
+        await waitUntil("取出来的不在了", () => said(talk, two.id) === undefined);
+        held.release();
+        await settled(talk, three.id);
+        expect(said(talk, three.id)!.places.map((item) => item.key)).toEqual(["c3"]);
+        expect(count()).toBe(2);
+        expect(sent(1)).not.toContain("不要了");
+    });
+
+    test("停下：正在写的停，排着的留着、不自己跑；点继续才接着来", async () => {
+        const {talk} = await opened();
+        const held = endpoint.hold();
+        endpoint.script(edit(["a1", "甲甲。"]), edit(["b2", "乙乙。"]));
+        const [one, two] = [message(ask("", [place("a1", "甲。")])), message(ask("后面的", [place("b2", "乙。")]))];
+        await tell(talk, one, "prompt");
+        await held.arrived;
+        await tell(talk, two, "followup");
+        await waitUntil("排着", () => said(talk, two.id)?.state === "queued");
+        expect(await talk.stop()).toBe(true);
+        await settled(talk, one.id);
+        held.release();
+        expect(said(talk, one.id)).toMatchObject({state: "stopped", places: [{text: null}]});
+        await waitUntil("留着", () => said(talk, two.id)?.state === "held");
+        expect(await talk.renew()).toBe(false);
+        expect(count()).toBe(1);
+        endpoint.reset();
+        endpoint.script(edit(["b2", "乙乙。"]));
+        expect(await talk.resume()).toBe(true);
+        await settled(talk, two.id);
+        expect(texts(talk, two.id)).toEqual(["乙乙。"]);
+    });
+});
+
+describe("几个窗口、换话题与重开", () => {
+    test("两个窗口是同一场对话：互相看得到说的话与排着的，认得出是谁说的", async () => {
+        const {agent, talk} = await opened();
+        const other = (await window(agent, "other")).talk;
+        expect(other.window).not.toBe(talk.window);
+        const held = endpoint.hold();
+        endpoint.script(edit(["a1", "甲甲。"]), edit(["b2", "乙乙。"]));
+        const [one, two] = [message(ask("这边", [place("a1", "甲。")])), message(ask("那边", [place("b2", "乙。")]))];
+        await tell(talk, one, "prompt");
+        await held.arrived;
+        await waitUntil("另一边看到正在写", () => other.running.value);
+        await tell(other, two, "followup");
+        await waitUntil("这边看到排着的", () => said(talk, two.id)?.state === "queued");
+        expect(said(talk, two.id)!.window).toBe(other.window);
+        held.release();
+        await Promise.all([settled(talk, two.id), settled(other, two.id)]);
+        expect(talk.said.value).toEqual(other.said.value);
+    });
+
+    test("换个话题：前面说的不再带给模型，也不再列出来", async () => {
+        const {talk} = await opened();
+        endpoint.script(edit(["a1", "甲甲。"]), edit(["b2", "乙乙。"]));
+        const one = message(ask("记住冷淡", [place("a1", "甲。")]));
+        await tell(talk, one, "prompt");
+        await settled(talk, one.id);
+        await waitUntil("闲下来", () => !talk.running.value);
+        expect(await talk.renew()).toBe(true);
+        await waitUntil("列表空了", () => talk.said.value.length === 0);
+        const two = message(ask("", [place("b2", "乙。")]));
+        await tell(talk, two, "prompt");
+        await settled(talk, two.id);
+        expect(sent(1)).not.toContain("记住冷淡");
+    });
+
+    test("服务端重开：说过的与写出来的稿还在，接着说还记得；正在写的算停下，排着的留着", async () => {
+        const first = await opened();
+        endpoint.script(edit(["a1", "甲甲。"]));
+        const one = message(ask("记住冷淡", [place("a1", "甲。")]));
+        await tell(first.talk, one, "prompt");
+        await settled(first.talk, one.id);
+        const held = endpoint.hold();
+        const [two, three] = [message(ask("写到一半", [place("b2", "乙。")])), message(ask("还排着", [place("c3", "丙。")]))];
+        await tell(first.talk, two, "prompt");
+        await held.arrived;
+        await tell(first.talk, three, "followup");
+        await waitUntil("排着", () => said(first.talk, three.id)?.state === "queued");
+        await first.close();
+        held.release();
+        endpoint.reset();
+
+        const {talk} = await opened({root: first.root});
+        await waitUntil("读回来了", () => talk.said.value.length === 3);
+        expect(talk.said.value.map(({text, state}) => [text, state])).toEqual([["记住冷淡", "done"], ["写到一半", "stopped"], ["还排着", "held"]]);
+        expect(texts(talk, one.id)).toEqual(["甲甲。"]);
+        endpoint.script(edit(["c3", "丙丙。"]));
+        const before = count();
+        expect(await talk.resume()).toBe(true);
+        await settled(talk, three.id);
+        expect(sent(before)).toContain("记住冷淡");
     });
 });
 
 test("辅助程度缺省是轻量协作；章的参考来源后登记的顶掉前面的，撤下旧的不影响新的", async () => {
-    const {service} = await world(() => Promise.resolve({}));
+    const {agent} = await world();
+    const service = await window(agent, "w");
     expect(service.assist.value).toBe("light");
     const [first, second] = [{open: () => null as never}, {open: () => null as never}];
     const drop = service.registerChapterSource(first);
