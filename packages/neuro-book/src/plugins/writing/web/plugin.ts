@@ -175,19 +175,31 @@ export const writingBrowserPlugin: PluginDefinition = {
                 const target = typeof path === "string" ? chapterTarget(`project://${path}`) : null;
                 if (target !== null) await matches.start(target);
             };
+            /** 各章没对成的那条通知：后来对成了、又没对成时，旧的那条不再是真的，收掉。 */
+            const broken = new Map<string, NotificationHandle>();
+            const settle = (run: FlowRunSummary): string => {
+                const chapter = matchedChapterOf(run)!;
+                broken.get(chapter)?.dismiss();
+                broken.delete(chapter);
+                return chapter;
+            };
             context.onStop(followMatches({
                 runs: runsUi.runs,
                 since: Date.now(),
-                done: (run) => void matched(run),
+                done: (run) => {
+                    settle(run);
+                    void matched(run);
+                },
                 failed: (run, failure) => {
-                    const next = failedNotice(failure, drafts.onDock(matchedChapterOf(run)!));
+                    const chapter = settle(run);
+                    const next = failedNotice(failure, drafts.onDock(chapter));
                     if (next === null) return;
-                    notifications.notify({
+                    broken.set(chapter, notifications.notify({
                         tone: "warning", title: writingText("match.failed", {chapter: run.note ?? ""}), message: failure.text, background: true,
                         action: next === "again" || commands.status !== "resolved"
                             ? {label: writingText("match.again"), run: () => void again(run.run)}
                             : {label: writingText("match.settings"), run: () => void commands.instance.execute(OPEN_SETTINGS_COMMAND, {section: next === "roles" ? ROLES_SECTION : PROVIDERS_SECTION}, {source: "user"})},
-                    });
+                    }));
                 },
             }));
             return {};

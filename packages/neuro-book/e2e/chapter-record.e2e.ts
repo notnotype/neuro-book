@@ -183,6 +183,7 @@ test("从空章写到两章都写完：收下就记成已写，停在半截只�
     await matchButton(page).click();
     await expectChapter(page, four, {prose: [first, second, third, EXTRA], written: [true, true, true], progress: "written"});
     await expect(progress(page)).toHaveText("对上 2 条节拍");
+    await expect(broke).toHaveCount(0);
 
     // 下一章：收下以后把右边收起来，对上几条就并进正文底下那一条，两个撤回各管各的。
     const five = await planChapter(page, four.id, DINNER);
