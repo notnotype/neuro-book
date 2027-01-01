@@ -256,7 +256,7 @@ const COPY = {idle: {key: "loop.brief.copy", icon: "i-lucide-copy"}, copied: {ke
 
 /* 收着时露出开头几行，往下淡出：看得出下面还有，也看得出这是什么。 */
 .cb:not([data-open]) .cb-paper {
-    max-height: 152px;
+    max-height: 176px;
     cursor: pointer;
     overflow: hidden;
     mask-image: linear-gradient(to bottom, #000 55%, transparent);

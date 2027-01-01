@@ -28,6 +28,7 @@ import ReadFailure from "../ReadFailure.vue";
 import ChapterDraftClash from "./ChapterDraftClash.vue";
 import ChapterDraftDock from "./ChapterDraftDock.vue";
 import ChapterDraftLeaf from "./ChapterDraftLeaf.vue";
+import ChapterSheetHead from "./ChapterSheetHead.vue";
 import ChapterSplitNote from "./ChapterSplitNote.vue";
 import ChapterSplitPanel from "./ChapterSplitPanel.vue";
 import ChapterSplitStrip from "./ChapterSplitStrip.vue";
@@ -45,10 +46,12 @@ const props = withDefaults(defineProps<{
     /** 场景里怎么摆；IDE 模式里没有，不画“摆法”。 */
     place?: DraftPlace | null;
     headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
+    /** 在浮窗里：整扇窗就是那张卡，头自己画，和叠着时一样。 */
+    ownHead?: boolean;
     onOpenEntry?: (entryId: string) => void;
     /** 去设置里配模型（拆节拍没有可用的模型时）。 */
     onOpenModels: () => void;
-}>(), {visibleChapters: undefined, place: null, headSlots: null, onOpenEntry: undefined});
+}>(), {visibleChapters: undefined, place: null, headSlots: null, ownHead: false, onOpenEntry: undefined});
 
 const text = usePlotText();
 const port = useText();
@@ -95,6 +98,12 @@ function openName(name: KnownName): void {
     else props.onOpenEntry?.(name.entry);
 }
 
+/** 卡头右边的字数，同面板里那张。 */
+const words = computed(() => {
+    const count = [...(slot.value?.draft.text ?? "").replace(/\s+/gu, "")].length;
+    return count === 0 ? null : text("cheat.words", {count});
+});
+
 const scroller = useTemplateRef<HTMLElement>("scroller");
 const placeItems = computed(() => (props.place === null ? [] : draftPlaceItems(props.place, text)));
 /** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
@@ -106,7 +115,8 @@ const headAt = computed(() => {
 
 <template>
     <div class="cdv-root cp-scope" data-plot-chapter-draft :data-cheat-chapter="chapterId ?? ''">
-        <template v-if="headAt !== null">
+        <ChapterSheetHead v-if="props.ownHead" class="cdv-head" data-window-drag="" :heading="text('cheat.draft')" :chapter="chapterId !== null && loaded && named ? titleOf(chapterId) : null" :count="words" />
+        <template v-else-if="headAt !== null">
             <Teleport :to="headAt.title"><span>{{ text("cheat.draft") }}</span></Teleport>
             <Teleport :to="headAt.after"><Transition name="cp-fade"><span v-if="chapterId !== null && loaded && named" :key="chapterId" class="cdv-chapter cp-scope" data-cheat-draft-chapter>{{ titleOf(chapterId) }}</span></Transition></Teleport>
             <Teleport :to="headAt.end">
@@ -121,8 +131,8 @@ const headAt = computed(() => {
         <div v-else-if="chapterId === null" class="cdv-state" data-cheat-empty><p>{{ text("cheat.noChapterTitle") }}</p></div>
         <template v-else>
             <div class="cdv-main">
-                <div ref="scroller" class="cdv-scroll cp-scroll" data-cheat-draft-scroll>
-                    <section class="cdv-sheet cp-card">
+                <div ref="scroller" class="cdv-scroll cp-scroll" :data-card="props.ownHead ? '' : undefined" data-cheat-draft-scroll data-window-scroll>
+                    <section class="cdv-sheet" :class="{'cp-card': !props.ownHead}">
                         <Transition name="nb-ui-expand">
                             <div v-if="strip !== null" class="cdv-strip nb-ui-expand"><div><ChapterSplitStrip :code="strip" on-draft noteless @models="props.onOpenModels()" @dismiss="split.fold()" /></div></div>
                         </Transition>
@@ -151,14 +161,15 @@ const headAt = computed(() => {
             <Transition name="nb-ui-expand">
                 <div v-if="splitGone.length > 0 || splitOpen" class="cdv-clash nb-ui-expand"><ChapterSplitPanel :done="splitOpen ? splitDone : null" :gone="splitGone" :text-of="(beat) => beatTexts.get(beat) ?? null" :name-of="(id) => snapshot?.entryById.get(id)?.name ?? null" :failure="split.failure.value" :working="split.working.value" :blocked="readonlyReason" @drop="split.drop" @settle="split.settle" /></div>
             </Transition>
-            <footer class="cp-dock">
+            <!-- 面板里的那张卡没有这一行：拿着它停在面板上面时先收着，离开了才展开，拿起、放回都不突然多一截少一截。 -->
+            <Transition name="nb-ui-expand"><div v-if="props.place?.returning !== true" class="cdv-foot nb-ui-expand"><div><footer class="cp-dock">
                 <Transition name="cp-fade">
                     <div :key="splitDone === null ? 'draft' : 'split'" class="cp-dock__line" role="status">
                         <ChapterSplitNote v-if="splitDone !== null" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" @hold="split.hold" @undo="props.beatsStore.undo('chapter-cheat')" />
                         <ChapterDraftDock v-else :key="chapterId" :drafts="drafts" :chapter-id="chapterId" :has-beats="hasBeats" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" />
                     </div>
                 </Transition>
-            </footer>
+            </footer></div></div></Transition>
         </template>
     </div>
 </template>
@@ -203,17 +214,24 @@ const headAt = computed(() => {
     overscroll-behavior: contain;
 }
 
+/* 浮着时整扇窗就是那张卡，里面不再套一张。 */
+.cdv-scroll[data-card] {
+    padding: 0;
+}
+
+.cdv-head {
+    flex: none;
+}
+
 /* 和叠着时是同一张纸卡；字少时也铺满，点空白处就能写。 */
 .cdv-sheet {
+    position: relative;
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
 }
 
-.cdv-sheet {
-    position: relative;
-}
-
+.cdv-foot,
 .cdv-clash,
 .cdv-strip {
     flex: none;

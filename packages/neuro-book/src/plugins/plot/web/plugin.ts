@@ -806,6 +806,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                     form,
                     mainDocked: sceneFormOf(forms, CHAPTER_CHEAT_VIEW) === "island",
                     dockable: !zenOn.value,
+                    returning: stateText(SCENE_RETURNING_STATE) === CHAPTER_DRAFT_VIEW,
                     arrange: (next) => execute(ARRANGE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_DRAFT_VIEW, form: next}),
                 };
             });
@@ -895,8 +896,10 @@ export const plotBrowserPlugin: PluginDefinition = {
                 },
             };
 
-            const chapterDraftView: ViewImplementation & ViewHeadOptIn = {
+            const chapterDraftView: ViewImplementation & ViewHeadOptIn & ViewOwnHeadOptIn & ViewSurfaceOptIn = {
                 [VIEW_HEAD]: "start",
+                [VIEW_OWN_HEAD]: {band: PLOT_CARD_BAND},
+                [VIEW_SURFACE]: "paper",
                 load: async () => {
                     const {default: View} = await import("./components/beats/ChapterDraftView.vue");
                     return defineComponent({
@@ -913,6 +916,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 visibleChapters,
                                 place: draftPlace.value,
                                 headSlots: viewHeadOf(props.context)?.slots.value ?? null,
+                                ownHead: viewHeadOf(props.context)?.ownHead.value ?? false,
                                 onOpenEntry: (id: string) => execute(OPEN_ENTRY_COMMAND, {id}),
                                 onOpenModels: openModels,
                             });

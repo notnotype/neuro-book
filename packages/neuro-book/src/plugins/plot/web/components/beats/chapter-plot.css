@@ -453,8 +453,22 @@
     box-shadow: var(--cp-pickup);
 }
 
-.cp-card:has(> [data-scene-detach]:active) {
-    transform: translateY(-1px);
+/*
+ * 浮窗里的头：拖得动窗，右端给盖在上面的窗口按钮让位。叠着时那里是提手，拿起来的那一刻条数还在原来的地方，再滑到按钮左边；
+ * 33 像素就是提手、它左边的空与头的右内边距加起来。
+ */
+.cp-scope [data-window-drag] {
+    padding-inline-end: max(33px, var(--workbench-own-head-inset-end, 0px));
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    transition: padding-inline-end var(--motion-move) var(--ease-layout);
+}
+
+@starting-style {
+    .cp-scope [data-window-drag] {
+        padding-inline-end: 33px;
+    }
 }
 
 .cp-grip {
@@ -469,7 +483,8 @@
     transition: opacity var(--motion-fast), color var(--motion-fast);
 }
 
-.cp-head:not(:has(> .cp-head__act)) > .cp-grip {
+.cp-head > :is(.cp-head__count, span:first-child) + .cp-grip,
+.cp-head > :is(.cp-head__count, span:first-child) + .cp-head__chapter + .cp-grip {
     margin-inline-start: auto;
 }
 
@@ -596,8 +611,7 @@
     .cp-swap-enter-from,
     .cp-swap-leave-to,
     .cp-pop-enter-from,
-    .cp-pop-leave-to,
-    .cp-card:has(> [data-scene-detach]:active) {
+    .cp-pop-leave-to {
         transform: none;
     }
 }

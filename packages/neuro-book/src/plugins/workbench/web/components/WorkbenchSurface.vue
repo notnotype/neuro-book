@@ -857,15 +857,22 @@ defineExpose({
 /* 场景右侧的视图浮在稿纸上（docs/specs/ui/workbench-shell.md 输出 46）：和稿面上别的浮层一样的圆角与投影，底色接近稿纸，靠它们分出层次。 */
 .workbench-surface :deep(.nb-grid-frame[data-leaf^="scene-float:"]),
 .workbench-surface :deep(.nb-grid-content[data-content-leaf^="scene-float:"]) {
-    --shell-card-radius: var(--radius-window);
-    --nb-layout-card-radius: var(--radius-window);
+    --part-radius: var(--radius-window);
+    --shell-card-radius: var(--part-radius);
+    --nb-layout-card-radius: var(--part-radius);
     --nb-layout-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), var(--shadow-float);
 }
 
 /*
- * 从场景右侧视图里分出来的一面拿在手里时像被轻轻抬起：大一点点、影子深一层，松手落回去。外框、内容与按钮是三层，各自绕中心放大，矩形一样所以对得齐。
- * 拿起与放下只过渡这两样，位置照样跟手。
+ * 从场景右侧视图里分出来的一面拿在手里时像被轻轻抬起：大一点点、影子深一层，松手落回去。外框、内容与按钮是三层，各自绕手抓住的那一点（`--part-grab-*`，外壳写）放大，矩形一样所以对得齐，那一点一直在手下。
+ * 拿起与放下只过渡这几样，位置照样跟手。圆角登记成带类型的属性才能过渡：外框、卡片与内容的裁切都从它算。
  */
+@property --part-radius {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+
 .workbench-surface {
     --part-lift-scale: 1.018;
     /* 层数与静止时的那条相同，过渡才是一层变一层；少一层就从没有影子重新长出来。 */
@@ -873,7 +880,26 @@ defineExpose({
 }
 
 .workbench-surface :deep(:is(.nb-grid-frame[data-leaf^="scene-float:"], .nb-grid-content[data-content-leaf^="scene-float:"], .nb-grid-float-chrome[data-float-chrome^="scene-float:"]):not([data-moving])) {
-    transition: scale var(--motion-move) var(--ease-layout), box-shadow var(--motion-move) var(--ease-layout);
+    transform-origin: var(--part-grab-x, 50%) var(--part-grab-y, 50%);
+    transition: scale var(--motion-move) var(--ease-layout), box-shadow var(--motion-move) var(--ease-layout), --part-radius var(--motion-move) var(--ease-layout);
+}
+
+/* 放回去：滑到位时和面板里的那张卡一个样，换过去看不出来。窗头按钮先收掉，它让出来的地方还给条数。 */
+.workbench-surface :deep(:is(.nb-grid-frame, .nb-grid-content)[data-part-landing]) {
+    --part-radius: var(--part-from-radius, 12px);
+    --nb-layout-card-shadow: var(--part-from-shadow, var(--elevation-paper));
+}
+
+.workbench-surface :deep(.nb-grid-content[data-part-landing] .workbench-surface__content-clip[data-own-head]) {
+    --workbench-own-head-inset-end: 0px !important;
+}
+
+.workbench-surface :deep([data-content-leaf^="scene-float:"] .workbench-panel-head[data-own-head]) {
+    transition: opacity var(--motion-move) var(--ease-layout);
+}
+
+.workbench-surface :deep([data-part-landing] .workbench-panel-head[data-own-head]) {
+    opacity: 0;
 }
 
 .workbench-surface[data-part-held] :deep(.nb-grid-frame[data-leaf^="scene-float:"][data-float-gesture="move"]) {
@@ -883,18 +909,24 @@ defineExpose({
 .workbench-surface[data-part-held] :deep(:is(.nb-grid-frame[data-leaf^="scene-float:"], .nb-grid-content[data-content-leaf^="scene-float:"], .nb-grid-float-chrome[data-float-chrome^="scene-float:"])[data-float-gesture="move"]) {
     scale: var(--part-lift-scale);
     /* 起手要慢一点才看得出是抬起来的；落下用快进慢出。拿的是只露出一截的那张时，内容量到以后窗顺着长到它那么高。 */
-    transition: scale var(--motion-move) var(--ease-loop), box-shadow var(--motion-move) var(--ease-loop), height var(--motion-move) var(--ease-layout);
+    transform-origin: var(--part-grab-x, 50%) var(--part-grab-y, 50%);
+    transition: scale var(--motion-move) var(--ease-loop), box-shadow var(--motion-move) var(--ease-loop), --part-radius var(--motion-move) var(--ease-layout), height var(--motion-move) var(--ease-layout);
 }
 
 /* 从面板里拿起来的窗这时才画出来，没有“之前”可过渡：从卡片原来的大小起。 */
 @starting-style {
     .workbench-surface[data-part-held] :deep(:is(.nb-grid-frame[data-leaf^="scene-float:"], .nb-grid-content[data-content-leaf^="scene-float:"], .nb-grid-float-chrome[data-float-chrome^="scene-float:"])[data-float-gesture="move"]) {
+        --part-radius: var(--part-from-radius, 12px);
         scale: 1;
+    }
+
+    .workbench-surface[data-part-held] :deep([data-content-leaf^="scene-float:"][data-float-gesture="move"] .workbench-panel-head[data-own-head]) {
+        opacity: 0;
     }
 
     /* 影子只有外框有：内容与按钮那两层没有圆角，给了会露出一圈方框。 */
     .workbench-surface[data-part-held] :deep(.nb-grid-frame[data-leaf^="scene-float:"][data-float-gesture="move"]) {
-        box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 24%, transparent);
+        box-shadow: var(--part-from-shadow, var(--elevation-paper));
     }
 }
 

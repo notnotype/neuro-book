@@ -78,7 +78,7 @@ onBeforeUnmount(() => observer?.disconnect());
         <slot v-if="$slots.sheet" name="sheet" :attrs="headAttrs" />
         <h3 v-else class="cp-head ccd-float__head" v-bind="headAttrs"><slot name="head" /><span v-if="chapter?.() != null" class="cp-head__chapter" :title="chapter() ?? undefined" data-cheat-card-chapter>{{ chapter() }}</span></h3>
         <div class="ccd-float__body">
-            <div ref="scroller" class="ccd-float__scroll" tabindex="-1" data-cheat-card-scroll><div ref="inner"><slot /></div></div>
+            <div ref="scroller" class="ccd-float__scroll" tabindex="-1" data-cheat-card-scroll data-window-scroll><div ref="inner"><slot /></div></div>
             <OverlayScrollbar :target="scroller" />
         </div>
         <slot name="foot" />
@@ -106,10 +106,6 @@ onBeforeUnmount(() => observer?.disconnect());
 
 .ccd-float > :deep([data-window-drag]) {
     flex: none;
-    padding-inline-end: max(12px, var(--workbench-own-head-inset-end, 0px));
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
 }
 
 /* 分屏时多一个章名：窄的时候它先让，头不折成两行，拿起来的那一刻下面的内容才不跳。 */
