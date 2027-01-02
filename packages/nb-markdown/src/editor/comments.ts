@@ -339,7 +339,7 @@ function nearestCommentSpan(doc: PMNode, anchor: number): Range | null {
     const commentType = doc.type.schema.marks.comment;
     if (commentType === undefined) return null;
     const clamped = Math.max(0, Math.min(anchor, doc.content.size));
-    let best: {readonly dist: number; readonly range: Range} | null = null;
+    const picked: {best: {readonly dist: number; readonly range: Range} | null} = {best: null};
     const MAX_CHARS = 6;
 
     doc.descendants((node, pos) => {
@@ -410,13 +410,13 @@ function nearestCommentSpan(doc: PMNode, anchor: number): Range | null {
             }
         }
 
-        if (candidate !== null && (best === null || dist < best.dist)) {
-            best = {dist, range: candidate};
+        if (candidate !== null && (picked.best === null || dist < picked.best.dist)) {
+            picked.best = {dist, range: candidate};
         }
         return false;
     });
 
-    return best?.range ?? null;
+    return picked.best?.range ?? null;
 }
 
 /** 收集 `doc` 中某个行内批注 `group` 当前覆盖的所有文字节点区间与合并文本。 */
@@ -544,10 +544,11 @@ export function resolveCommentInTransaction(tr: Transaction, before: PMNode, ref
         tr.setNodeMarkup(result.pos, undefined, {...node.attrs, done: true});
         return true;
     }
-    let original: Mark | null = null;
+    const found: {mark: Mark | null} = {mark: null};
     inTextNodes(before, info, (_range, target) => {
-        original ??= target;
+        found.mark ??= target;
     });
+    const original = found.mark;
     if (original === null) return false;
     const surviving: Array<{readonly from: number; readonly to: number; readonly targets: Mark[]; readonly later: Mark[]}> = [];
     tr.doc.descendants((node, pos) => {

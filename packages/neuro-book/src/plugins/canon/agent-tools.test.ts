@@ -189,7 +189,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
             [[{op: "create", name: "星璃", kind: "人物", fields: [["人物.性格", "冷"]]}], "fields 写"],
             [[{op: "create", name: "星璃", kind: "人物", declare: {数值: [{label: "战绩", value: "三胜"}]}}], "声明里不写初值"],
             [[{op: "create", name: "星璃", kind: "人物", declare: {数值: [{label: "甲"}], panel: [{label: "乙"}]}}], "写了两次"],
-            [[{op: "create", key: "li", name: "星璃", kind: "人物"}, {op: "restoreField", entry: "$li", field: "人物.种族"}], "这一批新建的条目没有去掉过的字段"],
+            [[{op: "create", key: "li", name: "星璃", kind: "人物"}, {op: "restoreField", entry: "$li", field: "人物.种族"}], "这一批新建的条目，初值与属性写在 create 里。"],
         ];
         for (const [edits, says] of refused) {
             const result = await write(edits);

@@ -33,8 +33,8 @@ export {WORKBENCH_ACCOUNT_POINT} from "./account";
 export {WORKBENCH_OVERLAYS_POINT} from "./overlays";
 export {TITLEBAR_BOOK_SELECTOR, WORKBENCH_TITLEBAR_BOOK_POINT} from "./titlebar-book";
 export type {TitlebarBookDeclaration} from "./titlebar-book";
-export {WORKBENCH_COMPANIONS_POINT} from "./companions";
-export type {CompanionMode, CompanionPosition} from "./companions";
+export {COMPANION_DEFAULT_WIDTH, COMPANION_MIN_SIZE, WORKBENCH_COMPANIONS_POINT} from "./companions";
+export type {CompanionAnchor, CompanionMode, CompanionPosition, CompanionSize} from "./companions";
 export type {OverlayDeclaration} from "./overlays";
 export {WORKBENCH_HOME_POINT, WORKBENCH_PATH} from "./home";
 export type {HomeDeclaration} from "./home";
@@ -324,13 +324,15 @@ export const zenPaperSetting = defineSetting({
         {value: "wide", title: workbenchText("settings.zenPaper.choices.wide.title")},
     ],
 });
-/** 禅模式里在稿纸上拖出来的每行字数，与平时的“正文行宽”分开记；`preset` 是跟 `zenPaper` 那一档。设置窗口不列它。 */
+/** 禅模式里在稿纸上拖出来的每行字数，与平时的“正文行宽”分开记；`preset` 是跟 `zenPaper` 那一档。归入禅模式分区，不落入“其它”。 */
 export const zenLineCharsSetting = defineSetting({
     plugin: "nbook.workbench",
     name: "zenLineChars",
     schema: Type.Union([Type.Integer({minimum: LINE_CHARS_MIN, maximum: LINE_CHARS_MAX}), Type.Literal("full"), Type.Literal("preset")]),
     default: "preset",
     layers: ["user"],
+    section: ZEN_SECTION,
+    order: 15,
 });
 export const zenFocusParagraphSetting = defineSetting({
     plugin: "nbook.workbench",

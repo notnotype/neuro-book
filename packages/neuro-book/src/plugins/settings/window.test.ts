@@ -630,9 +630,9 @@ describe("搜索（输出 21）", () => {
         const window = await searching();
         window.search("紧张");
         expect(window.hits.value[0]).toMatchObject({title: "语气", note: t("window.hitChoice", {place: "笔记", choice: "紧张"})});
-        // “主题”的说明里也有这个字：名字对上的两项排在它前面，虽然它的页在左栏更靠上。
+        // “主题”的说明里也有这个字：名字对上的项（含工作台的禅模式每行字数）都排在它前面，虽然它的页在左栏更靠上。
         window.search("字");
-        expect(window.hits.value.map((hit) => [hit.title, hit.note])).toEqual([["字体", "笔记"], ["字号", "笔记"], ["主题", "外观"]]);
+        expect(window.hits.value.map((hit) => [hit.title, hit.note])).toEqual([["禅模式每行字数", "写作与编辑"], ["字体", "笔记"], ["字号", "笔记"], ["主题", "外观"]]);
         window.search("外观");
         expect(window.hits.value[0]).toMatchObject({target: "appearance", key: null, note: t("window.wholePage")});
     });

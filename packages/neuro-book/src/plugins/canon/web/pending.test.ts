@@ -63,10 +63,10 @@ describe("pendingRow", () => {
         expect(pendingRow({kind: "hint", hint: {code: "component-unknown", entry: "e1", namespace: "x"}}, lookups(), text).text).toBe("星瑕用了没有登记的数据类型");
     });
 
-    it("对象还没读到或超出上限时只写种类，不写位置；出场点或核对点所指的那一拍不在了，写成那一拍不在了", () => {
+    it("对象还没读到或超出上限时只写种类，不写位置；出场点或核对点所指的那条节拍不在了，写成那条节拍不在了", () => {
         expect(pendingRow({kind: "canon", item: {kind: "cannot-apply", root: "c1", changes: ["c1"]}}, lookups(), text)).toMatchObject({text: "一条情节套不上了", place: ""});
-        expect(pendingRow({kind: "canon", item: {kind: "point-lost", ref: {kind: "check", id: "k1"}, reason: "unordered"}}, lookups([check]), text)).toMatchObject({text: "一个核对点核对的那一拍已经不在了", place: ""});
-        expect(pendingRow({kind: "canon", item: {kind: "point-lost", ref: {kind: "entry", id: "e1"}, reason: "not-in-view"}}, lookups(), text)).toMatchObject({text: "星瑕出场的那一拍已经不在了", place: ""});
+        expect(pendingRow({kind: "canon", item: {kind: "point-lost", ref: {kind: "check", id: "k1"}, reason: "unordered"}}, lookups([check]), text)).toMatchObject({text: "一个核对点核对的那条节拍已经不在了", place: ""});
+        expect(pendingRow({kind: "canon", item: {kind: "point-lost", ref: {kind: "entry", id: "e1"}, reason: "not-in-view"}}, lookups(), text)).toMatchObject({text: "星瑕出场的那条节拍已经不在了", place: ""});
     });
 });
 

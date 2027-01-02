@@ -185,7 +185,10 @@ export function sampleWriting(options: SampleOptions): {readonly session: Writin
             record("refine");
             return {ok: true, value: {run: RUN}};
         },
-        commitDraft: async (input: {readonly snapshotId: string}) => {
+        commitDraft: async (input: {readonly snapshotId: string; readonly confirmed?: string}) => {
+            if (options.changed === true && input.confirmed !== "fp-changed") {
+                return {ok: false, code: "draft-edited", detail: {detail: "正文在写稿期间改过", span: {removed: "后来手写的一段。", authored: [], fingerprint: "fp-changed", whole: true}}};
+            }
             record("commit", {snapshotId: input.snapshotId});
             return {ok: true, value: {committedAt: new Date().toISOString(), cut: false, savedBytesHash: "saved"}};
         },

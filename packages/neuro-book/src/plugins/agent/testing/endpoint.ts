@@ -192,10 +192,16 @@ export function fakeEndpoint(): FakeEndpoint {
     };
 }
 
-/** 把一个不要密钥的本机服务商与它的模型写进用户层设置，并把 `main` 角色绑到它（`nbook.models` 的设置项形状）。 */
+/**
+ * 把一个不要密钥的本机服务商与它的模型写进用户层设置，并把 `main` 角色绑到它（`nbook.models` 的设置项形状）。
+ *
+ * `tiny` 显式指向不存在的模型引用：按 `docs/specs/models/service.md` 输出 8，非 `main` 角色未绑定会自动回落 `main`，
+ * 显式绑定了不可用模型则不回落。这样非测标题的用例不会在每轮结束后异步发起标题生成请求、抢吃 `endpoint.script` 队列；
+ * 测标题生成时由用例显式改绑 `tiny`（见 `builtin-profiles.test.ts`、`requests.test.ts`）。
+ */
 export function localModelSettings(baseUrl: string, options: {readonly compactionRole?: boolean} = {}): Record<string, unknown> {
     return {
         "nbook.models/providers": [{id: "local", kind: "custom", name: "本机", baseUrl, api: "openai-completions", auth: "none", models: [{id: "m", enabled: true, contextWindow: 32_000}]}],
-        "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" ? "local/m" : null})).concat([{id: "compaction", axis: "specialist", name: "", description: "", model: options.compactionRole === true ? "local/m" : null}])},
+        "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" ? "local/m" : id === "tiny" ? "local/disabled" : null})).concat([{id: "compaction", axis: "specialist", name: "", description: "", model: options.compactionRole === true ? "local/m" : null}])},
     };
 }

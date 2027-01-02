@@ -64,10 +64,15 @@ const paragraphs = (editor: Editor): string[] => {
     return out;
 };
 /** 存盘时写进文件的全文。 */
-const file = (editor: Editor): string => codecFor(editor.schema, language).write(editor.state.doc, maps.get(editor)!).text;
+const file = (editor: Editor): string => {
+    const result = codecFor(editor.schema, language).write(editor.state.doc, maps.get(editor)!);
+    if (!result.ok) throw new Error(`写出失败：${result.reason}`);
+    return result.text;
+};
 /** 真的存一次盘：写出全文，再像宿主那样把读回的写法（`**` 还是 `__`）填回编辑器，不进历史。 */
 const save = (editor: Editor): string => {
     const result = codecFor(editor.schema, language).write(editor.state.doc, maps.get(editor)!);
+    if (!result.ok) throw new Error(`写出失败：${result.reason}`);
     const {tr} = editor.state;
     result.accept(tr);
     editor.view.dispatch(tr.setMeta("addToHistory", false));
