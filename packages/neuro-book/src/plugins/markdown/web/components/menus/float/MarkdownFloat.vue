@@ -574,7 +574,9 @@ function onMousedown(event: MouseEvent): void {
 
 @media (prefers-reduced-motion: reduce) {
     .markdown-float-enter-from,
-    .markdown-float-leave-to {
+    .markdown-float-leave-to,
+    .markdown-float[data-side="docked"].markdown-float-enter-from,
+    .markdown-float[data-side="docked"].markdown-float-leave-to {
         transform: none;
     }
 }
