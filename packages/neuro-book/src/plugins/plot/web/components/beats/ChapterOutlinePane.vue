@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** “本章剧情”的“细纲”页（同名 .md）：手稿清读纸页，无场间硬横线、四阶淡墨层次、中文书卷场序、全章守密收束于场尾、旁批暖米纸便签。 */
-import {computed, reactive, ref, useTemplateRef} from "vue";
+/** “本章剧情”的“细纲”页（同名 .md）：温润宣纸手稿清读纸页，卷首暖赤陶「不能说破」守密锚点卡、四阶淡墨层次、中文书卷场序与轻淡场间线、暖米纸旁批便签。 */
+import {computed, reactive, ref, useId, useTemplateRef} from "vue";
 
 import type {ChapterOutline, OutlineBeat, OutlineGroup, OutlineMember, OutlineNote} from "../../../core/outline";
 import type {NoteTarget} from "../../../core/outline/note-writes";
@@ -164,17 +164,19 @@ const sections = computed<readonly Section[]>(() => {
 /** 全章去重后的待守秘密清单：与「不能说破」统一收拢在卷首暖杏提示卡，绝不在页尾重复渲染第二份。 */
 const guardedSecrets = computed(() => chapterGuardedSecrets(props.outline.groups, {text, nameOf: props.nameOf}));
 const secretsOpen = ref(false);
+const guardedListId = useId();
 const hasGuardBanner = computed(() => props.outline.groups.length > 0 && (props.avoid.length > 0 || guardedSecrets.value.length > 0));
-/** 卷首「不能说破」暖杏卡片正文摘要：优先呈现作者写的不能说破 + 前两条核心守密要点（单次动宾不重复），超出两条标注剩余项数。 */
+/** 卷首「不能说破」暖杏卡片正文摘要：优先呈现作者写的不能说破，跳过名称已被 avoid 提及的秘密避免重复，超出上限标注剩余项数（展开列表仍列全量）。 */
 const guardSummary = computed(() => {
     const parts: string[] = [...props.avoid];
+    const unmentioned = guardedSecrets.value.filter((item) => !props.avoid.some((line) => line.includes(item.name)));
     const limit = props.avoid.length > 0 ? 1 : 2;
-    const shown = guardedSecrets.value.slice(0, limit);
+    const shown = unmentioned.slice(0, limit);
     if (shown.length > 0) {
-        const names = shown.map((item) => text("cheat.outline.guardSummaryQuote", {name: item.name})).join("");
+        const names = shown.map((item) => text("cheat.outline.guardSummaryQuote", {name: item.name})).join(text("cheat.outline.guardSummaryJoin"));
         parts.push(text("cheat.outline.guardSummaryPrefix", {names}));
     }
-    const rest = guardedSecrets.value.length - shown.length;
+    const rest = unmentioned.length - shown.length;
     if (rest > 0) parts.push(text("cheat.outline.guardSummaryMore", {count: rest}));
     return parts.join(text("fmt.listSemi"));
 });
@@ -232,6 +234,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
                     type="button"
                     class="cop-avoid__trigger nb-ui-focus-ring"
                     :aria-expanded="secretsOpen"
+                    :aria-controls="guardedListId"
                     data-cheat-guarded
                     @click="secretsOpen = !secretsOpen"
                 >
@@ -246,7 +249,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
                 <Transition name="nb-ui-expand">
                     <div v-if="secretsOpen && guardedSecrets.length > 0" class="nb-ui-expand">
                         <div>
-                            <ul class="cop-guarded__list" data-cheat-guarded-list>
+                            <ul :id="guardedListId" class="cop-guarded__list" data-cheat-guarded-list>
                                 <li v-for="item in guardedSecrets" :key="item.key" class="cop-guarded__item">
                                     <span class="cop-guarded__name">{{ item.name }}</span>
                                     <span class="cop-guarded__state">{{ item.reader }}</span>
@@ -371,11 +374,6 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     color: var(--cp-guard-ink);
     font-size: 12px;
     line-height: 1.5;
-    transition: background-color var(--motion-fast);
-}
-
-.cop-avoid[data-expandable]:hover {
-    background: var(--cp-guard-bg-hover);
 }
 
 .cop-avoid__trigger,
@@ -389,6 +387,14 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     color: inherit;
     font: inherit;
     text-align: start;
+}
+
+.cop-avoid__trigger {
+    transition: background-color var(--motion-fast);
+}
+
+.cop-avoid__trigger:hover {
+    background: var(--cp-guard-bg-hover);
 }
 
 .cop-avoid__trigger > .i-lucide-eye-off,
@@ -512,15 +518,6 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     color: var(--cp-faint);
     font-size: 11.5px;
     line-height: 1.4;
-}
-
-.cop-head__badge {
-    font-size: 11px;
-    font-weight: 500;
-}
-
-.cop-head__dot {
-    opacity: 0.7;
 }
 
 .cop-note {
@@ -902,7 +899,9 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     }
 
     .cop-move,
-    .cop-guarded__chevron,
+    .cop-avoid,
+    .cop-avoid__trigger,
+    .cop-avoid__chevron,
     .cop-ledger-trigger > .i-lucide-chevron-down {
         transition: none;
     }

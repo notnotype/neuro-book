@@ -162,9 +162,24 @@ const props = withDefaults(defineProps<{
     color: var(--text-main);
 }
 
-.csh[data-variant="script"] .cp-grip {
+:where(.csh[data-variant="script"]) .cp-grip {
     color: var(--text-muted);
     opacity: 0.48;
+}
+
+.csh[data-variant="script"][data-scene-detach]:hover .cp-grip {
+    opacity: 0.78;
+}
+
+@media (hover: none) {
+    .csh[data-variant="script"][data-scene-detach] .cp-grip {
+        opacity: 0.78;
+    }
+}
+
+.csh[data-variant="script"][data-scene-detach]:active .cp-grip {
+    color: var(--accent-text);
+    opacity: 1;
 }
 
 @container chapter-plot (max-width: 280px) {

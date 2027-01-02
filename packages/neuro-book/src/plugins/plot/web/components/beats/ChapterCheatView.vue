@@ -1621,10 +1621,8 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 
 .ccv-tabs[data-tab-mode="icon"][data-icon-tier="tight"] > .ccv-tab {
     min-width: 17px;
-    height: 28px;
     gap: 1px;
     padding: 0 1.5px;
-    border-radius: 7px;
 }
 
 .ccv-tabs[data-tab-mode="icon"][data-icon-tier="tight"] > .ccv-tab > .ccv-tab__icon {

@@ -414,10 +414,6 @@
             "sceneWide": "第 {{index}} 场",
             "sceneOrdinals": "一,二,三,四,五,六,七,八,九,十",
             "sceneAgain": "第 {{index}} 场 · 接着",
-            "sceneContinued": "续 · {{title}}",
-            "sceneContinuedPlain": "续 · 第{{index}}场",
-            "looseDraft": "未归场草稿",
-            "loosePresent": "在场",
             "joinLabel": "承上章",
             "scenes": "{{scenes}} 场 · {{count}} 拍",
             "flashback": "补叙",
@@ -434,11 +430,10 @@
             "ledgerChanges": "变化 {{count}} 条",
             "ledgerSeeds": "伏笔 {{count}} 条",
             "ledgerReveals": "揭示 {{count}} 处",
-            "guardedChapter": "本章还需守住 {{count}} 个秘密",
             "guardSummaryPrefix": "不提前点破{{names}}",
             "guardSummaryQuote": "「{{name}}」",
-            "guardSummaryMore": "另守 {{count}} 项",
-            "guardedMore": "还要守住 {{count}} 件"
+            "guardSummaryJoin": "",
+            "guardSummaryMore": "另守 {{count}} 项"
         },
         "canon": {
             "searchPlaceholder": "搜全书 {{count}} 条设定…",

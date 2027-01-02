@@ -416,10 +416,6 @@
             "sceneWide": "Scene {{index}}",
             "sceneOrdinals": "",
             "sceneAgain": "Scene {{index}}, continued",
-            "sceneContinued": "Cont. · {{title}}",
-            "sceneContinuedPlain": "Cont. · Scene {{index}}",
-            "looseDraft": "Unstaged draft",
-            "loosePresent": "Present",
             "joinLabel": "From previous",
             "scenes": "{{scenes}} scenes · {{count}} beats",
             "flashback": "Flashback",
@@ -436,11 +432,10 @@
             "ledgerChanges": "{{count}} changes",
             "ledgerSeeds": "{{count}} seeds",
             "ledgerReveals": "{{count}} reveals",
-            "guardedChapter": "{{count}} secrets still to keep hidden",
             "guardSummaryPrefix": "Keep unrevealed: {{names}}",
-            "guardSummaryQuote": "“{{name}}” ",
-            "guardSummaryMore": "+{{count}} more",
-            "guardedMore": "{{count}} more to keep hidden"
+            "guardSummaryQuote": "“{{name}}”",
+            "guardSummaryJoin": ", ",
+            "guardSummaryMore": "+{{count}} more"
         },
         "canon": {
             "searchPlaceholder": "Search {{count}} canon entries…",
