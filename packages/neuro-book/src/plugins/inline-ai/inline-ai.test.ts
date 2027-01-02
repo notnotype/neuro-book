@@ -22,7 +22,7 @@ import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import type {StorageService} from "nbook/shared/storage";
 
 import {inlineAiBackendPlugin} from "./backend/plugin";
-import {extractSummary, messagePrompt, readPlaces} from "./backend/prompt";
+import {extractReply, extractSummary, messagePrompt, readPlaces} from "./backend/prompt";
 import {TalkLog} from "./backend/talk-log";
 import {LEGACY_TALKS_RECORD} from "./backend/talks";
 import {descriptor} from "./plugin";
@@ -854,5 +854,70 @@ describe("R7 全能力底座：8 种任务、模型覆写、思考流、引用�
 
         const overrideResolved = picker.resolveFor({taskRole: "fast", override: {model: "local/big", effort: "high"}});
         expect(overrideResolved).toMatchObject({model: "local/big", effort: "high", effortSource: "session"});
+    });
+
+    test("意图分流护栏：续写/改写档位下输入提问走 <reply> 纯回复通道、0 处正文改动，随后追问可自然切回写入正文", async () => {
+        // 1) extractReply & readPlaces 单元边界：完整、空格容错、流式未闭合与半截标签，且有 <reply> 时绝不误当 single-place 正文稿
+        expect(extractReply("<reply>这一章写了兄妹因两万块产生隔阂。</reply >")).toEqual({
+            cleaned: "",
+            reply: "这一章写了兄妹因两万块产生隔阂。",
+            hasReplyTag: true,
+        });
+        expect(extractReply("<reply>正在流式回答</rep")).toEqual({
+            cleaned: "",
+            reply: "正在流式回答",
+            hasReplyTag: true,
+        });
+        expect(readPlaces("<reply>这一章写了兄妹因两万块产生隔阂。</reply>", ["a1"]).size).toBe(0);
+
+        // 2) continue 档下问“这一章写了什么？”：流式实时推向 reply、不判失败、places 全为 null
+        const {talk} = await opened();
+        endpoint.script({
+            thinking: ["作者是在问本章内容概述，", "不是要求续写正文，直接用 reply 回答。"],
+            chunks: ["<rep", "ly>这一章写了星瑕办卡买蛋糕", "，却引发了星瑾的质问。</rep", "ly>"],
+        });
+        const seenReplies: string[] = [];
+        const {watch} = await import("vue");
+        const stopWatch = watch(talk.said, () => {
+            const currentReply = said(talk, askChapter.id)?.reply;
+            if (currentReply) seenReplies.push(currentReply);
+        }, {flush: "sync"});
+        const askChapter = message(ask("这一章写了什么？", [place("c1", "", {before: "星瑕决定从第二条开始。"})], {task: "continue", after: "星瑾没去碰那张卡。"}));
+        await tell(talk, askChapter, "prompt");
+        await settled(talk, askChapter.id);
+        stopWatch();
+
+        expect(said(talk, askChapter.id)).toMatchObject({
+            state: "done",
+            failure: null,
+            task: "continue",
+            reply: "这一章写了星瑕办卡买蛋糕，却引发了星瑾的质问。",
+            thinking: "作者是在问本章内容概述，不是要求续写正文，直接用 reply 回答。",
+            places: [{key: "c1", text: null, cut: false}],
+        });
+        expect(seenReplies.some((text) => text.includes("这一章写了星瑕办卡买蛋糕"))).toBe(true);
+        expect(endpoint.requests[asked]!.system).toContain("<reply>");
+        expect(sent(0)).toContain("若上述作者输入属于提问");
+
+        // 3) rewrite 选区档位下问“这段节奏怎么样？”→ 纯回复 0 处改稿；下一轮追问“好，按你说的改”→ 正常输出 <edit> 写入正文
+        endpoint.script("<reply>节奏偏赶，建议在放卡后留一拍沉默。</reply>", edit(["r1", "星瑾没去碰那张卡，视线停在蛋糕盒的丝带上。"]));
+        const askPace = message(ask("这段节奏怎么样？", [place("r1", "星瑾没去碰那张卡。")], {task: "rewrite"}));
+        await tell(talk, askPace, "prompt");
+        await settled(talk, askPace.id);
+        expect(said(talk, askPace.id)).toMatchObject({
+            state: "done",
+            failure: null,
+            reply: "节奏偏赶，建议在放卡后留一拍沉默。",
+            places: [{key: "r1", text: null}],
+        });
+
+        const followWrite = message(ask("好，按你说的改", [place("r1", "星瑾没去碰那张卡。")], {task: "rewrite"}));
+        await tell(talk, followWrite, "prompt");
+        await settled(talk, followWrite.id);
+        expect(said(talk, followWrite.id)).toMatchObject({
+            state: "done",
+            failure: null,
+            places: [{key: "r1", text: "星瑾没去碰那张卡，视线停在蛋糕盒的丝带上。"}],
+        });
     });
 });

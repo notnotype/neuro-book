@@ -23,9 +23,9 @@ export const INLINE_AI_PLUGIN = "nbook.inline-ai";
 
 /** 一次最多改这么多字，几处一起改时合起来算：再长就该交给写作助手，逐字对照也看不过来。 */
 export const INLINE_SELECTION_MAX = 4000;
-/** 带给模型的前文与后文各多少字。 */
+/** 带给模型的前文与后文各多少字（后文留足 2400 字，光标在章首提问“这一章写了什么”也能看清整章脉络）。 */
 export const INLINE_BEFORE_CHARS = 3000;
-export const INLINE_AFTER_CHARS = 800;
+export const INLINE_AFTER_CHARS = 2400;
 /** 一次最多圈这么多处；两处之间最多带多少字，再长去掉中间。 */
 export const INLINE_PLACES_MAX = 10;
 export const INLINE_BETWEEN_CHARS = 600;
@@ -165,7 +165,7 @@ const SaidSchema = Type.Object({
     state: Type.Union([Type.Literal("queued"), Type.Literal("held"), Type.Literal("writing"), Type.Literal("done"), Type.Literal("failed"), Type.Literal("stopped")]),
     failure: Type.Union([FailureSchema, Type.Null()]),
     places: Type.Array(SaidPlaceSchema),
-    /** `chat` 模式的舱内回复正文，或改写类回复里可选 `<summary>` 剥离出的修改说明；没有时为 null。 */
+    /** `chat` 模式的舱内回复正文、非 `chat` 模式下通过 `<reply>` 直接回答作者的纯回复正文，或改写类回复里可选 `<summary>` 剥离出的修改说明；没有时为 null。 */
     reply: Type.Union([Type.String(), Type.Null()]),
     /** 模型思考过程（`thinking` 块与思考流）；无思考输出时为 null。 */
     thinking: Type.Union([Type.String(), Type.Null()]),

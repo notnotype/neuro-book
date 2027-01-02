@@ -134,6 +134,7 @@ const {
     talk,
     activeChat,
     activeThinking,
+    streamingOutputReady,
     runStartedAt,
 } = session;
 
@@ -225,6 +226,18 @@ watch(phase, (now, before) => {
 watch(minimized, (now) => {
     if (now) session.hover(null);
 });
+
+// 任意模式进入纯回复流（`chat` 或续写/改写档经 `<reply>` 回答）且已吐出第一个回复字时，自动在轻舱内平滑展开回复区；思考阶段期间让给默认滚动思考带。
+watch(
+    () => [activeChat.value?.id ?? null, (activeChat.value?.reply ?? "").trim() !== ""] as const,
+    ([id, hasReply], [beforeId, hadReply]) => {
+        if (id === null || !hasReply || !docked.value || minimized.value) return;
+        if (id !== beforeId || !hadReply) {
+            activeDrawer.value = "reply";
+        }
+    },
+    {flush: "sync"},
+);
 
 watch(() => applied.value !== null || dropped.value !== null, (now) => emit("undoable", now), {flush: "sync"});
 
@@ -630,8 +643,11 @@ function undo(): void {
 
 function handleSend(next: boolean, extra?: InlineSendExtra): void {
     const isChat = task.value === "chat";
-    if (session.send(next, extra) && isChat) {
-        activeDrawer.value = "reply";
+    if (session.send(next, extra)) {
+        // 新发一轮时若之前停留在旧回复/旧思考抽屉，先收起以便实时滚动思考预览带默认现身；一旦回复吐出首字再平滑切入回复区。
+        if (isChat || activeDrawer.value === "reply") {
+            activeDrawer.value = null;
+        }
     }
 }
 
@@ -740,7 +756,7 @@ function handleEscape(): void {
         else cancel();
         return;
     }
-    if (phase.value === "streaming") {
+    if (phase.value === "streaming" || activeChat.value?.state === "writing") {
         handleStop();
         return;
     }
@@ -838,6 +854,7 @@ defineExpose({
                     :said="said"
                     :active-chat="activeChat"
                     :active-thinking="activeThinking"
+                    :streaming-output-ready="streamingOutputReady"
                     :run-started-at="runStartedAt"
                     :window="talk.window"
                     :numbers-of="session.numbersOf"

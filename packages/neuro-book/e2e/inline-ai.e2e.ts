@@ -1120,3 +1120,67 @@ test("在写作助手展开、连续多行打字、删字、切任务与收起�
         await writeFile(chapterFile, originalFile, "utf8");
     }
 });
+
+test("默认续写档提问“这一章写了什么”：默认露出实时滚动思考窗、纯回复自动展开且自动收折思考窗、0 处正文改动且可追问续写", async ({page}) => {
+    await setAssist("light");
+    const chapterFile = join(book, CHAPTER);
+    const originalFile = await readFile(chapterFile, "utf8");
+    // 去掉原批注以便点底条直接进入默认续写档
+    const cleanChapter = originalFile.replace(/<comment[^>]*>([\s\S]*?)<\/comment>/gu, "$1");
+    await writeFile(chapterFile, cleanChapter, "utf8");
+    try {
+        await openChapter(page);
+        const beforeText = await prose(page).innerText();
+
+        await page.locator("[data-inline-ai-dock]").first().click();
+        await expect(page.locator("[data-inline-ai-box]")).toBeVisible();
+        await expect(page.locator("[data-inline-ai-task]")).toContainText("续写");
+
+        // 脚本：先吐 2 段思考流并暂停，验证无需点击即默认展示滚动思考带；放行后吐 `<reply>` 纯回答
+        await endpointControl(endpoint.control).script({
+            thinking: [
+                "先梳理本章主线：星瑕办了两万块银行卡并订了草莓蛋糕。",
+                "用户是在询问本章内容概括，而非要求续写正文，应当通过 reply 直接回答。",
+            ],
+            chunks: [
+                "<reply>这一章写了星瑕办卡买蛋糕想弥补妹妹，",
+                "但星瑾因当年失联仍心存芥蒂，最终两人不欢而散。</reply>",
+            ],
+            pause: {after: 2, name: "live-think-e2e"},
+        });
+
+        await line(page).click();
+        await page.keyboard.type("这一章写了什么？");
+        await page.keyboard.press("Enter");
+
+        // 1) 思考阶段：默认露出滚动思考窗（未手动点「思考」按钮），且正文 0 改动
+        const liveThink = page.locator("[data-inline-ai-live-thinking]");
+        await expect(liveThink).toBeVisible();
+        await expect(liveThink).toContainText("先梳理本章主线");
+        await expect(added(page)).toHaveCount(0);
+
+        // 2) 放行进入纯回复：滚动思考窗自动收折，轻舱回复区自动呈现完整回答，正文 0 改动且不进入对照态
+        await fetch(`${endpoint.control}/resume`, {method: "POST", body: JSON.stringify({name: "live-think-e2e"})});
+        await expect(page.locator("[data-inline-ai-reply]")).toContainText("星瑕办卡买蛋糕想弥补妹妹");
+        await expect(page.locator("[data-inline-ai-reply]")).toContainText("两人不欢而散");
+        await expect(liveThink).toHaveCount(0);
+        await expect(page.locator("[data-inline-ai-review]")).toHaveCount(0);
+        await expect(added(page)).toHaveCount(0);
+        expect(await prose(page).innerText()).toBe(beforeText);
+
+        // 3) 顶栏可随时重开完整思考过程
+        await page.locator("[data-inline-ai-drawer-thinking]").click();
+        await expect(page.locator("[data-inline-ai-thinking]")).toContainText("而非要求续写正文");
+
+        // 4) 追问要求写入：自然切回写入正文并进入对照态
+        await endpointControl(endpoint.control).script("<edit id=\"1\">桌角还沾着一点化开的淡黄奶油，没人去擦。</edit>");
+        await line(page).click();
+        await page.keyboard.type("好，按刚才的氛围往下续写一句");
+        await page.keyboard.press("Enter");
+        await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+        await expect(added(page)).toContainText("桌角还沾着一点化开的淡黄奶油");
+        await page.locator("[data-inline-ai-reject]").click();
+    } finally {
+        await writeFile(chapterFile, originalFile, "utf8");
+    }
+});

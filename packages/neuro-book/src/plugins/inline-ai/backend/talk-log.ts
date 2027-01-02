@@ -11,7 +11,7 @@ import {Value} from "typebox/value";
 
 import {InlinePayloadSchema} from "../shared/contracts";
 import type {InlineFailure, InlinePayload, InlineSaid} from "../shared/contracts";
-import {extractSummary, readPlaces} from "./prompt";
+import {extractReply, extractSummary, readPlaces} from "./prompt";
 
 /** 往回最多看这么多句；更早的还在会话日志里，只是不再交给窗口。 */
 const KEPT = 40;
@@ -251,18 +251,21 @@ export class TalkLog {
                 const thought = partial === undefined ? "" : thinkingOf(partial);
                 const thinking = thought.trim() === "" ? null : thought;
                 const thinkingMs = thinking === null ? null : this.#computeThinkingMs(at);
+                const afterReply = extractReply(rawText);
                 const found = rawText === "" ? new Map() : readPlaces(rawText, this.#editKeys());
                 for (const id of this.#answering) {
                     const item = this.#said.get(id);
                     if (item === undefined) continue;
                     const endedAt = typeof at === "number" ? Math.floor(at) : item.endedAt;
                     if (isChatLike(item)) {
-                        const reply = rawText.trim() === "" ? null : rawText.trim();
+                        const cleaned = afterReply.hasReplyTag ? (afterReply.reply ?? "") : rawText.trim();
+                        const reply = cleaned === "" ? null : cleaned;
                         this.#said.set(id, {...item, reply, thinking, thinkingMs, endedAt});
                         continue;
                     }
                     const nextPlaces = new Map([...item.places].map(([key, place]) => [key, {...place, text: found.get(place.key)?.closed === true ? found.get(place.key)!.text : null}]));
-                    this.#said.set(id, {...item, places: nextPlaces, thinking, thinkingMs, endedAt});
+                    const reply = afterReply.hasReplyTag ? afterReply.reply : item.reply;
+                    this.#said.set(id, {...item, places: nextPlaces, reply, thinking, thinkingMs, endedAt});
                 }
                 return true;
             }
@@ -274,15 +277,16 @@ export class TalkLog {
                 const thought = thinkingOf(content);
                 const thinking = thought.trim() === "" ? null : thought;
                 const thinkingMs = thinking === null ? null : this.#computeThinkingMs(at);
-                const {cleaned, summary} = extractSummary(rawText);
+                const afterReply = extractReply(rawText);
+                const {cleaned, summary} = extractSummary(afterReply.cleaned);
                 const editKeys = this.#editKeys();
-                const found = editKeys.length === 0 ? new Map() : readPlaces(cleaned, editKeys);
+                const found = editKeys.length === 0 ? new Map() : readPlaces(rawText, editKeys);
                 const endedAt = typeof at === "number" && at >= 0 ? Math.floor(at) : 0;
                 for (const id of this.#answering) {
                     const item = this.#said.get(id);
                     if (item === undefined) continue;
                     if (isChatLike(item)) {
-                        const replyText = rawText.trim();
+                        const replyText = afterReply.hasReplyTag ? (afterReply.reply ?? "") : rawText.trim();
                         this.#said.set(id, {
                             ...item,
                             reply: replyText === "" ? null : replyText,
@@ -293,16 +297,17 @@ export class TalkLog {
                         });
                         continue;
                     }
-                    // 空着的一处当没写：删掉整段由作者自己来，多半是模型漏了。
+                    // 空着的一处当没写：删掉整段由作者自己来，多半是模型漏了；若模型通过 `<reply>` 直接回答，则不改任何正文处。
                     const nextPlaces = new Map([...item.places].map(([key, place]) => {
                         const hit = found.get(place.key);
                         const text = hit?.text ?? "";
                         return [key, {...place, text: text.trim() === "" ? null : text, cut: text.trim() !== "" && stopReason === "length" && hit?.closed !== true}];
                     }));
+                    const reply = afterReply.reply ?? summary ?? (cleaned.trim() === "" ? null : null);
                     this.#said.set(id, {
                         ...item,
                         places: nextPlaces,
-                        reply: summary,
+                        reply,
                         thinking,
                         thinkingMs,
                         model: typeof model === "string" ? model : item.model,
@@ -341,12 +346,13 @@ export class TalkLog {
         return grown;
     }
 
-    /** 边写边来的正文字；`chat` 直接流向 `reply`，改写类按 `<edit id>` 分流并安全剥离 `<summary>`。 */
+    /** 边写边来的正文字：`chat` 或任意模式下的 `<reply>` 流式推向 `reply`，改写类按 `<edit id>` 分流并安全剥离 `<summary>`。 */
     delta(request: number, text: string): TalkDeltaPiece[] {
         if (request !== this.#request || text === "") return [];
         if (this.#thinkingRaw !== "" && this.#thinkingEndedAt === null) this.#thinkingEndedAt = Date.now();
         this.#raw += text;
         const grown: TalkDeltaPiece[] = [];
+        const afterReply = extractReply(this.#raw);
 
         const chatIds = this.#answering.filter((id) => {
             const item = this.#said.get(id);
@@ -355,15 +361,33 @@ export class TalkLog {
         for (const id of chatIds) {
             const item = this.#said.get(id)!;
             const before = item.reply ?? "";
-            this.#said.set(id, {...item, reply: before + text});
-            grown.push({kind: "reply", id, at: before.length, text});
+            const nextReply = afterReply.hasReplyTag ? (afterReply.reply ?? "") : this.#raw;
+            if (nextReply.length > before.length && nextReply.startsWith(before)) {
+                const diff = nextReply.slice(before.length);
+                this.#said.set(id, {...item, reply: nextReply});
+                grown.push({kind: "reply", id, at: before.length, text: diff});
+            }
         }
 
         const editKeys = this.#editKeys();
         if (editKeys.length === 0) return grown;
-        const {cleaned} = extractSummary(this.#raw);
-        if (!cleaned.includes("<edit") && cleaned.length < UNTAGGED_AFTER) return grown;
-        const found = readPlaces(cleaned, editKeys);
+        // 非 chat 档位模型走 `<reply>` 通道直接回答作者时：实时流式推入 reply，绝不往正文 places 写入任何字。
+        if (afterReply.hasReplyTag) {
+            const nextReply = afterReply.reply ?? "";
+            for (const id of this.#answering) {
+                const item = this.#said.get(id);
+                if (item === undefined || isChatLike(item)) continue;
+                const before = item.reply ?? "";
+                if (nextReply.length > before.length && nextReply.startsWith(before)) {
+                    const diff = nextReply.slice(before.length);
+                    this.#said.set(id, {...item, reply: nextReply});
+                    grown.push({kind: "reply", id, at: before.length, text: diff});
+                }
+            }
+        }
+        const {cleaned} = extractSummary(afterReply.cleaned);
+        if (!cleaned.includes("<edit") && (afterReply.hasReplyTag || cleaned.length < UNTAGGED_AFTER)) return grown;
+        const found = readPlaces(this.#raw, editKeys);
         this.#eachEdit((place, id) => {
             const now = found.get(place.key)?.text ?? "";
             const before = place.text ?? "";
@@ -406,10 +430,11 @@ export class TalkLog {
         this.#open = this.#open.filter((item) => item !== id);
         const item = this.#said.get(id);
         if (item === undefined) return;
-        // 写完了却什么都没产出：算没写成，作者才知道要再试。`chat` 看 `reply`，改写类看 `places`。
+        // 写完了却什么都没产出：算没写成，作者才知道要再试。有纯回复（`chat` 或 `<reply>`）或有改稿均算成功。
+        const hasReply = item.reply !== null && item.reply.trim() !== "";
         const empty = state === "done" && (isChatLike(item)
-            ? item.reply === null || item.reply.trim() === ""
-            : [...item.places.values()].every((place) => place.text === null));
+            ? !hasReply
+            : !hasReply && [...item.places.values()].every((place) => place.text === null));
         this.#said.set(id, {...item, state: empty ? "failed" : state, failure: empty ? "provider" : failure});
     }
     #patch(id: string | undefined, change: Partial<Said>): boolean {

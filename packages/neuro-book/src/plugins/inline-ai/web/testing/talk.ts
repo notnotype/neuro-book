@@ -129,7 +129,8 @@ export function memoryTalk(): {readonly generations: Generation[]; readonly deli
                     const thinking = result.thinking !== undefined ? result.thinking : item.thinking;
                     const thinkingMs = result.thinkingMs !== undefined ? result.thinkingMs : (thinking === null ? null : 100);
                     const isChat = item.task === "chat" || item.places.length === 0;
-                    const empty = isChat ? (reply === null || reply.trim() === "") : item.places.every(({text}) => text === null);
+                    const hasReply = reply !== null && reply.trim() !== "";
+                    const empty = isChat ? !hasReply : !hasReply && item.places.every(({text}) => text === null);
                     return {...item, reply, thinking, thinkingMs, state: empty ? "failed" : "done", failure: empty ? "provider" : null};
                 });
                 begin();
