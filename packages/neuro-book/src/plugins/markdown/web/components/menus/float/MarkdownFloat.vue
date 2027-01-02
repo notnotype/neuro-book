@@ -418,25 +418,27 @@ function onMousedown(event: MouseEvent): void {
     transform-origin: center bottom;
 }
 
+/* 乙·暖陶宣纸轻舱外壳：亮态清朗暖米纸 + 暖棕柔边影；暗态暖陶抬升面 + 柔和赤陶微边 */
 .markdown-float[data-mode="card"] {
-    border: 1px solid color-mix(in srgb, var(--text-main) 9%, transparent);
+    border: 1px solid color-mix(in srgb, var(--shadow-color) 16%, transparent);
     border-radius: var(--radius-dialog);
-    background-color: color-mix(in srgb, var(--surface-elevated, var(--bg-input)) 94%, var(--bg-panel) 6%);
+    background-color: color-mix(in srgb, color-mix(in srgb, var(--bg-panel) 84%, var(--bg-subtle)) 94%, transparent);
     -webkit-backdrop-filter: var(--overlay-blur);
     backdrop-filter: var(--overlay-blur);
     box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 88%, transparent),
-        0 2px 8px -2px color-mix(in srgb, var(--shadow-color) 7%, transparent),
-        0 14px 34px -10px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 92%, transparent),
+        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+        0 14px 32px -6px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+        0 28px 54px -14px color-mix(in srgb, var(--shadow-color) 14%, transparent);
 }
 
 :root[data-nb-appearance="dark"] .markdown-float[data-mode="card"] {
-    border-color: color-mix(in srgb, var(--text-main) 11%, transparent);
-    background-color: color-mix(in srgb, var(--bg-input) 92%, var(--bg-panel) 8%);
+    border-color: color-mix(in srgb, var(--status-danger) 16%, color-mix(in srgb, var(--text-main) 10%, transparent));
+    background-color: color-mix(in srgb, color-mix(in srgb, var(--bg-input) 95%, var(--status-danger) 5%) 93%, transparent);
     box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--text-main) 8%, transparent),
-        0 4px 12px -2px color-mix(in srgb, var(--shadow-color) 44%, transparent),
-        0 18px 44px -10px color-mix(in srgb, var(--shadow-color) 58%, transparent);
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 10%, transparent),
+        0 4px 12px -2px color-mix(in srgb, var(--shadow-color) 46%, transparent),
+        0 18px 40px -8px color-mix(in srgb, var(--shadow-color) 58%, transparent);
 }
 
 /* 那一段滚出去了：框藏着，焦点还留在里面，接着打字就滚回来。 */
@@ -446,19 +448,19 @@ function onMousedown(event: MouseEvent): void {
 }
 
 .markdown-float[data-mode="card"]:focus-within {
-    border-color: color-mix(in srgb, var(--accent-main) 30%, var(--border-color));
+    border-color: color-mix(in srgb, var(--status-danger) 34%, var(--border-color));
     box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 88%, transparent),
-        0 0 0 3px color-mix(in srgb, var(--accent-main) 7%, transparent),
-        0 14px 34px -10px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 92%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--status-danger) 7%, transparent),
+        0 14px 32px -6px color-mix(in srgb, var(--shadow-color) 14%, transparent);
 }
 
 :root[data-nb-appearance="dark"] .markdown-float[data-mode="card"]:focus-within {
-    border-color: color-mix(in srgb, var(--accent-main) 38%, var(--border-color));
+    border-color: color-mix(in srgb, var(--status-danger) 40%, var(--border-color));
     box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--text-main) 8%, transparent),
-        0 0 0 3px color-mix(in srgb, var(--accent-main) 12%, transparent),
-        0 18px 44px -10px color-mix(in srgb, var(--shadow-color) 58%, transparent);
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 10%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--status-danger) 11%, transparent),
+        0 18px 40px -8px color-mix(in srgb, var(--shadow-color) 58%, transparent);
 }
 
 .markdown-float[data-mode="card"]:has(.is-streaming) {
@@ -502,33 +504,41 @@ function onMousedown(event: MouseEvent): void {
 }
 
 .markdown-float.markdown-float-enter-active {
-    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+    transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+    will-change: transform, opacity;
 }
 
 .markdown-float.markdown-float-leave-active {
     pointer-events: none;
     transition: opacity var(--motion-fast) var(--ease-dialog-leave), transform var(--motion-fast) var(--ease-dialog-leave);
+    will-change: transform, opacity;
 }
 
 .markdown-float-enter-from,
 .markdown-float-leave-to {
     opacity: 0;
-    transform: scale(0.96);
+    transform: translateY(4px) scale(0.96);
 }
 
 .markdown-float[data-side="docked"].markdown-float-enter-active {
-    transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-move) var(--ease-layout);
+    transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-move) var(--ease-spring);
+    will-change: transform, opacity;
 }
 
 .markdown-float[data-side="docked"].markdown-float-leave-active {
     pointer-events: none;
-    transition: opacity var(--motion-fast) var(--ease-dialog-leave), transform var(--motion-base) var(--ease-dialog-leave);
+    transition: opacity var(--motion-base) var(--ease-dialog-leave), transform var(--motion-base) var(--ease-dialog-leave);
+    will-change: transform, opacity;
 }
 
-.markdown-float[data-side="docked"].markdown-float-enter-from,
+.markdown-float[data-side="docked"].markdown-float-enter-from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.975);
+}
+
 .markdown-float[data-side="docked"].markdown-float-leave-to {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(10px) scale(0.98);
 }
 
 .markdown-float__menu,

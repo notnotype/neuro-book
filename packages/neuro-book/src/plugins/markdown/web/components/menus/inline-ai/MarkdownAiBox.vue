@@ -739,6 +739,11 @@ function dispatchSend(next: boolean): void {
 // ── 互斥抽屉切换动效 ──
 
 const drawerOpen = computed(() => activeDrawer.value !== null && !showNoModelGuide.value);
+/** 保留收起过渡期间的最后展开抽屉，避免 `activeDrawer -> null` 抢先卸载内容吃掉 `.nb-ui-expand` 高度收起动画。 */
+const shownDrawer = ref<InlineDrawer | null>(activeDrawer.value);
+watch(activeDrawer, (now) => {
+    if (now !== null) shownDrawer.value = now;
+}, {immediate: true, flush: "sync"});
 /** 空态且无展开抽屉时顶栏与输入区融为一体不画线；批注/生成/对照/抽屉态才画渐隐发丝线。 */
 const railDivided = computed(() => drawerOpen.value || props.phase !== "prompt" || cited.value.length > 0 || showNoModelGuide.value);
 /** 单会话且尚无历史轮次时不暴露无意义下拉与新建钮；有历史或多会话时自动显露。 */
@@ -1324,11 +1329,11 @@ function spotStatusLabel(spot: InlineSpot): string {
 
         <!-- ==================== 严格互斥抽屉区（.nb-ui-expand 平滑展开，最高 214px） ==================== -->
         <Transition name="nb-ui-expand" @before-enter="onDrawerBeforeEnter" @before-leave="onDrawerBeforeLeave">
-            <div v-if="drawerOpen" class="nb-ui-expand markdown-ai-box__drawer-shell" :data-inline-ai-drawer="activeDrawer">
+            <div v-if="drawerOpen" class="nb-ui-expand markdown-ai-box__drawer-shell" :data-inline-ai-drawer="shownDrawer">
                 <div class="markdown-ai-box__drawer-scroll">
                     <div ref="drawerBody" class="markdown-ai-box__drawer-inner">
                         <!-- 1. 多处总览 / 批注原地可编辑意见 -->
-                        <section v-if="activeDrawer === 'places'" class="markdown-ai-box__places" data-inline-ai-places>
+                        <section v-if="shownDrawer === 'places'" class="markdown-ai-box__places" data-inline-ai-places>
                             <header class="markdown-ai-box__drawer-head">
                                 <span class="markdown-ai-box__drawer-title">
                                     {{ props.phase === "prompt" && fromComments ? text("ai.drawer.placesCommentsTitle") : text("ai.drawer.placesOverviewTitle") }}
@@ -1379,7 +1384,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                         </section>
 
                         <!-- 2. 思考与修改说明 -->
-                        <section v-else-if="activeDrawer === 'thinking'" class="markdown-ai-box__thinking" data-inline-ai-thinking>
+                        <section v-else-if="shownDrawer === 'thinking'" class="markdown-ai-box__thinking" data-inline-ai-thinking>
                             <header class="markdown-ai-box__drawer-head">
                                 <span class="markdown-ai-box__drawer-title">
                                     <span class="markdown-ai-box__orb" :data-tone="props.phase === 'streaming' ? 'streaming' : 'diff'" aria-hidden="true" />
@@ -1398,7 +1403,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                         </section>
 
                         <!-- 3. 队列管理（复用 AgentQueuedMessages） -->
-                        <section v-else-if="activeDrawer === 'queue'" class="markdown-ai-box__queue-drawer" data-inline-ai-queue>
+                        <section v-else-if="shownDrawer === 'queue'" class="markdown-ai-box__queue-drawer" data-inline-ai-queue>
                             <header class="markdown-ai-box__drawer-head">
                                 <span class="markdown-ai-box__drawer-title">
                                     {{ hasHeldQueue ? text("ai.drawer.queuePausedTitle", {count: queue.length}) : text("ai.drawer.queueTitle", {count: queue.length}) }}
@@ -1417,7 +1422,7 @@ function spotStatusLabel(spot: InlineSpot): string {
 
                         <!-- 4. 多行完整可读历史（MarkdownAiSaid） -->
                         <MarkdownAiSaid
-                            v-else-if="activeDrawer === 'history'"
+                            v-else-if="shownDrawer === 'history'"
                             :said="past"
                             :renewable="!props.running && queue.length === 0 && props.phase === 'prompt'"
                             :session-title="props.sessionTitle"
@@ -1428,7 +1433,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                         />
 
                         <!-- 5. 对话模式舱内回复 -->
-                        <section v-else-if="activeDrawer === 'reply'" class="markdown-ai-box__reply" data-inline-ai-reply>
+                        <section v-else-if="shownDrawer === 'reply'" class="markdown-ai-box__reply" data-inline-ai-reply>
                             <header class="markdown-ai-box__drawer-head">
                                 <span class="markdown-ai-box__drawer-title">
                                     <span>{{ text("ai.drawer.replyTitle") }}</span>
@@ -1460,7 +1465,7 @@ function spotStatusLabel(spot: InlineSpot): string {
             </div>
             <div class="markdown-ai-box__nomodel-actions">
                 <Button size="sm" variant="secondary" data-inline-ai-retry-models @click="emit('retryModels')">{{ text("ai.noModel.retry") }}</Button>
-                <Button size="sm" variant="primary" data-inline-ai-setup-models @click="emit('settings', 'unconfigured')">{{ text("ai.noModel.setup") }}</Button>
+                <Button size="sm" variant="primary" class="markdown-ai-box__primary-btn" data-inline-ai-setup-models @click="emit('settings', 'unconfigured')">{{ text("ai.noModel.setup") }}</Button>
             </div>
         </div>
 
@@ -1676,7 +1681,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                             v-else
                             size="sm"
                             variant="primary"
-                            class="markdown-ai-box__action-btn"
+                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
                             :disabled="!sayable"
                             data-inline-ai-send
                             @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
@@ -1788,7 +1793,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                             <Button
                                 size="sm"
                                 variant="primary"
-                                class="markdown-ai-box__action-btn"
+                                class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
                                 data-inline-ai-send
                                 @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
                             >
@@ -1829,7 +1834,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                             v-else-if="props.draft.missing"
                             size="sm"
                             variant="primary"
-                            class="markdown-ai-box__action-btn"
+                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
                             data-inline-ai-write
                             @click="emit('again')"
                         >
@@ -1871,7 +1876,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                             v-else
                             size="sm"
                             variant="primary"
-                            class="markdown-ai-box__action-btn"
+                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
                             :disabled="!takable"
                             data-inline-ai-accept
                             @click="emit('accept')"
@@ -1888,7 +1893,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                             v-if="!sayable && hasHeldQueue"
                             size="sm"
                             variant="primary"
-                            class="markdown-ai-box__action-btn"
+                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
                             data-inline-ai-resume
                             @click="emit('resume')"
                         >
@@ -1899,7 +1904,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                             v-else
                             size="sm"
                             variant="primary"
-                            class="markdown-ai-box__action-btn"
+                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
                             :disabled="!sayable"
                             data-inline-ai-submit
                             @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
@@ -1915,12 +1920,41 @@ function spotStatusLabel(spot: InlineSpot): string {
 </template>
 
 <style scoped>
+/* 乙·暖陶宣纸轻舱局部配色令牌（零字面色，由 nbook L1 语义色派生） */
 .markdown-ai-box {
+    --cabin-terracotta: color-mix(in srgb, var(--status-danger) 88%, var(--text-main));
+    --cabin-terracotta-soft: color-mix(in srgb, var(--status-danger) 11%, transparent);
+    --cabin-terracotta-ring: color-mix(in srgb, var(--status-danger) 24%, transparent);
+    --cabin-primary-bg: color-mix(in srgb, var(--status-danger) 84%, var(--text-main));
+    --cabin-primary-hover: color-mix(in srgb, var(--status-danger) 74%, var(--text-main));
+    --cabin-primary-fg: var(--text-inverse);
+    --cabin-primary-shadow: 0 1px 3px color-mix(in srgb, var(--status-danger) 26%, transparent);
+    --cabin-drawer-bg: color-mix(in srgb, var(--bg-subtle) 92%, var(--bg-main));
+    --cabin-chip-bg: color-mix(in srgb, var(--shadow-color) 6.5%, transparent);
+    --cabin-task-bg: color-mix(in srgb, var(--bg-main) 72%, var(--bg-hover));
+    --cabin-task-hover: color-mix(in srgb, var(--bg-hover) 88%, var(--border-color));
+    --cabin-bead-bg: color-mix(in srgb, var(--shadow-color) 7.5%, transparent);
+
     display: flex;
     min-height: 0;
     flex-direction: column;
     color: var(--text-main);
     font-family: var(--font-ui);
+}
+
+:root[data-nb-appearance="dark"] .markdown-ai-box {
+    --cabin-terracotta: color-mix(in srgb, var(--status-danger) 90%, var(--text-main));
+    --cabin-terracotta-soft: color-mix(in srgb, var(--status-danger) 16%, transparent);
+    --cabin-terracotta-ring: color-mix(in srgb, var(--status-danger) 32%, transparent);
+    --cabin-primary-bg: color-mix(in srgb, var(--status-danger) 78%, var(--bg-panel));
+    --cabin-primary-hover: color-mix(in srgb, var(--status-danger) 86%, var(--bg-panel));
+    --cabin-primary-fg: var(--text-inverse);
+    --cabin-primary-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 36%, transparent);
+    --cabin-drawer-bg: color-mix(in srgb, var(--bg-panel) 78%, var(--bg-input));
+    --cabin-chip-bg: color-mix(in srgb, var(--text-main) 6.5%, transparent);
+    --cabin-task-bg: color-mix(in srgb, var(--text-main) 8.5%, transparent);
+    --cabin-task-hover: color-mix(in srgb, var(--text-main) 13%, transparent);
+    --cabin-bead-bg: color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 
 .markdown-ai-box > * {
@@ -2006,7 +2040,7 @@ function spotStatusLabel(spot: InlineSpot): string {
     flex-shrink: 0;
     width: 13px;
     height: 13px;
-    color: color-mix(in srgb, var(--accent-main) 78%, var(--text-secondary));
+    color: var(--cabin-terracotta);
 }
 
 .markdown-ai-box__crest-icon[data-streaming] {
@@ -2035,7 +2069,7 @@ function spotStatusLabel(spot: InlineSpot): string {
     width: 7px;
     height: 7px;
     border-radius: var(--radius-pill);
-    background: var(--accent-main);
+    background: var(--cabin-terracotta);
 }
 
 .markdown-ai-box__orb[data-tone="streaming"] {
@@ -2093,8 +2127,8 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__rail-btn.is-active {
-    background-color: var(--accent-bg);
-    color: var(--accent-text);
+    background-color: var(--cabin-terracotta-soft);
+    color: var(--cabin-terracotta);
     font-weight: var(--weight-medium);
 }
 
@@ -2109,9 +2143,13 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__rail-btn.is-flash {
-    background-color: color-mix(in srgb, var(--accent-main) 22%, transparent);
-    color: var(--accent-text);
-    transition: background-color var(--motion-base) var(--ease-layout), color var(--motion-base) var(--ease-layout);
+    background-color: var(--cabin-terracotta-soft);
+    box-shadow: 0 0 0 2px var(--cabin-terracotta-ring);
+    color: var(--cabin-terracotta);
+    transition:
+        background-color var(--motion-base) var(--ease-layout),
+        box-shadow var(--motion-base) var(--ease-layout),
+        color var(--motion-base) var(--ease-layout);
 }
 
 .markdown-ai-box__rail-icon {
@@ -2148,7 +2186,7 @@ function spotStatusLabel(spot: InlineSpot): string {
     white-space: nowrap;
 }
 
-/* ── 进度珠（20px 精收，实心青黛选中态） ── */
+/* ── 进度珠（20px 精收，实心朱陶选中态） ── */
 .markdown-ai-box__beads {
     display: inline-flex;
     align-items: center;
@@ -2164,7 +2202,7 @@ function spotStatusLabel(spot: InlineSpot): string {
     height: 20px;
     padding: 0 5px;
     border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    background: var(--cabin-bead-bg);
     color: var(--text-secondary);
     font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
@@ -2173,12 +2211,17 @@ function spotStatusLabel(spot: InlineSpot): string {
     transition:
         background-color var(--motion-fast) var(--ease-layout),
         color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout);
+        box-shadow var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-layout);
 }
 
 .markdown-ai-box__bead:hover {
-    background: var(--accent-bg);
-    color: var(--accent-text);
+    background: var(--cabin-terracotta-soft);
+    color: var(--cabin-terracotta);
+}
+
+.markdown-ai-box__bead:active {
+    transform: scale(0.94);
 }
 
 .markdown-ai-box__bead[data-state="writing"] {
@@ -2194,15 +2237,15 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__bead[data-selected] {
-    background: var(--accent-main);
+    background: var(--cabin-primary-bg);
     box-shadow: none;
-    color: var(--text-inverse);
+    color: var(--cabin-primary-fg);
 }
 
 /* ── 互斥抽屉区 ── */
 .markdown-ai-box__drawer-shell {
     position: relative;
-    background: var(--surface-subtle-on-paper);
+    background: var(--cabin-drawer-bg);
 }
 
 .markdown-ai-box__drawer-scroll {
@@ -2227,7 +2270,7 @@ function spotStatusLabel(spot: InlineSpot): string {
     gap: 8px;
     min-height: 28px;
     padding: 6px 10px 4px 14px;
-    background: var(--surface-subtle-on-paper);
+    background: var(--cabin-drawer-bg);
     color: var(--text-muted);
     font-size: var(--text-2xs);
 }
@@ -2290,8 +2333,8 @@ function spotStatusLabel(spot: InlineSpot): string {
     width: 18px;
     height: 18px;
     border-radius: calc(var(--radius-tag) - 1px);
-    background: var(--accent-bg);
-    color: var(--accent-text);
+    background: var(--cabin-terracotta-soft);
+    color: var(--cabin-terracotta);
     font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
     font-weight: var(--weight-strong);
@@ -2329,9 +2372,9 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__place-note-wrap:focus-within {
-    border-color: color-mix(in srgb, var(--accent-main) 46%, var(--border-color));
+    border-color: color-mix(in srgb, var(--status-danger) 42%, var(--border-color));
     background: var(--bg-input);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 10%, transparent);
+    box-shadow: 0 0 0 2px var(--cabin-terracotta-soft);
 }
 
 .markdown-ai-box__place-note-icon {
@@ -2472,14 +2515,20 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__editor-wrap {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
     min-height: 32px;
-    transition: height var(--motion-move) var(--ease-layout);
+    max-height: 120px;
+    transition:
+        min-height var(--motion-move) var(--ease-layout),
+        max-height var(--motion-move) var(--ease-layout);
 }
 
 .markdown-ai-box__editor-wrap.is-expanded {
-    height: 210px;
+    min-height: 210px;
+    max-height: 210px;
 }
 
 .markdown-ai-box__editor-wrap :deep(.prompt-editor__prosemirror) {
@@ -2532,7 +2581,7 @@ function spotStatusLabel(spot: InlineSpot): string {
     padding: 0 8px;
     border: 1px solid transparent;
     border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--text-main) 4%, transparent);
+    background: var(--cabin-chip-bg);
     color: var(--text-secondary);
     font-size: var(--text-xs);
     cursor: pointer;
@@ -2542,8 +2591,8 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__guide-chip:hover {
-    background: color-mix(in srgb, var(--accent-main) 9%, transparent);
-    color: var(--accent-text);
+    background: var(--cabin-terracotta-soft);
+    color: var(--cabin-terracotta);
 }
 
 .markdown-ai-box__guide-icon {
@@ -2559,14 +2608,14 @@ function spotStatusLabel(spot: InlineSpot): string {
     background: var(--status-warning-accent);
 }
 
-/* ── Zone 3: 底工具栏（去顶线，统一 28px 行高与 14px/10px 视觉对齐网） ── */
+/* ── Zone 3: 底工具栏（去顶线，首钮左缘严格齐平 14px 线，右侧齐平 10px 线） ── */
 .markdown-ai-box__footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
     min-height: 38px;
-    padding: 4px 10px 8px;
+    padding: 4px 10px 8px 14px;
 }
 
 .markdown-ai-box__footer-left {
@@ -2617,16 +2666,16 @@ function spotStatusLabel(spot: InlineSpot): string {
     color: var(--text-main);
 }
 
-/* 任务下拉按钮去重硬框：4.5% 极柔底色 + 左内距 3px（加 1px 透明边）让图标左缘精准落在 14px 对齐线 */
+/* 任务下拉按钮（乙套温润亚麻浅底，左缘与顶栏/正文/引导芯片精准齐平 14px 线） */
 .markdown-ai-box__tool-btn.is-task {
-    padding: 0 6px 0 3px;
-    background-color: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+    padding: 0 7px;
+    background-color: var(--cabin-task-bg);
     color: var(--text-main);
     font-weight: var(--weight-medium);
 }
 
 .markdown-ai-box__tool-btn.is-task:hover {
-    background-color: color-mix(in srgb, var(--text-main) 8%, transparent);
+    background-color: var(--cabin-task-hover);
 }
 
 .markdown-ai-box__tool-btn.is-outlined {
@@ -2641,9 +2690,9 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__tool-btn.is-active {
-    border-color: color-mix(in srgb, var(--accent-main) 24%, transparent);
-    background-color: var(--accent-bg);
-    color: var(--accent-text);
+    border-color: var(--cabin-terracotta-ring);
+    background-color: var(--cabin-terracotta-soft);
+    color: var(--cabin-terracotta);
 }
 
 .markdown-ai-box__tool-btn.is-icon {
@@ -2705,6 +2754,17 @@ function spotStatusLabel(spot: InlineSpot): string {
     white-space: nowrap;
 }
 
+.markdown-ai-box__primary-btn:not(:disabled) {
+    border-color: transparent;
+    background-color: var(--cabin-primary-bg);
+    box-shadow: var(--cabin-primary-shadow);
+    color: var(--cabin-primary-fg);
+}
+
+.markdown-ai-box__primary-btn:hover:not(:disabled) {
+    background-color: var(--cabin-primary-hover);
+}
+
 .markdown-ai-box__action-btn:disabled {
     border-color: transparent;
     background: color-mix(in srgb, var(--text-main) 5%, transparent);
@@ -2719,14 +2779,14 @@ function spotStatusLabel(spot: InlineSpot): string {
     opacity: 0.68;
 }
 
-/* 一体式“收下第 N 处 ↵ | ▾”拆分主按钮（与退回按钮统一 7px 圆角，内线替代硬 border-left） */
+/* 一体式“收下第 N 处 ↵ | ▾”拆分主按钮（乙套沉稳朱陶，与退回按钮统一 7px 圆角，内线替代硬 border-left） */
 .markdown-ai-box__split {
     display: inline-flex;
     align-items: stretch;
     border-radius: var(--radius-button-sm);
-    background: var(--accent-main);
-    box-shadow: var(--button-primary-shadow);
-    color: var(--text-inverse);
+    background: var(--cabin-primary-bg);
+    box-shadow: var(--cabin-primary-shadow);
+    color: var(--cabin-primary-fg);
 }
 
 .markdown-ai-box__split[data-disabled] {
@@ -2836,7 +2896,8 @@ function spotStatusLabel(spot: InlineSpot): string {
     }
 
     .markdown-ai-box__editor-wrap.is-expanded {
-        height: 170px;
+        min-height: 170px;
+        max-height: 170px;
     }
 
     .markdown-ai-box__place-row {
@@ -2870,13 +2931,21 @@ function spotStatusLabel(spot: InlineSpot): string {
 
 @media (prefers-reduced-motion: reduce) {
     .markdown-ai-box__orb[data-tone="streaming"],
+    .markdown-ai-box__crest-icon[data-streaming],
     .markdown-ai-box__bead[data-state="writing"] {
         animation: none;
     }
 
     .markdown-ai-box__editor-wrap,
+    .markdown-ai-box__expand-btn,
+    .markdown-ai-box__bead,
+    .markdown-ai-box__rail-btn.is-flash,
     .markdown-ai-box__chevron {
         transition: none;
+    }
+
+    .markdown-ai-box__bead:active {
+        transform: none;
     }
 }
 </style>

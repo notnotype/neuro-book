@@ -183,6 +183,11 @@ let origin: number | null = null;
 let keeping = false;
 const away = ref(false);
 const active = computed(() => phase.value !== "idle");
+/** 保留收起退场过渡期间的最后非 idle 态，避免 `phase -> idle` 时 `<MarkdownAiBox>` 抢先卸载造成 1 帧空壳白闪。 */
+const shownPhase = ref<"prompt" | "streaming" | "review">("prompt");
+watch(phase, (now) => {
+    if (now !== "idle") shownPhase.value = now;
+}, {immediate: true, flush: "sync"});
 
 watch(active, (now) => {
     presetsOpen.value = false;
@@ -535,7 +540,8 @@ function switchToComments(): void {
 
 const target = computed(() => (view.value === null ? null : {id: view.value.id, from: view.value.from, to: view.value.to}));
 const waiting = computed(() => said.value.filter((item) => item.state === "queued" || item.state === "held").length);
-const face = computed(() => [phase.value, presetsOpen.value, activeDrawer.value, expanded.value, failure.value, version.value, versions.value, spots.value.length, waiting.value, lost.value !== null, props.service?.picker?.needsModel.value === true].join());
+// 抽屉开合与 ⤢ 大框自带权威 CSS 过渡，经 MarkdownFloat ResizeObserver 逐帧贴底跟高，不并入 face 避免二次缓动拖影或裁切。
+const face = computed(() => [phase.value, presetsOpen.value, failure.value, version.value, versions.value, spots.value.length, waiting.value, lost.value !== null, props.service?.picker?.needsModel.value === true].join());
 
 function focusBody(): void {
     props.editor?.view.focus();
@@ -810,13 +816,13 @@ defineExpose({
             <div class="markdown-inline-ai__card" @keydown.capture="onHiddenKeydown" @keydown="onCardKeydown">
                 <MarkdownAiLost v-if="lost !== null" inside :lost="lost" @close="session.dismissLost()" />
                 <MarkdownAiBox
-                    v-if="phase !== 'idle' && talk !== null"
+                    v-if="talk !== null"
                     ref="box"
                     v-model:input="instruction"
                     v-model:presets-open="presetsOpen"
                     v-model:active-drawer="activeDrawer"
                     v-model:expanded="expanded"
-                    :phase="phase"
+                    :phase="shownPhase"
                     :task="task"
                     :beat="beat?.text ?? null"
                     :docked="docked"
@@ -965,7 +971,8 @@ defineExpose({
 .markdown-inline-ai-dock-enter-active {
     transition:
         opacity var(--motion-base) var(--ease-layout),
-        transform var(--motion-move) var(--ease-layout);
+        transform var(--motion-move) var(--ease-spring);
+    will-change: transform, opacity;
 }
 
 .markdown-inline-ai-dock-leave-active {
@@ -973,12 +980,13 @@ defineExpose({
     transition:
         opacity var(--motion-fast) var(--ease-dialog-leave),
         transform var(--motion-base) var(--ease-dialog-leave);
+    will-change: transform, opacity;
 }
 
 .markdown-inline-ai-dock-enter-from,
 .markdown-inline-ai-dock-leave-to {
     opacity: 0;
-    transform: translateX(-50%) translateY(10px) scale(0.96);
+    transform: translateX(-50%) translateY(8px) scale(0.96);
 }
 
 .markdown-inline-ai__undo {
