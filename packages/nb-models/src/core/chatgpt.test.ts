@@ -402,13 +402,17 @@ describe("用 ChatGPT 登录（输出 33）", () => {
         expect(second.result.reason).toBe("completed");
         expect(second.result.usage.cost).toBe(0);
 
-        // 同会话连续两轮：固定同一 session_id / x-client-request-id / prompt_cache_key，且绝不发出 previous_response_id。
+        // 同会话连续两轮（本测试指向本地假地址，按 generic-endpoint 补发 session_id / conversation_id；官方地址的 x-client-request-id
+        // 与 officialEndpoint 护栏由 nb-harness 的 omp-cache-affinity.test.ts 覆盖）：固定同一 session_id / conversation_id /
+        // prompt_cache_key，且绝不发出 previous_response_id。
         const turnWires = fake.responses.slice(beforeTurns);
         expect(turnWires).toHaveLength(2);
         const [firstWire, secondWire] = turnWires as [(typeof turnWires)[number], (typeof turnWires)[number]];
         expect(firstWire.headers.get("session_id")).toBeTruthy();
         expect(secondWire.headers.get("session_id")).toBe(firstWire.headers.get("session_id"));
-        expect(secondWire.headers.get("x-client-request-id")).toBe(firstWire.headers.get("x-client-request-id"));
+        expect(firstWire.headers.get("conversation_id")).toBeTruthy();
+        expect(secondWire.headers.get("conversation_id")).toBe(firstWire.headers.get("conversation_id"));
+        expect(firstWire.body.prompt_cache_key).toBeTruthy();
         expect(secondWire.body.prompt_cache_key).toBe(firstWire.body.prompt_cache_key);
         expect(firstWire.body.previous_response_id).toBeUndefined();
         expect(secondWire.body.previous_response_id).toBeUndefined();

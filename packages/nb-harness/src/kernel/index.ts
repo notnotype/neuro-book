@@ -13,7 +13,7 @@ export {estimateImageTokens, estimateTokens} from "./compaction/compact.js";
 export {DEFAULT_CORE_SETTINGS} from "./state/kernel-state.js";
 export {createAgentHost, ExtensionRejected} from "./session/agent-host.js";
 export {PreviewUnavailable} from "./session/preview.js";
-export {createProviderSessionStateStore, KeyUnavailable, ompCall, ompModelInfo, proxySecrets, releaseProviderSessionState, type NetworkRoute, type OmpFetchFailure, type OmpIdentity, type OmpTarget, type OmpTransport, type ProviderSessionStateStore} from "./model/omp.js";
+export {createProviderSessionStateStore, KeyUnavailable, ompCall, ompModelInfo, proxySecrets, releaseProviderSessionState, type NetworkRoute, type OmpFetchFailure, type OmpIdentity, type OmpTarget, type OmpTransport, type ProviderSessionStateLease, type ProviderSessionStateStore} from "./model/omp.js";
 export {NEUTRAL_PROVIDER, normalizeModelCompat} from "./model/compat.js";
 export {reasoningOf} from "./model/reasoning.js";
 export {sanitizeProviderText} from "./model/redact.js";

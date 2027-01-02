@@ -230,6 +230,39 @@ describe("P0-A / P0-B 缓存键与会话亲和线协议稳定性", () => {
         expect(apiCapture.sent[1]!.headers.get("x-client-request-id")).toBe("sess-openai-1");
         expect(apiCapture.sent[0]!.body.prompt_cache_key).toBe("sess-openai-1");
         expect(apiCapture.sent[1]!.body.prompt_cache_key).toBe("sess-openai-1");
+        // M-1：默认 statefulResponses: false，普通 OpenAI 官方端点不静默开启 store: true / previous_response_id。
+        expect(apiCapture.sent[0]!.body.previous_response_id).toBeUndefined();
+        expect(apiCapture.sent[1]!.body.previous_response_id).toBeUndefined();
+        expect(apiCapture.sent[1]!.body.store).toBe(false);
+
+        // M-1：Anthropic 官方端点同样默认不启用服务端 message-threads，同时保持稳定会话头。
+        const anthropicModel = getBundledModel("anthropic", "claude-sonnet-4-6") as Model | undefined;
+        if (anthropicModel === undefined) throw new Error("bundled catalog has no anthropic/claude-sonnet-4-6");
+        const anthropicCapture = createWireCapture((_captured, index) => {
+            const ev = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify({type: name, ...data})}\n\n`;
+            const sse = ev("message_start", {message: {id: `msg_ant_${String(index + 1)}`, type: "message", role: "assistant", content: [], model: anthropicModel.id, stop_reason: null, stop_sequence: null, usage: {input_tokens: 10, output_tokens: 0}}})
+                + ev("content_block_start", {index: 0, content_block: {type: "text", text: ""}})
+                + ev("content_block_delta", {index: 0, delta: {type: "text_delta", text: "好"}})
+                + ev("content_block_stop", {index: 0})
+                + ev("message_delta", {delta: {stop_reason: "end_turn", stop_sequence: null}, usage: {output_tokens: 2}})
+                + ev("message_stop", {});
+            return new Response(sse, {headers: {"content-type": "text/event-stream"}});
+        });
+        const anthropicCall = ompCall({
+            model: anthropicModel,
+            apiKey: () => "sk-ant-fake-key-123456",
+            priceKnown: true,
+            transport: {maxHttpAttempts: 1},
+            send: anthropicCapture.send,
+            sessionStates,
+        });
+        expect((await anthropicCall(makeRequest(), new AbortController().signal, () => undefined, {session: "sess-ant-1"})).stopReason).toBe("stop");
+        expect((await anthropicCall(makeRequest({messages: [{role: "user", content: [text("你好")]}, {role: "assistant", content: [text("好")], model: "anthropic/claude-sonnet-4-6"}, {role: "user", content: [text("继续")]}]}), new AbortController().signal, () => undefined, {session: "sess-ant-1"})).stopReason).toBe("stop");
+        expect(anthropicCapture.sent).toHaveLength(2);
+        expect(anthropicCapture.sent[0]!.headers.get("x-claude-code-session-id")).toBe("sess-ant-1");
+        expect(anthropicCapture.sent[1]!.headers.get("x-claude-code-session-id")).toBe("sess-ant-1");
+        expect(anthropicCapture.sent[0]!.body.thread).toBeUndefined();
+        expect(anthropicCapture.sent[1]!.body.thread).toBeUndefined();
 
         // ChatGPT 订阅通道：走真实 officialEndpoint (https://api.openai.com/v1) 的 buildResolution，连续两步绝不能触发 previous_response_id。
         const chatgptCapture = createWireCapture((_captured, index) => new Response(responsesSse({id: `resp_chatgpt_${String(index + 1)}`, model: "gpt-5.2", text: `订阅答${String(index + 1)}`}), {
@@ -349,7 +382,7 @@ describe("P0-A / P0-B 缓存键与会话亲和线协议稳定性", () => {
             auth: "default",
         };
 
-        for (const modelId of ["gpt-6.3-astra", "gpt-5.4", "gpt-5.3-codex", "openai/gpt-5.4", "codex-mini-latest"]) {
+        for (const modelId of ["gpt-6.3-astra", "gpt-5.4", "gpt-5.3-codex", "gpt-5:free", "openai/gpt-5.4", "codex-mini-latest"]) {
             const built = buildResolution(
                 blankCompletions,
                 {id: modelId, contextWindow: 256_000},
@@ -364,6 +397,11 @@ describe("P0-A / P0-B 缓存键与会话亲和线协议稳定性", () => {
             expect((await built.resolution.call(makeRequest(), new AbortController().signal, () => undefined, {session})).stopReason).toBe("stop");
             expect(capture.sent[start]!.body.prompt_cache_key).toBe(session);
             expect(capture.sent[start + 1]!.body.prompt_cache_key).toBe(session);
+            // M-4：非 openai-responses 协议绝不误补 session_id / conversation_id 请求头。
+            expect(capture.sent[start]!.headers.get("session_id")).toBeNull();
+            expect(capture.sent[start]!.headers.get("conversation_id")).toBeNull();
+            expect(capture.sent[start + 1]!.headers.get("session_id")).toBeNull();
+            expect(capture.sent[start + 1]!.headers.get("conversation_id")).toBeNull();
         }
 
         // 安全边界：非 OpenAI 模型、开源权重 gpt-oss 与旧代 GPT-4 兼容端点保持 supportsPromptCacheKey: false。
@@ -379,6 +417,8 @@ describe("P0-A / P0-B 缓存键与会话亲和线协议稳定性", () => {
             const start = capture.sent.length;
             expect((await built.resolution.call(makeRequest(), new AbortController().signal, () => undefined, {session: `sess-excl-${safeExcluded}`})).stopReason).toBe("stop");
             expect(capture.sent[start]!.body.prompt_cache_key).toBeUndefined();
+            expect(capture.sent[start]!.headers.get("session_id")).toBeNull();
+            expect(capture.sent[start]!.headers.get("conversation_id")).toBeNull();
             // 无需修正时 normalizeModelCompat 原样返回原对象引用。
             expect(normalizeModelCompat(built.model)).toBe(built.model);
         }
@@ -469,44 +509,111 @@ describe("P0-A / P0-B 缓存键与会话亲和线协议稳定性", () => {
         expect(env2.labels.request_id).toBe(`${env1.trajectoryId}-1`);
     });
 
-    test("6. LRU 淘汰与清理：超上限淘汰最久未用会话、安全调用每个 entry 的 .close?.() 且单 entry 抛错不阻断其余清理；无 meta.session 不进共享缓存", async () => {
+    test("6. LRU 淘汰与在途引用保护（B-1）：淘汰跳过在途会话，release/clear 对在途会话延迟到最后一次 done 后才关闭，且单 entry 抛错不阻断其余清理", async () => {
         const store = createProviderSessionStateStore(2);
         const closed: string[] = [];
 
-        const s1 = store.get("s-1");
-        s1.set("p1", {close: () => void closed.push("s1:p1")});
+        const l1 = store.acquire("s-1");
+        l1.states.set("p1", {close: () => void closed.push("s1:p1")});
+        l1.done();
 
-        const s2 = store.get("s-2");
-        s2.set("throwing", {close: () => {
+        const l2 = store.acquire("s-2");
+        l2.states.set("throwing", {close: () => {
             closed.push("s2:throwing");
             throw new Error("socket close boom");
         }});
-        s2.set("optional", {} as ProviderSessionState);
-        s2.set("after-throw", {close: () => void closed.push("s2:after-throw")});
+        l2.states.set("optional", {} as ProviderSessionState);
+        l2.states.set("after-throw", {close: () => void closed.push("s2:after-throw")});
+        l2.done();
 
-        // 再次访问 s-1，使 s-2 成为最久未用项。
-        expect(store.get("s-1")).toBe(s1);
+        // 再次租借并归还 s-1，使 s-2 成为最久未用的空闲项。
+        const l1Again = store.acquire("s-1");
+        expect(l1Again.states).toBe(l1.states);
+        l1Again.done();
         expect(store.size).toBe(2);
 
         // 插入 s-3 触发淘汰 s-2：不抛错，且 throwing 之后的 after-throw 仍被正常关闭。
-        const s3 = store.get("s-3");
-        s3.set("p3", {close: () => void closed.push("s3:p3")});
+        const l3 = store.acquire("s-3");
+        l3.states.set("p3", {close: () => void closed.push("s3:p3")});
+        l3.done();
         expect(store.size).toBe(2);
         expect(closed).toEqual(["s2:throwing", "s2:after-throw"]);
-        expect(s2.size).toBe(0);
+        expect(l2.states.size).toBe(0);
 
-        // 显式释放与清空同样安全收口。
+        // 并发在途保护 1：s-1 正在途中（最旧）而 s-3 空闲，插入 s-4 时跳过在途的 s-1、淘汰空闲的 s-3。
+        const s1ActiveA = store.acquire("s-1");
+        const s1ActiveB = store.acquire("s-1");
+        const l4 = store.acquire("s-4");
+        l4.states.set("p4", {close: () => void closed.push("s4:p4")});
+        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s3:p3"]);
+        expect(store.size).toBe(2);
+
+        // 并发在途保护 2：全部条目都在途中时，新会话插入绝不提前关闭任何在途会话；首个归还后按上限回落。
+        const l5 = store.acquire("s-5");
+        l5.states.set("p5", {close: () => void closed.push("s5:p5")});
+        expect(store.size).toBe(3);
+        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s3:p3"]);
+        l4.done();
+        expect(store.size).toBe(2);
+        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s3:p3", "s4:p4"]);
+
+        // 并发在途保护 3：对仍有 2 个在途租借的 s-1 调用 release()，立即摘除索引但不提前关闭，待最后一个 done() 后才关闭（重复 done 幂等）。
         store.release("s-1");
         expect(store.size).toBe(1);
-        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s1:p1"]);
+        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s3:p3", "s4:p4"]);
+        s1ActiveA.done();
+        s1ActiveA.done();
+        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s3:p3", "s4:p4"]);
+        s1ActiveB.done();
+        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s3:p3", "s4:p4", "s1:p1"]);
+
+        // clear() 同样对在途 s-5 延迟关闭。
         store.clear();
         expect(store.size).toBe(0);
-        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s1:p1", "s3:p3"]);
+        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s3:p3", "s4:p4", "s1:p1"]);
+        l5.done();
+        expect(closed).toEqual(["s2:throwing", "s2:after-throw", "s3:p3", "s4:p4", "s1:p1", "s5:p5"]);
+
+        // 真实 ompCall 挂起流式传输期间触发 release()：不在流结束前 close，流结束后立刻 close。
+        const model = getBundledModel("openai", "gpt-5.4") as Model | undefined;
+        if (model === undefined) throw new Error("bundled catalog has no openai/gpt-5.4");
+        let unblockStream!: () => void;
+        let streamEntered!: () => void;
+        const entered = new Promise<void>((resolve) => {
+            streamEntered = resolve;
+        });
+        const gate = new Promise<void>((resolve) => {
+            unblockStream = resolve;
+        });
+        const delayedClose: string[] = [];
+        const hangingCall = ompCall({
+            model,
+            apiKey: () => "sk-fake-inflight-123456",
+            priceKnown: false,
+            transport: {maxHttpAttempts: 1},
+            sessionStates: store,
+            send: (async () => {
+                streamEntered();
+                await gate;
+                return new Response(responsesSse({id: "resp_inflight_1", model: "gpt-5.4", text: "完成"}), {
+                    headers: {"content-type": "text/event-stream"},
+                });
+            }) as unknown as typeof fetch,
+        });
+        const pending = hangingCall(makeRequest(), new AbortController().signal, () => undefined, {session: "sess-inflight"});
+        await entered;
+        // 挂在途状态的观察 entry，验证 release 不会在流完成前调用它的 close。
+        const observedLease = store.acquire("sess-inflight");
+        observedLease.states.set("watch", {close: () => void delayedClose.push("closed")});
+        observedLease.done();
+        store.release("sess-inflight");
+        expect(delayedClose).toEqual([]);
+        unblockStream();
+        expect((await pending).stopReason).toBe("stop");
+        expect(delayedClose).toEqual(["closed"]);
 
         // 无 meta.session 的单次调用（complete 等）绝不写入共享 LRU Map。
         const singleCapture = createWireCapture(() => new Response(completionsSse(), {headers: {"content-type": "text/event-stream"}}));
-        const model = getBundledModel("openai", "gpt-5.4") as Model | undefined;
-        if (model === undefined) throw new Error("bundled catalog has no openai/gpt-5.4");
         const singleCall = ompCall({
             model: {...model, api: "openai-completions", provider: NEUTRAL_PROVIDER, baseUrl: "https://relay.example.com/v1"} as Model,
             apiKey: () => "sk-fake-single-123456",
@@ -517,5 +624,120 @@ describe("P0-A / P0-B 缓存键与会话亲和线协议稳定性", () => {
         });
         expect((await singleCall(makeRequest(), new AbortController().signal, () => undefined)).stopReason).toBe("stop");
         expect(store.size).toBe(0);
+    });
+
+    test("7. 非主对话侧请求隔离（B-2）：穿插 approval / compaction 侧请求不污染主对话 Codex x-codex-turn-state 与 Antigravity lastExecutionId", async () => {
+        const sessionStates = createProviderSessionStateStore(8);
+
+        // 7a. Codex：主对话 #1 拿到 turn-state -> 穿插 approval 侧请求 -> 主对话 #2 仍准确回传 turn-state 且保持同一 thread-id。
+        const rawCodex = getBundledModels("openai-codex" as never)[0] as Model | undefined;
+        if (rawCodex === undefined) throw new Error("bundled catalog has no openai-codex model");
+        const codexModel = {...rawCodex, preferWebsockets: false} as Model;
+        const codexCapture = createWireCapture((_captured, index) => {
+            if (index === 0) {
+                return new Response(
+                    responsesSse({id: "resp_c_main_1", model: codexModel.id, toolCall: {id: "fc_b2", callId: "call_b2", name: "story__search", args: '{"q":"林舟"}'}}),
+                    {headers: {"content-type": "text/event-stream", "x-codex-turn-state": "turn-state-b2-keep"}},
+                );
+            }
+            if (index === 1) {
+                return new Response(
+                    responsesSse({id: "resp_c_side_approval", model: codexModel.id, text: "allow"}),
+                    {headers: {"content-type": "text/event-stream", "x-codex-turn-state": "turn-state-side-should-not-leak"}},
+                );
+            }
+            return new Response(responsesSse({id: "resp_c_main_2", model: codexModel.id, text: "继续写"}), {
+                headers: {"content-type": "text/event-stream"},
+            });
+        });
+        const codexCall = ompCall({
+            model: codexModel,
+            apiKey: () => fakeCodexJwt("acct-codex-b2"),
+            priceKnown: false,
+            transport: {maxHttpAttempts: 1},
+            send: codexCapture.send,
+            sessionStates,
+        });
+        const main1 = await codexCall(makeRequest({purpose: "turn", tools: [searchTool]}), new AbortController().signal, () => undefined, {session: "sess-b2-codex"});
+        expect(main1.stopReason).toBe("tool");
+        const sideApproval = await codexCall(makeRequest({purpose: "approval", messages: [{role: "user", content: [text("是否允许执行检索")]}]}), new AbortController().signal, () => undefined, {session: "sess-b2-codex"});
+        expect(sideApproval.stopReason).toBe("stop");
+        const main2 = await codexCall(
+            makeRequest({
+                purpose: "turn",
+                tools: [searchTool],
+                messages: [
+                    {role: "user", content: [text("找林舟")]},
+                    {role: "assistant", content: main1.content.map((block) => ({...block, origin: FIXED_ORIGIN})), toolCalls: main1.toolCalls, model: `${codexModel.provider}/${codexModel.id}`},
+                    {role: "tool", callId: main1.toolCalls[0]!.id, content: [text("第 2 章")]},
+                ],
+            }),
+            new AbortController().signal,
+            () => undefined,
+            {session: "sess-b2-codex"},
+        );
+        expect(main2.stopReason).toBe("stop");
+        expect(codexCapture.sent).toHaveLength(3);
+        const [codexMain1, codexSide, codexMain2] = codexCapture.sent as [CapturedWire, CapturedWire, CapturedWire];
+        expect(codexSide.body.prompt_cache_key).toBe("sess-b2-codex");
+        expect(codexSide.headers.get("session_id")).not.toBe("sess-b2-codex");
+        expect(codexSide.headers.get("x-codex-turn-state")).toBeNull();
+        expect(codexMain2.headers.get("session_id")).toBe("sess-b2-codex");
+        expect(codexMain2.headers.get("thread-id")).toBe(codexMain1.headers.get("thread-id"));
+        expect(codexMain2.headers.get("x-codex-window-id")).toBe(codexMain1.headers.get("x-codex-window-id"));
+        expect(codexMain2.headers.get("x-codex-turn-state")).toBe("turn-state-b2-keep");
+
+        // 7b. Antigravity：主对话 #1 拿到 exec-main-1 -> 穿插 compaction 侧请求拿到 exec-side-999 -> 主对话 #2 仍维持 exec-main-1 与原轨迹序号。
+        const agModel = getBundledModels("google-antigravity" as never)[0] as Model | undefined;
+        if (agModel === undefined) throw new Error("bundled catalog has no google-antigravity model");
+        const agCalls: CapturedWire[] = [];
+        const agCapture = createWireCapture((captured) => {
+            if (!captured.url.includes(":streamGenerateContent")) return new Response("", {status: 404});
+            const idx = agCalls.length;
+            agCalls.push(captured);
+            const execId = idx === 0 ? "exec-main-1" : idx === 1 ? "exec-side-999" : "exec-main-2";
+            return new Response(antigravitySse(execId, "好"), {headers: {"content-type": "text/event-stream"}});
+        });
+        const agCall = ompCall({
+            model: agModel,
+            apiKey: () => JSON.stringify({token: "ya29.fake-ag-b2", projectId: "proj-b2"}),
+            priceKnown: false,
+            send: agCapture.send,
+            sessionStates,
+        });
+        expect((await agCall(makeRequest({purpose: "turn"}), new AbortController().signal, () => undefined, {session: "sess-b2-ag"})).stopReason).toBe("stop");
+        expect((await agCall(makeRequest({purpose: "compaction", messages: [{role: "user", content: [text("请总结对话")]}]}), new AbortController().signal, () => undefined, {session: "sess-b2-ag"})).stopReason).toBe("stop");
+        expect((await agCall(makeRequest({purpose: "turn", messages: [{role: "user", content: [text("你好")]}, {role: "assistant", content: [text("好")], model: `${agModel.provider}/${agModel.id}`}, {role: "user", content: [text("继续")]}]}), new AbortController().signal, () => undefined, {session: "sess-b2-ag"})).stopReason).toBe("stop");
+        expect(agCalls).toHaveLength(3);
+        const envOf = (wire: CapturedWire) => {
+            const parts = String(wire.body.requestId).split("/");
+            const req = wire.body.request as {labels?: Record<string, string>};
+            return {agentId: parts[1], trajectoryId: parts[3], labels: req.labels ?? {}};
+        };
+        const agMain1 = envOf(agCalls[0]!);
+        const agSide = envOf(agCalls[1]!);
+        const agMain2 = envOf(agCalls[2]!);
+        expect(agSide.agentId).not.toBe(agMain1.agentId);
+        expect(agSide.labels.last_execution_id).toBeUndefined();
+        expect(agMain2.agentId).toBe(agMain1.agentId);
+        expect(agMain2.trajectoryId).toBe(agMain1.trajectoryId);
+        expect(agMain2.labels.last_execution_id).toBe("exec-main-1");
+        expect(agMain2.labels.request_id).toBe(`${agMain1.trajectoryId}-1`);
+
+        // 7c. generic-endpoint / openai-responses：非 turn 侧请求保留 prompt_cache_key，不向网关注入主对话 session_id / conversation_id。
+        const relayCapture = createWireCapture(() => new Response(responsesSse({id: "resp_relay_side", model: "gpt-6.3-astra", text: "ok"}), {
+            headers: {"content-type": "text/event-stream"},
+        }));
+        const relayBuilt = buildResolution(
+            {id: "relay-b2", template: null, follows: false, api: "openai-responses", baseUrl: "https://relay.example.com/v1", auth: "default"},
+            {id: "gpt-6.3-astra", contextWindow: 256_000},
+            {stored: () => "sk-relay-b2-123456", env: {}},
+            {send: relayCapture.send, transport: () => ({maxHttpAttempts: 1})},
+        );
+        if (!relayBuilt.ok) throw new Error(relayBuilt.code);
+        expect((await relayBuilt.resolution.call(makeRequest({purpose: "compaction"}), new AbortController().signal, () => undefined, {session: "sess-b2-relay"})).stopReason).toBe("stop");
+        expect(relayCapture.sent[0]!.body.prompt_cache_key).toBe("sess-b2-relay");
+        expect(relayCapture.sent[0]!.headers.get("session_id")).toBeNull();
+        expect(relayCapture.sent[0]!.headers.get("conversation_id")).toBeNull();
     });
 });

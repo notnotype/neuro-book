@@ -86,9 +86,9 @@ export interface OmpTarget {
     /** 错误文字里 OMP 写的请求全文路径（docs/specs/harness/models.md 输出 19）。抛错的原因追加到错误文字末尾。内核不碰文件系统，由宿主删。 */
     readonly onRequestDump?: (path: string) => Promise<void>;
     /**
-     * 是否允许服务商按服务端状态做增量续传（如 OpenAI Responses 的 `previous_response_id`、Anthropic 的 message threads）。
-     * 订阅通道（`login: "chatgpt"`）等不接受 `previous_response_id` 的路径必须显式设为 `false`，防止传入 `sessionId` 与
-     * `providerSessionState` 后在官方端点上自动开启串接。未给时跟随 `pi-ai` 缺省策略。
+     * 是否允许服务商按服务端状态做增量续传（如 OpenAI Responses 的 `previous_response_id` + `store: true`、
+     * Anthropic 的 `message-threads`）。缺省为 `false`（本地优先、不静默把正文留存在服务商服务端，同时避免
+     * ChatGPT 订阅通道触碰 `previous_response_id`）；需要时由调用方显式传 `true`。
      */
     readonly statefulResponses?: boolean;
     /**
@@ -100,15 +100,29 @@ export interface OmpTarget {
 
 const DEFAULT_SESSION_STATE_CAPACITY = 128;
 
+/** 一次主对话模型调用对会话 `providerSessionState` 的租借句柄；必须在调用结束时（`finally`）调用 `done()` 归还。 */
+export interface ProviderSessionStateLease {
+    readonly states: Map<string, ProviderSessionState>;
+    done(): void;
+}
+
 /**
  * 按会话索引的 `pi-ai` `providerSessionState` LRU 存储（粘性路由令牌、Antigravity 信封状态、WebSocket 连接等）。
- * 淘汰、释放或清空时逐一安全调用 `.close?.()`，单个 entry 抛错不阻断其余资源清理。
+ * 通过 `acquire(sessionId)` 维护在途请求引用计数：LRU 淘汰跳过 `inFlight > 0` 的活跃会话；`release` / `clear`
+ * 遇到活跃会话时先摘除索引并延迟到最后一个在途请求 `done()` 后再安全调用各 entry 的 `.close?.()`，单个 entry
+ * 抛错不阻断其余资源清理。
  */
 export interface ProviderSessionStateStore {
-    get(sessionId: string): Map<string, ProviderSessionState>;
+    acquire(sessionId: string): ProviderSessionStateLease;
     release(sessionId: string): void;
     clear(): void;
     readonly size: number;
+}
+
+interface SessionStateEntry {
+    readonly states: Map<string, ProviderSessionState>;
+    inFlight: number;
+    retired: boolean;
 }
 
 function closeProviderSessionStates(states: Map<string, ProviderSessionState>): void {
@@ -126,36 +140,61 @@ export function createProviderSessionStateStore(maxEntries = DEFAULT_SESSION_STA
     if (!Number.isInteger(maxEntries) || maxEntries < 1) {
         throw new RangeError(`maxEntries must be a positive integer, got ${String(maxEntries)}`);
     }
-    const entries = new Map<string, Map<string, ProviderSessionState>>();
+    const entries = new Map<string, SessionStateEntry>();
+    const trimIdle = (limit = maxEntries): void => {
+        if (entries.size <= limit) return;
+        for (const [key, candidate] of entries) {
+            if (candidate.inFlight > 0) continue;
+            entries.delete(key);
+            candidate.retired = true;
+            closeProviderSessionStates(candidate.states);
+            if (entries.size <= limit) break;
+        }
+    };
     return {
-        get(sessionId: string): Map<string, ProviderSessionState> {
-            const existing = entries.get(sessionId);
-            if (existing !== undefined) {
+        acquire(sessionId: string): ProviderSessionStateLease {
+            let entry = entries.get(sessionId);
+            if (entry !== undefined) {
                 entries.delete(sessionId);
-                entries.set(sessionId, existing);
-                return existing;
+                entries.set(sessionId, entry);
+                entry.inFlight += 1;
+            } else {
+                // 只淘汰空闲的最久未用会话；全部在途时允许临时超出上限，待首个在途调用 `done()` 后由 `trimIdle` 回落。
+                trimIdle(maxEntries - 1);
+                entry = {states: new Map<string, ProviderSessionState>(), inFlight: 1, retired: false};
+                entries.set(sessionId, entry);
             }
-            while (entries.size >= maxEntries) {
-                const oldestKey = entries.keys().next().value;
-                if (oldestKey === undefined) break;
-                const evicted = entries.get(oldestKey);
-                entries.delete(oldestKey);
-                if (evicted !== undefined) closeProviderSessionStates(evicted);
-            }
-            const created = new Map<string, ProviderSessionState>();
-            entries.set(sessionId, created);
-            return created;
+            const leased = entry;
+            let released = false;
+            return {
+                states: leased.states,
+                done(): void {
+                    if (released) return;
+                    released = true;
+                    leased.inFlight -= 1;
+                    if (leased.inFlight > 0) return;
+                    if (leased.retired) {
+                        closeProviderSessionStates(leased.states);
+                        return;
+                    }
+                    trimIdle(maxEntries);
+                },
+            };
         },
         release(sessionId: string): void {
             const existing = entries.get(sessionId);
             if (existing === undefined) return;
             entries.delete(sessionId);
-            closeProviderSessionStates(existing);
+            existing.retired = true;
+            if (existing.inFlight === 0) closeProviderSessionStates(existing.states);
         },
         clear(): void {
             const pending = [...entries.values()];
             entries.clear();
-            for (const states of pending) closeProviderSessionStates(states);
+            for (const entry of pending) {
+                entry.retired = true;
+                if (entry.inFlight === 0) closeProviderSessionStates(entry.states);
+            }
         },
         get size(): number {
             return entries.size;
@@ -637,15 +676,20 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         const transport = target.transport;
         const firstEvent = firstEventWatch(signal, transport?.firstEventTimeoutMs);
         const sessionId = meta?.session !== undefined && meta.session !== "" ? meta.session : undefined;
+        // 只有主对话请求（`purpose === "turn"`）持有并共享主会话的 `sessionId`、`providerSessionState` 与亲和头；
+        // 审批、独立压缩等侧请求只按需保留 `promptCacheKey` 复用前缀缓存，不与主对话争用会话状态（防清空 Codex
+        // `x-codex-turn-state` 或覆写 Antigravity `lastExecutionId` / `stepIndex`）。
+        const isMainTurn = request.purpose === "turn";
         const requestHeaders: Record<string, string> = {...target.headers, ...request.headers};
         // 中性端点（空白/自定义/改 baseUrl 的中转）走 Responses 时，pi-ai 的 inference-headers 只认 `backend === "openai"`，
         // 不会发会话亲和头；在用户未显式配置大小写无关的同名头时补发稳定的 `session_id` / `conversation_id`，维持网关粘性路由。
-        if (targetModel.provider === NEUTRAL_PROVIDER && targetModel.api === "openai-responses" && sessionId !== undefined) {
+        if (isMainTurn && targetModel.provider === NEUTRAL_PROVIDER && targetModel.api === "openai-responses" && sessionId !== undefined) {
             const existing = [targetModel.headers, target.headers, request.headers];
             if (!hasHeaderIgnoreCase(existing, "session_id")) requestHeaders.session_id = sessionId;
             if (!hasHeaderIgnoreCase(existing, "conversation_id")) requestHeaders.conversation_id = sessionId;
         }
         const sessionStates = target.sessionStates ?? defaultProviderSessionStates;
+        const sessionLease = isMainTurn && sessionId !== undefined ? sessionStates.acquire(sessionId) : null;
         const options: SimpleStreamOptions = {
             apiKey,
             signal: AbortSignal.any([firstEvent.signal, stopOnBlock.signal]),
@@ -658,12 +702,13 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
                 return undefined;
             }}),
             headers: requestHeaders,
-            // 按会话同时固定 `promptCacheKey`、`sessionId` 与 `providerSessionState`：
-            // 1) pi-ai 缺 `sessionId` 时每次现生随机 UUID，打散 Codex/OpenAI 会话头与粘性路由；
-            // 2) 缺 `providerSessionState` 时丢 `x-codex-turn-state`、GPT-6 稳态 effort 与 Antigravity 的 agentId/trajectoryId/lastGoodEndpoint；
-            // 3) 不带 `meta.session` 的单次调用（如 `complete()`）不进入共享 LRU 缓存，照旧由 pi-ai 生成临时身份。
-            ...(sessionId === undefined ? {} : {promptCacheKey: sessionId, sessionId, providerSessionState: sessionStates.get(sessionId)}),
-            ...(target.statefulResponses === undefined ? {} : {statefulResponses: target.statefulResponses}),
+            // 1) 主对话带 `meta.session` 时同时固定 `promptCacheKey`、`sessionId` 与租借的 `providerSessionState`；
+            // 2) 非主对话侧请求（`purpose !== "turn"`）只传 `promptCacheKey`，绝不碰主会话状态；
+            // 3) 不带 `meta.session` 的单次调用（如 `complete()`）不进入共享 LRU 缓存；
+            // 4) 缺省 `statefulResponses: false`（本地优先，不在 OpenAI/Anthropic 官方端点静默开启 `store: true` 或服务端消息线程）。
+            ...(sessionId === undefined ? {} : {promptCacheKey: sessionId}),
+            ...(sessionLease === null || sessionId === undefined ? {} : {sessionId, providerSessionState: sessionLease.states}),
+            statefulResponses: target.statefulResponses ?? false,
             ...(request.params.maxTokens === undefined ? {} : {maxTokens: request.params.maxTokens}),
             ...(request.params.temperature === undefined ? {} : {temperature: request.params.temperature}),
             ...(request.params.disableReasoning === true ? {disableReasoning: true} : {}),
@@ -733,6 +778,8 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             if (firstEvent.expired()) return firstEventFailed();
             if (wire.cappedTriggered) return failed("network", await providerText(error instanceof Error ? error.message : String(error)), {retryable: true, usage: {...EMPTY_USAGE, complete: false}});
             return failed("provider", await providerText(error instanceof Error ? error.message : String(error)), {usage: {...EMPTY_USAGE, complete: false}});
+        } finally {
+            sessionLease?.done();
         }
         firstEvent.seen();
         if (wire.blocked !== null && !signal.aborted) return failed("local", wire.blocked.message, {code: wire.blocked.code});

@@ -25,7 +25,7 @@ export const NEUTRAL_PROVIDER = "generic-endpoint";
 const GOOGLE_LEVEL_APIS = new Set(["google-generative-ai", "google-vertex", "google-gemini-cli"]);
 const GEMINI_NO_MINIMAL_PATTERN = /^gemini-4-(?:argon|carbon|neon|hydrogen)(?:$|-)/u;
 const GEMINI_HELIUM_PATTERN = /^gemini-(?:4-)?helium(?:$|-)/u;
-const OPENAI_PROMPT_CACHE_KEY_MODEL_PATTERN = /^(?:gpt-(?:[5-9]|[1-9]\d+)(?:$|[.-])|codex(?:$|[.-]))/u;
+const OPENAI_PROMPT_CACHE_KEY_MODEL_PATTERN = /^(?:gpt-(?:[5-9]|[1-9]\d+)(?:$|[.:-])|codex(?:$|[.:-]))/u;
 
 const DEFAULT_NO_MINIMAL_EFFORTS: readonly Effort[] = ["low", "medium", "high"] as Effort[];
 const DEFAULT_HELIUM_EFFORTS: readonly Effort[] = ["minimal", "low", "medium", "high"] as Effort[];

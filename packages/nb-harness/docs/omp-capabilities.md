@@ -8,7 +8,7 @@
 - **内嵌 shell 从 brush 换成 pi-shell**（18.17.0），行为贴近 bash 5.3。与旧引擎逐条对照出的差异：花括号的空分支不留空参数、前导零补齐（权限判定的 `bash` 方言随之改，见 `src/kit/commands/bash-braces.ts`）；单字符序列比 bash 宽（`{-..-}` 会展开）；`exec` 与 `trap … EXIT` 生效；非交互时 `alias` 不展开；`printf '%d' abc` 退出 1；`kill $$` 结束这条命令、以 128 加信号号退出，仍不碰宿主进程；报错文字改成 `bash: line 1: …`。中止、超时、后台进程的清理与旧引擎相同，忽略 SIGTERM 的子进程停得更快。
 - 新引擎的已知缺口：值里带命令替换时，`${x@P}` 与 `${!x}`（下标里带命令替换）会让引擎内部崩溃，`executeShell` 以 `the shell session is closed` reject；只坏这一次调用，宿主进程、同时在跑的与之后的命令都不受影响。`$_` 不随上一条命令更新。`bash` 方言照旧把这两种写法当看不懂。
 - 目录从 79 家服务商增到 81 家（`modular`、`scaleway`，都用 API key）。
-- Anthropic 官方端点新增缺省开启的消息线程（`statefulResponses`）：`ompCall` 现按会话同时传 `sessionId` 与 `providerSessionState` 以维持缓存与路由亲和；不接受服务端状态串接的通道（例如 `login: "chatgpt"` 禁止 `previous_response_id`）显式传 `statefulResponses: false`。
+- Anthropic 官方端点新增缺省开启的消息线程（`statefulResponses`）：`ompCall` 对主对话（`purpose: "turn"`）按会话同时传 `sessionId` 与 `providerSessionState` 以维持缓存与路由亲和，同时默认显式传 `statefulResponses: false`（本地优先、不静默开启 OpenAI `store: true` / `previous_response_id` 或 Anthropic 服务端消息线程），请求照旧带完整历史。
 
 **2026-10-30 升到 18.14.0**（w00032 t20 第 0 片）：本包依赖的 `pi-ai`、`pi-catalog`、`pi-natives`、`pi-utils` 一起升级；下表的体积与数量仍是 18.2.5 时的实测。本包撞上的变化（w00047 t01 起本包不再依赖 `pi-agent-core`：旧运行时与旧工具已删，下文关于 `Agent`、`agentLoop` 的样例与踩坑只作 OMP 能力的记录）：
 

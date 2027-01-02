@@ -37,6 +37,7 @@ import {toolInfo} from "../run/tool-call.js";
 import {ToolBox} from "../run/tools.js";
 import {canonicalJson} from "../log/json.js";
 import {isSessionOwner} from "../log/validate.js";
+import {releaseProviderSessionState} from "../model/omp.js";
 import {deepFreeze} from "../state/freeze.js";
 
 type CreateResult = StorageResult<SessionApi> | {ok: false; code: "profile-invalid" | "invalid-initial" | "invalid-owner"; detail?: Record<string, JsonValue>};
@@ -1108,6 +1109,7 @@ async function closeNow(state: Internals, options: {readonly reason?: "interrupt
             // 会话只在第一批写下（有了句柄）之后才交给调用方，这里总有句柄。
             if (state.core.handle !== null) await state.core.store.close(state.core.handle);
         } finally {
+            releaseProviderSessionState(state.core.header.id);
             releaseSettledWaiters(state);
         }
     }
