@@ -343,7 +343,7 @@ describe("带剧情数据的星瑕样本（--plot）", () => {
             const scenes = await window.canon.call("records", {kind: RECORD_IDS.beatScene});
             expect(perspectives.ok && perspectives.value.items.map((item) => (item.record.data as {name: string}).name)).toEqual(["星瑕", "星瑾"]);
             expect(labels.ok && labels.value.items.map((item) => (item.record.data as {name: string}).name)).toEqual(["日常", "秘密"]);
-            expect(scenes.ok && scenes.value.items.map((item) => (item.record.data as {title: string}).title)).toEqual(["第 1 章早餐"]);
+            expect(scenes.ok && scenes.value.items.map((item) => (item.record.data as {title: string}).title)).toEqual(["早餐与出门", "卸下滤镜与向彗讨教"]);
             const hints = await window.canon.call("pending", {group: "hints"});
             expect(hints.ok && hints.value.complete).toBe(true);
             expect(hints.ok && hints.value.items.filter((item) => item.kind === "finding" && item.diagnostic.startsWith("nbook.plot.scene."))).toEqual([]);

@@ -435,6 +435,9 @@
             "ledgerSeeds": "伏笔 {{count}} 条",
             "ledgerReveals": "揭示 {{count}} 处",
             "guardedChapter": "本章还需守住 {{count}} 个秘密",
+            "guardSummaryPrefix": "不提前点破{{names}}",
+            "guardSummaryQuote": "「{{name}}」",
+            "guardSummaryMore": "另守 {{count}} 项",
             "guardedMore": "还要守住 {{count}} 件"
         },
         "canon": {

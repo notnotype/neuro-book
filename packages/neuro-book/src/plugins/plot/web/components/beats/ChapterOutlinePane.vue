@@ -50,7 +50,7 @@ interface NumberedBeat {
     readonly inlineTime: string | null;
 }
 
-type GroupVariant = "scene" | "continued" | "loose-draft" | "loose-written" | "loose-plain";
+type GroupVariant = "scene" | "continued" | "loose";
 
 interface Section {
     readonly key: string;
@@ -58,10 +58,8 @@ interface Section {
     readonly variant: GroupVariant;
     /** 命名新场的中文书卷序数（第一场/第二场…）；接续场与未归场为 null。 */
     readonly sceneIndex: string | null;
-    /** 接续场的轻眉标（如 `续 · 第 1 章早餐`）。 */
+    /** 接续场的轻眉标（不含生硬开发前缀）。 */
     readonly continuedTitle: string | null;
-    /** 未归场组轻标签（如 `未归场草稿` / `在场`），绝不裸挂孤立灰字人名。 */
-    readonly looseBadge: string | null;
     readonly place: string;
     /** 组级补叙/预叙标（单拍伏笔节点已下沉至行尾微注，不挂在这里）。 */
     readonly time: string | null;
@@ -106,9 +104,6 @@ function formatLedgerSummary(ledger: OutlineLedger): string {
     return parts.length === 0 ? "" : `${text("cheat.outline.ledgerPrefix")}${parts.join(text("fmt.dot"))}`;
 }
 
-/** 本章是否存在已写拍或命名场，用来区分「纯未归场草稿组」与普通尚在起稿的章节。 */
-const chapterHasWrittenOrScene = computed(() => props.outline.groups.some((group) => group.scene !== null || group.beats.some((beat) => beat.state === "written")));
-
 const sections = computed<readonly Section[]>(() => {
     const scenes = [...new Set(props.outline.groups.flatMap((group) => (group.scene === null ? [] : [group.scene])))];
     let counter = 0;
@@ -133,29 +128,21 @@ const sections = computed<readonly Section[]>(() => {
             return {beat, num: String(counter).padStart(2, "0"), inlineTime};
         });
 
-        const hasWritten = group.beats.some((beat) => beat.state === "written");
         const isLoose = group.scene === null;
         const sceneNum = isLoose ? 0 : scenes.indexOf(group.scene!) + 1;
 
         let variant: GroupVariant;
         let sceneIndex: string | null = null;
         let continuedTitle: string | null = null;
-        let looseBadge: string | null = null;
 
         if (!isLoose && !group.continued) {
             variant = "scene";
             sceneIndex = formatSceneOrdinal(sceneNum);
         } else if (!isLoose && group.continued) {
             variant = "continued";
-            continuedTitle = text("cheat.outline.sceneContinued", {title: group.title || formatSceneOrdinal(sceneNum)});
-        } else if (!hasWritten && chapterHasWrittenOrScene.value) {
-            variant = "loose-draft";
-            looseBadge = text("cheat.outline.looseDraft");
-        } else if (metaLine !== "") {
-            variant = hasWritten ? "loose-written" : "loose-plain";
-            looseBadge = place === "" ? text("cheat.outline.loosePresent") : null;
+            continuedTitle = group.title || formatSceneOrdinal(sceneNum);
         } else {
-            variant = "loose-plain";
+            variant = "loose";
         }
 
         return {
@@ -164,7 +151,6 @@ const sections = computed<readonly Section[]>(() => {
             variant,
             sceneIndex,
             continuedTitle,
-            looseBadge,
             place,
             time: groupTime,
             metaLine,
@@ -175,9 +161,23 @@ const sections = computed<readonly Section[]>(() => {
     });
 });
 
-/** 全章去重后的待守秘密清单：收束于全部场次之后、整章旁批之前，绝不跨组重复，也不在卷首占走首屏视觉锚点。 */
+/** 全章去重后的待守秘密清单：与「不能说破」统一收拢在卷首暖杏提示卡，绝不在页尾重复渲染第二份。 */
 const guardedSecrets = computed(() => chapterGuardedSecrets(props.outline.groups, {text, nameOf: props.nameOf}));
 const secretsOpen = ref(false);
+const hasGuardBanner = computed(() => props.outline.groups.length > 0 && (props.avoid.length > 0 || guardedSecrets.value.length > 0));
+/** 卷首「不能说破」暖杏卡片正文摘要：优先呈现作者写的不能说破 + 前两条核心守密要点（单次动宾不重复），超出两条标注剩余项数。 */
+const guardSummary = computed(() => {
+    const parts: string[] = [...props.avoid];
+    const limit = props.avoid.length > 0 ? 1 : 2;
+    const shown = guardedSecrets.value.slice(0, limit);
+    if (shown.length > 0) {
+        const names = shown.map((item) => text("cheat.outline.guardSummaryQuote", {name: item.name})).join("");
+        parts.push(text("cheat.outline.guardSummaryPrefix", {names}));
+    }
+    const rest = guardedSecrets.value.length - shown.length;
+    if (rest > 0) parts.push(text("cheat.outline.guardSummaryMore", {count: rest}));
+    return parts.join(text("fmt.listSemi"));
+});
 /** 每场底部“本场记账”默认收拢成一行淡墨微注，点击展开明细。 */
 const expandedLedgers = reactive<Record<string, boolean>>({});
 const toggleLedger = (key: string): void => {
@@ -186,8 +186,8 @@ const toggleLedger = (key: string): void => {
 
 /** 一组只有一个地方时写在组头，不再逐条写。 */
 const beatPlaceOf = (section: Section, beat: OutlineBeat): string => (beat.place === null || section.group.places.length < 2 ? "" : placeName(beat.place));
-/** 场次、接续轻眉、未归场标签、时间与副行都没有时没有组头：刚记下的几条都是这样。 */
-const headed = (section: Section): boolean => section.sceneIndex !== null || section.continuedTitle !== null || section.looseBadge !== null || section.time !== null || section.metaLine !== "";
+/** 场次、接续轻眉、时间与副行都没有时没有组头：刚记下的几条都是这样。 */
+const headed = (section: Section): boolean => section.sceneIndex !== null || section.continuedTitle !== null || section.time !== null || section.metaLine !== "";
 const isHub = (beat: OutlineBeat): boolean => itemOf.value.get(beat.beat)?.hub === true;
 
 // ── 作者注释 ──
@@ -224,11 +224,37 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     <div class="cop cp-scope" data-cheat-outline>
         <p v-if="props.outline.groups.length === 0" class="cp-blank" data-cheat-outline-empty>{{ text("cheat.outline.empty") }}</p>
 
-        <!-- 卷首仅在存在「不能说破」暖琥珀红线时出现；无红线时纸头清朗直入第一场。 -->
-        <div v-if="props.outline.groups.length > 0 && props.avoid.length > 0" class="cop-top">
-            <div class="cop-avoid" data-cheat-outline-avoid>
-                <span class="i-lucide-eye-off" aria-hidden="true" />
-                <div><span class="cop-avoid__k">{{ text("cheat.avoid") }}</span>{{ props.avoid.join(text("fmt.listSemi")) }}</div>
+        <!-- 卷首「不能说破」暖杏/赤陶锚点卡：统一承接本章红线与需守秘密，支撑首屏视觉温度；点击展开完整守密明细，绝不在页尾重复。 -->
+        <div v-if="hasGuardBanner" class="cop-top" data-cheat-secrets>
+            <div class="cop-avoid" :data-expandable="guardedSecrets.length > 0 ? '' : undefined" :data-open="secretsOpen ? '' : undefined" data-cheat-outline-avoid>
+                <button
+                    v-if="guardedSecrets.length > 0"
+                    type="button"
+                    class="cop-avoid__trigger nb-ui-focus-ring"
+                    :aria-expanded="secretsOpen"
+                    data-cheat-guarded
+                    @click="secretsOpen = !secretsOpen"
+                >
+                    <span class="i-lucide-eye-off" aria-hidden="true" />
+                    <span class="cop-avoid__body"><span class="cop-avoid__k">{{ text("cheat.avoid") }}</span>{{ guardSummary }}</span>
+                    <span class="cop-avoid__chevron i-lucide-chevron-down" aria-hidden="true" />
+                </button>
+                <div v-else class="cop-avoid__static">
+                    <span class="i-lucide-eye-off" aria-hidden="true" />
+                    <span class="cop-avoid__body"><span class="cop-avoid__k">{{ text("cheat.avoid") }}</span>{{ guardSummary }}</span>
+                </div>
+                <Transition name="nb-ui-expand">
+                    <div v-if="secretsOpen && guardedSecrets.length > 0" class="nb-ui-expand">
+                        <div>
+                            <ul class="cop-guarded__list" data-cheat-guarded-list>
+                                <li v-for="item in guardedSecrets" :key="item.key" class="cop-guarded__item">
+                                    <span class="cop-guarded__name">{{ item.name }}</span>
+                                    <span class="cop-guarded__state">{{ item.reader }}</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </Transition>
             </div>
         </div>
 
@@ -249,10 +275,8 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
                             <h3 v-else-if="section.continuedTitle !== null" class="cop-head__continued">{{ section.continuedTitle }}</h3>
                             <span v-if="section.time !== null" class="cop-head__tag">{{ section.time }}</span>
                         </div>
-                        <div v-if="section.looseBadge !== null || section.metaLine !== ''" class="cop-head__meta">
-                            <span v-if="section.looseBadge !== null" class="cop-head__badge">{{ section.looseBadge }}</span>
-                            <span v-if="section.looseBadge !== null && section.metaLine !== ''" class="cop-head__dot" aria-hidden="true">·</span>
-                            <span v-if="section.metaLine !== ''">{{ section.metaLine }}</span>
+                        <div v-if="section.metaLine !== ''" class="cop-head__meta">
+                            <span>{{ section.metaLine }}</span>
                         </div>
                     </div>
                     <button type="button" class="cop-note cp-hit nb-ui-focus-ring" :data-on="writing(fresh.groups.get(section.group.key)) === undefined ? undefined : ''" :disabled="props.blocked !== null" :title="props.blocked ?? text(section.sceneIndex === null && section.continuedTitle === null ? 'cheat.note.onGroup' : 'cheat.note.onScene')" :aria-label="text(section.sceneIndex === null && section.continuedTitle === null ? 'cheat.note.onGroup' : 'cheat.note.onScene')" data-note-open="group" @click="write({kind: 'group', scene: section.group.scene, beats: section.group.beats.map((beat) => beat.beat)}, fresh.groups.get(section.group.key))"><span class="i-lucide-pen-line" aria-hidden="true" /><span>{{ text("cheat.note.short") }}</span></button>
@@ -266,7 +290,6 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
                         :data-cheat-outline-beat="beat.beat"
                         :data-hub="isHub(beat) ? '' : undefined"
                         :data-written="beat.state === 'written' ? '' : undefined"
-                        :data-draft-soft="section.variant === 'loose-draft' ? '' : undefined"
                         :data-lost="beat.state === 'lost' ? '' : undefined"
                         :data-idea="beat.idea || beat.held ? '' : undefined"
                         :data-lit="props.lit.has(beat.beat) ? '' : undefined"
@@ -322,29 +345,6 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
             </section>
         </TransitionGroup>
 
-        <!-- 全章守密折叠区：1:1 还原甲稿，收束在全部场次之后、整章旁批之前 -->
-        <div v-if="props.outline.groups.length > 0 && guardedSecrets.length > 0" class="cop-secrets-row" data-cheat-secrets>
-            <button type="button" class="cop-guarded__trigger nb-ui-focus-ring" :aria-expanded="secretsOpen" data-cheat-guarded @click="secretsOpen = !secretsOpen">
-                <span class="cop-guarded__left">
-                    <span class="i-lucide-eye" aria-hidden="true" />
-                    <span>{{ text("cheat.outline.guardedChapter", {count: guardedSecrets.length}) }}</span>
-                </span>
-                <span class="cop-guarded__chevron i-lucide-chevron-down" aria-hidden="true" />
-            </button>
-            <Transition name="nb-ui-expand">
-                <div v-if="secretsOpen" class="nb-ui-expand">
-                    <div>
-                        <ul class="cop-guarded__list" data-cheat-guarded-list>
-                            <li v-for="item in guardedSecrets" :key="item.key" class="cop-guarded__item">
-                                <span class="cop-guarded__name">{{ item.name }}</span>
-                                <span class="cop-guarded__state">{{ item.reader }}</span>
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-            </Transition>
-        </div>
-
         <div v-if="props.outline.groups.length + foot.length + fresh.foot.length > 0" class="cop-foot" data-note-home data-cheat-outline-foot>
             <Transition name="nb-ui-expand" @after-enter="footNotes?.settle()"><div v-if="foot.length + fresh.foot.length > 0" class="nb-ui-expand"><div><ChapterNotes ref="footNotes" class="cop-foot__notes" :cards="foot" :fresh="fresh.foot" :notes="props.notes" at="outline" :blocked="props.blocked" /></div></div></Transition>
             <Transition name="nb-ui-expand"><div v-if="!footWriting" class="nb-ui-expand"><div><p class="cop-add"><button type="button" class="nb-ui-focus-ring" :disabled="props.blocked !== null" :title="props.blocked ?? undefined" data-note-open="chapter" @click="write({kind: 'chapter'}, fresh.foot.filter((draft) => draft.on.kind === 'chapter'))"><span class="i-lucide-plus" aria-hidden="true" /><span>{{ text("cheat.note.onChapterOutline") }}</span></button></p></div></div></Transition>
@@ -364,19 +364,35 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     padding-top: 12px;
 }
 
+/* 卷首暖杏/赤陶「不能说破」卡片：无 border-left 色条，圆角柔底支撑首屏暖色视觉锚点。 */
 .cop-avoid {
-    display: flex;
-    align-items: flex-start;
-    gap: 7px;
-    padding: 7px 10px;
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
-    color: var(--status-warning);
+    background: var(--cp-guard-bg);
+    color: var(--cp-guard-ink);
     font-size: 12px;
     line-height: 1.5;
+    transition: background-color var(--motion-fast);
 }
 
-.cop-avoid > .i-lucide-eye-off {
+.cop-avoid[data-expandable]:hover {
+    background: var(--cp-guard-bg-hover);
+}
+
+.cop-avoid__trigger,
+.cop-avoid__static {
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    color: inherit;
+    font: inherit;
+    text-align: start;
+}
+
+.cop-avoid__trigger > .i-lucide-eye-off,
+.cop-avoid__static > .i-lucide-eye-off {
     width: 14px;
     height: 14px;
     flex: none;
@@ -384,39 +400,47 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     opacity: 0.85;
 }
 
+.cop-avoid__body {
+    min-width: 0;
+    flex: 1;
+}
+
 .cop-avoid__k {
     margin-inline-end: 5px;
     font-weight: 600;
+}
+
+.cop-avoid__chevron {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    margin-top: 2.5px;
+    opacity: 0.65;
+    transition: transform var(--motion-fast), opacity var(--motion-fast);
+}
+
+.cop-avoid__trigger:hover > .cop-avoid__chevron {
+    opacity: 1;
+}
+
+.cop-avoid__trigger[aria-expanded="true"] > .cop-avoid__chevron {
+    transform: rotate(180deg);
 }
 
 .cop-groups {
     position: relative;
 }
 
-/* 彻底取消场间硬横线：靠分级留白与书卷场眉自然呼吸 */
+/* 场次之间仅置一道极轻柔的内缩淡线（贴齐甲稿第二场上方呼吸感） */
 .cop-group {
     position: relative;
-    margin-top: 24px;
-}
-
-.cop-group:first-child {
     margin-top: 14px;
 }
 
-.cop-group[data-variant="continued"] {
-    margin-top: 16px;
-}
-
-.cop-group[data-variant="loose-draft"] {
+.cop-group + .cop-group {
     margin-top: 18px;
-}
-
-.cop-group[data-variant="loose-written"] {
-    margin-top: 22px;
-}
-
-.cop-group[data-variant="loose-plain"] {
-    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--cp-rule);
 }
 
 .cop-move {
@@ -529,12 +553,12 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     color: var(--text-main);
 }
 
-/* 清朗编号节拍列表：零彩点、零整行灰按钮、正文自由划选 */
+/* 清朗编号节拍列表：零彩点、零整行灰按钮、正文自由划选、沉实清晰墨色 */
 .cop-beats {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -542,7 +566,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 
 .cop-beat {
     position: relative;
-    padding: 3px 0;
+    padding: 2.5px 0;
     border-radius: 6px;
     transition: background-color var(--motion-fast);
 }
@@ -582,13 +606,9 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 .cop-beat__text {
     color: var(--text-main);
     font-size: 13.5px;
-    line-height: 1.66;
+    line-height: 1.64;
     overflow-wrap: anywhere;
     user-select: text;
-}
-
-.cop-beat[data-draft-soft] .cop-beat__text {
-    color: var(--text-secondary);
 }
 
 .cop-beat[data-idea] .cop-beat__text {
@@ -629,7 +649,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     align-items: center;
     gap: 2px;
     padding: 1px 2px 1px 14px;
-    background: linear-gradient(90deg, transparent 0%, var(--bg-panel) 28%);
+    background: linear-gradient(90deg, transparent 0%, var(--cp-paper-script) 28%);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--motion-fast);
@@ -648,7 +668,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     gap: 3px;
     padding: 0 5px;
     border-radius: 5px;
-    background: var(--bg-panel);
+    background: var(--cp-paper-script);
     color: var(--text-muted);
     font-size: 11px;
     transition: background-color var(--motion-fast), color var(--motion-fast);
@@ -778,66 +798,14 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     font-size: 11px;
 }
 
-/* 全章守密收束区（纸页尾部、场次之后、整章旁批之前） */
-.cop-secrets-row {
-    margin-top: 18px;
-    padding-top: 12px;
-    border-top: 1px solid var(--cp-rule);
-}
-
-.cop-guarded__trigger {
-    display: flex;
-    width: calc(100% + 12px);
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin: 0 -6px;
-    padding: 5px 6px;
-    border-radius: var(--radius-control);
-    color: var(--text-muted);
-    font-size: 12px;
-    line-height: 1.45;
-    transition: background-color var(--motion-fast), color var(--motion-fast);
-}
-
-.cop-guarded__trigger:hover {
-    background: color-mix(in srgb, var(--text-main) 4%, transparent);
-    color: var(--text-main);
-}
-
-.cop-guarded__left {
-    display: inline-flex;
-    min-width: 0;
-    align-items: center;
-    gap: 6px;
-}
-
-.cop-guarded__left > .i-lucide-eye {
-    width: 13px;
-    height: 13px;
-    flex: none;
-    color: var(--status-warning);
-}
-
-.cop-guarded__chevron {
-    width: 13px;
-    height: 13px;
-    flex: none;
-    transition: transform var(--motion-fast);
-}
-
-.cop-guarded__trigger[aria-expanded="true"] > .cop-guarded__chevron {
-    transform: rotate(180deg);
-}
-
+/* 卷首暖杏卡内展开的完整守密清单 */
 .cop-guarded__list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin: 6px 0 2px;
-    padding: 8px 10px;
-    border-radius: var(--radius-control);
-    background: var(--cp-paper-soft);
+    gap: 5px;
+    margin: 0;
+    padding: 7px 10px 9px 31px;
+    border-top: 1px solid color-mix(in srgb, var(--cp-guard-ink) 16%, transparent);
     list-style: none;
 }
 
@@ -846,7 +814,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 1.45;
 }
 

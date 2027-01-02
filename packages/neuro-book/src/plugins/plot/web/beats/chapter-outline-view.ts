@@ -82,21 +82,28 @@ export function outlineLedger(group: OutlineGroup, source: LedgerSource): Outlin
 
 /**
  * 全章统一去重后的“还需守住的秘密”清单：按知识点 id 去重，避免相邻多个分组重复渲染“秘密 · 还要守住 N 件”。
- * 只要某件秘密在任一分组仍需守住（未动到且读者或任一在场人物还不知情），就在卷首收拢展示一次。
+ * 读者尚不知情的绝密/保密项排在前面，便于卷首「不能说破」暖锚点卡片一眼先露出最关键红线。
  */
 export function chapterGuardedSecrets(groups: readonly OutlineGroup[], source: LedgerSource): readonly LedgerSecret[] {
     const {text, nameOf} = source;
-    const found = new Map<string, LedgerSecret>();
+    const rank = {unaware: 0, suspects: 1, knows: 2} as const;
+    const found = new Map<string, {readonly item: LedgerSecret; readonly order: number; readonly rank: number}>();
+    let seq = 0;
     for (const group of groups) {
         for (const item of group.knowing) {
             if (!item.secret || item.touched) continue;
             if (item.reader === "knows" && !item.people.some((person) => person.degree !== "knows")) continue;
             if (!found.has(item.point)) {
-                found.set(item.point, {key: item.point, name: nameOf(item.point) ?? item.point, reader: text(READER[item.reader])});
+                found.set(item.point, {
+                    item: {key: item.point, name: nameOf(item.point) ?? item.point, reader: text(READER[item.reader])},
+                    order: seq,
+                    rank: rank[item.reader],
+                });
+                seq += 1;
             }
         }
     }
-    return [...found.values()];
+    return [...found.values()].sort((a, b) => a.rank - b.rank || a.order - b.order).map((entry) => entry.item);
 }
 
 /** 细纲里这一条看得见的样子。前面别的条改了引起的“改前是多少”不算：那一条自己没变。 */

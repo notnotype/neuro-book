@@ -154,8 +154,17 @@ const props = withDefaults(defineProps<{
     left: 0;
 }
 
+.csh[data-variant="script"] .csh-actions :deep(button) {
+    color: var(--text-muted);
+}
+
+.csh[data-variant="script"] .csh-actions :deep(button:hover:not(:disabled)) {
+    color: var(--text-main);
+}
+
 .csh[data-variant="script"] .cp-grip {
-    color: var(--cp-faint);
+    color: var(--text-muted);
+    opacity: 0.48;
 }
 
 @container chapter-plot (max-width: 280px) {

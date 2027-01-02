@@ -1148,11 +1148,11 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                         <Transition name="cp-fade">
                             <span v-if="next !== null && 'icon' in next" :key="next.id" class="cp-dock__write">
                                 <ChapterPrewrite v-if="writeActions.includes('write')" v-model="prewrite" v-model:open="prewriteOpen" v-model:polish="session.polish.value" :dock="dockBar" :blocked="readonlyReason" @start="startWrite('write')" />
-                                <span class="cp-dock__split" :data-has-ways="writeWays.length > 0 ? '' : undefined">
-                                    <button type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cp-dock__go--main': !prewriteOpen, 'cp-dock__go--icon': prewriteOpen}" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
+                                <span class="cp-dock__split">
                                     <DropdownMenu v-if="writeWays.length > 0" :items="writeWays" align="end" @select="(way: string) => startWrite(way as WriteAction)">
                                         <button type="button" class="cp-dock__ways cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
                                     </DropdownMenu>
+                                    <button type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cp-dock__go--main': !prewriteOpen, 'cp-dock__go--icon': prewriteOpen}" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
                                 </span>
                             </span>
                             <button v-else-if="next !== null && 'primary' in next && next.primary" :key="next.id" type="button" class="cp-dock__go ccv-go-primary nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" data-cheat-split="split" @click="(event) => event.detail <= 1 && next?.run()">{{ next.label }}</button>
@@ -1200,28 +1200,27 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
     isolation: isolate;
 }
 
-/* 选中的浮纸左缘和下面的纸卡对齐。 */
+/* 选中的浮纸左缘和下面的纸卡对齐；精致 26px 轻量浮块，与甲稿顶栏同体量。 */
 .ccv-tab {
     position: relative;
     display: inline-flex;
-    height: 32px;
+    height: 26px;
     flex: none;
     align-items: center;
     gap: 3px;
-    padding: 0 6px;
-    border-radius: 9px;
-    color: var(--text-secondary);
-    font-size: 12.5px;
-    /* 加粗占位那层会裁掉溢出，行高给够，字的底边才不被削掉。 */
-    line-height: 20px;
+    padding: 0 5.5px;
+    border-radius: var(--radius-button-sm);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 18px;
     white-space: nowrap;
     transition: color var(--motion-fast);
 }
 
 /* 六页与七页图文态渐进收紧内边距，保证 440px 宽栏下 7 页签含稿子数字完整平铺。 */
 .ccv-tabs[data-tab-mode="full"]:has(> .ccv-tab:nth-of-type(6)) > .ccv-tab {
-    padding: 0 4.5px;
-    font-size: 12px;
+    padding: 0 5px;
+    font-size: 11.5px;
 }
 
 .ccv-tabs[data-tab-mode="full"]:has(> .ccv-tab:nth-of-type(7)) > .ccv-tab {
@@ -1231,8 +1230,8 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 }
 
 .ccv-tabs[data-tab-mode="full"]:has(> .ccv-tab:nth-of-type(7)) > .ccv-tab > .ccv-tab__icon {
-    width: 12.5px;
-    height: 12.5px;
+    width: 12px;
+    height: 12px;
 }
 
 .ccv-tabs[data-tab-mode="full"]:has(> .ccv-tab:nth-of-type(7)) > .ccv-tab-sep {
@@ -1240,16 +1239,18 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 }
 
 .ccv-tab__icon {
-    width: 13px;
-    height: 13px;
+    width: 12px;
+    height: 12px;
     flex: none;
-    color: var(--text-muted);
-    transition: color var(--motion-fast);
+    color: currentColor;
+    opacity: 0.78;
+    transition: color var(--motion-fast), opacity var(--motion-fast);
 }
 
 .ccv-tab:hover,
 .ccv-tab:hover > .ccv-tab__icon {
     color: var(--text-main);
+    opacity: 1;
 }
 
 .ccv-tab[aria-selected="true"],
@@ -1261,6 +1262,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 .ccv-tab[aria-selected="true"] > .ccv-tab__icon,
 .ccv-tab--picker > .ccv-tab__icon {
     color: var(--text-main);
+    opacity: 1;
 }
 
 /* 宽度不足时整体切为纯图标态：同高浮纸、清晰图标、保留稿子数与状态微点，绝不参差。 */
@@ -1301,9 +1303,10 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 .ccv-tab__plate {
     position: absolute;
     z-index: -1;
-    border-width: var(--border-w, 1px);
-    border-style: solid;
+    border: 1px solid color-mix(in srgb, var(--border-color) 75%, transparent);
     border-radius: inherit;
+    background: var(--bg-panel);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
     inset: 0;
 }
 
@@ -1420,6 +1423,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 }
 
 .ccv-sheet--script {
+    background: var(--cp-paper-script);
     box-shadow: inset 0 0 0 1px var(--cp-sheet-border), var(--cp-sheet-shadow);
 }
 
@@ -1525,7 +1529,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 }
 
 .ccv-brief {
-    margin-top: 10px;
+    margin-top: 14px;
     scroll-margin-top: 12px;
 }
 

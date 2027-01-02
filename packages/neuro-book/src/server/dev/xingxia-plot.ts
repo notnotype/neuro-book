@@ -228,41 +228,99 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
         patches: [{op: "listAdd", at: {entry: jin, path: "know.知情"}, value: {id: k3, 程度: "knows", 怎么知道: "told", 谁告诉的: {ref: xia}}}],
     })]);
 
-    // 拍的组织（w00039 t58）：视角、标签与一场戏（把第 1 章紧挨着的两拍归进同一场戏，并给讲述标视角、给拍加标签）。
+    // 拍的组织（w00039 t58 / w00076 Item 267）：视角、标签、第 1 章两场完整戏，以及清除原型期重复占位的未写旧草稿讲述。
+    const home = idOf("星家");
     const org = await publish(service, "视角标签与一场戏", [
         {ref: {kind: "record", id: "tmp:p-xia"}, after: {id: "tmp:p-xia", kind: RECORD_IDS.perspective, version: 1, data: {name: "星瑕", color: "blue", order: 0, link: {kind: "person", entry: xia}, start: "1"}}},
         {ref: {kind: "record", id: "tmp:p-jin"}, after: {id: "tmp:p-jin", kind: RECORD_IDS.perspective, version: 1, data: {name: "星瑾", color: "rose", order: 1, link: {kind: "person", entry: jin}, start: "1"}}},
         {ref: {kind: "record", id: "tmp:l-daily"}, after: {id: "tmp:l-daily", kind: RECORD_IDS.label, version: 1, data: {name: "日常", color: "teal", hidden: false}}},
         {ref: {kind: "record", id: "tmp:l-secret"}, after: {id: "tmp:l-secret", kind: RECORD_IDS.label, version: 1, data: {name: "秘密", color: "violet", hidden: false}}},
-        {ref: {kind: "record", id: "tmp:s-morning"}, after: {id: "tmp:s-morning", kind: RECORD_IDS.beatScene, version: 1, data: {title: "第 1 章早餐"}}},
+        {ref: {kind: "record", id: "tmp:s-morning"}, after: {id: "tmp:s-morning", kind: RECORD_IDS.beatScene, version: 1, data: {title: "早餐与出门", place: {entry: home}}}},
+        {ref: {kind: "record", id: "tmp:s-room"}, after: {id: "tmp:s-room", kind: RECORD_IDS.beatScene, version: 1, data: {title: "卸下滤镜与向彗讨教", place: {entry: home}}}},
     ]);
     const pXia = org["tmp:p-xia"]!;
     const lDaily = org["tmp:l-daily"]!;
     const lSecret = org["tmp:l-secret"]!;
     const sMorning = org["tmp:s-morning"]!;
+    const sRoom = org["tmp:s-room"]!;
     const breakfastId = changeOf("早餐，星瑾还在生气，不吃煎蛋，出门上学");
     const eggId = nodes["tmp:n1"]!;
+    const filterOffId = changeOf("回房松开认知滤镜，变回原身");
+    const mirrorId = reveals["tmp:r1"]!;
+    const readingId = changeOf("在阳台读《如何做个好哥哥》");
+    const bankId = reveals["tmp:r2"]!;
+    const askHuiId = changeOf("问彗怎么做一个好姐姐，得到五条建议，划掉了第五条");
+    const escapedId = changeOf("被软禁，靠彗做的魔偶逃脱");
+    const staleOutlineIds = [
+        changeOf("早餐，星瑾还在生气，出门上学"),
+        changeOf("回房关掉滤镜，在阳台读《如何做个好哥哥》"),
+        changeOf("联系彗，问怎么做一个好姐姐"),
+    ];
+    const withPerspective = (told: readonly TellingDraft[], keyFirst = false): TellingDraft[] =>
+        told.map((telling, index) => ({
+            ...telling,
+            marks: [
+                ...(telling.marks ?? []),
+                {kind: MARK_IDS.tellingPerspective, version: 1, perspective: pXia},
+                ...(keyFirst && index === 0 ? [{kind: MARK_IDS.key, version: 1}] : []),
+            ],
+        }));
     const breakfast = stored<StoredChange>(service, {kind: "change", id: breakfastId});
     const egg = stored<StoredChange>(service, {kind: "change", id: eggId});
-    const mirrorId = reveals["tmp:r1"]!;
+    const filterOff = stored<StoredChange>(service, {kind: "change", id: filterOffId});
     const mirror = stored<StoredChange>(service, {kind: "change", id: mirrorId});
-    const withPerspective = (told: readonly TellingDraft[]): TellingDraft[] =>
-        told.map((telling) => ({...telling, marks: [...(telling.marks ?? []), {kind: MARK_IDS.tellingPerspective, version: 1, perspective: pXia}]}));
+    const reading = stored<StoredChange>(service, {kind: "change", id: readingId});
+    const bank = stored<StoredChange>(service, {kind: "change", id: bankId});
+    const askHui = stored<StoredChange>(service, {kind: "change", id: askHuiId});
+    const escaped = stored<StoredChange>(service, {kind: "change", id: escapedId});
     await publish(service, "归场与标签", [
+        // 前史逃脱仍保留在时间线上（供因果链与彗的知情推出），只清掉它误挂在第 1 章细纲里的旧占位讲述。
+        {ref: {kind: "change", id: escapedId}, after: {...escaped, told: []}},
+        // 原型阶段第 1 章已落成正文的三条重复未写计划拍标为 undone，不再夹在早餐与回房之间把第 1 章切碎。
+        ...staleOutlineIds.map((id): Puts[number] => {
+            const stale = stored<StoredChange>(service, {kind: "change", id});
+            return {ref: {kind: "change", id}, after: {...stale, told: [], status: "undone"}};
+        }),
         {ref: {kind: "change", id: breakfastId}, after: {
             ...breakfast,
             marks: [...(breakfast.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sMorning}, {kind: MARK_IDS.labels, version: 1, labels: [lDaily]}],
-            told: withPerspective(breakfast.told),
+            told: withPerspective(breakfast.told.map((telling, index) => (index === 0 ? {...telling, quote: "锅里的蛋煎得有点焦", order: 1} : telling)), true),
         }},
         {ref: {kind: "change", id: eggId}, after: {
             ...egg,
             marks: [...(egg.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sMorning}, {kind: MARK_IDS.labels, version: 1, labels: [lDaily]}],
-            told: withPerspective(egg.told),
+            told: withPerspective(egg.told.map((telling, index) => (index === 0 ? {...telling, order: 2} : telling))),
+        }},
+        {ref: {kind: "change", id: filterOffId}, after: {
+            ...filterOff,
+            marks: [...(filterOff.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sRoom}, {kind: MARK_IDS.labels, version: 1, labels: [lSecret]}],
+            told: withPerspective(filterOff.told, true),
         }},
         {ref: {kind: "change", id: mirrorId}, after: {
             ...mirror,
-            marks: [...(mirror.marks ?? []), {kind: MARK_IDS.labels, version: 1, labels: [lSecret]}],
+            marks: [...(mirror.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sRoom}, {kind: MARK_IDS.labels, version: 1, labels: [lSecret]}],
             told: withPerspective(mirror.told),
+        }},
+        {ref: {kind: "change", id: readingId}, after: {
+            ...reading,
+            marks: [...(reading.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sRoom}, {kind: MARK_IDS.labels, version: 1, labels: [lDaily]}],
+            told: withPerspective(reading.told),
+        }},
+        {ref: {kind: "change", id: bankId}, after: {
+            ...bank,
+            marks: [...(bank.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sRoom}, {kind: MARK_IDS.labels, version: 1, labels: [lSecret]}],
+            told: withPerspective(bank.told),
+        }},
+        {ref: {kind: "change", id: askHuiId}, after: {
+            ...askHui,
+            marks: [...(askHui.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sRoom}, {kind: MARK_IDS.labels, version: 1, labels: [lDaily]}],
+            told: withPerspective(askHui.told, true),
+        }},
+        {ref: {kind: "record", id: "tmp:note-ch1-filter"}, after: {
+            id: "tmp:note-ch1-filter",
+            kind: RECORD_IDS.outlineNote,
+            version: 1,
+            data: {text: "变回原身这一段克制写，用镜面水纹和袖口长度带出反差，别写太多心理独白。", chapter: "1", beat: filterOffId},
         }},
     ]);
 }
