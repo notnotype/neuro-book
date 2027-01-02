@@ -391,6 +391,7 @@ describe("用 ChatGPT 登录（输出 33）", () => {
         const changed = await session.raw.changeSettings({commandId: "set-chatgpt", patch: {core: {model: "chat/gpt-5.2"}}});
         expect(changed.ok).toBe(true);
 
+        const beforeTurns = fake.responses.length;
         const first = await session.say("第一句");
         expect(first.result.reason).toBe("completed");
         expect(first.result.usage.input).toBeGreaterThan(0);
@@ -400,6 +401,17 @@ describe("用 ChatGPT 登录（输出 33）", () => {
         const second = await session.say("第二句");
         expect(second.result.reason).toBe("completed");
         expect(second.result.usage.cost).toBe(0);
+
+        // 同会话连续两轮：固定同一 session_id / x-client-request-id / prompt_cache_key，且绝不发出 previous_response_id。
+        const turnWires = fake.responses.slice(beforeTurns);
+        expect(turnWires).toHaveLength(2);
+        const [firstWire, secondWire] = turnWires as [(typeof turnWires)[number], (typeof turnWires)[number]];
+        expect(firstWire.headers.get("session_id")).toBeTruthy();
+        expect(secondWire.headers.get("session_id")).toBe(firstWire.headers.get("session_id"));
+        expect(secondWire.headers.get("x-client-request-id")).toBe(firstWire.headers.get("x-client-request-id"));
+        expect(secondWire.body.prompt_cache_key).toBe(firstWire.body.prompt_cache_key);
+        expect(firstWire.body.previous_response_id).toBeUndefined();
+        expect(secondWire.body.previous_response_id).toBeUndefined();
 
         const events = (await session.raw.log({afterSeq: 0, limit: 100_000})).events;
         expect(events.filter((event) => event.type === `${COST}/costWarned`)).toHaveLength(0);

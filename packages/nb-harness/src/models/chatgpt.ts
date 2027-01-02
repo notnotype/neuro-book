@@ -24,7 +24,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  * `role: "developer"`；preview 收不收它没有文档，一并并进 `instructions`，两种模型走同一条已知可行的路。
  */
 export function sanitizeChatgptPayload(payload: Record<string, unknown>): void {
-    // pi-ai 只在给了 `sessionId` 时按 `previous_response_id` 串接（适配器不给，见 omp.ts 的 `promptCacheKey`）；真出现了就失败，不发残缺的上下文。
+    // 适配器已按会话传入 `sessionId` 与 `providerSessionState`，由 `target.ts` 对 `login: "chatgpt"` 显式设 `statefulResponses: false`
+    // 禁止 `previous_response_id` 串接；这里保留硬护栏，真出现了就失败，不发残缺的上下文。
     if (payload.previous_response_id !== undefined) throw new Error("the ChatGPT plan does not accept previous_response_id; the request must carry the full context");
     for (const field of UNSUPPORTED_FIELDS) delete payload[field];
     payload.store = false;

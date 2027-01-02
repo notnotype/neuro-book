@@ -17,7 +17,7 @@ import {getBundledModel, getBundledProviders, type Model} from "@oh-my-pi/pi-cat
 import {buildModel} from "@oh-my-pi/pi-catalog/build";
 import {getLogsDir} from "@oh-my-pi/pi-utils";
 
-import {KeyUnavailable, normalizeModelCompat, ompCall, ompModelInfo} from "../kernel/index.js";
+import {KeyUnavailable, NEUTRAL_PROVIDER, normalizeModelCompat, ompCall, ompModelInfo} from "../kernel/index.js";
 import type {ModelInfo, ModelResolution, NetworkRoute, OmpFetchFailure, OmpIdentity, OmpTransport} from "../kernel/index.js";
 import {catalogPrice, templateRoutes, unsendableReason, wireApiOf} from "./catalog.js";
 import {chatgptTerminal, sanitizeChatgptPayload} from "./chatgpt.js";
@@ -28,7 +28,7 @@ import {envRefName, envValue, type StartupEnv} from "./env.js";
 export type CustomApi = WireApi;
 
 /** 中性身份：实例改了协议或地址、或来自空白模板时，发给 OMP 的服务商 id（不触发任何一家的专用处理）。 */
-export const NEUTRAL_PROVIDER = "generic-endpoint";
+export {NEUTRAL_PROVIDER};
 
 /**
  * 认证方式：`default` 按接口格式（OpenAI 系 `Authorization: Bearer`，Anthropic `x-api-key`）；`bearer` 另加
@@ -181,7 +181,8 @@ export function buildResolution(provider: ProviderTarget, config: ModelTarget, a
                     onRequestDump: discardRequestDump,
                     ...(hooks.transport === undefined ? {} : {transport: hooks.transport()}),
                     ...(hooks.send === undefined ? {} : {send: hooks.send}),
-                    ...(provider.login === undefined ? {} : {rewritePayload: sanitizeChatgptPayload, terminal: chatgptTerminal}),
+                    // ChatGPT 订阅通道不接受 `previous_response_id`：显式关闭服务端状态串接，同时保留稳定的 `sessionId` / `promptCacheKey` 亲和头。
+                    ...(provider.login === undefined ? {} : {rewritePayload: sanitizeChatgptPayload, terminal: chatgptTerminal, statefulResponses: false}),
                     apiKey: () => {
                         if (provider.login !== undefined) {
                             if (key === null || access.bearer === undefined) throw new KeyUnavailable(`provider ${provider.id} is not signed in`, "auth", "login-required");

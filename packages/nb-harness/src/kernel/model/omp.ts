@@ -9,13 +9,13 @@
  * 图片块还没有接上大块内容的读写：请求里有图片时以 `unsupported-content` 失败，回复里的图片块不收。
  */
 
-import {streamSimple, type AssistantMessage, type Context, type Message as OmpMessage, type SimpleStreamOptions, type ImageContent, type TextContent, type ThinkingContent, type Tool, type ToolCall as OmpToolCall, type ToolChoice} from "@oh-my-pi/pi-ai";
+import {streamSimple, type AssistantMessage, type Context, type Message as OmpMessage, type ProviderSessionState, type SimpleStreamOptions, type ImageContent, type TextContent, type ThinkingContent, type Tool, type ToolCall as OmpToolCall, type ToolChoice} from "@oh-my-pi/pi-ai";
 import {clampThinkingLevelForModel, getSupportedEfforts, type Effort, type Model} from "@oh-my-pi/pi-catalog";
 import {NO_AUTH_SENTINEL} from "@oh-my-pi/pi-ai/auth-retry";
 import {providerToolName, type ContentBlock, type JsonValue, type Message, type ModelCallMeta, type ModelDelta, type ModelInfo, type ModelOrigin, type ModelRequest, type ModelResponse, type ToolCall, type Usage} from "../api/index.js";
 import {extractProviderRetryHint} from "@oh-my-pi/pi-ai/utils/retry-after";
 import {classifyHttpFailure, classifyProviderError} from "./classify.js";
-import {normalizeModelCompat} from "./compat.js";
+import {NEUTRAL_PROVIDER, normalizeModelCompat} from "./compat.js";
 import {reasoningOf} from "./reasoning.js";
 import {createFinishWatch} from "./finish-watch.js";
 import {redactText, sanitizeProviderText} from "./redact.js";
@@ -85,6 +85,100 @@ export interface OmpTarget {
     readonly adjustHeaders?: (url: URL, headers: Headers, configured: Readonly<Record<string, string>>) => void;
     /** 错误文字里 OMP 写的请求全文路径（docs/specs/harness/models.md 输出 19）。抛错的原因追加到错误文字末尾。内核不碰文件系统，由宿主删。 */
     readonly onRequestDump?: (path: string) => Promise<void>;
+    /**
+     * 是否允许服务商按服务端状态做增量续传（如 OpenAI Responses 的 `previous_response_id`、Anthropic 的 message threads）。
+     * 订阅通道（`login: "chatgpt"`）等不接受 `previous_response_id` 的路径必须显式设为 `false`，防止传入 `sessionId` 与
+     * `providerSessionState` 后在官方端点上自动开启串接。未给时跟随 `pi-ai` 缺省策略。
+     */
+    readonly statefulResponses?: boolean;
+    /**
+     * 会话级 `providerSessionState` 存储；不给时使用模块默认带 LRU 上限的共享存储。
+     * 测试或需要隔离生命周期的宿主可传入独立实例。
+     */
+    readonly sessionStates?: ProviderSessionStateStore;
+}
+
+const DEFAULT_SESSION_STATE_CAPACITY = 128;
+
+/**
+ * 按会话索引的 `pi-ai` `providerSessionState` LRU 存储（粘性路由令牌、Antigravity 信封状态、WebSocket 连接等）。
+ * 淘汰、释放或清空时逐一安全调用 `.close?.()`，单个 entry 抛错不阻断其余资源清理。
+ */
+export interface ProviderSessionStateStore {
+    get(sessionId: string): Map<string, ProviderSessionState>;
+    release(sessionId: string): void;
+    clear(): void;
+    readonly size: number;
+}
+
+function closeProviderSessionStates(states: Map<string, ProviderSessionState>): void {
+    for (const state of states.values()) {
+        try {
+            state.close?.();
+        } catch {
+            // 单个 provider 状态关闭抛错不能阻塞同会话下其余连接与状态的清理。
+        }
+    }
+    states.clear();
+}
+
+export function createProviderSessionStateStore(maxEntries = DEFAULT_SESSION_STATE_CAPACITY): ProviderSessionStateStore {
+    if (!Number.isInteger(maxEntries) || maxEntries < 1) {
+        throw new RangeError(`maxEntries must be a positive integer, got ${String(maxEntries)}`);
+    }
+    const entries = new Map<string, Map<string, ProviderSessionState>>();
+    return {
+        get(sessionId: string): Map<string, ProviderSessionState> {
+            const existing = entries.get(sessionId);
+            if (existing !== undefined) {
+                entries.delete(sessionId);
+                entries.set(sessionId, existing);
+                return existing;
+            }
+            while (entries.size >= maxEntries) {
+                const oldestKey = entries.keys().next().value;
+                if (oldestKey === undefined) break;
+                const evicted = entries.get(oldestKey);
+                entries.delete(oldestKey);
+                if (evicted !== undefined) closeProviderSessionStates(evicted);
+            }
+            const created = new Map<string, ProviderSessionState>();
+            entries.set(sessionId, created);
+            return created;
+        },
+        release(sessionId: string): void {
+            const existing = entries.get(sessionId);
+            if (existing === undefined) return;
+            entries.delete(sessionId);
+            closeProviderSessionStates(existing);
+        },
+        clear(): void {
+            const pending = [...entries.values()];
+            entries.clear();
+            for (const states of pending) closeProviderSessionStates(states);
+        },
+        get size(): number {
+            return entries.size;
+        },
+    };
+}
+
+const defaultProviderSessionStates = createProviderSessionStateStore();
+
+/** 释放默认会话状态缓存中某个会话持有的 `pi-ai` provider 状态（关闭 WebSocket 等资源）。 */
+export function releaseProviderSessionState(sessionId: string): void {
+    defaultProviderSessionStates.release(sessionId);
+}
+
+function hasHeaderIgnoreCase(sources: readonly (Readonly<Record<string, string>> | undefined)[], name: string): boolean {
+    const target = name.toLowerCase();
+    for (const source of sources) {
+        if (source === undefined) continue;
+        for (const key of Object.keys(source)) {
+            if (key.toLowerCase() === target) return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -542,6 +636,16 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         const choice = toolChoiceOf(request);
         const transport = target.transport;
         const firstEvent = firstEventWatch(signal, transport?.firstEventTimeoutMs);
+        const sessionId = meta?.session !== undefined && meta.session !== "" ? meta.session : undefined;
+        const requestHeaders: Record<string, string> = {...target.headers, ...request.headers};
+        // 中性端点（空白/自定义/改 baseUrl 的中转）走 Responses 时，pi-ai 的 inference-headers 只认 `backend === "openai"`，
+        // 不会发会话亲和头；在用户未显式配置大小写无关的同名头时补发稳定的 `session_id` / `conversation_id`，维持网关粘性路由。
+        if (targetModel.provider === NEUTRAL_PROVIDER && targetModel.api === "openai-responses" && sessionId !== undefined) {
+            const existing = [targetModel.headers, target.headers, request.headers];
+            if (!hasHeaderIgnoreCase(existing, "session_id")) requestHeaders.session_id = sessionId;
+            if (!hasHeaderIgnoreCase(existing, "conversation_id")) requestHeaders.conversation_id = sessionId;
+        }
+        const sessionStates = target.sessionStates ?? defaultProviderSessionStates;
         const options: SimpleStreamOptions = {
             apiKey,
             signal: AbortSignal.any([firstEvent.signal, stopOnBlock.signal]),
@@ -553,12 +657,13 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
                 if (observer?.payload !== undefined) builtPayload = redactText(JSON.stringify(payload) ?? "null", secrets);
                 return undefined;
             }}),
-            headers: {...target.headers, ...request.headers},
-            // 缓存键按会话固定：pi-ai 在调用方没给 `sessionId`、`promptCacheKey` 时每次现生成一个随机 UUID 当 `prompt_cache_key`，
-            // 服务端按它分片或粘住节点，相邻两轮落到不同节点就整段不命中（ollama-cloud 实测：键不变 99.9%，只换键 0%）。
-            // 只给 `promptCacheKey`、不给 `sessionId`：后者还牵动 Codex 等协议的传输状态与会话头，那是另一件事。
-            // `complete()` 没有会话（不带 meta），照旧由 pi-ai 生成。
-            ...(meta?.session === undefined ? {} : {promptCacheKey: meta.session}),
+            headers: requestHeaders,
+            // 按会话同时固定 `promptCacheKey`、`sessionId` 与 `providerSessionState`：
+            // 1) pi-ai 缺 `sessionId` 时每次现生随机 UUID，打散 Codex/OpenAI 会话头与粘性路由；
+            // 2) 缺 `providerSessionState` 时丢 `x-codex-turn-state`、GPT-6 稳态 effort 与 Antigravity 的 agentId/trajectoryId/lastGoodEndpoint；
+            // 3) 不带 `meta.session` 的单次调用（如 `complete()`）不进入共享 LRU 缓存，照旧由 pi-ai 生成临时身份。
+            ...(sessionId === undefined ? {} : {promptCacheKey: sessionId, sessionId, providerSessionState: sessionStates.get(sessionId)}),
+            ...(target.statefulResponses === undefined ? {} : {statefulResponses: target.statefulResponses}),
             ...(request.params.maxTokens === undefined ? {} : {maxTokens: request.params.maxTokens}),
             ...(request.params.temperature === undefined ? {} : {temperature: request.params.temperature}),
             ...(request.params.disableReasoning === true ? {disableReasoning: true} : {}),

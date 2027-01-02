@@ -29,8 +29,8 @@ export interface FakeChatgpt {
     readonly authorizeRequests: ReadonlyArray<Readonly<Record<string, string>>>;
     readonly refreshCount: () => number;
     readonly revoked: ReadonlyArray<Readonly<Record<string, string>>>;
-    /** 收到的对话请求：认证头与请求体。 */
-    readonly responses: ReadonlyArray<{readonly authorization: string | null; readonly body: Record<string, unknown>}>;
+    /** 收到的对话请求：认证头、完整请求头与请求体。 */
+    readonly responses: ReadonlyArray<{readonly authorization: string | null; readonly headers: Headers; readonly body: Record<string, unknown>}>;
     readonly modelListAuthorizations: ReadonlyArray<string | null>;
     /** `jwks: "down"`：签名公钥读不到（503），ID 令牌验不过。 */
     set(patch: {authorize?: FakeAuthorizeMode; refresh?: FakeRefreshMode; revoke?: "ok" | "down"; usageLimit?: boolean; expiresIn?: number; jwks?: "ok" | "down"}): void;
@@ -58,7 +58,7 @@ export async function startFakeChatgpt(): Promise<FakeChatgpt> {
     let hold: {readonly arrive: () => void; readonly gate: Promise<void>} | null = null;
     const authorizeRequests: Array<Record<string, string>> = [];
     const revoked: Array<Record<string, string>> = [];
-    const responses: Array<{authorization: string | null; body: Record<string, unknown>}> = [];
+    const responses: Array<{authorization: string | null; headers: Headers; body: Record<string, unknown>}> = [];
     const modelListAuthorizations: Array<string | null> = [];
     const issued: string[] = [];
     let refreshes = 0;
@@ -143,7 +143,7 @@ export async function startFakeChatgpt(): Promise<FakeChatgpt> {
                 case "/v1/responses": {
                     const authorization = request.headers.get("authorization");
                     const body = (await request.json()) as Record<string, unknown>;
-                    responses.push({authorization, body});
+                    responses.push({authorization, headers: request.headers, body});
                     if (authorization !== `Bearer ${current.access}`) return Response.json({error: {code: "invalid_token", message: "token is not valid"}}, {status: 401});
                     if (mode.usageLimit) return Response.json({error: {code: "subscription_sharing_usage_limit_exceeded", type: "usage_limit", message: "You have reached your ChatGPT plan usage limit."}}, {status: 429});
                     const output = {id: "msg", type: "message", status: "completed", role: "assistant", content: [{type: "output_text", text: "好", annotations: []}]};
