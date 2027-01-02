@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>因果场景外围控件重做 · R1 三席盲评</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+html, body {
+  margin: 0;
+  background: var(--bg-main, #edeae2);
+  color: var(--text-main, #1f1d1a);
+  font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans CN", sans-serif;
+}
+main {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 12px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tab {
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary, #4d4942);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .14s, color .14s, box-shadow .14s;
+}
+.tab:hover {
+  background: var(--bg-hover, #e6e1d7);
+  color: var(--text-main, #1f1d1a);
+}
+.tab[aria-selected="true"] {
+  background: var(--bg-panel, #fdfbf7);
+  color: var(--text-main, #1f1d1a);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .12);
+}
+.stage {
+  position: relative;
+  height: max(840px, calc(100vh - 180px));
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-panel, #fdfbf7);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .08);
+}
+.pane {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.pane[data-on="true"] {
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 1;
+}
+.pane > [data-nbdev-embed] {
+  width: 100%;
+  height: 100%;
+}
+.pane iframe {
+  width: 100% !important;
+  height: 100% !important;
+  border: 0 !important;
+  display: block;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.65;
+}
+th, td {
+  padding: 6px 14px 6px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-color, #dcd6ca);
+}
+th {
+  color: var(--text-secondary, #4d4942);
+  font-weight: 600;
+}
+td:first-child {
+  white-space: nowrap;
+  font-weight: 600;
+}
+</style>
+</head>
+<body class="antialiased">
+<main>
+
+<section
+  data-nbdev-question="t22-causal-base"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="a:甲 · 安静画布与轻浮岛（推荐）|b:乙 · 双行编导台|c:丙 · 双行器物感与圆章|no:都不对，附言里写"
+  data-nbdev-recommend="a">
+  <h2>整体骨架与头栏（六页签 + 工具栏），以哪一稿为底？</h2>
+  <p data-nbdev-desc>三稿均锁死因果网画法，试点：切六页签、切「中 / EN」、搜「第2章」、点「+ 接前因」、改时间填「第 3 天夜里」、跳去第 2 章正文再返回。</p>
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab" role="tab" aria-selected="true" data-nbdev-skip>甲 · 轻浮岛</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-nbdev-skip>乙 · 编导台</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-nbdev-skip>丙 · 器物圆章</button>
+  </div>
+  <div class="stage">
+    <div class="pane" data-on="true">
+      <div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 · 安静画布与轻浮岛"></div>
+    </div>
+    <div class="pane" data-on="false">
+      <div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 · 双行编导台"></div>
+    </div>
+    <div class="pane" data-on="false">
+      <div data-nbdev-embed="c/index.html" data-height="900" data-title="丙 · 双行器物感与圆章"></div>
+    </div>
+  </div>
+</section>
+
+<details data-nbdev-archive>
+  <summary>三席差异速览（功能已全量对齐 features-causal.md）</summary>
+  <table>
+    <thead>
+      <tr><th>维度</th><th>甲（安静画布 / 轻浮岛）</th><th>乙（高效编导台）</th><th>丙（书籍器物 / 圆章）</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>头栏结构</td><td>38px 六页签单行 + 画布内左右两枚磨砂轻浮岛，中间留大块呼吸区</td><td>40px 六页签行 + 42px 通栏作业条，规整稳定</td><td>40px 六页签行 + 42px 专用工具栏，全员配圆章与中文直白标</td></tr>
+      <tr><td>合一右栏</td><td>356px 轻浮圆角卡，即看即改；4 页（这一拍/结果/大纲/检查）</td><td>364px 停靠编导台，首屏 4 枚大直达钮去正文/编排/设定；4 页</td><td>372px 停靠书页卡，带彩色小圆章与「试试」时间示例；缩为 3 页（这一拍/检查/大纲与结果）</td></tr>
+      <tr><td>底部选中栏与上下游</td><td>居中浮胶囊（接前因/接后果/建后果）；上下游与因果链放右栏</td><td>40px 瘦身通栏（记后果/接前因/接后果/去正文）；上下游放右栏</td><td>居中浮条；<strong>上下游与因果链唯一放在底栏</strong>，右栏更干净</td></tr>
+      <tr><td>Gate 1 备注</td><td>中/英 1440/1100/760 全绿，0 报错 0 溢出</td><td>中/英 1440/1100/760 全绿，0 报错 0 溢出</td><td>中/英 1440/1100/760 全绿；模拟连线标签略碰卡片首字，融合时可顺手让开</td></tr>
+    </tbody>
+  </table>
+</details>
+
+<section
+  data-nbdev-question="t22-causal-scope"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="a:甲 · 居中底胶囊，上下游放右栏|b:乙 · 通栏快捷底条，上下游放右栏|c:丙 · 居中底条放上下游，右栏留给编辑（推荐）|mix:混着挑，附言里写"
+  data-nbdev-recommend="c">
+  <h2>合一右栏和底部选中栏（「直接 / 上游 / 下游」放哪），倾向哪一稿？</h2>
+  <p data-nbdev-desc>三稿都去掉了底栏里的右键菜单复制品，也把右栏抽屉和编辑表单合成了一张；主要差别在于上下游放右栏（甲/乙）还是放底栏（丙），以及底栏做成浮胶囊（甲/丙）还是通栏（乙）。</p>
+</section>
+
+<section
+  data-nbdev-question="t22-causal-terms"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="a:甲 · 已成既定 / 过场·日常 / 独立节拍|b:乙 · 既成前史 / 日常过渡 / 未编入戏场（推荐）|c:丙 · 既成事实 / 独立生活段 / 未编入场次|custom:我自己定，附言里写"
+  data-nbdev-recommend="b">
+  <h2>把「已发生 / 日常 / 没归场」换成哪种人话？</h2>
+  <p data-nbdev-desc>列表里三稿都已改成优先直接标出「第 N 章」，这里定的是状态开关和未编入场次的说法。</p>
+</section>
+
+</main>
+<script>
+const tabs = [...document.querySelectorAll('.tab')];
+const panes = [...document.querySelectorAll('.pane')];
+function syncPaneActive(idx) {
+  panes.forEach((p, k) => {
+    const active = k === idx;
+    p.dataset.on = String(active);
+    const frame = p.querySelector('iframe');
+    if (frame && frame.contentWindow) {
+      try {
+        frame.contentWindow.dispatchEvent(new CustomEvent('nbdev:pane-active', { detail: { active } }));
+      } catch (_) {}
+    }
+  });
+}
+function show(i) {
+  tabs.forEach((t, k) => t.setAttribute('aria-selected', String(k === i)));
+  syncPaneActive(i);
+}
+tabs.forEach((t, i) => t.addEventListener('click', () => show(i)));
+</script>
+</body>
+</html>

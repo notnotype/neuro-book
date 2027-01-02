@@ -1,0 +1,119 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "causal-controls-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "因果场景外围控件重做 · R1 三席盲评",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "61610325d921851c67adcbeaff55b6714922493a6e8731abb01628a3bd2a17c0",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "c/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t22-causal-base",
+            "type": "single",
+            "label": "整体骨架与头栏（六页签 + 工具栏），以哪一稿为底？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲 · 安静画布与轻浮岛（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙 · 双行编导台"
+                },
+                {
+                    "value": "c",
+                    "label": "丙 · 双行器物感与圆章"
+                },
+                {
+                    "value": "no",
+                    "label": "都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t22-causal-scope",
+            "type": "single",
+            "label": "合一右栏和底部选中栏（「直接 / 上游 / 下游」放哪），倾向哪一稿？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲 · 居中底胶囊，上下游放右栏"
+                },
+                {
+                    "value": "b",
+                    "label": "乙 · 通栏快捷底条，上下游放右栏"
+                },
+                {
+                    "value": "c",
+                    "label": "丙 · 居中底条放上下游，右栏留给编辑（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着挑，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t22-causal-terms",
+            "type": "single",
+            "label": "把「已发生 / 日常 / 没归场」换成哪种人话？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲 · 已成既定 / 过场·日常 / 独立节拍"
+                },
+                {
+                    "value": "b",
+                    "label": "乙 · 既成前史 / 日常过渡 / 未编入戏场（推荐）"
+                },
+                {
+                    "value": "c",
+                    "label": "丙 · 既成事实 / 独立生活段 / 未编入场次"
+                },
+                {
+                    "value": "custom",
+                    "label": "我自己定，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-02T05:46:13.683Z"
+}
