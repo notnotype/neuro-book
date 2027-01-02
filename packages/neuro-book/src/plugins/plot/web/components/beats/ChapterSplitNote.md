@@ -1,6 +1,7 @@
 ---
 标签: [state:inject]
 别名: ["拆完那一句", "拆出几条"]
+验证入口: ChapterCheatView
 ---
 
 # ChapterSplitNote

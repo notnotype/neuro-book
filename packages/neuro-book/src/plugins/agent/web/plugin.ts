@@ -102,7 +102,7 @@ import {createLegReader} from "./external-legs";
 import type {ExternalChatsDeps} from "./external-chats";
 import {createExternalQuotaBrowserState, maxUsedPercentOf} from "./external-quota-status";
 import {createExternalRuntimeCache, EXTERNAL_RUNTIME_CACHE_RECORD} from "./external-runtime-cache";
-import type {StandbyCandidate} from "./components/ExternalUsagePage.vue";
+import type {StandbyCandidate} from "./components/external-usage-types";
 import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-rules";
 import {createProfileWriters, profilesPage} from "./profile-page";
@@ -1667,10 +1667,14 @@ export const agentBrowserPlugin: PluginDefinition = {
 
             /** 消息视图“⋯”里的浮出窗口与最大化（MessagesHost 的 `frame`）。读公开状态：在渲染里调，模式或最大化变了自动重算。 */
             const messagesFrame = (): {readonly maximized: boolean; float(): void; toggleMaximized(panelId: string | null): void} | null => {
-                const read = (key: string) => (stateService.status === "resolved" ? stateService.instance.read(key) : null);
-                if (read(WORKBENCH_MODE_STATE)?.value === "scene") return null;
+                const readValue = (key: string): unknown => {
+                    if (stateService.status !== "resolved") return undefined;
+                    const entry = stateService.instance.read(key);
+                    return entry.status === "ready" ? entry.value : undefined;
+                };
+                if (readValue(WORKBENCH_MODE_STATE) === "scene") return null;
                 return {
-                    maximized: read(WORKBENCH_MAXIMIZED_STATE)?.value === true,
+                    maximized: readValue(WORKBENCH_MAXIMIZED_STATE) === true,
                     float: () => runOrWarn(FLOAT_COMMAND, {tab: `view:${CONVERSATION_VIEW}`}),
                     toggleMaximized: (panelId) => runOrWarn(TOGGLE_PANEL_MAXIMIZED_COMMAND, panelId === null ? {} : {panelId}),
                 };

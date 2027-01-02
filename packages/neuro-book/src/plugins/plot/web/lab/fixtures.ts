@@ -15,6 +15,12 @@ import type {AuditStats} from "nbook/plugins/plot/web/nav-items";
 import {TIMELINE_PAGE} from "nbook/plugins/plot/shared/sidebar";
 import type KnowingMark from "nbook/plugins/plot/web/components/KnowingMark.vue";
 import type ReadFailure from "nbook/plugins/plot/web/components/ReadFailure.vue";
+import type SplitSettingsPage from "nbook/plugins/plot/web/components/settings/SplitSettingsPage.vue";
+import {splitSettings} from "nbook/plugins/plot/shared/split-settings";
+import {plotCatalogs} from "nbook/plugins/plot/web/text";
+import type {SplitModels} from "nbook/plugins/plot/web/split-models";
+import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
+import type {SettingDefinition} from "nbook/shared/settings";
 
 import {beatFixtures} from "./beats.scenes";
 import type {BeatPartOf} from "./beat-fixtures";
@@ -184,7 +190,7 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./SecretsPageFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof DecisionsPage, "reads" | "client" | "state" | "open">>({
+    defineLabFixture<BeatPartOf<typeof DecisionsPage, "reads" | "client" | "state" | "open" | "hub">>({
         component: "DecisionsPage",
         noInput: "读取服务与页面状态由夹具从星瑕样本构建",
         scenes: [
@@ -199,6 +205,38 @@ export const fixtures: LabFixture[] = [
             {id: "sample-english", label: "英文界面"},
         ],
         load: async () => (await import("./DecisionsPageFixture.vue")).default,
+    }),
+    defineLabFixture<BeatPartOf<SettingsPageSubject<typeof SplitSettingsPage>, "models">>({
+        component: "SplitSettingsPage",
+        noInput: "设置页从配置服务与模型状态读值，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "跟随主力模型"},
+            {id: "english", label: "英文界面"},
+        ],
+        load: async () => {
+            const [{createSettingsPageFixture}, {defineComponent, h, shallowRef}, {default: SplitSettingsPageView}] = await Promise.all([
+                import("nbook/plugins/settings/web/lab/page-fixture"),
+                import("vue"),
+                import("nbook/plugins/plot/web/components/settings/SplitSettingsPage.vue"),
+            ]);
+            const models: SplitModels = {
+                snapshot: shallowRef(null),
+                rows: shallowRef({rows: [], lookup: new Map()}),
+                failed: shallowRef(false),
+                start: () => undefined,
+                dispose: () => undefined,
+            };
+            const Page = defineComponent({
+                name: "SplitSettingsPageLabWrapper",
+                inheritAttrs: false,
+                setup: (_props, {attrs}) => () => h(SplitSettingsPageView, {...attrs, models, openRole: () => undefined} as never),
+            });
+            return createSettingsPageFixture(Page, {
+                plugin: "nbook.plot",
+                catalogs: plotCatalogs,
+                settings: Object.values(splitSettings.settings) as ReadonlyArray<SettingDefinition<unknown>>,
+            });
+        },
     }),
     ...beatFixtures,
     ...timelineFixtures,

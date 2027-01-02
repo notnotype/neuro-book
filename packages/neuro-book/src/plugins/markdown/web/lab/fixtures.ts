@@ -28,6 +28,8 @@ import type MarkdownAiDock from "nbook/plugins/markdown/web/components/menus/inl
 import type MarkdownAiFailure from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiFailure.vue";
 import type MarkdownAiLost from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiLost.vue";
 import type MarkdownAiSafety from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiSafety.vue";
+import type MarkdownAiThinking from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiThinking.vue";
+import type MarkdownAiThread from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiThread.vue";
 import type MarkdownAiUndo from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue";
 import type MarkdownImageCard from "nbook/plugins/markdown/web/components/menus/MarkdownImageCard.vue";
 
@@ -48,7 +50,7 @@ const PAPER = "mx-auto w-full max-w-[606px] [container-type:inline-size]";
 const INSTRUCTION = "加强掏钱的笨拙感，补星瑾指尖一僵";
 const SPOTS: readonly InlineSpot[] = [{id: 1, number: 1, quote: "他掏出一叠零钱", state: "cited"}, {id: 2, number: 2, quote: "“别看我。”", state: "cited"}, {id: 3, number: 3, quote: "雨檐很窄，两个人并…", state: "cited"}];
 const BOX = {
-    phase: "prompt", task: "rewrite", beat: null, docked: true, spots: SPOTS, current: 1, draft: null, asking: null, running: false, said: [], window: "lab", numbersOf: (id: string) => (id === "s2" ? [3] : [1, 2]),
+    phase: "prompt", task: "rewrite", beat: null, docked: true, spots: SPOTS, current: 1, draft: null, asking: null, running: false, said: [], window: "lab",
     acceptable: true, failure: null, acceptBlocked: null, full: false, tooLong: false, tooMany: false, overflow: 0, overlapDeferred: 0, comments: 0, quiet: true,
 } as const;
 const EMPTY = {input: "", presetsOpen: false, activeDrawer: null, expanded: false};
@@ -192,7 +194,25 @@ export const fixtures: LabFixture[] = [
             {id: "unconfigured", label: "还没选好模型：能去设置", input: {props: {...BOX, failure: "unconfigured"}, model: {...EMPTY, input: INSTRUCTION}}},
             {id: "english", label: "英文界面", input: {props: {...REVIEW, draft: {...DRAFT, version: 2, versions: 2}}, model: EMPTY}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiBox>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBox.vue")).default, {events: ["send", "cancel", "collapse", "dock", "stop", "rush", "accept", "reject", "acceptAll", "rejectAll", "again", "step", "move", "plain", "pick", "hover", "drop", "note", "takeBack", "discard", "resume", "renew", "switchSession", "refreshSessions", "configureModel", "retryModels", "comments", "continue", "handoff", "saveComment", "settings", "selectTask", "escape"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiBox>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBox.vue")).default, {events: ["send", "cancel", "collapse", "dock", "stop", "rush", "accept", "reject", "acceptAll", "rejectAll", "again", "step", "move", "plain", "pick", "hover", "drop", "note", "takeBack", "discard", "resume", "renew", "switchSession", "refreshSessions", "configureModel", "retryModels", "comments", "continue", "handoff", "saveComment", "settings", "selectTask", "escape"], frame: PAPER, runtimeProps: {numbersOf: (id: string) => (id === "s2" ? [3] : [1, 2])}})),
+    }),
+    defineLabFixture<typeof MarkdownAiThinking>({
+        component: "MarkdownAiThinking",
+        scenes: [
+            {id: "streaming", label: "实时滚动思考视口", input: {props: {thinking: "先核对这一章前面星瑾的态度变化，再压短动作描写，避免把秘密说破。", thinkingMs: null, streaming: true, outputReady: false}}},
+            {id: "done", label: "已完成收折单行", input: {props: {thinking: "保留笨拙感与指尖一僵的细节，对白维持克制。", thinkingMs: 2400, streaming: false, outputReady: true}}},
+            {id: "english", label: "英文界面", input: {props: {thinking: "Tighten the gesture while keeping the secret intact.", thinkingMs: 1800, streaming: false, outputReady: true}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiThinking>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiThinking.vue")).default, {frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiThread>({
+        component: "MarkdownAiThread",
+        scenes: [
+            {id: "chat", label: "问答与改稿混排多轮流", input: {props: {items: [{...saidOf("t1", "followup", "done", "这一段会不会太早暴露哥哥身份？"), task: "chat", reply: "不会，目前只有细节铺垫，星瑾的视角仍停留在误解哥哥冷淡。", thinking: "对照前面两章的知情状态，没有直接点破身份。", thinkingMs: 1900}, saidOf("t2", "followup", "done", INSTRUCTION, "他慌忙掏出一叠零钱，硬币滚了一地。")]}}},
+            {id: "compact", label: "单处浮条紧凑高度", input: {props: {compact: true, items: [saidOf("t1", "followup", "done", INSTRUCTION, "他慌忙掏出一叠零钱，硬币滚了一地。")]}}},
+            {id: "english", label: "英文界面", input: {props: {items: [{...saidOf("t1", "followup", "done", "Does this give away the twist too early?"), task: "chat", reply: "No, the hint stays subtle from her point of view.", thinking: "Checked the current reveal schedule.", thinkingMs: 1400}]}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiThread>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiThread.vue")).default, {frame: PAPER})),
     }),
     defineLabFixture<typeof MarkdownAiDock>({
         component: "MarkdownAiDock",

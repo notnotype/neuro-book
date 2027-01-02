@@ -7,7 +7,7 @@ import type {GridSnapshotNode} from "@notnotype/nb-layout";
 
 import {rightmostTopEditorPanel} from "./stage-actions";
 
-const leaf = (id: string): GridSnapshotNode => ({kind: "leaf", id, size: {width: 400, height: 400}});
+const leaf = (id: string): GridSnapshotNode => ({kind: "leaf", id, ref: `panel:${id}`, size: {width: 400, height: 400}});
 const branch = (id: string, orientation: "horizontal" | "vertical", children: GridSnapshotNode[]): GridSnapshotNode => ({
     kind: "branch",
     id,

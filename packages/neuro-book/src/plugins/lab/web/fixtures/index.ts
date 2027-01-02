@@ -13,6 +13,7 @@ import type NeuroBookLockup from "nbook/ui/brand/NeuroBookLockup.vue";
 import type NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
 import type NeuroBookMood from "nbook/ui/brand/NeuroBookMood.vue";
 import type JsonViewer from "nbook/ui/JsonViewer.vue";
+import type LineCharsInput from "nbook/ui/LineCharsInput.vue";
 import type BookGroup from "nbook/ui/book-dialog/BookGroup.vue";
 import type BookRow from "nbook/ui/book-dialog/BookRow.vue";
 import type SidebarFind from "nbook/ui/sidebar/SidebarFind.vue";
@@ -241,6 +242,18 @@ export const labFixtures: LabFixture[] = [
             {id: "text", label: "未写完的字符串", input: {props: {readOnly: false, maxHeight: 320}, model: {value: '{\n  "unfinished": tru'}}},
             {id: "empty", label: "空对象", input: {props: {readOnly: false, maxHeight: 320}, model: {value: {}}}},
         ], load: async () => (await import("./JsonViewerFixture.vue")).default,
+    }),
+    defineSubjectFixture<typeof LineCharsInput>({
+        component: "LineCharsInput",
+        events: ["update"],
+        writeBack: {update: {layer: "props", key: "value"}},
+        scenes: [
+            {id: "chars", label: "固定每行 34 字", input: {props: {value: 34, fullText: "铺满", label: "每行字数"}}},
+            {id: "full", label: "铺满", input: {props: {value: "full", fullText: "铺满", label: "每行字数"}}},
+            {id: "unset", label: "未设过（跟随默认）", input: {props: {value: null, fullText: "铺满", unsetText: "默认 34", label: "每行字数"}}},
+            {id: "disabled", label: "禁用", input: {props: {value: 34, fullText: "铺满", disabled: true, label: "每行字数"}}},
+        ],
+        subject: () => import("nbook/ui/LineCharsInput.vue"),
     }),
     defineLabFixture<typeof SidebarFind>({
         component: "SidebarFind", scenes: [

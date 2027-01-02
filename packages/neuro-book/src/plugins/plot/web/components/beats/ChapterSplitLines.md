@@ -1,6 +1,7 @@
 ---
 标签: [state:inject]
 别名: ["冒出来的几条"]
+验证入口: ChapterCheatView
 ---
 
 # ChapterSplitLines

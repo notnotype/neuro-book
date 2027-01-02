@@ -1,6 +1,7 @@
 ---
 标签: [state:inject]
 别名: ["没拆成的说明", "还没接模型"]
+验证入口: ChapterCheatView
 ---
 
 # ChapterSplitStrip

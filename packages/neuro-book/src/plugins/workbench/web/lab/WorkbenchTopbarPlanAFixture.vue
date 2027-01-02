@@ -161,7 +161,7 @@ const showFloatingExpand = computed(() => mode.value === "scene" && activeScene.
 
 const MENUS = computed<MenuGroup[]>(() => {
     const entry = (id: string, label: string, shortcut: string | null = null) => ({
-        id, command: id, args: {}, label, enabled: true, reason: null, shortcut, checked: null, context: null, icon: null, placement: "inline" as const,
+        id, command: id, args: {}, label, enabled: true, reason: null, shortcut, checked: null, context: null, icon: null, showLabel: false, placement: "inline" as const,
     });
     return [
         {id: "file", label: english ? "File" : "文件", sections: [[entry("save", english ? "Save" : "保存", "Ctrl+S")]]},

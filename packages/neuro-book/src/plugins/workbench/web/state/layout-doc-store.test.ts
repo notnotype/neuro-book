@@ -1265,7 +1265,9 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
                 ...VIEWS,
                 ["test.on-demand", {title: {"zh-CN": "按需", "en-US": "OnDemand"}, icon: "i", location: "auxiliarybar", layout: "scroll", defaultPlaced: false}],
             ]);
-            const {store} = await openLayoutDoc(w, "a", "c", false, catalog, GROUPS);
+            const {store} = await openLayoutDoc(w, "a", "c", false, new Map());
+            store.actions.acceptViewContainers(GROUPS);
+            store.actions.acceptViewCatalog(catalog);
             store.actions.acceptExtent({width: 1440, height: 900});
             expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual(["view:test.x1"]);
             expect(headerOf(store)).toBeNull();

@@ -290,8 +290,8 @@ describe("空服务商与规则说明", () => {
             roles: SAMPLE_SNAPSHOT.roles.map((role) => (role.id === "polish" ? {...role, model: "local/gone", status: "unknown-model" as const} : role)),
         };
         const {wrapper: customWrapper} = await render(brokenCustom);
-        const polishRow = customWrapper.element.querySelector("[data-role-row='polish']")!;
-        const polishLabel = polishRow.querySelector(".roles-page__label")!;
+        const polishRow = customWrapper.element.querySelector("[data-role-row='polish']") as HTMLElement;
+        const polishLabel = polishRow.querySelector(".roles-page__label") as HTMLElement;
         expect(polishLabel.children).toHaveLength(2);
         const polishIcon = polishLabel.querySelector<HTMLElement>(".roles-page__name [data-role-problem]")!;
         expect(polishIcon).not.toBeNull();

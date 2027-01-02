@@ -1,6 +1,7 @@
 ---
 标签: [state:inject, env:portal]
 别名: ["对话改名与删除", "Session manage"]
+验证入口: AgentSessionPanel
 ---
 
 # SessionManage

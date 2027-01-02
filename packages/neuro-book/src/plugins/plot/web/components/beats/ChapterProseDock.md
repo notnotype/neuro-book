@@ -1,6 +1,7 @@
 ---
 标签: [state:inject, state:controlled, env:portal]
 别名: ["稿子页的底栏"]
+验证入口: ChapterCheatView
 ---
 
 # ChapterProseDock

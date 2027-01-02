@@ -1,6 +1,7 @@
 ---
 标签: [state:inject]
 别名: ["打开这一章"]
+验证入口: WorkflowRunPage
 ---
 
 # SplitRunOpen

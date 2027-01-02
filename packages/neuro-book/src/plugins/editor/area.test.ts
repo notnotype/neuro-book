@@ -992,7 +992,7 @@ describe("Spec workbench.editor 输出 33：页面标签", () => {
         expect(three.area.groups.activeGroup.value).toBe(g1);
         expect(threeState.visibleDocument.value).toBe("project://b.md");
         expect(threeState.visibleDocuments.value.split("\n").sort()).toEqual(["project://a.md", "project://b.md"]);
-        expect([state.visibleDocuments.value, threeState.visibleDocuments.value.split("\n")[0]]).toEqual(["project://a.md", three.area.groups.activeTabOf(three.area.groups.groups.value[0]!.id)?.address]);
+        expect([state.visibleDocuments.value, threeState.visibleDocuments.value.split("\n")[0]]).toEqual(["project://a.md", three.area.groups.activeTabOf(three.area.groups.groups.value[0]!.id)?.address ?? ""]);
         three.area.focusGroup(g0);
         three.area.focusGroup(g1);
         expect(threeState.visibleDocument.value).toBe("project://a.md");

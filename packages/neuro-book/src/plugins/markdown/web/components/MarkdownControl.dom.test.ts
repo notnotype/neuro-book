@@ -2036,7 +2036,7 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         editor.commands.insertContentAt(2, "乙");
         await handle.flushPendingChange!();
         expect(binding.text.value).toBe("甲乙\n");
-        await area.save(groupId);
+        await area.save();
         await venue.use(() => void memory.externalWrite("project://a.md", `甲乙\n\n${DRAFT}\n`));
         await waitUntil("进了正文", () => editor.state.doc.textContent === "甲乙雨停了。她把卡推回去。");
         editor.commands.undo();
@@ -2089,7 +2089,7 @@ describe("整章的稿（workbench/inline-ai.md 的“整章的稿”）", () =>
         await venue.use(async () => {
             editor.commands.insertContentAt(2, "乙");
             await handle.flushPendingChange!();
-            await area.save(groupId);
+            await area.save();
             memory.externalWrite("project://a.md", `甲乙\n\n${DRAFT}\n`);
         });
         await waitUntil("进了正文", () => editor.state.doc.textContent === "甲乙雨停了。她把卡推回去。");

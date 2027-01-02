@@ -1,6 +1,5 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type ExternalAccessPage from "nbook/plugins/agent/web/components/ExternalAccessPage.vue";
-import type ExternalUsagePage from "nbook/plugins/agent/web/components/ExternalUsagePage.vue";
 import type RequestTracePage from "nbook/plugins/agent/web/components/RequestTracePage.vue";
 import type StatusLinePage from "nbook/plugins/agent/web/components/StatusLinePage.vue";
 import {agentSettings} from "nbook/plugins/agent/shared/settings";
@@ -18,7 +17,6 @@ import type ContactCover from "nbook/plugins/agent/web/components/ContactCover.v
 import type ModelDoor from "nbook/plugins/agent/web/components/ModelDoor.vue";
 import type LessonBar from "nbook/plugins/agent/web/components/LessonBar.vue";
 import type DeskCompanion from "nbook/plugins/agent/web/components/DeskCompanion.vue";
-import type WritingCompanion from "nbook/plugins/agent/web/components/WritingCompanion.vue";
 import type BackgroundCommandCard from "nbook/plugins/agent/web/components/BackgroundCommandCard.vue";
 import type ProfileDetail from "nbook/plugins/agent/web/components/ProfileDetail.vue";
 import type ProfileToolsSection from "nbook/plugins/agent/web/components/ProfileToolsSection.vue";
@@ -57,8 +55,11 @@ const SKILL_PAGE_ENTRIES: readonly SkillEntry[] = [
 ];
 
 
+/** 外部 Agent 整页场景挂载完整 SettingsWindow，运行期状态由夹具按场景 id 准备。 */
+type ExternalUsageSubject = abstract new () => {$props: Record<never, never>; $slots: Record<never, never>};
+
 export const fixtures: LabFixture[] = [
-    defineLabFixture<typeof ExternalUsagePage>({
+    defineLabFixture<ExternalUsageSubject>({
         component: "ExternalUsagePage",
         noInput: "挂载完整 SettingsWindow 驱动「外部 Agent」5 个常驻左栏子页与「服务商与模型」对称互跳",
         defaultHeight: 780,
@@ -259,21 +260,6 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withAgentPageText((await import("./DeskCompanionFixture.vue")).default),
     }),
-    defineLabFixture<typeof WritingCompanion>({
-        component: "WritingCompanion",
-        // 宿主、联系人打开流程与面板里的对话是运行时对象，不进场景输入：夹具按场景 id 自己造（见 WritingCompanionFixture.vue），这里只占位。
-        scenes: [
-            {id: "float", label: "轻浮窗：两个 bot，织女有未读", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null, size: null}}},
-            {id: "waiting", label: "等你处理：织女头像上警示色的“!”", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null, size: null}}},
-            {id: "dock", label: "停靠到右缘", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "dock", position: null, size: null}}},
-            {id: "collapsed", label: "收起：右下角的呼吸胶囊，带未读", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "collapsed", position: null, size: null}}},
-            {id: "none", label: "没有联系人又没有模型：添加模型", input: {props: {hasModel: false, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null, size: null}}},
-            {id: "failed", label: "联系人读不到：原因与重试", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null, size: null}}},
-            {id: "english", label: "英文界面：名字很长、三个 bot（用 390 宽看溢出）", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null, size: null}}},
-            {id: "narrow", label: "390px 宽：外壳收窄、头像横向滚动", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null, size: null}}},
-        ],
-        load: async () => withAgentPageText((await import("./WritingCompanionFixture.vue")).default),
-    }),
     defineLabFixture<typeof BackgroundCommandCard>({
         component: "BackgroundCommandCard",
         scenes: ([["command-running", "运行中：最后一行、停止"], ["command-done", "完成：退出码与行数"], ["command-failed", "失败"], ["command-restarted", "任务已移出：从 status.json 读"], ["command-running-narrow", "390px 宽"]] as const).map(([id, label]) => ({id, label, input: {props: sampleProps(COMMAND_SAMPLES[id.replace(/^command-/u, "").replace(/-narrow$/u, "")]!)}})),
@@ -420,11 +406,10 @@ export const fixtures: LabFixture[] = [
     }),
     defineLabFixture<typeof BotFloatShell>({
         component: "BotFloatShell",
-        noInput: "外壳承载真实名单与对话插槽，整机实景见 BotMultibotShowcase 的 qq-float-wide 与 qq-float-narrow 场景",
         defaultHeight: 640,
         scenes: [
-            {id: "wide", label: "840px 宽双栏（整机见 BotMultibotShowcase）"},
-            {id: "narrow", label: "560px 窄单栏抽屉（整机见 BotMultibotShowcase）"},
+            {id: "wide", label: "840px 宽双栏（整机见 BotMultibotShowcase）", input: {props: {sidebarTitle: "搭子与聊天", openRosterLabel: "打开名单", closeRosterLabel: "收起名单", containerWidth: 840}, model: {drawerOpen: false}}},
+            {id: "narrow", label: "560px 窄单栏抽屉（整机见 BotMultibotShowcase）", input: {props: {sidebarTitle: "搭子与聊天", openRosterLabel: "打开名单", closeRosterLabel: "收起名单", containerWidth: 560, waitingOthers: true}, model: {drawerOpen: false}}},
         ],
         load: async () => withAgentPageText((await import("./BotMultibotShowcaseFixture.vue")).default),
     }),

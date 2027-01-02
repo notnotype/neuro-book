@@ -61,7 +61,7 @@ test("打开待定与约束：编排景先切到因果景再落第六页签，�
     scene.value = "arrange";
     const failed = await openCausalDecisions({
         inArrangeScene: () => true,
-        selectCausalScene: async () => ({ok: false as const, code: "unavailable"}),
+        selectCausalScene: async (): Promise<{ok: true} | {ok: false; code: string}> => ({ok: false, code: "unavailable"}),
         openTable: async () => {
             log.push("should-not-run");
             return {ok: true as const};

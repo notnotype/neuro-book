@@ -146,7 +146,7 @@ const otherBotWaiting = computed(() => allContacts.value.some((contact) => conta
 
 // 场景把消息视图升格成主舞台（Agent 景），或 IDE 右栏没有常驻侧轨且已接入模型：没有打开会话时自动直达第一位主 Bot。
 const isStage = computed(() => props.context.stage?.value === true);
-const hasFixedRail = computed(() => placement.value.kind === "edge" || (placement.value.kind === "rail" && placement.value.overlay !== true));
+const hasFixedRail = computed(() => placement.value.kind === "edge" || (placement.value.kind === "rail" && !overlaid.value));
 const popupRoster = computed(() => !ownHead.value && !hasFixedRail.value);
 const autoOpenFirst = computed(() => isStage.value || (popupRoster.value && props.hasModel === true));
 let stageAutoOpened: string | null = null;

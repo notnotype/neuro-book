@@ -1,6 +1,7 @@
 ---
 标签: [state:inject, env:timer]
 别名: ["拆粗纲的运行页"]
+验证入口: WorkflowRunPage
 ---
 
 # SplitRunArtifact

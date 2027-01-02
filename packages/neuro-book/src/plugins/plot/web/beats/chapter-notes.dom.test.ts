@@ -140,7 +140,7 @@ it("改到一半别处先改了：两边的字都摆着，留哪份由作者选�
     await foot().get("[data-note-edit]").trigger("click");
     await write(shown, "我改的");
     const theirs = async (data: object): Promise<void> => {
-        const now = shown.store.canonView()!.object({kind: "record", id});
+        const now = shown.store.canonView()!.object({kind: "record", id}) as Record<string, unknown>;
         await publish(world.other.canon, [{ref: {kind: "record", id}, after: {...now, ...data} as never}]);
     };
     await theirs({data: {text: "那边改的", chapter: "2"}});

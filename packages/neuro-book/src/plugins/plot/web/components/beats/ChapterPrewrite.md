@@ -1,6 +1,7 @@
 ---
 标签: [state:inject, state:controlled, env:portal]
 别名: ["交代", "写之前交代一句"]
+验证入口: ChapterCheatView
 ---
 
 # ChapterPrewrite

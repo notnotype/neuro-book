@@ -1,3 +1,8 @@
+---
+标签: [state:local, state:inject, env:global]
+验证入口: EditorGroup
+---
+
 # MeasureHandles
 
 稿纸正文两边的拖宽把手。行为见 [`docs/specs/workbench/editor.md`](../../../../../../../docs/specs/workbench/editor.md) 输出 52。由 `MarkdownControl` 放进稿纸里、属性面板之前；自己只管手势与画法，字数存到哪、版心怎么改、正在看的那一行怎么钉住都在控件里。

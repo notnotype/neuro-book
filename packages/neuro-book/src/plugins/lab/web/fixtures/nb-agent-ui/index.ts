@@ -86,6 +86,7 @@ import {
     agentUserContentScenes,
 } from "./parts.scenes";
 import {agentConversationViewScenes} from "./view.scenes";
+import {nbAgentUiExtraFixtures} from "./extra-parts";
 
 type SubjectName = Parameters<typeof import("./host")["agentSubject"]>[0];
 
@@ -260,7 +261,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
     defineSubjectFixture<typeof AgentQuestionWizard>({component: "AgentQuestionWizard", scenes: agentQuestionWizardScenes, subject: agentSubject("AgentQuestionWizard"), events: ["update:state", "submit", "stop", "collapse"], class: "w-full"}),
     defineSubjectFixture<typeof PlainForm>({component: "PlainForm", scenes: [{id: "empty", label: "JSON 文本框", input: {props: {schema: {type: "object"}}, model: {modelValue: {name: "苏晴"}}}}], subject: agentSubject("PlainForm"), events: ["update:modelValue", "update:valid"], class: "w-full"}),
     defineSubjectFixture<typeof AgentQueuedMessages>({component: "AgentQueuedMessages", scenes: agentQueuedMessagesScenes, subject: agentSubject("AgentQueuedMessages"), class: "w-full"}),
-    defineSubjectFixture<typeof AgentNoticeCard>({component: "AgentNoticeCard", scenes: agentNoticeCardScenes, subject: agentSubject("AgentNoticeCard"), events: ["act", "select-model"], class: "w-full"}),
+    defineSubjectFixture<typeof AgentNoticeCard>({component: "AgentNoticeCard", scenes: agentNoticeCardScenes, subject: agentSubject("AgentNoticeCard"), events: ["act"], class: "w-full"}),
     defineSubjectFixture<typeof AgentConversationHead>({component: "AgentConversationHead", scenes: agentConversationHeadScenes, subject: agentSubject("AgentConversationHead"), events: ["select", "create", "update:sessionsOpen", "header-action", "overflow"], writeBack: {"update:sessionsOpen": {layer: "model", key: "sessionsOpen"}}, class: "w-full"}),
     defineSubjectFixture<typeof AgentWelcome>({component: "AgentWelcome", scenes: agentWelcomeScenes, subject: agentSubject("AgentWelcome"), events: ["select", "open-sessions", "starter"], class: "w-full"}),
     defineSubjectFixture<typeof AgentDeliveryNotice>({
@@ -292,5 +293,6 @@ export const nbAgentUiFixtures: LabFixture[] = [
             {id: "draft", label: "带草稿，只读", input: {props: {draft: {text: "保留雨夜那段对话。", version: 1}, locale: "zh-CN", readonly: true}}},
         ],
     }),
+    ...nbAgentUiExtraFixtures,
 ];
 
