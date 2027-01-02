@@ -338,6 +338,14 @@ const liftAboveScenePanel = computed(() => {
     return above >= 120;
 });
 const companionBottomInset = computed(() => (sceneBottomBarVisible.value ? SHELL_STATUSBAR_HEIGHT + (liftAboveScenePanel.value ? scenePanelReserve.value : 0) : 0));
+/** 悬浮球舞台安全内距：避开左栏、右岛（拖动拖出右岛时不让位）、顶栏与写作景标签栏，确保不压住侧栏也不逃出编辑区舞台。 */
+const companionOrbLeftInset = computed(() => (zen.value !== null ? 0 : regionWidth("sidebar", () => true)));
+const companionOrbRightInset = computed(() => {
+    if (zen.value !== null) return 0;
+    if (sceneIslandView.value !== null && liftedCard.value?.key === viewKey(sceneIslandView.value)) return 0;
+    return Math.max(islandWidth.value, companionShift.value);
+});
+const companionOrbTopInset = computed(() => floatTopInset.value + (zen.value === null && activeScene.value?.declaration.focusEditor === true ? SHELL_ISLAND_HEAD_HEIGHT : 0));
 const sceneFloatRoom = computed((): SceneFloatRoom | null => {
     const area = state.value.extent;
     if (area === null || props.scenes === undefined) return null;
@@ -622,6 +630,11 @@ function readCornerBottom(anchor: HTMLElement): number {
     return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 function measureCorner(anchor: HTMLElement, observedHeight?: number): void {
+    const orb = anchor.querySelector<HTMLElement>("[data-companion-orb]");
+    if (orb !== null && (orb.dataset.orbSide === "left" || orb.dataset.orbBottomCorner === "false")) {
+        reportCorner(0);
+        return;
+    }
     const height = observedHeight ?? anchor.offsetHeight;
     const bottom = readCornerBottom(anchor);
     reportCorner(height > 0 && Number.isFinite(bottom) ? Math.ceil(height + bottom + COMPANION_CORNER_GAP) : 0);
@@ -689,7 +702,7 @@ watch([companionShown, companionMode, companionLayer, companionBottomInset], asy
     // 搭子宿主是异步加载的（load()），胶囊里的按钮也要等联系人读完才挂上：监听子树变化，挂上即量并跟尺寸。
     if (typeof MutationObserver !== "undefined") {
         cornerMutations = new MutationObserver(() => syncCornerAnchor());
-        cornerMutations.observe(layer, {childList: true, subtree: true, attributes: true, attributeFilter: ["data-corner", "style"]});
+        cornerMutations.observe(layer, {childList: true, subtree: true, attributes: true, attributeFilter: ["data-corner", "style", "data-orb-side", "data-orb-bottom-corner"]});
     }
 }, {immediate: true, flush: "post"});
 onBeforeUnmount(() => {
@@ -3132,6 +3145,9 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :dockable="companionDockable"
                 :top-inset="floatTopInset"
                 :bottom-inset="companionBottomInset"
+                :orb-left-inset="companionOrbLeftInset"
+                :orb-right-inset="companionOrbRightInset"
+                :orb-top-inset="companionOrbTopInset"
                 :active="companionShown"
                 data-workbench-companion
                 @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"
@@ -3251,7 +3267,8 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
     display: none;
 }
 
-.workbench-shell__companion :deep([data-floating-shell-collapsed]) {
+/* 仅对未自管悬浮球坐标的第三方收起胶囊保留右岛平移；带 `[data-companion-orb]` 的悬浮球直接消费 `orbRightInset` 以防左侧吸附被推离视口。 */
+.workbench-shell__companion :deep([data-floating-shell-collapsed]:not(:has([data-companion-orb]))) {
     translate: calc(var(--workbench-companion-shift, 0px) * -1) 0;
     transition: translate var(--motion-layout) var(--ease-layout);
 }

@@ -1028,7 +1028,7 @@ test("R7 呼吸式轻舱：7 任务共用下拉、模型选择器、⤢ 大框�
     await expect(page.locator("[data-inline-ai-box]")).not.toHaveClass(/is-expanded/);
     await page.locator("[data-inline-ai-collapse]").click();
 
-    // 4. 三档视口（1440 / 900 / 520）对照态：改稿末行距轻舱上缘留足安全距、且轻舱与写作搭子 0 重叠
+    // 4. 三档视口（1440 / 900 / 520）对照态：改稿末行距轻舱上缘留足安全距、轻舱居中对称且星璃自动让位 0 重叠
     await select(page, ORIGINAL);
     await page.locator("[data-inline-ai-dock]").first().click();
     await endpointControl(endpoint.control).script(REWRITTEN);
@@ -1040,15 +1040,78 @@ test("R7 呼吸式轻舱：7 任务共用下拉、模型选择器、⤢ 大框�
         await frames(page);
         await expect.poll(async () => {
             const card = await page.locator('[data-markdown-float][data-side="docked"]').boundingBox();
+            const scroller = await page.locator(".markdown-control__scroller:visible").first().boundingBox();
             const ins = await added(page).last().boundingBox();
             const companion = await page.locator("[data-companion-capsule]").first().boundingBox();
-            if (card === null || ins === null) return {ok: false, reason: "missing"};
+            if (card === null || scroller === null || ins === null) return {ok: false, reason: "missing"};
             const clearGap = card.y - (ins.y + ins.height);
+            const leftGap = card.x - scroller.x;
+            const rightGap = (scroller.x + scroller.width) - (card.x + card.width);
+            const centered = Math.abs(leftGap - rightGap) <= 4;
             const companionOverlap = companion !== null
                 && !(card.x + card.width <= companion.x + 1 || card.x >= companion.x + companion.width - 1 || card.y + card.height <= companion.y + 1 || card.y >= companion.y + companion.height - 1);
-            return {ok: clearGap >= 24 && !companionOverlap, clearGap: Math.round(clearGap), companionOverlap};
+            return {ok: clearGap >= 24 && centered && !companionOverlap, clearGap: Math.round(clearGap), leftGap: Math.round(leftGap), rightGap: Math.round(rightGap), companionOverlap};
         }).toMatchObject({ok: true});
     }
     await page.setViewportSize({width: 1440, height: 900});
     await page.locator("[data-inline-ai-reject]").click();
+});
+
+test("星璃悬浮球：双侧栏开着轻舱居中对称 + 自动让位零重叠 + 收起回弹 + 拖拽贴左并持久化", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+    await page.setViewportSize({width: 1280, height: 820});
+
+    // 打开右侧「本章剧情」右岛，形成左右双栏 + 中间约 600px 编辑区
+    const cheat = page.locator('[data-scene-action="cheat"]');
+    await cheat.click();
+    const orb = page.locator("[data-companion-orb]").first();
+    const capsule = page.locator("[data-companion-capsule]").first();
+    await expect(capsule).toBeVisible();
+    await expect(orb).toHaveAttribute("data-orb-side", "right");
+
+    const restBox = (await capsule.boundingBox())!;
+
+    // 展开底部轻舱：轻舱左右对称居中，星璃自动上移让位且 0 重叠
+    await page.locator("[data-inline-ai-dock]").first().click();
+    const cabin = page.locator('[data-markdown-float][data-side="docked"]');
+    await expect(cabin).toBeVisible();
+    await expect(orb).toHaveAttribute("data-orb-yielded", "true");
+    await expect.poll(async () => {
+        const card = await cabin.boundingBox();
+        const scroller = await page.locator(".markdown-control__scroller:visible").first().boundingBox();
+        const ball = await capsule.boundingBox();
+        if (card === null || scroller === null || ball === null) return {ok: false};
+        const leftGap = card.x - scroller.x;
+        const rightGap = (scroller.x + scroller.width) - (card.x + card.width);
+        const centered = Math.abs(leftGap - rightGap) <= 4;
+        const clearAbove = ball.y + ball.height <= card.y - 8;
+        return {ok: centered && clearAbove, leftGap: Math.round(leftGap), rightGap: Math.round(rightGap), gap: Math.round(card.y - (ball.y + ball.height))};
+    }).toMatchObject({ok: true});
+
+    // 收起轻舱：星璃平滑回到右下角原位
+    await page.locator("[data-inline-ai-collapse]").click();
+    await expect(page.locator("[data-inline-ai-dock]").first()).toBeVisible();
+    await expect(orb).toHaveAttribute("data-orb-yielded", "false");
+    await expect.poll(async () => {
+        const now = await capsule.boundingBox();
+        return now !== null && Math.abs(now.y - restBox.y) <= 4;
+    }).toBe(true);
+
+    // 拖拽星璃到编辑区左侧边缘松手吸附（不误展开浮窗），刷新后保持在左侧
+    const start = (await capsule.boundingBox())!;
+    const scrollerBox = (await page.locator(".markdown-control__scroller:visible").first().boundingBox())!;
+    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(scrollerBox.x + 40, scrollerBox.y + 240, {steps: 10});
+    await page.mouse.up();
+
+    await expect(page.locator("[data-writing-companion]")).toHaveAttribute("data-mode", "collapsed");
+    await expect(orb).toHaveAttribute("data-orb-side", "left");
+
+    await page.reload();
+    await expect(prose(page)).toContainText("星瑕决定从第二条开始");
+    await expect(page.locator("[data-companion-orb]").first()).toHaveAttribute("data-orb-side", "left");
+    // 清理测试持久化的落位，避免影响后续用例
+    await page.evaluate(() => window.localStorage.removeItem("nbook.agent.companion-orb.v1"));
 });

@@ -92,6 +92,12 @@ export interface CompanionHostProps {
     readonly topInset: number;
     /** 底部细栏的高度：浮窗拖动、停靠与收起胶囊让出这一条。 */
     readonly bottomInset?: number;
+    /** 宿主左侧栏占宽（px）：悬浮球拖动与贴边不越入左侧栏。 */
+    readonly orbLeftInset?: number;
+    /** 宿主右岛占宽（px）：悬浮球拖动与贴边不压住右岛。 */
+    readonly orbRightInset?: number;
+    /** 悬浮球顶部安全内距（px，避开顶栏与编辑区标签栏）。 */
+    readonly orbTopInset?: number;
     /** 当前场景是否展示搭子；外壳切去 Agent 景或 IDE 模式时通过 `v-show` 停放并传入 false，贡献方据此撤下与消息视图冲突的对话占用。 */
     readonly active?: boolean;
 }
@@ -104,6 +110,9 @@ const HOST_PROPS = {
     dockable: {type: Boolean, default: true},
     topInset: {type: Number, default: 0},
     bottomInset: {type: Number, default: 0},
+    orbLeftInset: {type: Number, default: 0},
+    orbRightInset: {type: Number, default: 0},
+    orbTopInset: {type: Number, default: undefined},
     active: {type: Boolean, default: true},
 } as const;
 const HOST_EMITS = ["expand", "update:mode", "update:position", "update:size", "update:dockedWidth"];
@@ -152,6 +161,9 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
                 dockable: props.dockable,
                 topInset: props.topInset,
                 bottomInset: props.bottomInset,
+                orbLeftInset: props.orbLeftInset,
+                orbRightInset: props.orbRightInset,
+                orbTopInset: props.orbTopInset,
                 active: props.active,
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),
@@ -177,6 +189,9 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
                 dockable: props.dockable,
                 topInset: props.topInset,
                 bottomInset: props.bottomInset,
+                orbLeftInset: props.orbLeftInset,
+                orbRightInset: props.orbRightInset,
+                orbTopInset: props.orbTopInset,
                 active: props.active,
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),

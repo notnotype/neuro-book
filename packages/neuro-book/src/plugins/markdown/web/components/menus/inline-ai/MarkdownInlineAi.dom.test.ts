@@ -22,6 +22,7 @@ import type {AiAssist, InlineAiService, InlineChapterSource, InlineModelPicker, 
 import {memoryTalk} from "nbook/plugins/inline-ai/web/testing/talk";
 import type {Generation, ScriptedResult} from "nbook/plugins/inline-ai/web/testing/talk";
 import {markdownCatalogs} from "nbook/plugins/markdown/web/text";
+import {clearAvoidZones, getAvoidZones} from "nbook/shared/floating-avoid";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import {markdownInlineAiKey} from "../../../parts/inline-ai";
@@ -34,6 +35,7 @@ const language = defaultMarkdownLanguage();
 const cleanups: Array<() => void> = [];
 afterEach(() => {
     for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+    clearAvoidZones();
     document.body.innerHTML = "";
 });
 /** 打开动效：没有样式时时长读出来是零，等于减弱动效，稿子不一个个出字。令牌落到每个元素上：happy-dom 的子元素不继承根上的自定义属性。 */
@@ -2886,5 +2888,33 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         expect(document.querySelector("[data-inline-ai-dock-stop]")).not.toBeNull();
         await click("[data-inline-ai-dock-stop]");
         expect(generations.at(-1)!.signal.aborted).toBe(true);
+    });
+
+    it("单处选区轻浮条（!docked）滚动时经 rAF 实时更新避让矩形，关闭后清除不留幽灵避让", async () => {
+        const {editor} = harness("雨停了。\n\n他掏钱。\n");
+        const scroller = document.querySelector<HTMLElement>("body > div")!;
+        scroller.getBoundingClientRect = () => new DOMRect(200, 80, 600, 700);
+
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        const floatEl = find<HTMLElement>("[data-markdown-float]");
+        expect(floatEl.dataset.side).not.toBe("docked");
+
+        let cardTop = 420;
+        floatEl.getBoundingClientRect = () => new DOMRect(260, cardTop, 480, 130);
+        scroller.dispatchEvent(new Event("scroll"));
+        await waitUntil("单处浮条首次发布避让矩形", () => getAvoidZones().some((zone) => zone.top === 420 && zone.width === 480));
+        expect(getAvoidZones()).toContainEqual({left: 260, top: 420, width: 480, height: 130});
+
+        // 模拟滚动正文使单处浮条上移，避让矩形应同步更新到新位置
+        cardTop = 210;
+        scroller.dispatchEvent(new Event("scroll"));
+        await waitUntil("单处浮条滚动后更新避让矩形", () => getAvoidZones().some((zone) => zone.top === 210 && zone.width === 480));
+        expect(getAvoidZones()).toContainEqual({left: 260, top: 210, width: 480, height: 130});
+
+        // 关闭单处浮条：不再保留旧单处浮条的幽灵避让矩形
+        await click("[data-inline-ai-cancel]");
+        await flushPromises();
+        expect(getAvoidZones().some((zone) => zone.top === 210 && zone.width === 480)).toBe(false);
     });
 });
