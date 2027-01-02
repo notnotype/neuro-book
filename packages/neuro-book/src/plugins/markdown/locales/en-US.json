@@ -151,16 +151,12 @@
             "loadedComments": "{{count}} comments loaded",
             "selectedPlaces": "{{count}} passages selected",
             "overview": "Overview",
-            "notes": "Notes",
             "tuneNotes": "Edit notes",
-            "thinkingSeconds": "Thinking {{seconds}}s",
-            "thought": "Thinking",
-            "thoughtSeconds": "Thought {{seconds}}s",
             "queue": "Queue {{count}}",
             "rush": "Finish now",
             "rushHint": "Skip typing animation and show full result",
-            "reply": "Reply",
-            "history": "History {{count}}",
+            "turns": "{{count}} turns",
+            "turnsHint": "Toggle conversation thread",
             "newTopic": "New topic",
             "loadComments": "Load {{count}} comments",
             "collapseHint": "Collapse to dock bar (Esc)"
@@ -174,26 +170,21 @@
         "drawer": {
             "placesCommentsTitle": "Comment notes",
             "placesOverviewTitle": "Passages",
-            "thinkingTitle": "Thinking & notes",
-            "thinkingWaiting": "Model is thinking through this edit…",
-            "thinkingEmpty": "No separate thinking or summary notes returned for this turn.",
             "queueTitle": "Queued instructions ({{count}})",
-            "queuePausedTitle": "Queued instructions (paused · {{count}})",
-            "replyTitle": "Assistant reply",
-            "replyStreaming": "Writing reply…",
-            "replyEmpty": "No reply yet."
+            "queuePausedTitle": "Queued instructions (paused · {{count}})"
         },
         "thinking": {
-            "expandFull": "Expand"
+            "running": "Thinking {{seconds}}s…",
+            "doneSeconds": "Thought {{seconds}}s",
+            "donePlain": "Thinking",
+            "expandFull": "Expand full thinking"
+        },
+        "thread": {
+            "label": "Inline writing conversation",
+            "editedSummary": "Generated {{count}} prose edits · {{task}}"
         },
         "history": {
-            "titleWithSession": "History · {{title}}",
-            "switchSession": "Switch",
-            "empty": "No messages in this session yet.",
-            "copy": "Copy",
-            "statusDone": "Done",
-            "statusStopped": "Stopped",
-            "statusFailed": "Failed"
+            "copy": "Copy"
         },
         "noModel": {
             "railTitle": "No model connected yet",

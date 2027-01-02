@@ -188,7 +188,7 @@ export const fixtures: LabFixture[] = [
             {id: "versions", label: "第二版，共三版；有一处改动不要；停在半截", input: {props: {...REVIEW, draft: {...DRAFT, version: 2, versions: 3, accepted: 1, cut: true}}, model: EMPTY}},
             {id: "insert", label: "接着写的稿：多少字", input: {props: {...REVIEW, spots: [{...SPOTS[0]!, number: 0, quote: "", state: "ready"}], draft: {...DRAFT, kind: "insert", accepted: 0, total: 0, length: 214}}, model: EMPTY}},
             {id: "missing", label: "几处一起改时，这一处没写出来", input: {props: {...REVIEW, draft: {...DRAFT, missing: true, accepted: 0, total: 0}}, model: EMPTY}},
-            {id: "history", label: "往回看前面说过的", input: {props: {...BOX, spots: [], task: "continue", said: [saidOf("s0", "followup", "done", INSTRUCTION, "他慌忙掏出一叠零钱，硬币滚了一地。"), saidOf("s1", "followup", "stopped", "再短一点")]}, model: {...EMPTY, activeDrawer: "history"}}},
+            {id: "history", label: "往回看前面说过的", input: {props: {...BOX, spots: [], task: "continue", said: [saidOf("s0", "followup", "done", INSTRUCTION, "他慌忙掏出一叠零钱，硬币滚了一地。"), saidOf("s1", "followup", "stopped", "再短一点")]}, model: {...EMPTY, activeDrawer: "thread"}}},
             {id: "unconfigured", label: "还没选好模型：能去设置", input: {props: {...BOX, failure: "unconfigured"}, model: {...EMPTY, input: INSTRUCTION}}},
             {id: "english", label: "英文界面", input: {props: {...REVIEW, draft: {...DRAFT, version: 2, versions: 2}}, model: EMPTY}},
         ],

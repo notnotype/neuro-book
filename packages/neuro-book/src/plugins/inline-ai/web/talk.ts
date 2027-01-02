@@ -19,35 +19,110 @@ const NOTHING: InlineTalkState = {
     resolved: null,
 };
 
+/** 合并同 `revision` 的重拉快照：不把飞行期间已经到达的更长流式 delta 回退写短。 */
+function mergeSameRevision(current: InlineTalkState, incoming: InlineTalkState): InlineTalkState {
+    const byId = new Map(current.said.map((item) => [item.id, item]));
+    const pickLonger = (local: string | null, remote: string | null): string | null => {
+        if (local === null) return remote;
+        if (remote === null) return local;
+        return local.length > remote.length ? local : remote;
+    };
+    const said = incoming.said.map((item) => {
+        const local = byId.get(item.id);
+        if (local === undefined) return item;
+        const places = item.places.map((place) => {
+            const localPlace = local.places.find((one) => one.key === place.key);
+            if (localPlace === undefined) return place;
+            const text = pickLonger(localPlace.text, place.text);
+            return text === place.text ? place : {...place, text};
+        });
+        return {
+            ...item,
+            thinking: pickLonger(local.thinking, item.thinking),
+            reply: pickLonger(local.reply, item.reply),
+            places,
+        };
+    });
+    return {...incoming, said};
+}
+
 /** `window` 是这个标签页的号（`window.ts`）。 */
 export function openTalk(remote: TalkRemote, project: string | null, signal: AbortSignal, window: string): InlineTalk {
     const state = shallowRef(NOTHING);
+    // 断线重连或初始重置时递增代次，防止更早发起的快照拉取晚于新连接/新事件落地后倒灌。
+    let epoch = 0;
     const take = (next: InlineTalkState): void => {
-        // 取来的一份可能比先到的事件旧；服务端重开后从头数，断线重连时会先清掉（见下面的 `reload`）。
+        // 取来的一份可能比先到的事件旧；服务端重开后从头数，断线重连时会走 `reload(true)`。
         if (next.revision >= state.value.revision) state.value = next;
     };
-    const reload = async (): Promise<void> => {
+    const reload = async (force = false): Promise<void> => {
+        const generation = force ? ++epoch : epoch;
         const talk = await remote.talk({project});
-        if (talk.ok && !signal.aborted) state.value = talk.value;
+        if (!talk.ok || signal.aborted || generation !== epoch) return;
+        if (force || state.value.revision < 0 || talk.value.revision > state.value.revision) {
+            state.value = talk.value;
+        } else if (talk.value.revision === state.value.revision) {
+            state.value = mergeSameRevision(state.value, talk.value);
+        }
     };
+    let resyncTimer: ReturnType<typeof setTimeout> | null = null;
+    let resyncing = false;
+    let resyncPending = false;
+    /** 思考/回复流遇到乱序早到（index < 0）或漏片错位（before.length < at）时，节流 250ms 从服务端重拉一次自愈；带代次与 revision 守卫，绝不用旧快照覆盖更新的 `changed`。 */
+    const scheduleResync = (): void => {
+        if (signal.aborted) return;
+        if (resyncing) {
+            resyncPending = true;
+            return;
+        }
+        if (resyncTimer !== null) return;
+        resyncTimer = setTimeout(() => {
+            resyncTimer = null;
+            if (signal.aborted) return;
+            resyncing = true;
+            resyncPending = false;
+            void reload(false).finally(() => {
+                resyncing = false;
+                if (resyncPending && !signal.aborted) {
+                    resyncPending = false;
+                    scheduleResync();
+                }
+            });
+        }, 250);
+    };
+    signal.addEventListener("abort", () => {
+        if (resyncTimer !== null) {
+            clearTimeout(resyncTimer);
+            resyncTimer = null;
+        }
+    }, {once: true});
     // 先订上再取：取之后的变化都收得到。
     const ready = (async () => {
         await Promise.all([
-            remote.events.changed.subscribe({project}, ({talk}) => take(talk), {onResync: () => void reload()}),
+            remote.events.changed.subscribe({project}, ({talk}) => take(talk), {onResync: () => void reload(true)}),
             remote.events.delta.subscribe({project}, ({kind, id, key, at, text}) => {
                 const {said} = state.value;
                 const index = said.findIndex((item) => item.id === id);
-                if (index < 0) return;
+                if (index < 0) {
+                    if (kind === "thinking" || kind === "reply") scheduleResync();
+                    return;
+                }
                 const current = said[index]!;
                 if (kind === "thinking") {
                     const before = current.thinking ?? "";
-                    if (before.length !== at) return;
+                    if (before.length !== at) {
+                        if (before.length < at) scheduleResync();
+                        return;
+                    }
                     state.value = {...state.value, said: said.with(index, {...current, thinking: before + text})};
                     return;
                 }
                 if (kind === "reply") {
                     const before = current.reply ?? "";
-                    if (before.length !== at) return;
+                    if (before.length !== at) {
+                        if (before.length < at) scheduleResync();
+                        return;
+                    }
                     state.value = {...state.value, said: said.with(index, {...current, reply: before + text})};
                     return;
                 }
