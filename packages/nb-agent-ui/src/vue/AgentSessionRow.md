@@ -57,6 +57,9 @@ type AgentSessionRowProps = {
 type AgentSessionRowEmits = {
     (e: "toggle-crew"): void;
     (e: "avatar-error", event: Event): void;
+    (e: "click", event: MouseEvent): void;
+    (e: "contextmenu", event: MouseEvent): void;
+    (e: "keydown", event: KeyboardEvent): void;
 };
 ```
 

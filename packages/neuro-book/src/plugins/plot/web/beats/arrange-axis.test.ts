@@ -12,7 +12,7 @@ import type {ArrangeAxis, AxisChapter} from "./arrange-axis";
 /** 第 4 章起是第二卷，前面多空一段，列距不等。 */
 const chapters: AxisChapter[] = [16, 334, 652, 982, 1300].map((x, at) => ({id: `c${String(at + 1)}`, order: at + 1, title: "", volumeId: at < 3 ? "v1" : "v2", x, w: 304}));
 const index = new Map(chapters.map((chapter) => [chapter.id, chapter.order]));
-const axis = (scrollX: number, viewW = 640): ArrangeAxis => ({chapters, scrollX, viewW, coveredLeft: 0, horizontal: true});
+const axis = (scrollX: number, viewW = 640): ArrangeAxis => ({chapters, scrollX, viewW, stageH: 480, coveredLeft: 0, horizontal: true});
 const coaxial = coaxialAxis(chapters, (id) => index.get(id));
 
 const bead = (at: number, nodes = 1): LaneBead => ({key: `k${String(at)}`, index: at, chapter: `c${String(at)}`, role: "plant", written: true, derived: false, nodes: Array.from({length: nodes}, () => ({}))}) as unknown as LaneBead;

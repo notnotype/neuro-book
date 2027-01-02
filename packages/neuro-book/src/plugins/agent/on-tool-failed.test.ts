@@ -134,7 +134,7 @@ describe("agentFacade.onToolFailed 真内核链路", () => {
     test("接收 toolResult 与 nestedToolResult 失败、忽略 status === ok、严禁携带 args/text/preview/details，并支持手动退订", async () => {
         const w = await openWorld();
         const received: ToolFailureNotice[] = [];
-        const unsubscribe = w.service.onToolFailed((event) => {
+        const unsubscribe = w.service.onToolFailed!((event) => {
             received.push(event);
         });
 
@@ -213,7 +213,7 @@ describe("agentFacade.onToolFailed 真内核链路", () => {
                 dependencies: [{key: agentKey}],
                 activate: (context) => {
                     // 故意不手动调用返回的退订函数，验证按调用方门面 release 时自动退订
-                    context.services.require(agentKey).onToolFailed((event) => {
+                    context.services.require(agentKey).onToolFailed!((event) => {
                         subscriberEvents.push(event);
                     });
                     return {};

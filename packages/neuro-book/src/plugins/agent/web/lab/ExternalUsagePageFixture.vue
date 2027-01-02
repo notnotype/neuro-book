@@ -303,7 +303,7 @@ host.publish(EXTERNAL_SECTION, async () => defineComponent({
 host.publish(LOCAL_SERVICE_SECTION, async () => defineComponent({
     name: "LabLocalServiceSection",
     setup: () => () => h(LocalServicePage, {
-        overview: {current: BASE_SERVICE, others: OTHER_SERVICES},
+        overview: {current: BASE_SERVICE, others: [...OTHER_SERVICES]},
         now: NOW,
         defaultExpanded: cfg.serviceExpanded === true,
         desktop: {inDesktop: true, serverOwned: true},

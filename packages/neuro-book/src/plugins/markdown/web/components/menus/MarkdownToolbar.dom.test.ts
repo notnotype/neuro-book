@@ -15,7 +15,7 @@ function fixture(options: {readonly?: boolean; linkActive?: boolean; bold?: bool
         enabled: () => true,
         hasSelection: computed(() => false),
     };
-    const entry = {id: "test.item", command: "test.command", args: {}, context: "resource", label: "插件动作", enabled: true, reason: null, shortcut: null, checked: null, icon: "i-lucide-sparkles", placement: "inline"} as const;
+    const entry = {id: "test.item", command: "test.command", args: {}, context: "resource", label: "插件动作", enabled: true, reason: null, shortcut: null, checked: null, icon: "i-lucide-sparkles", placement: "inline", showLabel: false} as const;
     const menus: EditorMenus = {
         title: (action) => action,
         label: (key) => key,

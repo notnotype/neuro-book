@@ -27,6 +27,7 @@ type BotMultibotScene = "quick-switch" | "quick-switch-320" | "rich" | "rich-360
 type Props = {
     scene?: BotMultibotScene;
     renderers?: AgentViewRenderers;
+    workbench?: BotMultibotWorkbenchParts;
 };
 ```
 

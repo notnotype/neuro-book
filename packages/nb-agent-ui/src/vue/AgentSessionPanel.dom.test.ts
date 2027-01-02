@@ -34,7 +34,7 @@ describe("AgentSessionPanel", () => {
         const view = panel();
         expect(view.findAll("[data-row-title]").map((node) => node.text())).toEqual(["今天的", "未命名会话", "昨天的", "更早的"]);
         expect(view.findAll("h1, h2, h3, h4")).toHaveLength(0);
-        expect(view.get("[data-session=a] [title='写作助手']").exists()).toBe(true);
+        expect(view.find("[data-session=a] [title='写作助手']").exists()).toBe(true);
         expect(view.findAll("[data-panel-row][aria-current=true]").map((row) => row.attributes("data-session"))).toEqual(["a"]);
         expect(view.findAll("[data-panel-row]").filter((row) => row.text().includes("已归档")).map((row) => row.attributes("data-session"))).toEqual(["d"]);
     });

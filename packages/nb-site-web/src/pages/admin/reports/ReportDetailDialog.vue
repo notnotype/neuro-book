@@ -54,10 +54,16 @@ watch(
 
 onBeforeUnmount(clearCopyFeedback);
 
-const KNOWN_CATEGORIES = new Set(["tool", "ui", "cli", "provider", "canon", "plot", "agent", "doc", "other"]);
+const KNOWN_CATEGORIES = ["tool", "ui", "cli", "provider", "canon", "plot", "agent", "doc", "other"] as const;
+type KnownCategory = (typeof KNOWN_CATEGORIES)[number];
+const KNOWN_CATEGORY_SET: ReadonlySet<string> = new Set(KNOWN_CATEGORIES);
+
+function isKnownCategory(category: string): category is KnownCategory {
+    return KNOWN_CATEGORY_SET.has(category);
+}
 
 function categoryLabel(category: string): string {
-    return KNOWN_CATEGORIES.has(category) ? t(`admin.reports.categories.${category}`) : category;
+    return isKnownCategory(category) ? t(`admin.reports.categories.${category}`) : category;
 }
 
 function formatAge(ageSec: number): string {

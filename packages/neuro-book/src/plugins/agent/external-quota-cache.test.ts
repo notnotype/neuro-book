@@ -31,8 +31,8 @@ describe("external-runtime-cache & CodexStatus 零冷启水合", () => {
     it("落盘前彻底剥离 account.email，水合后保留登录态、套餐名、模型清单与上次额度且不发起任何子进程请求", async () => {
         let stored: ExternalRuntimeCacheData = {};
         const handle = {
-            read: async () => ({status: "ok" as const, value: stored}),
-            update: async (fn: (prev: ExternalRuntimeCacheData | undefined) => ExternalRuntimeCacheData) => {
+            read: async () => ({status: "ok" as const, value: stored, revision: "1" as never}),
+            update: async (fn: (prev: ExternalRuntimeCacheData | null) => ExternalRuntimeCacheData) => {
                 stored = fn(stored);
                 return {ok: true as const, value: stored, revision: "1" as never};
             },

@@ -24,7 +24,13 @@ function field(source: unknown, key: "tool" | "category" | "errorCode" | "issue"
     return typeof value === "string" ? value : "";
 }
 
-const KNOWN_CATEGORIES = new Set(["tool", "ui", "cli", "provider", "canon", "plot", "agent", "doc", "other"]);
+const KNOWN_CATEGORIES = ["tool", "ui", "cli", "provider", "canon", "plot", "agent", "doc", "other"] as const;
+type KnownCategory = (typeof KNOWN_CATEGORIES)[number];
+const KNOWN_CATEGORY_SET: ReadonlySet<string> = new Set(KNOWN_CATEGORIES);
+
+function isKnownCategory(category: string): category is KnownCategory {
+    return KNOWN_CATEGORY_SET.has(category);
+}
 
 /** 工具结果是否带回了服务端记下的 `details` 对象：一旦有，全部字段只从它读，绝不逐字段回退到未脱敏的 `call.args`。 */
 const hasDetails = computed(() => {
@@ -38,7 +44,7 @@ const recorded = computed(() => {
     const category = field(source, "category");
     return {
         tool: field(source, "tool"),
-        category: KNOWN_CATEGORIES.has(category) ? text(`window.issues.categories.${category}`) : category,
+        category: isKnownCategory(category) ? text(`window.issues.categories.${category}`) : category,
         errorCode: field(source, "errorCode"),
         issue: field(source, "issue"),
         expected: field(source, "expected"),

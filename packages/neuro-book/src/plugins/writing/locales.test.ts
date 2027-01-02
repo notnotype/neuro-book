@@ -25,7 +25,7 @@ describe("nbook.writing 的目录", () => {
     });
 
     it("取文字函数的命名空间是插件 id，目录以中文为源语言", () => {
-        expect(writingText("commands.draft.title").ns).toBe(descriptor.id);
+        expect(writingText("actions.adopt").ns).toBe(descriptor.id);
         expect(writingCatalogs.source).toBe("zh-CN");
     });
 });

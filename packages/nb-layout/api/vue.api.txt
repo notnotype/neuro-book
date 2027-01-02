@@ -446,6 +446,7 @@ interface UseSortableOptions {
     readonly sections: () => readonly SortableSection[];
     readonly axis?: SortableAxis;
     readonly disabled?: () => boolean;
+    readonly autoScroll?: (root: HTMLElement) => ReadonlyArray<HTMLElement>;
     readonly label: (key: string) => string;
     readonly sectionLabel: (section: string) => string;
     readonly onMove: (move: SortableMove) => void | PromiseLike<unknown>;

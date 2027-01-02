@@ -22,7 +22,7 @@ import {useEditorText} from "../text";
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
 
 import {schemeTitle} from "nbook/plugins/files/shared/contracts";
-import {sceneSwitchingKey} from "nbook/plugins/workbench/web/contracts";
+import {sceneSwitchingKey} from "nbook/plugins/workbench/shared/contracts";
 import {CODE_EDITOR, editorEdgeTakenKey, editorImmersiveKey, editorMenusKey, editorToolbarSlotKey, MARKDOWN_EDITOR} from "../../shared/contracts";
 import {createWheelAccumulator} from "nbook/shared/wheel-steps";
 import {editorWheelZoomKey, wheelZoomTarget} from "../wheel-zoom";

@@ -9,9 +9,11 @@ import {provideMarkdownHost} from "@notnotype/nb-markdown/host";
 import {PromptEditor, PromptTextView} from "@notnotype/nb-markdown/prompt";
 import type {AgentViewRenderers} from "@notnotype/nb-agent-ui/vue";
 
-import BotMultibotShowcase, {type BotMultibotScene} from "nbook/plugins/agent/web/components/BotMultibotShowcase.vue";
+import BotMultibotShowcase, {type BotMultibotScene, type BotMultibotWorkbenchParts} from "nbook/plugins/agent/web/components/BotMultibotShowcase.vue";
 import {type LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 import {nbookMarkdownHost} from "nbook/plugins/markdown/web/host";
+import WorkbenchAuxiliaryHeader from "nbook/plugins/workbench/web/components/WorkbenchAuxiliaryHeader.vue";
+import WorkbenchPanelHead from "nbook/plugins/workbench/web/components/WorkbenchPanelHead.vue";
 import {providerIcon} from "nbook/ui/provider-icons";
 
 const props = defineProps<LabFixtureProps>();
@@ -26,6 +28,11 @@ const renderers: AgentViewRenderers = {
     promptTextView: PromptTextView,
 };
 
+const workbenchParts: BotMultibotWorkbenchParts = {
+    auxiliaryHeader: WorkbenchAuxiliaryHeader,
+    panelHead: WorkbenchPanelHead,
+};
+
 const SCENES = new Set<BotMultibotScene>(["quick-switch", "quick-switch-320", "rich", "rich-360", "rich-wide", "fault", "qq-float-wide", "qq-float-narrow", "quick-switch-english"]);
 const activeScene = computed<BotMultibotScene>(() => {
     const raw = (props.input?.props?.["scene"] as string | undefined) ?? props.scene;
@@ -34,5 +41,5 @@ const activeScene = computed<BotMultibotScene>(() => {
 </script>
 
 <template>
-    <BotMultibotShowcase class="h-full w-full" data-lab-subject :scene="activeScene" :renderers="renderers" />
+    <BotMultibotShowcase class="h-full w-full" data-lab-subject :scene="activeScene" :renderers="renderers" :workbench="workbenchParts" />
 </template>

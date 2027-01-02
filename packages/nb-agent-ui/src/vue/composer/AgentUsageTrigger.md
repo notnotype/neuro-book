@@ -15,6 +15,8 @@ type AgentUsageTriggerProps = {
     ctx: AgentConversationContext;
     /** 按钮的读屏名，必填：看得见的只有数字。 */
     label: string;
+    /** 可选悬停提示。 */
+    title?: string;
 };
 ```
 

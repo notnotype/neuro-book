@@ -8,7 +8,7 @@ import {describe, expect, it} from "bun:test";
 import type {MenuEntry} from "./menu-model";
 import {withNativeEditing} from "./menu-model";
 
-const entry = (id: string, label: string, extra: Partial<MenuEntry> = {}): MenuEntry => ({id, command: id, args: {}, context: null, label, enabled: true, reason: null, shortcut: null, checked: null, icon: null, placement: "inline", ...extra});
+const entry = (id: string, label: string, extra: Partial<MenuEntry> = {}): MenuEntry => ({id, command: id, args: {}, context: null, label, enabled: true, reason: null, shortcut: null, checked: null, icon: null, placement: "inline", showLabel: false, ...extra});
 
 describe("Spec ui.workbench-shell 外壳四输出 29：原生输入框", () => {
     it("焦点在原生输入框里时撤销、重做禁用并带原因，其余条目与分组不变", () => {

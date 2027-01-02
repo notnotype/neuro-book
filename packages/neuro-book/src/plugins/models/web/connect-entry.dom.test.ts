@@ -109,15 +109,15 @@ describe("ConnectPanelHost ChatGPT 账号入口防竞态与回退", () => {
         const snapshotGate = new Promise<void>((resolve) => {
             releaseSnapshot = resolve;
         });
-        let pushedListener: ((snapshot: ModelsSnapshot) => void) | null = null;
+        const hooks: {pushedListener: ((snapshot: ModelsSnapshot) => void) | null} = {pushedListener: null};
         const remote = new Proxy(base, {
             get(target, prop, receiver) {
                 if (prop === "events") {
                     return {
                         changed: {
                             subscribe: async (_input: Record<string, never>, listener: (s: ModelsSnapshot) => void) => {
-                                pushedListener = listener;
-                                return {ok: true as const, value: {release: () => { pushedListener = null; }}};
+                                hooks.pushedListener = listener;
+                                return {ok: true as const, value: {release: () => { hooks.pushedListener = null; }}};
                             },
                         },
                     };
@@ -144,7 +144,7 @@ describe("ConnectPanelHost ChatGPT 账号入口防竞态与回退", () => {
         await flushPromises();
 
         // 先推来含 chatgpt 的新快照，再放行晚到的旧空快照：状态必须保持 added，点击复用已有 chatgpt。
-        pushedListener?.({...SAMPLE_SNAPSHOT, providers: [loginProvider("chatgpt")]});
+        hooks.pushedListener?.({...SAMPLE_SNAPSHOT, providers: [loginProvider("chatgpt")]});
         await flushPromises();
         expect(wrapper.get("[data-chatgpt-state]").attributes("data-chatgpt-state")).toBe("added");
 
@@ -159,19 +159,18 @@ describe("ConnectPanelHost ChatGPT 账号入口防竞态与回退", () => {
 
     it("新建 chatgpt：等包含新 id 的快照推送到达后再调 openSettings(id)；addProvider 失败时回退 openSettings('add')", async () => {
         const fake = createFakeModelsRemote({...SAMPLE_SNAPSHOT, providers: []});
-        let pushedListener: ((snapshot: ModelsSnapshot) => void) | null = null;
-        let pendingPush: (() => void) | null = null;
+        const hooks: {pushedListener: ((snapshot: ModelsSnapshot) => void) | null; pendingPush: (() => void) | null} = {pushedListener: null, pendingPush: null};
         const remote = new Proxy(fake.remote, {
             get(target, prop, receiver) {
                 if (prop === "events") {
                     return {
                         changed: {
                             subscribe: async (_input: Record<string, never>, listener: (s: ModelsSnapshot) => void) => {
-                                pushedListener = (snap) => {
+                                hooks.pushedListener = (snap) => {
                                     // 把 addProvider 触发的快照推送扣住，验证 openSettings 一定会等推送落位。
-                                    pendingPush = () => listener(snap);
+                                    hooks.pendingPush = () => listener(snap);
                                 };
-                                return {ok: true as const, value: {release: () => { pushedListener = null; }}};
+                                return {ok: true as const, value: {release: () => { hooks.pushedListener = null; }}};
                             },
                         },
                     };
@@ -179,9 +178,9 @@ describe("ConnectPanelHost ChatGPT 账号入口防竞态与回退", () => {
                 if (prop === "addProvider") {
                     return async (input: Parameters<ModelsRemote["addProvider"]>[0]) => {
                         const res = await target.addProvider(input);
-                        if (res.ok && pushedListener !== null) {
+                        if (res.ok && hooks.pushedListener !== null) {
                             const snap = await target.snapshot({});
-                            if (snap.ok) pushedListener(snap.value);
+                            if (snap.ok) hooks.pushedListener(snap.value);
                         }
                         return res;
                     };
@@ -211,9 +210,9 @@ describe("ConnectPanelHost ChatGPT 账号入口防竞态与回退", () => {
         await wrapper.get("[data-trigger-signin]").trigger("click");
         await flushPromises();
         expect(opened).toEqual([]);
-        expect(pendingPush).not.toBeNull();
+        expect(hooks.pendingPush).not.toBeNull();
 
-        pendingPush?.();
+        hooks.pendingPush?.();
         await flushPromises();
         expect(opened).toEqual(["chatgpt"]);
     });

@@ -27,7 +27,7 @@ import {providerIcon} from "nbook/ui/provider-icons";
 import {provideAgentPageText} from "./agent-page-text";
 
 /** 与工作台给视图的标题区同一个形状（`PanelHeadSlots`）。 */
-type HeadSlots = {readonly start: HTMLElement; readonly title: HTMLElement; readonly afterTitle?: HTMLElement; readonly end: HTMLElement; readonly handle: HTMLElement};
+type HeadSlots = {readonly start: HTMLElement | null; readonly title: HTMLElement | null; readonly afterTitle?: HTMLElement | null; readonly end: HTMLElement | null; readonly handle: HTMLElement | null};
 
 const props = defineProps<{
     slots: HeadSlots | null;
@@ -174,7 +174,8 @@ const face = ref("chat");
 const targets = computed(() => {
     if (props.slots === null) return null;
     const {start, title, afterTitle, end, handle} = props.slots;
-    return {start, title, ...(afterTitle === undefined ? {} : {afterTitle}), end, anchor: handle};
+    if (start === null || title === null || end === null || handle === null) return null;
+    return {start, title, ...(afterTitle == null ? {} : {afterTitle}), end, anchor: handle};
 });
 </script>
 
@@ -197,11 +198,11 @@ const targets = computed(() => {
             </template>
         </AgentConversationView>
         <template v-if="props.slots !== null">
-            <Teleport :to="props.slots.title"><span class="ide-classic-chat__chevron i-lucide-chevron-down" aria-hidden="true" /></Teleport>
-            <Teleport v-if="props.slots.afterTitle !== undefined" :to="props.slots.afterTitle">
+            <Teleport v-if="props.slots.title !== null" :to="props.slots.title"><span class="ide-classic-chat__chevron i-lucide-chevron-down" aria-hidden="true" /></Teleport>
+            <Teleport v-if="props.slots.afterTitle != null" :to="props.slots.afterTitle">
                 <BotQuickSwitch class="ide-classic-chat__quick" :contacts="CONTACTS" current-key="lyra" :include-current="false" :host-el="props.slots.afterTitle" label="高频搭子快切" />
             </Teleport>
-            <Teleport :to="props.slots.end"><IconButton class="ide-classic-chat__new" size="xs" icon-class="i-lucide-plus" title="新开一场对话" aria-label="新开一场对话" data-ide-classic-new data-bot-head-new /></Teleport>
+            <Teleport v-if="props.slots.end !== null" :to="props.slots.end"><IconButton class="ide-classic-chat__new" size="xs" icon-class="i-lucide-plus" title="新开一场对话" aria-label="新开一场对话" data-ide-classic-new data-bot-head-new /></Teleport>
         </template>
     </div>
 </template>

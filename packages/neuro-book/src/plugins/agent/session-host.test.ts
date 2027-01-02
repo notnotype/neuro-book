@@ -4088,18 +4088,19 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         const ownedId = created.value.id;
         const {client} = await w.window("owned-tree");
         // 子会话由真实的派发工具建出：树根有归属的，与树根没有归属的各一个。
-        const spawnChild = async (parent: SessionApi, prompt: string): Promise<string> => {
+        // 每次派发给父会话互不包含的触发语并用 scriptFor 隔离队列：前一个 async 子会话收口唤醒父会话时不会抢走后一次的 agent_spawn 脚本。
+        const spawnChild = async (parent: SessionApi, trigger: string, prompt: string): Promise<string> => {
             endpoint.scriptFor(prompt, "好的");
-            endpoint.script({tool: "agent_spawn", args: {profile: "nbook.agent.adhoc", prompt, initial: {role: "设定核对员"}, async: true}}, "派出去了");
-            const sent = await parent.send({commandId: crypto.randomUUID(), input: {text: "派一个"}});
+            endpoint.scriptFor(trigger, {tool: "agent_spawn", args: {profile: "nbook.agent.adhoc", prompt, initial: {role: "设定核对员"}, async: true}}, "派出去了");
+            const sent = await parent.send({commandId: crypto.randomUUID(), input: {text: trigger}});
             if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
             await parent.waitRun(sent.value.runId);
             const tree = await client.tree({sessionId: parent.id});
             if (!tree.ok || tree.value.length !== 1) throw new Error(JSON.stringify(tree));
             return tree.value[0]!.id;
         };
-        const ownedChild = await spawnChild(created.value, "核对一下甲");
-        const plainChild = await spawnChild(plain.value, "核对一下乙");
+        const ownedChild = await spawnChild(created.value, "派甲", "核对一下甲");
+        const plainChild = await spawnChild(plain.value, "派乙", "核对一下乙");
         const owners = await ownersFor(w, {lyra: {name: "星璃"}});
         const h = await harness(w, {owners});
         expect(h.host.ownedTree.value).toBe(false);

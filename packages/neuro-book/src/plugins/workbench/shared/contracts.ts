@@ -1,6 +1,7 @@
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
+import type {InjectionKey} from "vue";
 import type {Ref} from "@vue/reactivity";
 import {defineDropKind} from "@notnotype/nb-layout";
 import type {GridDropPoint} from "@notnotype/nb-layout";
@@ -40,6 +41,9 @@ export {WORKBENCH_HOME_POINT, WORKBENCH_PATH} from "./home";
 export type {HomeDeclaration} from "./home";
 export {WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT} from "./menus";
 export type {TitlebarMenuGroup, TitlebarMenuItemDeclaration, ViewTitleItemDeclaration} from "./menus";
+
+/** 工作台正在切景/切模式（`WorkbenchShell` 提供）：编辑组在切景期间跳过自带 140ms 淡入，把入场动效交由统一的场景切换动画控制器。 */
+export const sceneSwitchingKey: InjectionKey<() => boolean> = Symbol("nbook.workbench/scene-switching");
 
 /** 贡献点 id。 */
 export const WORKBENCH_PAGES_POINT = "workbench.pages";

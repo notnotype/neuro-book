@@ -47,7 +47,7 @@ const toolName = (id: string): string => (id.startsWith("story.") ? id.slice("st
 /**
  * 网页画的消息，去掉每份日志各不相同的东西（id、时间、用量与耗时、模型名、调用 id、工具调用的 invocation）。`request` 也去掉：
  * 它让界面打开那次请求的查看器，查看器读 `modelStarted` 记的请求原文；旧日志没有存请求原文，迁移不合成 `modelStarted`，
- * 迁移过来的回复本来就没有可看的请求。
+ * 迁移过来的回复本来就没有可看的请求。`detail` 也去掉：旧日志里失败记录只有当时的错误文案，没有新引擎的错误码与环境变量提示。
  */
 function drawn(events: readonly LogEvent[]): {messages: unknown[]; problems: readonly unknown[]} {
     const transcript = createKernelTranscript({toolName});
@@ -57,7 +57,7 @@ function drawn(events: readonly LogEvent[]): {messages: unknown[]; problems: rea
         if (typeof value !== "object" || value === null) return value;
         return Object.fromEntries(
             Object.entries(value)
-                .filter(([key]) => !["id", "timestamp", "usage", "model", "durationMs", "startedAt", "endedAt", "callId", "toolCallId", "invocation", "request"].includes(key))
+                .filter(([key]) => !["id", "timestamp", "usage", "model", "durationMs", "startedAt", "endedAt", "callId", "toolCallId", "invocation", "request", "detail"].includes(key))
                 .map(([key, item]) => [key, strip(item)]),
         );
     };

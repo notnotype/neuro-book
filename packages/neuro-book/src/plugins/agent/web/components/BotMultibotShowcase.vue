@@ -5,7 +5,7 @@
  * - 工作台画布上打开的 QQ 式双栏独立沟通浮窗（840px 双栏 + 560px 自动单栏抽屉 + 一键停靠回右栏）。
  * 全部挂载真实产品组件并共享同一份多 Bot 会话与草稿状态。
  */
-import {computed, nextTick, ref, shallowRef, watch} from "vue";
+import {computed, nextTick, ref, shallowRef, watch, type Component} from "vue";
 import {IconButton, Popover, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {
@@ -28,8 +28,6 @@ import {
 
 import type {ViewHead, ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 import type {AuxiliaryHeaderEntry} from "nbook/plugins/workbench/web/auxiliary-header";
-import WorkbenchAuxiliaryHeader from "nbook/plugins/workbench/web/components/WorkbenchAuxiliaryHeader.vue";
-import WorkbenchPanelHead from "nbook/plugins/workbench/web/components/WorkbenchPanelHead.vue";
 
 import {AGENT_MODE_NAMES} from "../../shared/permissions";
 import {APPROVAL_OPTIONS} from "../session-settings";
@@ -43,12 +41,20 @@ import {AVATAR_AYAN, AVATAR_LYRA, AVATAR_NOVA, AVATAR_XIAOMAN, NOW, RUNTIME, tri
 
 export type BotMultibotScene = "quick-switch" | "quick-switch-320" | "rich" | "rich-360" | "rich-wide" | "fault" | "qq-float-wide" | "qq-float-narrow" | "quick-switch-english";
 
+export type BotMultibotWorkbenchParts = {
+    readonly auxiliaryHeader: Component;
+    readonly panelHead: Component;
+};
+
 const props = withDefaults(defineProps<{
     scene?: BotMultibotScene;
     renderers?: AgentViewRenderers;
+    /** 宿主工作台头部零件，由 Lab 夹具注入以避免跨插件运行时直接导入工作台组件。 */
+    workbench?: BotMultibotWorkbenchParts;
 }>(), {
     scene: "quick-switch",
     renderers: undefined,
+    workbench: undefined,
 });
 
 const t = useAgentPageText();
@@ -406,8 +412,8 @@ const hostMenu = computed<readonly DropdownMenuItemData[]>(() => [
 ]);
 
 const auxiliaryEntries = computed<readonly AuxiliaryHeaderEntry[]>(() => [
-    {id: "nbook.agent.conversation", viewId: "nbook.agent.conversation", role: "chat", label: english.value ? "Chat" : "对话", tooltip: english.value ? "Chat" : "对话", icon: "i-lucide-messages-square", pressed: true, pinned: false, waiting: waitingTotal.value, detail: null, external: false},
-    {id: "nbook.canon.now", viewId: "nbook.canon.now", role: "tool", label: english.value ? "Now & Canon" : "此刻与设定", tooltip: english.value ? "Now & Canon" : "此刻与设定", icon: "i-lucide-book-marked", pressed: false, pinned: false, waiting: 0, detail: "第 42 章在场 3 项", external: false},
+    {id: "nbook.agent.conversation", viewId: "nbook.agent.conversation", role: "chat", label: english.value ? "Chat" : "对话", tooltip: english.value ? "Chat" : "对话", icon: "i-lucide-messages-square", current: true, pressed: true, pinned: false, waiting: waitingTotal.value, detail: null, external: false},
+    {id: "nbook.canon.now", viewId: "nbook.canon.now", role: "tool", label: english.value ? "Now & Canon" : "此刻与设定", tooltip: english.value ? "Now & Canon" : "此刻与设定", icon: "i-lucide-book-marked", current: false, pressed: false, pinned: false, waiting: 0, detail: "第 42 章在场 3 项", external: false},
 ]);
 
 const auxLabels = computed(() => ({
@@ -545,16 +551,18 @@ void _headShape;
                 :data-rail-width="railWidth"
             >
                 <!-- 可切换的右栏第一层区域切换栏（严格只显示容器/工具名，零 Bot 人名或头像混入） -->
-                <div v-if="twoTierDemo" class="mb-host__tier1">
-                    <WorkbenchAuxiliaryHeader :entries="auxiliaryEntries" :labels="auxLabels" />
+                <div v-if="twoTierDemo && props.workbench !== undefined" class="mb-host__tier1">
+                    <component :is="props.workbench.auxiliaryHeader" :entries="auxiliaryEntries" :labels="auxLabels" />
                 </div>
 
                 <!-- 第二层：对话视图自己的头（含当前微抬名牌 + 高频 Bot 小头像快切 + 分区浮片 + 新建/更多） -->
                 <div
+                    v-if="props.workbench !== undefined"
                     class="mb-host__panel-head"
                     :style="{'--workbench-panel-head-height': twoTierDemo ? '34px' : '46px'}"
                 >
-                    <WorkbenchPanelHead
+                    <component
+                        :is="props.workbench.panelHead"
                         panel-id="auxiliarybar"
                         :label="english ? 'Chat' : '对话'"
                         :tabs="[{id: 'view:nbook.agent.conversation', label: english ? 'Chat' : '对话', icon: 'i-lucide-messages-square'}]"
@@ -563,7 +571,7 @@ void _headShape;
                         title-only
                         :view-head="{key: 'chat-head', popup: {expanded: rosterOpen}, align: 'start'}"
                         @activate="rosterOpen = !rosterOpen"
-                        @head-slots="(slots) => (headSlots = slots)"
+                        @head-slots="(slots: ViewHeadSlots) => (headSlots = slots)"
                     />
                 </div>
 

@@ -87,14 +87,14 @@ async function world(options: WorldOptions = {}): Promise<AgentWorld> {
     const bookPath = join(base, "Book");
     const bookRecord = {id: "P", name: "book", path: bookPath};
     const bookProjects: ProjectsService = {
-        list: async () => ({ok: true, value: [{...bookRecord, state: "running", generation: 1, metadata: {title: null, description: null, color: null, cover: null}}]}),
+        list: async () => ({ok: true, value: [{...bookRecord, state: "running", generation: 1, pid: null}]}),
         resolve: async (ref) => ({ok: true, value: ref === "P" || ref === "book" ? bookRecord : null}),
         acquire: async (ref) => (ref === "P" || ref === "book"
             ? {status: "acquired", lease: {id: "P", name: "book", generation: 1, revoked: new AbortController().signal, release: () => undefined}}
             : {status: "rejected", reason: "unknown-project", detail: ref}),
         register: async () => ({ok: false, reason: "invalid-path", detail: "unused"}),
         readMetadata: async () => ({ok: false, reason: "unknown-project", detail: "unused"}),
-        create: async () => ({ok: false, reason: "invalid-path", detail: "unused"}),
+        create: async () => ({ok: false, reason: "write-failed", detail: "unused"}),
         updateMetadata: async () => ({ok: false, reason: "unknown-project", detail: "unused"}),
         unregister: async () => ({ok: false, reason: "unknown-project", detail: "unused"}),
     };

@@ -16,9 +16,10 @@ export interface DownloadFileRequest {
 export type DownloadFile = (file: DownloadFileRequest) => void;
 
 export function browserDownloadFile(win: Window): DownloadFile {
+    const urlApi = (win as Window & typeof globalThis).URL;
     return ({filename, content, mimeType}) => {
         const blob = new Blob([content], {type: mimeType});
-        const url = win.URL.createObjectURL(blob);
+        const url = urlApi.createObjectURL(blob);
         const link = win.document.createElement("a");
         link.href = url;
         link.download = filename;
@@ -28,7 +29,7 @@ export function browserDownloadFile(win: Window): DownloadFile {
             link.click();
         } finally {
             link.remove();
-            win.setTimeout(() => win.URL.revokeObjectURL(url), REVOKE_OBJECT_URL_DELAY_MS);
+            win.setTimeout(() => urlApi.revokeObjectURL(url), REVOKE_OBJECT_URL_DELAY_MS);
         }
     };
 }

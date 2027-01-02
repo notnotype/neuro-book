@@ -56,7 +56,13 @@ const props = withDefaults(defineProps<{
     highlight?: boolean;
 }>(), {icon: "i-lucide-message-circle", avatar: null, initial: null, iconTitle: undefined, host: null, status: "idle", lit: undefined, summary: "", aside: "", unread: false, unreadLabel: undefined, count: 0, current: false, archived: false, dimmed: false, crew: null, level: 0, strong: false, highlight: false});
 
-const emit = defineEmits<{"toggle-crew": []; "avatar-error": [event: Event]}>();
+const emit = defineEmits<{
+    "toggle-crew": [];
+    "avatar-error": [event: Event];
+    click: [event: MouseEvent];
+    contextmenu: [event: MouseEvent];
+    keydown: [event: KeyboardEvent];
+}>();
 const slots = defineSlots<{
     /** 标题后面的小标记。 */
     mark?(): unknown;
@@ -83,7 +89,15 @@ const hint = computed(() => (props.summary === "" ? props.title : `${props.title
         :data-row-status="props.status"
         :data-row-level="props.level"
     >
-        <button type="button" class="acv-row__open nb-ui-focus-ring-inset" :aria-current="props.current ? 'true' : undefined" v-bind="openAttrs">
+        <button
+            type="button"
+            class="acv-row__open nb-ui-focus-ring-inset"
+            :aria-current="props.current ? 'true' : undefined"
+            v-bind="openAttrs"
+            @click="emit('click', $event)"
+            @contextmenu="emit('contextmenu', $event)"
+            @keydown="emit('keydown', $event)"
+        >
             <span class="acv-row__lead" :title="props.iconTitle">
                 <img v-if="props.avatar !== null" :src="props.avatar" alt="" class="acv-row__avatar" @error="emit('avatar-error', $event)">
                 <span v-else-if="props.initial !== null" class="acv-row__avatar acv-row__initial" aria-hidden="true">{{ props.initial }}</span>

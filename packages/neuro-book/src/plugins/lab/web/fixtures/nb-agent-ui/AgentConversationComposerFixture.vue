@@ -54,7 +54,7 @@ function toggleRun() {
 
 /** 单挂的输入框没有对话视图替它打开原图预览；预览请求只记在事件页签里。 */
 function onAction(action: ViewAction) {
-    if (action.type === "image.preview") return;
+    if (action.type === "image.preview" || action.type === "model.pick") return;
     host.handle(action);
 }
 </script>

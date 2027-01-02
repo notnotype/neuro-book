@@ -1525,7 +1525,7 @@ describe("模型铭牌、轮末汇总与出错气泡", () => {
 
     it("最新一轮出错：重试发 run.continue，换模型打开选模型，详情写状态码与原文；有故障浮签时只留文字与详情，历史里的出错也一样", async () => {
         const error: MessageView = {kind: "error", id: "e1", timestamp: 3, message: "模型服务出错（400）。", retryable: true, detail: {status: 400, message: "invalid argument"}};
-        const base = {...context(), composer: composerOf({resume: "error", roles: [{key: "role:main", name: "主力"}]}), messages: [context().messages[0]!, error]};
+        const base = {...context(), composer: composerOf({resume: "error", roles: [{key: "role:main", name: "主力", axis: "gradient", modelLabel: "M"}]}), messages: [context().messages[0]!, error]};
         const view = mountView("zh-CN", {}, {ctx: base});
         await view.get("[data-error-retry]").trigger("click");
         expect(view.emitted("action")).toContainEqual([{type: "run.continue"}]);

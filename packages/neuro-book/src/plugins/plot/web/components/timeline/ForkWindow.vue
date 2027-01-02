@@ -449,7 +449,8 @@ const topoBadge = computed<{readonly tone: "accent" | "warning" | "danger"; read
     if (refused.value && editing.value === null) {
         return {tone: "danger", label: t("time.fork.topoBadgeConflict")};
     }
-    if (rollback.value) {
+    const forkType = form.value.type;
+    if (forkType === "rollback") {
         if (landing.value?.late) return {tone: "warning", label: t("time.fork.topoBadgeEarly")};
         if (backGapText.value !== "") return {tone: "accent", label: t("time.fork.topoBadgeBack", {gap: backGapText.value})};
         return {tone: "accent", label: activeTypeLabel.value};
@@ -490,7 +491,8 @@ const summarySentence = computed(() => {
             ? t("time.quoted", {text: clip(texts.value.get(form.value.cut) ?? form.value.cut, 10)})
             : t("time.fork.summary.unsetCut");
 
-    if (rollback.value) {
+    const forkType = form.value.type;
+    if (forkType === "rollback") {
         const triggerText =
             form.value.trigger !== ""
                 ? t("time.quoted", {text: clip(texts.value.get(form.value.trigger) ?? form.value.trigger, 9)})
@@ -532,12 +534,12 @@ const summarySentence = computed(() => {
     } else if (copied.value.size > 0) {
         tail = t("time.fork.summary.withCopied", {count: copied.value.size});
     } else {
-        tail = t(`time.fork.summary.tail.${form.value.type}`);
+        tail = t(`time.fork.summary.tail.${forkType}`);
     }
 
     return t("time.fork.summary.nonRollback", {
         cut: cutText,
-        lineType: t(`time.fork.typeLineInSentence.${form.value.type}`),
+        lineType: t(`time.fork.typeLineInSentence.${forkType}`),
         tail,
     });
 });

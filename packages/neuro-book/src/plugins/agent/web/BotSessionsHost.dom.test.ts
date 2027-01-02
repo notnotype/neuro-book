@@ -80,7 +80,7 @@ function mountHost() {
         setup() {
             provideText(testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs}));
             return () => h(BotSessionsHost, {
-                context, hostOf: () => ({key: "neurobook", label: "NeuroBook 托管", icon: {kind: "class", name: "x"}}), host, opener, now: 10_000, providers: providers.value, externalUnread: () => false, statusOf: () => null, trees,
+                context, hostOf: () => ({key: "neurobook", label: "NeuroBook 托管", icon: {kind: "class" as const, name: "x"}}), host, opener, now: 10_000, providers: providers.value, externalUnread: () => false, statusOf: () => null, trees,
                 treesHost: {showWork: () => undefined, stopWork: () => undefined, openFile: () => undefined},
                 highlight, opening: () => void calls.push("opening"), opened: () => void calls.push("opened"), notify: () => undefined,
             });

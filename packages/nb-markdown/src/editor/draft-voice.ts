@@ -84,8 +84,15 @@ export function readDraft(raw: string, options: {readonly original?: string; rea
         if (/[a-z0-9]/iu.test(before) && /[a-z0-9]/iu.test(after)) continue;
         // 先收前面开着的，收不完的再当开头。`**他说*快*走**`：两头都有字的一颗与两颗星凑成三颗时不是一对（CommonMark 的规则）。
         while (!/\s/u.test(before) && run.to > run.from) {
-            const index = open.findLastIndex((item) => !run.opens || (item.to - item.from + run.to - run.from) % 3 !== 0 || (item.to - item.from) % 3 === 0);
-            const last = open[index];
+            let index = -1;
+            for (let i = open.length - 1; i >= 0; i -= 1) {
+                const item = open[i]!;
+                if (!run.opens || (item.to - item.from + run.to - run.from) % 3 !== 0 || (item.to - item.from) % 3 === 0) {
+                    index = i;
+                    break;
+                }
+            }
+            const last = index >= 0 ? open[index] : undefined;
             if (last === undefined) break;
             open.length = index + 1;
             const size = Math.min(2, last.to - last.from, run.to - run.from);

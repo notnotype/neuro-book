@@ -1,4 +1,4 @@
-import type {Component, InjectionKey, Ref} from "vue";
+import type {Component, Ref} from "vue";
 
 import type {LayoutDropAction} from "@notnotype/nb-workbench-layout";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
@@ -33,8 +33,7 @@ export interface WorkbenchRoot {
 
 export const workbenchRootKey: ServiceKey<WorkbenchRoot> = defineServiceKey<WorkbenchRoot>("nbook.workbench/root");
 
-/** 工作台正在切景/切模式（`WorkbenchShell` 提供）：编辑组在切景期间跳过自带 140ms 淡入，把入场动效交由统一的场景切换动画控制器。 */
-export const sceneSwitchingKey: InjectionKey<() => boolean> = Symbol("nbook.workbench/scene-switching");
+export {sceneSwitchingKey} from "../shared/contracts";
 
 /** 视图贡献的实现（docs/specs/workbench/views.md）：只取得组件定义，实例由工作台创建；首次有效可见时才调用。 */
 export interface ViewImplementation {

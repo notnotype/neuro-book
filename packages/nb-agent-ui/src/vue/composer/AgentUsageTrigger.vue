@@ -10,7 +10,7 @@ import AgentUsageCard from "../stream/AgentUsageCard.vue";
 /** 根是按钮加浮层两个节点：attrs 落在按钮上。 */
 defineOptions({name: "AgentUsageTrigger", inheritAttrs: false});
 
-const props = defineProps<{ctx: AgentConversationContext; label: string}>();
+const props = defineProps<{ctx: AgentConversationContext; label: string; title?: string}>();
 
 const {t} = useAgentText();
 const open = ref(false);
@@ -18,7 +18,7 @@ const anchor = shallowRef<HTMLElement | null>(null);
 </script>
 
 <template>
-    <button ref="anchor" type="button" class="acv-usage-trigger nb-ui-focus-ring" aria-haspopup="dialog" :aria-expanded="open" :aria-label="props.label" v-bind="$attrs" @click="open = !open">
+    <button ref="anchor" type="button" class="acv-usage-trigger nb-ui-focus-ring" aria-haspopup="dialog" :aria-expanded="open" :aria-label="props.label" :title="props.title" v-bind="$attrs" @click="open = !open">
         <slot />
     </button>
     <Popover :open="open && anchor !== null" :anchor="anchor" side="top" align="end" :label="t('usage.session')" content-class="acv-usage-trigger__card" @update:open="(next: boolean) => (open = next)">
