@@ -158,6 +158,7 @@
             "reply": "Reply",
             "history": "History {{count}}",
             "newTopic": "New topic",
+            "loadComments": "Load {{count}} comments",
             "collapseHint": "Collapse to dock bar (Esc)"
         },
         "session": {
@@ -193,15 +194,6 @@
             "desc": "Enable at least one model to use inline editing and chat. Keys are stored locally.",
             "retry": "Check again",
             "setup": "Configure models"
-        },
-        "guide": {
-            "ask": "Ask about chapter",
-            "audit": "Review chapter",
-            "continue": "Continue here",
-            "comments": "Load {{count}} comments",
-            "askPrompt": "Do the pacing and character reactions in this chapter feel natural?",
-            "auditPrompt": "Read this chapter and polish sentences that drag or spell out emotion too plainly",
-            "continuePrompt": "Continue writing the next paragraph from the cursor"
         },
         "editor": {
             "expand": "Expand multiline editor",

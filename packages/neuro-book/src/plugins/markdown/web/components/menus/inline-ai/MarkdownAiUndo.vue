@@ -91,16 +91,16 @@ const progressStyle = computed(() => ({
     border-radius: var(--radius-menu);
     background: linear-gradient(
         180deg,
-        color-mix(in srgb, var(--bg-subtle) 70%, var(--bg-main)),
-        color-mix(in srgb, var(--bg-main) 55%, var(--bg-hover))
+        color-mix(in srgb, var(--bg-panel) 94%, var(--bg-subtle)),
+        color-mix(in srgb, var(--bg-sidebar) 62%, var(--bg-panel))
     );
     -webkit-backdrop-filter: var(--overlay-blur);
     backdrop-filter: var(--overlay-blur);
     box-shadow:
-        0 0 0 1px color-mix(in srgb, var(--shadow-color) 20%, transparent),
-        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 88%, transparent),
-        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 11%, transparent),
-        0 12px 26px -8px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+        0 0 0 1px color-mix(in srgb, var(--shadow-color) 13%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 96%, transparent),
+        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+        0 12px 26px -8px color-mix(in srgb, var(--shadow-color) 13%, transparent);
     color: var(--text-main);
     font-size: var(--text-xs);
     white-space: nowrap;

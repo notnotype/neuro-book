@@ -1052,3 +1052,71 @@ test("R7 呼吸式轻舱：7 任务共用下拉、模型选择器、⤢ 大框�
     await page.setViewportSize({width: 1440, height: 900});
     await page.locator("[data-inline-ai-reject]").click();
 });
+
+test("在写作助手展开、连续多行打字、删字、切任务与收起全程不滚动正文（0px 偏移）", async ({page}) => {
+    await setAssist("light");
+    const chapterFile = join(book, CHAPTER);
+    const originalFile = await readFile(chapterFile, "utf8");
+    const extraParagraphs = Array.from({length: 30}, (_, index) => `第${String(index + 1)}段：窗外细雨未停，星瑕把茶杯放回桌面，听见楼道里传来轻轻的脚步声。`).join("\n\n");
+    const longChapter = `${originalFile.replace(/<comment[^>]*>([\s\S]*?)<\/comment>/gu, "$1").trim()}\n\n${extraParagraphs}\n`;
+    await writeFile(chapterFile, longChapter, "utf8");
+    try {
+        await openChapter(page);
+
+        const scrollInfo = () => prose(page).evaluate((root) => {
+            let scroller: HTMLElement | null = root.parentElement;
+            while (scroller !== null && (!/auto|scroll/u.test(getComputedStyle(scroller).overflowY) || scroller.scrollHeight <= scroller.clientHeight)) {
+                scroller = scroller.parentElement;
+            }
+            return scroller === null ? null : {top: Math.round(scroller.scrollTop), max: scroller.scrollHeight - scroller.clientHeight};
+        });
+        const setScrollTop = (top: number) => prose(page).evaluate((root, targetTop) => {
+            let scroller: HTMLElement | null = root.parentElement;
+            while (scroller !== null && (!/auto|scroll/u.test(getComputedStyle(scroller).overflowY) || scroller.scrollHeight <= scroller.clientHeight)) {
+                scroller = scroller.parentElement;
+            }
+            if (scroller !== null) scroller.scrollTop = targetTop;
+        }, top);
+
+        await expect.poll(async () => (await scrollInfo())?.max ?? 0).toBeGreaterThan(400);
+
+        for (const startScroll of [0, 200]) {
+            await setScrollTop(startScroll);
+            await frames(page);
+            const before = (await scrollInfo())!.top;
+
+            // 1. 展开底条
+            await page.locator("[data-inline-ai-dock]").first().click();
+            await expect(page.locator("[data-inline-ai-box]")).toBeVisible();
+            await expect(page.locator("[data-inline-ai-guide]")).toHaveCount(0);
+            await frames(page);
+            expect((await scrollInfo())!.top).toBe(before);
+
+            // 2. 聚焦输入并连续输入多段文字（含 Shift+Enter 换行增高）
+            await line(page).click();
+            await page.keyboard.type("帮我看看这一段的情绪收放是否自然");
+            await page.keyboard.press("Shift+Enter");
+            await page.keyboard.type("再补一个动作细节，让节奏慢下来");
+            await page.keyboard.press("Shift+Enter");
+            await page.keyboard.type("第三行继续补充氛围");
+            await frames(page);
+            expect((await scrollInfo())!.top).toBe(before);
+
+            // 3. 删除文字并切换任务模式
+            await page.keyboard.press("Control+a");
+            await page.keyboard.press("Backspace");
+            await page.locator("[data-inline-ai-task]").click();
+            await page.getByRole("menuitemradio", {name: /^对话/u}).click();
+            await frames(page);
+            expect((await scrollInfo())!.top).toBe(before);
+
+            // 4. 收起底条
+            await page.locator("[data-inline-ai-collapse]").click();
+            await expect(page.locator("[data-inline-ai-dock]").first()).toBeVisible();
+            await frames(page);
+            expect((await scrollInfo())!.top).toBe(before);
+        }
+    } finally {
+        await writeFile(chapterFile, originalFile, "utf8");
+    }
+});
