@@ -26,7 +26,7 @@ export const goals: AuthorGoal[] = [
     goal("g3", "xia", {状态: "achieved", last: {chapter: "2"}, quiet: 1}),
 ];
 export const attitudes: AuthorAttitude[] = [
-    {object: "jin", 态度: "想补偿她，又不知道怎么开口", notReduced: false, 起因: null, 称呼: "星瑾"},
-    {object: "hui", 态度: null, notReduced: true, 起因: null, 称呼: "彗"},
+    {object: "jin", 态度: "想补偿她，又不知道怎么开口", notReduced: false, 起因: null, 称呼: "星瑾", 关系: "兄妹", 备注: null},
+    {object: "hui", 态度: null, notReduced: true, 起因: null, 称呼: "彗", 关系: null, 备注: null},
 ];
 export const candidates = [{id: "hui", name: "彗"}, {id: "xia", name: "星瑕"}, {id: "jin", name: "星瑾"}, {id: "parents", name: "父母"}, {id: "sprite", name: "魔法精灵（名字未定）"}];

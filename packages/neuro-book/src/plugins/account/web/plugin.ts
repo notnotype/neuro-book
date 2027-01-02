@@ -1,17 +1,19 @@
 /**
  * `nbook.account` 的浏览器入口（docs/specs/runtime/account-login.md“界面”）：把远程服务 `nbook.account/account` 包成窗口服务
- * （`accountWindowKey`，状态与轮询只有这一份），并向两处贡献界面：书架右上角的头像位（`projects.account`）与首次引导的登录步骤
- * （`onboarding.account-step`）。两处的组件都在对应位置画出来时才加载。
+ * （`accountWindowKey`，状态与轮询只有这一份），并向三处贡献界面：书架右上角的头像位（`projects.account`）、工作台头像位
+ * （`workbench.account`，场景模式与 IDE 模式统一在顶栏最右端）与首次引导的登录步骤（`onboarding.account-step`）。
+ * 各处的组件都在对应位置画出来时才加载。
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import {defineComponent, h} from "vue";
+import {defineComponent, h, markRaw} from "vue";
 import type {Component} from "vue";
 
 import {accountStepPoint, ONBOARDING_ACCOUNT_POINT} from "nbook/plugins/onboarding/shared/contracts";
 import {PROJECTS_ACCOUNT_POINT} from "nbook/plugins/projects/shared/contracts";
+import {WORKBENCH_ACCOUNT_POINT} from "nbook/plugins/workbench/shared/contracts";
 import {clockKey, windowNavigationKey} from "nbook/shared/host";
 import type {ComponentSlotImplementation} from "nbook/shared/component-slot";
 
@@ -25,18 +27,20 @@ export {accountStepPoint};
 const AVATAR_CONTRIBUTION = "nbook.account.avatar";
 const STEP_CONTRIBUTION = "nbook.account.step";
 
-/** 把窗口服务绑到一个账号组件上：组件只收 `view` 与三个动作（`AccountAvatar`、`AccountPanel` 同一套）。 */
+/** 把窗口服务绑到一个账号组件上：组件只收 `view` 与三个动作（`AccountAvatar`、`AccountPanel` 同一套），宿主传入的位置等属性照常透传。 */
 export function bindAccount(component: Component, service: AccountWindowService, extra: Readonly<Record<string, unknown>> = {}): Component {
-    return defineComponent({
+    return markRaw(defineComponent({
         name: "AccountBound",
-        setup: () => () => h(component, {
+        inheritAttrs: false,
+        setup: (_, {attrs}) => () => h(component, {
+            ...attrs,
             ...extra,
             view: service.view.value,
             onLogin: () => void service.login(),
             onCancel: () => void service.cancel(),
             onLogout: () => void service.logout(),
         }),
-    });
+    }));
 }
 
 export const accountBrowserPlugin: PluginDefinition = {
@@ -49,6 +53,7 @@ export const accountBrowserPlugin: PluginDefinition = {
         provides: [accountWindowKey],
         contributions: [
             {capability: PROJECTS_ACCOUNT_POINT, id: AVATAR_CONTRIBUTION, declaration: {}},
+            {capability: WORKBENCH_ACCOUNT_POINT, id: AVATAR_CONTRIBUTION, declaration: {}},
             {capability: ONBOARDING_ACCOUNT_POINT, id: STEP_CONTRIBUTION, declaration: {}},
         ],
         activate: (context) => {
@@ -76,6 +81,7 @@ export const accountBrowserPlugin: PluginDefinition = {
                 services: [provideService(accountWindowKey, model)],
                 contributions: {
                     [PROJECTS_ACCOUNT_POINT]: {[AVATAR_CONTRIBUTION]: avatar},
+                    [WORKBENCH_ACCOUNT_POINT]: {[AVATAR_CONTRIBUTION]: avatar},
                     [ONBOARDING_ACCOUNT_POINT]: {[STEP_CONTRIBUTION]: step},
                 },
             };

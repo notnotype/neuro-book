@@ -7,7 +7,7 @@ import {expect} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 
 /** 左栏的十一页（`src/plugins/settings/shared` 的 `place`）；没有写 `place` 的插件分区用自己的 id 当一页。 */
-export type SettingsPlaceId = "appearance" | "writing" | "works" | "models" | "bots" | "skills" | "external" | "network" | "privacy" | "plugins" | "advanced";
+export type SettingsPlaceId = "appearance" | "writing" | "palette" | "works" | "models" | "bots" | "skills" | "external" | "network" | "privacy" | "plugins" | "advanced";
 
 export const settingsWindow = (page: Page): Locator => page.locator("[data-settings-window]");
 
@@ -15,12 +15,12 @@ export const settingsWindow = (page: Page): Locator => page.locator("[data-setti
 export const settingsSection = (page: Page, id: string): Locator => settingsWindow(page).locator(`[data-settings-section="${id}"]`);
 
 /**
- * 打开设置窗口（工作台点活动栏，书架点齿轮；工作台的场景模式没有活动栏，按快捷键）：已经开着就什么都不做。打开后焦点落到左栏当前
+ * 打开设置窗口（工作台与书架都点齿轮；窄屏里没有齿轮，按快捷键）：已经开着就什么都不做。打开后焦点落到左栏当前
  * 那一页，等到它再往下走，免得后面的焦点步骤被抢。
  */
 export async function openSettingsWindow(page: Page): Promise<void> {
     if (await settingsWindow(page).isVisible()) return;
-    const button = page.locator("[data-shelf-settings], [data-activity-item='nbook.settings']").first();
+    const button = page.locator("[data-shelf-settings], [data-titlebar-settings]").first();
     await expect(async () => {
         if (!(await settingsWindow(page).isVisible())) await (await button.isVisible() ? button.click() : page.keyboard.press("Control+,"));
         await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 1_000});

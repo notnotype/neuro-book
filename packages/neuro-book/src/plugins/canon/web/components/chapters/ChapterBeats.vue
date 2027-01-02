@@ -1,0 +1,256 @@
+<script setup lang="ts">
+/**
+ * 章卡的第二行（`ChaptersView.md` 的“拍点”）：前面是字数，后面是小圆环与“N 条未写”，点它就地展开下面的拍点清单。没有拍的章只有字数。
+ *
+ * 展开就是全部拍。清单自己不滚动，跟着目录滚；组件不替作者把写到的那一拍拉进视野。
+ */
+import {computed} from "vue";
+
+import type {ChapterBeat, ChapterDigest} from "../../../shared/contracts";
+import type {WordCount} from "../../chapter-words";
+import {useCanonText} from "../../text";
+import {chapterWords} from "./chapters-tree";
+
+const props = defineProps<{
+    /** 第几章，写在提示里。 */
+    index: number;
+    title: string;
+    /** 这一章的字数，没读到时是 undefined。字在这里写：上一层在过渡的插槽里读整本的字数表，写好再传会让每一章都取一遍文字。 */
+    count: WordCount | undefined;
+    /** 没有拍的章是 null。 */
+    digest: ChapterDigest | null;
+    current: boolean;
+    open: boolean;
+}>();
+const emit = defineEmits<{
+    (event: "pick", at: number): void;
+    (event: "toggle"): void;
+}>();
+
+const text = useCanonText();
+
+const beats = computed<readonly ChapterBeat[]>(() => props.digest?.list ?? []);
+
+/** 别章的拍说明点下去会换章；当前章的一行文字已经完整，不提示。 */
+const rowTitle = computed(() => (props.current ? undefined : text("chapterOutline.beatOpen", {index: props.index})));
+const words = computed(() => chapterWords(text, props.count, props.digest !== null));
+const left = computed(() => (props.digest === null ? 0 : props.digest.beats - props.digest.written));
+const progress = computed(() => (props.digest === null ? {} : {"--written": `${String((props.digest.written / props.digest.beats) * 100)}%`}));
+const summary = computed(() => (props.digest === null ? "" : text("chapterOutline.beatsOf", {name: props.title, written: props.digest.written, beats: props.digest.beats})));
+/** 来源只给了拍数、没给清单时没有可展开的，画成一段不能按的字。 */
+const listed = computed(() => beats.value.length > 0);
+/** 按着修饰键点是在多选章，交给整张卡处理。 */
+function pressMark(event: MouseEvent): void {
+    if (!listed.value || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.stopPropagation();
+    emit("toggle");
+}
+</script>
+
+<template>
+    <div class="chapter-beats" :data-current="props.current ? '' : undefined" data-chapter-beats>
+        <div class="chapter-beats__line">
+            <span class="chapter-beats__words" :title="words.hint" data-chapter-words>
+                <span v-if="words.state === 'pending'" class="chapter-beats__pending nb-shimmer" aria-hidden="true"></span>
+                <template v-else>{{ words.label }}</template>
+            </span>
+            <component
+                :is="listed ? 'button' : 'span'"
+                v-if="props.digest !== null"
+                :type="listed ? 'button' : undefined"
+                class="chapter-beats__mark"
+                :class="listed ? 'chapter-beats__mark--button nb-ui-focus-ring-inset' : ''"
+                :title="summary"
+                :tabindex="listed ? (props.current ? 0 : -1) : undefined"
+                :aria-expanded="listed ? props.open : undefined"
+                :aria-label="listed ? summary : undefined"
+                data-chapter-beats-mark
+                :data-chapter-beats-toggle="listed ? '' : undefined"
+                @click="pressMark"
+                @dblclick="listed && $event.stopPropagation()"
+            >
+                <span class="chapter-beats__ring" :style="progress" aria-hidden="true"></span>
+                <span class="chapter-beats__left">{{ left > 0 ? text("chapterOutline.beatsLeft", {count: left}) : text("chapterOutline.beatsDone") }}</span>
+                <span v-if="listed" class="chapter-beats__twisty i-lucide-chevron-down" aria-hidden="true"></span>
+            </component>
+        </div>
+        <Transition name="nb-ui-expand">
+            <div v-if="props.open && listed" class="nb-ui-expand">
+                <div>
+                    <ul class="chapter-beats__list" data-chapter-beats-list>
+                        <li v-for="(beat, at) in beats" :key="beat.id">
+                            <button
+                                type="button"
+                                class="chapter-beats__row"
+                                :data-written="beat.written ? '' : undefined"
+                                :title="rowTitle"
+                                :aria-label="text(beat.written ? 'chapterOutline.beatGoWritten' : 'chapterOutline.beatGoPlanned', {text: beat.text})"
+                                data-chapter-beat
+                                @click.stop="emit('pick', at)"
+                                @dblclick.stop
+                            ><span class="chapter-beats__text">{{ beat.text }}</span></button>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </Transition>
+    </div>
+</template>
+
+<style scoped>
+.chapter-beats {
+    container-type: inline-size;
+}
+
+/* 字数与章名对齐；卡高随这一行固定，拍数读到得晚也不会撑开。 */
+.chapter-beats__line {
+    display: flex;
+    height: 20px;
+    align-items: center;
+    gap: 10px;
+    padding-inline-start: 26px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.chapter-beats__words {
+    flex: none;
+}
+
+.chapter-beats__pending {
+    display: block;
+    width: 1.75rem;
+    height: var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+}
+
+:where([inert]) .chapter-beats__pending::after {
+    animation-play-state: paused;
+}
+
+.chapter-beats__mark {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    height: 18px;
+    align-items: center;
+    gap: 5px;
+    border-radius: 6px;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
+}
+
+/*
+ * 点卡的别处是打开这一章，所以能展开拍的只有这一小块：宽只有内容那么宽、紧跟在字数后面，行尾空着的地方仍是打开这一章。
+ * 悬停底往外让 6px，圆环离字数的距离和不能按时一样。
+ */
+.chapter-beats__mark--button {
+    margin-inline-start: -6px;
+    padding-inline: 6px 4px;
+}
+
+.chapter-beats__mark--button:hover {
+    background: var(--side-press);
+    color: var(--text-main);
+}
+
+.chapter-beats__ring {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    border-radius: 50%;
+    background: conic-gradient(var(--accent-main) var(--written), var(--side-ring-track) 0);
+    mask: radial-gradient(closest-side, transparent 56%, black 60%);
+}
+
+.chapter-beats__left {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chapter-beats__twisty {
+    width: 10px;
+    height: 10px;
+    flex: none;
+    opacity: 0.75;
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+[aria-expanded="true"] > .chapter-beats__twisty {
+    transform: rotate(180deg);
+}
+
+/* 侧栏最窄时先省掉箭头、收紧间隔，字才写得全。 */
+@container (max-width: 180px) {
+    .chapter-beats__line {
+        gap: 8px;
+    }
+
+    .chapter-beats__twisty {
+        display: none;
+    }
+}
+
+.chapter-beats__list {
+    margin: 7px -6px 0;
+    padding: 0;
+    list-style: none;
+}
+
+.chapter-beats__row {
+    display: flex;
+    width: 100%;
+    height: 24px;
+    align-items: center;
+    gap: 9px;
+    padding-inline: 6px;
+    border-radius: var(--radius-control);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 18px;
+    text-align: left;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.chapter-beats__row:focus-visible {
+    outline: 2px solid var(--focus-outline);
+    outline-offset: -2px;
+}
+
+.chapter-beats__text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chapter-beats__row::before {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--side-stitch-hollow);
+    content: "";
+}
+
+.chapter-beats__row[data-written] {
+    color: var(--text-secondary);
+}
+
+.chapter-beats__row[data-written]::before {
+    background: var(--side-stitch);
+    box-shadow: none;
+}
+
+.chapter-beats[data-current] .chapter-beats__row[data-written]::before {
+    background: var(--accent-main);
+}
+
+.chapter-beats__row:hover {
+    background: var(--side-hover);
+    color: var(--text-main);
+}
+</style>

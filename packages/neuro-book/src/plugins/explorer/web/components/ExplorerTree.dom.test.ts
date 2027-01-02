@@ -46,6 +46,28 @@ function tree(props: Partial<{rows: ReturnType<typeof rowsOf>; selected: string[
 }
 
 describe("ExplorerTree", () => {
+    it("活页夹的纸：收起时一行自成一张；展开后它与里面的行连成一张，活页夹那一行写有几章，纸外的行不带", () => {
+        const binder: DirectoryEntry = {name: "manuscripts.binder", kind: "directory", folder: "binder"};
+        const slots = new Map<string, DirectorySlot>([
+            ["project://", loaded({folder: "plain", contentRoot: null, entries: [binder, file("notes.md")]})],
+            ["project://manuscripts.binder", loaded({folder: "binder", contentRoot: null, entries: [file("00001-雨.md"), file("00002-灯.md"), file("binder.xml")]})],
+        ]);
+        const paperOf = (expanded: string[]) => {
+            const wrapper = tree({rows: projectRows({roots: ROOTS, slots, expanded: new Set(["project://", ...expanded]), showManifests: false})});
+            const found = wrapper.findAll("[data-explorer-row]").map((row) => [row.attributes("data-explorer-row"), row.attributes("data-paper")]);
+            const count = wrapper.get('[data-explorer-row="project://manuscripts.binder"]').text();
+            wrapper.unmount();
+            return {rows: Object.fromEntries(found) as Record<string, string | undefined>, count};
+        };
+        expect(paperOf([]).rows).toMatchObject({"project://manuscripts.binder": "only"});
+        const open = paperOf(["project://manuscripts.binder"]);
+        expect(open.rows["project://manuscripts.binder"]).toBe("first");
+        expect(open.rows["project://manuscripts.binder/00001-雨.md"]).toBe("middle");
+        expect(open.rows["project://manuscripts.binder/binder.xml"]).toBe("last");
+        expect([open.rows["project://"], open.rows["project://notes.md"]]).toEqual([undefined, undefined]);
+        expect(open.count).toContain("2 章");
+    });
+
     it("挂载方案的根：组与组首、只读的锁、中文根名、挂载点的标题、调淡的条目、空根的淡字与它在根行描述里的同一句，根的位置按全部根计", () => {
         const roots: RootState[] = [
             ...ROOTS,

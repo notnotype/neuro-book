@@ -20,7 +20,7 @@ import {canonProjectPlugin} from "nbook/plugins/canon/backend/plugin";
 import {descriptor as canonDescriptor} from "nbook/plugins/canon/plugin";
 import {canonClientKey} from "nbook/plugins/canon/shared/contracts";
 import type {CanonClient} from "nbook/plugins/canon/shared/contracts";
-import {canonBrowserPlugin} from "nbook/plugins/canon/web/plugin";
+import {canonBrowserPluginWithoutBookPage} from "nbook/plugins/canon/testing/browser-plugin";
 import {COMMANDS_POINT, commandServiceKey, commandsRemoteContract} from "nbook/plugins/commands/shared/contracts";
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
@@ -230,7 +230,7 @@ async function createSearchWorld(
                 definitionAt("browser", storageDescriptor, storageBrowserPlugin),
                 fakeEditorAndJumpCommands,
                 definitionAt("browser", historyDescriptor, historyBrowserPlugin),
-                definitionAt("browser", canonDescriptor, canonBrowserPlugin),
+                definitionAt("browser", canonDescriptor, canonBrowserPluginWithoutBookPage),
                 definitionAt("browser", searchDescriptor, searchBrowserPlugin),
                 browserInspector,
             ],
@@ -949,7 +949,7 @@ describe("Spec search.book 多域检索、脏稿零命中覆盖与扩展隔离",
                 definitionAt("browser", storageDescriptor, storageBrowserPlugin),
                 w2EditorPlugin,
                 definitionAt("browser", historyDescriptor, historyBrowserPlugin),
-                definitionAt("browser", canonDescriptor, canonBrowserPlugin),
+                definitionAt("browser", canonDescriptor, canonBrowserPluginWithoutBookPage),
                 definitionAt("browser", searchDescriptor, searchBrowserPlugin),
                 w2ProbePlugin,
             ],

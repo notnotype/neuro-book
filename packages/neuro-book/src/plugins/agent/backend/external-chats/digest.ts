@@ -3,7 +3,10 @@
  * 原话。要点请内置的模型写；没有模型、出错或太慢时按每条的开头摘录，换模型不因此失败。末尾写明完整记录在哪，外部 Agent 能自己去读。
  */
 
+import {requestEffort} from "@notnotype/nb-harness/kernel/contracts";
 import type {ImportedEntry, LogEvent, ModelRequest, ModelResolution} from "@notnotype/nb-harness/kernel/contracts";
+
+import {modelFailureLogFields, sanitizeErrorSummary} from "nbook/backend/model-failure-log";
 
 import {summaryInput, summarySystem} from "../compaction/prompts";
 import {headOf} from "../external/text";
@@ -125,10 +128,12 @@ async function summarize({model, signal, schedule, report}: DigestOptions, early
     if (model === null) return null;
     const text = written(early, PIECE_CHARS);
     const origin = {kind: "fixed", by: "kernel"} as const;
+    const reasoning = requestEffort(null, model);
     const request: ModelRequest = {
         purpose: "compaction",
         model: model.info.id,
-        params: {},
+        ...(reasoning.effort === undefined ? {} : {effort: reasoning.effort}),
+        params: reasoning.disableReasoning === true ? {disableReasoning: true} : {},
         headers: {},
         system: [{kind: "text", text: summarySystem([]), origin}],
         messages: [{role: "user", content: [{kind: "text", text: summaryInput(text.slice(-SUMMARY_INPUT_CHARS), null), origin}]}],
@@ -140,9 +145,20 @@ async function summarize({model, signal, schedule, report}: DigestOptions, early
         const response = await model.call(request, AbortSignal.any([signal, late.signal]), () => undefined);
         const summary = response.content.flatMap((block) => (block.kind === "text" ? [block.text] : [])).join("").trim();
         if (response.stopReason !== "error" && response.stopReason !== "aborted" && summary !== "") return clip(summary, SUMMARY_CHARS);
-        report(response.error?.message ?? `the summary stopped with ${response.stopReason}`);
+        if (response.stopReason === "error") {
+            const fields = modelFailureLogFields(response.error);
+            const parts = [
+                fields.kind,
+                ...(fields.status === undefined ? [] : [`status=${String(fields.status)}`]),
+                ...(fields.code === undefined ? [] : [`code=${fields.code}`]),
+                ...(fields.summary === undefined ? [] : [fields.summary]),
+            ];
+            report(parts.join(" "));
+        } else {
+            report(`the summary stopped with ${response.stopReason}`);
+        }
     } catch (error) {
-        report(error instanceof Error ? error.message : String(error));
+        report(sanitizeErrorSummary(error instanceof Error ? error.message : String(error)) || "summary call failed");
     } finally {
         cancel();
     }

@@ -22,6 +22,7 @@ import {
 import {authPolicyFor} from "@oh-my-pi/pi-catalog/compat/auth";
 import {providerEntry} from "@oh-my-pi/pi-catalog/compat/providers";
 
+import {normalizeModelCompat} from "../kernel/index.js";
 import type {OnlineCatalog} from "./online-catalog.js";
 
 
@@ -140,7 +141,8 @@ export function listCatalog(): readonly CatalogProvider[] {
 }
 
 /** `priced`：在线目录的行按原文判断价目是否存在（在而全为 0 是免费）；不给时按打包目录的规则（全为 0 当未知）。 */
-export function catalogModel(model: Model, priced?: boolean): CatalogModel {
+export function catalogModel(rawModel: Model, priced?: boolean): CatalogModel {
+    const model = normalizeModelCompat(rawModel);
     return {
         id: model.id,
         name: model.name,
@@ -166,12 +168,12 @@ export function catalogPrice(model: Model): ModelPrice | null {
 }
 
 export function supportedEfforts(model: Model): readonly ThinkingEffort[] {
-    return getSupportedEfforts(model) as readonly string[] as readonly ThinkingEffort[];
+    return getSupportedEfforts(normalizeModelCompat(model)) as readonly string[] as readonly ThinkingEffort[];
 }
 
 /** 把选的推理档夹到模型支持的档（同 OMP）：不支持推理的模型得到 undefined，即不发推理参数。 */
 export function clampEffort(model: Model, requested: ThinkingEffort | undefined): ThinkingEffort | undefined {
-    return clampThinkingLevelForModel(model, requested as Effort | undefined) as ThinkingEffort | undefined;
+    return clampThinkingLevelForModel(normalizeModelCompat(model), requested as Effort | undefined) as ThinkingEffort | undefined;
 }
 
 /** 按模型名在目录里找到的参照：自定义模型没写的参数从这里补（同 OMP 的 `finalizeCustomModel`）。 */
@@ -339,8 +341,10 @@ export function createCatalogView(online?: OnlineCatalog): CatalogView {
         const added = extra.get(provider)?.get(id);
         if (added !== undefined) return added;
         if (!(getBundledProviders() as readonly string[]).includes(provider)) return undefined;
-        const model = getBundledModel(provider as BundledProvider, id) as Model | undefined;
-        return model === undefined ? undefined : {model, info: catalogModel(model), priceKnown: catalogPrice(model) !== null};
+        const raw = getBundledModel(provider as BundledProvider, id) as Model | undefined;
+        if (raw === undefined) return undefined;
+        const model = normalizeModelCompat(raw);
+        return {model, info: catalogModel(model), priceKnown: catalogPrice(model) !== null};
     };
     return {
         chatModels: (provider) => {

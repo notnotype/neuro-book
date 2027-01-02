@@ -19,6 +19,7 @@ import {settingsWorld} from "nbook/plugins/settings/testing/world";
 import type {SettingsService} from "nbook/shared/settings";
 
 import {descriptor} from "../plugin";
+import {NBOOK_DEFAULT_ROLES} from "../shared/roles";
 import {modelsSettings} from "../shared/settings";
 import {settingsModelsConfig} from "./settings-store";
 
@@ -68,4 +69,4 @@ runModelsConfigStoreContract("nbook.settings 的适配", async () => {
             for (const result of await world.close()) if (result.status !== "closed") throw new Error(`an instance did not close: ${JSON.stringify(result)}`);
         },
     };
-}, ["invalid"]);
+}, ["invalid"], NBOOK_DEFAULT_ROLES);

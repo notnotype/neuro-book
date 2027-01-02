@@ -46,13 +46,19 @@ import {recordFindings} from "../core/checks/findings";
 import {readerKnown, revealDependencies, secretLedger} from "../core/checks/ledgers";
 import {createCheckSource} from "../core/checks/source";
 import {CheckDependenciesSchema, CheckRecordSchema, plotChecksContract, SelfReportSchema, type CheckDependencies, type CheckRecord, type SelfReport} from "../shared/checks";
+import {plotChapterDraftContract} from "../shared/chapter-draft";
+import {plotRecordContract} from "../shared/record";
 import {plotModelContract} from "../shared/model";
+import {plotSplitWorkContract} from "../shared/split";
 import {InstructionSnapshotSchema, plotInstructionsContract, type InstructionSnapshot} from "../shared/instructions";
 import {remoteCheckModels} from "./check-models";
+import {remoteChapterDraft} from "./chapter-draft";
 import {createChecks, writeBackDependencies} from "./checks";
 import {BinderManager} from "./binder";
 import {followBinderFiles} from "./binder-follow";
 import {PlacementStore, remoteBeatsPlacement} from "./placement";
+import {remoteRecord} from "./record";
+import {remoteSplitWork} from "./split-work";
 import {createPlotBeatsSearchProvider, PLOT_SEARCH_DECLARATION} from "./search-provider";
 import {PlotStore, type ChapterTable} from "./store";
 
@@ -159,11 +165,11 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 return typeof result === "string" ? fail(result) : fitted({version: main.version, inputDigest: main.stamp.inputDigest, ...result});
             }),
             brief: (input) => withView((main) => {
-                const result = composeBrief({view: main, chapter: input.chapter, outline: input.outline, targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
+                const result = composeBrief({view: main, chapter: input.chapter, ...(input.outline === undefined ? {} : {outline: input.outline}), targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
                 return typeof result === "string" ? fail(result) : fitted({version: main.version, ...result});
             }),
             pipelineBrief: (input) => withView((main) => {
-                const result = composePipelineBrief({view: main, chapter: input.chapter, outline: input.outline, targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
+                const result = composePipelineBrief({view: main, chapter: input.chapter, ...(input.title === undefined ? {} : {title: input.title}), ...(input.rest === undefined ? {} : {rest: input.rest}), ...(input.writingInstruction === undefined ? {} : {writingInstruction: input.writingInstruction}), ...(input.outline === undefined ? {} : {outline: input.outline}), targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
                 return typeof result === "string" ? fail(result) : fitted({version: main.version, ...result});
             }),
             openViewpoint: async (input) => {
@@ -210,7 +216,7 @@ export const plotProjectPlugin: PluginDefinition = {
         location: "project",
         activationEvents: ["onStartup"],
         dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}, {key: currentProjectKey}, {key: clockKey}, {key: workspaceFilesKey, required: false}],
-        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract],
+        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract, plotChapterDraftContract, plotRecordContract, plotSplitWorkContract],
         contributions: [{capability: SEARCH_PROVIDERS_POINT, id: BEATS_SEARCH_PROVIDER_ID, declaration: PLOT_SEARCH_DECLARATION}],
         activate: async (context) => {
             const canon = context.services.require(canonProjectKey);
@@ -294,6 +300,8 @@ export const plotProjectPlugin: PluginDefinition = {
                             return {ok: true as const, value: {dataVersion: instructions.version}};
                         });
                     },
+                    // 读不出来时不能回“没写过”：接着写回去就把原有的几项丢了。
+                    get: ({chapter}) => (usable ? {ok: true as const, value: {snapshot: instructions.get(chapter) ?? null, dataVersion: instructions.version}} : fail("storage-unavailable")),
                     current: () => ({ok: true as const, value: {dataVersion: instructions.version}}),
                 },
                 events: {},
@@ -314,7 +322,7 @@ export const plotProjectPlugin: PluginDefinition = {
                     run: async (input) => {
                         if (!usable) return fail("storage-unavailable");
                         const result = await checks.run(input.chapter, input.followUps);
-                        if (!result.ok) return {ok: false as const, code: "plot" as const, detail: {code: result.code, usage: result.usage, ...(result.kind === undefined ? {} : {kind: result.kind}), ...(result.resolution === undefined ? {} : {resolution: result.resolution})}};
+                        if (!result.ok) return {ok: false as const, code: "plot" as const, detail: {code: result.code, usage: result.usage, ...(result.kind === undefined ? {} : {kind: result.kind}), ...(result.status === undefined ? {} : {status: result.status}), ...(result.resolution === undefined ? {} : {resolution: result.resolution})}};
                         const {record} = result;
                         return {ok: true as const, value: {chapter: record.chapter, calls: record.calls.length, unasked: record.unasked.length, incomplete: record.incomplete.length, usage: record.usage}};
                     },
@@ -357,10 +365,13 @@ export const plotProjectPlugin: PluginDefinition = {
                 },
                 events: {},
             }));
-            const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon));
+            const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon, (chapter) => (usable ? instructions.get(chapter) : undefined)));
+            const draftRemote = provideRemote(plotChapterDraftContract, () => remoteChapterDraft(storage));
+            const recordRemote = provideRemote(plotRecordContract, () => remoteRecord(canon));
+            const splitRemote = provideRemote(plotSplitWorkContract, () => remoteSplitWork(canon));
             const beatsRemote = provideRemote(plotBeatsContract, () => remoteBeatsPlacement(placementStore, binderManager));
             return {
-                remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote],
+                remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote, draftRemote, recordRemote, splitRemote],
                 contributions: {[SEARCH_PROVIDERS_POINT]: {[BEATS_SEARCH_PROVIDER_ID]: createPlotBeatsSearchProvider(canon)}},
             };
         },

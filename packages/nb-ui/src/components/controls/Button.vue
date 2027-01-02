@@ -10,7 +10,7 @@ import type {ControlSize} from "../shared-types";
 
 defineOptions({inheritAttrs: false});
 
-export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost" | "accent" | "danger-ghost";
+export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost" | "accent" | "danger-ghost" | "paper";
 export type ButtonSize = Extract<ControlSize, "xs" | "sm" | "md" | "lg" | "touch">;
 
 const props = withDefaults(defineProps<{
@@ -121,6 +121,12 @@ function variantClass(): string {
         // 透明底的危险操作：评论治理里的“删除”“下架”这类行内操作。字色同 Badge 的 danger，往正文色混一截：
         // 状态色直接当字色在浅底上不到 4.5:1，混了以后亮暗两态都够。禁用时悬停不铺底。
         return "bg-transparent text-[color-mix(in_srgb,var(--status-danger)_65%,var(--text-main))] hover:bg-[color-mix(in_srgb,var(--status-danger)_12%,transparent)] active:bg-[color-mix(in_srgb,var(--status-danger)_20%,transparent)] disabled:hover:bg-transparent";
+    }
+    if (props.variant === "paper") {
+        // 纸面底加细描边：窗口与卡片里和文字并排的次要操作。描边半透明，底只铺到描边里面（bg-clip-padding），描边才和后面的底色相混。
+        // sm 的圆角取中号那一档：带描边的小按钮圆角小了显得方。
+        const radius = props.size === "sm" ? " rounded-[var(--radius-button-md)]" : "";
+        return `bg-[var(--bg-panel)] bg-clip-padding border-[color-mix(in_srgb,var(--text-main)_12%,transparent)] text-[var(--text-main)] shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-color)_6%,transparent)] hover:bg-[var(--bg-hover)] active:bg-[color-mix(in_srgb,var(--text-main)_6%,var(--bg-hover))] disabled:hover:bg-[var(--bg-panel)]${radius}`;
     }
     if (props.variant === "ghost") {
         return "bg-transparent text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)]";

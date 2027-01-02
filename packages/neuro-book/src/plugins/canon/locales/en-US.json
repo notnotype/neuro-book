@@ -11,6 +11,12 @@
         "new-chapter": {
             "title": "New Chapter"
         },
+        "previous-chapter": {
+            "title": "Previous Chapter"
+        },
+        "next-chapter": {
+            "title": "Next Chapter"
+        },
         "new-entry": {
             "title": "New entry"
         },
@@ -28,12 +34,19 @@
         },
         "pick-line": {
             "title": "Pick World Line"
+        },
+        "unpin-line": {
+            "title": "Unpin World Line"
+        }
+    },
+    "viewContainers": {
+        "story": {
+            "title": "Story"
         }
     },
     "views": {
         "entries": {
-            "title": "Story",
-            "overviewLabel": "Story overview"
+            "title": "Lore"
         },
         "pending": {
             "title": "Pending"
@@ -66,24 +79,23 @@
         "failedNext": "Check that the work is still open, then retry",
         "openFailed": "Could not open this chapter",
         "openFailedHint": "The chapter's text file was not found; check that it is still in the binder",
-        "find": "Find a chapter",
-        "findPlaceholder": "Title or number",
-        "findEmpty": "No chapter matches “{{query}}”",
-        "findClear": "Clear search",
-        "showDigests": "Show outlines",
-        "hideDigests": "Hide outlines",
+        "find": "Find chapters and beats",
+        "findPlaceholder": "Title, number or beat",
+        "findEmpty": "Nothing in the contents matches “{{query}}”",
         "locate": "Locate the current chapter",
         "locateNone": "No chapter is open",
         "volumeChapters": "{{count}} ch.",
         "volumeStats": "{{chapters}} · {{words}}",
         "shortScale": "1000",
         "wordsShort": "{{value}}k words",
-        "beats": "{{written}}/{{beats}} beats",
-        "outlineOnly": "Outline",
+        "beatsLeft_one": "{{count}} beat left",
+        "beatsLeft_other": "{{count}} beats left",
+        "beatsDone": "All beats written",
+        "outlineOnly": "Beats",
         "blank": "Empty",
         "progressWritten": "Drafted",
         "progressWriting": "In progress",
-        "progressOutline": "Outline only",
+        "progressOutline": "Beats only",
         "progressBlank": "Not started",
         "total": "Book {{words}}",
         "today": "Today {{words}}",
@@ -141,7 +153,42 @@
         "dropInto": "Move into {{name}}",
         "dropBefore": "Place before {{name}}",
         "dropAfter": "Place after {{name}}",
-        "versions": "Version history"
+        "versions": "Version history",
+        "findHint": "Find by title, number or beat (/)",
+        "findClose": "Close search",
+        "findScope": "This searches titles, chapter numbers and beats.",
+        "findInBook": "Find in book",
+        "findInBookHint": "Search the text and the story bible too",
+        "exportBook": "Export book…",
+        "more": "More",
+        "floatPanel": "Float panel",
+        "maximizePanel": "Maximize panel",
+        "restorePanel": "Restore panel",
+        "collapseAll": "Collapse all volumes",
+        "density": "View: {{name}}",
+        "densityBeats": "Beats of the current chapter",
+        "densityDigests": "Every synopsis",
+        "densityLines": "One line each",
+        "volumes": "Show by volume",
+        "allVolumes": "All",
+        "volumeSearch": "Find a volume",
+        "volumeNone": "No volume by that name",
+        "volumeClear": "Back to all volumes",
+        "volumeDrafted": "{{drafted}}/{{chapters}} chapters have text",
+        "volumeEmpty": "No chapters in this volume yet",
+        "beatsOf": "Beats of {{name}}, {{written}} of {{beats}} written",
+        "beatOpen": "Open chapter {{index}} at this beat",
+        "beatGoWritten": "{{text}}, written, go to the text",
+        "beatGoPlanned": "{{text}}, not written, continue at the end",
+        "hitsMore_one": "{{count}} more beat",
+        "hitsMore_other": "{{count}} more beats",
+        "foundBeats_one": "{{chapters}}, {{count}} beat",
+        "foundBeats_other": "{{chapters}}, {{count}} beats",
+        "rowMenu": "Actions for {{name}}",
+        "selected_one": "{{count}} chapter selected",
+        "selected_other": "{{count}} chapters selected",
+        "selectionActions": "Move or delete…",
+        "unselect": "Clear selection"
     },
     "entries": {
         "label": "Entry tree",
@@ -168,7 +215,6 @@
         "byKind": "By kind",
         "modes": "Arrange settings",
         "find": "Search settings",
-        "findClear": "Clear search",
         "findPlaceholder": "Name, alias or summary",
         "filter": "Filter",
         "filterUsed": "Filter ({{count}} in use)",
@@ -184,7 +230,11 @@
         "none": "Nothing found for “{{query}}”",
         "noneFiltered": "No settings match",
         "unsorted": "Unsorted",
-        "gallery": "World gallery"
+        "gallery": "World gallery",
+        "findClose": "Close search",
+        "more": "More",
+        "galleryCount_one": "{{count}} entry",
+        "galleryCount_other": "{{count}} entries"
     },
     "gallery": {
         "title": "World Gallery",
@@ -711,7 +761,7 @@
         "sources": {
             "chapter": "{{place}} text",
             "chapterUnknown": "chapter text",
-            "outline": "outline",
+            "outline": "beats",
             "seed": "seed",
             "message": "author's message",
             "ui": "written in the app",
@@ -743,11 +793,10 @@
         }
     },
     "titlebarItems": {
-        "line": {
+        "pinned-line": {
             "title": "Story line",
-            "main": "Main line",
-            "follow": "By chapter",
-            "tooltip": "Choose the storyline you are viewing"
+            "text": "Viewing “{{name}}”",
+            "tooltip": "Click to stop viewing this storyline"
         }
     },
     "state": {
@@ -757,8 +806,14 @@
         "lineReady": {
             "reason": "The line table is not read yet"
         },
-        "multiLine": {
-            "reason": "The work has a single storyline"
+        "hasPreviousChapter": {
+            "reason": "There is no chapter before this one"
+        },
+        "hasNextChapter": {
+            "reason": "There is no chapter after this one"
+        },
+        "linePinned": {
+            "reason": "No storyline is pinned"
         }
     },
     "revisions": {
@@ -887,7 +942,7 @@
         "pickTitle": "Which story line to read",
         "lostTitle": "The line you were viewing no longer exists",
         "placeholder": "Pick a line",
-        "follow": "By chapter",
+        "follow": "Follow the chapter",
         "main": "Main line"
     },
     "viewPoint": {
@@ -895,10 +950,10 @@
         "aria": "Viewing: {{summary}}",
         "withPlans": "incl. not yet happened",
         "lines": "Story lines",
-        "linesTip": "Parallel threads of the story: the main line, and other developments that branch off it at some point. A character can differ between lines. \"By chapter\" reads whichever line each chapter tells.",
+        "linesTip": "Parallel threads of the story: the main line, and other developments that branch off it at some point. A character can differ between lines. \"Follow the chapter\" reads whichever line each chapter tells.",
         "progress": "Story progress",
         "progressTip": "Settings change as the story goes on. Pick which moment to look at: \"Initial state\" is the setting before anything happens, or the start or end of a chapter.",
-        "follow": "By chapter",
+        "follow": "Follow the chapter",
         "followNow": "Now: {{line}}",
         "initialHint": "Starting setting",
         "start": "Start",
@@ -1593,6 +1648,105 @@
     "searchProviders": {
         "entities": {
             "title": "Canon Entries"
+        }
+    },
+    "bookTime": {
+        "title": "Story Time",
+        "calendarGroup": "Calendar and Start Date",
+        "calendar": "Calendar",
+        "calendarPage": "Edit Calendar",
+        "calendarNote": "The years, months and days used in volumes, chapters and the timeline",
+        "dayOne": "Story start date",
+        "dayOneHint": "Lets phrases like “day 12” in your text be understood",
+        "dayOneSaved": "Saved. Time words are counted from this day.",
+        "dayOneFailed": "Not saved: {{reason}}",
+        "wordsGroup": "Words in Your Text",
+        "words": "Time words in your text",
+        "wordsNote": "How long “a few days”, “half a month” and “years” last",
+        "pick": "Choose a Calendar Template",
+        "onlyBook": "Applies to “{{title}}” only",
+        "own": "Your current calendar",
+        "ownNote": "{{months}} months, {{days}} days a year",
+        "detail": "Edit in Detail",
+        "detailNote": "Months, leap years, eras, parts of the day and source text",
+        "saveHint": "Takes effect when you save",
+        "unchanged": "No changes yet",
+        "cancel": "Cancel",
+        "saveCalendar": "Save Calendar",
+        "saveWords": "Save Words",
+        "resetWords": "Restore Defaults",
+        "spans": "How Long Vague Words Last",
+        "spansNote": "Used to work out ranges on the timeline",
+        "blocked": "This book’s settings can’t be written right now. Fix the file or reconnect first.",
+        "moreWords": "Add words, change units and set the margin for “about”",
+        "line": "{{calendar}}, {{day}}",
+        "lineDay": "starts {{day}}",
+        "lineNoDay": "no start date"
+    },
+    "annotations": {
+        "names": {
+            "switchTitle": "Highlight names, with cards",
+            "switchHint": "Marks people, places and abilities; hover for details",
+            "title": "Lore names",
+            "sample": "Vega",
+            "empty": "Names are marked once this work has lore entries",
+            "create": "New entry",
+            "card": {
+                "open": "Open entry",
+                "callsLabel": "Calls",
+                "call": "{{name}} “{{call}}”",
+                "calls": "{{name}} “{{call}}”, {{otherName}} “{{otherCall}}”",
+                "state": "State",
+                "wearing": "Wearing",
+                "look": "Looks",
+                "now": "Now",
+                "holder": "Held by",
+                "keptAt": "Kept at",
+                "aliases": "Also"
+            }
+        }
+    },
+    "settings": {
+        "names": {
+            "enabled": {
+                "title": "Mark lore names"
+            },
+            "aliases": {
+                "title": "Mark aliases too"
+            },
+            "kinds": {
+                "title": "Kinds to mark",
+                "choices": {
+                    "person": {
+                        "title": "People"
+                    },
+                    "place": {
+                        "title": "Places"
+                    },
+                    "organization": {
+                        "title": "Organizations"
+                    },
+                    "item": {
+                        "title": "Items"
+                    },
+                    "species": {
+                        "title": "Species"
+                    },
+                    "other": {
+                        "title": "Other"
+                    }
+                }
+            },
+            "skipCommon": {
+                "title": "Skip common forms of address"
+            },
+            "always": {
+                "title": "Always mark these names",
+                "placeholder": "Ash"
+            },
+            "never": {
+                "title": "Never mark these words"
+            }
         }
     }
 }

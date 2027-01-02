@@ -1,4 +1,4 @@
-/** 正在编辑的这一章的参考（docs/specs/workbench/inline-ai.md 输出 11）：起稿菜单、文末的续写入口、拍标与浮笺共用一份，来源换了就换。 */
+/** 正在编辑的这一章的参考（docs/specs/workbench/inline-ai.md 输出 11）：起稿菜单、文末的续写入口、拍标与改写框共用一份，来源换了就换。 */
 
 import {effectScope, onScopeDispose, shallowRef, watch} from "vue";
 import type {EffectScope, Ref} from "vue";

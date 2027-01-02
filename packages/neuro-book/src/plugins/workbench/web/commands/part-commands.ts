@@ -83,10 +83,12 @@ export function partCommands(
                     part = TOGGLEABLE_PARTS.find((id) => id === picked.id);
                     if (part === undefined) return DONE;
                 }
-                // 画成轻浮窗的按需视图不在右栏里，右栏的可见性说明不了它开没开着。
+                // 浮着的按需视图不在右栏里，右栏的可见性说明不了它开没开着。
                 const auxOpen = part === "auxiliarybar" && scenes != null && scenes.state.mode === "scene" && scenes.state.activeScene !== null
                     && sceneAuxView(scenes.state.activeScene, scenes.state.ephemeral) !== null;
-                const nextHidden = given.hidden ?? (auxOpen || store.actions.partVisible(part));
+                // 禅模式里侧栏一直收着，说明不了目录抽屉开没开着。
+                const zen = scenes?.state.zen ?? null;
+                const nextHidden = given.hidden ?? (part === "sidebar" && zen !== null ? zen.directory : auxOpen || store.actions.partVisible(part));
                 // 场景模式下，用户点状态栏“显示/隐藏面板”或切换侧栏时，改场景内的临时覆写而不破坏底层 IDE 布局记录。
                 if (scenes != null && scenes.state.mode === "scene") {
                     const sceneId = scenes.state.activeSceneId;
@@ -97,7 +99,7 @@ export function partCommands(
                     }
                     if (part === "sidebar") {
                         scenes.actions.setSceneSidebarHidden(sceneId, nextHidden);
-                        if (!nextHidden) await presentInScene(store, part);
+                        if (!nextHidden && zen === null) await presentInScene(store, part);
                         return DONE;
                     }
                     // 右栏在浮动 Agent 的场景里只放按需打开的视图：显示就是打开第一个，藏起就是收起。没有这样的视图时照旧改 IDE 的布局。

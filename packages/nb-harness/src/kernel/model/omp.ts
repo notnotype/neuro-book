@@ -9,12 +9,13 @@
  * 图片块还没有接上大块内容的读写：请求里有图片时以 `unsupported-content` 失败，回复里的图片块不收。
  */
 
-import {streamSimple, type AssistantMessage, type Context, type Message as OmpMessage, type SimpleStreamOptions, type ImageContent, type TextContent, type ThinkingContent, type Tool, type ToolCall as OmpToolCall, type ToolChoice} from "@oh-my-pi/pi-ai";
+import {streamSimple, type AssistantMessage, type Context, type Message as OmpMessage, type ProviderSessionState, type SimpleStreamOptions, type ImageContent, type TextContent, type ThinkingContent, type Tool, type ToolCall as OmpToolCall, type ToolChoice} from "@oh-my-pi/pi-ai";
 import {clampThinkingLevelForModel, getSupportedEfforts, type Effort, type Model} from "@oh-my-pi/pi-catalog";
 import {NO_AUTH_SENTINEL} from "@oh-my-pi/pi-ai/auth-retry";
 import {providerToolName, type ContentBlock, type JsonValue, type Message, type ModelCallMeta, type ModelDelta, type ModelInfo, type ModelOrigin, type ModelRequest, type ModelResponse, type ToolCall, type Usage} from "../api/index.js";
 import {extractProviderRetryHint} from "@oh-my-pi/pi-ai/utils/retry-after";
-import {classifyProviderError} from "./classify.js";
+import {classifyHttpFailure, classifyProviderError} from "./classify.js";
+import {NEUTRAL_PROVIDER, normalizeModelCompat} from "./compat.js";
 import {reasoningOf} from "./reasoning.js";
 import {createFinishWatch} from "./finish-watch.js";
 import {redactText, sanitizeProviderText} from "./redact.js";
@@ -84,6 +85,139 @@ export interface OmpTarget {
     readonly adjustHeaders?: (url: URL, headers: Headers, configured: Readonly<Record<string, string>>) => void;
     /** 错误文字里 OMP 写的请求全文路径（docs/specs/harness/models.md 输出 19）。抛错的原因追加到错误文字末尾。内核不碰文件系统，由宿主删。 */
     readonly onRequestDump?: (path: string) => Promise<void>;
+    /**
+     * 是否允许服务商按服务端状态做增量续传（如 OpenAI Responses 的 `previous_response_id` + `store: true`、
+     * Anthropic 的 `message-threads`）。缺省为 `false`（本地优先、不静默把正文留存在服务商服务端，同时避免
+     * ChatGPT 订阅通道触碰 `previous_response_id`）；需要时由调用方显式传 `true`。
+     */
+    readonly statefulResponses?: boolean;
+    /**
+     * 会话级 `providerSessionState` 存储；不给时使用模块默认带 LRU 上限的共享存储。
+     * 测试或需要隔离生命周期的宿主可传入独立实例。
+     */
+    readonly sessionStates?: ProviderSessionStateStore;
+}
+
+const DEFAULT_SESSION_STATE_CAPACITY = 128;
+
+/** 一次主对话模型调用对会话 `providerSessionState` 的租借句柄；必须在调用结束时（`finally`）调用 `done()` 归还。 */
+export interface ProviderSessionStateLease {
+    readonly states: Map<string, ProviderSessionState>;
+    done(): void;
+}
+
+/**
+ * 按会话索引的 `pi-ai` `providerSessionState` LRU 存储（粘性路由令牌、Antigravity 信封状态、WebSocket 连接等）。
+ * 通过 `acquire(sessionId)` 维护在途请求引用计数：LRU 淘汰跳过 `inFlight > 0` 的活跃会话；`release` / `clear`
+ * 遇到活跃会话时先摘除索引并延迟到最后一个在途请求 `done()` 后再安全调用各 entry 的 `.close?.()`，单个 entry
+ * 抛错不阻断其余资源清理。
+ */
+export interface ProviderSessionStateStore {
+    acquire(sessionId: string): ProviderSessionStateLease;
+    release(sessionId: string): void;
+    clear(): void;
+    readonly size: number;
+}
+
+interface SessionStateEntry {
+    readonly states: Map<string, ProviderSessionState>;
+    inFlight: number;
+    retired: boolean;
+}
+
+function closeProviderSessionStates(states: Map<string, ProviderSessionState>): void {
+    for (const state of states.values()) {
+        try {
+            state.close?.();
+        } catch {
+            // 单个 provider 状态关闭抛错不能阻塞同会话下其余连接与状态的清理。
+        }
+    }
+    states.clear();
+}
+
+export function createProviderSessionStateStore(maxEntries = DEFAULT_SESSION_STATE_CAPACITY): ProviderSessionStateStore {
+    if (!Number.isInteger(maxEntries) || maxEntries < 1) {
+        throw new RangeError(`maxEntries must be a positive integer, got ${String(maxEntries)}`);
+    }
+    const entries = new Map<string, SessionStateEntry>();
+    const trimIdle = (limit = maxEntries): void => {
+        if (entries.size <= limit) return;
+        for (const [key, candidate] of entries) {
+            if (candidate.inFlight > 0) continue;
+            entries.delete(key);
+            candidate.retired = true;
+            closeProviderSessionStates(candidate.states);
+            if (entries.size <= limit) break;
+        }
+    };
+    return {
+        acquire(sessionId: string): ProviderSessionStateLease {
+            let entry = entries.get(sessionId);
+            if (entry !== undefined) {
+                entries.delete(sessionId);
+                entries.set(sessionId, entry);
+                entry.inFlight += 1;
+            } else {
+                // 只淘汰空闲的最久未用会话；全部在途时允许临时超出上限，待首个在途调用 `done()` 后由 `trimIdle` 回落。
+                trimIdle(maxEntries - 1);
+                entry = {states: new Map<string, ProviderSessionState>(), inFlight: 1, retired: false};
+                entries.set(sessionId, entry);
+            }
+            const leased = entry;
+            let released = false;
+            return {
+                states: leased.states,
+                done(): void {
+                    if (released) return;
+                    released = true;
+                    leased.inFlight -= 1;
+                    if (leased.inFlight > 0) return;
+                    if (leased.retired) {
+                        closeProviderSessionStates(leased.states);
+                        return;
+                    }
+                    trimIdle(maxEntries);
+                },
+            };
+        },
+        release(sessionId: string): void {
+            const existing = entries.get(sessionId);
+            if (existing === undefined) return;
+            entries.delete(sessionId);
+            existing.retired = true;
+            if (existing.inFlight === 0) closeProviderSessionStates(existing.states);
+        },
+        clear(): void {
+            const pending = [...entries.values()];
+            entries.clear();
+            for (const entry of pending) {
+                entry.retired = true;
+                if (entry.inFlight === 0) closeProviderSessionStates(entry.states);
+            }
+        },
+        get size(): number {
+            return entries.size;
+        },
+    };
+}
+
+const defaultProviderSessionStates = createProviderSessionStateStore();
+
+/** 释放默认会话状态缓存中某个会话持有的 `pi-ai` provider 状态（关闭 WebSocket 等资源）。 */
+export function releaseProviderSessionState(sessionId: string): void {
+    defaultProviderSessionStates.release(sessionId);
+}
+
+function hasHeaderIgnoreCase(sources: readonly (Readonly<Record<string, string>> | undefined)[], name: string): boolean {
+    const target = name.toLowerCase();
+    for (const source of sources) {
+        if (source === undefined) continue;
+        for (const key of Object.keys(source)) {
+            if (key.toLowerCase() === target) return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -159,34 +293,6 @@ function parseRetryAfterHeader(headers: Headers): number | undefined {
     return undefined;
 }
 
-function classifyHttpStatusFailure(
-    status: number,
-    raw: string,
-): {readonly kind: NonNullable<ModelResponse["error"]>["kind"]; readonly retryable: boolean} {
-    const lower = raw.toLowerCase();
-    if (status === 402) return {kind: "quota", retryable: false};
-    if (status === 429) {
-        if (raw.trim() === "" || /insufficient_quota|billing|quota exceeded|credit balance/iu.test(lower)) {
-            return {kind: "quota", retryable: true};
-        }
-        return {kind: "rate_limit", retryable: true};
-    }
-    if (status === 401 || status === 403) {
-        if (/insufficient_quota|credit balance is too low|billing hard limit/iu.test(lower)) {
-            return {kind: "quota", retryable: false};
-        }
-        return {kind: "auth", retryable: false};
-    }
-    if (status === 413 || (status === 400 && /maximum context length|context_length_exceeded|prompt is too long|too many tokens/iu.test(lower))) {
-        return {kind: "context_overflow", retryable: false};
-    }
-    if (status === 408 || status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 524)) {
-        return {kind: "network", retryable: true};
-    }
-    if (status >= 500) return {kind: "provider", retryable: true};
-    return {kind: "provider", retryable: false};
-}
-
 /** 只有 `openai-completions` 原生认 `maxHttpAttempts`；在 `ompCall` 的 `fetch` 计数层统一截断超额重发，使全协议都严守上限。 */
 export interface OmpTransport {
     readonly firstEventTimeoutMs?: number;
@@ -212,7 +318,8 @@ function firstEventWatch(parent: AbortSignal, timeoutMs: number | undefined): {r
 /** 请求头的值至少这么长才进遮盖：短值（`writing` 这类标记）不像凭据，遮了反而把错误正文里的普通词换掉。 */
 const SECRET_HEADER_MIN = 8;
 
-export function ompModelInfo(model: Model, name?: string): ModelInfo {
+export function ompModelInfo(rawModel: Model, name?: string): ModelInfo {
+    const model = normalizeModelCompat(rawModel);
     return {
         id: name ?? `${model.provider}/${model.id}`,
         contextWindow: model.contextWindow ?? 0,
@@ -407,8 +514,9 @@ function fromOmpContent(message: AssistantMessage, toolIds: ReadonlyMap<string, 
 
 /** 模型端口的 `call`：一次逻辑请求。失败不抛错，以 `stopReason: "error"`（或 `aborted`）的回复交回。 */
 export function ompCall(target: OmpTarget): (request: ModelRequest, signal: AbortSignal, onDelta: (delta: ModelDelta) => void, meta?: ModelCallMeta) => Promise<ModelResponse> {
-    const modelName = target.name ?? `${target.model.provider}/${target.model.id}`;
-    const publicProvider = modelName.split("/")[0] ?? target.model.provider;
+    const targetModel = normalizeModelCompat(target.model);
+    const modelName = target.name ?? `${targetModel.provider}/${targetModel.id}`;
+    const publicProvider = modelName.split("/")[0] ?? targetModel.provider;
     return async (request, signal, onDeltaToHost, meta) => {
         const observer = meta?.observe;
         let contentSeen = false;
@@ -452,8 +560,8 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         const configuredHeaders = Object.fromEntries(Object.entries(target.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]));
         let context: Context;
         try {
-            const vision = target.model.input.includes("image");
-            context = toContext(vision && lacksWebp(target.model) ? await withoutWebp(request) : request, target.model, Date.now(), target.identity);
+            const vision = targetModel.input.includes("image");
+            context = toContext(vision && lacksWebp(targetModel) ? await withoutWebp(request) : request, targetModel, Date.now(), target.identity);
         } catch (error) {
             if (error instanceof UnsupportedContent) return failed("local", error.message, {code: "unsupported-content"});
             throw error;
@@ -505,8 +613,8 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             }
             if (!response.ok && maxHttpAttempts !== undefined && requests >= maxHttpAttempts && wire.ended === null) {
                 const raw = await (response.clone() as Response).text().catch(() => "");
-                const {kind, retryable} = classifyHttpStatusFailure(response.status, raw);
-                const retryAfterMs = parseRetryAfterHeader(response.headers) ?? extractProviderRetryHint(target.model.provider, raw);
+                const {kind, retryable} = classifyHttpFailure(response.status, raw);
+                const retryAfterMs = parseRetryAfterHeader(response.headers) ?? extractProviderRetryHint(targetModel.provider, raw);
                 wire.cappedHttp = {
                     kind,
                     status: response.status,
@@ -563,10 +671,25 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             if (requests === 0 && body !== null && payload !== undefined) notify(() => payload.call(observer, body));
         };
         const watch = createFinishWatch();
-        const effort = request.effort === undefined ? undefined : clampThinkingLevelForModel(target.model, request.effort as Effort);
+        const effort = request.effort === undefined ? undefined : clampThinkingLevelForModel(targetModel, request.effort as Effort);
         const choice = toolChoiceOf(request);
         const transport = target.transport;
         const firstEvent = firstEventWatch(signal, transport?.firstEventTimeoutMs);
+        const sessionId = meta?.session !== undefined && meta.session !== "" ? meta.session : undefined;
+        // 只有主对话请求（`purpose === "turn"`）持有并共享主会话的 `sessionId`、`providerSessionState` 与亲和头；
+        // 审批、独立压缩等侧请求只按需保留 `promptCacheKey` 复用前缀缓存，不与主对话争用会话状态（防清空 Codex
+        // `x-codex-turn-state` 或覆写 Antigravity `lastExecutionId` / `stepIndex`）。
+        const isMainTurn = request.purpose === "turn";
+        const requestHeaders: Record<string, string> = {...target.headers, ...request.headers};
+        // 中性端点（空白/自定义/改 baseUrl 的中转）走 Responses 时，pi-ai 的 inference-headers 只认 `backend === "openai"`，
+        // 不会发会话亲和头；在用户未显式配置大小写无关的同名头时补发稳定的 `session_id` / `conversation_id`，维持网关粘性路由。
+        if (isMainTurn && targetModel.provider === NEUTRAL_PROVIDER && targetModel.api === "openai-responses" && sessionId !== undefined) {
+            const existing = [targetModel.headers, target.headers, request.headers];
+            if (!hasHeaderIgnoreCase(existing, "session_id")) requestHeaders.session_id = sessionId;
+            if (!hasHeaderIgnoreCase(existing, "conversation_id")) requestHeaders.conversation_id = sessionId;
+        }
+        const sessionStates = target.sessionStates ?? defaultProviderSessionStates;
+        const sessionLease = isMainTurn && sessionId !== undefined ? sessionStates.acquire(sessionId) : null;
         const options: SimpleStreamOptions = {
             apiKey,
             signal: AbortSignal.any([firstEvent.signal, stopOnBlock.signal]),
@@ -578,12 +701,14 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
                 if (observer?.payload !== undefined) builtPayload = redactText(JSON.stringify(payload) ?? "null", secrets);
                 return undefined;
             }}),
-            headers: {...target.headers, ...request.headers},
-            // 缓存键按会话固定：pi-ai 在调用方没给 `sessionId`、`promptCacheKey` 时每次现生成一个随机 UUID 当 `prompt_cache_key`，
-            // 服务端按它分片或粘住节点，相邻两轮落到不同节点就整段不命中（ollama-cloud 实测：键不变 99.9%，只换键 0%）。
-            // 只给 `promptCacheKey`、不给 `sessionId`：后者还牵动 Codex 等协议的传输状态与会话头，那是另一件事。
-            // `complete()` 没有会话（不带 meta），照旧由 pi-ai 生成。
-            ...(meta?.session === undefined ? {} : {promptCacheKey: meta.session}),
+            headers: requestHeaders,
+            // 1) 主对话带 `meta.session` 时同时固定 `promptCacheKey`、`sessionId` 与租借的 `providerSessionState`；
+            // 2) 非主对话侧请求（`purpose !== "turn"`）只传 `promptCacheKey`，绝不碰主会话状态；
+            // 3) 不带 `meta.session` 的单次调用（如 `complete()`）不进入共享 LRU 缓存；
+            // 4) 缺省 `statefulResponses: false`（本地优先，不在 OpenAI/Anthropic 官方端点静默开启 `store: true` 或服务端消息线程）。
+            ...(sessionId === undefined ? {} : {promptCacheKey: sessionId}),
+            ...(sessionLease === null || sessionId === undefined ? {} : {sessionId, providerSessionState: sessionLease.states}),
+            statefulResponses: target.statefulResponses ?? false,
             ...(request.params.maxTokens === undefined ? {} : {maxTokens: request.params.maxTokens}),
             ...(request.params.temperature === undefined ? {} : {temperature: request.params.temperature}),
             ...(request.params.disableReasoning === true ? {disableReasoning: true} : {}),
@@ -624,7 +749,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         };
         let message: AssistantMessage;
         try {
-            const stream = streamSimple(target.model, context, options);
+            const stream = streamSimple(targetModel, context, options);
             const announcedCalls = new Set<string>();
             for await (const event of stream) {
                 if (event.type !== "start") firstEvent.seen();
@@ -653,6 +778,8 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             if (firstEvent.expired()) return firstEventFailed();
             if (wire.cappedTriggered) return failed("network", await providerText(error instanceof Error ? error.message : String(error)), {retryable: true, usage: {...EMPTY_USAGE, complete: false}});
             return failed("provider", await providerText(error instanceof Error ? error.message : String(error)), {usage: {...EMPTY_USAGE, complete: false}});
+        } finally {
+            sessionLease?.done();
         }
         firstEvent.seen();
         if (wire.blocked !== null && !signal.aborted) return failed("local", wire.blocked.message, {code: wire.blocked.code});
@@ -685,9 +812,9 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         const answeredBy = message.model ? `${publicProvider}/${message.model}` : modelName;
         const identity = target.identity;
         const origin: ModelOrigin | undefined = identity === undefined ? undefined : {
-            provider: message.provider || target.model.provider,
-            api: message.api || target.model.api,
-            model: message.model || target.model.id,
+            provider: message.provider || targetModel.provider,
+            api: message.api || targetModel.api,
+            model: message.model || targetModel.id,
             deployment: identity.deployment,
             ...(identity.credential === undefined ? {} : {credential: identity.credential}),
         };
@@ -696,7 +823,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             case "error": {
                 const {kind, status, retryable, code} = classifyProviderError(message);
                 const raw = message.errorMessage ?? "model request failed";
-                const retryAfterMs = extractProviderRetryHint(target.model.provider, raw);
+                const retryAfterMs = extractProviderRetryHint(targetModel.provider, raw);
                 return {...base, toolCalls: [], stopReason: "error", error: {kind, message: await providerText(raw), ...(status === null ? {} : {status}), ...(code === null ? {} : {code}), ...(retryable ? {retryable: true} : {}), ...(retryAfterMs === undefined ? {} : {retryAfterMs})}};
             }
             case "aborted":

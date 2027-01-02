@@ -63,7 +63,7 @@ import WorkbenchSurface from "nbook/plugins/workbench/web/components/WorkbenchSu
 import WorkbenchToolStrip from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
 import type {ToolStripEntry, ToolStripItem} from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
 import type {EditorTabDrag} from "nbook/plugins/workbench/web/contracts";
-import {presentDrag} from "nbook/plugins/workbench/web/drag-presentation";
+import {dropLabelOf, presentDrag} from "nbook/plugins/workbench/web/drag-presentation";
 import {applyEntryDrop, isEntryAction} from "nbook/plugins/workbench/web/entry-drop";
 import type {WorkbenchDragSource} from "nbook/plugins/workbench/web/entry-drop";
 import {createLayoutDrag} from "nbook/plugins/workbench/web/layout-drag";
@@ -159,10 +159,10 @@ const preview = shallowRef<Readonly<Record<string, GridExtent>> | null>(null);
 const maximized = ref<string | null>(props.restore?.maximized ?? null);
 const focusedPanel = ref<string | null>(null);
 
-const baseOptions = computed(() => layoutProjectionOptions({doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value}));
+const baseOptions = computed(() => layoutProjectionOptions({compactEditor: true, doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value}));
 const collapse = computed(() => (extent.value === null ? {removed: new Set<string>(), squeezed: false} : presentationCollapse(doc.value, extent.value, {...baseOptions.value, order: collapseOrder(doc.value), focused: focusedPanel.value})));
 /** 约束按面板所在的区域取，区域要从被投影的那份文档里问：实时布局的预览另算一份（同产品的布局 store）。 */
-const optionsFor = (of: LayoutDoc) => layoutProjectionOptions({doc: of, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed});
+const optionsFor = (of: LayoutDoc) => layoutProjectionOptions({compactEditor: true, doc: of, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed});
 const projectionOptions = computed(() => optionsFor(doc.value));
 const projection = computed(() => projectLayoutDoc(doc.value, projectionOptions.value));
 /**
@@ -407,6 +407,7 @@ onMounted(() => {
     drag.value = createLayoutDrag({
         root: deskHost,
         doc: () => doc.value,
+        scene: () => null,
         catalog: () => CATALOG,
         policy: () => POLICY,
         projection: () => projectionOptions.value,
@@ -472,20 +473,8 @@ const mergeTarget = computed(() => dragView.value.mergeTarget);
 
 const message = (key: WorkbenchTextKey, params?: TextParams): string => text.t(workbenchText(key, params));
 
-/** 落点的文字，同外壳的 `dropLabel`。 */
 function dropLabel(drop: LayoutDragDrop): string {
-    if (drop.inPlace) return message("shell.drop.inPlace");
-    const {action} = drop;
-    if (action.kind === "new-container") return message("shell.drop.newContainer");
-    if (action.kind === "move-entry" || action.kind === "move-container" || action.kind === "strip") return message("shell.drop.insert");
-    if (action.kind === "join-container") {
-        const entry = [...activityEntries.value, ...stripEntries("auxiliarybar"), ...stripEntries("panel")].find((item) => item.id === action.container);
-        return message("shell.drop.joinContainer", {part: entry?.label ?? action.container});
-    }
-    if (action.kind === "center") return message("shell.drop.addTab");
-    if (action.kind === "float") return message("shell.drop.float");
-    if (action.container !== undefined) return message("shell.drop.insert");
-    return message(action.target.kind === "between" ? "shell.drop.between" : "shell.drop.split");
+    return dropLabelOf(drop, message, (container) => [...activityEntries.value, ...stripEntries("auxiliarybar"), ...stripEntries("panel")].find((item) => item.id === container)?.label);
 }
 const feedbackLabel = computed(() => {
     const {label} = dragView.value.feedback;

@@ -7,6 +7,7 @@
 
 import type {Node as PMNode, Schema} from "@tiptap/pm/model";
 import {Transform} from "@tiptap/pm/transform";
+import {diffArrays} from "diff";
 
 import type {MarkdownLanguage} from "../language";
 import {frontmatterOf, readMarkdown, setOrigins} from "./read";
@@ -45,7 +46,7 @@ export function codecFor(schema: Schema, language: MarkdownLanguage): MarkdownCo
 }
 
 /**
- * 把 `tr` 的文档换成 `read.doc` 的样子：只替换不同的那一段（没变的顶层节点还是编辑器里原来的对象，撤销历史映射过去后仍可用），
+ * 把 `tr` 的文档换成 `read.doc` 的样子：只替换不同的那几处（没变的顶层节点还是编辑器里原来的对象，光标在里面不动，撤销历史映射过去后仍可用），
  * 换完不相等时（替换片段的边界落在节点中间，补出来的结构不同）整篇替换。之后按位置把新读入的来源登记到 `tr.doc` 的顶层节点。
  * frontmatter 不同时先换文档的属性：文档相等要连属性一起比，留到后面会让整篇替换。
  */
@@ -53,17 +54,8 @@ function adoptRead(tr: Transform, read: ReadResult, identities: ReadonlyMap<stri
     const frontmatter = frontmatterOf(read.doc);
     if (frontmatterOf(tr.doc) !== frontmatter) tr.setDocAttribute("frontmatter", frontmatter);
     const next = alignIdentities(tr.doc, read.doc, identities);
-    const start = tr.doc.content.findDiffStart(next.content);
-    if (start !== null) {
-        let {a: endA, b: endB} = tr.doc.content.findDiffEnd(next.content) ?? {a: tr.doc.content.size, b: next.content.size};
-        // 两边重复的内容让结尾比开头还早时，往后挪到不重叠。
-        const overlap = start - Math.min(endA, endB);
-        if (overlap > 0) {
-            endA += overlap;
-            endB += overlap;
-        }
-        tr.replace(start, endA, next.slice(start, endB));
-    }
+    // 从后往前换，前面的位置不受影响。
+    for (const {from, to, start, end} of changedBlocks(tr.doc, next).reverse()) replaceChanged(tr, from, to, next, start, end);
     if (!tr.doc.eq(next)) tr.replaceWith(0, tr.doc.content.size, next.content);
     // 对齐身份后的顶层节点与读入的一一对应（只改了标记属性，块数不变）：来源按位置取读入时的。
     tr.doc.forEach((node, _offset, index) => {
@@ -71,6 +63,52 @@ function adoptRead(tr: Transform, read: ReadResult, identities: ReadonlyMap<stri
         if (origins !== undefined) setOrigins(read.map, node, origins);
     });
     return read.map;
+}
+
+/** 相差的块多过这个数就不逐块找对应：比较的耗时按它的平方涨，差这么多时也没有要保住的光标附近。 */
+const MAX_BLOCK_EDITS = 400;
+
+/** 两份文档里不同的几处，按顶层块切开；`from`、`to` 是 `current` 里的位置，`start`、`end` 是 `next` 里的。 */
+function changedBlocks(current: PMNode, next: PMNode): Array<{readonly from: number; readonly to: number; readonly start: number; readonly end: number}> {
+    const whole = [{from: 0, to: current.content.size, start: 0, end: next.content.size}];
+    const changes = diffArrays([...current.children], [...next.children], {comparator: (left, right) => left.eq(right), maxEditLength: MAX_BLOCK_EDITS});
+    if (changes === undefined) return whole;
+    const found: Array<{from: number; to: number; start: number; end: number}> = [];
+    let at = 0;
+    let nextAt = 0;
+    let open: {from: number; to: number; start: number; end: number} | null = null;
+    for (const change of changes) {
+        const size = change.value.reduce((sum, node) => sum + node.nodeSize, 0);
+        if (!change.added && !change.removed) {
+            open = null;
+            at += size;
+            nextAt += size;
+            continue;
+        }
+        if (open === null) {
+            open = {from: at, to: at, start: nextAt, end: nextAt};
+            found.push(open);
+        }
+        if (change.added) open.end = nextAt += size;
+        else open.to = at += size;
+    }
+    return found;
+}
+
+/** 把 `[from, to)` 换成 `next` 的 `[start, end)`，两头相同的部分不动。 */
+function replaceChanged(tr: Transform, from: number, to: number, next: PMNode, start: number, end: number): void {
+    const before = tr.doc.slice(from, to).content;
+    const after = next.slice(start, end).content;
+    const first = before.findDiffStart(after);
+    if (first === null) return;
+    let {a: endA, b: endB} = before.findDiffEnd(after) ?? {a: before.size, b: after.size};
+    // 两边重复的内容让结尾比开头还早时，往后挪到不重叠。
+    const overlap = first - Math.min(endA, endB);
+    if (overlap > 0) {
+        endA += overlap;
+        endB += overlap;
+    }
+    tr.replace(from + first, from + endA, next.slice(start + first, start + endB));
 }
 
 /**

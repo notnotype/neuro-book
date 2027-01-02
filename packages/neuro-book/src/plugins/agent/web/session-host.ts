@@ -25,7 +25,7 @@ import type {TextResolver} from "nbook/shared/localized-text";
 import type {TextRef} from "@notnotype/nb-ui/text";
 import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTarget, SessionOwner, SlashCommandInfo} from "@notnotype/nb-harness/kernel/contracts";
 
-import {roleOfReference, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
+import {modelsText, roleOfReference, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import {agentGlobalAddress} from "../shared/addresses";
 import {BOT_OWNER_PLUGIN} from "../shared/external-chats";
@@ -172,27 +172,16 @@ const PHASE_KEYS = {
     compacting: "conversation.phase.compacting",
 } as const;
 
+import {effortViewFor, followOf} from "nbook/ui/model-picker/options";
+import type {RoleOption} from "nbook/ui/model-picker/options";
+
+export type {RoleOption};
+
 const MODE_OPTIONS: readonly {readonly key: AgentMode; readonly icon: string}[] = [
     {key: "normal", icon: "i-lucide-feather"},
     {key: "discuss", icon: "i-lucide-messages-square"},
     {key: "plan", icon: "i-lucide-clipboard-list"},
 ];
-
-/** 选择器里思考档的状态：能力、夹取后的有效档与来源由内核按这次解析算好（`effectiveEffort`、`effortSource`），这里只翻成视图。 */
-function effortViewFor(reasoning: ModelReasoning, effective: string | null, source: EffortSource | null, follow: ComposerEffortView["follow"]): ComposerEffortView {
-    if (reasoning.kind !== "levels") return {kind: reasoning.kind, levels: [], canOff: false, verified: true, value: null, source: null, follow: null};
-    return {kind: "levels", levels: [...reasoning.levels], canOff: reasoning.off === "disable", verified: reasoning.verified, value: effective, source, follow};
-}
-
-/**
- * “用默认”会回到哪里：内核这次解析走的角色设了默认档时是它，否则是模型自己的默认（线上不指定档时模型决定，
- * 不一定知道具体是哪一档）。会话钉了档之后总能回到跟随，所以只要模型能调档就有去处。
- * 角色与它的默认档来自内核的解析（Profile 声明的角色、会话选的角色、设置覆盖都已经算进去），这里不再自己推。
- */
-function followOf(model: {readonly role?: string; readonly defaultEffort?: string}, roles: readonly ComposerRoleView[]): ComposerEffortView["follow"] {
-    if (model.role !== undefined && model.defaultEffort !== undefined) return {source: "role", name: roles.find((item) => item.key === roleReference(model.role!))?.name ?? model.role};
-    return {source: "model"};
-}
 
 /** 上方向键翻的内容：当前路径上用户说的话，最新在前，去重。补充说明与命令不算；回退掉的分支不在路径上，也不算（输出 29）。 */
 function recallOf(messages: readonly MessageView[]): string[] {
@@ -354,24 +343,6 @@ export interface UploadedAttachment {
     readonly mime?: string;
     readonly width?: number;
     readonly height?: number;
-}
-
-/** 宿主从模型服务的快照映射来，界面文字在这里按 `status` 取。 */
-export interface RoleOption {
-    readonly key: string;
-    /** 角色 id（`key` 去掉 `role:` 前缀）。 */
-    readonly id: string;
-    /** 内置角色的名字是文字引用，按界面语言显示。 */
-    readonly name: string | TextRef;
-    readonly axis: "gradient" | "specialist";
-    readonly modelLabel: string | null;
-    readonly status: "ok" | "unbound" | "unknown-model" | "no-credentials";
-    readonly icon?: ComposerIcon;
-    readonly modelIcon?: ComposerIcon;
-    /** 角色的默认思考档（`off` 或档位）；没设为 null。 */
-    readonly effort: string | null;
-    /** 干什么用，一句话。 */
-    readonly description?: string | TextRef;
 }
 
 export interface SessionHost {
@@ -2745,7 +2716,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
         if (chosen !== null && chosen !== "") {
             const role = roleOfReference(chosen);
-            return role === null ? chosen : deps.roleModel?.(role) ?? null;
+            if (role === null) return chosen;
+            return deps.roleModel?.(role) ?? (failure?.role === undefined ? null : deps.roleModel?.(failure.role) ?? null);
         }
         if (failure?.role !== undefined) {
             return deps.roleModel?.(failure.role) ?? null;
@@ -2889,18 +2861,28 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 : profile?.role ?? "main";
         const followed = (settings.model ?? null) === null && model?.ok === true ? model.role : fallbackRole;
         const defaultRole = followed === undefined ? null : roleReference(followed);
-        const roles = (deps.roles() ?? []).map((role): ComposerRoleView => ({
-            key: role.key,
-            name: deps.text.t(role.name),
-            axis: role.axis,
-            modelLabel: role.modelLabel,
-            ...(role.status === "ok" ? {} : {unavailable: deps.text.t(agentText(ROLE_STATUS_KEYS[role.status]))}),
-            ...(role.icon === undefined ? {} : {icon: role.icon}),
-            ...(role.modelIcon === undefined ? {} : {modelIcon: role.modelIcon}),
-            effort: role.effort,
-            ...(role.description === undefined ? {} : {description: deps.text.t(role.description)}),
-            ...(role.key === defaultRole ? {isDefault: true} : {}),
-        }));
+        const rawRoles = deps.roles() ?? [];
+        const resolvedRoleNames = rawRoles.map((role) => deps.text.t(role.name));
+        const builtinNames = new Set(rawRoles.filter((role) => role.builtin === true).map((role, index) => resolvedRoleNames[rawRoles.indexOf(role)]!.trim()).filter((name) => name !== ""));
+        const collidingNames = new Set(rawRoles.filter((role) => role.builtin === false).map((role) => resolvedRoleNames[rawRoles.indexOf(role)]!.trim()).filter((name) => name !== "" && builtinNames.has(name)));
+        const roles = rawRoles.map((role, index): ComposerRoleView => {
+            const name = resolvedRoleNames[index]!;
+            const tag = role.builtin !== undefined && collidingNames.has(name.trim()) ? deps.text.t(modelsText(role.builtin ? "roles.builtinTag" : "roles.customTag")) : undefined;
+            return {
+                key: role.key,
+                name,
+                axis: role.axis,
+                modelLabel: role.modelLabel,
+                ...(role.followingMain ? {followingMain: true} : {}),
+                ...(role.status === "ok" ? {} : {unavailable: deps.text.t(agentText(ROLE_STATUS_KEYS[role.status]))}),
+                ...(role.icon === undefined ? {} : {icon: role.icon}),
+                ...(role.modelIcon === undefined ? {} : {modelIcon: role.modelIcon}),
+                effort: role.effort,
+                ...(role.description === undefined ? {} : {description: deps.text.t(role.description)}),
+                ...(role.key === defaultRole ? {isDefault: true} : {}),
+                ...(tag === undefined ? {} : {tag}),
+            };
+        });
         /**
          * 模型能力提示（conversation.md 输出 32）：`ready` 时的 `message` 不拦发送。模型列表是懒取的、只有可用的模型，查不到时不说：
          * 用不了的情况上面已经按 `profile-unavailable` 说了。

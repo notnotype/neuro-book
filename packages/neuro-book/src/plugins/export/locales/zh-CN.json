@@ -89,5 +89,14 @@
         "save-blocked": "章节有尚未保存或存在冲突的修改，请先在编辑器中处理并保存",
         "prepareFailed": "读取书稿目录失败：{{reason}}",
         "exportFailed": "导出没有完成：{{reason}}"
+    },
+    "bookPage": {
+        "layoutOf": "{{name}}版式",
+        "optionsOf": "{{name}}选项",
+        "title": "导出作品",
+        "scopeAndAuthor": "导出范围与署名",
+        "fileStat": "{{fileName}}，{{chapters}}，共 {{words}}",
+        "export": "导出 {{name}}",
+        "exporting": "导出中…"
     }
 }

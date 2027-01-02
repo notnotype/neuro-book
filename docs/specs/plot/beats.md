@@ -26,7 +26,7 @@ owners:
 - 一拍离开一场戏（拿出、改先后）时，它的同时组里不属于这一场、只因与它同时才待在跨度里的拍留在原处，跨度里于是有了不相干的拍，由检查 `nbook.plot.scene.spanBroken` 报出（已知限制）。
 - 读到的版本与写入之间别的写入者（Agent、另一个窗口）改了没写进请求的对象（例如刚给要删的视角加了讲述、在要合成的几拍中间排进一拍）时，内核的版本冲突只判请求里的对象，不拦；这样写出的悬空引用与打破的不变量由输出 20 的检查报出（已知限制）。
 - 自动推断因果、自动合成一场：系统只提示，由作者定。
-- 总览页（伏笔账本、谁知道什么、待定与约束）、人物页的分页、统一的“故事”侧栏：见 [`plot.author-ui`](author-ui.md)，不在本能力。
+- 总览页（伏笔账本、谁知道什么、待定与约束）、人物页的分页、侧栏的“剧情”分节：见 [`plot.author-ui`](author-ui.md)，不在本能力。
 
 ## 术语与参与者
 
@@ -67,6 +67,8 @@ owners:
 | `nbook.plot.perspective` 视角 | `{name, color, order, link?, start?, retired?}`：`name` 1 到 100 码元；`color` 是调色板的一格（存格名，不存色值）；`order` 是非负整数，视角按它排、相同按 id；`link` 是 `{kind: "person" \| "place", entry}` 或 `{kind: "theme", text}`（`text` 1 到 200 码元）；`start`、`retired` 是章 id | `link.entry`：`entry` |
 | `nbook.plot.label` 标签 | `{name, color, hidden}`：`name` 1 到 100 码元；`color` 同上；`hidden` 为真时这个标签不参与上色与穿线，筛选里照列 | 无 |
 
+细纲注释 `nbook.plot.outlineNote` 也是剧情插件的记录，见 [`plot.outline`](outline.md) 输入。
+
 调色板：视角与标签共用的八格，按这个次序：`indigo` 青黛、`jade` 松绿、`ochre` 赭石、`plum` 绛紫、`terracotta` 赤陶、`teal` 石青、`olive` 苔青、`rose` 胭脂。记录里存格名；格名对应的色值是剧情插件的分类色（[`theme.system`](../theme/system.md) 的“例外”），换主题时色值可以变、格名不变。读到不认识的格名时按中性色画。格名是数据格式的一部分：只加不改名，加格是记录版本不变的兼容变化。
 
 标注种类：
@@ -76,10 +78,13 @@ owners:
 | `nbook.plot.inScene` | 剧情变更 | `{scene}`：所属的一场戏；一条变更至多一条 | `scene`：`record`，`recordKinds` 为 `nbook.plot.beatScene` |
 | `nbook.plot.where` | 剧情变更 | `{entry}` 或 `{label}`（同一场戏的 `place`）：这一拍的地点 | `entry`：`entry` |
 | `nbook.plot.labels` | 剧情变更 | `{labels}`：标签的有序列表，1 到 20 项，不重复 | `labels[]`：`record`，`recordKinds` 为 `nbook.plot.label` |
+| `nbook.plot.fromDraft` | 剧情变更 | `{chapter, quote, copy?, wrote?, without?, seeds?}`：这一拍说的是哪一章粗纲里的哪几个字（`quote` 至多 2000 个 UTF-16 码元）；同一句话写了几遍时，`copy` 分开各遍；`wrote` 是拆的时候写成的样子的摘要，`without` 是作者去掉过的设定，`seeds` 是拆的时候标上的伏笔（[`plot.split`](split.md)） | 无 |
 | `nbook.plot.opening` | 剧情变更 | `{}` | 无 |
 | `nbook.plot.ending` | 剧情变更 | `{}` | 无 |
 | `nbook.plot.tellingPerspective` | 讲述 | `{perspective}`：这条讲述的视角 | `perspective`：`record`，`recordKinds` 为 `nbook.plot.perspective` |
 | `nbook.plot.sceneBreak` | 讲述 | `{before}`：布尔，这条讲述之前断不断开；只在与缺省（输出 12）不同时存，剧情插件只写 `true` | 无 |
+| `nbook.plot.key` | 讲述 | `{}`：作者把这一拍设为这一章的重点（[`plot.author-ui`](author-ui.md) 输出 35） | 无 |
+| `nbook.plot.matched` | 讲述 | 程序对上正文的讲述（[`writing.record`](../writing/record.md)）：`booked` 对上以前就已记账，`dropped` 套不上、先没生效的设定变化与它原来的位置，`held` 整条先待定，`off` 那句从正文里没了时记着它的章、原句与时刻，`was` 这一阵改动以前的写法与从什么时候改起；都可省 | 无 |
 
 读与写：
 
@@ -129,7 +134,7 @@ owners:
 12. **讲述的编排字段。** 章节编排里的一条讲述就是内核的讲述：带章与章里第几 `order` 的细纲或正文讲述（[`canon.revisions`](../canon/revisions.md) 输出 30），另有两条标注：视角（`nbook.plot.tellingPerspective`）与分场（`nbook.plot.sceneBreak`）。分场的缺省：同一章里按章里第几相邻的两条讲述，两条所讲的拍属于同一场戏（都归了场）、两条讲述的视角也相同时不断开，否则断开。只有缺省不断开的地方能改成断开：存一条 `{before: true}` 的标注挂在后一条讲述上，改回去时去掉；缺省断开的地方（换场、换视角、没归场）总是断开，标注写了也不起作用。章里第一条讲述上的标注读作没有。接缝：挪走、不讲了、讲进、再讲一次以后，这一段（挪的或新加的几条）的第一条、原处与新处紧跟在这一段后面的那一条，它们的分场标注在同一次写入里去掉，回到缺省；一次挪的几条之间的标注照留。读取位置的讲述不是章节编排里的讲述，不画、不编排。
 13. **讲进一章。** 把一拍讲进某一章（插在某条讲述之前或排在章末）：一次写入，新加一条细纲讲述，章里第几按插入处给（同一章后面的讲述各加一，内核在同一次修订里改）；视角缺省依次取：插入处前一条讲述的视角；没有时取插入处后一条讲述的视角；这一章还没有讲述时取书里 `order` 最小的视角；书里没有视角时不写这条标注。缺省不因视角已退役而跳过（退役以后再讲由输出 20 提示）。这一拍还没有先后时，剧情插件先算好它的先后、写入带 `at`（给了 `at` 内核就不排，[`canon.revisions`](../canon/revisions.md) 输出 27）：它是某一场的成员而那一场有跨度时，排在那一场最后一拍紧后面；否则照内核第一次讲到时的首选位置与合法范围算出位置，那个位置落在某一场的跨度里而它不是那一场的成员时，挪到整串之后。算出的位置不在合法范围里（越过了它已有先后的前因或后果、出场点或切口）时，先改到整串之前；仍不合法时不给 `at`，由内核照输出 27 排（可能落进跨度，由检查报出），内核也排不上时回执写原因（`impact.unplaced`）。“再讲一次”同样新加一条讲述，不改先后。
 14. **挪讲述与换视角。** 细纲讲述可以挪到别的章、别的位置；来源是正文的讲述（含失联的）只能在同一章里改章里第几，跨章被拒（`invalid-telling`，原因 `written-telling-moved`），界面写“这一处已写进正文”。换视角、挪讲述、在多视角里拖到别的视角道（挪加换视角）各是一次写入。
-15. **不讲了。** 去掉一条细纲讲述或一条失联的正文讲述（正文里那一句已经不在），这一拍回到“还没讲的拍”（没有别的讲述时）。生效的正文讲述不能“不讲了”（`telling-written`），被时间说法当依据的讲述不能去掉（内核的校验）。去掉讲述不改先后。
+15. **不讲了。** 去掉一条细纲讲述或一条失联的正文讲述（正文里那一句已经不在），这一拍回到“还没讲的拍”（没有别的讲述时）。生效的正文讲述不能“不讲了”（`telling-written`），被时间说法当依据的讲述不能去掉（内核的校验）。去掉讲述不改先后。挪讲述、不讲了、删拍、删章去掉讲述时，细纲注释记着的章在同一次写入里跟着改（[`plot.outline`](outline.md) 输出 11）。
 16. **讲在正文里。** 讲述落到正文、细纲讲述转正文、失联由内核与记账流程定（[`canon.revisions`](../canon/revisions.md) 输出 29、30，[`canon.model`](../canon/model.md) 输出 26）；本能力只按结果画样子。章里第几与正文里的先后相反时内核给提示 `telling-order-mismatch`，不自动改。
 
 ### 章、卷、视角与标签
@@ -228,13 +233,14 @@ owners:
 | `name-taken` | 视角或标签与别的没删除的重名 | 写原因，输入留着 |
 | `label-unknown` | 给拍写了不存在或已删除的标签 | 写原因，输入留着 |
 
-内核的拒收（`validation-failed` 的各码与别的失败码，[`canon.revisions`](../canon/revisions.md) “失败与恢复”）一律照原样转给界面，界面写内核给的原因；常见的有 `invalid-causal`、`causal-inverted`、`adjust-mismatch`、`invalid-certainty`、`candidate-certainty`、`invalid-telling`、`telling-ambiguous`、`invalid-change`（字数、前因条数超限）、`invalid-at`、`order-exhausted`、`line-out-of-bounds`、`line-ended`、`invalid-transition`、`version-conflict`、`too-large`、`ref-invalid`、`record-invalid`、`record-kind-unknown`、`record-version-unsupported`、`author-source-required`、`author-source-invalid`，还原时另有 `has-dependents`。不在这里列出的码同样照转，不当成“未知错误”。
+内核的拒收（`validation-failed` 的各码与别的失败码，[`canon.revisions`](../canon/revisions.md) “失败与恢复”）一律照原样转给界面，界面写成作者看得懂的一句，不露失败码；没有专门写法的，用内核给的说明，说明是内部写法时写“这次改动没有成功”；常见的有 `invalid-causal`、`causal-inverted`、`adjust-mismatch`、`invalid-certainty`、`candidate-certainty`、`invalid-telling`、`telling-ambiguous`、`invalid-change`（字数、前因条数超限）、`invalid-at`、`order-exhausted`、`line-out-of-bounds`、`line-ended`、`invalid-transition`、`version-conflict`、`too-large`、`ref-invalid`、`record-invalid`、`record-kind-unknown`、`record-version-unsupported`、`author-source-required`、`author-source-invalid`，还原时另有 `has-dependents`。不在这里列出的码同样照转，不当成“未知错误”。
 
 章操作一边成功、另一边失败时（输出 17）：不自动重试另一边；界面写清哪一边改了、哪一边没改，撤销栈里这一步按已成功的那一边记，撤销只补偿那一边。
 
 ## 边界与兼容
 
-- 公开接口：插件记录种类 `nbook.plot.beatScene`、`nbook.plot.perspective`、`nbook.plot.label`，标注种类 `nbook.plot.inScene`、`nbook.plot.where`、`nbook.plot.labels`、`nbook.plot.opening`、`nbook.plot.ending`、`nbook.plot.tellingPerspective`、`nbook.plot.sceneBreak` 的载荷与版本；输出 19、20 的诊断 id 与判据。改载荷形状要升版本；内核对版本对不上的记录与标注只读。
+- 公开接口：插件记录种类 `nbook.plot.beatScene`、`nbook.plot.perspective`、`nbook.plot.label`，标注种类 `nbook.plot.inScene`、`nbook.plot.where`、`nbook.plot.labels`、`nbook.plot.opening`、`nbook.plot.ending`、`nbook.plot.tellingPerspective`、`nbook.plot.sceneBreak`、`nbook.plot.key` 的载荷与版本；输出 19、20 的诊断 id 与判据。改载荷形状要升版本；内核对版本对不上的记录与标注只读。
+- `nbook.plot.key` 是后加的，旧作品没有它，不用转换，读出来与以前一样。不认识它的旧版本照常读这一拍与讲述，改别的字段、挪章也写得进去，这条标注原样留着、不起作用；待处理的提示里多一条“有不认识的标记”。
 - Agent 经 eval 的 `canon` 对象写剧情变更时可以带这些标注（[`canon.agent-tools`](../canon/agent-tools.md) 输出 23c），也能新建、改、删、恢复这三种插件记录（同一 Spec 输出 23g）；校验只有内核的（种类、版本、schema、引用），剧情插件的规则（不变量、重名、删被用着的视角）不拦它们的写入，由输出 20 报出。
 - 依赖方向：`nbook.plot` → `nbook.canon`；内核不读这些记录与标注的意思。
 

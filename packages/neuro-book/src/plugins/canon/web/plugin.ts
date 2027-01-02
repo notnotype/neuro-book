@@ -10,24 +10,29 @@
  */
 
 import {BUILTIN_DIALECT_TABLE} from "@notnotype/nb-markdown-core";
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import {defineEntry, provideService, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {computed, defineComponent, h, inject, shallowRef, watch} from "vue";
 import type {ComponentDeclaration} from "@notnotype/nb-canon";
 
-import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
+import {COMMANDS_POINT, commandServiceKey, currentKeyPlatform, formatKeybinding} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
 import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, editorTypingKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
+import {EXPORT_BOOK_COMMAND} from "nbook/plugins/export/shared/contracts";
 import {OPEN_VERSIONS_COMMAND} from "nbook/plugins/history/shared/contracts";
+import {SEARCH_OPEN_COMMAND} from "nbook/plugins/search/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
+import {MARKDOWN_ANNOTATIONS_POINT, turnOffAnnotation, turnOnAnnotation} from "nbook/plugins/markdown/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
+import type {SettingDefinition} from "nbook/shared/settings";
 import type {EditorPageDeclaration, EditorTypingHold} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {STATS_HAS_TODAY_STATE, STATS_TODAY_ADDED_STATE} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {CANON_SCENE_ID, notificationsKey, quickPickKey, VIEW_HEAD, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, quickPickKey, VIEW_HEAD, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration, OverlayDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -41,21 +46,21 @@ import {FACT_SHAPES} from "./components/groups/facts-shapes";
 import {CANON_TAG_VIEWS_POINT, FIELDS_TAG, HELD_ITEMS_TAG, INVENTORY_TAG, ITEM_FACTS_TAG, ITEMS_HERE_TAG, LOOK_FACTS_TAG, MEMBERS_TAG, ORG_FACTS_TAG, PEOPLE_HERE_TAG, PANEL_BOARD_TAG, PERSON_FACTS_TAG, PIPS_TAG, PLACE_FACTS_TAG, RELATIONS_TAG, SKILLS_TAG, SPECIES_FACTS_TAG, STAT_BAR_TAG, tagViewsPoint, TERRITORY_TAG, WARDROBE_TAG} from "../shared/tags";
 import type {TagViewDeclaration} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
-import {CANON_SIDEBAR_ITEMS_POINT, sidebarItemsPoint} from "../shared/sidebar-items";
-import type {SidebarItemDeclaration} from "../shared/sidebar-items";
-import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
+import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, hiddenEntryKinds, mergeEntryKinds} from "../shared/entry-kinds";
+import {nameMarks, nameSettings} from "../shared/name-marks";
 import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
-import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
-import type {CanonClient, ChapterWordCount} from "../shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID, STORY_VIEW_CONTAINER, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryCautionsKey, entryForeshadowsKey} from "../shared/contracts";
+import type {CanonClient, ChapterBeat, ChapterWordCount} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
 import {chapterFileName, freeOrdinalName} from "../shared/binder-files";
 import {binderAddress, listBinder} from "./binder-listing";
 import {createChangePage} from "./change-page";
-import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, GALLERY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
+import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, GALLERY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND, UNPIN_LINE_COMMAND} from "./commands";
+import {createChapterStep} from "./chapter-step";
 import {MODULE_CONTEXT_KEY} from "./component-views";
 import {ContributionViews} from "./contribution-views";
 import {createTagKit, TAG_VIEW_PROPS, TagViewRegistry} from "./tag-kit";
@@ -68,8 +73,11 @@ import {createChapterEdits} from "./chapter-edits";
 import {createChapterWords} from "./chapter-words";
 import type {ChapterWords} from "./chapter-words";
 import {createChapterFileTitles} from "./chapter-file-titles";
+import {beatRange} from "./beat-spot";
 import {chaptersViewState, createChaptersViewHost} from "./chapters-view";
+import type {ChaptersTools} from "./components/chapters/chapters-options";
 import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-view";
+import {createEntryCautions} from "./entry-cautions";
 import {createEntryForeshadows} from "./entry-foreshadows";
 import {createGalleryPage} from "./gallery-page";
 import {componentIcon} from "./components/entry-page/entry-tabs";
@@ -86,7 +94,8 @@ import {createCanonReads} from "./reads-service";
 import {createRevertRequests} from "./revert";
 import {createRevisionsView, revisionsViewState} from "./revisions-view";
 import {createWindowLine} from "./window-line";
-import {canonSettingsEntry} from "./settings-entry";
+import {createNameProvider} from "./names/name-provider";
+import {canonBookPageEntry, canonSettingsEntry} from "./settings-entry";
 import {canonToolCardsEntry} from "./tool-cards";
 import type {WindowLine} from "./window-line";
 import {createCanonWorld} from "./world";
@@ -102,15 +111,22 @@ export const REVISIONS_VIEW_ID = REVISIONS_VIEW;
 export const PENDING_COUNT_ITEM = "nbook.canon.pending-count";
 /** 状态栏的“故事线：……”（输出 34）。 */
 export const LINE_ITEM = "nbook.canon.line";
-/** 选线时“按章节自动”那一项的 id；线的项是 `line:<线 id>`，不会与它撞。 */
+/** 标题栏的“在看「线名」”：点了做的事与状态栏那一条不同，id 不能相同（外壳按 id 找条目的命令）。 */
+export const PINNED_LINE_ITEM = "nbook.canon.pinned-line";
+/** 选线时“跟着当前章”那一项的 id；线的项是 `line:<线 id>`，不会与它撞。 */
 const FOLLOW_ITEM = "follow";
 /** 挂还原对话框的页面浮层。 */
 const REVERT_OVERLAY = "nbook.canon.revert";
 const REVERT_OVERLAY_DECLARATION: OverlayDeclaration = {};
 
-/** author-ui.md 的“输入与前置条件”：侧栏，排在文件资源管理器（`order: 0`）之后。标题由约定键补（`views.<id>.title`）。 */
-const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"};
-/** 侧栏“章节”视图：排在文件资源管理器（0）与“故事”（10）之后。标题由约定键补（`views.chapters.title`）。 */
+/** author-ui.md 输出 1：容器“故事”的下节，排在“剧情”（`nbook.plot.nav`，0）之后、分得高一些。标题由约定键补（`views.<id>.title`）。 */
+const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book-open", container: STORY_VIEW_CONTAINER, location: "sidebar", order: 10, weight: 8, collapsed: false, layout: "fill"};
+/** 侧栏“章节”视图：自己一个入口，排在“项目”（0）与“故事”（10）之后。标题由约定键补（`views.chapters.title`）。 */
+/** 工作台的命令与公开状态：浮动、最大化与此刻是不是最大化着。 */
+const VIEW_FLOAT_COMMAND = "nbook.view.float";
+const TOGGLE_PANEL_MAXIMIZED_COMMAND = "nbook.view.toggle-panel-maximized";
+const WORKBENCH_MAXIMIZED_STATE = "nbook.workbench/maximized";
+
 const CHAPTERS_VIEW: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"};
 /**
  * 底部面板的两个视图（author-ui.md 输出 33）：不写容器，各是一个隐式容器，入口条上各是一个入口；不因它们让底部面板默认显示，
@@ -123,23 +139,28 @@ const REVISIONS_VIEW_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-hist
 /** 公开状态 `nbook.canon/hasPending`：状态栏条目的 `when`（输出 25）。 */
 export const canonState = definePublicState("nbook.canon", {
     hasPending: {type: "boolean", unready: false, reason: canonText("state.hasPending.reason")},
-    /** 窗口在看的线（输出 34）：空串是按章节自动。 */
+    /** 窗口在看的线（输出 34）：空串是跟着当前章。 */
     line: {type: "string", unready: ""},
     lineReady: {type: "boolean", unready: false, reason: canonText("state.lineReady.reason")},
-    /** 可选的线多于一条：标题栏的世界线胶囊据此出现。 */
-    multiLine: {type: "boolean", unready: false, reason: canonText("state.multiLine.reason")},
+    /** 开着的这一章在目录里前后还有没有章：上一章、下一章的 `when`。 */
+    hasPreviousChapter: {type: "boolean", unready: false, reason: canonText("state.hasPreviousChapter.reason")},
+    hasNextChapter: {type: "boolean", unready: false, reason: canonText("state.hasNextChapter.reason")},
+    /** 作者把窗口固定在主线以外的一条线上：标题栏的条目据此出现。 */
+    linePinned: {type: "boolean", unready: false, reason: canonText("state.linePinned.reason")},
     /** 待处理的条数：场景动作的计数读它。 */
     pendingCount: {type: "number", unready: 0},
+    /** 底部面板可见且当前活动视图为 `nbook.canon.pending`：设定景“待处理”按钮的按下态读它。 */
+    pendingActive: {type: "boolean", unready: false},
 });
 /** 状态栏左侧；标题由约定键补（`statusItems.pending-count.title`）。 */
 const PENDING_COUNT_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 40, command: {id: SHOW_PENDING_COMMAND}, when: {requires: [canonState.key("hasPending")]}};
 /** 状态栏右侧；标题由约定键补（`statusItems.line.title`）。线表读到以后才显示。 */
 const LINE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "right", order: 50, priority: 30, command: {id: PICK_LINE_COMMAND}, when: {requires: [canonState.key("lineReady")]}};
 
-/** 场景顶栏作品名右边的胶囊：场景里没有状态栏，看哪条线只有这里说。只有一条线时不出现；标题由约定键补（`titlebarItems.line.title`）。 */
-const LINE_CAPSULE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 50, command: {id: PICK_LINE_COMMAND}, when: {requires: [canonState.key("multiLine")]}};
+/** 场景顶栏书名右边的条目：平时不占位，固定看着主线以外的一条线时才写出线名，点它就不再固定；标题由约定键补（`titlebarItems.pinned-line.title`）。 */
+const LINE_CAPSULE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 50, command: {id: UNPIN_LINE_COMMAND}, when: {requires: [canonState.key("linePinned")]}, dismisses: true};
 
-/** 状态栏上的“故事线：……”（输出 34）：只有主线时说主线；有几条线时按章节自动就说按章节自动，选了线说线名。 */
+/** 状态栏上的“故事线：……”（输出 34）：只有主线时说主线；有几条线时跟着当前章就说跟着当前章，选了线说线名。 */
 function lineItemText(line: WindowLine) {
     const options = line.options.value;
     const chosen = options.find((option) => option.id === line.line.value);
@@ -204,7 +225,7 @@ const fieldsTagView: TagViewImplementation = {
 export const canonBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
     // 贡献点在每个有本插件的实例里都定义：内置类型是顶层声明，各实例都登记它们（plugin-manifest.md 输出 11）。
-    contributionPoints: [componentsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint, sidebarItemsPoint],
+    contributionPoints: [componentsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
@@ -217,7 +238,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // 编辑器的文档协调器可选：没有时在章节目录里改名、删章不用带着开着的标签。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
         dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: editorTypingKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}, {key: windowTextKey, required: false}],
-        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, chapterEditsKey, entryForeshadowsKey, chapterWordCountsKey],
+        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, chapterEditsKey, entryForeshadowsKey, entryCautionsKey, chapterWordCountsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
         contributions: [
@@ -227,7 +248,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             {capability: WORKBENCH_VIEWS_POINT, id: REVISIONS_VIEW_ID, declaration: REVISIONS_VIEW_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: PENDING_COUNT_ITEM, declaration: PENDING_COUNT_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: LINE_ITEM, declaration: LINE_DECLARATION},
-            {capability: WORKBENCH_TITLEBAR_ITEMS_POINT, id: LINE_ITEM, declaration: LINE_CAPSULE_DECLARATION},
+            {capability: WORKBENCH_TITLEBAR_ITEMS_POINT, id: PINNED_LINE_ITEM, declaration: LINE_CAPSULE_DECLARATION},
             ...canonState.contributions,
             {capability: EDITOR_PAGES_POINT, id: ENTRY_PAGE, declaration: ENTRY_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: RECEIPT_PAGE, declaration: RECEIPT_PAGE_DECLARATION},
@@ -241,6 +262,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             // 内置的视图标签与通用字段表（tags.md 的视图标签，w00055 t08）：模块的默认版式摆它们。
             ...[PERSON_FACTS_TAG, LOOK_FACTS_TAG, WARDROBE_TAG, PANEL_BOARD_TAG, SKILLS_TAG, INVENTORY_TAG, RELATIONS_TAG, ORG_FACTS_TAG, PLACE_FACTS_TAG, ITEM_FACTS_TAG, SPECIES_FACTS_TAG, MEMBERS_TAG, TERRITORY_TAG, PEOPLE_HERE_TAG, ITEMS_HERE_TAG, HELD_ITEMS_TAG].map((id) => ({capability: CANON_TAG_VIEWS_POINT, id, declaration: builtinTagView(id.slice("nbook.canon.".length), [])})),
             {capability: CANON_TAG_VIEWS_POINT, id: FIELDS_TAG, declaration: builtinTagView("Fields", ["module"])},
+            nameMarks.contribution,
             ...Object.entries(CANON_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
         ],
         activate: async (context) => {
@@ -263,23 +285,18 @@ export const canonBrowserPlugin: PluginDefinition = {
                 windowLine.release();
                 world?.dispose();
             }, {once: true});
-            const publicState = bindingsOf(canonState, {hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), line: computed(() => windowLine.line.value), lineReady: windowLine.ready, multiLine: computed(() => windowLine.ready.value && windowLine.options.value.length > 1), pendingCount: computed(() => pendingCount.count.value ?? 0)});
             const lineItem: ItemImplementation = {
                 text: () => lineItemText(windowLine),
                 icon: () => ({name: "i-lucide-git-branch"}),
             };
+            /** 固定看着的、主线以外的那条线的名字；没有固定或固定在主线时为 null。 */
+            const pinnedLine = computed(() => windowLine.options.value.find((option) => option.id === windowLine.line.value)?.name ?? null);
             const lineCapsule: ItemImplementation = {
-                text: () => {
-                    const chosen = windowLine.options.value.find((option) => option.id === windowLine.line.value);
-                    if (chosen === undefined) return canonText("titlebarItems.line.follow");
-                    return chosen.name === null ? canonText("titlebarItems.line.main") : chosen.name;
-                },
-                tooltip: () => canonText("titlebarItems.line.tooltip"),
+                text: () => canonText("titlebarItems.pinned-line.text", {name: pinnedLine.value ?? ""}),
+                tooltip: () => canonText("titlebarItems.pinned-line.tooltip"),
+                icon: () => ({name: "i-lucide-git-branch"}),
                 // 看着支线时用提醒色：写进去的东西算在支线上，要一眼看得出不在主线。
-                state: () => {
-                    const chosen = windowLine.options.value.find((option) => option.id === windowLine.line.value);
-                    return chosen === undefined || chosen.name === null ? "normal" : "warning";
-                },
+                state: () => "warning",
             };
             const quickPick = await context.services.resolve(quickPickKey);
             const pickLine = async (): Promise<CommandResult<unknown>> => {
@@ -365,30 +382,20 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const read = publicStateService.instance.read(EDITOR_ACTIVE_DOCUMENT_KEY);
                 return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
             };
-            /**
-             * 写作景与设定景的左栏只有条目树：剧情页的入口在因果景、编排景里（它们用同一个视图），IDE 模式全都有。
-             * 读不到工作台的状态（测试窗口）时照画。
-             */
-            const plotEntriesShown = (): boolean => {
-                if (publicStateService.status !== "resolved") return true;
-                const read = (key: string): unknown => {
-                    const value = publicStateService.instance.read(key);
-                    return value.status === "ready" ? value.value : null;
-                };
-                if (read(WORKBENCH_MODE_STATE) !== "scene") return true;
-                const scene = read(WORKBENCH_ACTIVE_SCENE_STATE);
-                return scene !== WRITING_SCENE_ID && scene !== CANON_SCENE_ID;
+            const pendingViewVisible = shallowRef(false);
+            const panelVisible = (): boolean => {
+                if (publicStateService.status !== "resolved") return false;
+                const read = publicStateService.instance.read("nbook.workbench/panelVisible");
+                return read.status === "ready" && read.value === true;
             };
-            const sidebarItems = () => (plotEntriesShown() ? context.declarations.list<SidebarItemDeclaration>(CANON_SIDEBAR_ITEMS_POINT) : [])
-                .map((item) => ({
-                    id: item.id,
-                    title: item.declaration.title!,
-                    icon: item.declaration.icon,
-                    order: item.declaration.order ?? 0,
-                    command: item.declaration.command,
-                    ...(item.declaration.pageType === undefined ? {} : {pageType: item.declaration.pageType}),
-                }))
-                .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+            const panelActiveContainer = (): string => {
+                if (publicStateService.status !== "resolved") return "";
+                const read = publicStateService.instance.read("nbook.workbench/panelActiveContainer");
+                return read.status === "ready" && typeof read.value === "string" ? read.value : "";
+            };
+            const chapterStep = createChapterStep(worldOf(), activeDocument);
+            context.signal.addEventListener("abort", () => chapterStep.release(), {once: true});
+            const publicState = bindingsOf(canonState, {hasNextChapter: computed(() => chapterStep.next.value !== null), hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), hasPreviousChapter: computed(() => chapterStep.previous.value !== null), line: computed(() => windowLine.line.value), lineReady: windowLine.ready, linePinned: computed(() => pinnedLine.value !== null), pendingActive: computed(() => panelVisible() && (panelActiveContainer() === `view:${PENDING_VIEW_ID}` || pendingViewVisible.value)), pendingCount: computed(() => pendingCount.count.value ?? 0)});
             const images = createCanonImages(files.status === "resolved" ? files.instance : null, () => (settings.status === "resolved" ? settings.instance.get(imageFolderSetting) : IMAGE_FOLDER_DEFAULT));
             const page = createEntryPage({
                 drafts,
@@ -441,6 +448,15 @@ export const canonBrowserPlugin: PluginDefinition = {
                     hold?.release();
                     settled.resolve(null);
                 }
+            };
+            /** 点目录里的一拍：已写的滚到正文里它的原句、让那一处亮一下，没写的把光标放到文末接着写。原句在正文里找不到了就只打开这一章。 */
+            const openBeat = async (chapter: string, beat: Pick<ChapterBeat, "written" | "spot">): Promise<boolean> => {
+                const address = await chapterAddress(chapter);
+                if (address === null || files.status !== "resolved") return false;
+                const read = beat.spot === undefined ? null : await files.instance.read(address);
+                const range = read?.ok === true && beat.spot !== undefined ? beatRange(read.value.text, beat.spot) : null;
+                const at = range !== null ? {revealHit: {...range, matchedText: beat.spot!.quote, matchCase: true, glow: true}} : {reveal: beat.written ? "cursor" : "end"};
+                return (await commands?.execute(EDITOR_OPEN_COMMAND, {address, mode: "preview", ...at}))?.ok !== false;
             };
             const changePage = createChangePage({world: worldOf, call, notices, revert, execute, openChapter, entriesView: ENTRIES_VIEW_ID});
             // 还原的对话框：第一次有人要还原时才挂上（才建读取层），之后留着，关的时候有收起的动画。
@@ -502,12 +518,36 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const added = publicStateService.instance.read(STATS_TODAY_ADDED_STATE);
                 return has.status === "ready" && has.value === true && added.status === "ready" && typeof added.value === "number" ? added.value : null;
             };
+            /** 目录“更多”里属于别处的动作：没装那个插件、命令此刻用不了的不列。场景里没有浮动与最大化。 */
+            const chaptersTools = (): ChaptersTools => {
+                const usable = (id: string): boolean => {
+                    const enabled = commands?.isEnabled(id);
+                    return enabled?.ok === true && enabled.value;
+                };
+                const found = commands?.get(SEARCH_OPEN_COMMAND);
+                const binding = found?.ok === true ? found.value.keybinding : undefined;
+                const read = (key: string): unknown => {
+                    const value = publicStateService.status === "resolved" ? publicStateService.instance.read(key) : null;
+                    return value?.status === "ready" ? value.value : undefined;
+                };
+                return {
+                    find: usable(SEARCH_OPEN_COMMAND) ? {shortcut: binding === undefined ? "" : formatKeybinding(binding, currentKeyPlatform()), run: (query) => execute(SEARCH_OPEN_COMMAND, query === "" ? {} : {query})} : null,
+                    exportBook: usable(EXPORT_BOOK_COMMAND) ? () => execute(EXPORT_BOOK_COMMAND, {}) : null,
+                    panel: read(WORKBENCH_MODE_STATE) === "scene" ? null : {
+                        maximized: read(WORKBENCH_MAXIMIZED_STATE) === true,
+                        float: () => execute(VIEW_FLOAT_COMMAND, {tab: `view:${CHAPTERS_VIEW_ID}`}),
+                        toggleMaximized: (panelId) => execute(TOGGLE_PANEL_MAXIMIZED_COMMAND, panelId === null ? {} : {panelId}),
+                    },
+                };
+            };
             const chaptersView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
                 load: async () => createChaptersViewHost((await import("./components/chapters/ChaptersView.vue")).default, {
                     world: worldOf(),
                     state: chaptersState,
                     open: (chapter, aside, focus, mode) => openChapter(chapter, aside, focus, null, mode),
+                    openBeat,
+                    tools: chaptersTools,
                     addressOf: chapterAddress,
                     versions: (address) => execute(OPEN_VERSIONS_COMMAND, {address}),
                     edits: chapterEdits,
@@ -532,11 +572,15 @@ export const canonBrowserPlugin: PluginDefinition = {
                         else execute(target.kind === "entry" ? OPEN_ENTRY_COMMAND : OPEN_CHANGE_COMMAND, {id: target.id});
                     },
                     openChapter: (chapter) => void openChapter(chapter),
+                    onVisible: (visible) => {
+                        pendingViewVisible.value = visible;
+                    },
                 }),
                 // 入口条与面板头上的计数（workbench/views.md 输出 17）：与状态栏的“待处理 N”同一个读取，两处的数一样。
                 badge: () => pendingCount.count.value,
             };
             const entryForeshadows = createEntryForeshadows();
+            const entryCautions = createEntryCautions();
             const galleryPage = createGalleryPage({world: worldOf, kinds: entryKinds, foreshadows: entryForeshadows, execute});
             const view: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
@@ -544,11 +588,9 @@ export const canonBrowserPlugin: PluginDefinition = {
                     world: worldOf(),
                     state,
                     open: (id) => execute(OPEN_ENTRY_COMMAND, {id}),
-                    sidebarItems,
                     activePageType,
                     foreshadows: entryForeshadows,
                     gallery: {page: GALLERY_PAGE, open: () => execute(OPEN_PAGE_COMMAND, {id: GALLERY_PAGE})},
-                    runCommand: (command) => execute(command, {}),
                     create: {
                         dialog: (await import("./components/entries/NewEntryDialog.vue")).default,
                         call,
@@ -562,6 +604,26 @@ export const canonBrowserPlugin: PluginDefinition = {
                     },
                 }),
             };
+            const nameRule = <T,>(setting: SettingDefinition<T>): T => (settings.status === "resolved" ? settings.instance.get(setting) : setting.declaration.default) as T;
+            const nameProvider = createNameProvider({
+                client: clientOf(),
+                clock: systemClock,
+                rules: () => ({
+                    aliases: nameRule(nameSettings.settings["names.aliases"]),
+                    kinds: nameRule(nameSettings.settings["names.kinds"]),
+                    skipCommon: nameRule(nameSettings.settings["names.skipCommon"]),
+                    always: nameRule(nameSettings.settings["names.always"]),
+                    never: nameRule(nameSettings.settings["names.never"]),
+                }),
+                hiddenKinds: () => hiddenEntryKinds(entryKinds()),
+                cautions: entryCautions,
+                enable: async () => settings.status === "resolved" && turnOnAnnotation(settings.instance, nameMarks.setting),
+                disable: async () => settings.status === "resolved" && turnOffAnnotation(settings.instance, nameMarks.setting),
+                onRulesChange: (listener) => (settings.status !== "resolved" ? () => undefined : settings.instance.onDidChange((keys) => {
+                    if (Object.values(nameSettings.settings).some((setting) => keys.has(setting.key))) listener();
+                })),
+                signal: context.signal,
+            });
             return {
                 services: [
                     provideServicePerConsumer(canonClientKey, (consumer) => createCanonClient(bound ? () => context.remote.on(consumer) : null)),
@@ -570,16 +632,19 @@ export const canonBrowserPlugin: PluginDefinition = {
                     provideService(chapterDigestsKey, chapterDigests),
                     provideService(chapterEditsKey, chapterEdits),
                     provideService(entryForeshadowsKey, entryForeshadows),
+                    provideService(entryCautionsKey, entryCautions),
                     provideServicePerConsumer(chapterWordCountsKey, (consumer) => ({
                         counts: () => chapterWords.value?.counts.value ?? NO_WORD_COUNTS,
                         want: (chapters) => wordsOf()?.want(chapters, consumer.plugin ?? "unknown"),
+                        addressOf: chapterAddress,
                     })),
                 ],
                 receivers: {[CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},
                 contributions: {
+                    [MARKDOWN_ANNOTATIONS_POINT]: {[nameMarks.id]: nameProvider},
                     [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [CHAPTERS_VIEW_ID]: chaptersView, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},
-                    [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[LINE_ITEM]: lineCapsule},
+                    [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[PINNED_LINE_ITEM]: lineCapsule},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publicState.bindings),
                     [EDITOR_PAGES_POINT]: {[ENTRY_PAGE]: page, [RECEIPT_PAGE]: receiptPage, [CHANGE_PAGE]: changePage, [GALLERY_PAGE]: galleryPage},
                     [EDITOR_LANGUAGES_POINT]: {[ENTRY_LANGUAGE]: {load: () => Promise.resolve(entryLanguageDefinition)}},
@@ -607,9 +672,9 @@ export const canonBrowserPlugin: PluginDefinition = {
                         [SPECIES_FACTS_TAG]: moduleTagView(() => import("./components/groups/CharacterView.vue"), {shape: FACT_SHAPES.species}),
                         [FIELDS_TAG]: fieldsTagView,
                     },
-                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, openChapter, newChapter}),
+                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, unpinLine: () => windowLine.set(""), openChapter: (chapter, spot) => (spot === undefined ? openChapter(chapter) : openBeat(chapter, {written: true, spot})), newChapter, neighbour: (step) => (step < 0 ? chapterStep.previous.value : chapterStep.next.value)}),
                 },
             };
         },
-    }), canonToolCardsEntry, canonSettingsEntry],
+    }), canonToolCardsEntry, canonSettingsEntry, canonBookPageEntry],
 };

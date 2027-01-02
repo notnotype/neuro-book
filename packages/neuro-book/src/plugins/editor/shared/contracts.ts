@@ -9,7 +9,7 @@ import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
 import type {Ref} from "@vue/reactivity";
-import type {InjectionKey} from "vue";
+import type {Component, InjectionKey} from "vue";
 import type {languages as MonacoLanguages} from "monaco-editor/esm/vs/editor/editor.api.js";
 
 import type {EditingActionId, EditorEditing} from "./editing";
@@ -22,12 +22,12 @@ export type {ImageLocation} from "./image-location";
 export {imageFolderSetting, imageLocationSetting} from "./settings";
 export {DEFAULT_BATCH_SETTLE_ATTEMPTS, settleDocumentsForBatch} from "./settle";
 export type {BatchSettleResult} from "./settle";
-import type {Component} from "vue";
 
 import type {ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
+import type {LineChars} from "nbook/shared/line-chars";
 import {MENU_BUTTON, MENU_EXTENSIONS, menuItemValidator, menuLocation} from "nbook/plugins/commands/shared/contracts";
 import type {MenuEntry, MenuItemDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {conventionCompleter} from "nbook/shared/convention-keys";
@@ -62,6 +62,8 @@ export interface EditorHitReveal {
     readonly rawEnd: number;
     readonly matchedText?: string;
     readonly matchCase?: boolean;
+    /** 只滚过去、让那一处亮一下再淡掉：不选中，也不点亮查找（目录里点一拍）。 */
+    readonly glow?: boolean;
 }
 
 export type EditorOpenReveal = "end" | "cursor" | EditorHitReveal;
@@ -79,6 +81,13 @@ export type LeaseResult =
     | {readonly ok: true; readonly lease: DocumentLease}
     | {readonly ok: false; readonly reason: "blocked"; readonly documents: ReadonlyArray<AffectedDocument>};
 
+/** 别人写进文件末尾的一截，怎么认出来、怎么接到另一份正文后面。 */
+export interface AppendedText {
+    /** 去掉末尾这一截；不是以它结尾的为 null。 */
+    lift(text: string): string | null;
+    land(text: string): string;
+}
+
 export interface DocumentCoordinator {
     /** 地址本身或其后代里需要结算的文档。 */
     affected(addresses: ReadonlyArray<string>): ReadonlyArray<AffectedDocument>;
@@ -86,6 +95,11 @@ export interface DocumentCoordinator {
     begin(addresses: ReadonlyArray<string>): Promise<LeaseResult>;
     /** 保存这些地址下的 dirty 文档，逐项结果；有未裁决输入、写不出的视图或磁盘冲突的项不保存、为失败。 */
     save(addresses: ReadonlyArray<string>): Promise<ReadonlyArray<{readonly address: string; readonly ok: boolean; readonly code?: string; /** 给用户的原因；保存的码是编辑器自己的，调用方不按码取文字。 */ readonly reason?: DisplayText; /** 诊断原文，只进“详情”。 */ readonly detail?: string}>>;
+    /**
+     * 马上要由别处（服务端）往这份文件末尾接一截：从此刻到撤掉登记，编辑器里同时打的字与它在同一处时，字在前、那一截在后，两边都留，不算
+     * 冲突（输出 16）。文件没开着时不起作用；不给就是没有这一项，照平常的规则合并。
+     */
+    appending?(address: string, appended: AppendedText): () => void;
     /** 本窗口的保存形成了从 `token` 起的目录项身份链时返回链尾的令牌，否则原样返回。 */
     translate(address: string, token: string): string;
     /** 用户确认删除并删除成功后：关闭这些地址及其后代的文档与标签、丢弃正文。 */
@@ -155,6 +169,8 @@ export const EDITOR_ACTIVE_PAGE_TYPE_KEY = "nbook.editor/activePageType";
 export const EDITOR_ACTIVE_DOCUMENT_KEY = "nbook.editor/activeDocument";
 /** 公开状态键：当前活动组的文件地址；活动组是页面或空组时回退到最近或相邻可见编辑组的活动文件地址（没有时为空串）。 */
 export const EDITOR_VISIBLE_DOCUMENT_KEY = "nbook.editor/visibleDocument";
+/** 公开状态键：各编辑组此刻画着的文件地址，按从左到右，一行一个、不重复（没有时为空串）。 */
+export const EDITOR_VISIBLE_DOCUMENTS_KEY = "nbook.editor/visibleDocuments";
 
 /**
  * 编辑区标题的菜单位置（docs/specs/workbench/editor.md 输出 34，菜单项的共同规则见 docs/specs/workbench/menus.md）：活动编辑组
@@ -222,17 +238,29 @@ export const editorToolbarSlotKey: InjectionKey<Readonly<Ref<object | null>>> = 
 export const editorImmersiveKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("nbook.editor/immersive");
 
 /**
- * 别的插件交来、盖在稿面右缘的一张只读薄纸（docs/specs/workbench/markdown-editing.md 输出 63）：编辑器区从工作台的 `context.marginSheet` 转成注入，
- * Markdown 控件放在页边里。`component` 发 `close`；没有注入或为 null 时这里没有薄纸。只有活动的编辑组里 `open` 会为真。
+ * 禅模式（docs/specs/ui/workbench-shell.md）里稿纸的样子：编辑器区把工作台的 `context.zen` 原样注入，Markdown 控件按它换纸。
+ * 不在禅模式里是 null。控件要在它变的那一刻同步量位置，所以一路传的是同一个 ref，不经组件属性。
  */
-export interface EditorMarginSheet {
-    readonly component: Component;
-    readonly open: boolean;
-    close(): void;
+export interface EditorZen {
+    /** 纸的宽窄三档，与平时的“正文行宽”分开记。 */
+    readonly paper: "narrow" | "standard" | "wide";
+    /** 在稿纸上拖出来的字数；非 null 时盖过 `paper` 这一档。 */
+    readonly chars: LineChars | null;
+    /** 记下拖出来的字数（`paper` 缺省不变）；`chars` 为 null 回到档位。 */
+    setWidth(patch: {readonly paper?: "narrow" | "standard" | "wide"; readonly chars: LineChars | null}): void;
+    readonly focusParagraph: boolean;
+    readonly centerLine: boolean;
+    /**
+     * 暂时不画正文里的全部标记（批注，以及别的插件画在正文上的名字、对话、行下提醒）：控件根上有 `data-marks-hidden`，
+     * 画标记的样式按它收起，字一个不动。
+     */
+    readonly marksHidden: boolean;
+    /** 平时稿面顶边离窗口顶多少像素：禅模式的纸从窗口顶开始，上面多留这么多，同一个滚动位置上每一行仍在原处。 */
+    readonly lead: number;
 }
-export const editorMarginSheetKey: InjectionKey<Readonly<Ref<EditorMarginSheet | null>>> = Symbol("nbook.editor/margin-sheet");
+export const editorZenKey: InjectionKey<Readonly<Ref<EditorZen | null>>> = Symbol("nbook.editor/zen");
 
-/** 稿面右缘被场景里别的东西占着（右岛、薄纸、展开的搭子）：控件自己的页边先不画，占着的收起后照原样回来。没有注入时按没占。 */
+/** 稿面右缘被场景里别的东西占着（右岛、展开的搭子）：控件自己的页边先不画，占着的收起后照原样回来。没有注入时按没占。 */
 export const editorEdgeTakenKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("nbook.editor/edge-taken");
 
 /**
@@ -245,13 +273,19 @@ export interface MarkdownEditorOptions {
     readonly fontSize: number;
     /** 字号的倍数（设置里存的是整数百分比）。 */
     readonly lineHeight: number;
-    /** 版心档位；`standard` 是样式里的缺省。 */
-    readonly lineWidth: "compact" | "standard" | "wide" | "full";
+    /** 每行几个字。 */
+    /** null 是没设过。 */
+    readonly lineWidth: LineChars | null;
     /** 画不画 frontmatter 的属性面板。 */
     readonly showProperties: boolean;
+    /** 正文段落首行缩进两字（只改显示）。 */
+    readonly firstLineIndent: boolean;
 }
 
 export const markdownEditorOptionsKey: InjectionKey<Readonly<Ref<MarkdownEditorOptions>>> = Symbol("nbook.editor/markdown-options");
+
+/** 改“正文行宽”这项设置（项目层写过就写项目层）；交回写成没有。没有注入时（Lab）稿纸只改自己手上的值。 */
+export const markdownLineCharsWriterKey: InjectionKey<(chars: LineChars | "default") => Promise<boolean>> = Symbol("nbook.editor/markdown-line-chars");
 
 /** 键盘事件里键位匹配要读的字段（`KeyboardEvent` 的子集，测试里不用造整个事件）。 */
 export interface KeyEventLike {
@@ -486,13 +520,18 @@ export interface TextEditorBinding {
     /** 正文修订：每次接受输入或换成磁盘内容加一。 */
     readonly revision: Readonly<Ref<number>>;
     readonly slot: ViewStateSlot;
-    /** 输入回执：`baseRevision` 是视图看到的修订。 */
-    commit(baseRevision: number, text: string): {readonly status: "accepted" | "conflict"; readonly revision: number} | {readonly status: "stale"};
+    /**
+     * 输入回执：`baseRevision` 是控件上次照着更新的修订，`baseText` 是这次输入的起点：控件上次从文档换入、或上次交出并被接受（`accepted`、
+     * `merged`）的正文。修订过期、又给了 `baseText` 时，改的不是同一段就与别处的修改并成一份，结果是 `merged`：控件里的字已经在正文里，但正文
+     * 还有控件没有的修改，控件照 `text`、`revision` 更新自己之前要继续报旧的 `baseRevision`，否则会盖掉它们。不给 `baseText` 就没有 `merged`。
+     */
+    commit(baseRevision: number, text: string, baseText?: string): {readonly status: "accepted" | "merged" | "conflict"; readonly revision: number} | {readonly status: "stale"};
     /**
      * 登记结算函数（交出还没交出的输入）；切换、保存与资源管理器的操作之前同步调用。`pending` 给有缓冲的控件用：手里有
      * 还没交出的输入或正在组字时为真，“停手后”的自动保存据此顺延，不在组字途中结算（docs/specs/workbench/editor.md 输出 63）。
+     * `composing` 给能用输入法的控件用：正在组字时为真，保存等它变假再结算、写盘；上屏的字进了控件之后才能变假。
      */
-    attach(flush: () => void, pending?: () => boolean): () => void;
+    attach(flush: () => void, pending?: () => boolean, composing?: Readonly<Ref<boolean>>): () => void;
     /** 这个绑定有没有未裁决输入。 */
     unresolved(): boolean;
     /**
@@ -556,6 +595,13 @@ export interface EditorControlHandle {
     };
     /** 把光标放到文档末尾并聚焦（继续写作，输出 29）。 */
     revealEnd?(): void;
+    /** 作者刚才真正输入的位置（点过、看过的不算）；只有 Markdown 控件记着。 */
+    readonly writing?: {
+        /** 这个文档里打过字。 */
+        readonly known: Readonly<Ref<boolean>>;
+        /** 光标放回那里并滚过去。 */
+        reveal(): void;
+    };
     /** 定位到源码 UTF-16 半开区间对应的正文位置并聚焦（全书查找跳章，输出 81）。 */
     revealHit?(target: Omit<EditorHitReveal, "kind">): void;
     /** 状态栏的编辑器状态条目显示的一行（输出 42）；没有为 null。 */
@@ -572,6 +618,14 @@ export interface EditorControlHandle {
     readonly editing?: EditorEditing;
     /** 提供批注页边的控件（Markdown 富文本）交出文档里批注的条数（输出 33）；编辑区标题的“批注 N”据此出现。 */
     readonly comments?: {readonly count: Readonly<Ref<number>>};
+    /**
+     * 控件自己放在标签条右侧的一个按钮（输出 34），占 28 像素见方，弹层由它自己画。编辑区只管把它画在标题动作前面，不知道它做什么
+     * （例：Markdown 控件的正文标记，docs/specs/workbench/prose-marks.md）。画在标签条上时没有属性、没有事件。
+     *
+     * 禅模式没有标签条，顶条画同一个组件：属性 `hidden` 是“全部标记暂时收着”，`trigger` 插槽换成顶条自己的按钮，插槽参数 `menu` 说
+     * 有没有弹层可开（没有时按钮归顶条处理）；它发 `update:hidden` 请顶条收起或恢复全部标记，发 `update:open` 说弹层开合。
+     */
+    readonly titleTool?: Component;
 }
 
 /** 大纲（docs/specs/workbench/editor.md 的控件合同）：`binding` 是当前绑定的 token，正文每变一次 `version` 加一；`id` 按位置给，同名标题不冲突。 */

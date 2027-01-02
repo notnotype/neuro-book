@@ -13,7 +13,7 @@ import type {Component, PropType, ShallowRef} from "vue";
 
 import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
 
-import type {CompanionDeclaration, CompanionMode, CompanionPosition} from "../shared/companions";
+import type {CompanionAnchor, CompanionDeclaration, CompanionMode, CompanionPosition, CompanionSize} from "../shared/companions";
 import type {WorkbenchCompanionImplementation} from "./contracts";
 
 export interface CompanionProvider {
@@ -78,12 +78,26 @@ export class CompanionSlot implements CompanionSource {
     }
 }
 
-/** 外壳交给搭子组件的属性（`mode`、`position`、`topInset`、`active`）与它发回的事件；字段与 nb-ui `FloatingShell` 的同名属性、事件一致。 */
+/** 外壳交给搭子组件的属性（`mode`、`position`、`size`、`anchor`、`dockable`、`topInset`、`active`）与它发回的事件；字段与 nb-ui `FloatingShell` 的同名属性、事件一致。 */
 export interface CompanionHostProps {
     readonly mode: CompanionMode;
     readonly position: CompanionPosition | null;
+    /** 轻浮窗拖出来的大小；null 按缺省画。 */
+    readonly size: CompanionSize | null;
+    /** 没拖动过（`position` 为 null）时停在哪；null 是缺省的右下角。右岛开着时外壳让它停到岛的左边。 */
+    readonly anchor?: CompanionAnchor | null;
+    /** 此刻停靠得了；右岛开着、窗口又放不下两样时为假，这时记着的停靠先画成轻浮窗。 */
+    readonly dockable?: boolean;
     /** 标题栏的高度：浮窗拖动与停靠时让出这一条。 */
     readonly topInset: number;
+    /** 底部细栏的高度：浮窗拖动、停靠与收起胶囊让出这一条。 */
+    readonly bottomInset?: number;
+    /** 宿主左侧栏占宽（px）：悬浮球拖动与贴边不越入左侧栏。 */
+    readonly orbLeftInset?: number;
+    /** 宿主右岛占宽（px）：悬浮球拖动与贴边不压住右岛。 */
+    readonly orbRightInset?: number;
+    /** 悬浮球顶部安全内距（px，避开顶栏与编辑区标签栏）。 */
+    readonly orbTopInset?: number;
     /** 当前场景是否展示搭子；外壳切去 Agent 景或 IDE 模式时通过 `v-show` 停放并传入 false，贡献方据此撤下与消息视图冲突的对话占用。 */
     readonly active?: boolean;
 }
@@ -91,14 +105,21 @@ export interface CompanionHostProps {
 const HOST_PROPS = {
     mode: {type: String as PropType<CompanionMode>, required: true},
     position: {type: Object as PropType<CompanionPosition | null>, default: null},
+    size: {type: Object as PropType<CompanionSize | null>, default: null},
+    anchor: {type: Object as PropType<CompanionAnchor | null>, default: null},
+    dockable: {type: Boolean, default: true},
     topInset: {type: Number, default: 0},
+    bottomInset: {type: Number, default: 0},
+    orbLeftInset: {type: Number, default: 0},
+    orbRightInset: {type: Number, default: 0},
+    orbTopInset: {type: Number, default: undefined},
     active: {type: Boolean, default: true},
 } as const;
-const HOST_EMITS = ["expand", "update:mode", "update:position", "update:dockedWidth"];
+const HOST_EMITS = ["expand", "update:mode", "update:position", "update:size", "update:dockedWidth"];
 
 /**
  * 搭子的承载组件：自己加载、自己接住渲染错误，出了错只是自己不显示。属性与事件原样转给贡献方的组件
- * （`mode`、`position`、`topInset` 与 `update:mode`、`update:position`、`update:dockedWidth`）。
+ * （`mode`、`position`、`size`、`anchor`、`dockable`、`topInset` 与 `update:mode`、`update:position`、`update:size`、`update:dockedWidth`）。
  */
 export function createCompanionHost(source: CompanionSource, report: (message: string) => void): Component {
     const Frame = defineComponent({
@@ -135,10 +156,18 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
             return () => (failed.value || component.value === null ? null : h(component.value, {
                 mode: props.mode,
                 position: props.position,
+                size: props.size,
+                anchor: props.anchor,
+                dockable: props.dockable,
                 topInset: props.topInset,
+                bottomInset: props.bottomInset,
+                orbLeftInset: props.orbLeftInset,
+                orbRightInset: props.orbRightInset,
+                orbTopInset: props.orbTopInset,
                 active: props.active,
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),
+                "onUpdate:size": (value: CompanionSize) => emit("update:size", value),
                 "onUpdate:dockedWidth": (value: number) => emit("update:dockedWidth", value),
                 onExpand: () => emit("expand"),
             }));
@@ -155,10 +184,18 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
                 provider,
                 mode: props.mode,
                 position: props.position,
+                size: props.size,
+                anchor: props.anchor,
+                dockable: props.dockable,
                 topInset: props.topInset,
+                bottomInset: props.bottomInset,
+                orbLeftInset: props.orbLeftInset,
+                orbRightInset: props.orbRightInset,
+                orbTopInset: props.orbTopInset,
                 active: props.active,
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),
+                "onUpdate:size": (value: CompanionSize) => emit("update:size", value),
                 "onUpdate:dockedWidth": (value: number) => emit("update:dockedWidth", value),
                 onExpand: () => emit("expand"),
             });

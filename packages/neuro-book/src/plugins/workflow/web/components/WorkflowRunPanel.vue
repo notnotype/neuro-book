@@ -2,7 +2,7 @@
 /** 一次运行的完整视图（同名 .md）：把运行的活数据接到 `WorkflowRunShell`，三个插槽放流程主人给的组件。 */
 import {computed, ref, shallowRef, watch} from "vue";
 
-import {Button, EmptyState, Spinner} from "@notnotype/nb-ui/components";
+import {Button, EmptyState, IconButton, Spinner} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {WorkflowRunShell} from "@notnotype/nb-workflow-ui/vue";
 import type {WorkflowDetailState, WorkflowRunView} from "@notnotype/nb-workflow-ui/vue";
@@ -19,6 +19,8 @@ const props = defineProps<{
     selected: string | null;
     /** 打开时先看哪种视图；之后跟着用户点的走。 */
     initialView?: WorkflowRunView;
+    /** 去看这次运行发出的模型请求；不给就不画入口。 */
+    onRequests?: () => void;
 }>();
 const emit = defineEmits<{(event: "update:selected", nodeId: string | null): void}>();
 const view = ref<WorkflowRunView>(props.initialView ?? "graph");
@@ -72,6 +74,8 @@ const title = computed(() => {
 });
 /** 等人处理、而流程主人没给动作时写一句去哪里处理，不留一个没有出口的“等你处理”。 */
 const orphanGate = computed(() => summary.value?.state === "waiting" && props.parts?.actions === undefined && props.parts?.inspectorActions === undefined);
+/** 一次模型都没问过的运行，那一页是空的：不画入口。 */
+const requestsShown = computed(() => props.onRequests !== undefined && (summary.value?.spend.calls ?? 0) > 0);
 const failure = computed(() => (summary.value === null ? null : failureText(summary.value)));
 const resumable = computed(() => summary.value !== null && canResume(summary.value));
 const resolvedStageLabels = computed<Readonly<Record<string, string>> | undefined>(() => {
@@ -106,7 +110,10 @@ const resolvedStageLabels = computed<Readonly<Record<string, string>> | undefine
             @retry-detail="selected !== null && readDetail(selected)"
         >
             <template #lead><slot name="lead" /></template>
-            <template v-if="parts?.dock !== undefined" #inline-dock><component :is="parts.dock" :handle="handle" /></template>
+            <template v-if="parts?.dock !== undefined || requestsShown" #inline-dock>
+                <component :is="parts.dock" v-if="parts?.dock !== undefined" :handle="handle" />
+                <IconButton v-if="requestsShown" size="xs" icon-class="i-lucide-activity" :aria-label="text('run.requests')" :title="text('run.requests')" data-workflow-requests @click="onRequests?.()" />
+            </template>
             <template v-if="parts?.artifact !== undefined" #artifact><component :is="parts.artifact" :handle="handle" /></template>
             <template v-if="parts?.inspectorActions !== undefined" #inspector-actions="{node: currentNode, detail: currentDetail}">
                 <component :is="parts.inspectorActions" :handle="handle" :node="currentNode" :detail="currentDetail" />

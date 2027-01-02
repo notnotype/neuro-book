@@ -41,11 +41,12 @@ attrs:
 ### experimental component FloatWindowHandles
 引用：GridExtent, GridRect, LayoutFloatResize
 props:
-  area?: GridRect | undefined = undefined
+  area?: GridRect | (() => GridRect) | undefined = undefined
+  keyboardCorner?: "bottom-right" | "top-left" | undefined = "bottom-right"
   max?: GridExtent | undefined = undefined
   min: GridExtent
   moveIconClass?: string | undefined = ""
-  rect: GridRect
+  rect: GridRect | (() => GridRect)
 attrs:
   → 根元素
 events:
@@ -67,6 +68,7 @@ type GridBranch<T> = {
     maximumSize: GridExtent;
     sizing: GridSizing;
     rigid?: true;
+    held?: true;
     collapse?: SashCollapseState;
     children: GridNode<T>[];
 };
@@ -220,6 +222,7 @@ type GridLeaf<T> = {
     maximumSize: GridExtent;
     sizing: GridSizing;
     rigid?: true;
+    held?: true;
     collapse?: SashCollapseState;
 };
 

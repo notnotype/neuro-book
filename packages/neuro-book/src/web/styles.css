@@ -25,10 +25,13 @@
 /*
  * 宿主页（启动中、失败页）。宿主页在任何插件激活之前就会显示，没有主题变量可用，所以只用系统颜色；
  * reset 去掉了元素的默认样式，按钮要自己画出来。
+ *
+ * 字体例外：根上就用主题的 `--font-ui`。对话框、菜单、提示、通知、命令面板都经 Portal 挂到 body 下，不在工作台的容器里，
+ * 只能从根上继承；根上写死一套系统字体时，它们在 Windows 上和工作台里的字不是同一款。主题还没装上时用后备那一串。
  */
 :root {
     color-scheme: light dark;
-    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+    font-family: var(--font-ui, system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "Noto Sans SC", sans-serif);
     line-height: 1.5;
 }
 
@@ -93,6 +96,7 @@ html:not([data-window-backdrop])::view-transition-new(root) {
     --settings-tile-glyph: #fff;
     --settings-tile-appearance: #3b72a8;
     --settings-tile-writing: #45413b;
+    --settings-tile-palette: #a63829;
     --settings-tile-works: #b0693a;
     --settings-tile-models: #6f5d9a;
     --settings-tile-bots: #b65270;
@@ -118,6 +122,7 @@ html:not([data-window-backdrop])::view-transition-new(root) {
 :root[data-nb-appearance="dark"] {
     --settings-tile-appearance: #386c9f;
     --settings-tile-writing: #5a554d;
+    --settings-tile-palette: #9c3829;
     --settings-tile-works: #a66336;
     --settings-tile-models: #695891;
     --settings-tile-bots: #ab4d6a;

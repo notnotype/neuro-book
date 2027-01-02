@@ -21,11 +21,13 @@ import {searchDecisions} from "../decision-search";
 import {chapterIndex, chapterLabel} from "../labels";
 import {pagedNames} from "../page-shell";
 import type {DecisionsPageState} from "../pages";
+import {useHubActive, useHubWindow, useKeptHubRead} from "../hub-pane";
 import {usePlotText} from "../text";
 import {useBoundPopover, writeFailureText} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
 import DecisionPopover from "./DecisionPopover.vue";
 import type {DecisionAction, DecisionPopoverTarget} from "./DecisionPopover.vue";
+import HubBar from "./HubBar.vue";
 import ReadFailure from "./ReadFailure.vue";
 
 const props = defineProps<{
@@ -33,14 +35,17 @@ const props = defineProps<{
     client: PlotAuthorClient;
     state: DecisionsPageState;
     open: (id: string) => void;
+    /** 在因果景的枢纽里：工具在岛头，“在看”跟着内容，不画独立页头。 */
+    hub?: boolean;
 }>();
 
 const text = usePlotText();
 const port = useText();
 const state = props.state;
+const active = useHubActive("decisions");
 const PageHead = props.reads.PageHead;
 const position = props.reads.usePosition(() => state.position);
-const chaptersRead = props.reads.useRead("chapters", () => ({}));
+const chaptersRead = useKeptHubRead(props.reads.useRead("chapters", () => (active.value ? {} : null)));
 const chapterItems = computed(() => chaptersRead.value?.data?.items ?? []);
 const chapters = computed(() => chapterIndex(chapterItems.value));
 const mode = computed(() => (state.planned ? "planned" as const : "actual" as const));
@@ -49,17 +54,18 @@ type Page = AuthorOutputs["decisions"];
 // 总是读全部分段、读完所有页：搜索要覆盖每一项，分段在这里筛，切换分段不重读。
 const list = props.reads.useExternalList<{readonly position?: NonNullable<typeof position.value>["position"]}, Page>(
     "decisions",
-    () => (position.value === null ? null : {position: position.value.position}),
+    () => (!active.value || position.value === null ? null : {position: position.value.position}),
     (input, cursor, limit) => props.client.call("decisions", {...input, segment: "all", ...(cursor === undefined ? {} : {cursor}), limit}),
     100,
 );
+const listState = useKeptHubRead(() => list.state.value);
 // 读失败时停下，由底部的“重试”重读。
-watch(list.state, (value) => {
-    if (value !== null && value.more && !value.loading && value.error === null) list.more();
+watch(() => list.state.value, (value) => {
+    if (active.value && value !== null && value.more && !value.loading && value.error === null) list.more();
 }, {immediate: true});
-const data = computed(() => list.state.value?.data);
-const items = computed(() => list.state.value?.items ?? []);
-const names = computed(() => pagedNames(list.state.value));
+const data = computed(() => listState.value?.data);
+const items = computed(() => listState.value?.items ?? []);
+const names = computed(() => pagedNames(listState.value));
 const nameOf = (id: string): string => names.value[id]?.name ?? id;
 
 /* ---------- 分段与搜索 ---------- */
@@ -203,6 +209,7 @@ const openCreate = async (): Promise<void> => {
 const createDirty = computed(
     () => createText.value !== "" || createDue.value !== NONE || createCandidates.value !== "" || createAbout.value.length > 0 || pickAbout.value !== NONE,
 );
+const createShown = useHubWindow({tab: "decisions", open: () => createOpen.value, dirty: () => createDirty.value || createSaving.value, close: () => (createOpen.value = false)});
 
 const dueOptions = computed(() => [
     {value: NONE, label: text("decisions.dueNone")},
@@ -258,15 +265,39 @@ const submitCreate = async (): Promise<void> => {
 </script>
 
 <template>
-    <div class="min-h-full" data-plot-page="decisions">
-        <PageHead :title="text('editorPages.decisions.title')" :position="state.position" :planned="state.planned" wide @update:position="(value: string) => (state.position = value)" @update:planned="(value: boolean) => (state.planned = value)" />
+    <div :class="props.hub ? 'flex h-full min-h-0 flex-col' : 'min-h-full'" data-plot-page="decisions">
+        <HubBar v-if="props.hub" :label="text('hub.tabs.decisions')">
+            <template #toolbar>
+                <div v-if="data !== undefined" class="flex min-w-0 flex-wrap items-center justify-end gap-2">
+                    <span v-if="searching" class="tabular-nums text-[length:var(--text-xs)] text-[var(--text-muted)]" role="status" data-decisions-hits>{{ text("decisions.searchHits", {hits: shown.length, total: segmentItems.length}) }}</span>
+                    <Input
+                        class="w-48 max-w-full"
+                        size="sm"
+                        icon-class="i-lucide-search"
+                        clearable
+                        :clear-label="text('decisions.searchClear')"
+                        :placeholder="text('decisions.searchPlaceholder')"
+                        :aria-label="text('decisions.searchLabel')"
+                        :model-value="state.query"
+                        data-decisions-search
+                        @update:model-value="(value: string) => (state.query = value)"
+                        @keydown.esc="clearSearch"
+                    />
+                    <Button size="sm" variant="primary" :disabled="!canWrite" :title="blockedReason || undefined" data-decisions-create @click="openCreate">
+                        <span class="i-lucide-plus size-3.5" aria-hidden="true" />
+                        <span>{{ text("decisions.create") }}</span>
+                    </Button>
+                </div>
+            </template>
+        </HubBar>
+        <PageHead v-else :title="text('editorPages.decisions.title')" :position="state.position" :planned="state.planned" wide @update:position="(value: string) => (state.position = value)" @update:planned="(value: boolean) => (state.planned = value)" />
         <!-- 按本页所在栏的宽度排版（分屏后一栏可能只有一百多像素），不按视口。 -->
-        <div class="@container">
+        <div class="@container" :class="props.hub ? 'min-h-0 flex-1 overflow-y-auto' : ''">
             <div class="mx-auto max-w-[1100px] px-8 py-5 @max-[30rem]:px-3">
                 <p v-if="props.reads.connection.value === 'no-project'" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.unbound") }}</p>
                 <template v-else>
-                    <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
-                    <template v-else-if="list.state.value.data !== undefined">
+                    <p v-if="listState === null || listState.loading" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
+                    <template v-else-if="listState.data !== undefined">
                         <div class="mb-4 flex items-center justify-between gap-3 @max-[580px]:flex-col @max-[580px]:items-stretch">
                             <FilterBar
                                 class="min-w-0 flex-1 @max-[580px]:w-full @max-[580px]:flex-none"
@@ -278,7 +309,8 @@ const submitCreate = async (): Promise<void> => {
                                 data-decisions-filter
                                 @update:model-value="(value) => (state.segment = value as AuthorDecisionSegment)"
                             />
-                            <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 @max-[580px]:justify-between">
+                            <PageHead v-if="props.hub" bare :title="text('hub.tabs.decisions')" :position="state.position" :planned="state.planned" @update:position="(value: string) => (state.position = value)" @update:planned="(value: boolean) => (state.planned = value)" />
+                            <div v-else class="flex shrink-0 flex-wrap items-center justify-end gap-2 @max-[580px]:justify-between">
                                 <span v-if="searching" class="tabular-nums text-[length:var(--text-xs)] text-[var(--text-muted)]" role="status" data-decisions-hits>{{ text("decisions.searchHits", {hits: shown.length, total: segmentItems.length}) }}</span>
                                 <Input
                                     class="w-56 max-w-full @max-[580px]:min-w-0 @max-[580px]:flex-1"
@@ -390,7 +422,7 @@ const submitCreate = async (): Promise<void> => {
                         </ul>
                     </template>
                     <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
-                    <ReadFailure v-if="list.state.value?.error" class="mt-4" :failure="list.state.value.error" @retry="props.reads.retry()" />
+                    <ReadFailure v-if="listState?.error" class="mt-4" :failure="listState.error" @retry="props.reads.retry()" />
                 </template>
             </div>
         </div>
@@ -412,7 +444,7 @@ const submitCreate = async (): Promise<void> => {
 
         <FloatingWindow
             ref="createWindow"
-            :open="createOpen"
+            :open="createShown"
             size="md"
             :title="text('decisions.createTitle')"
             :busy="createSaving"

@@ -42,7 +42,7 @@ const emit = defineEmits<{
 
 const PLACEHOLDER_ICON = "i-lucide-circle-help";
 /** 两侧内边距、格与格的缝，同下面的样式。 */
-const PAD_PX = 20;
+const PAD_PX = 16;
 const GAP_PX = 3;
 
 const root = useTemplateRef<HTMLElement>("root");
@@ -227,7 +227,7 @@ watch(() => props.placeholder, (dragging) => {
 </template>
 
 <style scoped>
-/* 量宽的就是根：根上没有内边距；微浅一阶工具面色阶承托浮起亮纸片，与下方第二层视图头靠色阶自然分层、不画层间硬线。 */
+/* 量宽的就是根：根上没有内边距；微浅一阶工具面色阶与下方第二层视图头靠色阶自然分层、不画层间硬线。 */
 .workbench-auxiliary-header {
     position: relative;
     width: 100%;
@@ -242,7 +242,8 @@ watch(() => props.placeholder, (dragging) => {
     align-items: center;
     gap: 4px;
     height: 100%;
-    padding-inline: 10px;
+    /* 加上格内 6px，第一格图标左缘在 14px，和下一行 Bot 头像的左缘对齐（`agent/web/bot-panel-head.css`）。 */
+    padding-inline: 8px;
 }
 
 .workbench-auxiliary-header__nav {
@@ -280,7 +281,7 @@ watch(() => props.placeholder, (dragging) => {
     gap: 5px;
     min-width: 0;
     height: 26px;
-    padding: 0 9px;
+    padding: 0 6px;
     border-radius: var(--radius-control);
     color: var(--text-secondary);
     font-size: var(--text-xs);
@@ -289,36 +290,26 @@ watch(() => props.placeholder, (dragging) => {
     touch-action: none;
     transition:
         background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout);
+        color var(--motion-fast) var(--ease-layout);
 }
 
 .workbench-auxiliary-header__tab:hover {
-    background: color-mix(in srgb, var(--text-main) 5.5%, transparent);
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
     color: var(--text-main);
 }
 
 .workbench-auxiliary-header__tab--more {
     gap: 4px;
     max-width: 128px;
-    padding: 0 7px;
+    padding: 0 6px;
 }
 
-/* 选中项无底槽单独浮起为亮纸片。 */
+/* 选中项只垫一层很淡的底：这一行下面紧挨着视图头自己的切换，两排白块会叠在一起。 */
 .workbench-auxiliary-header__tab--on,
 .workbench-auxiliary-header__tab--on:hover {
-    background: var(--surface-elevated, var(--panel-surface));
-    box-shadow:
-        0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
-        0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
     color: var(--text-main);
     font-weight: var(--weight-strong);
-}
-
-:root[data-nb-appearance="dark"] .workbench-auxiliary-header__tab--on {
-    box-shadow:
-        0 0 0 1px color-mix(in srgb, var(--text-main) 12%, transparent),
-        0 1px 3px color-mix(in srgb, var(--shadow-color) 35%, transparent);
 }
 
 .workbench-auxiliary-header__tab--merge,
@@ -385,7 +376,7 @@ watch(() => props.placeholder, (dragging) => {
 
 .workbench-auxiliary-header[data-narrow] .workbench-auxiliary-header__tab {
     gap: 4px;
-    padding: 0 7px;
+    padding: 0 6px;
 }
 
 .workbench-auxiliary-header[data-narrow] .workbench-auxiliary-header__tab--more {

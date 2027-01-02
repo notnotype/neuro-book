@@ -18,6 +18,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS} from "../../plugins/canon/shared/components";
 import {serverPlugins, until, windowOf} from "../../plugins/canon/testing/harness";
+import {createPactModel} from "../../plugins/book-opening/web/pact";
 import {plotAuthorContract} from "../../plugins/plot/shared/author";
 import {PLOT_COMPONENTS, RECORD_IDS} from "../../plugins/plot/shared/declarations";
 import {killSpawnedProjects, leaseOf, projectHarness} from "../testing/projects";
@@ -92,6 +93,36 @@ describe("星瑕样本项目", () => {
             await host.stop();
         }
     });
+
+    it("带上“这本书”那一层：书籍信息窗口读契约的模型读得出整份契约，内容照样写回", async () => {
+        const dressed = join(tmp, "dressed");
+        await writeCanonSample(dressed, {book: true});
+        const h = await projectHarness(tmp, {plugins: serverPlugins(), prepare: async (paths) => {
+            await cp(join(dressed, "manuscripts.binder"), join(paths.project.path, "manuscripts.binder"), {recursive: true});
+            await cp(join(dressed, ".nbook", "world"), join(paths.project.path, ".nbook", "world"), {recursive: true});
+        }});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const window = await windowOf(h, "browser-pact", "profile-pact");
+        const model = createPactModel({canon: window.canon, locale: () => "zh-CN", requestId: () => crypto.randomUUID(), title: (action) => action, report: () => undefined});
+        try {
+            await until(async () => (await window.canon.call("status", {})).ok);
+            model.want();
+            await until(() => model.state.value.kind === "ready");
+            const state = model.state.value;
+            if (state.kind !== "ready") throw new Error(state.kind);
+            const {premise, tone, hero, foe, stakes, rules} = state.pact;
+            expect(tone).toEqual(["现代都市", "治愈", "克制"]);
+            for (const text of [premise, hero, foe, stakes]) expect(text).not.toBe("");
+            expect(rules).toMatchObject([{name: "认知滤镜", text: "维持哥哥的样子，一刻也不能松", cost: "每多撑一会儿，魔力就少一点"}]);
+        } finally {
+            model.dispose();
+            await window.close();
+            keep.release();
+            await h.parent.stop();
+            killSpawnedProjects();
+        }
+    }, 30_000);
 
     it("换到人物与形象两组以后，每个读取位置上的外貌、性格、身体、样子与面板的数都和原型算出来的相同", async () => {
         const prototype = await loadXingxiaSample();
@@ -312,7 +343,7 @@ describe("带剧情数据的星瑕样本（--plot）", () => {
             const scenes = await window.canon.call("records", {kind: RECORD_IDS.beatScene});
             expect(perspectives.ok && perspectives.value.items.map((item) => (item.record.data as {name: string}).name)).toEqual(["星瑕", "星瑾"]);
             expect(labels.ok && labels.value.items.map((item) => (item.record.data as {name: string}).name)).toEqual(["日常", "秘密"]);
-            expect(scenes.ok && scenes.value.items.map((item) => (item.record.data as {title: string}).title)).toEqual(["第 1 章早餐"]);
+            expect(scenes.ok && scenes.value.items.map((item) => (item.record.data as {title: string}).title)).toEqual(["早餐与出门", "卸下滤镜与向彗讨教"]);
             const hints = await window.canon.call("pending", {group: "hints"});
             expect(hints.ok && hints.value.complete).toBe(true);
             expect(hints.ok && hints.value.items.filter((item) => item.kind === "finding" && item.diagnostic.startsWith("nbook.plot.scene."))).toEqual([]);

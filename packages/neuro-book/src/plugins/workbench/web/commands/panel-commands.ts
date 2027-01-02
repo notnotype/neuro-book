@@ -6,7 +6,7 @@
 
 import {Type} from "typebox";
 
-import {findTab, isContainerAnchor, isFloating, isSectionCollapsed, sectionCollapseBlock} from "@notnotype/nb-workbench-layout";
+import {findTab, isContainerAnchor, isFloating, isSectionCollapsed, regionOf, sectionCollapseBlock} from "@notnotype/nb-workbench-layout";
 
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 
@@ -14,6 +14,7 @@ import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {isSoleWindow, viewIdOf} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
+import type {SceneStore} from "../state/scene-store";
 
 export const SET_PANEL_COLLAPSED_COMMAND = "nbook.view.set-panel-collapsed";
 export const TOGGLE_PANEL_MAXIMIZED_COMMAND = "nbook.view.toggle-panel-maximized";
@@ -75,7 +76,7 @@ const DONE: CommandResult<null> = {ok: true, value: null};
 
 type PanelCommands = {readonly [K in keyof typeof PANEL_COMMAND_DECLARATIONS]: CommandImplementation};
 
-export function panelCommands(layout: () => LayoutDocStore | null): PanelCommands {
+export function panelCommands(layout: () => LayoutDocStore | null, scenes?: SceneStore | null): PanelCommands {
     /** 取目标面板：缺省当前面板，执行这一刻还在才算。 */
     const withPanel = (run: (store: LayoutDocStore, panel: string, args: Readonly<Record<string, unknown>>) => CommandResult<null>): CommandImplementation => ({
         run: (raw) => {
@@ -104,6 +105,7 @@ export function panelCommands(layout: () => LayoutDocStore | null): PanelCommand
             return result.ok ? DONE : {ok: false, code: "unavailable", reason: TEXT.noPanel};
         }),
         [TOGGLE_PANEL_MAXIMIZED_COMMAND]: withPanel((store, panel) => {
+            if (scenes?.state.mode === "scene") return {ok: false, code: "unavailable", reason: TEXT.noPanel};
             if (store.actions.toggleMaximized(panel)) return DONE;
             // 不是浮动窗时是区域的锚：它自己不显示，区域里最大化的是一个分节（输出 13）。
             return {ok: false, code: "unavailable", reason: isFloating(store.actions.document(), panel) ? TEXT.floatMaximize : TEXT.noPanel};
@@ -119,6 +121,8 @@ export function panelCommands(layout: () => LayoutDocStore | null): PanelCommand
                 const home = key === null ? null : findTab(doc, key)?.panel ?? null;
                 const viewId = viewIdOf(key ?? "");
                 const declaration = viewId === null ? undefined : store.state.catalog.get(viewId);
+                // 场景模式里的底部面板视图不支持浮动（会从 IDE 布局中摘出该视图）。
+                if (scenes?.state.mode === "scene" && home !== null && regionOf(doc, home) === "panel") return {ok: false, code: "unavailable", reason: TEXT.cannotFloat};
                 if (key === null || home === null || isSoleWindow(doc, home) || declaration?.floatable === false || declaration?.movable === false) return {ok: false, code: "unavailable", reason: TEXT.cannotFloat};
                 const result = await store.actions.floatTab(key);
                 if (result.ok) return DONE;

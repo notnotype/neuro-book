@@ -12,7 +12,7 @@ import type {EditingActionId, EditorEditing, EditorMenus} from "nbook/plugins/ed
 
 import {copyOrCut} from "./clipboard";
 
-const props = defineProps<{editor: Editor | null; scroller: HTMLElement | null; editing: EditorEditing; menus: EditorMenus; readonly: boolean; binding: string | null}>();
+const props = defineProps<{editor: Editor | null; scroller: HTMLElement | null; editing: EditorEditing; menus: EditorMenus; readonly: boolean; binding: string | null; /** 纸面上平时不出按钮（禅模式）：指针移到字左边的空白才出。 */ quiet: boolean}>();
 const emit = defineEmits<{
     (event: "inserted", pos: number): void;
     /** 块菜单的“批注”：`block` 为 null 是文字块（已经选中它自己的文字），否则是整块批注的块位置。 */
@@ -23,12 +23,14 @@ const emit = defineEmits<{
 const GROUP_WIDTH = 41;
 const GROUP_HEIGHT = 24;
 const GAP = 14;
+/** 布局变了以后逐帧跟着稿纸多久：比外壳最长的一段布局过渡长。 */
+const SETTLE_MS = 700;
 
 /** 指针停着的块、光标所在的块与菜单打开时的块：按钮对着谁，按这个顺序（菜单优先，开着时指针和选区都可能变）。 */
 const hovered = shallowRef<BlockTarget | null>(null);
 const caret = shallowRef<BlockTarget | null>(null);
 const menuTarget = shallowRef<BlockTarget | null>(null);
-const target = computed(() => menuTarget.value ?? hovered.value ?? caret.value);
+const target = computed(() => menuTarget.value ?? hovered.value ?? (props.quiet ? null : caret.value));
 const at = ref({top: 0, left: 0});
 const menuOpen = ref(false);
 const menuAt = ref({x: 0, y: 0});
@@ -82,6 +84,10 @@ const onPointerMove = (event: PointerEvent): void => {
     if (editor === null || props.readonly || menuOpen.value) return;
     if ((event.target as Element | null)?.closest("[data-markdown-gutter]") != null) return;
     const prose = editor.view.dom.getBoundingClientRect();
+    if (props.quiet && event.clientX >= prose.left) {
+        leave();
+        return;
+    }
     // 指针在左侧留白里时也算这一行的块。
     const found = editor.view.posAtCoords({left: Math.min(Math.max(event.clientX, prose.left + 1), prose.right - 1), top: event.clientY});
     const block = found === null ? null : blockAt(editor.state.doc, found.pos);
@@ -117,9 +123,47 @@ function attach(editor: Editor, scroller: HTMLElement): () => void {
     editor.on("transaction", onTransaction);
     editor.on("focus", onFocus);
     editor.on("blur", onBlur);
-    // 版心宽度变了（拆分、关侧栏）：按钮的横向位置跟着变。
-    const observer = new ResizeObserver(placeTarget);
+    // 版心挪了（拆分、关侧栏、进出禅模式、右边让位）：指针下面多半不是原来那一块了，光标那一块的按钮跟着稿纸走。
+    let settling = 0;
+    let until = 0;
+    let seen = "";
+    const settle = (): void => {
+        settling = 0;
+        const box = editor.view.dom.getBoundingClientRect();
+        const now = `${String(box.left)} ${String(box.top + scroller.scrollTop)}`;
+        if (now !== seen) {
+            seen = now;
+            placeTarget();
+        }
+        if (performance.now() < until) settling = requestAnimationFrame(settle);
+    };
+    // 外壳换布局时尺寸先变、稿纸随后才停下，有的只挪位置不改尺寸，观察者看不到：之后一小段时间逐帧看它停在哪。
+    const follow = (): void => {
+        if (!dragging && !menuOpen.value) hovered.value = null;
+        placeTarget();
+        until = performance.now() + SETTLE_MS;
+        if (settling === 0) settling = requestAnimationFrame(settle);
+    };
+    let sized = false;
+    const observer = new ResizeObserver(() => {
+        // 开始观察时的那一次不是变化。
+        if (sized) follow();
+        else placeTarget();
+        sized = true;
+    });
     observer.observe(scroller);
+    // 版心变宽变窄（拖把手、改“每行字数”）时滚动容器不变尺寸：看正文的宽。打字只改高度，不理。
+    let proseWidth = 0;
+    const measure = new ResizeObserver(() => {
+        const width = editor.view.dom.clientWidth;
+        if (proseWidth !== 0 && width !== proseWidth) follow();
+        proseWidth = width;
+    });
+    measure.observe(editor.view.dom);
+    const onPadding = (event: TransitionEvent): void => {
+        if (event.target === scroller && event.propertyName.startsWith("padding")) follow();
+    };
+    scroller.addEventListener("transitionrun", onPadding);
     syncCaret();
     return () => {
         scroller.removeEventListener("pointermove", onPointerMove);
@@ -128,7 +172,10 @@ function attach(editor: Editor, scroller: HTMLElement): () => void {
         editor.off("transaction", onTransaction);
         editor.off("focus", onFocus);
         editor.off("blur", onBlur);
+        scroller.removeEventListener("transitionrun", onPadding);
+        cancelAnimationFrame(settling);
         observer.disconnect();
+        measure.disconnect();
     };
 }
 let detach: (() => void) | null = null;

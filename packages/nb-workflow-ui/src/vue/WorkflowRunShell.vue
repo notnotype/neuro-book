@@ -564,7 +564,7 @@ function onEscape(event: KeyboardEvent): void {
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-5);
+    padding: var(--space-3) max(var(--space-5), var(--run-shell-corner-reserve, 0px)) var(--space-3) var(--space-5);
 }
 
 .run-shell[data-expanded] .run-shell__actions::before {
@@ -578,7 +578,7 @@ function onEscape(event: KeyboardEvent): void {
 }
 
 .run-shell:not([data-expanded]) .run-shell__actions {
-    padding: 0;
+    padding: 0 var(--run-shell-corner-reserve, 0px) 0 0;
 }
 
 /* 占一列时宽度先定死，列从 0 展开的途中里面的字不重新折行；左缘一条上下留 14px 边距的细竖线分隔，不套双层外框。 */

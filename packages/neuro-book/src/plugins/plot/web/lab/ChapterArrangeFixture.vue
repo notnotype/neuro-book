@@ -40,7 +40,7 @@ onUnmounted(() => store.dispose());
 const refused = async () => ({ok: false as const, failure: {code: "read-only"}});
 const client: PlotAuthorClient = {call: refused, canonRead: refused, beats: refused};
 const counts = new Map<string, ChapterWordCount>([["c1", {kind: "ready", words: 3520}], ["c2", {kind: "ready", words: 3420}], ["c3", {kind: "ready", words: 2890}]]);
-const chapterWords = {counts: () => counts, want: () => undefined};
+const chapterWords = {counts: () => counts, want: () => undefined, addressOf: async () => null};
 const island = createArrangeIsland({hosted: () => props.scene.startsWith("scene"), visible: () => false, toggle: () => undefined});
 const strands = memoryArrangeStrands({open: true});
 const state = reactive<ChapterArrangePageState>({direction: "auto", layout: "single", sideOpen: false, rhythm: true});

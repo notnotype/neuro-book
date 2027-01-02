@@ -10,21 +10,30 @@ import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contrac
 import type {CanonInput, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
 
 import type {BeforeWriting} from "../core/before-writing";
-import type {BriefResult} from "../core/brief";
+import type {BriefResult, WithheldBeat, WithheldNote} from "../core/brief";
+import type {ChapterChange} from "../core/author/chapter-changes";
+import type {ChapterNotes} from "../core/author/chapter-notes";
 import type {AuthorDecisionCounts, AuthorDecisionItem} from "../core/author/decisions";
 import type {AuthorExperienceItem} from "../core/author/experience";
 import type {AuthorAttitude, AuthorGoal, AuthorHolder} from "../core/author/goals";
 import type {AuthorKnowing, AuthorName, PointRelated} from "../core/author/knowing";
 import type {AuthorLedgerRow, LedgerSegment} from "../core/author/ledger";
 import type {SecretRow, SecretSegment} from "../core/author/secrets";
+import type {ChapterOutline} from "../core/outline";
 import {plotAuthorContract} from "../shared/author";
 import type {PlotAuthorInput, PlotAuthorMethod} from "../shared/author";
 import {plotBeatsContract} from "../shared/beats";
 import type {PlotBeatsInput, PlotBeatsMethod, PlotBeatsOutput} from "../shared/beats";
+import {plotChapterDraftContract} from "../shared/chapter-draft";
+import type {ChapterDraftInput, ChapterDraftMethod, ChapterDraftOutput} from "../shared/chapter-draft";
 import {plotChecksContract} from "../shared/checks";
 import type {PlotChecksInput, PlotChecksMethod, PlotChecksOutputs} from "../shared/checks";
 import {plotWorldContract} from "../shared/contracts";
+import {plotSplitContract} from "../shared/split";
+import type {SplitCallInput, SplitCallOutput, SplitMethod} from "../shared/split";
 import type {PlotInput} from "../shared/contracts";
+import {plotInstructionsContract} from "../shared/instructions";
+import type {InstructionSnapshot} from "../shared/instructions";
 
 /** 每个结果都带的：读取输入、实际读的线、名字表。 */
 export interface AuthorStamp {
@@ -57,6 +66,10 @@ export interface AuthorOutputs {
     readonly goals: AuthorPage<AuthorHolder>;
     readonly ledger: AuthorPage<AuthorLedgerRow> & {readonly counts: Readonly<Record<LedgerSegment, number>>};
     readonly decisions: AuthorPage<AuthorDecisionItem> & {readonly counts: AuthorDecisionCounts};
+    readonly chapterNotes: AuthorStamp & ChapterNotes;
+    readonly chapterChanges: AuthorStamp & {readonly items: readonly ChapterChange[]};
+    /** `withheld`：这一章的注释里，此刻拼简报会扣下哪几条、因为什么。`withheldBeats`：哪几拍的原话不进细纲段、写到了谁。 */
+    readonly chapterOutline: AuthorStamp & ChapterOutline & {readonly withheld: readonly WithheldNote[]; readonly withheldBeats: readonly WithheldBeat[]};
     readonly experience: AuthorPage<AuthorExperienceItem> & {readonly uncast: number};
 }
 
@@ -97,6 +110,15 @@ export interface PlotAuthorClient {
     beforeWriting?(chapter: string): Promise<CanonResult<BeforeWritingOutput>>;
     /** 写前简报（docs/specs/plot/brief.md）：程序拼的，不调模型。 */
     brief?(input: PlotInput<"brief">): Promise<CanonResult<BriefOutput>>;
+    /** 一章的草稿、作用与目标字数（docs/specs/plot/author-ui.md 输出 36）。 */
+    draft?<M extends ChapterDraftMethod>(method: M, input: ChapterDraftInput<M>): Promise<CanonResult<ChapterDraftOutput<M>>>;
+    /** 一章的写作指示：整份读、整份换，`base` 是读到的数据版本。 */
+    readonly instructions?: {
+        get(chapter: string): Promise<CanonResult<{readonly snapshot: InstructionSnapshot | null; readonly dataVersion: string}>>;
+        put(chapter: string, snapshot: InstructionSnapshot | null, base: string): Promise<CanonResult<{readonly dataVersion: string}>>;
+    };
+    /** 把粗纲拆成节拍（docs/specs/plot/split.md）：对服务端那次运行的几个动作。 */
+    split?<M extends SplitMethod>(method: M, input: SplitCallInput<M>): Promise<CanonResult<SplitCallOutput<M>>>;
     /** 章节体检（docs/specs/plot/checks.md）。`run` 跑完才返回，要几分钟；窗口断开它也照跑，回来以后读 `status` 与 `record`。 */
     check?<M extends PlotChecksMethod>(method: M, input: PlotChecksInput<M>): Promise<CanonResult<PlotChecksOutputs[M]>>;
 }
@@ -128,6 +150,20 @@ export function createPlotAuthorClient(access: () => DelegatedRemoteAccess): Plo
         },
         beforeWriting: async (chapter) => resultOf(await access().use(plotWorldContract).beforeWriting({chapter}) as Raw),
         brief: async (input) => resultOf(await access().use(plotWorldContract).brief(input) as Raw),
+        draft: async (method, input) => {
+            const invoke = access().use(plotChapterDraftContract)[method] as (input: unknown) => Promise<Raw>;
+            return resultOf(await invoke(input));
+        },
+        instructions: {
+            get: async (chapter) => resultOf(await access().use(plotInstructionsContract).get({chapter}) as Raw),
+            put: async (chapter, snapshot, base) => resultOf(await access().use(plotInstructionsContract).put({chapter, snapshot, base}) as Raw),
+        },
+        split: async (method, input) => {
+            const invoke = access().use(plotSplitContract)[method] as (input: unknown) => Promise<Raw>;
+            const raw = await invoke(input);
+            // “没有可用的模型”是哪一种都去同一个地方配：码不换成里面那个。
+            return !raw.ok && raw.code === "unconfigured" ? {ok: false, failure: {code: raw.code, detail: raw.detail}} : resultOf(raw);
+        },
         check: async (method, input) => {
             const invoke = access().use(plotChecksContract)[method] as (input: unknown) => Promise<Raw>;
             return resultOf(await invoke(input));

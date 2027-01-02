@@ -41,6 +41,7 @@ import {Value} from "typebox/value";
 
 import {
     DEFAULT_FLOW_MAX_CALLS,
+    FLOW_NOTE_MAX,
     DEFAULT_SNAPSHOT_SLICE_MAX_BYTES,
     FlowError,
     MAX_SNAPSHOT_SLICE_BYTES,
@@ -96,9 +97,9 @@ const GRAPH_EMIT_THROTTLE_MS = 250;
 const MAX_MAP_CONCURRENCY = 16;
 
 export type HostDiagnostic = (
-    event: "store-failed" | "run-failed" | "listener-failed",
+    event: "store-failed" | "run-failed" | "listener-failed" | "model-failed",
     message: string,
-    data?: Readonly<Record<string, string | number>>,
+    data?: Readonly<Record<string, string | number | boolean>>,
 ) => void;
 
 export interface HostOptions extends StepServices {
@@ -297,6 +298,7 @@ export class WorkflowHostCore {
                 requestId: input.requestId,
                 inputDigest,
                 origin: input.origin ?? null,
+                note: noteOf(input.note),
                 limits,
                 ephemeralInputJson: durability === "ephemeral-stream" ? canonicalInput : null,
                 createdAt: now,
@@ -758,7 +760,7 @@ export class WorkflowHostCore {
             return entry.row;
         };
 
-        return new Execution(run, entry.row.project, flow, entry.row.origin, {
+        return new Execution(run, entry.row.project, flow, entry.row.origin, entry.row.note, {
             reserveCall: () => {
                 // 同步串行预占检查：calls 已包含所有在途 openCalls 与已结束请求。
                 if (entry.row.spend.calls >= entry.row.limits.calls) {
@@ -767,7 +769,7 @@ export class WorkflowHostCore {
                 if (entry.row.limits.cost !== null && entry.row.spend.cost >= entry.row.limits.cost) {
                     throw new FlowError("limit-reached", `cost limit ($${String(entry.row.limits.cost)}) reached`);
                 }
-                mutateStore(() => store.callOpened(run, this.options.clock.now()));
+                return mutateStore(() => store.callOpened(run, this.options.clock.now())).spend.calls;
             },
             closeCall: (usage) => {
                 mutateStore(() => store.callClosed(run, usage, this.options.clock.now()));
@@ -1049,11 +1051,10 @@ export class WorkflowHostCore {
     }
 
     async #sweepEndedRuns(store: RunStore, entry: Entry): Promise<void> {
-        const ended = [...this.#entries.values()]
-            .reverse()
-            .filter(({row}) => row.project === entry.row.project && row.flow === entry.row.flow && row.endedAt !== null)
-            .sort((left, right) => (right.row.endedAt ?? 0) - (left.row.endedAt ?? 0));
-        for (const {row} of ended.slice(KEPT_ENDED_RUNS)) {
+        const flow = this.#flows.get(entry.row.flow);
+        const policy = flow?.retention;
+        const victims = policy === undefined ? this.#defaultSweepVictims(entry) : this.#policySweepVictims(entry, policy);
+        for (const {row} of victims) {
             if (this.#active.has(row.run)) continue;
             try {
                 await store.remove(row.run);
@@ -1064,6 +1065,82 @@ export class WorkflowHostCore {
                 this.#storeFailed(error);
             }
         }
+    }
+
+    #defaultSweepVictims(entry: Entry): readonly Entry[] {
+        const ended = [...this.#entries.values()]
+            .reverse()
+            .filter(({row}) => row.project === entry.row.project && row.flow === entry.row.flow && row.endedAt !== null)
+            .sort((left, right) => (right.row.endedAt ?? 0) - (left.row.endedAt ?? 0));
+        return ended.slice(KEPT_ENDED_RUNS);
+    }
+
+    /**
+     * 按流程声明的保留策略淘汰已结束运行（输出 13）：
+     * 1. `isPinned` 返回真的运行永不淘汰；
+     * 2. 无可用快照的失败/空运行每个 `concurrencyKey` 最多留最近 1 条，多余的立即淘汰；
+     * 3. 带可用快照的运行按 `concurrencyKey` 保底最近 `perKey` 条，一条都不淘汰，不管一共有多少个键；
+     * 4. 保底以外的与空运行合起来超过 `maxPerProject` 时，先按旧到新淘汰保底以外的，再淘汰空运行。
+     */
+    #policySweepVictims(entry: Entry, policy: NonNullable<FlowDefinition["retention"]>): readonly Entry[] {
+        const groupFlows = new Set<string>([entry.row.flow]);
+        if (policy.group !== undefined) {
+            for (const candidateFlow of this.#flows.values()) {
+                if (candidateFlow.retention?.group === policy.group) groupFlows.add(candidateFlow.id);
+            }
+        }
+        const newestFirst = (left: Entry, right: Entry): number =>
+            (right.row.endedAt ?? 0) - (left.row.endedAt ?? 0) || right.row.createdAt - left.row.createdAt;
+        const oldestFirst = (left: Entry, right: Entry): number => -newestFirst(left, right);
+        const perKey = Math.max(0, Math.floor(policy.perKey));
+        const maxPerProject = Math.max(0, Math.floor(policy.maxPerProject));
+
+        const ended = [...this.#entries.values()].filter(
+            (candidate) => candidate.row.project === entry.row.project
+                && groupFlows.has(candidate.row.flow)
+                && candidate.row.endedAt !== null,
+        );
+
+        const isPinned = (candidate: Entry): boolean => {
+            const check = this.#flows.get(candidate.row.flow)?.retention?.isPinned ?? policy.isPinned;
+            if (check === undefined) return false;
+            try {
+                return check(this.#summary(candidate));
+            } catch (error) {
+                this.options.report("listener-failed", `retention isPinned threw: ${messageOf(error)}`);
+                return true;
+            }
+        };
+
+        const unpinnedUsable = new Map<string, Entry[]>();
+        const unpinnedEmpty = new Map<string, Entry[]>();
+        for (const candidate of ended) {
+            if (isPinned(candidate)) continue;
+            const hasUsable = candidate.snapshots.some((s) => s.gatePassed && s.status !== "rolled_back");
+            const bucket = hasUsable ? unpinnedUsable : unpinnedEmpty;
+            const list = bucket.get(candidate.row.concurrencyKey) ?? [];
+            list.push(candidate);
+            bucket.set(candidate.row.concurrencyKey, list);
+        }
+
+        const victims: Entry[] = [];
+        const keptEmpty: Entry[] = [];
+        for (const list of unpinnedEmpty.values()) {
+            list.sort(newestFirst);
+            if (list[0] !== undefined) keptEmpty.push(list[0]);
+            victims.push(...list.slice(1));
+        }
+
+        const overflowPerKey: Entry[] = [];
+        for (const list of unpinnedUsable.values()) {
+            list.sort(newestFirst);
+            overflowPerKey.push(...list.slice(perKey));
+        }
+
+        const excess = keptEmpty.length + overflowPerKey.length - maxPerProject;
+        if (excess > 0) victims.push(...[...overflowPerKey.sort(oldestFirst), ...keptEmpty.sort(oldestFirst)].slice(0, excess));
+
+        return victims;
     }
 
     readonly #onEvent = (event: WorkflowEvent): void => {
@@ -1133,6 +1210,7 @@ export class WorkflowHostCore {
             run: row.run,
             flow: row.flow,
             title: this.#flows.get(row.flow)?.title ?? null,
+            ...(row.note === null ? {} : {note: row.note}),
             version: row.flowVersion,
             project: row.project,
             concurrencyKey: row.concurrencyKey,
@@ -2074,6 +2152,11 @@ function normalizeMapConcurrency(requested: number | undefined, itemCount: numbe
 
 const stepReference = (flow: FlowDefinition, name: string): string => `${flow.id}/${name}@${String(flow.version)}`;
 const stepName = (reference: string): string => reference.slice(reference.indexOf("/") + 1, reference.lastIndexOf("@"));
+
+function noteOf(note: string | undefined): string | null {
+    const line = (note ?? "").replace(/\s+/gu, " ").trim();
+    return line === "" ? null : [...line].slice(0, FLOW_NOTE_MAX).join("");
+}
 
 function textTitleOf(text: FlowDefinition["title"] | string | undefined, fallback: string): string {
     if (text === undefined) return fallback;

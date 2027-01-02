@@ -1,11 +1,11 @@
 /**
  * 场景顶栏按宽度分的四档与场景条显隐判定（docs/specs/ui/workbench-shell.md 输出 46）。
  *
- * 顶栏采用三段居中网格（`minmax(0, 1fr) auto minmax(0, 1fr)`）：
- * - `wide`（≥ 1180）：动作带文字，作品名与前置条目完整显示，6 景（含扮演）平铺展开；
- * - `medium`（1020–1179）：动作收为纯图标以给居中 6 景让出呼吸空间，作品名与前置条目保留，6 景完整展开；
- * - `compact`（720–1019）：宽度不足以放下整排场景，场景条整体收敛为单个「当前场景 ▾」下拉选择器，动作纯图标，作品名与前置条目保留；
- * - `narrow`（< 720）：最窄档，作品名、前置条目与动作收进作品菜单，场景条为下拉选择器，模式切换收为单枚 `IDE` 按钮。
+ * 顶栏采用三段居中网格（`minmax(0, 1fr) auto minmax(max-content, 1fr)`），右段与 IDE 模式统一为「场景 / IDE｜日夜、设置、头像」，场景动作归各自主画布头栏右端：
+ * - `wide`（≥ 1240）：作品名与前置条目完整显示，6 景（含扮演）平铺展开；
+ * - `medium`（1020–1239）：紧凑内边距，作品名与前置条目保留，6 景完整展开；
+ * - `compact`（720–1019）：宽度不足以放下整排场景，场景条整体收敛为单个「当前场景 ▾」下拉选择器，作品名与前置条目保留；
+ * - `narrow`（< 720）：最窄档，作品名与前置条目收进作品菜单，场景条为下拉选择器，模式切换收为单枚 `IDE` 按钮，右端保留日夜、设置与头像。
  *
  * 绝不再出现“摆 5 个把第 6 个孤零零藏进 `...`”的情况：宽够全部展开，不够整体优雅收为下拉。
  */
@@ -17,13 +17,15 @@ export const SCENE_BAR_INLINE_MIN_WIDTH = 1020;
 /** 宽屏与中等宽下每增减一个自定义场景的估算步宽及两侧预留宽，用于判断超出 6 景的插件场景能否全展。 */
 const WIDE_PER_SCENE_PX = 74;
 const MEDIUM_PER_SCENE_PX = 66;
-const WIDE_SIDE_RESERVE_PX = 290;
-const MEDIUM_SIDE_RESERVE_PX = 220;
+const WIDE_SIDE_RESERVE_PX = 240;
+const MEDIUM_SIDE_RESERVE_PX = 200;
 const GRID_CHROME_PX = 32;
+
+const WIDE_MIN_WIDTH = 1240;
 
 export function sceneBarTier(width: number): SceneBarTier {
     // 还没量到（首帧、没有布局的测试环境）按宽屏画。
-    if (width <= 0 || width >= 1180) return "wide";
+    if (width <= 0 || width >= WIDE_MIN_WIDTH) return "wide";
     if (width >= SCENE_BAR_INLINE_MIN_WIDTH) return "medium";
     return width >= 720 ? "compact" : "narrow";
 }
@@ -47,6 +49,5 @@ export function scenesFitInline(width: number, sceneCount: number): boolean {
     return sceneCount * perScene <= centerBudget;
 }
 
-/** 收进作品菜单的场景动作、标题栏条目：菜单项的 id 前缀。 */
-export const SCENE_ACTION_PREFIX = "scene-action:";
+/** 收进作品菜单的标题栏前置条目：菜单项的 id 前缀。 */
 export const ITEM_PREFIX = "titlebar-item:";

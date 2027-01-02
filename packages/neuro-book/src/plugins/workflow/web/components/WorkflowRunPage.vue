@@ -15,6 +15,8 @@ export interface WorkflowRunPageState {
 const props = defineProps<{
     context: EditorPageContext<WorkflowRunPageState>;
     session: RunsUiSession;
+    /** 去看这次运行发出的模型请求；没有那一页时不给，入口不画。 */
+    onRequests?: (run: string) => void;
 }>();
 
 const runId = computed(() => (props.context.arg ?? "").trim());
@@ -66,6 +68,7 @@ const parts = computed(() => {
             :handle="handle"
             :parts="parts"
             :selected="selected"
+            :on-requests="onRequests === undefined ? undefined : () => onRequests?.(runId)"
             @update:selected="selectNode"
         />
     </div>
@@ -73,6 +76,8 @@ const parts = computed(() => {
 
 <style scoped>
 .workflow-run-page {
+    /* 右下角收着写作搭子时，底边的动作往里让，不被胶囊盖住（WorkbenchShell.md）。 */
+    --run-shell-corner-reserve: var(--workbench-corner-reserve, 0px);
     display: flex;
     flex-direction: column;
     width: 100%;

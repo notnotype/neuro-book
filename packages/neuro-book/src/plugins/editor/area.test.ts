@@ -955,7 +955,7 @@ describe("Spec workbench.editor 输出 33：页面标签", () => {
         expect(at.area.groups.activeTabOf(groupC)?.address).toBe("page://nbook.test.companion");
     });
 
-    it("visibleDocument 在活动组是页面（含刷新恢复后）回退到最近或左侧相邻可见编辑组的活动文件，隐藏标签不泄露", async () => {
+    it("visibleDocument 在活动组是页面（含刷新恢复后）回退到最近或左侧相邻可见编辑组的活动文件，visibleDocuments 按从左到右列出眼前的几份，隐藏标签都不泄露", async () => {
         const isCompanion = (tab: PageTab): boolean => pageIdOf(tab.address) === "nbook.test.companion";
         const at = await world(null, undefined, createMemoryEditorPanels(), undefined, undefined, isCompanion);
         const state = editorStateValues(shallowRef(at.area));
@@ -991,6 +991,8 @@ describe("Spec workbench.editor 输出 33：页面标签", () => {
         const threeState = editorStateValues(shallowRef(three.area));
         expect(three.area.groups.activeGroup.value).toBe(g1);
         expect(threeState.visibleDocument.value).toBe("project://b.md");
+        expect(threeState.visibleDocuments.value.split("\n").sort()).toEqual(["project://a.md", "project://b.md"]);
+        expect([state.visibleDocuments.value, threeState.visibleDocuments.value.split("\n")[0]]).toEqual(["project://a.md", three.area.groups.activeTabOf(three.area.groups.groups.value[0]!.id)?.address ?? ""]);
         three.area.focusGroup(g0);
         three.area.focusGroup(g1);
         expect(threeState.visibleDocument.value).toBe("project://a.md");
@@ -999,7 +1001,8 @@ describe("Spec workbench.editor 输出 33：页面标签", () => {
         const hiddenPanels = createMemoryEditorPanels(at.panels.document());
         const scopedPanels: MemoryEditorPanels = {...hiddenPanels, tabs: {...hiddenPanels.tabs, visible: (tabId) => tabId === companion.tabId}};
         const scoped = await world(at.saved.at(-1) ?? null, undefined, scopedPanels, undefined, undefined, isCompanion);
-        expect(editorStateValues(shallowRef(scoped.area)).visibleDocument.value).toBe("");
+        const scopedState = editorStateValues(shallowRef(scoped.area));
+        expect([scopedState.visibleDocument.value, scopedState.visibleDocuments.value]).toEqual(["", ""]);
     });
 });
 

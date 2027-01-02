@@ -25,6 +25,10 @@
                 "back-to-shelf": {
                     "title": "回到书架",
                     "category": "项目"
+                },
+                "book-info": {
+                    "title": "书籍信息",
+                    "category": "项目"
                 }
             },
             "help": {
@@ -393,5 +397,64 @@
                 "foot": "选一个文件夹"
             }
         }
+    },
+    "bookInfo": {
+        "title": "书籍信息：{{title}}",
+        "toInfo": "《{{title}}》的书籍信息",
+        "scope": "只改这一本，不改软件默认",
+        "nav": "书籍信息的分区",
+        "actions": "作品操作",
+        "openOther": "打开其他作品…",
+        "toShelf": "回到书架",
+        "saved": "已保存",
+        "close": "关闭",
+        "noBook": "这个窗口没有打开作品",
+        "loadFailed": "没取到这本书的信息：{{reason}}",
+        "notSaved": "没有保存：{{reason}}",
+        "pageFailed": "这一页没有打开。",
+        "retry": "再试一次",
+        "pages": {
+            "info": "书籍信息",
+            "files": "作品文件",
+            "newBook": "用模板开新书"
+        },
+        "newBookLater": "在工作台里直接开新书还没有接上，可以先回到书架新建。",
+        "guard": {
+            "title": "「{{label}}」改了还没保存",
+            "discard": "放弃改动",
+            "stay": "继续编辑",
+            "save": "保存并离开"
+        },
+        "uploadCover": "上传封面",
+        "replaceCover": "更换封面",
+        "removeCover": "移除",
+        "coverHint": "PNG、JPEG 或 WebP，至多 5 MB",
+        "descriptionPlaceholder": "写一两句简介，会显示在书架与导出扉页上",
+        "notCounted": "尚未统计",
+        "blank": "{{files}}，尚未落笔",
+        "settingsAndFiles": "设定与文件",
+        "files": {
+            "local": "本地目录与配置",
+            "location": "保存位置",
+            "copy": {
+                "idle": "复制路径",
+                "copied": "已复制",
+                "failed": "复制失败"
+            },
+            "reveal": "显示位置",
+            "revealLater": "在文件管理器里显示作品目录还没有接上。",
+            "settings": "本书设置文件",
+            "settingsHint": "直接编辑这本书的 JSON 配置文件（.nbook/settings.json）",
+            "openJson": "打开 JSON",
+            "preview": "当前配置预览",
+            "previewHint": "默认收起技术文件内容，需要核对覆盖项时可展开查看",
+            "expand": "展开只读 JSON",
+            "collapse": "收起",
+            "none": "这本书还没有另设过内容，设置文件会在第一次另设时建立",
+            "unreadable": "没读到这本书的设置文件"
+        },
+        "meta_other": "{{files}}，共 {{count, number}} 字",
+        "chapters_other": "{{count, number}} 章",
+        "volumes_other": "{{count, number}} 卷，{{chapters}}"
     }
 }

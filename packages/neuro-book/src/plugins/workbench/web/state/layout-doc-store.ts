@@ -7,7 +7,7 @@
 
 import {computed, effect, onScopeDispose, shallowRef} from "@vue/reactivity";
 
-import {activateTab, applyGestureCommit, applyLayoutDrop, carryDynamicTabs, findTab, floatTab, isContainerAnchor, isFloating, isPanelShown, isSectionCollapsed, LAYOUT_MAX_FLOATS, moveTabToEdge, moveTabToStrip, presentationCollapse, projectLayoutDoc, raiseFloat, rebaseForOperation, regionOf, roundFloatRect, removeTab, sameTreeShape, setActiveContainer, setBarHidden, setContainerEntries, setContainerRail, setFloatRail, setFloatRect, setPanelCollapsed, setPanelHidden, stripDynamicTabs, tabKey, treeEditorAnchor, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
+import {activateTab, applyGestureCommit, applyLayoutDrop, carryDynamicTabs, findTab, floatTab, isContainerAnchor, isFloating, isPanelShown, isSectionCollapsed, LAYOUT_MAX_FLOATS, moveTabToEdge, moveTabToStrip, presentationCollapse, projectLayoutDoc, raiseFloat, rebaseForOperation, regionNodeOf, regionOf, roundFloatRect, removeTab, sameTreeShape, setActiveContainer, setBarHidden, setContainerEntries, setContainerRail, setFloatRail, setFloatRect, setPanelCollapsed, setPanelHidden, stripDynamicTabs, tabKey, treeEditorAnchor, treeLeaves, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
 import {createGrid} from "@notnotype/nb-layout";
 import type {GridExtent, GridFloatInput, LayoutFloatResize} from "@notnotype/nb-layout";
 import type {LayoutBar, LayoutDoc, LayoutDropAction, LayoutFloatRect, LayoutProjection, LayoutProjectionOptions, LayoutResult, PanelName} from "@notnotype/nb-workbench-layout";
@@ -18,23 +18,24 @@ import type {EditorSaveGate} from "../../shared/contracts";
 import {editorTabIdOf} from "../../shared/editor-panels";
 import type {EditorTabDrag} from "../contracts";
 import {applyEntryDrop, isEntryAction} from "../entry-drop";
-import type {WorkbenchDragSource, WorkbenchDropAction} from "../entry-drop";
+import type {EntryDropAction, WorkbenchDragSource} from "../entry-drop";
 import type {ViewCatalog} from "../views/registry";
 import {CUSTOM_CONTAINER_PREFIX, IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
 import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainerTo, NO_CONTAINERS, regionAnchor, regionContainers, regionSections, sectionLanding, settleContainers, viewHome, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
-import {defaultLayoutDoc, fitsSkeleton, openNewViewSection, placeContainerMates, predatesContainers, reconcileViews} from "./default-tree";
+import {defaultLayoutDoc, fitsSkeleton, openNewViewSection, placeContainerMates, predatesContainers, reconcileViews, moveLegacyAuxiliaryViews} from "./default-tree";
 import {guardPlacement} from "./placement";
-import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree} from "./layout-constraints";
+import {collapseOrder, createLayoutPolicy, defaultFloatRect, ISLAND_COLLAPSE_REGIONS, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree, yieldedAuxiliaryWidth} from "./layout-constraints";
 import {FLAT_CARDS} from "../shell/adjacency";
 import type {CardSpacing} from "../shell/adjacency";
 import {SHELL_RAIL_WIDTH} from "../shell/sizes";
 import type {ViewRailBounds} from "../../shared/contracts";
 import {effectiveVisibleTabs, mergedSections, regionOccupied, viewKey} from "./layout-present";
-import {LAYOUT_DOC_RECORDS, LAYOUT_TEMPLATE_RECORD} from "./records";
+import {LAYOUT_DOC_RECORDS, LAYOUT_PLACEMENT, LAYOUT_TEMPLATE_RECORD} from "./records";
 import type {LayoutDocRecord} from "./records";
-import {projectSceneLayout} from "./scene-projection";
-import type {SceneProjectionSpec} from "./scene-projection";
+import {sceneFloatViewOf} from "./scene-floats";
+import {INITIAL_SCENE_FLOATS, projectSceneLayout} from "./scene-projection";
+import type {SceneFloatWindows, SceneProjectionSpec} from "./scene-projection";
 
 const EMPTY_PANEL_SET: ReadonlySet<string> = new Set();
 
@@ -159,12 +160,31 @@ function defineLayoutDocStore(bound: boolean) {
         });
         const guarded = computed(() => recordProblem.value !== null || field.base?.status === "corrupt" || field.base?.status === "unsupported-version");
 
+        /** 记录或模板里的文档，缺 `placement` 的先做旧右栏视图的迁出（`LAYOUT_PLACEMENT`）。 */
+        function placedDoc(record: LayoutDocRecord): LayoutDoc | null {
+            const stored = usableDoc(record.doc);
+            return stored === null || record.placement !== undefined ? stored : moveLegacyAuxiliaryViews(stored);
+        }
         function readStored(): LayoutDoc | null {
             const base = field.base;
-            if (base?.status === "ok") return usableDoc(base.value.doc);
+            if (base?.status === "ok") return placedDoc(base.value);
             // 没有记录时取模板（新项目的初始布局）。
-            if (base?.status === "missing") return usableDoc(template.display.doc);
+            if (base?.status === "missing") return placedDoc(template.display);
             return null;
+        }
+        /**
+         * 迁出真动了东西就马上写回带 `placement` 的记录，不等用户改布局。写的是记录里的原文档做迁出的结果，不是 `doc`：此刻视图目录可能还没交齐，
+         * 也不经编辑器的存盘关卡，标签原样不动。闭包按当前记录算，别的窗口已经写过带 `placement` 的就原样保留。
+         */
+        function persistPlacement(target: typeof field): void {
+            const base = target.base;
+            if (base?.status !== "ok" || base.value.placement !== undefined) return;
+            const stored = usableDoc(base.value.doc);
+            if (stored === null || moveLegacyAuxiliaryViews(stored) === stored) return;
+            void target.commit((current) => {
+                const latest = current.placement === undefined ? usableDoc(current.doc) : null;
+                return latest === null ? current : {doc: moveLegacyAuxiliaryViews(latest), placement: LAYOUT_PLACEMENT};
+            });
         }
         /** 记录合法但不合骨架（片 7c 之前存的，或有容器之前存的）：用默认树、下次保存覆盖它，不算损坏，用户没有什么可做的。只在外壳根写一条诊断。 */
         const outsideSkeleton = computed(() => {
@@ -197,7 +217,8 @@ function defineLayoutDocStore(bound: boolean) {
         const doc = computed<LayoutDoc>(() => settleContainers(reconcileViews(local.value ?? fallback(), catalog.value, containers.value)));
         /** 场景模式下的投影参数；IDE 模式（与未启用场景的测试）为 null，不改动呈现树。 */
         const sceneProjection = shallowRef<SceneProjectionSpec | null>(null);
-        const projectedScene = computed(() => (sceneProjection.value === null ? null : projectSceneLayout(doc.value, sceneProjection.value, extent.value?.width ?? 0, catalog.value)));
+        const sceneFloats = shallowRef<SceneFloatWindows>(INITIAL_SCENE_FLOATS);
+        const projectedScene = computed(() => (sceneProjection.value === null ? null : projectSceneLayout(doc.value, sceneProjection.value, extent.value?.width ?? 0, catalog.value, sceneFloats.value)));
         /** 此刻生效的呈现文档：场景模式下是底层文档的非破坏子集投影，IDE 模式下即底层文档本身。存盘与结构写入始终面向底层 `doc`。 */
         const effectiveDoc = computed<LayoutDoc>(() => projectedScene.value?.doc ?? doc.value);
         const sceneRemoved = computed<ReadonlySet<string>>(() => projectedScene.value?.removedPanels ?? EMPTY_PANEL_SET);
@@ -208,6 +229,8 @@ function defineLayoutDocStore(bound: boolean) {
             if (opened || !field.ready || !template.ready) return;
             opened = true;
             local.value = readStored();
+            persistPlacement(field);
+            persistPlacement(template);
             const base = field.base;
             const checked = local.value === null && base?.status === "ok" ? validateLayoutDoc(base.value.doc) : null;
             carried.value = checked?.ok === true && predatesContainers(checked.doc) ? checked.doc : null;
@@ -233,22 +256,31 @@ function defineLayoutDocStore(bound: boolean) {
                 return {removed: EMPTY_PANEL_SET, squeezed: current.width < 240};
             }
             const source = effectiveDoc.value;
-            return presentationCollapse(source, current, {
+            const islands = scene?.islandPanels ?? [];
+            // 临时展示期间不按焦点让位：不然在中等宽度下点一下临时面板，预算就改收别的面板，它从整窗突然缩成一栏。
+            const focused = overlayPanel.value === null ? currentPanel.value : null;
+            const result = presentationCollapse(source, current, {
                 ...layoutProjectionOptions({
                     doc: source,
                     catalog: catalog.value,
                     viewportWidth: current.width,
+                    // 场景不画的（活动标签不属于这个场景的编辑组等）不占预算。
+                    removed: sceneRemoved.value,
                     cardSpacing: cardSpacing.value,
+                    sceneHidden: sceneRemoved.value,
                     unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
                     hideAuxiliaryRail: scene === null || scene.hideAuxiliaryRail,
                     auxiliaryHeader: scene === null,
                     auxiliaryLeading: scene?.auxiliaryLeading === true,
                     ...(scene?.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: scene.collapsedRailWidth}),
                 }),
-                order: collapseOrder(source),
-                // 临时展示期间不按焦点让位：不然在中等宽度下点一下临时面板，预算就改收别的面板，它从整窗突然缩成一栏。
-                focused: overlayPanel.value === null ? currentPanel.value : null,
+                order: islands.length > 0 ? collapseOrder(source, ISLAND_COLLAPSE_REGIONS) : collapseOrder(source),
+                // 作者多半是从左岛点过去打开右岛的，那时焦点还在左岛：不因此反过来收右岛。
+                focused: islands.length > 0 && focused !== null && regionOf(source, focused) === "sidebar" ? null : focused,
             });
+            if (!islands.some((id) => result.removed.has(id))) return result;
+            // 左岛让完还放不下：右岛照样开着，改为压窄编辑区。
+            return {removed: new Set([...result.removed].filter((id) => !islands.includes(id))), squeezed: true};
         });
         /** 此刻真在临时展示的分节。`removed` 里只有显示着的树内分节，所以隐藏、浮动、切走容器之后自然不算。 */
         const activeOverlay = computed(() => {
@@ -276,13 +308,14 @@ function defineLayoutDocStore(bound: boolean) {
             const budget = expanded ? railBudgetOptions.value : null;
             const scene = projectedScene.value;
             const regionWidth = budget?.regionWidth ?? scene?.stageAuxiliaryWidth;
-            return layoutProjectionOptions({
+            const options = layoutProjectionOptions({
                 doc: of,
                 catalog: catalog.value,
                 viewportWidth: extent.value?.width ?? 0,
                 removed: allRemoved.value,
                 squeezed: collapse.value.squeezed,
                 cardSpacing: cardSpacing.value,
+                sceneHidden: sceneRemoved.value,
                 unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
                 hideAuxiliaryRail: scene === null || scene.hideAuxiliaryRail,
                 auxiliaryHeader: scene === null,
@@ -291,6 +324,10 @@ function defineLayoutDocStore(bound: boolean) {
                 ...(budget?.railWidth === undefined ? {} : {railWidth: budget.railWidth}),
                 ...(regionWidth === undefined ? {} : {regionWidth}),
             });
+            // 主舞台在右栏、或右栏的宽已经由轨的预算定下时不让。
+            const area = extent.value;
+            const yielded = area === null || regionWidth !== undefined || scene?.auxiliaryLeading === true || collapse.value.squeezed ? null : yieldedAuxiliaryWidth(of, options, area);
+            return yielded === null ? options : {...options, yieldedAuxiliaryWidth: yielded};
         };
         /**
          * 投影从 `railState` 只读这两个数。`railState` 还跟着视图实例的状态（`railBounds` 读加载、出错）重算，每次是新对象；
@@ -410,9 +447,10 @@ function defineLayoutDocStore(bound: boolean) {
         const livePreview = shallowRef<LayoutDoc | null>(null);
         const renderedDoc = computed(() => livePreview.value ?? effectiveDoc.value);
         const renderedProjection = computed(() => (livePreview.value === null ? projection.value : projectLayoutDoc(livePreview.value, optionsFor(livePreview.value))));
-        /** 放不下把最大化的面板收走了：退出最大化，不写文档。 */
+        /** 放不下把最大化的面板收走了：退出最大化，不写文档。场景模式不应用 IDE 的最大化状态，切回 IDE 后原样保留。 */
         const effectiveMaximized = computed(() => {
             if (activeOverlay.value !== null) return activeOverlay.value;
+            if (projectedScene.value !== null) return null;
             const current = effectiveDoc.value;
             const panel = maximized.value === null ? undefined : current.panels[maximized.value];
             // 这块面板不在了、隐藏了（包括标签被搬空）、收起了都退出（输出 13）：不管是哪条路径改的文档。
@@ -460,6 +498,7 @@ function defineLayoutDocStore(bound: boolean) {
             merged: mergedSections(projection.value),
             railed: projection.value.collapsedRails,
             auxiliaryStrip: projection.value.strips.some((strip) => strip.region === "auxiliarybar"),
+            sceneHidden: sceneRemoved.value,
         }));
 
         async function save(): Promise<void> {
@@ -475,8 +514,8 @@ function defineLayoutDocStore(bound: boolean) {
             const current = doc.value;
             // 未绑定项目的窗口：`editor.tabs` 不落盘，动态标签存下去刷新后就是坏标签。
             const persisted = bound ? current : stripDynamicTabs(current);
-            void template.commit(() => ({doc: stripDynamicTabs(current)}));
-            await field.commit(() => ({doc: persisted}));
+            void template.commit(() => ({doc: stripDynamicTabs(current), placement: LAYOUT_PLACEMENT}));
+            await field.commit(() => ({doc: persisted, placement: LAYOUT_PLACEMENT}));
         }
 
         function schedule(flush: boolean): void {
@@ -644,6 +683,11 @@ function defineLayoutDocStore(bound: boolean) {
                     if (spec?.scene.id !== sceneProjection.value?.scene.id) overlayPanel.value = null;
                     sceneProjection.value = spec;
                 },
+                /** 场景的浮窗停在哪，键是视图 id（外壳按画布与搭子现算）。 */
+                acceptSceneFloatRects: (rects: Readonly<Record<string, LayoutFloatRect>>): void => {
+                    const next = Object.fromEntries(Object.entries(rects).map(([viewId, rect]) => [viewId, roundFloatRect(rect)]));
+                    if (JSON.stringify(next) !== JSON.stringify(sceneFloats.value.rects)) sceneFloats.value = {...sceneFloats.value, rects: next};
+                },
                 presentation: (): LayoutProjection => projection.value,
                 /** 画出来的文档与呈现树：拖动中可能是预览。只给渲染用。 */
                 rendered: (): LayoutDoc => renderedDoc.value,
@@ -661,7 +705,7 @@ function defineLayoutDocStore(bound: boolean) {
                 floats: (): ReadonlyArray<GridFloatInput> => renderedFloats.value,
                 /** 浮动窗缩放的上下限（画出来的矩形的）：取角色与视图声明的约束；视图段展开着时最小宽加上展开多出来的那段。 */
                 floatBounds: (panel: string): {readonly min: GridExtent; readonly max: GridExtent} => {
-                    const record = doc.value.panels[panel];
+                    const record = effectiveDoc.value.panels[panel];
                     const fallback = {width: 0, height: 0};
                     if (record === undefined) return {min: fallback, max: {width: extent.value?.width ?? 0, height: extent.value?.height ?? 0}};
                     const {minimumSize, maximumSize} = panelConstraints(record, null, catalog.value, extent.value?.width ?? 0);
@@ -676,7 +720,12 @@ function defineLayoutDocStore(bound: boolean) {
                 }, {flush: true}),
                 /** 提到最前（点击、聚焦）；已在最前不写。 */
                 raiseFloat: (panel: string): void => {
-                    if (doc.value.floats.at(-1)?.panel === panel || !isFloating(doc.value, panel)) return;
+                    // 场景的窗不在布局文档里：先后只记在内存里。
+                    const viewId = sceneFloatViewOf(panel);
+                    const {raised, front} = sceneFloats.value;
+                    if (viewId !== null && (!front || raised.at(-1) !== viewId)) sceneFloats.value = {...sceneFloats.value, front: true, raised: [...raised.filter((item) => item !== viewId), viewId]};
+                    if (viewId === null && front) sceneFloats.value = {...sceneFloats.value, front: false};
+                    if (viewId !== null || doc.value.floats.at(-1)?.panel === panel || !isFloating(doc.value, panel)) return;
                     apply((current) => raiseFloat(current, panel));
                 },
                 acceptEditorDrag: (drag: EditorTabDrag | null): void => {
@@ -685,7 +734,7 @@ function defineLayoutDocStore(bound: boolean) {
                 /**
                  * 提交一个落点：编辑器的标签要走编辑器区（`EditorTabDrag`），工具视图与只改矩形直接改布局。外壳的拖动和命令都经这里。
                  */
-                commitDrop: (source: WorkbenchDragSource, action: WorkbenchDropAction, part: string | undefined, keyboard: boolean): void => {
+                commitDrop: (source: WorkbenchDragSource, action: LayoutDropAction | EntryDropAction, part: string | undefined, keyboard: boolean): void => {
                     // 活动栏上段的落点（输出 45、46）：容器层面的操作，编辑器的标签放不到这里。换序不动树，不写回尺寸意图。
                     if (isEntryAction(action)) {
                         apply((current) => applyEntryDrop(current, source, action, policy, {commit: true}), {flush: true, rebase: action.kind !== "move-entry"});
@@ -798,23 +847,41 @@ function defineLayoutDocStore(bound: boolean) {
                  * 手势落账（输出 49）：收起状态来自这次手势，意图从呈现尺寸写回，立刻存。`before` 是手势开始时呈现的布局（`onApplied` 交出），
                  * 不用 `presented`：实时预览期间 `presented` 不更新，可能和手势开始时的不同。
                  *
-                 * 场景里侧栏收没收起是场景自己的临时状态（`scene-store.ts` 的 `sidebarHidden`），不写进布局文档：返回这次手势把侧栏收起了（true）、
-                 * 拉开了（false）还是没动（null），由外壳记到场景上。IDE 模式总是 null。
+                 * 场景里侧栏与底部面板收没收起是场景自己的状态（`scene-store.ts`），不写进 IDE 布局文档的显隐位，但拖拽后的高度/宽度照常记住：
+                 * 返回这次手势把侧栏、底部面板收起了（true）、拉开了（false）还是没动（null），由外壳记到场景上。IDE 模式两项总是 null。
                  */
-                commitGesture: (before: Readonly<Record<string, GridExtent>>, after: Readonly<Record<string, GridExtent>>, collapsed: Readonly<Record<string, boolean>>): boolean | null => {
-                    const anchor = projectedScene.value === null ? null : regionAnchor(doc.value, "sidebar");
-                    const sidebar = anchor === null ? null : Object.entries(collapsed).find(([id]) => projection.value.regionAnchors.get(id) === anchor)?.[1] ?? null;
-                    // `rejected` 在这里不会有：投影只给文档收得起的节点配收起策略（`assignByParent`），区域的节点已经换成了锚，所以不另报。
-                    if (projectedScene.value?.allowStageRailFallback === true) {
+                commitGesture: (before: Readonly<Record<string, GridExtent>>, after: Readonly<Record<string, GridExtent>>, collapsed: Readonly<Record<string, boolean>>): {readonly sidebar: boolean | null; readonly panel: boolean | null; readonly panelHeight: number | null} => {
+                    const sidebarAnchor = projectedScene.value === null ? null : regionAnchor(doc.value, "sidebar");
+                    const panelAnchor = projectedScene.value === null ? null : regionAnchor(doc.value, "panel");
+                    const sidebar = sidebarAnchor === null ? null : Object.entries(collapsed).find(([id]) => projection.value.regionAnchors.get(id) === sidebarAnchor)?.[1] ?? null;
+                    const panel = panelAnchor === null ? null : Object.entries(collapsed).find(([id]) => projection.value.regionAnchors.get(id) === panelAnchor)?.[1] ?? null;
+                    const panelPresentedId = panelAnchor === null ? null : [...projection.value.regionAnchors].find(([, anchor]) => anchor === panelAnchor)?.[0] ?? null;
+                    const panelBeforeH = panelPresentedId === null ? 0 : (before[panelPresentedId]?.height ?? 0);
+                    const panelAfterH = panelPresentedId === null ? 0 : (after[panelPresentedId]?.height ?? 0);
+                    const panelHeight = projectedScene.value !== null && panel !== true && panelPresentedId !== null && Math.abs(panelAfterH - panelBeforeH) >= 1 && panelAfterH >= 80
+                        ? Math.round(panelAfterH)
+                        : null;
+                    // 场景模式下拖动底部面板（收起或改高）或 Agent 纯舞台拖动：绝不改写 IDE 布局文档，尺寸由场景记录 `workbench.scene-panel` 自己保存。
+                    if (projectedScene.value !== null && (panel !== null || panelHeight !== null || projectedScene.value.allowStageRailFallback === true)) {
                         presented.value = after;
-                        return sidebar;
+                        return {sidebar, panel, panelHeight};
                     }
-                    const recorded = anchor === null ? undefined : doc.value.panels[anchor];
-                    const next = applyGestureCommit(doc.value, projection.value, {before, after, collapsed}).doc;
-                    local.value = sidebar === null || anchor === null || recorded === undefined ? next : {...next, panels: {...next.panels, [anchor]: recorded}};
+                    const recordedSidebar = sidebarAnchor === null ? undefined : doc.value.panels[sidebarAnchor];
+                    const recordedPanel = panelAnchor === null ? undefined : doc.value.panels[panelAnchor];
+                    const panelHit = projectedScene.value === null ? null : regionNodeOf(doc.value, "panel");
+                    const panelIds = new Set<string>(panelHit === null ? [] : [panelHit.node.id, ...treeLeaves(panelHit.node).map((leaf) => leaf.id)]);
+                    const omitPanel = (sizes: Readonly<Record<string, GridExtent>>): Readonly<Record<string, GridExtent>> => (panelIds.size === 0 ? sizes : Object.fromEntries(Object.entries(sizes).filter(([id]) => !panelIds.has(id))));
+                    let next = applyGestureCommit(doc.value, projection.value, {before: omitPanel(before), after: omitPanel(after), collapsed}).doc;
+                    if (sidebar !== null && sidebarAnchor !== null && recordedSidebar !== undefined) {
+                        next = {...next, panels: {...next.panels, [sidebarAnchor]: recordedSidebar}};
+                    }
+                    if (panelAnchor !== null && recordedPanel !== undefined) {
+                        next = {...next, panels: {...next.panels, [panelAnchor]: recordedPanel}};
+                    }
+                    local.value = next;
                     presented.value = after;
                     schedule(true);
-                    return sidebar;
+                    return {sidebar, panel, panelHeight: null};
                 },
                 /** 显隐（输出 11）：隐藏的是整个区域，记在锚上。“显示”同时清掉隐藏与拖到零；区域空着时打开成一块空面板（ADR 0050）。隐藏最大化着的面板所在的区域时退出最大化（输出 13）。 */
                 setPartHidden: (part: LayoutPart, hidden: boolean): LayoutResult => {
@@ -858,8 +925,9 @@ function defineLayoutDocStore(bound: boolean) {
                 closeTab: (key: string): LayoutResult => apply((current) => removeTab(current, key)),
                 /**
                  * 让视图看得见（输出 22、35 的 `nbook.view.open`）：所在区域显示、切到它的容器，分节展开，激活它。盖着它的最大化退出；它就在最大化的面板里时不退出。
+                 * `preservePanelHidden` 为真时（场景模式打开底部面板视图），保留底层 IDE 布局里 `panel` 原本的隐藏态，只放位与切标签，不污染 IDE 面板开合。
                  */
-                revealView: (viewId: string): LayoutResult => {
+                revealView: (viewId: string, options?: {readonly preservePanelHidden?: boolean}): LayoutResult => {
                     const key = viewKey(viewId);
                     const found = findTab(doc.value, key);
                     if (found === null && !catalog.value.has(viewId)) return notFound(key);
@@ -867,11 +935,17 @@ function defineLayoutDocStore(bound: boolean) {
                     const floating = found !== null && isFloating(doc.value, found.panel);
                     if (!floating && (found === null || maximized.value !== found.panel)) maximized.value = null;
                     const result = apply((current) => {
+                        const panelAnchor = options?.preservePanelHidden === true ? regionAnchor(current, "panel") : null;
+                        const wasPanelHidden = panelAnchor === null ? false : current.panels[panelAnchor]?.hidden === true;
+                        const finish = (nextResult: LayoutResult): LayoutResult => {
+                            if (!nextResult.ok || !wasPanelHidden || panelAnchor === null) return nextResult;
+                            return setPanelHidden(nextResult.doc, panelAnchor, true);
+                        };
                         const hit = findTab(current, key);
                         if (hit === null) {
                             const home = homeOf(current, viewId);
                             const placed = placeInContainer(current, key, home.region, home.container);
-                            return placed.ok ? activateTab(placed.doc, key) : placed;
+                            return finish(placed.ok ? activateTab(placed.doc, key) : placed);
                         }
                         if (isFloating(current, hit.panel)) {
                             const activated = activateTab(current, key);
@@ -881,7 +955,7 @@ function defineLayoutDocStore(bound: boolean) {
                         const container = current.panels[hit.panel]?.container;
                         const shown = region === null || container === undefined ? {ok: true as const, doc: current} : showContainer(current, region, container);
                         const expanded = shown.ok ? setPanelCollapsed(shown.doc, hit.panel, false) : shown;
-                        return expanded.ok ? activateTab(expanded.doc, key) : expanded;
+                        return finish(expanded.ok ? activateTab(expanded.doc, key) : expanded);
                     }, {flush: true, rebase: found === null});
                     const landed = result.ok ? findTab(doc.value, key) : null;
                     if (landed !== null && !isFloating(doc.value, landed.panel)) presentRemoved([landed.panel]);
@@ -974,7 +1048,7 @@ function defineLayoutDocStore(bound: boolean) {
                             refusedRail.value = container;
                             return {ok: true, result: "too-narrow"};
                         }
-                        maximized.value = null;
+                        if (projectedScene.value === null) maximized.value = null;
                     }
                     refusedRail.value = null;
                     const next = {...(expanded ? {expanded: true as const} : {}), ...(intent.width === undefined ? {} : {width: intent.width})};
@@ -1075,7 +1149,7 @@ function defineLayoutDocStore(bound: boolean) {
                     if (target === undefined || isContainerAnchor(target) || isFloating(doc.value, panel)) return false;
                     if (activeOverlay.value === panel) {
                         overlayPanel.value = null;
-                        maximized.value = null;
+                        if (projectedScene.value === null) maximized.value = null;
                         return true;
                     }
                     overlayPanel.value = null;

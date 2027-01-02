@@ -6,11 +6,11 @@
  * 改章与卷交给剧情插件登记的来源（`chapter-edits.ts`），没有来源时目录只读；改名、删除会动编辑器里开着的那一份，先与编辑器的文档
  * 协调器商量好再写（`DocumentCoordinator`），不然编辑器看见的是“文件没了”，下一次保存又把旧文件建回来。
  *
- * 字数不是世界的数据，来自正文文件（`chapter-words.ts`）；卷头与底栏要合计，所以每一章都读，当前章与展开着的卷先读。微摘由剧情插件
- * 经 `chapter-digests.ts` 给。用渲染函数写，同设定视图的宿主。
+ * 字数不是世界的数据，来自正文文件（`chapter-words.ts`）；卷头与底栏要合计，所以每一章都读，当前章与展开着的卷先读。拍点与微摘由剧情
+ * 插件经 `chapter-digests.ts` 给。用渲染函数写，同设定视图的宿主。
  */
 
-import {computed, defineComponent, h, shallowRef, watch} from "vue";
+import {computed, defineComponent, h, onScopeDispose, shallowRef, watch} from "vue";
 import type {Component, ShallowRef} from "vue";
 
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -18,10 +18,11 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import type {DocumentCoordinator} from "nbook/plugins/editor/shared/contracts";
 import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 
-import type {ChapterDigest, ChapterEditOutcome} from "../shared/contracts";
+import type {ChapterBeat, ChapterDigest, ChapterEditOutcome} from "../shared/contracts";
 import type {ChapterEditRegistry} from "./chapter-edits";
 import type {ChaptersEditor} from "./components/chapters/chapters-edit";
 import {buildOutline, chapterOfAddress, chaptersToRead} from "./components/chapters/chapters-outline";
+import type {ChaptersDensity, ChaptersTools} from "./components/chapters/chapters-options";
 import type {ChapterDigestRegistry} from "./chapter-digests";
 import type {ChapterWords, WordCount} from "./chapter-words";
 import {useCanonText} from "./text";
@@ -34,12 +35,11 @@ import {writeBlocked} from "./writable";
 export interface ChaptersViewState {
     /** 收起的卷的键（`chapters-outline.ts` 的 `OutlineGroup.key`）；其余都展开。 */
     readonly collapsed: ShallowRef<readonly string[]>;
-    /** 每章都带一行微摘；为假是紧凑的书目，只有当前章带。 */
-    readonly outlined: ShallowRef<boolean>;
+    readonly density: ShallowRef<ChaptersDensity>;
 }
 
 export function chaptersViewState(): ChaptersViewState {
-    return {collapsed: shallowRef([]), outlined: shallowRef(false)};
+    return {collapsed: shallowRef([]), density: shallowRef("beats")};
 }
 
 export interface ChaptersViewHostOptions {
@@ -48,6 +48,10 @@ export interface ChaptersViewHostOptions {
     readonly state: ChaptersViewState;
     /** 打开这一章的正文（`web/plugin.ts` 的 `openChapter`）；`focus` 缺省为真，正文读出来后焦点交过去。找不到正文文件时为 false。 */
     readonly open: (chapter: string, aside?: boolean, focus?: boolean, mode?: "preview" | "permanent") => Promise<boolean>;
+    /** 打开这一章并跳到一拍：已写的定位到正文里的原句，没写的把光标放到末尾。不给时只打开这一章。 */
+    readonly openBeat?: (chapter: string, beat: ChapterBeat) => Promise<boolean>;
+    /** 全书查找、导出、浮动与最大化；在渲染里调，读公开状态会自动重算。 */
+    readonly tools?: () => ChaptersTools | null;
     /** 这一章的正文文件的地址；没有文件时为 null。 */
     readonly addressOf?: (chapter: string) => Promise<string | null>;
     /** 打开这份正文的版本历史；不给时章的菜单里没有这一项。 */
@@ -111,11 +115,32 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
             const counts = computed<Readonly<Record<string, WordCount>>>((shown) => (visible.value || shown === undefined ? Object.fromEntries(words?.counts.value ?? []) : shown));
             const digests = computed<Readonly<Record<string, ChapterDigest>>>((shown) => (visible.value || shown === undefined ? Object.fromEntries(options.digests?.digests.value ?? []) : shown));
 
+            // 面板头的标题按钮是工作台的：有几卷可选时告诉它点了会弹东西，点下去它来通知，菜单由目录画（贴着这枚按钮）。
             const head = props.context === undefined ? null : viewHeadOf(props.context);
+            const picking = shallowRef(false);
+            if (head !== null) {
+                const pickable = computed(() => status.value === "ready" && outline.value.filter((node) => node.kind === "group").length > 1);
+                watch([pickable, picking], ([can, expanded]) => {
+                    head.titlePopup.value = can ? {expanded} : null;
+                }, {immediate: true});
+                const stop = head.onTitlePress(() => {
+                    if (pickable.value) picking.value = !picking.value;
+                });
+                onScopeDispose(() => {
+                    stop();
+                    head.titlePopup.value = null;
+                });
+            }
 
             // 点一章就是要写它，焦点去正文；点的已经是当前章时没有东西要打开，焦点留在目录（接着按 F2 改名、Delete 删除）。
             const open = async (chapter: string, aside = false, focus = aside || chapter !== active.value, mode: "preview" | "permanent" = "permanent"): Promise<void> => {
                 if (await options.open(chapter, aside, focus, mode)) return;
+                options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
+            };
+
+            const openBeat = async (chapter: string, beat: ChapterBeat): Promise<void> => {
+                if (options.openBeat === undefined) return open(chapter, false, true, "preview");
+                if (await options.openBeat(chapter, beat)) return;
                 options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
             };
 
@@ -187,10 +212,15 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 collapsed: state.collapsed.value,
                 counts: counts.value,
                 digests: digests.value,
-                outlined: state.outlined.value,
+                density: state.density.value,
+                tools: options.tools?.() ?? null,
                 active: active.value,
                 todayAdded: options.todayAdded?.() ?? null,
                 headSlots: head?.slots.value ?? null,
+                picking: picking.value,
+                "onUpdate:picking": (value: boolean) => {
+                    picking.value = value;
+                },
                 // 世界断开但还有旧的可显示：目录照常，底部边缘叠一条“重试”；没有旧的则是失败状态自己带重试。
                 disconnected: world.connection.value === "ended" && status.value !== "failed",
                 "onUpdate:collapsed": (value: string[]) => {
@@ -204,8 +234,9 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 versions: options.versions !== undefined,
                 onVersions: (chapter: string) => void versions(chapter),
                 onRefused: (title: string, message: string) => options.failed?.(title, message),
-                "onUpdate:outlined": (value: boolean) => {
-                    state.outlined.value = value;
+                onBeat: (chapter: string, beat: ChapterBeat) => void openBeat(chapter, beat),
+                "onUpdate:density": (value: ChaptersDensity) => {
+                    state.density.value = value;
                 },
                 onRetry: retry,
             });

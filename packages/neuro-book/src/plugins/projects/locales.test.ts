@@ -34,6 +34,8 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "commands.nbook.project.back-to-shelf.category": {"zh-CN": "项目", "en-US": "Project"},
     "commands.nbook.help.welcome.title": {"zh-CN": "欢迎", "en-US": "Welcome"},
     "commands.nbook.help.welcome.category": {"zh-CN": "帮助", "en-US": "Help"},
+    "commands.nbook.project.book-info.title": {"zh-CN": "书籍信息", "en-US": "Book Info"},
+    "commands.nbook.project.book-info.category": {"zh-CN": "项目", "en-US": "Project"},
     "home.bookshelf.title": {"zh-CN": "书架", "en-US": "Bookshelf"},
     "editorPages.welcome.title": {"zh-CN": "欢迎", "en-US": "Welcome"},
     "settingsPages.nbook.works.title": {"zh-CN": "作品", "en-US": "Books"},
@@ -242,6 +244,8 @@ const RETRY_PREFIX = "open.retryTitle.";
 const METRICS_PREFIX = "metrics.";
 /** 模板建书台与空书架的文字（w00070 t05）：迁移之后新增，不在旧表里，另有用例核对两种语言键一致、不为空。 */
 const STUDIO_PREFIX = "studio.";
+/** 书籍信息窗口（w00076 t20）：迁移之后新增，和建书台的键一起核对。 */
+const BOOK_INFO_PREFIX = "bookInfo.";
 /** “一起开书”的按钮（w00070 t07）：迁移之后新增，和建书台的键一起核对。 */
 const OPENING_KEY = "bookshelfPage.opening";
 /** 目录选择器输入路径后的“前往”：迁移之后新增。 */
@@ -251,7 +255,7 @@ const EXPORT_MENU_KEYS = new Set(["bookCard.export", "shelfList.export"]);
 /** 失败码补全之后新增的键（w00031 t08）：不在旧表里，由失败码表那条用例核对两边一致。 */
 const FAILURE_PREFIXES = ["errors.", "metadataRules."];
 /** 不在旧表里、另有用例核对的键。 */
-const notLegacy = (key: string): boolean => (LEGACY[key] === undefined && FAILURE_PREFIXES.some((prefix) => key.startsWith(prefix))) || key.startsWith(RETRY_PREFIX) || key.startsWith(METRICS_PREFIX) || key.startsWith(STUDIO_PREFIX) || key === OPENING_KEY || key === PICKER_GO_KEY || EXPORT_MENU_KEYS.has(key);
+const notLegacy = (key: string): boolean => (LEGACY[key] === undefined && FAILURE_PREFIXES.some((prefix) => key.startsWith(prefix))) || key.startsWith(RETRY_PREFIX) || key.startsWith(METRICS_PREFIX) || key.startsWith(STUDIO_PREFIX) || key.startsWith(BOOK_INFO_PREFIX) || key === OPENING_KEY || key === PICKER_GO_KEY || EXPORT_MENU_KEYS.has(key);
 
 /** 复数形 `<键>_<类别>` 归到 `<键>`。 */
 const baseKey = (key: string): string => key.replace(/_(?:zero|one|two|few|many|other)$/u, "");
@@ -318,9 +322,9 @@ describe("nbook.projects 的目录", () => {
         for (const code of Object.keys(BUSINESS_FAILURE_KEYS)) expect(declared.has(code)).toBe(true);
     });
 
-    it("模板建书台的文字：两种语言的键一致，值都不为空", () => {
-        const studioKeys = (catalog: unknown): string[] => Object.keys(flattenCatalog(catalog as never)).filter((key) => key.startsWith(STUDIO_PREFIX) || key === OPENING_KEY).sort();
-        expect(studioKeys(enUS)).toEqual(studioKeys(zhCN));
+    it("模板建书台与书籍信息窗口的文字：两种语言的键一致，值都不为空", () => {
+        const studioKeys = (catalog: unknown): string[] => Object.keys(flattenCatalog(catalog as never)).filter((key) => key.startsWith(STUDIO_PREFIX) || key.startsWith(BOOK_INFO_PREFIX) || key === OPENING_KEY).sort();
+        expect([...new Set(studioKeys(enUS).map(baseKey))]).toEqual([...new Set(studioKeys(zhCN).map(baseKey))]);
         expect(studioKeys(zhCN).length).toBeGreaterThan(40);
         for (const [locale, catalog] of Object.entries(CATALOGS)) {
             const flat = flattenCatalog(catalog);

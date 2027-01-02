@@ -17,7 +17,7 @@ import type {QuickPick} from "../../shared/contracts";
 import {workbenchText} from "../../shared/text";
 import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, VIEW_LOCATIONS} from "../../shared/views";
 import type {ViewLocation} from "../../shared/views";
-import {regionAnchor, regionContainers, regionSections} from "../state/containers";
+import {implicitContainerOf, regionAnchor, regionContainers, regionSections} from "../state/containers";
 import type {LayoutDocStore, MoveViewTarget} from "../state/layout-doc-store";
 import {moveTargetsOf, viewKey} from "../state/layout-present";
 import type {MoveTarget} from "../state/layout-present";
@@ -159,18 +159,22 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
     const scene = scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null;
     if (scenes != null && scene !== null) {
+        // 禅模式里只有目录抽屉、按需视图与写作助手有地方画；要看别的视图就先回普通工作台。
+        const {sidebarTabs = [], onDemandAuxViews = []} = scene.declaration;
+        if (scenes.state.zen !== null && viewId !== sidebarTabs[0] && viewId !== AGENT_CONVERSATION_VIEW_ID && !onDemandAuxViews.includes(viewId)) scenes.actions.exitZen();
         const doc = store.actions.document();
         const hit = findTab(doc, viewKey(viewId));
         if (hit === null || !isFloating(doc, hit.panel)) {
             const declaredLocation = store.state.catalog.get(viewId)?.location ?? null;
             const region = hit === null ? declaredLocation : regionOf(doc, hit.panel);
-            // 场景自己备着的视图：左岛换看、右岛按需打开，都只改场景的临时状态，不动 IDE 的布局。
-            if (region === "sidebar" && (scene.declaration.sidebarTabs ?? []).includes(viewId)) {
+            // 场景自己备着的视图：左岛换看、右岛按需打开，都只改场景的临时状态，不动 IDE 的布局。作者在 IDE 里把它移到了别处也一样，
+            // 由投影借过来（`scene-projection.ts`）。
+            if ((scene.declaration.sidebarTabs ?? []).includes(viewId)) {
                 scenes.actions.showSidebarView(scene.id, viewId);
-                await presentInScene(store, region);
+                if (scenes.state.zen === null) await presentInScene(store, "sidebar");
                 return DONE;
             }
-            if (region === "auxiliarybar" && (scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {
+            if ((scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {
                 scenes.actions.setAuxView(scene.id, viewId);
                 return DONE;
             }
@@ -181,7 +185,13 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
                 if (shownInScene(doc, {scene, ephemeral: scenes.state.ephemeral}, store.state.extent?.width ?? 0, viewId) && !isSectionCollapsed(doc, hit.panel)) return DONE;
             }
             if (region === "panel") {
+                const container = hit !== null && !isFloating(doc, hit.panel) && regionOf(doc, hit.panel) === "panel"
+                    ? (doc.panels[hit.panel]?.container ?? implicitContainerOf(viewId))
+                    : implicitContainerOf(viewId);
                 scenes.actions.setScenePanelOpen(scene.id, true);
+                scenes.actions.setScenePanelContainer(container, viewId);
+                await presentInScene(store, "panel");
+                return DONE;
             } else if (region === "auxiliarybar" && viewId === AGENT_CONVERSATION_VIEW_ID && (scene.declaration.agentMode ?? "floating") === "floating" && (companionAvailable?.() ?? true)) {
                 // 浮动 Agent 的场景里右栏是隐藏的：消息视图由写作搭子（`workbench.companions`）呈现，打开它就是展开搭子。
                 scenes.actions.expandCompanion();
@@ -193,6 +203,14 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
     if (!revealed.ok || scenes == null || scene === null) return revealed;
     const width = store.state.extent?.width ?? 0;
     const doc = store.actions.document();
+    // 待命视图（`defaultPlaced: false`）经 `revealView` 才落进右栏：主舞台切到它的容器，留在场景里（workbench-shell.md 输出 48）。
+    if (scene.declaration.agentMode === "stage") {
+        const placed = findTab(doc, viewKey(viewId));
+        if (placed !== null && !isFloating(doc, placed.panel) && regionOf(doc, placed.panel) === "auxiliarybar") {
+            const container = regionSections(doc, "auxiliarybar").find((section) => section.viewId === viewId)?.container ?? null;
+            scenes.actions.showStageContainer(scene.id, container === AGENT_CONVERSATION_CONTAINER ? null : container);
+        }
+    }
     const ephemeral = scenes.state.ephemeral;
     if (shownInScene(doc, {scene, ephemeral}, width, viewId)) return revealed;
     // 场景的侧栏收着（用户藏起，或窄窗口里缺省收起）：显示侧栏就看得见的话只显示它，留在场景里。
@@ -214,11 +232,14 @@ async function hideView(store: LayoutDocStore, quickPick: QuickPick, viewId: str
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
     const scene = scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null;
     const wasAux = scene !== null && sceneAuxView(scene, scenes!.state.ephemeral) === viewId;
-    if (wasAux) scenes!.actions.setAuxView(scene!.id, null);
+    // 右岛收回只改场景状态：那个视图在 IDE 布局里可能是浮着的（场景借过来画），不能顺手把它停靠回去。
+    if (wasAux) {
+        scenes!.actions.setAuxView(scene!.id, null);
+        return DONE;
+    }
     const hit = findTab(store.actions.document(), viewKey(viewId));
     if (hit === null) return DONE;
     if (isFloating(store.actions.document(), hit.panel)) return closeFloating(store, quickPick, hit.panel, viewId, scenes);
-    if (wasAux) return DONE;
     const region = regionOf(store.actions.document(), hit.panel);
     if (region === null) return DONE;
     return partCommands(() => store, quickPick, scenes)[SET_PART_HIDDEN_COMMAND].run({part: region, hidden: true});
@@ -262,7 +283,7 @@ async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick, scenes?:
         title: TEXT.pickOpen,
         placeholder: TEXT.pickOpen,
         empty: TEXT.noOpenable,
-        items: [...catalog.keys()].map((viewId) => ({id: viewId, label: catalog.get(viewId)!.title})),
+        items: [...catalog].filter(([, view]) => view.sceneOnly !== true).map(([viewId, view]) => ({id: viewId, label: view.title})),
     });
     if (picked.kind === "unavailable") return {ok: false, code: "unavailable", reason: picked.reason};
     if (picked.kind !== "item") return DONE;

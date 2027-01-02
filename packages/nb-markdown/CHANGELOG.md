@@ -6,12 +6,23 @@
 
 ### 新增
 
+- 编辑器扩展组给正文段落挂类名 `nb-prose-indent`（列表、引用、提示块、表格、居中与右对齐、只有图片、段首自带全角空格的段落不挂）；首行缩进由宿主的样式决定，不写样式就看不出变化。正文里的顶层列表另挂类名 `nb-prose-list`，有序列表带 CSS 变量 `--nb-list-digits`（最大序号的位数）、每一条带属性 `data-nb-list-number`（自己的序号），供宿主做整块缩进、自己画序号。
 - 编辑器入口多了 `setFrontmatterHidden`：宿主不画属性面板时调用，打 `---` 照常是分割线，编辑动作 `properties` 不可用。
 - 编辑器入口多一套文内查找与替换：`setFind`、`moveFind`、`findState`、`replaceFound`、`replaceAllFound`、`selectFound`、`placeCaretAtFound` 与 `clearFind`。命中画在正文上（类名 `FIND_CLASS`、`FIND_CURRENT_CLASS`），扩展已在 `createMarkdownEditorExtensions` 里；查找框由宿主画。
+- 编辑器入口多了整章的稿：`paintChapterDraft` 把一份还没写进正文的稿按平常的墨色画在编辑器里（不进文档），接在最后、画在某一段的位置上把那一段让开，或让开整章；`chapterDraftCovers` 答此刻有没有藏着一段（照正文位置另画东西的宿主要跟着重摆）。正文带着它重新读入时，`chapterDraftLands` 认出来、`landChapterDraft` 在同一个事务里把画着的换成正文，撤销是单独一步。
+
+### 改动
+
+- 改写的草稿画在正文原处：新写的字用 `<ins>`、换掉的用 `<del>`，都带 `data-draft-hunk` 与 `data-accepted`，对照时能用键盘走到；`streamInlineDraft` 每次按已经来的稿对着原文画，没写到的原文留着选中的底色。写新稿的稿也画在正文里，占光标所在的空段，或接在那一段后面。`openInlineDraft` 不再收 `host`，`labels` 改成 `{keepOriginal, takeChange}` 两句提示，另收 `at`（不取选区，开在这里）；结果里多了 `from`、`to`、`length` 与 `plain`；一处改动的取舍经新的 `decideInlineDraft` 改，`plainInlineDraft` 切换只看新稿。新字用改稿的笔色（样式变量 `--nb-inline-draft-pen`，缺省从 `--status-success` 来）垫一块淡底；接着写的稿用正文平常的墨色，新写的那一段垫一层很淡的底（类名 `nb-inline-draft-new`），收下时褪掉；删掉的字退淡、用同一支笔划一道，没动的字照旧；收下后新字慢慢干成正文的墨色。
+- 编辑器入口多了 `inlineDraftPlace` 与 `findInlineDraftPlace`：换文档前记下草稿开在哪，回来按原文找到那里再开。`reviewInlineDraft` 收 `cut`：停在半截的稿，没写到的原文照留，停在哪个字上都不重不漏。`openInlineDraft` 另收 `onBlocked`：作者往草稿盖着的原文里打字、没打进去时调用。
+- 可以同时开着几处改稿：`openInlineDraft` 返回这一处的 `id`（开不了为 null），不再换掉别处；`inlineDrafts(state)` 换掉 `inlineDraft(state)`，按在正文里的先后给出每一处；`streamInlineDraft`、`reviewInlineDraft`、`resetInlineDraft`、`decideInlineDraft`、`inlineDraftPlace` 多收一个 `id`，`closeInlineDraft`、`applyInlineDraft` 收几个 `id`，一次收下几处是一步撤销。`inlineDraftSource` 收几个 `id` 与两处之间最多带多少字，返回 `{places, after}`。画在正文里的稿带 `data-draft-place`；新的 `markInlineDrafts` 给几处标号，号是脚注那样的小数字；圈着的底色与号取新的样式变量 `--nb-inline-cite`（缺省是强调色），正文以外要用同一种颜色时挂类名 `nb-inline-cite-scope`。圈着的字紧挨着段首或段尾时，`inlineDraftSource` 前后文里的换行照留。
+- 改稿里拆段、并段只动那一个分界，没改到的字的注音、批注、加粗与强调都保留；`*…*`、`**…**` 读成强调与加粗，原文里本来就有的星号仍是字。新导出 `draftPlain`，把一份稿读成去掉星号的纯文字。
 
 ### 修复
 
+- `codec.reload`：别处同时改了相隔的几段时，中间没变的段不再被整块换掉，光标留在原处，之前的输入仍能撤销。
 - 中文连着写时打出闭合的 `**`、`*`、`~~` 也会变成粗体、斜体、删除线，例如 `正文**加粗**`；以前开头的符号前必须是空格或行首。前面是字母、数字、下划线或反斜杠时照旧不转。
+- 编辑器里挨着的几个字各自注音、读音比字宽时，读音不再叠在一起：字按读音的宽度撑开，中间留一点空，与只读显示一致。
 
 ## [0.6.1] - 2026-12-23
 

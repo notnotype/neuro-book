@@ -512,4 +512,20 @@ describe("过渡中内容跟外框的叶", () => {
         expect(motion.moving.value).toBe(false);
         expect(followingOf(motion)).toEqual([]);
     });
+
+    it("进行中的过渡直接到终点时，手势中的窗上宿主自己的过渡不动", () => {
+        const root = document.createElement("div");
+        const finished: string[] = [];
+        for (const key of ["叶", "手里的窗"]) {
+            const child = document.createElement("div");
+            child.toggleAttribute("data-float-gesture", key === "手里的窗");
+            child.getAnimations = () => [{transitionProperty: "scale", finish: () => finished.push(key)} as unknown as Animation];
+            root.append(child);
+        }
+        const {motion, base} = started("470ms", root);
+        motion.update(frame({items: items([200, 200, 150, 150]), previous: base}));
+        finished.length = 0;
+        motion.stop();
+        expect(finished).toEqual(["叶"]);
+    });
 });

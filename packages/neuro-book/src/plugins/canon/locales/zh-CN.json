@@ -11,6 +11,12 @@
         "new-chapter": {
             "title": "新建章节"
         },
+        "previous-chapter": {
+            "title": "上一章"
+        },
+        "next-chapter": {
+            "title": "下一章"
+        },
         "new-entry": {
             "title": "新建条目"
         },
@@ -28,12 +34,19 @@
         },
         "pick-line": {
             "title": "选看哪条线"
+        },
+        "unpin-line": {
+            "title": "不再固定看一条线"
+        }
+    },
+    "viewContainers": {
+        "story": {
+            "title": "故事"
         }
     },
     "views": {
         "entries": {
-            "title": "故事",
-            "overviewLabel": "故事总览"
+            "title": "设定"
         },
         "pending": {
             "title": "待处理"
@@ -64,24 +77,22 @@
         "failedNext": "检查作品是否还开着，再点重试",
         "openFailed": "没能打开这一章",
         "openFailedHint": "没有找到这一章的正文文件，检查它是否还在活页夹里",
-        "find": "查找章节",
-        "findPlaceholder": "章名或第几章",
-        "findEmpty": "没有名字里带“{{query}}”的章",
-        "findClear": "清除查找",
-        "showDigests": "显示细纲",
-        "hideDigests": "收起细纲",
+        "find": "查找章节与节拍",
+        "findPlaceholder": "章名、章号或节拍",
+        "findEmpty": "目录里没有“{{query}}”",
         "locate": "定位当前章",
         "locateNone": "现在没有打开章节",
         "volumeChapters": "{{count}} 章",
         "volumeStats": "{{chapters}} · {{words}}",
         "shortScale": "10000",
         "wordsShort": "{{value}}万字",
-        "beats": "{{written}}/{{beats}} 拍",
-        "outlineOnly": "细纲",
+        "beatsLeft_other": "{{count}} 条未写",
+        "beatsDone": "节拍都写了",
+        "outlineOnly": "有节拍",
         "blank": "未写",
         "progressWritten": "已写",
         "progressWriting": "正在写",
-        "progressOutline": "只有细纲",
+        "progressOutline": "只有节拍",
         "progressBlank": "还没写",
         "total": "全书 {{words}}",
         "today": "今日 {{words}}",
@@ -121,8 +132,8 @@
         "deleteChapter": "删除“{{name}}”？",
         "deleteChapters_other": "删除选中的 {{count}} 个空章？",
         "deleteVolume": "删除“{{name}}”这一卷？",
-        "deleteBeats_other": "这一章安排的 {{count}} 拍会回到还没讲的拍里。",
-        "deleteChaptersBeats_other": "这些章安排的 {{count}} 拍会回到还没讲的拍里。",
+        "deleteBeats_other": "这一章安排的 {{count}} 条节拍会回到还没讲的节拍里。",
+        "deleteChaptersBeats_other": "这些章安排的 {{count}} 条节拍会回到还没讲的节拍里。",
         "deleteConfirm": "删除",
         "chapterNotEmpty": "这一章已有正文，清空正文以后才能删除",
         "chaptersNotEmpty": "选中的章里已有正文，清空正文以后才能删除",
@@ -132,7 +143,39 @@
         "dropInto": "移到 {{name}}",
         "dropBefore": "放在 {{name}} 前面",
         "dropAfter": "放在 {{name}} 后面",
-        "versions": "版本历史"
+        "versions": "版本历史",
+        "findHint": "查找章名、章号和节拍（/）",
+        "findClose": "关闭查找",
+        "findScope": "这里找章名、章号和节拍。",
+        "findInBook": "在全书中查找",
+        "findInBookHint": "连正文和设定一起找",
+        "exportBook": "导出作品…",
+        "more": "更多",
+        "floatPanel": "浮动面板",
+        "maximizePanel": "最大化面板",
+        "restorePanel": "还原面板",
+        "collapseAll": "折叠全部卷",
+        "density": "显示方式：{{name}}",
+        "densityBeats": "当前章展开节拍",
+        "densityDigests": "展开全部摘要",
+        "densityLines": "单行目录",
+        "volumes": "按卷查看",
+        "allVolumes": "全部",
+        "volumeSearch": "按卷名找",
+        "volumeNone": "没有这个名字的卷",
+        "volumeClear": "回到全部",
+        "volumeDrafted": "{{drafted}}/{{chapters}} 章有正文",
+        "volumeEmpty": "这一卷还没有章节",
+        "beatsOf": "{{name}}的节拍，已写 {{written}} 条，共 {{beats}} 条",
+        "beatOpen": "打开第 {{index}} 章并跳到这条节拍",
+        "beatGoWritten": "{{text}}，已写，跳到正文",
+        "beatGoPlanned": "{{text}}，未写，去文末续写",
+        "hitsMore_other": "另 {{count}} 条",
+        "foundBeats_other": "{{chapters}}，{{count}} 条节拍",
+        "rowMenu": "{{name}}的操作",
+        "selected_other": "已选 {{count}} 章",
+        "selectionActions": "移动或删除…",
+        "unselect": "取消选择"
     },
     "entries": {
         "label": "条目树",
@@ -159,7 +202,6 @@
         "byKind": "按分类",
         "modes": "设定怎么排",
         "find": "搜索设定",
-        "findClear": "清掉搜索词",
         "findPlaceholder": "名字、别名或简介",
         "filter": "筛选",
         "filterUsed": "筛选（已用 {{count}} 项）",
@@ -175,7 +217,10 @@
         "none": "没有找到“{{query}}”",
         "noneFiltered": "没有符合条件的设定",
         "unsorted": "未分类",
-        "gallery": "世界观图鉴墙"
+        "gallery": "世界观图鉴墙",
+        "findClose": "关闭搜索",
+        "more": "更多",
+        "galleryCount_other": "{{count}} 条设定"
     },
     "gallery": {
         "title": "世界观图鉴",
@@ -702,7 +747,7 @@
         "sources": {
             "chapter": "{{place}}正文",
             "chapterUnknown": "章节正文",
-            "outline": "细纲",
+            "outline": "节拍",
             "seed": "种子",
             "message": "作者的消息",
             "ui": "界面上写的",
@@ -729,16 +774,15 @@
         "line": {
             "title": "故事线",
             "main": "故事线：主线",
-            "follow": "故事线：按章节自动",
+            "follow": "故事线：跟着当前章",
             "named": "故事线：{{name}}"
         }
     },
     "titlebarItems": {
-        "line": {
+        "pinned-line": {
             "title": "故事线",
-            "main": "主线",
-            "follow": "按章节自动",
-            "tooltip": "选正在看的故事线"
+            "text": "在看「{{name}}」",
+            "tooltip": "点一下，不再固定看这条线"
         }
     },
     "state": {
@@ -748,8 +792,14 @@
         "lineReady": {
             "reason": "还没读到线表"
         },
-        "multiLine": {
-            "reason": "作品只有一条故事线"
+        "hasPreviousChapter": {
+            "reason": "前面没有章节了"
+        },
+        "hasNextChapter": {
+            "reason": "后面没有章节了"
+        },
+        "linePinned": {
+            "reason": "没有固定看哪条线"
         }
     },
     "revisions": {
@@ -833,8 +883,8 @@
             "diagnostic-duplicate-key": "{{label}}在同一处报了两次",
             "binder-line-ended": "{{chapter}}有一段讲的是已经结束的世界线",
             "telling-line-mismatch": "{{what}}的原句所在的段讲的是另一条世界线",
-            "point-lost-entry": "{{what}}出场的那一拍已经不在了",
-            "point-lost-check": "{{what}}核对的那一拍已经不在了"
+            "point-lost-entry": "{{what}}出场的那条节拍已经不在了",
+            "point-lost-check": "{{what}}核对的那条节拍已经不在了"
         },
         "heldReasons": {
             "conflict": "与设定冲突",
@@ -870,15 +920,15 @@
             "openRoot": "看那次改动的回执"
         },
         "pointReasons": {
-            "unordered": "那一拍还没排先后",
-            "not-in-view": "那一拍不在现在看的这条线上"
+            "unordered": "那条节拍还没排先后",
+            "not-in-view": "那条节拍不在现在看的这条线上"
         }
     },
     "line": {
         "pickTitle": "看哪条故事线",
         "lostTitle": "原来看的那条线已经不在了",
         "placeholder": "选一条线",
-        "follow": "按章节自动",
+        "follow": "跟着当前章",
         "main": "主线"
     },
     "viewPoint": {
@@ -886,10 +936,10 @@
         "aria": "在看：{{summary}}",
         "withPlans": "含未发生",
         "lines": "故事线",
-        "linesTip": "作品里平行发展的几条剧情：主线，以及从主线某一处分出去的另一种发展。同一个人在不同的线上可以不一样。“按章节自动”是哪一章讲哪条线，就看哪条线。",
+        "linesTip": "作品里平行发展的几条剧情：主线，以及从主线某一处分出去的另一种发展。同一个人在不同的线上可以不一样。“跟着当前章”是哪一章讲哪条线，就看哪条线。",
         "progress": "剧情进度",
         "progressTip": "设定会随剧情变。这里选看故事进行到哪一刻的样子：“最初”是一切发生之前的起始设定，也可以看某一章的开头或末尾。",
-        "follow": "按章节自动",
+        "follow": "跟着当前章",
         "followNow": "当前：{{line}}",
         "initialHint": "起始设定",
         "start": "开头",
@@ -1584,6 +1634,105 @@
     "searchProviders": {
         "entities": {
             "title": "设定条目"
+        }
+    },
+    "bookTime": {
+        "title": "故事时间",
+        "calendarGroup": "历法与起始日",
+        "calendar": "历法",
+        "calendarPage": "编辑历法",
+        "calendarNote": "决定卷章与时间线里的年月历制",
+        "dayOne": "故事起始日",
+        "dayOneHint": "设置后，可识别正文里的“第 12 天”等表述",
+        "dayOneSaved": "已保存，正文时间词将以此日为起点换算",
+        "dayOneFailed": "没有保存：{{reason}}",
+        "wordsGroup": "正文换算",
+        "words": "正文时间词换算",
+        "wordsNote": "“几天”“半个月”“多年”对应的天/年范围",
+        "pick": "选择历法模板",
+        "onlyBook": "仅作用于《{{title}}》",
+        "own": "现在的自定义历法",
+        "ownNote": "{{months}} 个月，一年 {{days}} 天",
+        "detail": "逐项编辑",
+        "detailNote": "月份、闰年、纪年、时段与源文字",
+        "saveHint": "改完点击保存生效",
+        "unchanged": "还没有改动",
+        "cancel": "取消",
+        "saveCalendar": "保存历法",
+        "saveWords": "保存换算",
+        "resetWords": "恢复默认",
+        "spans": "模糊时间词参考跨度",
+        "spansNote": "用于时间线推算区间",
+        "blocked": "这本书的设置文件此刻写不进去，修好或重新连上之后再改",
+        "moreWords": "加词、换单位与“约”的误差",
+        "line": "{{calendar}}，{{day}}",
+        "lineDay": "起始日 {{day}}",
+        "lineNoDay": "未设起始日"
+    },
+    "annotations": {
+        "names": {
+            "switchTitle": "名字高亮与小卡",
+            "switchHint": "标出设定里的人物、地点、能力，悬停看详情",
+            "title": "设定名词",
+            "sample": "星瑕",
+            "empty": "这本书建了条目，名字才会标出来",
+            "create": "去建条目",
+            "card": {
+                "open": "打开条目",
+                "callsLabel": "称呼",
+                "call": "叫{{name}}“{{call}}”",
+                "calls": "叫{{name}}“{{call}}”，叫{{otherName}}“{{otherCall}}”",
+                "state": "状态",
+                "wearing": "穿着",
+                "look": "外貌",
+                "now": "现状",
+                "holder": "在谁手里",
+                "keptAt": "放在",
+                "aliases": "又叫"
+            }
+        }
+    },
+    "settings": {
+        "names": {
+            "enabled": {
+                "title": "标出设定名词"
+            },
+            "aliases": {
+                "title": "别名也标"
+            },
+            "kinds": {
+                "title": "标哪些种类",
+                "choices": {
+                    "person": {
+                        "title": "人物"
+                    },
+                    "place": {
+                        "title": "地点"
+                    },
+                    "organization": {
+                        "title": "组织"
+                    },
+                    "item": {
+                        "title": "物品"
+                    },
+                    "species": {
+                        "title": "物种"
+                    },
+                    "other": {
+                        "title": "其他"
+                    }
+                }
+            },
+            "skipCommon": {
+                "title": "不标常用称呼"
+            },
+            "always": {
+                "title": "始终标出的名字",
+                "placeholder": "彗"
+            },
+            "never": {
+                "title": "不标的词"
+            }
         }
     }
 }

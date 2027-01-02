@@ -56,7 +56,7 @@ const until = (world: Awaited<ReturnType<typeof workflowWorld>>, name: string, c
     return check();
 });
 
-async function scene(): Promise<{readonly streams: {open: number; opened: number}; readonly world: Awaited<ReturnType<typeof workflowWorld>>; readonly store: RunsStore; readonly refused: string[]; start(id: string): Promise<string>; readonly stopWindow: () => void}> {
+async function scene(): Promise<{readonly streams: {open: number; opened: number}; readonly world: Awaited<ReturnType<typeof workflowWorld>>; readonly store: RunsStore; readonly refused: string[]; start(id: string): Promise<string>; readonly stopWindow: () => void; disconnect(): void; reconnect(): Promise<void>}> {
     const world = await workflowWorld(await createTestTmpRoot("nbook-workflow", "runs"));
     cleanups.push(() => world.close());
     const {flows} = await world.owner("writer");
@@ -81,7 +81,7 @@ async function scene(): Promise<{readonly streams: {open: number; opened: number
     const remote = {...page.runs, list: page.runs.list, events: {...page.runs.events, stream: {...stream, subscribe}}} as typeof page.runs;
     const store = createRunsStore({remote, project: "P", signal: ending.signal, commandId: () => `c${String(commands += 1)}`, refused: (action) => refused.push(action), report: () => undefined});
     return {
-        streams, world, store, refused, stopWindow: () => ending.abort(),
+        streams, world, store, refused, stopWindow: () => ending.abort(), disconnect: page.disconnect, reconnect: page.reconnect,
         start: async (id) => {
             const started = await flows.start({flow: flow.id, project: "book", requestId: id, concurrencyKey: id, input: {id}});
             if (!started.ok) throw new Error(started.detail);
@@ -133,6 +133,39 @@ describe("Spec workflow.host 窗口里的运行视图", () => {
         expect(picked).toMatchObject({ok: true, value: {snapshotId: `${run}:v0`}});
         // 再选同一份不算错：交回原来的凭据。
         expect(await handle.select(`${run}:v0`)).toEqual(picked);
+    });
+
+    it("输出 21：写到很长时断线，断着又写了一截，连回来是从头到此刻的整段，接着写也接得上", async () => {
+        const {world, store, start, disconnect, reconnect} = await scene();
+        const opened = Promise.withResolvers<(text: string) => void>();
+        world.model.queue((request, signal, onDelta, meta) => {
+            opened.resolve((text) => onDelta({part: "text", text}));
+            return typingThenHanging("")(request, signal, () => undefined, meta);
+        });
+        const run = await start("link");
+        const handle = store.track(run);
+        const type = await opened.promise;
+        let written = "";
+        // 一句一帧，远超环形缓冲留的帧数。
+        const write = async (sentences: number): Promise<void> => {
+            for (let index = 0; index < sentences; index += 1) {
+                const text = `第${String(written.length)}字。`;
+                written += text;
+                type(text);
+                await world.clock.advance(100);
+            }
+        };
+        const live = (of: typeof handle) => [...of.live.value.values()].at(0);
+        await write(10);
+        await until(world, "断线前的字到了", () => live(handle)?.text === written);
+        disconnect();
+        await write(300);
+        await reconnect();
+        await until(world, "断着写的也补回来了", () => live(handle)?.text === written);
+        await write(3);
+        await until(world, "接着写的也到了", () => live(handle)?.text === written);
+        expect(live(handle)?.headless).toBe(false);
+        await handle.stop();
     });
 
     it("两处跟踪同一次运行共用一份数据；一处放开，另一处照常收到变化", async () => {

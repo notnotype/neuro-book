@@ -28,6 +28,7 @@ import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
 import {titlebarMenuPoint, WORKBENCH_TITLEBAR_MENU_POINT} from "./shared/menus";
 import type {TitlebarMenuItemDeclaration} from "./shared/menus";
+import {SCENE_FORMS_STATE, TOGGLE_SCENE_VIEW_COMMAND} from "./shared/scenes";
 import type {SceneActionDecl} from "./shared/scenes";
 import {ActivityItemRegistry} from "./web/items/activity-items";
 import {ItemRegistry} from "./web/items/registry";
@@ -78,6 +79,7 @@ function ownerPlugin(owner: {chrome: ShellChrome | null}): PluginDefinition {
 const testState = definePublicState("test.menu", {
     on: {type: "boolean", unready: false},
     ready: {type: "boolean", unready: false, reason: title("还没准备好")},
+    count: {type: "number", unready: 0},
 });
 
 const COMMAND: CommandDeclaration = {title: title("命令"), description: "test", args: Type.Object({part: Type.Optional(Type.String())}, {additionalProperties: false}), effect: "read"};
@@ -86,9 +88,10 @@ interface Control {
     context: ActivationContext | null;
     readonly on: Ref<boolean>;
     readonly ready: Ref<boolean>;
+    readonly count: Ref<number>;
 }
 
-const control = (): Control => ({context: null, on: ref(false), ready: ref(false)});
+const control = (): Control => ({context: null, on: ref(false), ready: ref(false), count: ref(0)});
 
 /** 提供命令的插件（`test.menu.*` 四条命令与两个公开键），可以顺带贡献菜单项。 */
 function commandPlugin(items: ReadonlyArray<{readonly id: string; readonly declaration: TitlebarMenuItemDeclaration}>, state: Control): PluginDefinition {
@@ -108,7 +111,7 @@ function commandPlugin(items: ReadonlyArray<{readonly id: string; readonly decla
                 state.context = context;
                 return {contributions: {
                     [COMMANDS_POINT]: Object.fromEntries(ids.map((id) => [id, {run: () => ({ok: true, value: null})}])),
-                    [PUBLIC_STATE_POINT]: Object.fromEntries(bindingsOf(testState, {on: state.on, ready: state.ready}).bindings),
+                    [PUBLIC_STATE_POINT]: Object.fromEntries(bindingsOf(testState, {on: state.on, ready: state.ready, count: state.count}).bindings),
                     [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(items),
                 }};
             },
@@ -210,7 +213,7 @@ describe("标题栏菜单的贡献", () => {
         expect(label.value).toBeNull();
     });
 
-    it("场景动作：按下态跟着公开状态，命令不可用时写原因；命令不在目录里、或参数指的视图或薄纸没有登记的不画（workbench-shell 输出 46）", async () => {
+    it("场景动作：按下态跟着公开状态，命令不可用时写原因；命令不在目录里、或参数指的视图没有登记的不画（workbench-shell 输出 46）", async () => {
         const commands = control();
         const {chrome} = await start([commandPlugin([], commands)]);
         const actions: ReadonlyArray<SceneActionDecl> = [
@@ -219,13 +222,102 @@ describe("标题栏菜单的贡献", () => {
             {id: "later", title: title("稍后"), icon: "i-lucide-x", command: {id: "test.menu.later"}},
             {id: "nope", title: title("没有命令"), icon: "i-lucide-x", command: {id: "test.menu.nope"}},
             {id: "view", title: title("没有视图"), icon: "i-lucide-x", command: {id: "test.menu.open", args: {viewId: "test.view"}}},
-            {id: "sheet", title: title("没有薄纸"), icon: "i-lucide-x", command: {id: "test.menu.open", args: {sheetId: "test.sheet"}}},
         ];
         const shown = computed(() => chrome.sceneActions(actions, workbenchTestText("zh-CN"), () => false).map((action) => [action.id, action.pressed, action.dot, action.disabledReason]));
         expect(shown.value).toEqual([["toggle", false, false, null], ["needs", null, false, "先打开一章"], ["later", null, false, "还没准备好"]]);
         commands.on.value = true;
         commands.ready.value = true;
         expect(shown.value).toEqual([["toggle", true, true, null], ["needs", null, false, null], ["later", null, false, null]]);
+    });
+
+    it("场景动作读屏名：ariaLabel 当标题继续拼状态词，0 条且面板打开时读出面板已打开", async () => {
+        const commands = control();
+        const forms = ref("");
+        const wbState = definePublicState("nbook.workbench", {
+            sceneForms: {type: "string", unready: ""},
+        });
+        expect(wbState.key("sceneForms")).toBe(SCENE_FORMS_STATE);
+        const wbStub: PluginDefinition = {
+            id: "nbook.workbench",
+            entries: [{
+                id: "main",
+                location: "browser",
+                activationEvents: ["onStartup"],
+                contributions: [
+                    {capability: COMMANDS_POINT, id: TOGGLE_SCENE_VIEW_COMMAND, declaration: {...COMMAND, args: Type.Object({viewId: Type.String()}, {additionalProperties: false}), title: title("切换视图")}},
+                    ...wbState.contributions,
+                ],
+                activate: () => ({contributions: {
+                    [COMMANDS_POINT]: {[TOGGLE_SCENE_VIEW_COMMAND]: {run: () => ({ok: true, value: null})}},
+                    [PUBLIC_STATE_POINT]: Object.fromEntries(bindingsOf(wbState, {sceneForms: forms}).bindings),
+                }}),
+            }],
+        };
+        const {chrome} = await start([commandPlugin([], commands), wbStub]);
+        const actions: ReadonlyArray<SceneActionDecl> = [
+            {
+                id: "dual-view",
+                title: {"zh-CN": "双视图", "en-US": "Dual plot"},
+                ariaLabel: {"zh-CN": "全书剧情双视图：与章节编排并排对照", "en-US": "Dual Plot View: side by side with Chapter Arrange"},
+                icon: "i-lucide-columns-2",
+                command: {id: "test.menu.toggle"},
+                toggled: "test.menu/on",
+            },
+            {
+                id: "cheat",
+                title: {"zh-CN": "剧情与节拍池", "en-US": "Plot & Beat Pool"},
+                ariaLabel: {"zh-CN": "剧情与节拍池（自定义名）", "en-US": "Plot & Beat Pool (custom)"},
+                icon: "i-lucide-panel-right",
+                command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: "test.aux"}},
+                toggled: "test.menu/on",
+            },
+            {
+                id: "pending",
+                title: {"zh-CN": "待处理", "en-US": "Pending"},
+                emptyBadgeLabel: {"zh-CN": "待处理，当前无待处理项", "en-US": "Pending, no pending items"},
+                icon: "i-lucide-circle-alert",
+                command: {id: "test.menu.toggle"},
+                toggled: "test.menu/on",
+                badge: "test.menu/count",
+            },
+        ];
+        const labels = (locale: "zh-CN" | "en-US") => Object.fromEntries(chrome.sceneActions(actions, workbenchTestText(locale), () => true).map((a) => [a.id, a.ariaLabel]));
+
+        // 未打开、0 条
+        expect(labels("zh-CN")).toEqual({
+            "dual-view": "全书剧情双视图：与章节编排并排对照",
+            cheat: "剧情与节拍池（自定义名）",
+            pending: "待处理，当前无待处理项",
+        });
+        expect(labels("en-US")).toEqual({
+            "dual-view": "Dual Plot View: side by side with Chapter Arrange",
+            cheat: "Plot & Beat Pool (custom)",
+            pending: "Pending, no pending items",
+        });
+
+        // 打开态、0 条（待处理应拼“面板已打开”，双视图与自定义 ariaLabel 拼“已打开”）
+        commands.on.value = true;
+        expect(labels("zh-CN")).toEqual({
+            "dual-view": "全书剧情双视图：与章节编排并排对照，已打开",
+            cheat: "剧情与节拍池（自定义名），已打开",
+            pending: "待处理，当前无待处理项，面板已打开",
+        });
+        expect(labels("en-US")).toEqual({
+            "dual-view": "Dual Plot View: side by side with Chapter Arrange, open",
+            cheat: "Plot & Beat Pool (custom), open",
+            pending: "Pending, no pending items, panel open",
+        });
+
+        // 浮窗态 + 计数态：ariaLabel 不吞“浮窗已打开”与“N 条，面板已打开”
+        forms.value = "test.aux=float";
+        commands.count.value = 3;
+        expect(labels("zh-CN")).toEqual({
+            "dual-view": "全书剧情双视图：与章节编排并排对照，已打开",
+            cheat: "剧情与节拍池（自定义名），浮窗已打开",
+            pending: "待处理，3 条，面板已打开",
+        });
+        commands.on.value = false;
+        expect(labels("zh-CN").pending).toBe("待处理，3 条");
     });
 
     it("只接受浏览器入口的贡献；id 在自己的命名空间里；组不认识、位置没有的字段都被拒", async () => {

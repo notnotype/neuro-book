@@ -55,45 +55,80 @@ export const DEFAULT_SCENE_ID = WRITING_SCENE_ID;
 /** 书架建好作品后用来指定打开时先落在哪个场景的地址参数（`web/launch-scene.ts`）；值是名字，不是场景 id。 */
 export const LAUNCH_SCENE_PARAM = "scene";
 
-/** 内置插件的常用视图与隐式容器 id 常量，只作声明引用，不引入运行时跨插件依赖。 */
+/** 内置插件的常用视图与容器 id 常量，只作声明引用，不引入运行时跨插件依赖。 */
 const CANON_CHAPTERS_VIEW = "nbook.canon.chapters";
 const CANON_ENTRIES_VIEW = "nbook.canon.entries";
+/** 设定插件声明的侧栏容器“故事”：上节“剧情”、下节“设定”。 */
+const STORY_VIEW_CONTAINER = "nbook.story";
 const CANON_PENDING_VIEW = "nbook.canon.pending";
 const CANON_GALLERY_PAGE = "nbook.canon.gallery";
 const CANON_REVISIONS_VIEW = "nbook.canon.revisions";
 const AGENT_CONVERSATION_VIEW = "nbook.agent.conversation";
 const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
-/** 剧情插件交的页边薄纸（`shared/margin-sheets.ts`）。 */
-const CHAPTER_VELLUM_SHEET = "nbook.plot.chapter-vellum";
+const CHAPTER_DRAFT_VIEW = "nbook.plot.chapter-draft";
+/** “本章剧情”的纸卡离它两边各这么远，同 `ChapterCheatView.vue` 里 `.ccv-content` 的左右内边距。 */
+const CHAPTER_CARD_INSET = 12;
+/** “本章剧情”里能单独摆出来的几张卡；视图登记在剧情插件里（`plot/shared/sidebar.ts`）。 */
+const CHAPTER_CARD_VIEWS = [
+    "nbook.plot.chapter-beats",
+    "nbook.plot.chapter-outline",
+    "nbook.plot.chapter-relations",
+    "nbook.plot.chapter-knowing",
+    "nbook.plot.chapter-present",
+    "nbook.plot.chapter-wants",
+    "nbook.plot.chapter-seeds",
+    "nbook.plot.chapter-due",
+] as const;
 
 /** 场景动作用到的工作台命令；实现在 `web/commands/`。 */
+export const SELECT_SCENE_COMMAND = "nbook.view.select-scene";
 export const TOGGLE_SCENE_VIEW_COMMAND = "nbook.view.toggle-scene-view";
-/** 右栏按需打开的视图在右岛与轻浮窗之间切换。 */
+/** 右侧按需打开的视图在右岛与浮窗之间切换。 */
 export const TOGGLE_SCENE_VIEW_FLOAT_COMMAND = "nbook.view.toggle-scene-view-float";
-/** 场景的页边薄纸盖上或掀开。 */
-export const TOGGLE_MARGIN_SHEET_COMMAND = "nbook.view.toggle-margin-sheet";
+/** 右侧视图或从它里面分出来的一面，指定一种摆法；参数见 `SceneViewForm`。 */
+export const ARRANGE_SCENE_VIEW_COMMAND = "nbook.view.arrange-scene-view";
+/** 从右侧视图里分出来浮着的几面，全部叠回去。 */
+export const STACK_SCENE_VIEWS_COMMAND = "nbook.view.stack-scene-views";
 export const TOGGLE_STAGE_EDITOR_COMMAND = "nbook.view.toggle-stage-editor";
-const SET_PART_HIDDEN_COMMAND = "nbook.view.set-part-hidden";
+/** 进出禅模式；暂时不画正文里的标记。 */
+export const TOGGLE_ZEN_COMMAND = "nbook.view.toggle-zen";
+export const TOGGLE_ZEN_MARKS_COMMAND = "nbook.view.toggle-zen-marks";
 /** 别的插件与场景声明要读的工作台公开状态（`web/state/public-state.ts`）。 */
 export const WORKBENCH_MODE_STATE = "nbook.workbench/mode";
 export const WORKBENCH_ACTIVE_SCENE_STATE = "nbook.workbench/activeScene";
 export const SCENE_SIDEBAR_VIEW_STATE = "nbook.workbench/sceneSidebarView";
 export const SCENE_AUX_VIEW_STATE = "nbook.workbench/sceneAuxView";
-export const SCENE_MARGIN_SHEET_STATE = "nbook.workbench/sceneMarginSheet";
+/** 右侧此刻怎么摆：`<视图 id>=<摆法>` 用空格隔开，先主视图、再它能分出来的每一面；主视图没开着时只有浮着的那几面，在 IDE 模式里是空串。读它用 `sceneFormOf`。 */
+export const SCENE_FORMS_STATE = "nbook.workbench/sceneForms";
+/** 正拿着的那一面此刻停在主视图上面：松手就叠回去，主视图据此给它让出地方；没有时是空串。 */
+export const SCENE_RETURNING_STATE = "nbook.workbench/sceneReturning";
+export const ZEN_STATE = "nbook.workbench/zen";
+
+/** 一面怎么摆：叠在主视图里、停在右岛、自己浮着。主视图没有 `stacked`。 */
+export type SceneViewForm = "stacked" | "island" | "float";
+/** 从 `SCENE_FORMS_STATE` 里读一个视图的摆法；它此刻不能单独摆（场景没有声明、主视图没开着）时为 null。 */
+export function sceneFormOf(forms: string, viewId: string): SceneViewForm | null {
+    const found = forms.split(" ").find((item) => item.startsWith(`${viewId}=`));
+    return found === undefined ? null : (found.slice(viewId.length + 1) as SceneViewForm);
+}
 
 const Name = Type.String({pattern: "\\S"});
 
-/** 顶栏右侧一个场景最多几枚动作：再多就该进菜单或岛头。 */
-export const SCENE_ACTIONS_MAX = 2;
+/** 主画布头栏右端一个场景最多几枚动作：再多就该进菜单或岛头。 */
+export const SCENE_ACTIONS_MAX = 3;
 
 /**
- * 场景在顶栏右侧的一枚高频动作：点了执行命令，其余都是读公开状态画出来的样子，动作自己不带逻辑。
- * 命令不在目录里（贡献它的插件没启用），或 `args.viewId` 指的视图、`args.sheetId` 指的页边薄纸没有登记时，这一枚不画。
+ * 场景在主画布头栏最右端的一枚高频动作：点了执行命令，其余都是读公开状态画出来的样子，动作自己不带逻辑。
+ * 命令不在目录里（贡献它的插件没启用），或 `args.viewId` 指的视图没有登记时，这一枚不画。
  */
 export const SceneActionSchema = Type.Object({
-    /** 场景内唯一；`data-titlebar-scene-action` 写它。 */
+    /** 场景内唯一；`data-scene-action` 写它。 */
     id: Type.String({pattern: "^[a-z][a-z0-9-]*$", maxLength: 64}),
     title: TextSchema,
+    /** 可选的静态读屏名与悬停提示（按钮文字取短标签而读屏名要写完整含义时给，如“全书剧情双视图：与章节编排并排对照”）。 */
+    ariaLabel: Type.Optional(TextSchema),
+    /** 声明了 `badge` 且计数为 0 时的读屏名（如“待处理，当前无待处理项”）。 */
+    emptyBadgeLabel: Type.Optional(TextSchema),
     icon: Name,
     command: Type.Object({id: Name, args: Type.Optional(Type.Record(Type.String(), Type.Unknown()))}, {additionalProperties: false}),
     /** 按下态：布尔键为真，或字符串键等于 `value`。不写就是普通按钮，没有按下态。 */
@@ -134,7 +169,7 @@ export const SceneDeclarationSchema = Type.Object({
     panelViews: Type.Optional(Type.Array(Type.String({pattern: "\\S"}), {maxItems: 16})),
     /** 是否显示左侧活动栏；场景模式默认 false（由顶栏场景条承担顶层导航）。 */
     showActivityBar: Type.Optional(Type.Boolean()),
-    /** 是否显示底部状态栏；默认 true。场景模式的三个内置场景都关掉，状态栏只在 IDE 模式里。 */
+    /** 是否显示底部状态栏/细栏；默认 true。场景模式显示最底细栏，禅模式自动隐藏。 */
     showStatusBar: Type.Optional(Type.Boolean()),
     /** 编辑区沉浸：收起面包屑与格式工具条，只留标签与稿面；默认 false。 */
     focusEditor: Type.Optional(Type.Boolean()),
@@ -158,11 +193,30 @@ export const SceneDeclarationSchema = Type.Object({
     hideEditorTabs: Type.Optional(Type.Boolean()),
     /** 右栏里可以按需打开的视图：平时右栏收着，`nbook.view.toggle-scene-view` 或打开视图的命令把它展开成右岛。 */
     onDemandAuxViews: Type.Optional(Type.Array(Name, {maxItems: 8})),
-    /** 稿面右缘可以盖上的页边薄纸（`workbench.margin-sheets` 的 id）；平时掀开，与右岛、展开的搭子同时只留一样。 */
-    marginSheet: Type.Optional(Name),
+    /** 能从右侧视图 `from` 里分出来单独摆的一面（docs/specs/ui/workbench-shell.md 输出 46）：缺省叠在 `from` 里，由 `from` 自己画。`from` 要在 `onDemandAuxViews` 里。 */
+    detachableViews: Type.Optional(Type.Array(Type.Object({
+        view: Name,
+        from: Name,
+        /** 能不能停进右岛、和主视图上下摆；缺省能。不能的只有叠着与浮着两种。 */
+        dockable: Type.Optional(Type.Boolean()),
+        /** 它叠在 `from` 里时左右各缩进多少（CSS 像素）。给了，没拉过宽的浮窗就和它叠着时一样宽。 */
+        inset: Type.Optional(Type.Number({minimum: 0, maximum: 64})),
+    }, {additionalProperties: false}), {maxItems: 12})),
     /** 左岛可以换着看的侧栏视图；第一个是缺省的那个，应当在 `sidebarContainer` 里。 */
     sidebarTabs: Type.Optional(Type.Array(Name, {maxItems: 8})),
-    /** 顶栏右侧的高频动作。 */
+    /**
+     * 这个场景可以进禅模式：只剩活动编辑组的那张稿纸。写的是顶上那一条里别的插件给的东西：上一章、下一章、查找的命令 id 与状态条目 id；
+     * 没有登记的那一枚不画。目录抽屉放 `sidebarTabs` 的第一个。
+     */
+    zen: Type.Optional(Type.Object({
+        previous: Type.Optional(Name),
+        next: Type.Optional(Name),
+        find: Type.Optional(Name),
+        /** 状态栏里交出“正在写的这一章多少字”“今日写了多少字”的条目（`ItemImplementation.measure`）；顶条自己组句子。 */
+        words: Type.Optional(Name),
+        today: Type.Optional(Name),
+    }, {additionalProperties: false})),
+    /** 主画布头栏最右端的高频动作（字段沿用 `titlebarActions` 兼容既有场景声明）。 */
     titlebarActions: Type.Optional(Type.Array(SceneActionSchema, {maxItems: SCENE_ACTIONS_MAX})),
 }, {additionalProperties: false});
 
@@ -183,6 +237,9 @@ export function validateSceneContribution(descriptor: ContributionDescriptor): s
     }
     const actions = (descriptor.declaration as SceneDeclaration).titlebarActions ?? [];
     if (new Set(actions.map((action) => action.id)).size !== actions.length) return `场景 ${id} 的声明不合格：titlebarActions 里有重复的 id`;
+    const {onDemandAuxViews = [], detachableViews = []} = descriptor.declaration as SceneDeclaration;
+    const orphan = detachableViews.find(({from}) => !onDemandAuxViews.includes(from));
+    if (orphan !== undefined) return `场景 ${id} 的声明不合格：detachableViews 的 from 不在 onDemandAuxViews 里：${orphan.from}`;
     return null;
 }
 
@@ -215,31 +272,34 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             visibleViews: [CANON_CHAPTERS_VIEW],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             focusEditor: true,
             agentMode: "floating",
             tabScope: "manuscript",
             sidebarTabs: [CANON_CHAPTERS_VIEW, CANON_ENTRIES_VIEW],
             onDemandAuxViews: [CHAPTER_CHEAT_VIEW],
-            marginSheet: CHAPTER_VELLUM_SHEET,
+            detachableViews: [
+                {view: CHAPTER_DRAFT_VIEW, from: CHAPTER_CHEAT_VIEW, inset: CHAPTER_CARD_INSET},
+                ...CHAPTER_CARD_VIEWS.map((view) => ({view, from: CHAPTER_CHEAT_VIEW, dockable: false, inset: CHAPTER_CARD_INSET})),
+            ],
             titlebarActions: [
-                {
-                    id: "vellum",
-                    title: workbenchText("scenes.writing.actions.vellum"),
-                    icon: "i-lucide-sticky-note",
-                    command: {id: TOGGLE_MARGIN_SHEET_COMMAND, args: {sheetId: CHAPTER_VELLUM_SHEET}},
-                    toggled: {key: SCENE_MARGIN_SHEET_STATE, value: CHAPTER_VELLUM_SHEET},
-                    // 薄纸盖在有批注页边的稿面上；停在欢迎页或别的编辑器时没有地方放。
-                    needs: {key: "nbook.editor/hasComments", reason: workbenchText("scenes.writing.actions.vellumNeeds")},
-                },
                 {
                     id: "cheat",
                     title: workbenchText("scenes.writing.actions.cheat"),
-                    icon: "i-lucide-scroll-text",
+                    icon: "i-lucide-panel-right",
                     command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
                     toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
+                    // 候选稿待挑的公开状态由剧情线接入；尚未声明前自动安静隐藏。
+                    dot: "nbook.plot/hasPendingDrafts",
                 },
             ],
+            zen: {
+                previous: "nbook.canon.previous-chapter",
+                next: "nbook.canon.next-chapter",
+                find: "nbook.edit.find",
+                words: "nbook.editor.word-count",
+                today: "nbook.stats.today",
+            },
         },
     },
     {
@@ -251,12 +311,13 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             icon: "i-lucide-book-marked",
             order: 20,
             primaryRegion: "editor",
-            sidebarContainer: `view:${CANON_ENTRIES_VIEW}`,
+            // 左岛只有“设定”一节：同一个容器里的“剧情”由 `visibleViews` 拦在外面，剧情页各有场景。
+            sidebarContainer: STORY_VIEW_CONTAINER,
             visibleViews: [CANON_ENTRIES_VIEW],
             panel: "collapsed-on-demand",
             panelViews: [CANON_PENDING_VIEW, CANON_REVISIONS_VIEW],
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             agentMode: "floating",
             tabScope: "canon",
             defaultPage: CANON_GALLERY_PAGE,
@@ -264,9 +325,10 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
                 {
                     id: "pending",
                     title: workbenchText("scenes.canon.actions.pending"),
+                    emptyBadgeLabel: workbenchText("scenes.canon.actions.pendingEmpty"),
                     icon: "i-lucide-circle-alert",
-                    command: {id: SET_PART_HIDDEN_COMMAND, args: {part: "panel"}},
-                    toggled: "nbook.workbench/panelVisible",
+                    command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CANON_PENDING_VIEW}},
+                    toggled: "nbook.canon/pendingActive",
                     badge: "nbook.canon/pendingCount",
                 },
             ],
@@ -285,7 +347,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             visibleViews: [AGENT_CONVERSATION_VIEW],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: false,
+            showStatusBar: true,
             agentMode: "stage",
             showEditorWithStage: false,
             tabScope: "all",

@@ -80,7 +80,7 @@ function mediaOf(scene: MediaScene = {}) {
     return {media, uploads, searches};
 }
 
-function harness(markdown: string, options: {readonly readonly?: boolean; readonly media?: MarkdownMedia | null; readonly picker?: StickerPicker} = {}) {
+function harness(markdown: string, options: {readonly readonly?: boolean; readonly media?: MarkdownMedia | null; readonly picker?: StickerPicker; readonly contributed?: ReturnType<EditorMenus["contributed"]>} = {}) {
     const scroller = document.createElement("div");
     const element = document.createElement("div");
     scroller.append(element);
@@ -123,7 +123,7 @@ function harness(markdown: string, options: {readonly readonly?: boolean; readon
         has: () => false,
         execute: () => undefined,
         keyLabel: (keybinding: string) => keybinding,
-        contributed: () => [],
+        contributed: () => options.contributed ?? [],
         runContributed: () => undefined,
         toolbarVisible: ref(true),
         toolbarPlacement: ref("full"),
@@ -132,7 +132,7 @@ function harness(markdown: string, options: {readonly readonly?: boolean; readon
     } as unknown as EditorMenus;
     const media = options.media === undefined ? null : options.media;
     const wrapper = mount(MarkdownMenus, {
-        props: {editor: markRaw(editor), scroller, editing, menus, readonly, binding: "a", marginDrawn: false, sheet: null, base: () => BASE, address: BASE, media},
+        props: {editor: markRaw(editor), scroller, editing, menus, readonly, binding: "a", marginDrawn: false, base: () => BASE, address: BASE, read: (current, md) => codecFor(current.schema, language).read(md).doc, media},
         attachTo: document.body,
         ...(options.picker === undefined ? {} : {global: {provide: {[markdownStickerPickerKey as symbol]: options.picker}}}),
     });
@@ -312,6 +312,96 @@ describe("选区菜单里的链接按钮（输出 6、52）", () => {
         await flushPromises();
         expect(promptInput().value).toBe("a.md");
         expect(document.querySelector("[data-markdown-selection-menu]")).toBeNull();
+    });
+});
+
+describe("选区菜单的一行（输出 6）", () => {
+    const open = async (options: Parameters<typeof harness>[1] = {}) => {
+        const context = harness("甲乙丙丁\n", options);
+        context.scroller.dispatchEvent(new Event("pointerdown", {bubbles: true}));
+        context.editor.commands.setTextSelection(find(context.editor, "甲乙"));
+        window.dispatchEvent(new Event("pointerup"));
+        await flushPromises();
+        return context;
+    };
+    const items = (): string[] => [...document.querySelectorAll<HTMLElement>("[data-selection-item]")].map((element) => element.dataset.selectionItem!);
+
+    it("格式项全部直接在这一行上，按段落样式、字形、链接与颜色、注音批注的次序，插件贡献的在末尾；没装正文 AI 时没有改写", async () => {
+        await open({contributed: [[{id: "x.lookup", label: "查设定", icon: "i-lucide-search", enabled: true}]] as unknown as ReturnType<EditorMenus["contributed"]>});
+        expect(items()).toEqual(["block", "bold", "italic", "strike", "code", "link", "text-color", "highlight", "ruby", "comment", "clear-format", "contributed:x.lookup"]);
+        expect(document.querySelector("[data-selection-more], [data-inline-ai-entry]")).toBeNull();
+        const pressed = (item: string): string | null => document.querySelector(`[data-selection-item='${item}'] button`)!.getAttribute("aria-pressed");
+        expect(["bold", "ruby", "link", "comment", "clear-format"].map(pressed)).toEqual(["false", "false", "false", null, null]);
+    });
+
+    it("Alt+F10 走进菜单，左右键与 End 在里面走、菜单留着；Esc 回正文，菜单还在；焦点去了别处就收起", async () => {
+        const {editor} = await open();
+        const bar = () => document.querySelector<HTMLElement>("[data-markdown-selection-menu]");
+        // 真实键盘先来一个单独的 Alt。
+        for (const key of ["Shift", "Control", "Meta", "Alt"]) {
+            keyDown(editor.view.dom, {key, altKey: key === "Alt", ctrlKey: key === "Control", metaKey: key === "Meta", shiftKey: key === "Shift"});
+            await flushPromises();
+            expect(bar(), `单独按下 ${key}`).not.toBeNull();
+        }
+        expect(keyDown(editor.view.dom, {key: "F10", altKey: true}).defaultPrevented).toBe(true);
+        await flushPromises();
+        const buttons = [...bar()!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+        expect(document.activeElement).toBe(buttons[0]!);
+        keyDown(document.activeElement!, {key: "ArrowRight"});
+        await flushPromises();
+        expect(document.activeElement).toBe(buttons[1]!);
+        keyDown(document.activeElement!, {key: "End"});
+        await flushPromises();
+        expect(document.activeElement).toBe(buttons.at(-1)!);
+        expect(bar()).not.toBeNull();
+        keyDown(document.activeElement!, {key: "Escape"});
+        await flushPromises();
+        expect(editor.view.hasFocus()).toBe(true);
+        expect(bar()).not.toBeNull();
+
+        keyDown(editor.view.dom, {key: "F10", altKey: true});
+        await flushPromises();
+        const outside = document.body.appendChild(document.createElement("button"));
+        outside.focus();
+        await flushPromises();
+        expect(bar()).toBeNull();
+    });
+
+    it("写批注：存下以后菜单收起，重新选才再出来；取消时回来", async () => {
+        const {editor, scroller} = await open();
+        const bar = () => document.querySelector<HTMLElement>("[data-markdown-selection-menu]");
+        const write = async (): Promise<HTMLTextAreaElement> => {
+            bar()!.querySelector<HTMLButtonElement>("[data-selection-item='comment'] button")!.click();
+            await flushPromises();
+            return document.querySelector<HTMLTextAreaElement>("textarea")!;
+        };
+        keyDown(await write(), {key: "Escape"});
+        await flushPromises();
+        expect(bar()).not.toBeNull();
+        const input = await write();
+        input.value = "这里再想想";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        keyDown(input, {key: "Enter", ctrlKey: true});
+        await flushPromises();
+        expect(document.querySelector("textarea")).toBeNull();
+        expect(editor.getHTML()).toContain("这里再想想");
+        expect(bar()).toBeNull();
+        scroller.dispatchEvent(new Event("pointerdown", {bubbles: true}));
+        editor.commands.setTextSelection(find(editor, "丙丁"));
+        window.dispatchEvent(new Event("pointerup"));
+        await flushPromises();
+        expect(bar()).not.toBeNull();
+    });
+
+    it("按格式按钮：执行一次，焦点留在正文、菜单还在", async () => {
+        const {editor, ran} = await open();
+        document.querySelector<HTMLButtonElement>("[data-selection-item='strike'] button")!.click();
+        await flushPromises();
+        expect(ran.map(({action}) => action)).toEqual(["strike"]);
+        expect(editor.getHTML()).toContain("<s>甲乙</s>");
+        expect(editor.isFocused).toBe(true);
+        expect(items()).toContain("strike");
     });
 });
 

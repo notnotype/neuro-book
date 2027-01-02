@@ -37,7 +37,7 @@ export interface AutoSave {
 }
 
 export interface AutoSaveOptions {
-    readonly documents: Pick<DocumentStore, "get" | "settle" | "pending" | "save">;
+    readonly documents: Pick<DocumentStore, "get" | "settle" | "pending" | "composing" | "save">;
     readonly openDocuments: ComputedRef<ReadonlyArray<TextDocument>>;
     readonly clock: RuntimeClock;
     /** 响应式读取：模式变了立即生效。 */
@@ -74,10 +74,10 @@ export function createAutoSave(options: AutoSaveOptions): AutoSave {
         && !gateOf(document).value;
     const saveable = (document: TextDocument): boolean => unobstructed(document) && document.dirty.value;
 
-    const save = (document: TextDocument): Promise<SaveResult> => {
+    const save = (document: TextDocument, how: {readonly now?: boolean} = {}): Promise<SaveResult> => {
         // 已关闭的文档 `save` 会同步抛错：关闭标签时等保存期间编辑器区可能已被释放。
         if (documents.get(document.target.value.path) !== document) return Promise.resolve({ok: false, code: "closed"});
-        const saving = documents.save(document);
+        const saving = documents.save(document, how);
         // 保存失败（文档模型记下了 `saveProblem`）才落闸；冲突、未裁决、写不出有各自的标记，已经算阻碍。
         void saving.then((result) => {
             if (!result.ok && document.saveProblem.value !== null) gate(document, true);
@@ -85,14 +85,20 @@ export function createAutoSave(options: AutoSaveOptions): AutoSave {
         return saving;
     };
 
-    const attempt = (document: TextDocument): void => {
+    /** `leaving`：页面要走了，等不到上屏，组字途中的也交出、马上存。 */
+    const attempt = (document: TextDocument, leaving = false): void => {
         // 已关闭的文档 `save` 会同步抛错：定时与遍历手里的文档可能刚被资源管理器删掉。
         if (documents.get(document.target.value.path) !== document) return;
+        // 正在组字：不结算，排上保存，它等上屏之后自己结算；那时没有要存的就什么也不做。
+        if (!leaving && documents.composing(document)) {
+            if (unobstructed(document)) void save(document);
+            return;
+        }
         documents.settle(document);
-        if (saveable(document)) void save(document);
+        if (saveable(document)) void save(document, {now: leaving});
     };
-    const attemptAll = (): void => {
-        for (const document of options.openDocuments.value) attempt(document);
+    const attemptAll = (leaving = false): void => {
+        for (const document of options.openDocuments.value) attempt(document, leaving);
     };
 
     /** 一份打开的文档的监听：失败闸的复位与“停手后”的定时。定时按文档对象记，改名不影响它。 */
@@ -158,7 +164,7 @@ export function createAutoSave(options: AutoSaveOptions): AutoSave {
             if (mode === "onFocusChange" || mode === "onWindowChange") attemptAll();
         },
         leaving: () => {
-            if (options.settings().mode !== "off") attemptAll();
+            if (options.settings().mode !== "off") attemptAll(true);
         },
         savesOnClose: (document) => options.settings().mode !== "off" && unobstructed(document),
         save,

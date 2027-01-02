@@ -361,9 +361,13 @@ describe("Spec projects 输出 16、17，验收 17：项目实例里的统计入
         return {h, stats: reader.remote().use(projectStatsRemoteContract).at({project: h.project.id})};
     }
 
-    it("打开即统计：current() 从 counting 到 complete 并写下记录；写文件后字数与最近编辑随之变化；停止时写最后一次，重开后沿用", async () => {
+    it("打开即统计：current() 从 counting 到 complete 并写下记录；忽略 reference/；写正文后字数与最近编辑随之变化；停止时写最后一次，重开后沿用", async () => {
         const {h, stats} = await started(async (paths) => {
-            await writeFile(join(paths.project.path, "a.md"), "天地玄黄");
+            await mkdir(join(paths.project.path, "manuscripts.binder"), {recursive: true});
+            await writeFile(join(paths.project.path, "manuscripts.binder", "binder.xml"), "<binder nextId=\"2\"><chapter id=\"1\" title=\"第一章\"/></binder>");
+            await writeFile(join(paths.project.path, "manuscripts.binder", "00001-第一章.md"), "天地玄黄");
+            await mkdir(join(paths.project.path, "reference"), {recursive: true});
+            await writeFile(join(paths.project.path, "reference", "参考资料.md"), "字".repeat(10_000));
         });
         const lease = leaseOf(await h.manager.acquire("book", "test"));
         await h.ready(1);
@@ -375,35 +379,45 @@ describe("Spec projects 输出 16、17，验收 17：项目实例里的统计入
         // 首扫完成时距上次写入早已超过间隔，立即写一次。
         await waitUntil("首扫后写入记录", () => storedOnDisk(h).status === "ok");
 
-        await writeFile(join(h.project.path, "a.md"), "天地玄黄\n\n宇宙洪荒");
+        await writeFile(join(h.project.path, "manuscripts.binder", "00001-第一章.md"), "天地玄黄\n\n宇宙洪荒");
         const edited = await waitUntil("外部修改结算", async () => {
             const current = await stats.current({});
             return current.ok && current.value.snapshot?.words === 8 ? current.value.snapshot : null;
         });
-        expect(edited.last).toMatchObject({address: "project://a.md", label: "a", excerpt: "宇宙洪荒"});
+        expect(edited.last).toMatchObject({address: "project://manuscripts.binder/00001-第一章.md", label: "00001-第一章", excerpt: "宇宙洪荒"});
         // 距首扫后的写入不到 30 秒：记录还是旧的。
         expect(storedOnDisk(h)).toMatchObject({status: "ok", value: {words: 4}});
 
         lease.release();
         h.clock.advance(GRACE_MS);
         await revoked(lease);
-        expect(storedOnDisk(h)).toMatchObject({status: "ok", value: {words: 8, last: {address: "project://a.md", excerpt: "宇宙洪荒"}}});
+        expect(storedOnDisk(h)).toMatchObject({status: "ok", value: {words: 8, last: {address: "project://manuscripts.binder/00001-第一章.md", excerpt: "宇宙洪荒"}}});
 
         const again = leaseOf(await h.manager.acquire("book", "test"));
         await h.ready(2);
         const reopened = await stats.current({});
-        expect(reopened.ok && reopened.value.snapshot).toMatchObject({words: 8, last: {address: "project://a.md"}});
+        expect(reopened.ok && reopened.value.snapshot).toMatchObject({words: 8, last: {address: "project://manuscripts.binder/00001-第一章.md"}});
         again.release();
     }, 30_000);
 
     it("整轮扫描没完成就停止：不写，记录保持原样；首扫前 current() 给的是记录里的快照", async () => {
-        const old = {...snapshot("2026-10-01T08:00:00.000Z", 1), last: {address: "project://卷一/第1章.md", label: "第1章", at: "2026-10-01T07:59:00.000Z", excerpt: "旧"}};
+        const old = {...snapshot("2026-10-01T08:00:00.000Z", 1), last: {address: "project://manuscripts.binder/00001-第1章.md", label: "00001-第1章", at: "2026-10-01T07:59:00.000Z", excerpt: "旧"}};
         const {h, stats} = await started(async (paths) => {
-            // 足够多的文件让首扫跨过停止。
+            // 足够多的章节让首扫跨过停止。
+            const binderDir = join(paths.project.path, "manuscripts.binder");
+            await mkdir(binderDir, {recursive: true});
+            const chapters: string[] = [];
+            let id = 1;
             for (let volume = 1; volume <= 10; volume += 1) {
-                await mkdir(join(paths.project.path, `卷${String(volume)}`));
-                for (let chapter = 1; chapter <= 150; chapter += 1) await writeFile(join(paths.project.path, `卷${String(volume)}`, `第${String(chapter)}章.md`), "字".repeat(3000));
+                const volumeDir = join(binderDir, `卷${String(volume)}`);
+                await mkdir(volumeDir, {recursive: true});
+                for (let chapter = 1; chapter <= 150; chapter += 1) {
+                    chapters.push(`<chapter id="${String(id)}"/>`);
+                    await writeFile(join(volumeDir, `${String(id).padStart(5, "0")}-第${String(chapter)}章.md`), "字".repeat(3000));
+                    id += 1;
+                }
             }
+            await writeFile(join(binderDir, "binder.xml"), `<binder nextId="${String(id)}">${chapters.join("")}</binder>`);
             const partition = createPartition({path: join(paths.stateRoot, "storage", "user.sqlite")});
             try {
                 partition.register(descriptor.id, PROJECT_STATS_RECORD.descriptor);

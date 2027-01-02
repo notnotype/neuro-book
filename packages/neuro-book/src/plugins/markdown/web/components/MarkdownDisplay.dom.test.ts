@@ -59,12 +59,14 @@ const CORPUS = [
     "",
 ].join("\n");
 
-/** 方言元素的结构：标签名、`nb-` 开头的类名与方言的数据属性，按文档顺序。批注末尾的小符号只在编辑器里有（输出 38），不是方言元素。 */
+const dialectClasses = (element: Element): string[] => [...element.classList].filter((name) => name.startsWith("nb-") && !name.startsWith("nb-prose-"));
+
+/** 方言元素的结构：标签名、`nb-` 开头的类名与方言的数据属性，按文档顺序。批注末尾的小符号（输出 38）与段落与列表的缩进记号只在编辑器里有，不算方言元素。 */
 function dialectShape(root: Element): string[] {
     return [...root.querySelectorAll("*")]
         .filter((element) => !element.matches(".nb-comment-marker"))
-        .filter((element) => [...element.classList].some((name) => name.startsWith("nb-")) || ["comment", "ruby", "mark", "sup"].includes(element.tagName.toLowerCase()) || element.hasAttribute("data-callout"))
-        .map((element) => `${element.tagName.toLowerCase()}.${[...element.classList].filter((name) => name.startsWith("nb-")).sort().join(".")}${element.hasAttribute("data-callout") ? `[${element.getAttribute("data-callout")}]` : ""}`);
+        .filter((element) => dialectClasses(element).length > 0 || ["comment", "ruby", "mark", "sup"].includes(element.tagName.toLowerCase()) || element.hasAttribute("data-callout"))
+        .map((element) => `${element.tagName.toLowerCase()}.${dialectClasses(element).sort().join(".")}${element.hasAttribute("data-callout") ? `[${element.getAttribute("data-callout")}]` : ""}`);
 }
 
 describe("Spec ui.markdown-display", () => {

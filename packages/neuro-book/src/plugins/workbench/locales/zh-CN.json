@@ -88,6 +88,31 @@
                     "title": "跟随系统"
                 }
             }
+        },
+        "zenPaper": {
+            "title": "纸宽",
+            "choices": {
+                "narrow": {
+                    "title": "窄"
+                },
+                "standard": {
+                    "title": "标准"
+                },
+                "wide": {
+                    "title": "宽"
+                }
+            }
+        },
+        "zenLineChars": {
+            "title": "禅模式每行字数"
+        },
+        "zenFocusParagraph": {
+            "title": "只亮当前段",
+            "description": "其余段落轻退，往回翻时整页提亮"
+        },
+        "zenCenterLine": {
+            "title": "当前行居中",
+            "description": "输入的一行停在中线，手动翻不抢"
         }
     },
     "titlebar": {
@@ -103,6 +128,8 @@
         "searchWithShortcut": "搜索命令（{{shortcut}}）",
         "openProject": "打开项目…",
         "projectButton": "项目：{{name}}",
+        "appSettings": "软件设置",
+        "bookTitle": "{{name}}：书籍信息与设置",
         "toggle": {
             "sidebar": "切换侧栏",
             "panel": "切换面板",
@@ -129,7 +156,6 @@
         "noSidebar": "这个场景没有侧栏",
         "collapseSidebar": "收起侧栏",
         "expandSidebar": "展开侧栏",
-        "settings": "设置",
         "botWaiting": "有别的 Bot 在等你处理",
         "appearance": {
             "toLight": "切换到亮色",
@@ -204,11 +230,20 @@
                 "toggle-scene-view-float": {
                     "title": "场景右侧视图：右岛或浮窗"
                 },
-                "toggle-margin-sheet": {
-                    "title": "盖上或掀开硫酸纸"
+                "arrange-scene-view": {
+                    "title": "场景右侧视图：选一种摆法"
+                },
+                "stack-scene-views": {
+                    "title": "把浮着的卡都收回"
                 },
                 "toggle-stage-editor": {
                     "title": "展开或收起对照文档"
+                },
+                "toggle-zen": {
+                    "title": "进出禅模式"
+                },
+                "toggle-zen-marks": {
+                    "title": "显示或收起正文标记"
                 }
             },
             "settings": {
@@ -379,7 +414,9 @@
         },
         "sceneFloat": {
             "float": "改成浮窗",
-            "dock": "停靠到右侧",
+            "dock": "停到右侧",
+            "split": "上下摆开",
+            "stack": "收回",
             "close": "关闭"
         },
         "drag": {
@@ -412,6 +449,33 @@
         "missing": {
             "view": "提供这个视图的插件现在不在：{{viewId}}",
             "close": "关闭这个标签"
+        },
+        "zen": {
+            "label": "禅模式",
+            "directory": "目录",
+            "noChapter": "没有打开的章节",
+            "marks": "标记",
+            "marksHidden": "已收起标记",
+            "marksShown": "收起正文标记",
+            "find": "查找",
+            "companion": "写作助手",
+            "layout": "版面",
+            "exit": "退出",
+            "exitTitle": "退出禅模式",
+            "paper": "纸面版心",
+            "tone": "明暗纸色",
+            "light": "暖棉亮色",
+            "dark": "柔炭暗色",
+            "assist": "可选辅助（默认关）",
+            "chapterWords": "本章 {{count}} 字",
+            "sessionWords": "本次 {{count}}",
+            "todayWords": "今日 {{count}}",
+            "focusParagraphHint": "其余段落轻退，保持随时可翻看",
+            "centerLineHint": "输入的一行停在视野中线，手滚不抢",
+            "focusParagraph": "只亮当前段",
+            "centerLine": "当前行居中",
+            "closeDirectory": "收起目录",
+            "saveFailed": "没存下版面设置"
         }
     },
     "viewFrame": {
@@ -426,6 +490,13 @@
     },
     "viewActions": {
         "instanceLoading": "视图还没加载好"
+    },
+    "sceneBottomBar": {
+        "label": "底部工具栏",
+        "zenTitle": "禅模式（专注写作）",
+        "stats": "统计",
+        "statsTitle": "写作统计",
+        "panel": "面板"
     },
     "statusBar": {
         "label": "状态栏",
@@ -496,11 +567,6 @@
         "broken": "这个条目出错了：{{message}}",
         "titled": "{{title}}：{{text}}"
     },
-    "activityItems": {
-        "profile": {
-            "title": "个人资料尚未开放"
-        }
-    },
     "state": {
         "layoutReady": {
             "reason": "布局还在读取"
@@ -531,6 +597,12 @@
         },
         "sceneStage": {
             "reason": "当前场景不以对话为主舞台"
+        },
+        "zenOffered": {
+            "reason": "只有写作场景有禅模式"
+        },
+        "zen": {
+            "reason": "不在禅模式里"
         }
     },
     "themes": {
@@ -567,6 +639,9 @@
                 "details": "拖动细项、拖动的卡片多久重新排版一次",
                 "sectors": "落点分区、分屏"
             }
+        },
+        "zen": {
+            "title": "禅模式"
         }
     },
     "themeEditor": {
@@ -812,18 +887,19 @@
     "scenes": {
         "writing": {
             "title": "写作",
-            "description": "专注正文写作与章节目录，按需唤出写作助手、硫酸纸与本章剧情",
+            "description": "专注正文写作与章节目录，按需唤出写作助手与本章剧情",
             "actions": {
-                "vellum": "硫酸纸",
-                "vellumNeeds": "先打开一章正文",
-                "cheat": "本章剧情"
+                "cheat": "本章剧情",
+                "zen": "禅模式",
+                "needsChapter": "先打开一章正文"
             }
         },
         "canon": {
             "title": "设定",
             "description": "浏览与编辑世界设定条目，按需展开待处理与改动记录",
             "actions": {
-                "pending": "待处理"
+                "pending": "待处理",
+                "pendingEmpty": "待处理，当前无待处理项"
             }
         },
         "agent": {
@@ -834,12 +910,22 @@
             }
         }
     },
+    "sceneActions": {
+        "open": "{{title}}，已打开",
+        "floating": "{{title}}，浮窗已打开",
+        "withDot": "{{title}}，有新稿子待挑",
+        "withCount": "{{title}}，{{count}} 条",
+        "withCountOpen": "{{title}}，{{count}} 条，面板已打开",
+        "emptyBadgeOpen": "{{title}}，面板已打开",
+        "disabled": "{{title}}，{{reason}}"
+    },
     "sceneCommands": {
         "pickScene": "选择工作场景",
         "pickPlaceholder": "输入场景名快速切换",
         "noScenes": "没有可用的工作场景",
         "unknownScene": "没有这个工作场景：{{sceneId}}",
         "viewNotOffered": "当前场景里没有这个视图",
+        "nothingFloating": "没有浮着的卡",
         "noCompanion": "没有可用的写作助手"
     }
 }

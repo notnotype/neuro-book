@@ -4,11 +4,15 @@ import {Button, ContextMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
+import type {Component} from "vue";
 
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
+import SceneActionStrip from "nbook/ui/menus/SceneActionStrip.vue";
+import {editorSceneTier, estimateSceneActionsWidth} from "nbook/ui/menus/scene-actions";
+import type {EditorSceneTier, SceneActionItem} from "nbook/ui/menus/scene-actions";
 import TitleActions from "nbook/ui/menus/TitleActions.vue";
 import {titleModelFor} from "nbook/ui/menus/title-actions";
-import type {TitleActionsModel} from "nbook/ui/menus/title-actions";
+import type {TitleActionEntry, TitleActionsModel} from "nbook/ui/menus/title-actions";
 
 import {schemeTitle} from "nbook/plugins/files/shared/contracts";
 import type {PanelFrameControl} from "nbook/plugins/workbench/web/contracts";
@@ -59,13 +63,19 @@ const props = withDefaults(defineProps<{
     leadingAction?: PanelFrameControl | null;
     /** 外壳的框架按钮（浮动窗的“回到停靠”），画在标题动作之后。 */
     frameActions?: ReadonlyArray<PanelFrameControl>;
+    /** 是否处于场景模式：启用单栏 460/340px 逐级让位；IDE 模式恒为 false，保持零改动。 */
+    sceneMode?: boolean;
+    /** 场景模式主画布头栏最右端的动作（仅最右最上编辑组收到）；IDE 模式为空。 */
+    sceneActions?: ReadonlyArray<SceneActionItem>;
     /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，直连 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null。 */
     toolbarToggle?: {readonly active: boolean; readonly label: string} | null;
+    /** 活动控件自己的标题按钮（控件合同的 `titleTool`）；没有为 null。沉浸态照样画。 */
+    titleTool?: Component | null;
     /** 画不画标签条那一行；场景的主画布不画（docs/specs/ui/workbench-shell.md 输出 46），提示条照样有。 */
     strip?: boolean;
     /** 这个标签列不列进标签条：场景只列属于它的。不给时全都列。 */
     tabShown?: ((tabId: string) => boolean) | undefined;
-}>(), {strip: true, tabShown: undefined, pages: null, titleActions: null, tabMenu: null, wrapTabs: false, draggingTab: null, leadingAction: null, frameActions: () => [], toolbarToggle: null});
+}>(), {strip: true, tabShown: undefined, pages: null, titleActions: null, tabMenu: null, wrapTabs: false, draggingTab: null, leadingAction: null, frameActions: () => [], sceneMode: false, sceneActions: () => [], toolbarToggle: null, titleTool: null});
 
 const emit = defineEmits<{
     (event: "intent", intent: EditorIntent): void;
@@ -75,6 +85,8 @@ const emit = defineEmits<{
     (event: "tab-menu", tabId: string, key: string): void;
     /** 点了 Tab 栏右端的格式工具栏快捷开关（Aa）。 */
     (event: "toggle-toolbar"): void;
+    /** 点了场景动作按钮：交出动作 id，由外壳经命令服务执行。 */
+    (event: "scene-action", id: string): void;
 }>();
 
 const port = useText();
@@ -183,16 +195,102 @@ onBeforeUnmount(() => {
     if (measureFrame) cancelAnimationFrame(measureFrame);
 });
 
+/** 场景模式下按单栏实测宽度的让位档位（0: >=460 完整；1: 340–459 先收场景按钮文字；2: <340 再收编辑器工具进 ⋯）。 */
+const sceneTier = ref<EditorSceneTier>(0);
+let sceneTierMeasured = false;
+watch([() => props.sceneMode, stripWidth] as const, ([inScene, width]) => {
+    if (!inScene || width === null) {
+        sceneTier.value = 0;
+        sceneTierMeasured = false;
+        return;
+    }
+    sceneTier.value = editorSceneTier(width, sceneTierMeasured ? sceneTier.value : null);
+    sceneTierMeasured = true;
+}, {immediate: true});
+
 /** `Aa` 快捷钮占位宽度（含左侧留白）：算标题动作最多放几个按钮时先扣掉它。 */
 const TOOLBAR_TOGGLE_WIDTH = 34;
-/** 除了“⋯”、一张标签与“全部标签”按钮就不剩多少时，Aa 快捷钮也收起（editor.md 输出 34）。 */
-const showToolbarToggle = computed(() => props.toolbarToggle !== null && (stripWidth.value === null || stripWidth.value >= EDITOR_TAB_STRIP_MIN + 50));
-const titleBudgetWidth = computed(() => (stripWidth.value === null ? null : Math.max(0, stripWidth.value - (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0))));
+/** 控件的标题按钮占位宽度（28 加两侧留白）。 */
+const TITLE_TOOL_WIDTH = 32;
+const sceneActionsCompact = computed(() => props.sceneMode && sceneTier.value >= 1);
+const sceneActionsReserve = computed(() => (props.sceneActions.length === 0 ? 0 : estimateSceneActionsWidth(props.sceneActions, sceneActionsCompact.value, true)));
+/** 除了“⋯”、一张标签与“全部标签”按钮就不剩多少时，Aa 快捷钮也收起（editor.md 输出 34）；场景模式在档位 2（< 340px）统一收起。 */
+const showToolbarToggle = computed(() => {
+    if (props.toolbarToggle === null) return false;
+    if (props.sceneMode) return sceneTier.value < 2;
+    return stripWidth.value === null || stripWidth.value >= EDITOR_TAB_STRIP_MIN + 50;
+});
+/** 和 Aa 同一个道理：窄到放不下时先让它，标签要紧；场景模式在档位 2（< 340px）统一收起。 */
+const showTitleTool = computed(() => {
+    if (props.titleTool === null) return false;
+    if (props.sceneMode) return sceneTier.value < 2;
+    return stripWidth.value === null || stripWidth.value >= EDITOR_TAB_STRIP_MIN + 50 + (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0);
+});
+const titleBudgetWidth = computed(() => (stripWidth.value === null ? null : Math.max(0, stripWidth.value - sceneActionsReserve.value - (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0) - (showTitleTool.value ? TITLE_TOOL_WIDTH : 0))));
+const TOOLBAR_TOGGLE_MENU_KEY = "editor-head:toolbar-toggle";
+const TITLE_TOOL_MENU_KEY = "editor-head:title-tool";
+const foldedToolRef = ref<HTMLElement | null>(null);
+const foldedToolTrigger = (): HTMLButtonElement | null => foldedToolRef.value?.querySelector<HTMLButtonElement>("button") ?? null;
+const sceneFoldedTools = computed(() => props.sceneMode && sceneTier.value >= 2);
+const foldedToolLabel = computed(() => {
+    if (!sceneFoldedTools.value || props.titleTool === null) return null;
+    const btn = foldedToolTrigger();
+    const label = btn?.getAttribute("aria-label") ?? btn?.getAttribute("title") ?? btn?.textContent?.trim();
+    return label && label.length > 0 ? label : null;
+});
 /** 标签都按全名摆要多宽，标签条给。多行时放不下就换行，标题动作只让出一张标签的位置。 */
 const tabsWant = ref(0);
 const titleReserve = computed(() => editorTitleReserve(props.wrapTabs ? EDITOR_TAB_ROW_WANTS : tabsWant.value));
-const titleModel = computed((): TitleActionsModel | null => (props.titleActions === null ? null : titleModelFor(props.titleActions.model, titleBudgetWidth.value, titleReserve.value, EDITOR_TITLE_MAX_BUTTONS)));
+const titleModel = computed((): TitleActionsModel | null => {
+    if (props.titleActions === null && !(sceneFoldedTools.value && (props.toolbarToggle !== null || props.titleTool !== null))) return null;
+    // 场景模式档位 2（< 340px）：编辑器工具（含格式工具栏 Aa 与标记工具）全部收进 “⋯”，场景动作留外面作纯图标，确保至少 1 个活动标签看得全。
+    if (sceneFoldedTools.value) {
+        const base = props.titleActions?.model(0) ?? {buttons: [], menu: []};
+        const folded: TitleActionEntry[] = [];
+        if (props.toolbarToggle !== null) {
+            folded.push({
+                key: TOOLBAR_TOGGLE_MENU_KEY,
+                command: "nbook.editor.toggle-toolbar",
+                title: props.toolbarToggle.label,
+                icon: "i-lucide-type",
+                disabledReason: null,
+                pressed: props.toolbarToggle.active,
+            });
+        }
+        if (props.titleTool !== null) {
+            const label = foldedToolLabel.value;
+            if (label !== null) {
+                folded.push({
+                    key: TITLE_TOOL_MENU_KEY,
+                    command: "nbook.editor.title-tool",
+                    title: label,
+                    icon: "i-lucide-a-large-small",
+                    disabledReason: null,
+                });
+            }
+        }
+        if (folded.length === 0) return base;
+        return {buttons: base.buttons, menu: [folded, ...base.menu]};
+    }
+    if (props.titleActions === null) return null;
+    // 仅承载了场景动作的最右最上栏在档位 0/1（>= 340px）改用固定最小预留，先收场景按钮文字、保留编辑器工具展开；
+    // 无场景动作的左/中分栏与 IDE 模式沿用 `titleReserve`，不挤占多标签空间。
+    if (props.sceneMode && props.sceneActions.length > 0) return titleModelFor(props.titleActions.model, titleBudgetWidth.value, EDITOR_TAB_STRIP_MIN, EDITOR_TITLE_MAX_BUTTONS);
+    return titleModelFor(props.titleActions.model, titleBudgetWidth.value, titleReserve.value, EDITOR_TITLE_MAX_BUTTONS);
+});
+const onTitleActionRun = (key: string): void => {
+    if (key === TOOLBAR_TOGGLE_MENU_KEY) {
+        emit("toggle-toolbar");
+        return;
+    }
+    if (key === TITLE_TOOL_MENU_KEY) {
+        foldedToolTrigger()?.click();
+        return;
+    }
+    emit("title-action", key);
+};
 const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.value.buttons.length > 0 || titleModel.value.menu.length > 0));
+const hasToolsBeforeScene = computed(() => (showToolbarToggle.value && props.toolbarToggle !== null) || showTitleTool.value || hasTitleActions.value);
 </script>
 
 <template>
@@ -210,7 +308,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
             <span class="editor-group-head__notice-text">{{ port.t(area.notice.value) }}</span>
             <Button size="sm" variant="ghost" @click="area.dismissNotice()">{{ t("area.dismiss") }}</Button>
         </p>
-        <div v-if="strip" ref="stripRow" class="editor-group-head__strip" :class="{'editor-group-head__strip--rows': wrapTabs}" :data-panel-strip="groupId">
+        <div v-if="strip" ref="stripRow" class="editor-group-head__strip" :class="{'editor-group-head__strip--rows': wrapTabs}" :data-panel-strip="groupId" :data-editor-head-tier="sceneMode ? sceneTier : undefined">
             <div v-if="leadingAction !== null" class="editor-group-head__leading" data-no-drag>
                 <IconButton
                     size="xs"
@@ -257,16 +355,32 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
                 @mousedown.prevent
                 @click="emit('toggle-toolbar')"
             >Aa</button>
+            <div v-if="showTitleTool" class="editor-group-head__tool" data-editor-title-tool data-no-drag>
+                <component :is="titleTool" />
+            </div>
+            <span v-else-if="sceneFoldedTools && titleTool !== null" ref="foldedToolRef" class="editor-group-head__folded-tool" aria-hidden="true" data-no-drag>
+                <component :is="titleTool" />
+            </span>
             <TitleActions
                 v-if="hasTitleActions"
                 class="editor-group-head__title-actions select-none"
+                :class="{'editor-group-head__title-actions--before-scene': sceneActions.length > 0}"
                 :model="titleModel!"
-                :identity="titleActions!.identity"
+                :identity="titleActions?.identity ?? groupId"
                 :more-label="t('area.moreActions')"
                 :return-focus="() => active"
                 data-editor-title-actions
                 data-no-drag
-                @run="(key: string) => emit('title-action', key)"
+                @run="onTitleActionRun"
+            />
+            <SceneActionStrip
+                v-if="sceneActions.length > 0"
+                class="editor-group-head__scene-actions"
+                :actions="sceneActions"
+                :compact="sceneActionsCompact"
+                :divider="hasToolsBeforeScene"
+                data-no-drag
+                @run="(id: string) => emit('scene-action', id)"
             />
             <div v-if="frameActions.length > 0" class="editor-group-head__frame" data-no-drag>
                 <IconButton
@@ -344,7 +458,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
     overflow: hidden;
 }
 
-.editor-group-head__strip--rows > :is(.editor-group-head__aa, .editor-group-head__title-actions, .editor-group-head__frame) {
+.editor-group-head__strip--rows > :is(.editor-group-head__aa, .editor-group-head__tool, .editor-group-head__title-actions, .editor-group-head__scene-actions, .editor-group-head__frame) {
     align-self: flex-end;
     margin-block: 0 5px;
 }
@@ -373,6 +487,22 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
+.editor-group-head__tool {
+    flex: none;
+    margin-top: 9px;
+    margin-inline-end: 4px;
+}
+
+.editor-group-head__folded-tool {
+    display: inline-flex;
+    flex: none;
+    width: 0;
+    height: 24px;
+    margin-top: 11px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
 .editor-group-head__aa:hover {
     background: var(--bg-hover);
     color: var(--text-main);
@@ -386,6 +516,17 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
 .editor-group-head__title-actions {
     height: 24px;
     margin-top: 11px;
+    padding-inline-end: var(--space-4);
+}
+
+.editor-group-head__title-actions--before-scene {
+    padding-inline-end: 0;
+}
+
+/* 场景主画布头栏最右端动作（27px 高，与标签和标题动作的 23px 中线对齐）。 */
+.editor-group-head__scene-actions {
+    height: 27px;
+    margin-top: 9px;
     padding-inline-end: var(--space-4);
 }
 </style>

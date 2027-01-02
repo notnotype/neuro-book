@@ -7,6 +7,7 @@ import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
 import type {LineOption} from "nbook/plugins/canon/shared/contracts";
 
 import type {AuthorDecision, AuthorDegree, AuthorKnowing, AuthorName, KnowingOrigin} from "../core/author/knowing";
+import type {ChapterRole} from "../shared/chapter-draft";
 import {ENTRY_TYPES} from "../shared/declarations";
 import type {How} from "../shared/declarations";
 import type {usePlotText} from "./text";
@@ -97,6 +98,9 @@ export function decisionLabel(item: Pick<AuthorDecision, "text" | "status" | "co
     if (item.due === null) return text("secrets.decision.pending", {text: item.text});
     return text("secrets.decision.pendingDue", {text: item.text, chapter: chapterLabel(item.due, chapters, text)});
 }
+
+/** 一章的作用的字。 */
+export const CHAPTER_ROLE_KEYS = {setup: "cheat.role.setup", transition: "cheat.role.transition", advance: "cheat.role.advance", payoff: "cheat.role.payoff", climax: "cheat.role.climax", wrapUp: "cheat.role.wrapUp"} as const satisfies Readonly<Record<ChapterRole, string>>;
 
 /** 选人的地方列人的先后：人物在组织前，各按名字；名字表里没有的写 id。 */
 export function peopleOptions(ids: readonly string[], names: Readonly<Record<string, AuthorName>>): readonly {readonly id: string; readonly name: string}[] {

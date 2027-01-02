@@ -135,6 +135,11 @@ describe("Spec search.book 输出 6–8、12、14 与验收 2：散文跨度、�
 
         // 第 2 段故意漏打右引号：本段未闭合尾部标为 uncertain（inside 与 outside 都不出），下一段完全恢复正常叙述判定！
         const p2Unclosed = "林白急道：“苏清寒小心身后";
+        // 正文着色可以不认直引号；弯引号照认，直引号里的弯引号也照认。
+        const mixed = '他说"走"，她说“留”';
+        const texts = (straight: boolean): string[] => parseParagraphQuotes(mixed, {straight}).inside.map(([from, to]) => mixed.slice(from, to));
+        expect(texts(true)).toEqual(["走", "留"]);
+        expect(texts(false)).toEqual(["留"]);
         const map2 = parseParagraphQuotes(p2Unclosed);
         const unclosedSu = p2Unclosed.indexOf("苏清寒");
         expect(classifyHitQuoteMode(map2, 0, 2)).toBe("outside-quotes");

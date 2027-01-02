@@ -215,15 +215,16 @@ Carbon 的方向是浅色主题在两档灰之间交替、深色主题每层变�
    面取 `--dialog-surface-nested`。nbook 给二级与一级同一档：开发者 2026-11-01 在 Lab 里对着彩色背景比过
    一级、二级各档，二级再调实反而显不出层次；「这是一层新的面」交给遮罩、阴影与收小的圆角（见“几何”一节的“叠在窗口上的浮层”）。
 
-### 阴影只有三档，用阴影而不是边框表达层级
+### 阴影只有四档，用阴影而不是边框表达层级
 
-这三档是**阴影**的档，与上面那条层级轴的色阶**各管各的**，不要互相推导。
+这四档是**阴影**的档，与上面那条层级轴的色阶**各管各的**，不要互相推导。
 Material Design 3 曾经把面色绑在 elevation 上（dp 越高、叠色越多），后来主动解绑——
 官方理由是新的颜色角色不再与 elevation 绑定，为的是换取布局弹性。
 
 | 档 | 用在哪 | token |
 | --- | --- | --- |
 | raised | 键帽（`Kbd`）、拖放落点标记 | `--elevation-raised` |
+| paper | 放在面板里的一张张纸卡（本章剧情）：自带一圈细边，卡片不再另描边；同一层的卡都用它，不分轻重 | `--elevation-paper` |
 | popover | 气泡、小提示；弹出列表（菜单、下拉、选择器、命令面板、候选）走 `--elevation-menu`，缺省同 popover，主题可以单独收小（`nbook` 亮色两档同值，暗色不同） | `--elevation-popover` |
 | dialog | 对话框、浮动窗口、抽屉 | `--elevation-dialog` |
 
@@ -638,8 +639,13 @@ Apple 自己给 Liquid Glass 配了 Reduce Transparency / Increase Contrast 两�
 | 开关侧栏、底部面板，拆分、合并、最大化 | 活动栏、标题栏、快捷键、拖放 | 面板外框移动，内容保持原尺寸被露出或盖住 | `--motion-layout`，布局 | 看清东西收到哪去、从哪找回来 | nb-layout `NestedGrid` |
 | 同一栏换容器 | 活动栏、入口条 | 内容整块滚过去，选中块同时滑 | `--motion-layout`，布局 | 卡片不动，说明换的是里面的内容 | `NestedGrid` 的 `swap`、`use-entry-indicator` |
 | 换选中项 | 点面板标签、设置分区 | 选中块从旧项滑到新项 | `--motion-move`，布局 | 交代从哪一项到哪一项 | nb-ui `useActiveSlide` |
+| 悬停项变化 | 鼠标在一组导航项之间移动 | 一块浅底从上一项滑到这一项，高宽跟着变 | 移动 `--motion-move`；出现与消失只变透明度，`--motion-fast`，布局 | 指着哪一项连成一次移动，不是一项灭、一项亮 | nb-ui `useHoverSlide`，细则见[下文](#悬停块跟着鼠标走) |
 | 换编辑器标签 | 点标签、方向键 | 选中的那张纸从旧标签滑到同一行的新标签；换了行的直接到位 | `--motion-move`，布局 | 选中的是哪一张、从哪里换过来 | nb-workbench-layout `TabStrip` |
 | 编辑器标签增减、换序 | 打开、关闭、拖动 | 新标签原处淡入，关掉的立刻离开，别的滑过来补位 | 淡入 `--motion-base`；补位 `--motion-move`，布局 | 看清谁来了、谁补了位 | `TabStrip`；工具面板的标签用它的 `animateMoves` |
+| 进出禅模式 | F9、标题栏按钮、Escape | 外壳直接换成一张纸，没有过渡；正在看的那一行停在原处 | 无 | 眼睛停在那一行上，面板一起滑会让字也跟着晃 | `WorkbenchShell` 的 `zenSwitching` |
+| 盖在稿纸上的工具条浮现 | 指针到窗口顶边、焦点走进来 | 淡入，并从上面落下 10px；稿纸不动 | `--motion-base`，布局 | 用完就退，不推正文 | `WorkbenchZenBar` |
+| 盖在稿纸上的抽屉 | 顶条的章名、指针到窗口左缘 | 从左边滑出、滑回 | 位移 `--motion-move`，透明度 `--motion-base`，布局 | 看清从哪来、收到哪去 | `WorkbenchZenDirectory` |
+| 只亮当前段 | 光标换段、手动翻看 | 段落文字压淡或恢复 | `--motion-move`，布局 | 明暗突变会闪 | `MarkdownControl` 的 `data-paragraph-focus` |
 | 换正文 | 换标签、正文读完 | 正文原地淡入，没有位移，滚动位置不变 | `--motion-base`，布局 | 交代内容换了；换到哪一张由选中的纸说 | nb-ui `playContentEnter` |
 | 换分区内容 | 设置换分区、换层 | 新内容淡入，并从选中块移动的那一侧挪进来约 6px | 淡入 `--motion-base`；位移 `--motion-move`，布局 | 内容与选中块说同一个方向 | nb-ui `playContentEnter` |
 | 一行随状态出现 | 排版工具条、面包屑、编辑区状态条、操作行的结果 | 高度展开或收起，同时淡入淡出 | 高度 `--motion-move`；透明度 `--motion-fast`，布局 | 邻近内容是让开，不是跳开 | `.nb-ui-expand`，详见下文 |
@@ -649,6 +655,14 @@ Apple 自己给 Liquid Glass 配了 Reduce Transparency / Increase Contrast 两�
 | 同一个位置换文字、图标 | 保存提示、表单状态、忙与闲 | 淡出再淡入，或淡入淡出；外框尺寸不变 | `--motion-fast`，布局 | 几种状态共用一格，字段不挪位 | `nb-ui-switch` 或一段透明度过渡 |
 | 设置窗、对话框 | 按钮、菜单项、命令 | 从触发处长出，收回同一处 | 进 `--motion-dialog` 布局；出 `--motion-dialog-leave` 收回 | 来处与去处一致 | `FloatingWindow`、`ModalDialog` |
 | 菜单、命令面板 | 点按钮、右键、快捷键 | 原地缩放加淡入 | `--motion-fast` | 慢了会像卡顿 | `.nb-ui-popover-motion` |
+| 一块浮层换成另一张 | 选区菜单点“改写”、取消退回，改写框写要求、生成、对照之间 | 同一块浮层的位置、大小、圆角变过去，里面的内容一出一进地淡；逐字长高不在内 | 外框 `--motion-move`，布局；内容出 `--motion-fast`、进 `--motion-base` | 看得出是手边那一块变的，不是另弹一块 | 应用的 `MarkdownFloat`；终点先量好，隔两帧起步 |
+| 正文里一个字一个字出来 | 改稿的新字写在正文原处 | 新字逐个出现，末尾三个字由淡到实，不位移；浮在旁边的框随新增的一行往下让 | 出字按每秒至少 45 字、积压半秒内放完；框 `--motion-base`，布局 | 看得见写到哪、跟得上读；点一下全部出完，减弱动效时直接给结果 | 应用的 `inline-ai/session.ts` 与 nb-markdown 的 `inline-draft.ts` |
+| 改写框落到底部 | 圈到第二处、或点单处浮条“落底” | 同一块浮层从选中的字旁边滑到编辑区底部 | `--motion-move`，布局 | 还是手边那一块，只是要管几处了 | 应用的 `MarkdownFloat.vue`、`MarkdownAiBox.vue` |
+| 收起条 ↔ 轻舱升落 | 点松烟墨底条、点轻舱收起钮、`Ctrl+J` 或 `Esc` | 同一底缘锚点上，松烟墨底条与轻舱交替淡入并做轻幅垂直升落与缩放，可随时打断折返 | 进 `opacity` `--motion-base`、`transform` `--motion-move`，布局；退 `opacity` `--motion-fast`、`transform` `--motion-base`，收回 | 看得清轻舱从底条长出、又收回底条，不硬闪切 | 应用的 `MarkdownInlineAi.vue`、`MarkdownAiDock.vue`、`MarkdownFloat.vue` |
+| 悬浮球贴边吸附与自动让位 | 拖拽悬浮球松手、底部行内轻舱展开/变高/收起或左右侧栏切换 | 悬浮球以 GPU `transform: translate3d(...)` 滑向最近左右安全边或轻舱顶缘上方 14px，轻舱收起后滑回原位；拖动中关闭过渡并抬升为 `--shadow-float-dragging` | 位移 `--motion-move`，布局；抬升投影 `--motion-fast`，布局；减弱动效归零 | 让位与吸附连续可追踪，不挡轻舱操作也不跳闪 | 应用的 `WritingCompanion.vue`、`companion-orb.ts` |
+| 行内轻舱活态呼吸 | 待命、批注待改、绿笔待收或流式生成中 | 松烟墨印章外环、顶部流式脉搏点与当前写入进度珠只做 `opacity` 与外环光影呼吸，不改布局尺寸；状态同时由文案与静色表达 | 慢呼吸 `calc(var(--motion-layout) * 7)`、生成态 `calc(var(--motion-layout) * 3)`，`--ease-loop` | 提示轻舱或后台改稿仍在活态运行，减弱动效时静止 | 应用的 `MarkdownAiDock.vue`、`MarkdownAiBox.vue` |
+| 收下的新字干成墨色 | 收下改稿 | 新字从绿笔的颜色变成正文的墨色，淡底一起褪掉 | 两倍 `--motion-enter`，布局曲线 | 看得出收下的是哪几个字 | `markdown.css` 的 `nb-inline-draft-accepted` |
+| 打不进去的字：框轻晃一下 | 往改稿盖着的原文里打字 | 改写框朝那一段让 4px 再回去，描边亮着；接着打字时一直亮，不一下一下地重来 | 位移 `--motion-enter`，描边 420ms | 不然像键盘坏了；减弱动效时只亮描边 | 应用的 `MarkdownFloat.vue` 的 `nudge()` |
 | 通知 | 事件 | 从边缘滑入，原路退出 | 进 `--motion-enter` 布局；出 `--motion-fast` 收回 | 不挡下一步，也看得出来处 | `NotificationStack` |
 | 控件自己变 | 开关、分段、勾选、单选 | 滑块移动、勾与点出现 | `--motion-move`（位移）、`--motion-fast`（颜色），布局 | 看清从哪一档到哪一档 | 对应组件 |
 | 换主题、换明暗 | 设置、命令、系统 | 整页交叉淡入 | 浏览器的缺省（约 250ms） | 一次换完，不逐块变色 | `document-theme.ts`（[合同](../../../docs/specs/theme/system.md)） |
@@ -672,6 +686,31 @@ Apple 自己给 Liquid Glass 配了 Reduce Transparency / Increase Contrast 两�
 | 对话框：整块长出，还是先一根线再拉开 | 整块长出 | 线拉开依赖那一版的线条外观；动效不绑定某一套外观 |
 | 退场时长 180、220、260 | `--motion-dialog-leave` | 已有令牌，不为一处差几十毫秒加新值 |
 | 进度与等待：沿线来回走的光，还是转圈与短条 | 现有的转圈与短条 | 走线同样依赖线条外观 |
+
+### 悬停块跟着鼠标走
+
+- **用在**左侧目录、页签、场景切换这类项数少、位置固定的导航。软件设置与书籍信息的左侧目录都用它。
+- **不用在**文件树、章节目录、长列表、菜单：鼠标一扫就经过十几行，块会一直追着跑。
+- 鼠标刚进来时，块直接出现在那一项上，不从别处飞来；离开整组时原地淡出。
+- 比选中块浅一档，经过选中项时让位，不叠两层底。
+- 文字与图标不动；触屏没有悬停块；键盘焦点照旧用焦点环。
+- 减弱动效时直接切换。
+
+### 招牌动画
+
+点书名时书从书架上抽出来属于这一类：不说明状态变化，而是让人记住。它不进上面的总表，规矩单列：
+
+- 一个入口至多一处，全应用数得过来，新增要开发者点头。
+- 只在打开和关闭时播，窗里的日常切换一律走总表。
+- 全程不超过约 600ms，中途就能点、能关。关闭不倒放那一段，用 `--motion-dialog-leave` 与 `--ease-dialog-leave` 直接缩回来处。
+- 减弱动效时改成普通对话框的淡入淡出。
+
+现有的一处：书籍信息弹窗的“抽书”（开发者 2026-12-30 选定）。
+
+### 交稿与实装都对着总表
+
+- 设计稿的 `notes.md` 列出每个动画对应总表的哪一行；对不上的单独列出来请开发者定。
+- 同一类切换在不同界面动法不同，算缺陷。
 
 ### 内容切换走 `--motion-base`，不是浮层档
 

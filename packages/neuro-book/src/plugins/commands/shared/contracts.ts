@@ -86,6 +86,8 @@ export const CommandDeclarationSchema = Type.Object({
     when: Type.Optional(Type.Object({requires: Type.Optional(Type.Array(Type.String()))}, {additionalProperties: false})),
     /** 默认键位，例如 `Mod+Shift+P`；由各运行位置的界面解析与分发，命令系统不解释它。 */
     keybinding: Type.Optional(Type.String({pattern: "\\S"})),
+    /** 按了同样有效的另一组键位（`keybinding` 被别的软件占着时用）；界面上只写 `keybinding`。 */
+    alternateKeybinding: Type.Optional(Type.String({pattern: "\\S"})),
     expose: Type.Optional(Type.Object({
         /** 为 false 时不出现在命令面板等人类入口。 */
         human: Type.Optional(Type.Boolean()),

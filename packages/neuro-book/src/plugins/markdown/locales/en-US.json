@@ -2,7 +2,7 @@
     "editor": {
         "placeholder": "Start writing",
         "placeholderChapter": "Start writing this chapter",
-        "placeholderChapterWithOutline": "Outline is ready — start writing this chapter here"
+        "placeholderChapterWithOutline": "Beats are ready — start writing this chapter here"
     },
     "image": {
         "missing": "{{name}} (not in the work, not shown)"
@@ -27,53 +27,218 @@
         "region": "Rewrite request",
         "regionInsert": "Continue writing",
         "rewrite": "Rewrite",
-        "expand": "Expand",
-        "tone": "Change tone",
+        "presets": "Presets",
+        "preset": {
+            "expand": {
+                "name": "Expand",
+                "text": "Develop it further with action, expression and sensory detail; keep the plot"
+            },
+            "shorter": {
+                "name": "Shorter",
+                "text": "Cut extra description and explanation, shorten sentences, tighten the pace"
+            },
+            "plain": {
+                "name": "Less AI",
+                "text": "Drop bookish phrasing, parallel lists and summing-up lines; use concrete action and everyday speech"
+            },
+            "colder": {
+                "name": "Colder",
+                "text": "Lower the emotional temperature; hold back and do not spell out feelings"
+            },
+            "tone": {
+                "name": "New tone",
+                "text": "Rewrite in a different tone: "
+            }
+        },
         "handoff": "Hand to companion",
-        "expandPreset": "Expand this with action, expression and sensory detail; keep the plot",
-        "tonePreset": "Change the tone to: ",
-        "placeholder": "How should this passage change?",
-        "placeholderInsert": "What happens next?",
-        "placeholderBeat": "Anything to add for this beat?",
-        "generate": "Rewrite",
-        "generateInsert": "Write",
+        "handoffShort": "Companion",
+        "handoffHint": "Send selection and prompt to writing companion",
+        "handoffContext": "About these passages: {{quotes}}",
+        "placeholder": "How should this change? Enter to send; select more text to include it",
+        "placeholderInsert": "What happens next? Enter to start, or select text to rewrite",
+        "placeholderBeat": "Anything to add for this beat? Enter to write",
+        "placeholderChat": "Ask about plot, character motives or foreshadowing without editing the text…",
+        "placeholderBridge": "Describe how to bridge the two paragraphs, Enter to write…",
+        "placeholderEmpty": "Tell the assistant what to do, type @ for references or $ for skills…",
+        "placeholderExpanded": "Expanded editor: Enter for newline, {{mod}}↵ to send. Type @ or $…",
+        "placeholderReviewAt": "Say what to refine, or pick a preset for place {{number}}…",
+        "presetsHint": "Quick rewrite presets (fills input without sending)",
         "cancel": "Cancel",
         "stop": "Stop",
-        "contexts": "Include while writing",
-        "context": {
-            "beats": "Chapter beats",
-            "knowing": "Who knows what",
-            "foreshadows": "Foreshadowing"
-        },
         "caution": "Keep in mind: {{text}}",
         "tooLong": "Select at most {{count}} characters at a time",
         "writing": "Writing",
         "review": "Rewrite comparison",
         "reviewInsert": "New draft",
-        "stat": "{{accepted}} of {{total}} changes kept",
-        "statOne": "1 change",
         "statInsert": "{{count}} characters",
         "same": "Same as the original",
-        "cut": "Stopped partway",
+        "cut": "Stopped partway; the rest is unchanged",
         "accept": "Accept",
-        "reject": "Reject",
+        "acceptPlace": "Accept #{{number}}",
+        "acceptSome": "Accept {{count}}",
+        "reject": "Revert",
         "again": "Try again",
-        "refine": "Refine further",
-        "refineSend": "Revise with this request",
+        "refine": "Say what else to change",
+        "refineSend": "Revise",
         "previous": "Previous version",
         "next": "Next version",
         "version": "Version {{at}} of {{total}}",
-        "hunkAccept": "Accept this change",
-        "hunkReject": "Keep the original",
+        "hunkAccept": "Click to use the new text",
+        "hunkReject": "Click to keep the original here",
         "applied": "Rewrite accepted",
         "appliedInsert": "Draft added to the text",
         "undo": "Undo",
         "dismiss": "Dismiss",
+        "mode": {
+            "chat": {
+                "label": "Chat",
+                "desc": "Discuss and brainstorm without editing prose"
+            },
+            "rewrite": {
+                "label": "Rewrite",
+                "desc": "Rewrite selected passages in place"
+            },
+            "polish": {
+                "label": "Polish",
+                "desc": "Keep meaning, refine rhythm and phrasing"
+            },
+            "expand": {
+                "label": "Expand",
+                "desc": "Add concrete action, sensory detail and beats"
+            },
+            "shorten": {
+                "label": "Shorten",
+                "desc": "Cut filler and tighten sentences"
+            },
+            "continue": {
+                "label": "Continue",
+                "desc": "Continue writing from the cursor"
+            },
+            "bridge": {
+                "label": "Bridge",
+                "desc": "Write a smooth transition between paragraphs"
+            }
+        },
+        "send": {
+            "chat": "Ask",
+            "rewrite": "Rewrite",
+            "polish": "Polish",
+            "expand": "Expand",
+            "shorten": "Shorten",
+            "continue": "Continue",
+            "bridge": "Bridge",
+            "comments": "Rewrite {{count}} comments"
+        },
+        "dock": {
+            "title": "Writing Assistant",
+            "hintIdle": "Ready anytime",
+            "hintAnnotations": "Load comment queue",
+            "hintGenerating": "Keep reading, expand anytime",
+            "hintDiff": "Return to pending edits",
+            "generating": "Writing…",
+            "generatingAt": "Editing {{current}}/{{total}}…",
+            "queued": "Queue {{count}}",
+            "pendingDiff": "{{count}} edits pending",
+            "pendingAnnotations": "{{count}} comments",
+            "stopHint": "Stop generation and keep written text",
+            "ariaGenerating": "Expand assistant to inspect progress"
+        },
+        "rail": {
+            "generatingAt": "Editing {{current}}/{{total}}",
+            "thinkingNow": "Thinking…",
+            "replying": "Replying…",
+            "pendingDiff": "{{count}} edits to review",
+            "loadedComments": "{{count}} comments loaded",
+            "selectedPlaces": "{{count}} passages selected",
+            "overview": "Overview",
+            "tuneNotes": "Edit notes",
+            "queue": "Queue {{count}}",
+            "rush": "Finish now",
+            "rushHint": "Skip typing animation and show full result",
+            "turns": "{{count}} turns",
+            "turnsHint": "Toggle conversation thread",
+            "newTopic": "New topic",
+            "loadComments": "Load {{count}} comments",
+            "collapseHint": "Collapse to dock bar (Esc)"
+        },
+        "session": {
+            "current": "Writing Assistant",
+            "untitled": "Untitled topic",
+            "newHint": "New topic",
+            "turns": "{{count}} turns"
+        },
+        "drawer": {
+            "placesCommentsTitle": "Comment notes",
+            "placesOverviewTitle": "Passages",
+            "queueTitle": "Queued instructions ({{count}})",
+            "queuePausedTitle": "Queued instructions (paused · {{count}})"
+        },
+        "thinking": {
+            "running": "Thinking {{seconds}}s…",
+            "doneSeconds": "Thought {{seconds}}s",
+            "donePlain": "Thinking",
+            "expandFull": "Expand full thinking"
+        },
+        "thread": {
+            "label": "Inline writing conversation",
+            "editedSummary": "Generated {{count}} prose edits · {{task}}"
+        },
+        "history": {
+            "copy": "Copy"
+        },
+        "noModel": {
+            "railTitle": "No model connected yet",
+            "title": "No active model configured",
+            "desc": "Enable at least one model to use inline editing and chat. Keys are stored locally.",
+            "retry": "Check again",
+            "setup": "Configure models"
+        },
+        "editor": {
+            "expand": "Expand multiline editor",
+            "collapse": "Collapse editor"
+        },
+        "mention": {
+            "triggerHint": "Type @ for files/settings or $ for skills",
+            "title": "Reference work files or writing skills",
+            "filesGroup": "Settings & chapters",
+            "skillsGroup": "Writing skills",
+            "empty": "No matching files or skills",
+            "skillsTitle": "Writing skills",
+            "skillsEmpty": "No skills available"
+        },
+        "footer": {
+            "queueWhisper": "↵ Steer · {{mod}}↵ Later",
+            "expandedSendWhisper": "{{mod}}↵ Send",
+            "enqueue": "Queue",
+            "resumeQueue": "Resume",
+            "batchHint": "Accept all or revert all"
+        },
+        "float": {
+            "dock": "Dock",
+            "dockHint": "Dock to bottom cabin for multi-place editing and drawers",
+            "saveComment": "Save comment",
+            "saveCommentHint": "Save selection and note as an inline comment",
+            "rewriteThis": "Rewrite"
+        },
+        "away": {
+            "prompt": "A rewrite request is unfinished",
+            "streaming": "Rewriting a passage",
+            "review": "A rewrite is waiting for you",
+            "back": "Go back"
+        },
+        "lost": {
+            "draft": "This passage changed elsewhere, so the rewrite no longer fits",
+            "request": "This passage changed elsewhere, so your request was closed",
+            "copyDraft": "Copy rewrite",
+            "copyRequest": "Copy request",
+            "copied": "Copied",
+            "failed": "Could not copy, try again",
+            "draftAt": "Place {{numbers}} changed elsewhere, so its rewrite no longer fits",
+            "placeAt": "Place {{numbers}} changed elsewhere, so it was dropped"
+        },
         "settings": "Open settings",
         "continueRegion": "Continue writing",
-        "continue": "Continue writing",
         "continueNext": "Write the next passage",
-        "fromBeat": "Start from a beat",
         "beatsGroup": "Beats not written yet",
         "beatOption": "Beat {{order}} · {{text}}",
         "beatMark": "Beat {{order}} · {{text}}",
@@ -100,12 +265,323 @@
             }
         },
         "failure": {
-            "unconfigured": "No writing model is set up yet",
-            "auth": "The model service rejected this key",
+            "unconfigured": "No model is chosen for Main yet",
+            "unusable": "The chosen model can't be used right now",
+            "auth": "The model service key is missing or wrong",
             "quota": "The model service is out of quota",
             "rate-limit": "Too many requests; try again shortly",
             "network": "Can't reach the model service",
+            "too-many": "A message can cover at most 10 passages; leave some out before sending",
+            "no-agent": "Inline AI needs the Agent plugin, which isn't enabled",
             "provider": "The model returned nothing this time; try again"
+        },
+        "chapter": {
+            "waiting": "Starting…"
+        },
+        "moreWays": "More ways to rewrite",
+        "handle": {
+            "open": "Open inline editor",
+            "close": "Collapse inline editor",
+            "openComments": "Open inline editor, {{count}} unresolved comments",
+            "resume": "Expand pending changes ({{count}})"
+        },
+        "byPlan": "Following the chapter plan",
+        "byPlanInsert": "Continuing the text",
+        "refineLabel": "Further changes",
+        "showPlain": "Clean",
+        "showPlainShort": "Clean",
+        "placeholderMany": "How should these change?",
+        "placeholderComments": "Anything to add? Enter rewrites each passage by its comment",
+        "missing": "This place was not written",
+        "writeMissing": "Write it",
+        "appliedMany": "{{count}} places accepted",
+        "appliedSome": "{{count}} accepted, {{dropped}} discarded",
+        "untouchedComments": "{{count}} comment kept (marked text unchanged)",
+        "dropped": "All changes discarded",
+        "restore": "Bring back",
+        "places": {
+            "label": "Passages this message is about",
+            "add": "Include this text",
+            "go": "Place {{number}}: {{quote}}",
+            "drop": "Leave this passage out",
+            "next": "Next place",
+            "acceptAll": "Accept all",
+            "acceptAllCount": "Accept all ({{count}})",
+            "rejectAll": "Revert all",
+            "rejectAllCount": "Revert all ({{count}})",
+            "statusWriting": "Writing…",
+            "statusWaiting": "Queued",
+            "statusReady": "Ready",
+            "statusMissing": "Missing",
+            "full": "A message can cover at most {{count}} passages, counting the ones still being written",
+            "tooMany": "A message can cover at most {{count}} passages; leave some out before sending",
+            "overflow": "Up to {{limit}} places at once — rewriting the first {{limit}} comments; {{rest}} more waiting after this batch",
+            "overlapDeferred": "{{count}} overlapping comments deferred until after this batch",
+            "overflowAndOverlap": "Up to {{limit}} places at once — {{rest}} over the limit and {{overlap}} overlapping, waiting after this batch",
+            "switchContinue": "Keep writing instead",
+            "switchComments": "Rewrite by the {{count}} comments in this chapter",
+            "previous": "Previous passage",
+            "more": "{{count}} more",
+            "less": "Show less",
+            "ownNote": "Add a note for this one",
+            "noteLabel": "Note for passage {{number}}"
+        },
+        "acceptBlocked": {
+            "commentUnplaceable": "An unresolved comment has nowhere to attach, so nothing was accepted; resolve it or keep some text",
+            "unrepresentable": "This edit cannot be written back as Markdown, so nothing was accepted; revert or try another phrasing"
+        },
+        "talk": {
+            "label": "Earlier messages",
+            "renew": "New topic",
+            "plain": "Rework this",
+            "rewriting": "Rewriting",
+            "ready": "{{count}} to review",
+            "held": "The previous message was stopped",
+            "comments": "{{count}} comments",
+            "stopped": "Stopped before it finished",
+            "failed": "Nothing was written",
+            "refine": "Not right? Say what to change"
+        }
+    },
+    "measure": {
+        "label": "Characters per line",
+        "perLine": "{{count}} per line",
+        "atEnd": "{{count}} per line, as wide as it goes",
+        "unit": "ch",
+        "end": "max",
+        "fits": "room for {{count}}",
+        "full": "Full",
+        "fitsFull": "Wider than this pane; showing {{count}} per line"
+    },
+    "annotations": {
+        "zen": {
+            "label": "Marks",
+            "hideAll": "Hide every mark for now",
+            "hideAllHint": "Back to a plain page; your settings stay as they are",
+            "usual": "Shown as in your settings",
+            "notes": "Reminders between lines",
+            "notesHint": "Foreshadowing and who-knows-what notes under the line",
+            "comments": "Comments",
+            "commentsHint": "{{count}} in this chapter; click the mark after the text",
+            "commentsNone": "None in this chapter; select text to add one",
+            "settings": "Open writing and mark settings…"
+        },
+        "dialogue": {
+            "switchTitle": "Tint dialogue",
+            "switchHint": "Sets lines inside paired quotes apart from narration",
+            "title": "Dialogue",
+            "sample": "“Hi”"
+        },
+        "menu": {
+            "title": "Text marks",
+            "all": "Show text marks in this tab",
+            "count": "{{count}}",
+            "hidden": "Hidden",
+            "off": "Off",
+            "empty": "None yet",
+            "failed": "Unavailable",
+            "only": "Only",
+            "tabOnly": "This tab only, until you close it",
+            "reset": "Reset",
+            "saveFailed": "Could not save the setting",
+            "settings": "Colours and details…",
+            "hide": "Hide",
+            "show": "Show",
+            "tabOnlyShort": "This tab only"
+        },
+        "card": {
+            "loading": "Reading “{{title}}”",
+            "failed": "Couldn't read this",
+            "retry": "Try again",
+            "same": "{{count}} entries with this name"
+        },
+        "notes": "Notes under the lines"
+    },
+    "palette": {
+        "title": "Text colours",
+        "side": {
+            "label": "Paper",
+            "light": "Light",
+            "dark": "Dark"
+        },
+        "method": {
+            "title": "Style",
+            "speechWash": "Tint dialogue",
+            "nameWash": "Tint names",
+            "speechWashNote": "Colour names",
+            "nameWashNote": "Colour dialogue",
+            "speechWashHint": "Who is speaking stands out; names only change colour.",
+            "nameWashHint": "Names stand out. Good for chapters that are mostly dialogue."
+        },
+        "schemes": {
+            "title": "Palette",
+            "cinnabar": "Cinnabar",
+            "amber": "Amber",
+            "cinnabarNote": "Brick-red names on a warm tint",
+            "amberNote": "Amber names on a straw tint",
+            "ownNote": "Saved by you"
+        },
+        "changed": "{{name}} (changed)",
+        "strength": "Strength",
+        "byKind": "Colour by kind",
+        "colors": "Colours and strength",
+        "row": {
+            "speech": "Dialogue",
+            "name": "Names",
+            "person": "People",
+            "place": "Places",
+            "organization": "Organisations",
+            "thing": "Things and ideas",
+            "speechWashNote": "Tint behind dialogue",
+            "speechInkNote": "Dialogue text colour",
+            "nameWashNote": "Tint behind names",
+            "nameInkNote": "Name text colour",
+            "nameKindNote": "Set by kind below",
+            "personNote": "Characters",
+            "placeNote": "Locations",
+            "organizationNote": "Groups",
+            "thingNote": "Items and terms"
+        },
+        "strengthOf": "{{name}}: strength",
+        "colorOf": "{{name}}: change colour",
+        "faint": "May be hard to read on this paper",
+        "restore": "Restore",
+        "restoreOne": "Restore {{name}}",
+        "restoreTo": "Back to {{name}}",
+        "save": {
+            "open": "Save as new…",
+            "title": "Save as a palette",
+            "name": "Palette name",
+            "confirm": "Save",
+            "empty": "Enter a name",
+            "long": "Up to {{count}} characters",
+            "taken": "That name is taken",
+            "full": "Up to {{count}} palettes"
+        },
+        "remove": "Delete “{{name}}”",
+        "removeHint": "If it is in use, the text goes back to Cinnabar.",
+        "removeConfirm": "Delete",
+        "sample": {
+            "method": "[person:Mira] said, “Buy what you like.”",
+            "scheme": "“A cake for [person:Mira], [quiet:whatever she likes|Planted].”",
+            "rest": "“[caution:All those years, not one call|Thinks Mira stayed away]”",
+            "speech": "“Buy what you like.”",
+            "name": "[name:Mira] · “for [name:Tomas]”",
+            "person": "[person:Mira] · “about [person:Tomas]”",
+            "place": "[place:Bakery] · “at the [place:old pier]”",
+            "organization": "[organization:Harbour Guild] · “the [organization:Watch]”",
+            "thing": "[thing:The card] · “this [thing:brass key]”",
+            "mini": "“Hi, [person:Mira]”",
+            "narration": "[person:Mira] slipped past the [organization:Harbour Guild] and left [thing:the card] at the [place:bakery].",
+            "dialogue": "“Pocket money,” [person:Mira] said. “Whatever [person:Tomas] wants.”",
+            "schemeNarration": "[person:Mira] left [thing:the card] at the [place:bakery]."
+        },
+        "strengthAll": "Overall strength",
+        "strengthMarks": {
+            "light": "Light",
+            "middle": "Medium",
+            "strong": "Strong"
+        },
+        "byKindNote": "people, places, groups, things",
+        "more": "Other paragraphs and kinds",
+        "marksLink": {
+            "text": "What gets marked, and where cards appear:",
+            "open": "Text marks settings"
+        },
+        "recolor": "Colour",
+        "tag": {
+            "narration": "Narration",
+            "speech": "Dialogue",
+            "rest": "Others"
+        },
+        "pickHint": "Click dialogue or a name to change its colour"
+    },
+    "settingsSections": {
+        "marks": {
+            "title": "Text marks",
+            "description": "Which marks to show and where cards appear",
+            "keywords": "highlight, colour, names, dialogue"
+        }
+    },
+    "settingsPages": {
+        "palette": {
+            "title": "Text colours",
+            "keywords": "dialogue colour, name colour, cinnabar, amber, tint, strength, highlight"
+        }
+    },
+    "settings": {
+        "marks": {
+            "comments": {
+                "title": "Show comments in the text"
+            },
+            "enabled": {
+                "title": "Show text marks"
+            },
+            "cardPlace": {
+                "title": "Where the card appears",
+                "choices": {
+                    "beside": {
+                        "title": "Next to the name"
+                    },
+                    "right": {
+                        "title": "Right of the page"
+                    },
+                    "left": {
+                        "title": "Left of the page"
+                    }
+                }
+            },
+            "dialogue": {
+                "title": "Colour dialogue inside quotes"
+            },
+            "straightQuotes": {
+                "title": "Treat straight quotes as dialogue"
+            },
+            "method": {
+                "title": "Style",
+                "choices": {
+                    "speechWash": {
+                        "title": "Tint dialogue, colour names"
+                    },
+                    "nameWash": {
+                        "title": "Tint names, colour dialogue"
+                    }
+                }
+            },
+            "scheme": {
+                "title": "Palette"
+            },
+            "colors": {
+                "title": "Changed colours"
+            },
+            "schemes": {
+                "title": "Saved palettes"
+            },
+            "ink": {
+                "title": "Dialogue strength"
+            },
+            "wash": {
+                "title": "Name strength"
+            },
+            "byKind": {
+                "title": "Colour names by kind",
+                "description": "Separate colours for people, places, organisations and things"
+            },
+            "rest": {
+                "title": "Other paragraphs",
+                "choices": {
+                    "same": {
+                        "title": "Same strength"
+                    },
+                    "soft": {
+                        "title": "Slightly lighter"
+                    },
+                    "faint": {
+                        "title": "Much lighter"
+                    }
+                },
+                "description": "Paragraphs away from the cursor; the one you’re writing stays full"
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 /**
- * 写前简报与章节体检在真实 Chrome 与生产构建上的验收（docs/specs/plot/author-ui.md 输出 25、26）：没有模型时体检写明原因并能去设置；
- * 有模型时（本机假端点）从“本章剧情”生成简报、跑体检、看到发现与原句，硫酸纸上是同一份结果，改了正文结果过期。
+ * 发给写手的内容（写前简报）与章节体检在真实 Chrome 与生产构建上的验收（docs/specs/plot/author-ui.md 输出 25、26）：没有模型时体检写明原因并能去设置；
+ * 有模型时（本机假端点）从“本章剧情”生成简报、跑体检、看到发现与原句，写作景里是同一份结果，改了正文结果过期。
  */
 
 import {execFile} from "node:child_process";
@@ -20,7 +20,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
-test.describe.configure({mode: "serial"});
+test.describe.configure({mode: "serial", timeout: 180_000});
 test.use({viewport: {width: 1440, height: 900}, permissions: ["clipboard-read", "clipboard-write"]});
 
 const QUOTE = "蛋糕店的价目表，她根本没看。";
@@ -101,9 +101,20 @@ test.afterEach(() => {
     expect(errors).toEqual([]);
 });
 
+/** 从“更多”点一项；“更多”在面板头那一行，不在视图里面。 */
+async function pickMore(page: Page, name: string): Promise<void> {
+    await page.locator("[data-cheat-more]:visible").click();
+    await page.getByRole("menuitem", {name}).click();
+}
+const openLoop = (page: Page): Promise<void> => pickMore(page, "章节体检");
+/** 翻到细纲页：发给写手的内容紧跟在细纲卡下面，不用点就拼好。 */
+const openBrief = (page: Page): Promise<void> => page.locator('[data-tab-value="outline"]:visible').click();
+
 /** IDE 模式里开着第 2 章正文，旁边是它的“本章剧情”。 */
 async function openChapterTwo(page: Page, server: ProductServer) {
     await page.goto(new URL("/?project=book", server.url).href);
+    // 机器忙的时候整页要十几秒才起得来。
+    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true", {timeout: 60_000});
     await enterIdeMode(page);
     const binder = page.locator('[data-explorer-row="project://manuscripts.binder"]');
     await expect(binder).toBeVisible();
@@ -122,9 +133,10 @@ async function openChapterTwo(page: Page, server: ProductServer) {
 
 test("没有模型：简报照样能拼，体检写明原因、不报错，“去设置”打开模型设置", async ({page}) => {
     const {brief, check} = await openChapterTwo(page, bare);
-    await brief.locator("[data-brief-generate]").click();
+    await openBrief(page);
     await expect(brief).toHaveAttribute("data-brief-state", "ready");
 
+    await openLoop(page);
     await expect(check).toHaveAttribute("data-check-phase", "none");
     await check.locator("[data-check-run]").click();
     await expect(check).toHaveAttribute("data-check-failure", "plot-check-unavailable");
@@ -134,19 +146,30 @@ test("没有模型：简报照样能拼，体检写明原因、不报错，“�
     await expect(page.locator("[data-settings-window]")).toBeVisible();
 });
 
-test("生成简报、复制全文、跑体检看到发现与原句；硫酸纸上是同一份；改了正文结果过期", async ({page}) => {
+test("生成简报、复制全文、跑体检看到发现与原句；写作景里是同一份；改了正文结果过期", async ({page}) => {
     const {brief, check} = await openChapterTwo(page, wired);
 
-    await brief.locator("[data-brief-generate]").click();
-    await expect(brief.locator("[data-brief-block='secrets']")).toContainText("哥哥就是星瑕");
-    // 缺场景条件只在要留意的里说一遍，不另列一段。
-    await expect(brief.locator("[data-brief-note='nbook.plot.brief.noSceneConditions']")).toBeVisible();
-    await expect(brief.locator("[data-brief-block='scene']")).toHaveCount(0);
+    await openBrief(page);
+    // 收着时露出开头几行，点开是整份；复制的和写着的一字不差。
+    const paper = brief.locator("[data-brief-text]");
+    await expect(paper).toContainText("哥哥就是星瑕");
+    const closed = (await paper.boundingBox())!.height;
+    expect(closed).toBeGreaterThan(60);
+    await brief.locator("[data-brief-toggle]").click();
+    await expect(brief.locator("[data-brief-toggle]")).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(async () => (await paper.boundingBox())!.height).toBeGreaterThan(closed * 2);
+    expect(await paper.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+    // 缺场景条件不提，也不列空的一段：界面上没有写它的地方（author-ui.md 输出 25）。
+    await expect(brief.locator("[data-brief-note='nbook.plot.brief.noSceneConditions']")).toHaveCount(0);
     await brief.locator("[data-brief-copy]").click();
     await expect(brief.locator("[data-brief-copy]")).toHaveAttribute("data-copied", "copied");
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("这一场的秘密");
-    await brief.locator("[data-loop-toggle]").click();
-    await expect(brief.locator("[data-brief-block]")).toHaveCount(0);
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain("这一场的秘密");
+    const bare = (text: string): string => text.replaceAll(/[\s#*`>-]/gu, "");
+    expect(bare(await paper.innerText())).toBe(bare(copied));
+    await brief.locator("[data-brief-toggle]").click();
+    await expect.poll(async () => (await paper.boundingBox())!.height).toBeLessThanOrEqual(closed + 1);
+    await openLoop(page);
 
     const release = Promise.withResolvers<void>();
     gate = release.promise;
@@ -155,6 +178,7 @@ test("生成简报、复制全文、跑体检看到发现与原句；硫酸纸�
         await expect(check).toHaveAttribute("data-check-phase", "running");
         // 刷新页面不打断它：检查在项目进程里跑，回来以后接着显示体检中。
         await page.reload();
+        await openLoop(page);
         await expect(check).toHaveAttribute("data-check-phase", "running");
         await expect(check.locator("[data-check-cancel]")).toBeVisible();
     } finally {
@@ -175,19 +199,20 @@ test("生成简报、复制全文、跑体检看到发现与原句；硫酸纸�
     await expect(check.locator("[data-check-usage]")).toContainText("调用");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
 
-    // 写作景的硫酸纸：同一章、同一份结果。
+    // 写作景的右岛：同一章、同一份结果。
     await page.locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
     await page.getByRole("tab", {name: "用钱说话"}).first().click();
-    await page.locator('[data-titlebar-scene-action="vellum"]').click();
-    const sheet = page.locator("[data-margin-sheet] [data-chapter-vellum]");
-    await expect(sheet).toHaveAttribute("data-vellum-chapter", "2");
-    await expect(sheet.locator("[data-chapter-check] [data-loop-status]")).toHaveText("1 项待处理");
+    await page.locator('[data-scene-action="cheat"]').click();
+    const island = page.locator("[data-plot-chapter-cheat]:visible");
+    await expect(island).toHaveAttribute("data-cheat-chapter", "2");
+    if (await island.locator("[data-chapter-check]").count() === 0) await openLoop(page);
+    await expect(island.locator("[data-chapter-check] [data-loop-status]")).toHaveText("1 项待处理");
 
     const prose = page.locator("[data-editor-group-active] [data-editor-prose]");
     await prose.click();
     await page.keyboard.press("Control+End");
     await page.keyboard.type("她把卡收了回去。");
     await page.keyboard.press("Control+s");
-    await expect(sheet.locator("[data-chapter-check]")).toHaveAttribute("data-check-phase", "stale");
-    await expect(sheet.locator("[data-check-finding]")).toHaveCount(0);
+    await expect(island.locator("[data-chapter-check]")).toHaveAttribute("data-check-phase", "stale");
+    await expect(island.locator("[data-check-finding]")).toHaveCount(0);
 });

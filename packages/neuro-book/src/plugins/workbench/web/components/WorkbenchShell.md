@@ -11,8 +11,8 @@
 
 外壳根占满页面（父级给它确定的宽高），底色是主题的 `--shell-ground`（卡片主题里是窗体底；平铺的主题没有这个变量，用面板底色），字体 `--font-ui`。
 
-- 场景模式（`scenes`）：场景声明 `showStatusBar: false` 时（五个内置场景都是）不画状态栏，回到 IDE 模式自动恢复；声明 `focusEditor`（写作景）时编辑组收起面包屑与格式工具条（`EditorAreaContext.focus`），只留标签与稿面。浮动 Agent 的场景（`agentMode: "floating"`）里挂写作搭子：`companions` 给搭子来源、`companionHost` 给承载组件（`createCompanionHost`）；搭子固定定位在网格之外，形态（`float`、`dock`、`collapsed`）与位置存在场景 store；停靠形态经 `dockedWidth` 让主画布右侧让出同宽（让位后画布不足 840px 时不让位，搭子盖在上面），让位用 `--motion-move` 与 `--ease-layout` 过渡，减弱动效时不过渡。窗口窄于 640px 时没有自己展开过的搭子按收起呈现（场景 store，只改呈现）；消息视图浮着时不画搭子；胶囊发 `expand`，回到收起前的形态。搭子收起时外壳量出胶囊在右下角占的高度（`FloatingShell` 的收起锚点 `data-floating-shell-collapsed` 的高度加离底边的距离，再空 8px），经 `reportCompanionCorner` 交给页面根上的通知整列让到它上面，同一个量写在外壳根的 CSS 变量 `--workbench-corner-reserve` 上，供页面里贴右下角的浮钮让位；展开、离开浮动场景或没有胶囊时交 0。右岛开着时收着的搭子停到岛的左边（`--workbench-companion-shift`），不盖住岛的底栏。右侧按需打开的视图画成轻浮窗（`WorkbenchSceneFloat`）时视图的内容用 `Teleport` 送进窗里，实例不换；没拖动过的浮窗（它或搭子）占掉的宽度写在外壳根的 `--workbench-float-reserve` 上，写作景的稿纸有地方时让开。外壳根上 `data-workbench-mode` 写当前维度，`data-workbench-mode-ready` 在场景记录读完后为 `true`（读完之前按缺省的场景模式画）。主舞台的场景（`agentMode: "stage"`，Agent 景）里右栏的视图在 `ViewContext.stage` 上为真。
-- 标题栏与左岛落位（方案 A）：固定 44px，在树之外（[`WorkbenchTitleBar`](WorkbenchTitleBar.md)）；接入 `scenes` 后支持无底槽浮纸 `ViewSwitch`「场景（默认）↔ IDE」双维切换与 `workbench.scenes` 目录驱动的场景条（写作、设定、因果、编排、Agent、扮演；`≥ 1020px` 时 6 景全展，不足时整收为「当前场景 ▾」下拉）；场景动作由 `chrome.sceneActions` 按声明与公开状态算好，明暗按钮执行切换明暗的命令，生效的那一态由 `appearance` 给。场景模式下侧栏开关下沉到左岛顶行右端常显收起钮，左栏收起后在主区左上角自然露出轻盈展开钮（有标签条的主区嵌在标签条最左端，无标签条的主舞台用轻浮展开钮；无左岛的场景彻底不显示）；设置齿轮移出场景顶栏右段，保留在作品菜单、快捷键与左岛底部安静设置条（IDE 模式原有活动栏底部设置齿轮保持不动）。切换维度与场景时只对同一棵布局文档做非破坏投影，不重建已打开的编辑器标签或对话实例。
+- 场景模式（`scenes`）：六个内置场景在底部画 28px 最底细栏（[`WorkbenchSceneBottomBar`](WorkbenchSceneBottomBar.md)），禅模式连同它一起藏起，回到 IDE 模式切回 [`WorkbenchStatusBar`](WorkbenchStatusBar.md)（零像素改动）；声明 `focusEditor`（写作景）时编辑组收起面包屑与格式工具条（`EditorAreaContext.focus`），只留标签与稿面。浮动 Agent 的场景（`agentMode: "floating"`）里挂写作搭子：`companions` 给搭子来源、`companionHost` 给承载组件（`createCompanionHost`）；搭子固定定位在网格之外，并通过 `bottomInset` 让出最底细栏高度，形态（`float`、`dock`、`collapsed`）、位置与缩放出的大小存在场景 store；停靠形态经 `dockedWidth` 让主画布右侧让出同宽（让位后画布不足 840px 时不让位，搭子盖在上面），开着右岛、窗口又放不下两样时停靠先画成轻浮窗（`companionDockable`），记录不动；让位用 `--motion-move` 与 `--ease-layout` 过渡，减弱动效时不过渡。窗口窄于 640px 时没有自己展开过的搭子按收起呈现（场景 store，只改呈现）；消息视图浮着时不画搭子；胶囊发 `expand`，回到收起前的形态。搭子收起时外壳量出胶囊在右下角占的高度（`FloatingShell` 的收起锚点 `data-floating-shell-collapsed` 的高度加离底边的距离，再空 8px），经 `reportCompanionCorner` 交给页面根上的通知整列让到它上面（没有胶囊而最底细栏可见时也至少让出最底细栏加 8px），扣除最底细栏后的量写在外壳根的 CSS 变量 `--workbench-corner-reserve` 上，供页面里贴右下角的浮钮让位；展开、离开浮动场景或没有胶囊时 `--workbench-corner-reserve` 交 0。右岛开着时收着的搭子通过 `orbLeftInset` / `orbRightInset` / `orbTopInset`（未自管悬浮球的第三方搭子沿用 `--workbench-companion-shift`）留在编辑区舞台安全边界内，不盖住左栏、右岛、顶栏/标签栏或底栏；悬浮球被拖到左侧或上移让位后，`--workbench-corner-reserve` 归 0，不留无效右下角空白；没拖动过的轻浮窗由 `scene-floats.ts` 的 `spotForCompanion` 在岛的左边找地方，不盖别的窗与正在写的那一行，稿纸不再让。右侧按需打开的视图浮着时是投影里的一扇浮动窗（`scene-projection.ts` 的 `scene-float:<视图>`，不写进布局文档），停在哪、多大由外壳按画布与搭子算（`scene-floats.ts`），拖动、缩放写进场景 store；没拖动过的浮窗（它与搭子，搭子按缩放出的实际宽）占掉的宽度写在外壳根的 `--workbench-float-reserve` 上，写作景的稿纸有地方时让开。外壳根上 `data-workbench-mode` 写当前维度，`data-workbench-mode-ready` 在场景记录读完后为 `true`（读完之前按缺省的场景模式画）。主舞台的场景（`agentMode: "stage"`，Agent 景）里右栏的视图在 `ViewContext.stage` 上为真。
+- 标题栏与主画布场景动作（方案 A + scene-actions-r2）：顶栏固定 44px，在树之外（[`WorkbenchTitleBar`](WorkbenchTitleBar.md)）；接入 `scenes` 后支持无底槽浮纸 `ViewSwitch`「场景（默认）↔ IDE」双维切换与 `workbench.scenes` 目录驱动的场景条（写作、设定、因果、编排、Agent、扮演；`≥ 1020px` 时 6 景全展，不足时整收为「当前场景 ▾」下拉），场景模式与 IDE 模式顶栏右段统一为「场景 / IDE｜日夜、设置、头像」，换景三段 `0px` 位移、切换模式稳固对齐。场景动作由 `chrome.sceneActions` 按声明与公开状态算好，改由主画布头栏最右端承接（[`SceneActionStrip`](../../../../ui/menus/SceneActionStrip.md)）：带标签条的主区只在最右且最上编辑组的标签栏右端画一次（无打开标签时不画空白标签条，原位浮放于主画布右上角），无标签条主舞台由外壳在主画布右上角原位浮放承接。场景模式下侧栏开关下沉到左岛顶行右端常显收起钮，左栏收起后在主区左上角自然露出轻盈展开钮（有标签条的主区嵌在标签条最左端，无标签条或无标签空态用主区左上轻浮展开钮；无左岛的场景彻底不显示）。切换维度与场景时只对同一棵布局文档做非破坏投影，不重建已打开的编辑器标签或对话实例。
 - 活动栏：[`WorkbenchToolStrip`](WorkbenchToolStrip.md)，上段一项一个侧栏里的视图容器（`regionEntries`；Spec 输出 22、41），底段是 `chrome` 给的全局项。
 - 右轨：同一个 [`WorkbenchToolStrip`](WorkbenchToolStrip.md)（`region="auxiliarybar"`），画在表面的 `rail` 插槽里（Spec 输出 50）。场景把右栏升格成主舞台时它在右栏左边（投影的 `rails[].side`），`side` 随之给 `start`。一项一个右栏里的视图容器，没有底段；入口的点击、右键与活动栏同一套（`selectRegionEntry`、`openContainerMenu`）。
 - 右栏的自适应顶头：IDE 布局里没有右轨（Spec 输出 50 的“右栏的顶头”）。当右栏只有 **1 个**有成员的容器（默认新布局只有“对话”）时，自动隐藏第一层区域切换栏（`regionStrip("auxiliarybar")` 为 `null`），顶行 46px 全归该视图自己的单行 [`WorkbenchPanelHead`](WorkbenchPanelHead.md)；当右栏有 **2 个及以上**有成员的容器时，表面的 `strip` 插槽浮现 36px 第一层区域切换栏 [`WorkbenchAuxiliaryHeader`](WorkbenchAuxiliaryHeader.md)（严格只显示容器/工具名与待处理角标，绝不混入具体 Bot 人名或头像，且不合并下方视图头），下方第二层为 34px 活动视图自己的面板头。无论单视图还是多视图态，IDE 模式下对话视图的 Bot 名单浮层都锚定在该视图自己的面板头标题按钮上（浮层打开时给视图段 `rail` 加 `overlay: true`，收起后交回 `none`）。点第一层当前的一格不隐藏右栏；右栏切换容器时横着滚；只含一个视图的容器右键开“移动到”。
@@ -21,7 +21,7 @@
 - 工具面板：[`WorkbenchPanelHead`](WorkbenchPanelHead.md) 加视图内容（[`WorkbenchViewFrame`](WorkbenchViewFrame.md)）。视图动作由共享组件 [`TitleActions`](../../../../ui/menus/TitleActions.md) 画在面板头，按面板宽度算放几个按钮，其余收进“⋯”：一个截断的标签、其余只留图标的宽度总要留给标签带。
 - 视图的标题区（[`workbench/views.md`](../../../../../../../docs/specs/workbench/views.md) 输出 19）：只写标题的面板里，活动视图申请了标题区、实例就绪时，面板头改成三列，交来的位置按面板记下，再分给此刻在这块面板里的那个实例；视图换面板时旧面板头拆掉与新面板头画出的先后不定，按面板记就与先后无关。点标题时先记下面板收没收：收着只展开，展开着才通知视图；这时展开、收起走头上单独的展开标记（`toggle-fold`）。
 - 编辑区：提供者（`editorArea`，Spec 的“贡献点”里 `workbench.editor-area` 的形状）交三个组件，外壳这样挂：`head` 是每块编辑组的头（`panel-id`、`dragging-tab`、`frame-actions`）；`group` 是每个内容项一个（`panel-id`、`tab-id`、`context`，空的编辑组 `tab-id` 为 null；别的面板最大化盖住它时 `context.visible` 为假）；`host` 在外壳根上挂一次，交出标签的拖动（`attach-tab-drag`）。提供者换了才重挂。没有提供者时编辑组里是欢迎文字，那块面板有标签时写不可用的原因。
-- 状态栏：[`WorkbenchStatusBar`](WorkbenchStatusBar.md)。
+- 状态栏：IDE 模式画 [`WorkbenchStatusBar`](WorkbenchStatusBar.md)，场景模式画 [`WorkbenchSceneBottomBar`](WorkbenchSceneBottomBar.md)（左端干净留空，右端按需静默提示、写作景禅模式、写作统计与底部面板开关；禅模式整条藏起）。
 
 ## 交互
 
@@ -36,6 +36,8 @@
 - 用户要打开、却被窗口预算收走的分节临时盖住编辑区（Spec `workbench-layout` 输出 10）：判断与何时结束在 store 的 `overlayPanel`，这里照最大化画，头上换成一枚一直显示的“返回正文”。点它或再点当前容器的入口时退出并执行 `nbook.editor.focus`；用户发起的 `nbook.editor.open`、`nbook.editor.open-page` 成功后让开。
 - 状态栏的面板按钮执行 `set-part-hidden`；重试、放弃转给 store。
 - 焦点所在的面板看不见了（内容被停放，或整块面板不显示了：切走容器、隐藏区域、搬走）而焦点因此丢了：按 `focusLandings` 的先后找第一个看得见的落点，同一面板头上的标签、切走容器时新容器的第一个分节、侧轨（活动栏、右轨）或底部面板入口条里它那个容器的入口，都没有时外壳根（Spec 输出 16、42）。焦点没丢（比如还在刚按的活动栏入口上）或在外壳之外时不动。
+- 禅模式（场景 store 的 `state.zen`，由场景声明 `zen` 与命令 `nbook.view.toggle-zen` 开）：树还是那一棵，场景投影只留活动编辑组的稿纸，不改写存下的布局，所以退出原样回来。标题栏高度归零并 `inert`，表面给 `bare`，外壳根标 `data-zen`、把缝与软边的变量归零。顶上画 [`WorkbenchZenBar`](WorkbenchZenBar.md)，章节视图经 `Teleport` 送进 [`WorkbenchZenDirectory`](WorkbenchZenDirectory.md)，剧情还是那扇浮动窗，写作助手还是搭子，收着时不画胶囊。换状态的那一刻量稿面离窗口顶多远，经编辑区的 `context.zen` 交给稿纸，正在看的那一行不动；这一次网格不做过渡。指针贴到窗口左缘拉出目录，收掉后指针离开过左缘才再拉。
+- 禅模式的 Escape 一次收一层：里层的浮层与查找框自己处理，再依次是目录、剧情、写作助手，最后退出。焦点在正文里时不看 `defaultPrevented`：ProseMirror 对每个 Escape 都 `preventDefault`。
 - F6 由 `attachPaneFocus` 接到命令，调表面的 `moveFocus`。
 - 拖放的来源是视图标签、分节的标题、活动栏与入口条里的入口（只含一个视图的拖的是那个视图，含几个视图的拖的是容器）与编辑器标签，规则见 `layout-drag.ts` 与 Spec 的“拖动”；入口条上的落点同活动栏，并入的高亮与被拖入口的占位由外壳传给入口条（Spec 输出 45、46）。树里整块面板不能拖；浮动窗能整窗拖，头的空白处或它唯一的标签（Spec 输出 39）。外壳根登记 `WORKBENCH_FILE_DROP`：资源树的文件出树后问这里，判定与反馈同一份，提交归编辑器。实时布局的预览（Spec 输出 38）：长出新块时那一块是空位，不画头；并入时目标不动，盖一层 `--layout-merge-*`，别人的标签条上再加一条插入线。
 
@@ -54,8 +56,6 @@ type Props = {
     /** 写作搭子来源（`workbench.companions`）；没有时场景里不画搭子。与 `companionHost` 成对给。 */
     companions?: CompanionSource;
     companionHost?: Component;
-    /** 页边薄纸来源（`workbench.margin-sheets`）；场景声明 `marginSheet` 时把组件与开合经编辑区的 `context.marginSheet` 交过去。 */
-    marginSheets?: MarginSheetSource;
     /** 命令服务；必填。 */
     commands: CommandService;
     /** 视图的交付与加载；必填。 */
@@ -88,6 +88,12 @@ type Props = {
     dragCardRefresh?: LiveCardRefresh;
     /** 拖到四周时怎么分（设置 `nbook.workbench/dropSplit`）；缺省只分本窗口。 */
     dropSplit?: DropSplit;
+    /** 禅模式的稿纸（设置 `nbook.workbench/zenPaper`、`zenFocusParagraph`、`zenCenterLine`）；缺省标准宽、两项关。 */
+    zenPaper?: "narrow" | "standard" | "wide";
+    zenFocusParagraph?: boolean;
+    zenCenterLine?: boolean;
+    /** 在版面弹层里改了这几项：写进设置。 */
+    setZenPage?: (change: {paper?: "narrow" | "standard" | "wide"; focusParagraph?: boolean; centerLine?: boolean}) => void;
     /** 网格的诊断与被拒的提交（`grid-diagnostics.ts`，记成事件 `workbench.grid`）；必填，插件入口交 `recordGridIssues`。 */
     reportGridIssues: (issues: readonly WorkbenchGridIssue[]) => void;
 };

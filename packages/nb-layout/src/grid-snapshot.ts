@@ -27,7 +27,7 @@ import {GRID_LEGACY_SNAPSHOT_VERSION, GRID_MAX_DEPTH, GRID_MAX_NODES, GRID_SNAPS
 import {UNBOUNDED_EXTENT, ZERO_EXTENT, axisOf, normCollapse, normExtent, readExtent} from "./grid-geometry";
 import {restoreFailure} from "./grid-failure";
 
-type RuntimeRecord = {minimumSize: GridExtent; maximumSize: GridExtent; sizing?: GridSizing; rigid?: true; collapse?: SashCollapseState};
+type RuntimeRecord = {minimumSize: GridExtent; maximumSize: GridExtent; sizing?: GridSizing; rigid?: true; held?: true; collapse?: SashCollapseState};
 
 type ConstraintIndex = Map<string, RuntimeRecord>;
 
@@ -66,6 +66,7 @@ function currentConstraints<T>(current: GridNode<T> | null): {branches: Constrai
             maximumSize: {...node.maximumSize},
             sizing: node.sizing,
             ...(node.rigid === true ? {rigid: true} : {}),
+            ...(node.held === true ? {held: true} : {}),
             ...(node.collapse === undefined ? {} : {collapse: {...node.collapse}}),
         };
         if (node.kind === "leaf") {
@@ -159,6 +160,7 @@ export function parseSnapshot<T>(
             const sizing = resolved.sizing ?? constraints.leaves.get(candidate.id)?.sizing ?? "weight";
             // 刚性的来源和 `sizing` 一样：解析结果优先（`false` 也算给了），其次当前树；只有保留像素的叶记它。
             const rigid = sizing === "fixed" && (resolved.rigid ?? constraints.leaves.get(candidate.id)?.rigid) === true;
+            const held = sizing === "fixed" && (resolved.held ?? constraints.leaves.get(candidate.id)?.held) === true;
             const collapse = normCollapse(resolved.collapse ?? constraints.leaves.get(candidate.id)?.collapse);
             if (parentAxis && (size[parentAxis] < minimumSize[parentAxis] || size[parentAxis] > maximumSize[parentAxis])) {
                 clamped.push(candidate.id);
@@ -172,6 +174,7 @@ export function parseSnapshot<T>(
                 maximumSize,
                 sizing,
                 ...(rigid ? {rigid: true} : {}),
+                ...(held ? {held: true} : {}),
                 ...(collapse === undefined ? {} : {collapse}),
             };
         }
@@ -210,6 +213,7 @@ export function parseSnapshot<T>(
                 maximumSize: declared?.maximumSize ?? {...UNBOUNDED_EXTENT},
                 sizing: declared?.sizing ?? "weight",
                 ...(declared?.rigid === true ? {rigid: true} : {}),
+                ...(declared?.held === true ? {held: true} : {}),
                 ...(declared?.collapse === undefined ? {} : {collapse: {...declared.collapse}}),
                 children,
             };

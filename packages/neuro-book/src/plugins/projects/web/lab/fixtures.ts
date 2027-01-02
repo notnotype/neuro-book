@@ -1,4 +1,4 @@
-import {createSubjectFixture, defineLabFixture, defineSubjectFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import {createSubjectFixture, defineLabFixture, defineSubjectFixture, type LabFixture, type LabHostDriven} from "nbook/plugins/lab/web/scene-kit";
 import type BookshelfPage from "nbook/plugins/projects/web/components/BookshelfPage.vue";
 import {SHELF_ITEMS, SHELF_COVER_SRC, SHELF_NOW, SHELF_ITEM_REVISING} from "./shelf-fixture-data";
 import {withProjectsText} from "./projects-text";
@@ -11,6 +11,9 @@ import type BookCover from "nbook/plugins/projects/web/components/BookCover.vue"
 import type ShelfList from "nbook/plugins/projects/web/components/ShelfList.vue";
 import type TemplateStudioDialog from "nbook/plugins/projects/web/components/TemplateStudioDialog.vue";
 import {BUILTIN_TEMPLATE_INFOS, EXTENSION_TEMPLATE_INFO} from "./studio-fixture-data";
+import type BookFilesPage from "nbook/plugins/projects/web/components/BookFilesPage.vue";
+import type BookInfoDialog from "nbook/plugins/projects/web/components/BookInfoDialog.vue";
+import type BookVolume from "nbook/plugins/projects/web/components/BookVolume.vue";
 import type ProjectInfoDialog from "nbook/plugins/projects/web/components/ProjectInfoDialog.vue";
 import type FileBrowser from "nbook/plugins/projects/web/components/FileBrowser.vue";
 import type PathPickerDialog from "nbook/plugins/projects/web/components/PathPickerDialog.vue";
@@ -112,6 +115,36 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面", input: {props: {items: SHELF_ITEMS, now: SHELF_NOW}}},
         ],
         load: async () => withProjectsText(createSubjectFixture<typeof ShelfList>((await import("nbook/plugins/projects/web/components/ShelfList.vue")).default, {events: ["open", "open-new-window", "edit", "export", "remove", "create"], class: "w-full", runtimeProps: await covers()})),
+    }),
+    defineLabFixture<LabHostDriven<typeof BookInfoDialog>>({
+        component: "BookInfoDialog",
+        noInput: "窗口由夹具里的模型驱动，书在内存里，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "written", label: "写了一半的书；“笔记”是假的贡献，点它的按钮登记一处没保存的改动"},
+            {id: "empty", label: "刚建的空书：没有简介、颜色与封面"},
+            {id: "long", label: "书名与简介都很长"},
+            {id: "refused", label: "改什么都存不上"},
+            {id: "english", label: "英文界面"},
+        ],
+        load: async () => (await import("./book-info-fixture")).bookInfoFixture,
+    }),
+    defineLabFixture<typeof BookFilesPage>({
+        component: "BookFilesPage",
+        scenes: [
+            {id: "default", label: "展开看得到设置文件", input: {props: {path: "/home/writer/Documents/NeuroBook/changyexing"}}},
+            {id: "english", label: "英文界面", input: {props: {path: "/Users/writer/Documents/NeuroBook/lamplighter"}}},
+        ],
+        load: async () => withProjectsText(createSubjectFixture<typeof BookFilesPage>((await import("nbook/plugins/projects/web/components/BookFilesPage.vue")).default, {events: ["open-settings-file"], class: "w-full", runtimeProps: {readSettings: async () => "{\n    \"nbook.workbench/theme\": \"ink\"\n}\n"}})),
+    }),
+    defineLabFixture<typeof BookVolume>({
+        component: "BookVolume",
+        scenes: [
+            {id: "typeset", label: "没有封面图：按书名与颜色排一张", input: {props: {title: "长夜行", color: "#2f63a8", src: null}}},
+            {id: "long", label: "书名很长", input: {props: {title: "雪线以北的守灯人与那封永远不会寄到的信", color: "#8f3f2e", src: null}}},
+            {id: "image", label: "有封面图", input: {props: {title: "长夜行", color: "#2f63a8", src: SHELF_COVER_SRC}}},
+            {id: "mini", label: "左栏里的小书", input: {props: {title: "长夜行", color: "#2f63a8", src: null, size: "mini"}}},
+        ],
+        load: async () => createSubjectFixture<typeof BookVolume>((await import("nbook/plugins/projects/web/components/BookVolume.vue")).default, {events: [], class: ""}),
     }),
     defineLabFixture<typeof ProjectInfoDialog>({
         component: "ProjectInfoDialog",

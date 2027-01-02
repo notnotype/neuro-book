@@ -7,6 +7,7 @@ import {
     ORIGIN_POINTER_WINDOW_MS,
     captureDialogOrigin,
     dialogOriginOffset,
+    dialogTargetFrom,
     trackDialogOrigin,
 } from "./dialog-origin";
 
@@ -28,6 +29,18 @@ describe("dialogOriginOffset", () => {
         {name: "触发点很远也不设上限：面看得出从那里长出来", origin: {x: -500, y: 300}, expected: {x: -850, y: 0}},
     ])("$name", ({origin, expected}) => {
         expect(dialogOriginOffset(panel, origin)).toEqual(expected);
+    });
+});
+
+describe("dialogTargetFrom", () => {
+    const panel = {left: 300, top: 200, width: 400, height: 200};
+
+    it("起点就是指定的元素：中心重合、缩到同高", () => {
+        expect(dialogTargetFrom(panel, {left: 40, top: 10, width: 15, height: 20})).toEqual({x: -452.5, y: -280, scale: 0.1});
+    });
+
+    it("指定的元素不在画面上时没有起点，退回按下与焦点", () => {
+        expect(dialogTargetFrom(panel, {left: 0, top: 0, width: 0, height: 0})).toBeNull();
     });
 });
 

@@ -4,10 +4,10 @@
  * 复用真实的 `WorkbenchTitleBar`（内含 `WorkbenchSceneBar`）、`WorkbenchSurface`、`WorkbenchPanelHead`、
  * `WorkbenchToolStrip` 与 `WorkbenchStatusBar`，在 1440 / 1080 / 960 / 920 亮暗双态下呈现：
  * - 无底槽浮纸 `ViewSwitch`（8px 圆角、粗体预留宽、切换 0px 挪位）；
- * - 前置故事线「按章节自动」统一收紧为 28px 高、8px 圆角按钮；
+ * - 固定看着主线以外的故事线时，书名旁边淡淡写出线名；
  * - ≥ 1020px 时 6 景（含扮演）完整平铺展开，宽度不足整体收为「当前场景 ▾」下拉；
- * - 方案 A：顶栏左上干净留给《星瑕》，侧栏开关下沉到左岛头右端，收起后在主区左上角自然露出轻盈展开钮（无左岛的场景彻底不显示），
- *   设置齿轮移出场景顶栏右段并保留作品菜单与左栏底部入口，IDE 模式活动栏底设置齿轮保持不动。
+ * - 方案 A：顶栏左上干净留给《星瑕》，侧栏开关下沉到左岛头右端，收起后在主区左上角自然露出轻盈展开钮（无左岛的场景彻底不显示）；
+ * - 设置的齿轮挨着明暗按钮，两种模式一样。
  */
 import {
     applyGestureCommit,
@@ -31,6 +31,7 @@ import WorkbenchStatusBar from "nbook/plugins/workbench/web/components/Workbench
 import WorkbenchSurface from "nbook/plugins/workbench/web/components/WorkbenchSurface.vue";
 import WorkbenchTitleBar from "nbook/plugins/workbench/web/components/WorkbenchTitleBar.vue";
 import type {TitleBarSceneItem} from "nbook/plugins/workbench/web/components/WorkbenchTitleBar.vue";
+import SceneActionStrip from "nbook/ui/menus/SceneActionStrip.vue";
 import WorkbenchToolStrip from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
 import type {ToolStripEntry, ToolStripItem} from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
 import type {StripEntry} from "nbook/plugins/workbench/web/items/registry";
@@ -82,7 +83,6 @@ const mode = ref<WorkbenchMode>(props.scene === "scene-topbar-plan-a-ide" ? "ide
 const activeSceneId = ref("nbook.scene.writing");
 const sidebarCollapsed = ref(props.scene === "scene-topbar-plan-a-collapsed");
 const settingsOpen = ref(false);
-const vellumOpen = ref(false);
 const cheatOpen = ref(false);
 const appearance = ref<"light" | "dark">(typeof document !== "undefined" && document.documentElement.dataset.nbAppearance === "dark" ? "dark" : "light");
 
@@ -161,7 +161,7 @@ const showFloatingExpand = computed(() => mode.value === "scene" && activeScene.
 
 const MENUS = computed<MenuGroup[]>(() => {
     const entry = (id: string, label: string, shortcut: string | null = null) => ({
-        id, command: id, args: {}, label, enabled: true, reason: null, shortcut, checked: null, context: null, icon: null, placement: "inline" as const,
+        id, command: id, args: {}, label, enabled: true, reason: null, shortcut, checked: null, context: null, icon: null, showLabel: false, placement: "inline" as const,
     });
     return [
         {id: "file", label: english ? "File" : "文件", sections: [[entry("save", english ? "Save" : "保存", "Ctrl+S")]]},
@@ -172,16 +172,17 @@ const MENUS = computed<MenuGroup[]>(() => {
 });
 
 const LEADING_ITEMS = computed<StripEntry[]>(() => [{
-    id: "nbook.canon.line",
+    id: "nbook.canon.pinned-line",
     title: english ? "Story Line" : "故事线",
     alignment: "left",
     order: 10,
     priority: 50,
-    command: {id: "nbook.canon.pick-line", args: {}},
-    text: english ? "Auto by chapter" : "按章节自动",
-    tooltip: english ? "Follow each chapter's timeline automatically" : "哪一章讲哪条线，就看哪条线",
-    state: "normal",
-    icon: null,
+    command: {id: "nbook.canon.unpin-line", args: {}},
+    dismisses: true,
+    text: english ? "Viewing “After the Loop”" : "在看「回溯以后」",
+    tooltip: english ? "Click to stop viewing this storyline" : "点一下，不再固定看这条线",
+    state: "warning",
+    icon: {name: "i-lucide-git-branch", spin: false, muted: false},
     hover: null,
     disabledReason: null,
 }]);
@@ -189,12 +190,11 @@ const LEADING_ITEMS = computed<StripEntry[]>(() => [{
 const SCENE_ACTIONS = computed<ShownSceneAction[]>(() => {
     if (activeSceneId.value === "nbook.scene.writing") {
         return [
-            {id: "vellum", title: english ? "Vellum" : "硫酸纸", icon: "i-lucide-sticky-note", pressed: vellumOpen.value, badge: null, dot: false, disabledReason: null},
-            {id: "cheat", title: english ? "Chapter Plot" : "本章剧情", icon: "i-lucide-scroll-text", pressed: cheatOpen.value, badge: null, dot: false, disabledReason: null},
+            {id: "cheat", title: english ? "Chapter Plot" : "本章剧情", icon: "i-lucide-scroll-text", pressed: cheatOpen.value, floating: false, badge: null, dot: true, disabledReason: null},
         ];
     }
     if (activeSceneId.value === "nbook.scene.canon") {
-        return [{id: "pending", title: english ? "Pending" : "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 3, dot: false, disabledReason: null}];
+        return [{id: "pending", title: english ? "Pending" : "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 3, hasBadge: true, dot: false, disabledReason: null}];
     }
     if (activeSceneId.value === "nbook.scene.roleplay") {
         return [
@@ -223,7 +223,6 @@ const activityEntries = computed<ToolStripEntry[]>(() => regionEntries(effective
 
 const activityItems = computed<ToolStripItem[]>(() => [
     {id: "profile", title: english ? "Profile" : "个人资料尚未开放", icon: "i-lucide-user", interactive: false, pressed: null, disabledReason: null},
-    {id: "settings", title: message("titlebar.settings"), icon: "i-lucide-settings", interactive: true, pressed: settingsOpen.value, disabledReason: null},
 ]);
 
 const CHAPTERS = [
@@ -266,7 +265,6 @@ function onPanelAction(actionId: string): void {
 }
 
 function onSceneAction(actionId: string): void {
-    if (actionId === "vellum") vellumOpen.value = !vellumOpen.value;
     if (actionId === "cheat" || actionId === "radar") cheatOpen.value = !cheatOpen.value;
 }
 
@@ -298,13 +296,11 @@ function onGestureCommit(before: Readonly<Record<string, GridExtent>>, after: Re
                 :mode="mode"
                 :scenes="SCENES"
                 :active-scene-id="activeSceneId"
-                :scene-actions="SCENE_ACTIONS"
                 :appearance="appearance"
                 :settings="{open: settingsOpen}"
                 @select-scene="(id) => (activeSceneId = id)"
                 @set-mode="(next) => (mode = next)"
                 @toggle-part="onTogglePart"
-                @run-scene-action="onSceneAction"
                 @set-appearance="onSetAppearance"
                 @toggle-settings="settingsOpen = !settingsOpen"
             />
@@ -343,7 +339,7 @@ function onGestureCommit(before: Readonly<Record<string, GridExtent>>, after: Re
                         :entries="activityEntries"
                         :items="activityItems"
                         @select="sidebarCollapsed = !sidebarCollapsed"
-                        @run-item="(id) => { if (id === 'settings') settingsOpen = !settingsOpen; }"
+
                     />
                 </template>
                 <template #statusbar>
@@ -378,6 +374,13 @@ function onGestureCommit(before: Readonly<Record<string, GridExtent>>, after: Re
                                     <span class="truncate">{{ english ? "Ch. 2 · Salt Fog Harbor" : "第二章 · 盐雾港的来信" }}</span>
                                 </button>
                             </div>
+                            <SceneActionStrip
+                                v-if="mode === 'scene' && SCENE_ACTIONS.length > 0"
+                                class="ml-auto mr-2 self-center"
+                                :actions="SCENE_ACTIONS"
+                                divider
+                                @run="onSceneAction"
+                            />
                         </template>
                     </div>
                     <WorkbenchPanelHead
@@ -416,20 +419,6 @@ function onGestureCommit(before: Readonly<Record<string, GridExtent>>, after: Re
                         <div class="plan-a-sidebar__stats">
                             <span>{{ english ? "17,560 words · Today +1,240" : "全书 1.7 万字 · 今日 +1,240" }}</span>
                         </div>
-                        <footer v-if="mode === 'scene'" class="plan-a-sidebar__foot" data-scene-sidebar-foot>
-                            <button
-                                type="button"
-                                class="plan-a-sidebar__settings nb-ui-focus-ring nbook-toggle"
-                                :aria-label="message('titlebar.settings')"
-                                :title="message('titlebar.settings')"
-                                :aria-pressed="settingsOpen"
-                                data-scene-sidebar-settings
-                                @click="settingsOpen = !settingsOpen"
-                            >
-                                <span class="i-lucide-settings size-3.5 shrink-0" aria-hidden="true"></span>
-                                <span>{{ message("titlebar.settings") }}</span>
-                            </button>
-                        </footer>
                     </div>
                     <div v-else-if="contentKey === `view:${CHAT_VIEW}`" class="plan-a-aux">
                         <div class="plan-a-aux__card">
@@ -611,35 +600,6 @@ function onGestureCommit(before: Readonly<Record<string, GridExtent>>, after: Re
     color: var(--text-muted);
     font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
-}
-
-.plan-a-sidebar__foot {
-    display: flex;
-    flex: none;
-    align-items: center;
-    margin-inline: var(--space-3);
-    padding-block: var(--space-1);
-    border-top: var(--border-w) solid var(--divider);
-}
-
-.plan-a-sidebar__settings {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding-inline: 8px;
-    border: 0;
-    border-radius: var(--radius-button-md);
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    cursor: pointer;
-}
-
-.plan-a-sidebar__settings:hover {
-    background: var(--workbench-wash-hover);
-    color: var(--text-main);
 }
 
 .plan-a-prose {

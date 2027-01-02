@@ -127,6 +127,11 @@ export function editorStatusItems(area: Readonly<ShallowRef<EditorArea | null>>,
         },
         [WORD_COUNT_ITEM]: {
             text: () => text.t(editorText("status.words", {count: wordCount()})),
+            measure: () => {
+                const document = area.value?.activeDocument.value ?? null;
+                if (document === null || (document.status.value !== "ready" && document.status.value !== "deleted")) return null;
+                return {of: document.target.value.path, count: wordCount()};
+            },
         },
         [EDITOR_STATUS_ITEM]: {
             text: () => {

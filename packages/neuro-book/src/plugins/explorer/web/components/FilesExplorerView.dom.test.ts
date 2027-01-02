@@ -29,6 +29,26 @@ function view(props: Record<string, unknown> = {}, locale: DisplayLocale = "zh-C
 }
 
 describe("FilesExplorerView", () => {
+    it("头上的查找：按钮与树上的 / 打开，有字时结果替换树，点结果先看看、双击留下，Escape 关掉", async () => {
+        const head = {title: document.createElement("div"), afterTitle: document.createElement("div"), end: document.createElement("div")};
+        document.body.append(head.title, head.afterTitle, head.end);
+        const closed = {open: false, query: "", matches: null, truncated: false, failed: false};
+        const wrapper = view({headSlots: head, find: closed});
+        head.end.querySelector<HTMLElement>("[data-explorer-find]")!.click();
+        await wrapper.get("[role=tree]").trigger("keydown", {key: "/"});
+        expect(wrapper.emitted("find-toggle")).toEqual([[true], [true]]);
+        await wrapper.setProps({find: {...closed, open: true, query: "旧账", matches: [{address: "project://m/00004-旧账.md", name: "00004-旧账.md", folder: "m"}]}});
+        expect(wrapper.find("[role=tree]").exists()).toBe(false);
+        const match = wrapper.findAll("button").find((button) => button.text().includes("00004-旧账.md"))!;
+        await match.trigger("click");
+        await match.trigger("dblclick");
+        expect(wrapper.emitted("find-open")).toEqual([["project://m/00004-旧账.md", false], ["project://m/00004-旧账.md", true]]);
+        head.end.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        expect(wrapper.emitted("find-toggle")?.at(-1)).toEqual([false]);
+        wrapper.unmount();
+        for (const element of Object.values(head)) element.remove();
+    });
+
     it("还没就绪时树换成加载中，按状态播报；视图里不再画自己的工具栏", async () => {
         const wrapper = view();
         expect(wrapper.find("[role=toolbar]").exists()).toBe(false);

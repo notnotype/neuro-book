@@ -55,7 +55,7 @@ const props = withDefaults(defineProps<{
     deletable?: boolean;
     /** 可选的线（输出 34）；只有主线时“在看”不提线。 */
     lineOptions?: readonly LineOption[];
-    /** 窗口在看的线；空串是按章节自动。 */
+    /** 窗口在看的线；空串是跟着当前章。 */
     line?: string;
     /** 这一页按自己的位置实际读的线。 */
     resolvedLine?: string;
@@ -165,7 +165,7 @@ const onMenu = (id: string): void => {
 /** 展开与否只跟这一次打开的页面，不进标签状态：位置写在胶囊上，收着也看得到。 */
 const timeOpen = ref(false);
 const TIME_ID = `canon-entry-time-${useId()}`;
-/** 按章节自动：窗口的线是空串，下拉里要一个非空的值。 */
+/** 跟着当前章：窗口的线是空串，下拉里要一个非空的值。 */
 const AUTO_LINE = "auto";
 const lineChoices = computed(() => [{value: AUTO_LINE, label: text("viewPoint.follow")}, ...props.lineOptions.map((option) => ({value: option.id, label: option.name ?? text("line.main")}))]);
 const chosenLine = computed(() => (props.line === "" ? AUTO_LINE : props.line));

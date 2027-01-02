@@ -10,10 +10,13 @@ import {boundText} from "nbook/shared/use-plugin-text";
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
+import {PROSE_SAMPLE_NS, PROSE_SAMPLE_WORDS} from "./prose-sample";
+
 export function providePlotText(scene: string): PlotText {
     const engine = createHostTextEngine({locale: scene.endsWith("-english") ? "en-US" : "zh-CN"});
     engine.register("nbook.canon", canonCatalogs.catalogs, canonCatalogs.source);
     engine.register("nbook.plot", plotCatalogs.catalogs, plotCatalogs.source);
+    engine.register(PROSE_SAMPLE_NS, PROSE_SAMPLE_WORDS, "zh-CN");
     provideHostText(engine.port);
     return boundText(engine.port, PLOT_TEXT_NAMESPACE);
 }

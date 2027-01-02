@@ -396,11 +396,20 @@ describe("Spec projects 输出 17、18：书架（nbook.projects/projects 版本
         });
     });
 
-    it("运行中的作品先 counting（带上次的快照）再 fresh；宽限期里按记录为 stale；停止时写下最后一次，停止后在书架上看得到", async () => {
+    it("运行中的作品先 counting（带上次的快照）再 fresh；排除 reference/；宽限期里按记录为 stale；停止时写下最后一次，停止后在书架上看得到", async () => {
         const {h, projects} = await setup(async (paths) => {
             writeStats(paths.stateRoot, [{id: paths.project.id, value: snapshot({words: 50, baseline: 20, date: HARNESS_TODAY})}]);
-            // 足够多的文件让书架第一次问到时首扫还没完成。
-            for (let chapter = 1; chapter <= 400; chapter += 1) await writeFile(join(paths.project.path, `第${String(chapter)}章.md`), "字".repeat(1000));
+            const binderDir = join(paths.project.path, "manuscripts.binder");
+            await mkdir(binderDir, {recursive: true});
+            const chapters: string[] = [];
+            // 足够多的章节让书架第一次问到时首扫还没完成。
+            for (let chapter = 1; chapter <= 400; chapter += 1) {
+                chapters.push(`<chapter id="${String(chapter)}"/>`);
+                await writeFile(join(binderDir, `${String(chapter).padStart(5, "0")}-第${String(chapter)}章.md`), "字".repeat(1000));
+            }
+            await writeFile(join(binderDir, "binder.xml"), `<binder nextId="401">${chapters.join("")}</binder>`);
+            await mkdir(join(paths.project.path, "reference"), {recursive: true});
+            await writeFile(join(paths.project.path, "reference", "参考资料.md"), "字".repeat(50_000));
         });
         const lease = leaseOf(await h.manager.acquire("book", "window-1"));
         expect(await projects.shelf({})).toMatchObject({ok: true, value: [{state: "running", stats: {freshness: "counting", words: 50, today: 30}}]});
@@ -410,7 +419,7 @@ describe("Spec projects 输出 17、18：书架（nbook.projects/projects 版本
             return shelf.ok && shelf.value[0]?.stats.freshness === "fresh" && shelf.value[0].stats.words === total;
         });
 
-        await writeFile(join(h.project.path, "第1章.md"), "改了");
+        await writeFile(join(h.project.path, "manuscripts.binder", "00001-第1章.md"), "改了");
         await waitUntil("运行中的修改", async () => {
             const shelf = await projects.shelf({});
             return shelf.ok && shelf.value[0]?.stats.words === total - 1000 + 2;
@@ -421,7 +430,7 @@ describe("Spec projects 输出 17、18：书架（nbook.projects/projects 版本
 
         h.clock.advance(GRACE_MS);
         await revoked(lease);
-        expect(await projects.shelf({})).toMatchObject({ok: true, value: [{state: "stopped", stats: {freshness: "stale", words: total - 1000 + 2, last: {address: "project://第1章.md", excerpt: "改了"}}}]});
+        expect(await projects.shelf({})).toMatchObject({ok: true, value: [{state: "stopped", stats: {freshness: "stale", words: total - 1000 + 2, last: {address: "project://manuscripts.binder/00001-第1章.md", excerpt: "改了"}}}]});
     }, 30_000);
 
     it("一部作品的身份文件坏了只影响它自己：作品信息为 null、统计照常，并记诊断；不合规的字段当作没有并记 project.metadata.invalid", async () => {

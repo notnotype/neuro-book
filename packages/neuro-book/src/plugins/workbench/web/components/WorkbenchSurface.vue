@@ -12,10 +12,11 @@ import type {Directive} from "vue";
 
 import {cardInset, cardInsetPx, cardOutline, FLAT_CARDS, joinedToBar, layoutCardEdges, leafIdsOf, maximizedCardEdges, sashKindOf} from "../shell/adjacency";
 import type {CardBar, CardEdges, CardSide, CardSpacing} from "../shell/adjacency";
-import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
+import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT, SHELL_SIDEBAR_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
 import {panelHeadHeights} from "../state/layout-constraints";
 import {layoutContents, panelTabDomId, panelTabpanelDomId, panelTitleDomId} from "../state/layout-present";
 import "./hover-actions.css";
+import "nbook/ui/sidebar/sidebar-paper.css";
 
 const ACTIVITY_BAR = "activitybar";
 const STATUS_BAR = "statusbar";
@@ -43,6 +44,10 @@ const props = withDefaults(defineProps<{
     ownHeads?: ReadonlyMap<string, number>;
     /** 实时布局预览里的空位：这块什么都不画，露出窗体底（输出 38）。 */
     slotPanel?: string | null;
+    /** 场景里不画的面板：分节的头高按剩下几节算（`panelHeadHeights`），和投影用的是同一份。 */
+    sceneHidden?: ReadonlySet<string>;
+    /** 从场景右侧视图里分出来的几面（shell 规格输出 46）：标题与内容那张白纸上的字对齐。 */
+    sceneParts?: ReadonlySet<string>;
     /** 拿起的内容项（实时布局）：预览把来源摘掉时网格自己留住它（`NestedGrid` 的 `lifted`）。矩形由 `placeLifted` 写。 */
     lifted?: {readonly key: string} | null;
     /** 拖动进行中：网格不留着离开的叶缩回去（`NestedGrid` 的 `dragging`）。 */
@@ -53,12 +58,16 @@ const props = withDefaults(defineProps<{
     floats?: ReadonlyArray<GridFloatInput>;
     /** 不画标签条的主画布编辑组 id（如因果/编排景）：切换瞬间同步按 0 头高排版，不等 ResizeObserver 晚一帧回调导致主区竖跳 40px。 */
     stagePanel?: string | null;
+    /** 其余不画标签条的编辑组 id（如场景模式无打开标签的空画布）：同样同步按 0 头高排版。 */
+    headlessEditorPanels?: ReadonlySet<string>;
+    /** 不留卡片的缝：禅模式里唯一的那块编辑组铺满窗口。颜色、圆角与投影的变量由外壳写。 */
+    bare?: boolean;
     /**
      * 切换容器时卡片不动、里面的内容滚过去（输出 42，网格的交换）：和那次提交在同一个同步段里给，`token` 变了才算新的。缝宽与裁切窗由这里按主题补上：
      * 内容裁在这一列的卡片里，滑走的与换上来的之间隔一条缝。
      */
     swap?: Omit<GridSwap, "gap" | "window"> | null;
-}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, swap: null});
+}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, sceneHidden: () => new Set<string>(), sceneParts: () => new Set<string>(), lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, headlessEditorPanels: () => new Set<string>(), bare: false, swap: null});
 
 const emit = defineEmits<{
     (event: "extent", extent: GridExtent | null): void;
@@ -117,7 +126,8 @@ let themeObserver: MutationObserver | null = null;
 const cardSpacing = shallowRef<CardSpacing>(FLAT_CARDS);
 function readCardSpacing(): void {
     const root = rootEl.value;
-    if (root === null) return;
+    // 只剩一张铺满的纸时缝与软边都是 0，由样式给；几何这一半留着平时的数，进出时整棵布局不用为它再算一遍。
+    if (root === null || props.bare) return;
     const style = getComputedStyle(root);
     const read = (name: string): number => {
         const value = Number.parseFloat(style.getPropertyValue(name));
@@ -142,6 +152,13 @@ const gridSwap = computed<GridSwap | null>(() => {
     const inset = [cardInsetPx(column.top, "block", spacing), cardInsetPx(column.right, "inline", spacing), cardInsetPx(column.bottom, "block", spacing), cardInsetPx(column.left, "inline", spacing)] as const;
     return {...props.swap, gap, window: {inset, radius: cornersOf(column)}};
 });
+// 里面可能换过主题。等到下一帧再读：当场读会让浏览器在一堆改动中间多排一遍版。
+let spacingFrame = 0;
+watch(() => props.bare, (bare) => {
+    cancelAnimationFrame(spacingFrame);
+    if (!bare) spacingFrame = requestAnimationFrame(readCardSpacing);
+});
+onBeforeUnmount(() => cancelAnimationFrame(spacingFrame));
 onMounted(() => {
     readCardSpacing();
     themeObserver = new MutationObserver(readCardSpacing);
@@ -218,7 +235,7 @@ const vEditorHead: Directive<HTMLElement> = {
  */
 function resolveEditorHeadHeight(panel: string): number {
     const measured = editorHeadHeights.value[panel];
-    if (panel === props.stagePanel) {
+    if (panel === props.stagePanel || props.headlessEditorPanels.has(panel)) {
         if (measured === undefined || measured === EDITOR_HEAD_ONE_ROW) return 0;
         return measured;
     }
@@ -232,7 +249,7 @@ const contents = computed(() => {
     // 垫底的分节（投影的 `fillers`，一列全部收起时最后一节，输出 11）外框拉到了底，内容层会按外框摆出它的内容：它仍是收起的，内容不显示、不可交互。
     // 只给垫底的：别的收起的分节外框只有标题行高，被拉开时内容在拖动中就出现（输出 12）。
     const fillers = props.projection.fillers;
-    const laid = layoutContents(props.doc, resolveEditorHeadHeight, headless.value, {auxiliaryStrip: hasAuxiliaryStrip.value});
+    const laid = layoutContents(props.doc, resolveEditorHeadHeight, headless.value, {auxiliaryStrip: hasAuxiliaryStrip.value, hidden: props.sceneHidden});
     // 编辑器标签切得勤、正文大：没选中时也留着排版，选中那一下不现排（`ui/nested-grid` 的停放）。
     return laid.map((item) => {
         const keepLaidOut = props.doc.panels[item.leaf]?.role === "editor" ? {keepLaidOut: true} : {};
@@ -242,11 +259,19 @@ const contents = computed(() => {
 /** 工具面板的头高（输出 52 的“岛顶行”）：右栏出现第一层区域切换栏时，右栏顶节退为第二层紧凑头高；头自己按 `--workbench-panel-head-height` 画。 */
 const headHeightOf = computed(() => panelHeadHeights(props.doc, {
     auxiliaryStrip: hasAuxiliaryStrip.value,
+    hidden: props.sceneHidden,
 }));
+const SCENE_TITLE_INSET = "24px";
 /** 岛顶行（右栏有切换栏时是它下面那一行）的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
 const headStyleOf = (id: string): Record<string, string> => {
     const height = headHeightOf.value(id);
-    return {"--workbench-panel-head-height": `${String(height)}px`, ...(height === SHELL_ISLAND_HEAD_HEIGHT || height === SHELL_AUXILIARY_TIER2_HEAD_HEIGHT ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
+    // 头底边那条线只有白纸面板要：它分开的是同一张白纸上的头和消息流。别的头和内容靠底色与留白分开，内容自己带纸卡时再画线就是双线。
+    const divider: Record<string, string> = props.paperPanels.has(id) ? {"--workbench-head-divider": "var(--divider)"} : {};
+    // 视图自己写的标题跟着用分节标题的宋体（面板头写的那些见 WorkbenchPanelHead 的分节头样式），同一列里几节一个样。
+    const section: Record<string, string> = regionOf(props.doc, id) === "sidebar" ? {"--workbench-head-title-font": "var(--font-display)", "--workbench-title-inset-after": "var(--workbench-title-inset)"} : {};
+    // 内容是离边一截的白纸，标题与纸上的字左缘对齐。
+    if (props.sceneParts.has(id)) return {"--workbench-panel-head-height": `${String(height)}px`, "--workbench-title-inset": SCENE_TITLE_INSET, "--workbench-title-inset-after": SCENE_TITLE_INSET};
+    return {...divider, ...section, "--workbench-panel-head-height": `${String(height)}px`, ...([SHELL_SIDEBAR_ISLAND_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT, SHELL_AUXILIARY_TIER2_HEAD_HEIGHT].includes(height) ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
 };
 /** 最大化盖住除条与侧轨以外的全部（输出 13、50）。 */
 const maximizedLeaf = computed(() => (props.maximized === null ? null : {leaf: props.maximized, exclude: [...BARS, ...props.projection.rails.map((rail) => rail.leaf)]}));
@@ -715,6 +740,7 @@ defineExpose({
         class="workbench-surface"
         tabindex="-1"
         data-workbench-surface
+        :data-part-held="floats.some((float) => float.gesture === 'move' && sceneParts.has(float.id)) ? '' : undefined"
         @pointerover="pointerLeaf = leafOf($event.target)"
         @pointerleave="pointerLeaf = null"
         @focusin="onFocusIn"
@@ -828,6 +854,122 @@ defineExpose({
 .workbench-surface :deep(.nb-grid-content[data-float]) {
     --shell-card-radius: var(--layout-card-radius);
     --workbench-card-shadow: none;
+}
+
+/* 场景右侧的视图浮在稿纸上（docs/specs/ui/workbench-shell.md 输出 46）：和稿面上别的浮层一样的圆角与投影，底色接近稿纸，靠它们分出层次。 */
+.workbench-surface :deep(.nb-grid-frame[data-leaf^="scene-float:"]) {
+    --part-radius: var(--radius-window);
+    /* 内层卡片不再继承动态圆角变量，由带 `overflow: clip` 的外框直接裁切，圆角过渡只算外框本身。 */
+    --shell-card-radius: 0px;
+    --nb-layout-card-radius: var(--radius-window);
+    --nb-layout-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), var(--shadow-float);
+    border-radius: var(--part-radius);
+}
+
+.workbench-surface :deep(.nb-grid-content[data-content-leaf^="scene-float:"]) {
+    --part-radius: var(--radius-window);
+    /* 内容层自带 `overflow: clip` 直接按 `--part-radius` 裁切，不经可继承的 `--shell-card-radius` 传进整棵卡片子树。 */
+    --shell-card-radius: 0px;
+    border-end-start-radius: var(--part-radius);
+    border-end-end-radius: var(--part-radius);
+}
+
+/* 自绘头的浮窗内容顶到上缘，四个角都是窗的圆角；包一层 `:where` 让特异性不压过下面的落回与起拖规则。 */
+.workbench-surface :deep(.nb-grid-content[data-content-leaf^="scene-float:"]:where(:has(> .nb-grid-content__body > .workbench-surface__content > .workbench-surface__content-clip[data-own-head]))) {
+    border-start-start-radius: var(--part-radius);
+    border-start-end-radius: var(--part-radius);
+}
+
+/*
+ * 从场景右侧视图里分出来的一面拿在手里时像被轻轻抬起：大一点点、影子深一层，松手落回去。外框、内容与按钮是三层，各自绕手抓住的那一点（`--part-grab-*`，外壳直接写在这三层上）放大，矩形一样所以对得齐，那一点一直在手下。
+ * 拿起与放下只过渡这几样，位置照样跟手。圆角与抓点均登记为不继承，过渡与写入只影响这三层外壳元素自身，不向卡片内容子树传播。
+ */
+@property --part-radius {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --part-from-radius {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 12px;
+}
+
+@property --part-grab-x {
+    syntax: "<length-percentage>";
+    inherits: false;
+    initial-value: 50%;
+}
+
+@property --part-grab-y {
+    syntax: "<length-percentage>";
+    inherits: false;
+    initial-value: 50%;
+}
+
+.workbench-surface {
+    --part-lift-scale: 1.018;
+    /* 层数与静止时的那条相同，过渡才是一层变一层；少一层就从没有影子重新长出来。 */
+    --part-lift-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 30%, transparent), var(--shadow-float-dragging);
+}
+
+.workbench-surface :deep(:is(.nb-grid-frame[data-leaf^="scene-float:"], .nb-grid-content[data-content-leaf^="scene-float:"], .nb-grid-float-chrome[data-float-chrome^="scene-float:"]):is(:not([data-moving]), [data-part-landing])) {
+    transform-origin: var(--part-grab-x, 50%) var(--part-grab-y, 50%);
+    transition: scale var(--motion-move) var(--ease-layout), box-shadow var(--motion-move) var(--ease-layout), --part-radius var(--motion-move) var(--ease-layout);
+}
+
+/* 放回去：滑到位时和面板里的那张卡一个样，换过去看不出来。窗头按钮先收掉，它让出来的地方还给条数；飞回途中屏蔽指针，避免连点收回或半途再次抓拖。 */
+.workbench-surface :deep(:is(.nb-grid-frame, .nb-grid-content, .nb-grid-float-chrome)[data-part-landing]) {
+    pointer-events: none;
+}
+
+.workbench-surface :deep(:is(.nb-grid-frame, .nb-grid-content)[data-part-landing]) {
+    --part-radius: var(--part-from-radius, 12px);
+}
+
+.workbench-surface :deep(.nb-grid-frame[data-part-landing]) {
+    --nb-layout-card-shadow: var(--part-from-shadow, var(--elevation-paper));
+}
+
+.workbench-surface :deep(.nb-grid-content[data-part-landing] .workbench-surface__content-clip[data-own-head]) {
+    --workbench-own-head-inset-end: 0px !important;
+}
+
+.workbench-surface :deep([data-content-leaf^="scene-float:"] .workbench-panel-head[data-own-head]) {
+    transition: opacity var(--motion-move) var(--ease-layout);
+}
+
+.workbench-surface :deep([data-part-landing] .workbench-panel-head[data-own-head]) {
+    opacity: 0;
+}
+
+.workbench-surface[data-part-held] :deep(.nb-grid-frame[data-leaf^="scene-float:"][data-float-gesture="move"]) {
+    --nb-layout-card-shadow: var(--part-lift-shadow);
+}
+
+.workbench-surface[data-part-held] :deep(:is(.nb-grid-frame[data-leaf^="scene-float:"], .nb-grid-content[data-content-leaf^="scene-float:"], .nb-grid-float-chrome[data-float-chrome^="scene-float:"])[data-float-gesture="move"]) {
+    scale: var(--part-lift-scale);
+    /* 起手要慢一点才看得出是抬起来的；落下用快进慢出。拿的是只露出一截的那张时，内容量到以后窗顺着长到它那么高。 */
+    transform-origin: var(--part-grab-x, 50%) var(--part-grab-y, 50%);
+    transition: scale var(--motion-move) var(--ease-loop), box-shadow var(--motion-move) var(--ease-loop), --part-radius var(--motion-move) var(--ease-layout), height var(--motion-move) var(--ease-layout);
+}
+
+/* 从面板里拿起来的窗这时才画出来，没有“之前”可过渡：从卡片原来的大小起。 */
+@starting-style {
+    .workbench-surface[data-part-held] :deep(:is(.nb-grid-frame[data-leaf^="scene-float:"], .nb-grid-content[data-content-leaf^="scene-float:"], .nb-grid-float-chrome[data-float-chrome^="scene-float:"])[data-float-gesture="move"]) {
+        --part-radius: var(--part-from-radius, 12px);
+        scale: 1;
+    }
+
+    .workbench-surface[data-part-held] :deep([data-content-leaf^="scene-float:"][data-float-gesture="move"] .workbench-panel-head[data-own-head]) {
+        opacity: 0;
+    }
+
+    /* 影子只有外框有：内容与按钮那两层没有圆角，给了会露出一圈方框。 */
+    .workbench-surface[data-part-held] :deep(.nb-grid-frame[data-leaf^="scene-float:"][data-float-gesture="move"]) {
+        box-shadow: var(--part-from-shadow, var(--elevation-paper));
+    }
 }
 
 /*

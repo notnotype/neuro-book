@@ -28,7 +28,7 @@ import {canonProjectPlugin} from "../backend/plugin";
 import {canonClientKey} from "../shared/contracts";
 import type {CanonClient} from "../shared/contracts";
 import {descriptor} from "../plugin";
-import {canonBrowserPlugin} from "../web/plugin";
+import {canonBrowserPluginWithoutBookPage} from "./browser-plugin";
 
 export interface CanonNodeWindow {
     readonly canon: CanonClient;
@@ -117,7 +117,7 @@ export async function canonNodeWorld(root: string, options: CanonNodeWorldOption
             const app = await started(createApplication(identity("browser", id, client), {
                 capabilities: [{id: "window.project", key: windowProjectKey, create: () => ({project: {id: binding.id, name: binding.name, generation: binding.generation}})}],
                 plugins: [
-                    definitionAt("browser", descriptor, canonBrowserPlugin),
+                    definitionAt("browser", descriptor, canonBrowserPluginWithoutBookPage),
                     ...extra,
                     {id: "test.canon-user", entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: canonClientKey}], activate: (context) => {
                         canon = context.services.require(canonClientKey);

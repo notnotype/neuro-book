@@ -64,7 +64,7 @@ export interface MemoryFiles {
     dispose(): void;
 }
 
-type Node = {readonly kind: "file"; readonly ino: number; text: string} | {readonly kind: "directory"; readonly ino: number};
+type Node = {readonly kind: "file"; readonly ino: number; text: string; modifiedAt: number} | {readonly kind: "directory"; readonly ino: number};
 
 interface Root {
     readonly nodes: Map<string, Node>;
@@ -115,7 +115,7 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
                 const ancestor = segments.slice(0, index).join("/");
                 if (!root.nodes.has(ancestor)) root.nodes.set(ancestor, {kind: "directory", ino: ++ino});
             }
-            root.nodes.set(path, directory ? {kind: "directory", ino: ++ino} : {kind: "file", ino: ++ino, text});
+            root.nodes.set(path, directory ? {kind: "directory", ino: ++ino} : {kind: "file", ino: ++ino, text, modifiedAt: Date.now()});
         }
         return root;
     };
@@ -263,7 +263,7 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
         const parent = parentOf(at.path);
         if (parent === null || at.root.nodes.get(parent)?.kind !== "directory") return fail("not-found", `${address} 的父目录不存在`);
         if (at.root.nodes.has(at.path)) return fail("conflict", `${address} 已存在`);
-        at.root.nodes.set(at.path, kind === "directory" ? {kind: "directory", ino: ++ino} : {kind: "file", ino: ++ino, text: ""});
+        at.root.nodes.set(at.path, kind === "directory" ? {kind: "directory", ino: ++ino} : {kind: "file", ino: ++ino, text: "", modifiedAt: Date.now()});
         const manifest = list(at.root, at.path, before);
         emit(at.scheme, [{type: "created", path: at.path, source: SOURCE}, ...(manifest === null ? [] : [{type: "changed" as const, path: manifest, source: SOURCE}])]);
         return DONE;
@@ -289,7 +289,7 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
             // 转为内容文件夹：按现有的子项（与列出同序）建一份清单。
             const existing = children(at.root, target).map((child) => ({name: nameOf(child), kind: (at.root.nodes.get(child) as Node).kind}));
             at.root.manifests.set(target, existing.sort(compareEntries).map((entry) => ({name: entry.name})));
-            at.root.nodes.set(join(target, "content.xml"), {kind: "file", ino: ++ino, text: ""});
+            at.root.nodes.set(join(target, "content.xml"), {kind: "file", ino: ++ino, text: "", modifiedAt: Date.now()});
             events.push({type: "created", path: join(target, "content.xml"), source: SOURCE});
         }
         if (convertTo === "plain") for (const key of [...at.root.manifests.keys()]) if (within(key, target)) at.root.manifests.delete(key);
@@ -341,7 +341,7 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
         if (copy) {
             for (const [path, entry] of [...root.nodes]) {
                 if (!within(path, source.path)) continue;
-                root.nodes.set(target.path + path.slice(source.path.length), entry.kind === "file" ? {kind: "file", ino: ++ino, text: entry.text} : {kind: "directory", ino: ++ino});
+                root.nodes.set(target.path + path.slice(source.path.length), entry.kind === "file" ? {kind: "file", ino: ++ino, text: entry.text, modifiedAt: Date.now()} : {kind: "directory", ino: ++ino});
             }
             for (const [path, items] of [...root.manifests]) if (within(path, source.path) && path !== source.path) root.manifests.set(target.path + path.slice(source.path.length), items.map((entry) => ({...entry})));
             events.push({type: "created", path: target.path, source: SOURCE});
@@ -417,14 +417,14 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
         while (readsHeld.value) await new Promise<void>((resolve) => heldReads.push(resolve));
     };
 
-    const readText = async (address: string): Promise<FilesResult<{readonly text: string; readonly baseline: {readonly hash: string}}>> => {
+    const readText = async (address: string): Promise<FilesResult<{readonly text: string; readonly baseline: {readonly hash: string}; readonly modifiedAt: number}>> => {
         await waitForReads();
         const at = resolve(address);
         if ("ok" in at) return at;
         const node = at.root.nodes.get(at.path);
         if (node === undefined) return fail("not-found", `${address} 不存在`);
         if (node.kind !== "file") return fail("not-a-file", `${address} 不是文件`);
-        return {ok: true, value: {text: node.text, baseline: {hash: await hashOf(node.text)}}};
+        return {ok: true, value: {text: node.text, baseline: {hash: await hashOf(node.text)}, modifiedAt: node.modifiedAt}};
     };
 
     const writeText = async (address: string, text: string, baseline: {readonly hash: string}): Promise<FilesResult<{readonly baseline: {readonly hash: string}; readonly identity?: {readonly before: string; readonly after: string}}>> => {
@@ -443,7 +443,7 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
             break;
         }
         // 与真实实现一样，保存经“写临时文件再改名”替换目录项：身份换新。
-        const replaced: Node = {kind: "file", ino: ++ino, text};
+        const replaced: Node = {kind: "file", ino: ++ino, text, modifiedAt: Date.now()};
         at.root.nodes.set(at.path, replaced);
         emit(at.scheme, [{type: "changed", path: at.path, source: EDITOR_SOURCE}]);
         return {ok: true, value: {baseline: {hash: await hashOf(text)}, identity: {before: tokenOf(at.scheme, node), after: tokenOf(at.scheme, replaced)}}};
@@ -548,7 +548,7 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
         externalCreate: (address, text) => {
             const at = parse(address);
             if (at === null || roots[at.scheme].nodes.has(at.path)) return;
-            roots[at.scheme].nodes.set(at.path, {kind: "file", ino: ++ino, text});
+            roots[at.scheme].nodes.set(at.path, {kind: "file", ino: ++ino, text, modifiedAt: Date.now()});
             emit(at.scheme, [{type: "changed", path: at.path, source: {kind: "external"}}]);
         },
         externalWrite: (address, text) => {
@@ -556,8 +556,11 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
             if (at === null) return;
             const node = roots[at.scheme].nodes.get(at.path);
             if (node !== undefined && node.kind !== "file") return;
-            if (node === undefined) roots[at.scheme].nodes.set(at.path, {kind: "file", ino: ++ino, text});
-            else node.text = text;
+            if (node === undefined) roots[at.scheme].nodes.set(at.path, {kind: "file", ino: ++ino, text, modifiedAt: Date.now()});
+            else {
+                node.text = text;
+                node.modifiedAt = Date.now();
+            }
             emit(at.scheme, [{type: "changed", path: at.path, source: {kind: "external"}}]);
         },
         externalDelete: (address) => {

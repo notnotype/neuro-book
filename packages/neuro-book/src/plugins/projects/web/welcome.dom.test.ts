@@ -5,6 +5,7 @@
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {describe, expect, it} from "vitest";
+import {ref} from "vue";
 
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
@@ -33,12 +34,13 @@ const ITEM: ShelfItem = {
     stats: {freshness: "none", computedAt: null, words: 0, files: 0, unreadable: 0, today: null, last: null},
 };
 
-function mountHost(shelf: Promise<ShelfResult>, list: Promise<ListResult> | null, result: CommandResult<unknown> = {ok: true, value: null}) {
+function mountHost(shelf: Promise<ShelfResult>, list: Promise<ListResult> | null, result: CommandResult<unknown> = {ok: true, value: null}, current: WelcomeHostOptions["current"] = undefined) {
     const reports: string[] = [];
     const executed: Array<{readonly id: string; readonly args: unknown}> = [];
     const Host = createWelcomeHost({
         component: WelcomePage,
         project: {id: "fog", title: "雾港"},
+        current,
         remote: {shelf: () => shelf},
         files: list === null ? null : {list: () => list},
         commands: {execute: (id, args) => {
@@ -69,6 +71,18 @@ describe("欢迎页宿主的取数标记", () => {
         await flushPromises();
         expect(wrapper.attributes("aria-busy")).toBeUndefined();
         expect(wrapper.get("[data-welcome-description]").text()).toBe("雾港旧事");
+    });
+
+    it("在书籍信息窗口里改了书名与简介，欢迎页跟着变", async () => {
+        const current = ref<{title: string; description: string | null} | null>(null);
+        const {wrapper} = mountHost(Promise.resolve({ok: true, value: [ITEM]}), null, undefined, () => current.value);
+        await flushPromises();
+        expect(wrapper.get("[data-welcome-description]").text()).toBe("雾港旧事");
+
+        current.value = {title: "雾港夜航", description: "灯塔熄了以后"};
+        await flushPromises();
+        expect(wrapper.text()).toContain("雾港夜航");
+        expect(wrapper.get("[data-welcome-description]").text()).toBe("灯塔熄了以后");
     });
 
     it("“回到书架”执行命令 nbook.project.back-to-shelf（bookshelf 输出 19）", async () => {

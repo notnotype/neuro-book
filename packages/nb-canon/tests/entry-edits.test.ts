@@ -466,10 +466,9 @@ describe("canon.components 输出 4、canon.revisions 输出 25：实例字段�
         const removed = ok(editEntries(added.world, batch([{op: "fieldRemove", at: {entry: "e1", path: "panel.幸运"}}], {baseVersion: 3}), "t"));
         const back = removed.world.revert(removed.revision.id, false, {requestId: id(), by: author}, "t") as WriteResult;
         expect(read(ok(back).world, "panel.幸运")).toBe(7);
-        const gone = ok(back).world.revert(added.revision.id, false, {requestId: id(), by: author}, "t") as {ok: false; failure: {code: string; dependents: readonly string[]}};
-        // 还原“去掉”的那次修订之后，加它的那一次仍然有依赖（去掉、再还原去掉，改的都是这条声明）。
-        expect(gone.failure.code).toBe("has-dependents");
-        expect(declared(ok(ok(back).world.revert(added.revision.id, true, {requestId: id(), by: author}, "t") as WriteResult).world)).toEqual([]);
+        // 去掉它的那次修订已被还原、两者互相抵消（revisions 输出 12），加它的那一次不再被它挡住，可以直接还原。
+        const gone = ok(back).world.revert(added.revision.id, false, {requestId: id(), by: author}, "t") as WriteResult;
+        expect(declared(ok(gone).world)).toEqual([]);
 
         // 人物后来才允许实例字段：星瑕的人物数据里没有 `declared`。
         const allowing = world().withOptions({...options(), registry: buildRegistry([PANEL, {...PERSON, instanceFields: true}])});

@@ -110,7 +110,13 @@ export interface ScriptedModel {
     readonly requests: ModelRequest[];
     readonly metas: Array<ModelCallMeta | undefined>;
     readonly resolvedRoles: string[];
+    /** 存在的角色：未绑定时非主力角色自动跟随主力（同真实模型服务）。 */
+    knownRoles: Set<string>;
     boundRoles: Set<string>;
+    /** 显式绑定了但不可用的角色：照旧报错，不回落到主力。 */
+    readonly brokenRoles: Map<string, "unknown-model" | "no-credentials">;
+    /** 能直接指名的模型（`<服务商>/<模型>`）。 */
+    readonly known: Set<string>;
     infoOverrides: Partial<ModelInfo>;
     queue(...replies: readonly Reply[]): void;
     fallback: Reply;
@@ -122,11 +128,23 @@ export function scriptedModel(): ScriptedModel {
     const port: ModelPort = {
         resolve: (query) => {
             if (model.unresolved !== null) return {ok: false, code: model.unresolved};
-            const role = query.role ?? "main";
-            if (!model.boundRoles.has(role)) return {ok: false, code: "role-unbound"};
+            const chosen = query.role === undefined ? query.settings.model : null;
+            if (chosen !== null && !chosen.startsWith("role:") && !model.known.has(chosen)) return {ok: false, code: "unknown-model"};
+            const role = query.role ?? (chosen?.startsWith("role:") === true ? chosen.slice("role:".length) : "main");
+            const broken = model.brokenRoles.get(role);
+            if (broken !== undefined) return {ok: false, code: broken, role};
+            const direct = chosen !== null && model.known.has(chosen);
+            let effectiveRole = role;
+            if (!direct && !model.boundRoles.has(role)) {
+                if (role !== "main" && model.knownRoles.has(role) && model.boundRoles.has("main")) {
+                    effectiveRole = "main";
+                } else {
+                    return {ok: false, code: "role-unbound", role: model.knownRoles.has(role) ? "main" : role};
+                }
+            }
             model.resolvedRoles.push(role);
             const baseInfo: ModelInfo = {
-                id: `fake/${role}`,
+                id: direct ? chosen : `fake/${effectiveRole}`,
                 contextWindow: 200_000,
                 maxOutput: 16_384,
                 capabilities: {vision: false, thinking: false},
@@ -137,6 +155,7 @@ export function scriptedModel(): ScriptedModel {
             return {
                 ok: true,
                 info: baseInfo,
+                role,
                 call: async (request, signal, onDelta, meta) => {
                     model.requests.push(request);
                     model.metas.push(meta);
@@ -158,7 +177,10 @@ export function scriptedModel(): ScriptedModel {
         requests: [],
         metas: [],
         resolvedRoles: [],
+        knownRoles: new Set(["tiny", "fast", "main", "deep", "compaction", "prose", "plot"]),
         boundRoles: new Set(["main", "fast"]),
+        brokenRoles: new Map(),
+        known: new Set(),
         infoOverrides: {},
         queue: (...replies) => void queue.push(...replies),
         fallback: replied("draft"),

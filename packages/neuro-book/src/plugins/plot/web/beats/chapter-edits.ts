@@ -63,7 +63,8 @@ export type ChapterEditStorePort = Pick<
     "runBinderWrite" | "deleteChapterPaired" | "notice" | "undo" | "redo" | "onHistory"
 >;
 
-export function chapterEditSource(store: ChapterEditStorePort): ChapterEditSource {
+/** `onCreated` 在新建一章写成以后调用：“本章剧情”据此在打开它时把光标放进粗纲。 */
+export function chapterEditSource(store: ChapterEditStorePort, onCreated: (chapter: string) => void = () => undefined): ChapterEditSource {
     const write = async (label: string, run: BinderWriteRequest["run"], chapterId?: string, chapterIds?: readonly string[]): Promise<ChapterEditOutcome> =>
         outcomeOf(await store.runBinderWrite({
             label,
@@ -94,7 +95,11 @@ export function chapterEditSource(store: ChapterEditStorePort): ChapterEditSourc
     const titled = (title: string): {title?: string} => (title.trim() === "" ? {} : {title: title.trim()});
     return {
         want: () => undefined,
-        createChapter: (title, place) => write(bt("newChapter"), (client) => client.beats("createChapter", {...titled(title), ...(place === null ? {} : singlePlaceInput(place))})),
+        createChapter: async (title, place) => {
+            const made = await write(bt("newChapter"), (client) => client.beats("createChapter", {...titled(title), ...(place === null ? {} : singlePlaceInput(place))}));
+            if (made.ok && made.chapter !== undefined) onCreated(made.chapter);
+            return made;
+        },
         renameChapter: (chapterId, title) => write(bt("renameChapter"), (client) => client.beats("renameChapter", {chapterId, title}), chapterId),
         moveChapter: (chapterId, place) => write(bt("reorderChapters"), (client) => client.beats("moveChapter", {chapterId, ...singlePlaceInput(place)}), chapterId),
         moveChapters: (chapterIds, place) => write(bt("reorderChapters"), (client) => client.beats("moveChapters", {chapterIds: [...chapterIds], ...batchPlaceInput(place)}), undefined, chapterIds),

@@ -2,10 +2,11 @@ import {nextTick, watch} from "vue";
 import type {WatchSource} from "vue";
 
 /**
- * 两段要用脚本起头的动效（设计语言“七、动效”的“状态切换总表”）：选中块从旧位置滑到新位置，同一块地方换上来的内容淡入。
- * CSS 过渡做不了它们：选中块在新旧两个元素上，换上来的内容没有“上一个值”。时长与缓动仍读令牌，组件不写数值。
+ * 要用脚本起头的几段动效（设计语言“七、动效”的“状态切换总表”）：选中块从旧位置滑到新位置，悬停块跟着鼠标走，同一块地方换
+ * 上来的内容淡入。CSS 过渡单独做不了它们：选中块在新旧两个元素上，悬停块要先量出那一项在哪，换上来的内容没有“上一个值”。
+ * 时长与缓动仍读令牌，组件不写数值。
  *
- * 两段都能从半路接上：再次触发时从此刻画着的样子出发，不先跳到终点，也不从头闪一遍。
+ * 都能从半路接上：再次触发时从此刻画着的样子出发，不先跳到终点，也不从头闪一遍。
  */
 
 export type MotionToken = "--motion-fast" | "--motion-base" | "--motion-move";
@@ -107,4 +108,93 @@ export function useActiveSlide(options: ActiveSlideOptions): void {
         from = options.marker()?.getBoundingClientRect() ?? null;
         void nextTick(play);
     }, {flush: "pre"});
+}
+
+export interface HoverSlideOptions {
+    /**
+     * 装着这一组项的元素（template ref 的 getter，换了元素会重新接）。它要自己定位（`position: relative`）并 `isolation: isolate`：
+     * 悬停块按它摆位置，画在这一组里最底下。
+     */
+    readonly group: () => HTMLElement | null;
+    /** 悬停块：`<span class="nb-ui-hover-slide" aria-hidden="true">`，直接放在 `group` 里，一组一块。 */
+    readonly block: () => HTMLElement | null;
+    /** 哪些是项，CSS 选择器。 */
+    readonly items: string;
+}
+
+/** 选中的项：选中块已经垫在它下面，悬停块让位，不叠两层底。 */
+const SELECTED_ITEM = "[aria-current]:not([aria-current='false']), [aria-selected='true'], [aria-checked='true']";
+
+/** `item` 相对 `group` 的位置。逐级累加 `offset*`，不用 `getBoundingClientRect`：窗口正缩放着打开时后者量到的是缩过的。 */
+function offsetIn(group: HTMLElement, item: HTMLElement): {readonly left: number; readonly top: number} {
+    let left = 0;
+    let top = 0;
+    for (let node: HTMLElement | null = item; node !== null && node !== group; node = node.offsetParent as HTMLElement | null) {
+        left += node.offsetLeft;
+        top += node.offsetTop;
+    }
+    return {left, top};
+}
+
+/**
+ * 悬停块跟着鼠标在一组导航项之间滑（设计语言“状态切换总表”的“悬停项变化”）。在持有这一组的组件的 `setup` 里调用；项自己不再写悬停
+ * 底色。只用在项数少、位置固定的导航，文件树、长列表与菜单不用。
+ *
+ * 刚进来时直接出现在那一项，停在两项之间的缝里不收，离开整组原地淡出。滑动是 CSS 过渡（样式在 `.nb-ui-hover-slide`），所以中途改去
+ * 别的项会从半路接着滑，减弱动效时 `--motion-move` 是 0、直接到位。只认鼠标：触屏点一下之后没有“离开”，块会留在那里。
+ */
+export function useHoverSlide(options: HoverSlideOptions): void {
+    let shown = false;
+    const hide = (): void => {
+        shown = false;
+        options.block()?.removeAttribute("data-on");
+    };
+    const place = (group: HTMLElement, block: HTMLElement, item: HTMLElement): void => {
+        const {left, top} = offsetIn(group, item);
+        if (!shown) block.style.transition = "none";
+        block.style.width = `${String(item.offsetWidth)}px`;
+        block.style.height = `${String(item.offsetHeight)}px`;
+        block.style.transform = `translate(${String(left)}px, ${String(top)}px)`;
+        if (!shown) {
+            // 读一次排版，让上面的位置在没有过渡时落定；不读的话浏览器会把两次改动合成一次，仍从上回的位置滑过来。
+            void block.offsetWidth;
+            block.style.transition = "";
+        }
+        shown = true;
+        block.toggleAttribute("data-on", !item.matches(SELECTED_ITEM));
+    };
+    const onMove = (event: PointerEvent): void => {
+        const group = options.group();
+        const block = options.block();
+        if (group === null || block === null || event.pointerType !== "mouse" || !(event.target instanceof Element)) return;
+        const item = event.target.closest<HTMLElement>(options.items);
+        if (item !== null && group.contains(item)) {
+            place(group, block, item);
+            return;
+        }
+        if (!shown) return;
+        const rects = [...group.querySelectorAll<HTMLElement>(options.items)].map((element) => element.getBoundingClientRect());
+        const inside = event.clientX >= Math.min(...rects.map((rect) => rect.left)) && event.clientX <= Math.max(...rects.map((rect) => rect.right))
+            && event.clientY >= Math.min(...rects.map((rect) => rect.top)) && event.clientY <= Math.max(...rects.map((rect) => rect.bottom));
+        if (!inside) hide();
+    };
+    // 点了之后鼠标没动，那一项却成了选中项：等这一轮刷新做完再让位。
+    const onClick = (event: MouseEvent): void => {
+        const item = event.target instanceof Element ? event.target.closest(options.items) : null;
+        void nextTick(() => {
+            if (shown && item?.matches(SELECTED_ITEM) === true) options.block()?.removeAttribute("data-on");
+        });
+    };
+    watch(options.group, (group, _previous, onCleanup) => {
+        shown = false;
+        if (group === null) return;
+        group.addEventListener("pointermove", onMove);
+        group.addEventListener("pointerleave", hide);
+        group.addEventListener("click", onClick);
+        onCleanup(() => {
+            group.removeEventListener("pointermove", onMove);
+            group.removeEventListener("pointerleave", hide);
+            group.removeEventListener("click", onClick);
+        });
+    }, {immediate: true, flush: "post"});
 }

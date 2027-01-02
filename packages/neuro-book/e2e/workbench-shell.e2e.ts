@@ -95,6 +95,11 @@ const sectionBox = async (page: Page, view: string): Promise<Box> => box(page, a
 const headOf = (page: Page, view: string) => page.locator(`[data-panel-head]:has([data-panel-tab="view:${view}"]), [data-region-strip="panel"]:has([data-tool-view="${view}"][aria-pressed="true"]) [data-panel-head]`);
 /** 分节头里的框架按钮；`command` 是命令名（`nbook.view.` 之后的部分）。 */
 const frame = (page: Page, view: string, command: string) => headOf(page, view).locator(`[data-panel-action="nbook.view.${command}"]`);
+/** 点分节头里的框架按钮：头上另有视图自己的按钮时，它们指针进了卡片才接点击，所以先把指针移到头上，和真人一样。 */
+async function pressFrame(page: Page, view: string, command: string): Promise<void> {
+    await headOf(page, view).hover();
+    await frame(page, view, command).click();
+}
 /** 分节的标题行是展开、收起的开关（输出 20）：能收起时标题按钮带 `aria-expanded`。 */
 const fold = (page: Page, view: string) => headOf(page, view).locator("[data-panel-tab][aria-expanded]");
 const editorContent = (page: Page) => page.locator('[data-content="editor:g0"]');
@@ -210,7 +215,7 @@ test.describe("产品页", () => {
         const explorer = await sectionOf(page, EXPLORER);
         const expanded = (await box(page, explorer)).height;
         await fold(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(36);
         // 先等收起写进记录，再展开，最后等展开也写进去：下面读到的修订号才是这两次写入之后的，不会被迟到的写入抬高。
         await expect.poll(async () => (await saved(page))?.doc.panels[explorer]?.collapsed).toBe(true);
         await fold(page, EXPLORER).click();
@@ -221,7 +226,7 @@ test.describe("产品页", () => {
         const before = await leafRects(page);
         const others = [await sectionOf(page, SESSIONS), "g0", await sectionOf(page, CONVERSATION)];
         const record = await saved(page);
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await expect(frame(page, EXPLORER, "toggle-panel-maximized")).toHaveAttribute("aria-pressed", "true");
         await expect.poll(async () => {
             const over = await box(page, explorer);
@@ -241,22 +246,22 @@ test.describe("产品页", () => {
         expect((await box(page, explorer)).height).toBe(expanded);
 
         // 最大化着标题前没有展开标记，点标题只激活、不收起（还原靠还原按钮，输出 20）；还原之后点标题收起，别的面板的内容恢复。
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await parked(page, '[data-content="editor:g0"]');
         await expect(fold(page, EXPLORER)).toHaveCount(0);
         await headOf(page, EXPLORER).locator("[data-panel-tab]").click();
         await expect(frame(page, EXPLORER, "toggle-panel-maximized")).toHaveAttribute("aria-pressed", "true");
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await unparked(page, '[data-content="editor:g0"]');
         await fold(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(36);
 
         // 分节收成标题行时隐藏区域，再显示：区域回来，分节的收起不动（输出 11 的表）。
         await regionToggle(page, "sidebar").click();
         await shrunk(page, explorer);
         await expect.poll(async () => (await saved(page))?.doc.panels.sidebar?.hidden).toBe(true);
         await regionToggle(page, "sidebar").click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(36);
         await fold(page, EXPLORER).click();
         await expect.poll(async () => (await box(page, explorer)).height).toBe(expanded);
 
@@ -350,6 +355,8 @@ test.describe("产品页", () => {
     });
 
     test("拖动边界：一次手势只提交一次；越界停住、刷新恢复；键盘步长、Home/End；Escape 与拖动中改窗口零写入；拖到零留 1px，指针拉回与 Enter 恢复（输出 8、9、11、12；验收 5）", async ({page}) => {
+        // 编辑区至少 480、右栏 394：1440 宽时侧栏到不了自己的上限 560，换一个放得下的宽。
+        await page.setViewportSize({width: 1600, height: 900});
         await open(page);
         // 侧栏的宽量它的一个分节：两个分节同宽，就是区域的宽。
         const side = await sectionOf(page, EXPLORER);
@@ -385,7 +392,7 @@ test.describe("产品页", () => {
         await page.keyboard.press("Shift+ArrowLeft");
         await expect.poll(async () => (await box(page, side)).width).toBe(549);
         await page.keyboard.press("Home");
-        await expect.poll(async () => (await box(page, side)).width).toBe(160);
+        await expect.poll(async () => (await box(page, side)).width).toBe(200);
         await page.keyboard.press("End");
         await expect.poll(async () => (await box(page, side)).width).toBe(560);
         await page.keyboard.press("ArrowLeft");
@@ -401,8 +408,8 @@ test.describe("产品页", () => {
         await page.keyboard.press("Escape");
         await page.keyboard.up("ArrowLeft");
         await expect.poll(async () => (await box(page, side)).width).toBe(549);
-        await drag(-100, () => page.setViewportSize({width: 1400, height: 900}));
-        await page.setViewportSize({width: 1440, height: 900});
+        await drag(-100, () => page.setViewportSize({width: 1560, height: 900}));
+        await page.setViewportSize({width: 1600, height: 900});
         await expect.poll(async () => (await box(page, side)).width).toBe(549);
         expect(revisions()).toEqual(before);
 
@@ -427,7 +434,7 @@ test.describe("产品页", () => {
         await open(page);
         const side = await sectionOf(page, EXPLORER);
         // 最大化：被盖住的编辑组停放，Tab 走不进去。
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await parked(page, '[data-content="editor:g0"]');
         await expect(editorContent(page)).toHaveCount(1);
         await frame(page, EXPLORER, "toggle-panel-maximized").focus();
@@ -435,7 +442,7 @@ test.describe("产品页", () => {
             await page.keyboard.press("Tab");
             expect(await page.evaluate(() => document.activeElement?.closest('[data-content="editor:g0"]') ?? null)).toBeNull();
         }
-        await frame(page, EXPLORER, "toggle-panel-maximized").click();
+        await pressFrame(page, EXPLORER, "toggle-panel-maximized");
         await unparked(page, '[data-content="editor:g0"]');
 
         // 侧栏拖到零：内容停放、保持实例；标题栏的侧栏按钮显示它。
@@ -473,8 +480,8 @@ test.describe("产品页", () => {
         const between = page.getByRole("separator", {name: `调整 ${upper} 与 ${lower} 的高度`, exact: true});
         await between.focus();
         await page.keyboard.press("Enter");
-        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
-        await expect.poll(async () => (await box(page, lower)).height).toBeCloseTo(lowerBefore + expanded - 46, 0);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(36);
+        await expect.poll(async () => (await box(page, lower)).height).toBeCloseTo(lowerBefore + expanded - 36, 0);
         await parked(page, `[data-content="view:${upperView}"]`);
         await expect.poll(async () => (await saved(page))?.doc.panels[upper]?.collapsed).toBe(true);
         await page.keyboard.press("Enter");
@@ -509,7 +516,7 @@ test.describe("产品页", () => {
         const columnBottom = Math.max(...before.map((rect) => rect.y + rect.height));
         await fold(page, upperView).click();
         await fold(page, lowerView).click();
-        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(36);
         // 最下面那一节垫底：外框拉到这一列的底，卡片满高；它仍是收起的，内容停放，标题前的标记朝右。
         await expect.poll(async () => {
             const rect = await box(page, lower);
@@ -534,7 +541,7 @@ test.describe("产品页", () => {
         await expect.poll(async () => (await saved(page))?.doc.panels[upper]?.collapsed).toBe(true);
         await fold(page, upperView).click();
         await expect.poll(async () => (await box(page, upper)).height).toBeGreaterThan(400);
-        expect((await box(page, lower)).height).toBe(32);
+        expect((await box(page, lower)).height).toBe(36);
         await expect(panes).not.toHaveAttribute("aria-disabled", "true");
     });
 
@@ -737,23 +744,26 @@ test.describe("产品页", () => {
             return buttons.length === 2 && buttons.every((button) => button.width > 0 && button.x >= frameBox.x - 0.5 && button.x + button.width <= frameBox.x + frameBox.width + 0.5);
         };
 
-        // 840 宽：工具面板压到最小值以上，编辑组不小于 220，框架按钮完整可见。
-        await page.setViewportSize({width: 840, height: 900});
-        await expect.poll(async () => (await box(page, "g0")).width).toBeGreaterThanOrEqual(220);
-        expect((await box(page, side)).width).toBeGreaterThanOrEqual(160);
-        expect((await box(page, aux)).width).toBeGreaterThanOrEqual(160);
+        // 1100 宽：三栏都在，编辑组停在 480，右栏先压到对话的最小宽 320，剩下的由侧栏让，但不小于 200；框架按钮完整可见。
+        await page.setViewportSize({width: 1100, height: 900});
+        await expect.poll(async () => Math.round((await box(page, "g0")).width)).toBe(480);
+        expect(Math.round((await box(page, aux)).width)).toBe(320);
+        const squeezedSide = (await box(page, side)).width;
+        expect(squeezedSide).toBeGreaterThanOrEqual(200);
+        expect(squeezedSide).toBeLessThan(original[side]![2]!);
         await expect.poll(fullyVisible).toBe(true);
 
-        // 放不下最小值的总和：右栏先收走。
-        await page.setViewportSize({width: 590, height: 900});
+        // 放不下最小值的总和：右栏先收走，侧栏还在。
+        await page.setViewportSize({width: 760, height: 900});
         await expect(leaf(page, aux)).toHaveCount(0);
+        await expect(leaf(page, side)).toBeVisible();
         await expect.poll(() => diagnostics.getAttribute("data-layout-diagnostics")).toContain(`收走 ${aux}`);
-        expect((await box(page, "g0")).width).toBeGreaterThanOrEqual(220);
+        expect((await box(page, "g0")).width).toBeGreaterThanOrEqual(480);
         await parked(page, '[data-content="view:nbook.agent.conversation"]');
         await expect.poll(() => grid.some((entry) => entry.type === "debug" && entry.text.includes("over-constrained"))).toBe(true);
 
         // 高度放不下：面板在侧栏之前收走，编辑组留在可用的高度里。
-        await page.setViewportSize({width: 590, height: 230});
+        await page.setViewportSize({width: 760, height: 230});
         await expect(leaf(page, panel)).toHaveCount(0);
         await expect.poll(() => diagnostics.getAttribute("data-layout-diagnostics")).toContain(`收走 ${panel}`);
         expect((await box(page, "g0")).height).toBeGreaterThanOrEqual(120);
@@ -773,8 +783,10 @@ test.describe("产品页", () => {
         await open(page);
         const [side, sessions] = [await sectionOf(page, EXPLORER), await sectionOf(page, SESSIONS)];
         const wide = (await box(page, side)).width;
-        await page.setViewportSize({width: 840, height: 900});
+        // 760 宽：右栏已经收走，侧栏还要让出一些，编辑组才有 480。
+        await page.setViewportSize({width: 760, height: 900});
         await expect.poll(async () => (await box(page, side)).width).toBeLessThan(wide);
+        expect((await box(page, side)).width).toBeGreaterThanOrEqual(200);
         // 窄的时候做一次会保存的操作：收起会话这个分节。
         await fold(page, SESSIONS).click();
         await expect.poll(async () => (await saved(page))?.doc.panels[sessions]?.collapsed).toBe(true);
@@ -940,7 +952,8 @@ test.describe("Lab", () => {
         expect(auxiliary).not.toBeNull();
         // 焦点所在的面板最后收（输出 10）。点入口不把焦点带进分节（输出 42），上面最后聚焦的是右栏的头：把焦点放回 A 里，收的先后才是右栏、侧栏。
         await input.focus();
-        await resizeTo(720);
+        // 编辑区分了两列，每列最窄 360，加侧栏最窄 200 与两侧各 48 的轨，要 1030 上下：1080 时只收右栏。
+        await resizeTo(1080);
         await expect(page.locator(`[data-leaf="${auxiliary}"]`)).toHaveCount(0);
         expect(await visibleTabs()).toContain("view:a");
         await settled(true);

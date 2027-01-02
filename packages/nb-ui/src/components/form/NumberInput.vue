@@ -24,8 +24,12 @@ const props = withDefaults(defineProps<{
     min?: string;
     max?: string;
     step?: string;
+    /** 值为空（或不是数字）时按加、减从这个数起；缺省从 `min`（加）或 `max`（减）起。 */
+    stepFrom?: string;
     size?: NumberInputSize;
     title?: string;
+    /** 值到 `max` 时框里显示的字（例如“铺满”），不改 `modelValue`。 */
+    maxText?: string;
 }>(), {
     modelValue: "",
     id: "",
@@ -40,7 +44,9 @@ const props = withDefaults(defineProps<{
     max: undefined,
     size: "md",
     step: "1",
+    stepFrom: undefined,
     title: undefined,
+    maxText: undefined,
 });
 
 const emit = defineEmits<{
@@ -76,6 +82,11 @@ const stepButtonSizeClass = computed(() => props.size === "sm"
     : "w-[calc(var(--control-h-md)-4px-var(--border-w)*2)]");
 const innerRadius = "rounded-[max(2px,calc(var(--radius-control)-2px-var(--border-w)))]";
 const stepButtonClass = "flex shrink-0 items-center justify-center text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)] not-disabled:active:scale-[0.93] not-disabled:active:bg-[color-mix(in_srgb,var(--text-main)_16%,transparent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:active:transform-none cursor-pointer transition-[background-color,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]";
+const shownValue = computed(() => {
+    if (props.maxText === undefined) return props.modelValue;
+    const max = maxNumber();
+    return max !== null && Number.parseFloat(props.modelValue) >= max ? props.maxText : props.modelValue;
+});
 const stepAmount = computed(() => {
     const parsed = Number.parseFloat(props.step || "1");
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
@@ -90,7 +101,8 @@ function updateValue(value: string): void {
 function stepValueBy(direction: StepDirection): void {
     if (props.disabled || props.readonly) return;
     const current = Number.parseFloat(props.modelValue);
-    const fallback = direction === "up" ? minNumber() ?? 0 : maxNumber() ?? 0;
+    const from = Number.parseFloat(props.stepFrom ?? "");
+    const fallback = Number.isFinite(from) ? from : direction === "up" ? minNumber() ?? 0 : maxNumber() ?? 0;
     const base = Number.isFinite(current) ? current : fallback;
     const delta = direction === "up" ? stepAmount.value : -stepAmount.value;
     emit("update:modelValue", formatSteppedNumber(clampNumber(base + delta)));
@@ -151,8 +163,8 @@ function decimalPlaces(value: string): number {
 <template>
     <div
         v-bind="splitAttrs.root"
-        class="nb-ui-trough nb-ui-focus-ring-offset-within flex w-full min-w-0 items-center gap-[2px] p-[2px] text-[var(--text-main)] transition-[outline-color,border-color,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
-        :class="[controlSizeClass, isInvalid ? '!border-[color:var(--status-danger)]' : '', props.disabled ? 'cursor-default opacity-50' : props.readonly ? 'cursor-default' : '']"
+        class="nb-ui-trough nb-ui-focus-ring-offset-within flex w-full min-w-0 items-center gap-[2px] p-[2px] text-[var(--text-main)] transition-[outline-color,border-color,box-shadow,background-color,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
+        :class="[controlSizeClass, isInvalid ? 'nb-ui-control-invalid' : '', props.disabled ? 'cursor-default opacity-50' : props.readonly ? 'cursor-default' : '']"
         :title="props.title"
     >
         <!-- 步进按钮不进 Tab 顺序：键盘用上下键步进，两颗按钮是给指针的。原生 spinner 的样式任何 CSS 都够不着，所以自己画。 -->
@@ -169,7 +181,7 @@ function decimalPlaces(value: string): number {
         </button>
         <input
             v-bind="splitAttrs.aria"
-            :value="props.modelValue"
+            :value="shownValue"
             :id="props.id || field?.inputId.value || undefined"
             :name="props.name || undefined"
             type="text"

@@ -95,7 +95,7 @@ ompModelInfo(model: Model): ModelInfo;
 ## 输出与可观察行为
 
 1. `call` 对服务商的失败不抛错：交回 `stopReason: "error"` 的回复，带 `error: {kind, code?, status?, message, retryable?, retryAfterMs?}` 与已产生的部分内容；用户中止交回 `stopReason: "aborted"`。
-2. 失败的类别按状态码与 OMP 的错误标记归，不看错误文字，按顺序取第一个符合的（OMP 把正文没有信息的 429 也标成额度用尽）：额度用尽标记或 402 → `quota`；鉴权失败标记、401、403 → `auth`；429 → `rate_limit`；上下文溢出标记或 413 → `context_overflow`；内容拦截或服务商终态错误标记 → `provider`；网关类状态码（408、502、503、504、520–524）、超时标记、没有状态码而带瞬时故障标记 → `network`；其余 → `provider`。
+2. 失败的类别按状态码与 OMP 的错误标记归，错误文字只用来认额度，按顺序取第一个符合的（OMP 把正文没有信息的 429 也标成额度用尽）：额度用尽标记、402 或说账上没钱的话 → `quota`；鉴权失败标记、401、403 → `auth`；429 → `rate_limit`；上下文溢出标记或 413 → `context_overflow`；内容拦截或服务商终态错误标记 → `provider`；网关类状态码（408、502、503、504、520–524）、超时标记、没有状态码而带瞬时故障标记 → `network`；其余 → `provider`。额度用尽要看是不是账上没钱：402、403 这类状态码，或 OMP 认得出是余额、充值用完的（DeepSeek 的 `Insufficient Balance`、OpenAI 的 `insufficient_quota`）不可重发；OMP 认不出的几家另认，不论状态码，经兼容中转回同一句也算：Anthropic 的 `credit balance is too low`（400）、智谱的“余额不足”（429）、Moonshot 的停用与 `check your plan and billing`（429，另写着过多久再来的不算）、SiliconFlow 的 `balance is insufficient`（403）。按时间恢复的额度与普通限流（429）照旧可重发；OpenAI 按分钟的限流后面推销“add a payment method to your account”的，仍是 `rate_limit`。
 3. 密钥取不到（`apiKey` 抛错或 reject）时不发请求，以 `auth`、码 `missing-key` 失败。解析时有凭据、请求前凭据没了，就是这一条：模型请求已经开始，按普通的模型失败收口（端口的 `no-credentials` 只在解析时报）。
 4. 错误文字里出现的密钥与 `headers` 里不短于 8 个字符的值换成固定的遮盖文字 `[REDACTED]`；“端点不要认证”的占位值不算密钥。错误文字另去掉控制字符（换行与制表符留下）、遮掉网址里的用户信息与查询串，截到 8 KB 并在末尾写明截过。
 5. 请求里相邻的 user 消息合成一条发出，文字块之间空一行；同一条消息里相邻的文字块同样合并。会话日志里它们仍是分开的。
@@ -116,7 +116,7 @@ ompModelInfo(model: Model): ModelInfo;
 17. `retryable` 取 OMP 对错误标记的判断（`AIError.retriable`），只有模型重复循环例外：它不重发，码 `thinking-loop`。建流时抛错、没有错误标记的失败不给 `retryable`。`retryAfterMs` 是服务商要求的等待时间，从 OMP 的错误文字里用它自己的函数取。
 18. `target.transport` 给了时：`firstEventTimeoutMs` 由适配器自己计时，收到第一个内容事件前到时交回 `network`、码 `first-event-timeout`、`retryable` 为真，0 表示不计时，OMP 那一层的第一事件超时总是关掉（否则 `anthropic-messages` 会把超时再重试 10 次）；`idleTimeoutMs` 原样传给 OMP，0 表示不计时；`maxHttpAttempts` 原样传；并关掉 OMP 的空回复重试。不给 `transport` 时这些都按 OMP 的缺省。
 19. 错误文字里 OMP 写的落盘诊断行（请求全文的路径）在交回前去掉，不论它在文字的哪个位置；路径交给 `target.onRequestDump`。`buildResolution` 的实现只删 OMP 日志目录下 `http-400-requests` 里的文件（路径行可能是服务商在错误正文里伪造的），文件已经没了算达成，其它删除失败写进错误文字末尾。
-20. 调用说明里带了观察者时（[`runtime.md`](runtime.md) 输出 89），适配器把这一次请求的每次 HTTP 尝试交给它：地址、发出的请求头（含 OMP 加上的鉴权头）与请求体、响应状态与响应头或网络错误；交出之前把其中出现的配置密钥原值换成 `[REDACTED]`。第一块内容（文字、思考或工具调用参数的第一个增量）到达时另告诉它一次，没有内容的失败不告诉。不经 HTTP 的传输只交请求体。观察者抛错不影响请求，适配器不等它。不带观察者时行为不变。（planned）
+20. 调用说明里带了观察者时（[`runtime.md`](runtime.md) 输出 89），适配器把这一次请求的每次 HTTP 尝试交给它：地址、发出的请求头（含 OMP 加上的鉴权头）与请求体、响应状态与响应头或网络错误；交出之前把其中出现的配置密钥原值换成 `[REDACTED]`。第一块内容（文字、思考或工具调用参数的第一个增量）到达时另告诉它一次，没有内容的失败不告诉。不经 HTTP 的传输只交请求体。观察者抛错不影响请求，适配器不等它。不带观察者时行为不变。
 21. **模型身份与发送前核对**（`buildResolution` 与 `OmpTarget`）：
     - `Model.provider` 在服务商的协议与地址都跟随模板时是模板的 OMP id，否则（改了协议或地址、空白模板）是中性身份 `generic-endpoint`，只带本次协议需要的字段。OMP 的复合协议 `openrouter` 物化成显式的 `openai-responses`（服务端进程环境的 `PI_OPENROUTER_RESPONSES` 为 `0` 时 `openai-completions`），之后线协议不再随环境变量变。只收能当对话模型用的协议：`openai-completions`、`openai-responses`、`anthropic-messages`、`google-generative-ai`，且目录行的类别是对话（图片生成、裁判等独立的模型不收）。目录里有这一行、但不能当对话模型发时，`buildResolution` 交回 `transport-unsupported` 与原因（`not-chat`、`transport`），宿主对会话映射成 `unknown-model`；`ModelTarget.manual` 为真的（手加的）不查目录行，`ProviderTarget.defaultApi` 是它们没覆盖协议时用的协议。
     - `OmpTarget.name` 是公开引用 `<实例 id>/<模型 id>`，回复的 `model` 与 `ompModelInfo` 的 id 用它；不给时用 `<Model.provider>/<Model.id>`。
@@ -125,7 +125,7 @@ ompModelInfo(model: Model): ModelInfo;
     - `OmpTarget.adjustHeaders` 是请求头的最后一次整理：每个请求在合并请求自己的头、剥掉占位认证头之后、交给发送之前，收到完整地址、即将发出的 `Headers`（名字不分大小写，宿主就地增删改）与 `OmpTarget.headers`（宿主配置的头，`env:` 已解析，名字小写，宿主据此让用户配的值赢）。pi-ai 的适配器在这一层之前自己往请求头里加东西（例如对 OpenRouter 加它自己的应用归属头、缓存头与 `User-Agent`），只有在这里才能按名字改准；内核不规定改什么。整理在地址核对（`guard`）与选路之前，所以记进请求记录的头就是实际发出的；宿主拿到的地址还没核对过。抛错与地址核对不放行同样处理：一个请求都不发，整次调用以 `local` 类别、码 `adjust-headers-failed` 结束，不重试。`buildResolution` 的 `hooks.adjustHeaders` 原样透传；协议检测不给。
     - `OmpTarget.route`（网络出口，[`network/egress.md`](../network/egress.md)）在每个请求发出前按完整地址选路，交回的 `proxy` 原样写进 Bun 的按次 `proxy`（`false` 是直连，盖过 `HTTP_PROXY`、`HTTPS_PROXY` 与 pi-ai 的 `PI_PROXY`）；选不出路时不发，`ompCall` 以 `local` 类别交回出口的码（`proxy-unsupported`、`proxy-invalid`、`proxy-unreadable`），与 `guard` 一样优先于适配器的通用错误、各协议不重试。选完路之后再核一次 `guard`（选路是异步的，期间配置可能已经变了）。选到的代理带凭据时，凭据进错误文字的遮盖名单。`buildResolution` 没收到 `route` 时用 `DIRECT_ROUTE`（直连）；列表、在线目录与协议检测同样收 `route`。
 22. **回复的签发身份**：回复带 `origin = {provider, api, model, deployment, credential?}`（`provider`、`api`、`model` 是发给 OMP 的身份；`deployment` 由宿主给，区分实例与它当时的有效地址和协议；`credential` 只在签名绑定凭据的协议上有，是凭据值的 HMAC，不含原文）。它经 `modelEnded` 事件写进会话日志、在重开后的历史投影与 `Message` 里保留。下一次请求送回历史时，思考签名与服务商元数据只在 `origin` 整组相同（OMP 身份、协议、作答的模型、部署、`credential`）时原样送回；旧日志没有 `origin` 时按 `model` 的第一段等于当前实例 id 判断，模型 id 照历史交给 OMP，换了模型时由它不送签名；不相同时送回不带专用元数据的历史，不报错。同名删了重建（新 `uid`）、换地址或协议、同址换凭据（密钥或认证头）、同一实例换了模型之后，旧回复的签名都不再送回。
-23. **缓存键按会话固定**：调用说明带 `session` 时，同一会话的每次请求（对话、压缩、审批模型）发给服务商的 `prompt_cache_key`（协议支持该字段的）相同，不同会话不同；不带（`complete()`）时由 OMP 自己生成。服务端按这个键分片缓存，每次换键等于每轮换一台后端，整段前缀都不命中。
+23. **缓存键与会话状态按会话固定**：调用说明带 `session` 时，主对话请求（`purpose: "turn"`）向 OMP 同时固定传递 `promptCacheKey`、`sessionId` 与按在途引用计数保护的会话级 `providerSessionState`（带 LRU 上限，跳过在途活跃会话，淘汰、关闭会话或显式释放时等在途调用结束后安全调用各 entry 的 `.close?.()`）：`prompt_cache_key`、Codex / OpenAI 会话亲和头与 `x-codex-turn-state`、Antigravity 的 `agentId` / `trajectoryId` / `cascade_id` / `lastExecutionId` / `lastGoodEndpoint` 在同会话内保持稳定，不同会话各自隔离；审批、压缩等非主对话侧请求（`purpose !== "turn"`）只保留 `promptCacheKey` 复用前缀缓存，绝不复用或污染主对话的 `sessionId` 与 `providerSessionState`；不带 `session`（`complete()`）时不进入共享缓存，由 OMP 自己生成。中性端点（`generic-endpoint`）主对话走 `openai-responses` 且带 `session` 时，在用户未显式配置大小写无关同名头的前提下补发 `session_id` 与 `conversation_id`；走 `openai-completions` 时对 OpenAI GPT-5+ / GPT-6+ / Codex 系列模型开启 `supportsPromptCacheKey: true` 使 `prompt_cache_key` 不再被静默丢弃。适配器缺省显式传 `statefulResponses: false`（不静默开启 OpenAI `store: true` / `previous_response_id` 与 Anthropic 服务端消息线程，同时保障 ChatGPT 订阅通道不触发 `previous_response_id` 串接）。
 
 24. **密钥只用指定的来源。** `defineModel` 的模型，`apiKey()` 每次现读 `apiKeyEnv` 指定的那个环境变量：缺失或只有空白时抛 `MissingModelKeyError`，不改用同一服务商的缺省变量（指定的变量缺失而 `OPENAI_API_KEY` 有值时，也不取它）；经 `ompCall` 时按输出 3，在发出请求之前以 `auth`、码 `missing-key` 失败，这时服务端一个请求都收不到。`apiKey: "none"` 的模型不要认证，`apiKey()` 交回占位值，请求不带真实密钥。
 25. **目录模型的密钥与单价。** `resolveModel` 得到的模型，密钥按 OMP 的取法：目录登记的变量加上 OMP 另认的来源，非空白即有值，多变量的服务商任一有值即可；都没有值时 `apiKey()` 抛 `MissingModelKeyError`，`variables` 列出该服务商全部可设的变量；`access` 为 `keyless` 的服务商没有值时不抛错、不带密钥请求。单价按目录，目录单价全为 0 时 `priceKnown` 为假、当未知，不当免费。
@@ -133,7 +133,7 @@ ompModelInfo(model: Model): ModelInfo;
 
 ## 状态与转换
 
-无。适配器没有跨请求的状态；每次 `call` 独立。
+适配器仅对主对话（`purpose: "turn"`）按 `meta.session` 维护带 LRU 上限与在途引用计数的 `providerSessionState` 缓存，用来在同会话的相邻请求之间保持服务商传输与路由亲和状态；淘汰跳过在途会话，关闭会话、显式释放或清空时对在途会话延迟至最后一个请求结束后安全调用各 entry 的 `.close?.()`。非主对话侧请求与不带 `meta.session` 的调用不进入共享缓存。
 
 ## 副作用与数据
 

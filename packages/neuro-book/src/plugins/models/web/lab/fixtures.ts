@@ -19,6 +19,9 @@ import type ApiDetectResults from "nbook/plugins/models/web/components/ApiDetect
 import type AllModelsView from "nbook/plugins/models/web/components/AllModelsView.vue";
 import type ManageModelsDialog from "nbook/plugins/models/web/components/ManageModelsDialog.vue";
 import type ModelEditDialog from "nbook/plugins/models/web/components/ModelEditDialog.vue";
+import type ModelsFilterPopover from "nbook/plugins/models/web/components/ModelsFilterPopover.vue";
+import type ProviderConnection from "nbook/plugins/models/web/components/ProviderConnection.vue";
+import type ProviderRail from "nbook/plugins/models/web/components/ProviderRail.vue";
 import type ConnectPanel from "nbook/plugins/models/web/components/connect/ConnectPanel.vue";
 
 
@@ -41,8 +44,8 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof RolesPage>({
         component: "RolesPage",
         scenes: [
-            {id: "roles", label: "没选模型、没有密钥、自建用途", input: {props: {writable: true}}},
-            {id: "roles-empty", label: "一家服务商都没有：照常画出 5 个内置项与没选模型状态", input: {props: {writable: true}}},
+            {id: "roles", label: "跟主力、没有密钥、模型不可用、自建用途（各行同高）", input: {props: {writable: true}}},
+            {id: "roles-empty", label: "一家服务商都没有：照常画出 7 个内置项与仅主力提示未选", input: {props: {writable: true}}},
             {id: "roles-readonly", label: "模型服务没有运行（只读）", input: {props: {writable: true}}},
             {id: "roles-english", label: "英文界面", input: {props: {writable: true}}},
             {id: "roles-focus", label: "从对话的“去选模型”打开：滚到“润色”、焦点在它的模型下拉", input: {props: {writable: true}}},
@@ -246,5 +249,32 @@ export const fixtures: LabFixture[] = [
             {id: "key-inline", label: "放在设置页里：填密钥", input: {props: {inline: true, leavable: true}}},
         ],
         load: async () => withModelsText((await import("./ConnectPanelFixture.vue")).default),
+    }),
+    defineLabFixture<typeof ModelsFilterPopover>({
+        component: "ModelsFilterPopover",
+        scenes: [
+            {id: "default", label: "未筛选", input: {props: {brands: ["Claude", "GPT", "DeepSeek"], showBrands: true}, model: {filters: {brand: "all", enabled: false, vision: false, reasoning: false, missingCtx: false}, followSource: true}}},
+            {id: "active", label: "已选两项（按钮带计数）", input: {props: {brands: ["Claude", "GPT", "DeepSeek"], showBrands: true}, model: {filters: {brand: "DeepSeek", enabled: true, vision: false, reasoning: true, missingCtx: false}, followSource: false}}},
+            {id: "english", label: "英文界面", input: {props: {brands: ["Claude", "GPT"], showBrands: true}, model: {filters: {brand: "all", enabled: true, vision: false, reasoning: false, missingCtx: false}, followSource: true}}},
+        ],
+        load: async () => withModelsText(createSubjectFixture<typeof ModelsFilterPopover>((await import("nbook/plugins/models/web/components/ModelsFilterPopover.vue")).default, {events: ["reset"]})),
+    }),
+    defineLabFixture<typeof ProviderRail>({
+        component: "ProviderRail",
+        scenes: [
+            {id: "default", label: "全部模型、子视图与各家服务商", input: {props: {providers: SAMPLE_PROVIDERS, selected: SAMPLE_PROVIDERS[0]!.id, subViews: [{id: "roles", label: "默认模型", icon: "i-lucide-sliders-horizontal"}, {id: "compaction", label: "保护与压缩", icon: "i-lucide-minimize-2"}]}}},
+            {id: "all", label: "选中全部模型，带默认模型提醒点", input: {props: {providers: SAMPLE_PROVIDERS, selected: "all", subViews: [{id: "roles", label: "默认模型", icon: "i-lucide-sliders-horizontal", alert: "主力模型未选"}]}}},
+            {id: "english", label: "英文界面", input: {props: {providers: SAMPLE_PROVIDERS, selected: "all", subViews: [{id: "roles", label: "Default models", icon: "i-lucide-sliders-horizontal"}]}}},
+        ],
+        load: async () => withModelsText(createSubjectFixture<typeof ProviderRail>((await import("nbook/plugins/models/web/components/ProviderRail.vue")).default, {events: ["select", "select-sub", "add", "rename", "change-icon", "duplicate", "open-advanced", "remove"], writeBack: {select: {layer: "props", key: "selected"}}, class: "w-full"})),
+    }),
+    defineLabFixture<typeof ProviderConnection>({
+        component: "ProviderConnection",
+        scenes: [
+            {id: "ready", label: "健康收起态（带触发入口）", input: {props: {provider: SAMPLE_PROVIDERS[0]!}}},
+            {id: "missing-key", label: "缺密钥自动展开", input: {props: {provider: SAMPLE_PROVIDERS[3]!}}},
+            {id: "english", label: "英文界面", input: {props: {provider: SAMPLE_PROVIDERS[3]!}}},
+        ],
+        load: async () => withModelsText(createSubjectFixture<typeof ProviderConnection>((await import("nbook/plugins/models/web/components/ProviderConnection.vue")).default, {events: ["set-key", "clear-key", "update", "refresh-source", "detect", "cancel-detect", "adopt", "login", "logout", "state-change"], class: "w-full max-w-[640px]"})),
     }),
 ];

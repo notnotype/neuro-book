@@ -122,12 +122,12 @@ while (index < steps.length) {
 }
 return JSON.stringify({entries: found.entries.length, log});`, {approve: true});
 
-    // 第 1 步：高亮的是活动栏的设置项。
+    // 第 1 步：高亮的是标题栏的齿轮。
     await expect(guidePart(page, "callout")).toContainText("先打开设置。");
     await expect(guidePart(page, "callout")).toContainText("第 1 步，共 4 步");
-    expect(await calloutTarget(page)).toBe("workbench.activity:nbook.settings");
+    expect(await calloutTarget(page)).toBe("workbench.titlebar:settings");
     await expect(guidePart(page, "next")).toHaveCount(0);
-    await page.locator("[data-nb-target='workbench.activity'][data-nb-key='nbook.settings']").click();
+    await page.locator("[data-titlebar-settings]").click();
 
     // 第 2 步：设置窗口左栏里的“外观”页。
     await expect(guidePart(page, "callout")).toContainText("进入“外观”。");
@@ -169,7 +169,7 @@ return JSON.stringify({entries: found.entries.length, log});`, {approve: true});
 test("验收 3（高亮部分）：高亮等待中刷新窗口，结局是 window-gone；刷新后页面上没有残留的描边框与说明框", async ({page}) => {
     await ready(page, auto);
     const run = await startEval(page, lab, "刷新时的高亮", `
-const result = await ui.highlight({at: {target: "workbench.activity", key: "nbook.settings"}, message: "等你点。", until: "click"});
+const result = await ui.highlight({at: {target: "workbench.titlebar", key: "settings"}, message: "等你点。", until: "click"});
 return JSON.stringify({outcome: result.outcome});`);
     await expect(guidePart(page, "callout")).toContainText("等你点。");
     await page.reload();
@@ -189,7 +189,7 @@ test("验收 7：高亮等待中停止 eval，日志里结局为 cancelled、页
     // 等用户不计时：时限 4 秒，说明框停留超过它，之后点“下一步”，eval 照常结束、没有超时。
     const waited = await startEval(page, lab, "等用户不计时", `
 const started = Date.now();
-const result = await ui.highlight({at: {target: "workbench.activity", key: "nbook.settings"}, message: "慢慢看。", until: "next"});
+const result = await ui.highlight({at: {target: "workbench.titlebar", key: "settings"}, message: "慢慢看。", until: "next"});
 return JSON.stringify({outcome: result.outcome, seconds: (Date.now() - started) / 1000});`, {timeout: 4});
     await expect(guidePart(page, "callout")).toContainText("慢慢看。");
     // 只能等一段真实时间：没有“时限没起作用”的可观察状态，对照用例已证明时限确实会在 2 秒到点。
@@ -207,7 +207,7 @@ return JSON.stringify({outcome: result.outcome, seconds: (Date.now() - started) 
 
     // 停止：对话的停止键。等“下一步”的高亮，免得点停止键本身被算成点错而先结束。
     await startEval(page, lab, "停止时的高亮", `
-const result = await ui.highlight({at: {target: "workbench.activity", key: "nbook.settings"}, message: "马上停止。", until: "next"});
+const result = await ui.highlight({at: {target: "workbench.titlebar", key: "settings"}, message: "马上停止。", until: "next"});
 return JSON.stringify({outcome: result.outcome});`);
     await expect(guidePart(page, "callout")).toContainText("马上停止。");
     await page.locator("[data-composer-action='stop']").click();
@@ -394,13 +394,13 @@ return JSON.stringify(out);`, {timeout: 120});
 test("验收 6（弹层之外的控件）：高亮弹层之外的控件后关掉弹层，说明框与描边框仍然可见", async ({page}) => {
     await ready(page, auto);
     const run = await startEval(page, lab, "高亮弹层外的控件", `${GATE}
-const result = await ui.highlight({at: {target: "workbench.activity", key: "nbook.settings"}, message: "这个按钮在弹层外面。", until: "next"});
+const result = await ui.highlight({at: {target: "workbench.titlebar", key: "settings"}, message: "这个按钮在弹层外面。", until: "next"});
 return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
     await page.getByRole("button", {name: /^审批模式/u}).click();
     await expect(page.getByRole("menu")).toBeVisible();
     await openGate(page);
     await expect(guidePart(page, "callout")).toContainText("这个按钮在弹层外面。");
-    expect(await calloutTarget(page)).toBe("workbench.activity:nbook.settings");
+    expect(await calloutTarget(page)).toBe("workbench.titlebar:settings");
     // 先量一次：说明框此刻不在菜单里面（目标在菜单之外）。
     expect(await (await hostParent(page)).evaluate((parent) => parent !== null && parent.closest("[role=menu]") === null)).toBe(true);
 
@@ -465,12 +465,12 @@ test("验收 10（活动栏）：带 dim 高亮活动栏的一项，目标与说
     await page.emulateMedia({reducedMotion: "reduce"});
     await ready(page, auto);
     const run = await startEval(page, lab, "压暗活动栏", `${GATE}
-const result = await ui.highlight({at: {target: "workbench.activity", key: "nbook.settings"}, message: "点这里。", until: "click", dim: true});
+const result = await ui.highlight({at: {target: "workbench.titlebar", key: "settings"}, message: "点这里。", until: "click", dim: true});
 return JSON.stringify({outcome: result.outcome, clicked: result.clicked});`, {timeout: 120});
 
     const editor = page.getByRole("region", {name: "编辑器"}).first();
     const far = await cornerOf(editor);
-    const targetBox = (await page.locator("[data-nb-target='workbench.activity'][data-nb-key='nbook.settings']").boundingBox())!;
+    const targetBox = (await page.locator("[data-titlebar-settings]").boundingBox())!;
     const targetPoint = [Math.round(targetBox.x + targetBox.width / 2), Math.round(targetBox.y + targetBox.height / 2)] as const;
     const plain = {far: await pixel(page, ...far), target: await pixel(page, ...targetPoint)};
     await openGate(page);
@@ -487,7 +487,7 @@ return JSON.stringify({outcome: result.outcome, clicked: result.clicked});`, {ti
     expect(luminance(dimmed.callout)).toBeGreaterThan(luminance(dimmed.far) + 20);
 
     // 点侧栏里的另一个控件：照常响应（它变成按下），结局 missed，带上被点的元素。
-    const other = page.locator("[data-nb-target='workbench.container'][data-nb-key='view:nbook.canon.entries']");
+    const other = page.locator("[data-nb-target='workbench.container'][data-nb-key='nbook.story']");
     await expect(other).not.toHaveAttribute("aria-pressed", "true");
     await other.click();
     await expect(other).toHaveAttribute("aria-pressed", "true");

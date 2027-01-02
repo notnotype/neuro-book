@@ -10,6 +10,9 @@ import type {CanonReadView, Mode, ReadPosition} from "@notnotype/nb-canon/schema
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 
 import {isPositionFailure} from "../core/change-index";
+import {chapterChanges} from "../core/author/chapter-changes";
+import type {ChapterPatch} from "../core/author/chapter-changes";
+import {chapterNotes} from "../core/author/chapter-notes";
 import {authorDecisions} from "../core/author/decisions";
 import type {AuthorDecisionItem} from "../core/author/decisions";
 import {NameTable, personKnowing, pointKnowing} from "../core/author/knowing";
@@ -21,7 +24,12 @@ import type {AuthorLedgerRow} from "../core/author/ledger";
 import type {AuthorExperienceItem} from "../core/author/experience";
 import {defaultPeople, secretsTable} from "../core/author/secrets";
 import type {SecretRow} from "../core/author/secrets";
+import type {BeatPlace} from "../core/beats/types";
+import {withheldFromOutline} from "../core/brief";
+import {chapterOutline} from "../core/outline";
+import type {ChapterOutline, OutlineMember} from "../core/outline";
 import type {plotAuthorContract} from "../shared/author";
+import type {InstructionSnapshot} from "../shared/instructions";
 import {ENTRY_TYPES} from "../shared/declarations";
 import {digest, fail, fitted, latest, lineViewOf, pagedList} from "./results";
 import type {Failure, Ok} from "./results";
@@ -67,8 +75,44 @@ function nameGoals(names: NameTable, group: Pick<AuthorHolder, "holder" | "goals
     }
 }
 
-/** 只用到世界的快照（规模脚本因此能在进程内的世界服务上直接量这些方法）。 */
-export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImplementation<typeof plotAuthorContract> {
+/** 一拍的设定变化里引用到的条目；列表的行与引用的值多半是条目的 id，不是条目的，名字表里自然没有。 */
+function namePatches(names: NameTable, patches: readonly ChapterPatch[]): void {
+    for (const patch of patches) {
+        names.add(patch.entry);
+        for (const value of [patch.element, patch.before, patch.after]) if (typeof value === "string") names.add(value);
+    }
+}
+
+function nameOutline(names: NameTable, outline: ChapterOutline): void {
+    const members = (list: readonly OutlineMember[]): void => {
+        for (const member of list) for (const id of [member.who, member.as]) names.add(id);
+    };
+    const places = (list: readonly BeatPlace[]): void => {
+        for (const place of list) if ("entry" in place) names.add(place.entry);
+    };
+    if (outline.join?.last != null) {
+        members(outline.join.last.present);
+        places(outline.join.last.places);
+    }
+    for (const group of outline.groups) {
+        members([...group.present, ...group.mentioned]);
+        places(group.places);
+        names.add(group.perspective?.person);
+        for (const item of group.knowing) for (const id of [item.point, ...item.people.map((row) => row.person)]) names.add(id);
+        for (const beat of group.beats) {
+            namePatches(names, beat.patches);
+            for (const item of beat.learns) for (const id of [item.person, item.point]) names.add(id);
+            for (const item of beat.reveals) names.add(item.point);
+            for (const item of beat.seeds) names.add(item.foreshadow);
+        }
+    }
+}
+
+/**
+ * 只用到世界的快照（规模脚本因此能在进程内的世界服务上直接量这些方法）。`instructionOf` 取一章的写作指示：细纲要说清哪条注释、哪一拍没给写手，
+ * 得和简报用同一份指示判（补叙的章读的位置不同）。
+ */
+export function remoteAuthor(canon: Pick<CanonProject, "snapshot">, instructionOf: (chapter: string) => InstructionSnapshot | undefined = () => undefined): RemoteImplementation<typeof plotAuthorContract> {
     /** 取一份快照，换到读取位置那条线的视图，同步算完；结果带戳、线与名字表。 */
     const read = async (input: {readonly position?: ReadPosition; readonly mode?: Mode}, run: (read: Read, names: NameTable) => Record<string, unknown> | Failure): Promise<Ok<unknown> | Failure> => {
         const snapshot = await canon.snapshot();
@@ -220,6 +264,24 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
                         }
                     },
                 };
+            }),
+            chapterNotes: ({chapter}) => read({position: {kind: "chapter", chapter, edge: "end"}}, ({view}, names) => {
+                const notes = chapterNotes(view, chapter);
+                for (const note of notes.knowing) for (const id of [note.point, ...note.people]) names.add(id);
+                for (const note of notes.foreshadows) names.add(note.foreshadow);
+                return {...notes};
+            }),
+            chapterChanges: ({chapter, line}) => read({position: {kind: "chapter", chapter, edge: "end", ...(line === undefined ? {} : {line})}, mode: "planned"}, ({view}, names) => {
+                const items = chapterChanges(view, chapter);
+                for (const {patches} of items) namePatches(names, patches);
+                return {items};
+            }),
+            chapterOutline: ({chapter, line}) => read({position: {kind: "chapter", chapter, edge: "end", ...(line === undefined ? {} : {line})}, mode: "planned"}, ({view}, names) => {
+                const outline = chapterOutline(view, chapter);
+                const {notes: withheld, beats: withheldBeats} = withheldFromOutline(view, chapter, instructionOf(chapter));
+                nameOutline(names, outline);
+                for (const {entries} of [...withheld, ...withheldBeats]) for (const id of entries) names.add(id);
+                return {...outline, withheld, withheldBeats};
             }),
             experience: (input) => paged(input, {method: "author.experience", person: input.person}, ({view, position, mode}) => {
                 if (!isEntry(view, input.person, PEOPLE)) return fail("not-found");

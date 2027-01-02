@@ -26,7 +26,7 @@ export const txtFormatDeclaration: ExportFormatDeclaration = {
     extension: "txt",
     mime: "text/plain; charset=utf-8",
     icon: "i-lucide-file-text",
-    order: 30,
+    order: 20,
     options: [
         {
             key: "packaging",

@@ -57,16 +57,23 @@ describe("workbench.scenes 声明校验与补全", () => {
         expect(validateSceneContribution({...raw, declaration: completed})).toBeNull();
     });
 
-    it("场景动作至多两枚、id 不重复；剧情的因果(25)、编排(28)通过登记校验，排在设定与 Agent 之间", () => {
+    it("场景动作至多三枚、id 不重复；剧情的因果(25)、编排(28)通过登记校验，排在设定与 Agent 之间", () => {
         const action = (id: string) => ({id, title: "对照", icon: "i-lucide-columns-2", command: {id: "acme.open"}});
         const scene = (titlebarActions: ReadonlyArray<unknown>) => descriptor("acme.x", "acme.x.stage", {title: "台", icon: "i-lucide-drama", primaryRegion: "editor", titlebarActions});
         expect(validateSceneContribution(scene([action("a"), action("b")]))).toBeNull();
         expect(validateSceneContribution(scene([action("a"), action("a")]))).toContain("重复");
-        expect(validateSceneContribution(scene([action("a"), action("b"), action("c")]))).toContain("不合格");
+        expect(validateSceneContribution(scene([action("a"), action("b"), action("c")]))).toBeNull();
+        expect(validateSceneContribution(scene([action("a"), action("b"), action("c"), action("d")]))).toContain("不合格");
         expect(validateSceneContribution(scene([{...action("a"), badge: ""}]))).toContain("不合格");
 
         for (const [id, declaration] of Object.entries(PLOT_SCENES)) expect(validateSceneContribution(descriptor("nbook.plot", id, declaration))).toBeNull();
         expect(Object.entries(PLOT_SCENES).map(([id, declaration]) => [id, declaration.order])).toEqual([["nbook.scene.causal", 25], ["nbook.scene.arrange", 28]]);
+    });
+
+    it("能单独摆的一面要出自按需打开的视图", () => {
+        const scene = (from: string) => descriptor("acme.x", "acme.x.stage", {title: "台", icon: "i-lucide-drama", primaryRegion: "editor", onDemandAuxViews: ["acme.main"], detachableViews: [{view: "acme.part", from}]});
+        expect(validateSceneContribution(scene("acme.main"))).toBeNull();
+        expect(validateSceneContribution(scene("acme.other"))).toContain("acme.other");
     });
 
     it("拒绝不合规则的场景 id、未知字段与非法的 primaryRegion / agentMode", () => {

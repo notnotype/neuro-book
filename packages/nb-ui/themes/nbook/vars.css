@@ -24,7 +24,7 @@
 
 /*
  * 字标所用的 Fraunces（可变字体：opsz 9–144、wght 100–900、SOFT、WONK），裁成拉丁子集随主题带着，许可见 assets/fonts/OFL-Fraunces.txt。
- * 它没有汉字：栈里排在中文宋体前面，拉丁字母与数字取它，汉字自然落到后面的宋体。
+ * 界面标题的数字与字母和汉字同取中文宋体，见下面的 --font-display；它只在没装 Noto、思源宋体时补拉丁字。
  */
 @font-face {
     font-family: "Fraunces";
@@ -37,15 +37,16 @@
     /* ---- 排版：中文优先 -------------------------------------------------- */
     /*
      * 拉丁在前、CJK 在后。PingFang SC 覆盖 macOS/iOS，Microsoft YaHei 覆盖 Windows 7+，
-     * Noto Sans CJK SC 覆盖 Linux 与装了 Noto 的环境——三条合起来才算兜住三大平台。
+     * Noto Sans CJK SC 覆盖 Linux——三条合起来才算兜住三大平台。雅黑排在 Noto 前面：装过 Noto 的 Windows
+     * 也用系统那一款，小字号上笔画重一些，和没装的一样。
      */
-    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans CN", system-ui, sans-serif;
     /*
      * 稿面用宋。界面用黑体、正文用宋体是中文出版的默认分工，也是「器械 / 稿面」两种材质的字面证据。
-     * 拉丁取品牌字标的 Fraunces（上面的 @font-face）；中文宋体按平台列全：Noto Serif CJK 在 Linux 常以 HK、TC、JP 的名字装，
-     * 只写 SC 会一个都命中不了而退成黑体。
+     * 思源、Noto 宋体自带的拉丁字和汉字是一套，数字夹在标题里不跳，所以排在最前（定稿）；Songti、SimSun 的拉丁字太弱，它们前面
+     * 先放 Fraunces。Noto Serif CJK 在 Linux 常以 HK、TC、JP 的名字装，只写 SC 会一个都命中不了而退成黑体。
      */
-    --font-display: "Fraunces", "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Noto Serif CJK TC", "Noto Serif CJK JP", "Songti SC", "STSong", "FZShuSong-Z01", "SimSun", serif;
+    --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Noto Serif CJK TC", "Noto Serif CJK JP", "Fraunces", "Songti SC", "STSong", "FZShuSong-Z01", "SimSun", serif;
     /* 正文/清样阅读字体：不把装饰性西文字标 Fraunces 排在最前，缺失中文宋体时统一退回 --font-ui，避免标点衬线与汉字黑体割裂。 */
     --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", var(--font-ui);
     --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
@@ -326,6 +327,20 @@
      * 菜单比一般浮层贴近触发它的按钮，投影比浮层小：一圈细边、一层近投影、一层远投影，明暗共用。t79 第五轮稿 M1 只留细边
      * 与一层近投影，右键菜单在暖白的侧栏上几乎看不出浮起（t86 评审），加了远投影、近投影加深一点。
      */
+    /* 稿纸旁边的小卡与弹层（批注卡、禅模式的弹层与查找条）、盖在桌面上的抽屉：用一圈字色的细边代替描边（w00076 t21 定稿）。 */
+    --elevation-note:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
+        0 2px 5px -1px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+        0 14px 30px -8px color-mix(in srgb, var(--shadow-color) 24%, transparent);
+    /* 面板里的纸卡（本章剧情第十三轮定稿）。 */
+    --elevation-paper:
+        0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+        0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 26%, transparent);
+    --elevation-drawer:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
+        0 12px 28px -6px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+        0 32px 64px -14px color-mix(in srgb, var(--shadow-color) 24%, transparent);
     --elevation-menu:
         0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 16%, transparent),
         0 2px 6px color-mix(in srgb, var(--shadow-color) 10%, transparent),
@@ -337,9 +352,26 @@
      * 岛与标题栏、状态栏之间不另留缝（`--shell-gap-block`）：那两条自己的高度里已经有留白。
      * `--shell-card-shadow` 是别处当卡片用的投影（小说站），工作台的岛用 `--shell-island-shadow`。
      */
-    --shell-gap: 8px;
+    --shell-gap: 5px;
     --shell-gap-block: 0px;
     --shell-ground: var(--bg-main);
+    /* 禅模式：只剩一张纸时桌面占大半个窗口，用窗体底；纸比面板暗一点点，长时间看不刺眼（w00076 t21 定稿）。 */
+    --zen-desk: var(--bg-main);
+    --zen-paper: color-mix(in srgb, var(--bg-panel) 80%, var(--bg-main));
+    --zen-ink: color-mix(in srgb, var(--text-main) 98%, var(--bg-panel));
+    /* 批注过的字垫的底：很淡的一层暖黄。 */
+    --comment-wash: color-mix(in srgb, var(--status-warning) 9%, transparent);
+    /* “只亮当前段”垫在那一段底下的柔光，与别的段的字淡到几成。 */
+    --zen-lamp: color-mix(in srgb, color-mix(in srgb, var(--bg-input) 50%, var(--bg-panel)) 94%, transparent);
+    --zen-dim-near: 54%;
+    --zen-dim-far: 34%;
+    --zen-dim-browse: 74%;
+    --zen-sight: color-mix(in srgb, var(--accent-main) 40%, transparent);
+    --zen-bar-line: 10%;
+    --zen-sheet-shadow:
+        0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 2px 6px color-mix(in srgb, var(--shadow-color) 4%, transparent),
+        0 18px 48px -18px color-mix(in srgb, var(--shadow-color) 14%, transparent);
     --shell-tool-surface: var(--bg-sidebar);
     --shell-card-radius: 12px;
     --shell-card-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
@@ -448,6 +480,30 @@
  * 并且排在它后面。文件末尾那三个块就是这么写的，理由见那里。
  */
 :root[data-nb-theme="nbook"][data-nb-appearance="dark"] {
+    --zen-desk: color-mix(in srgb, var(--bg-main) 75%, var(--bg-panel));
+    --zen-paper: color-mix(in srgb, var(--bg-panel) 90%, var(--bg-main));
+    --zen-ink: var(--text-main);
+    --zen-lamp: color-mix(in srgb, var(--border-color) 55%, transparent);
+    --comment-wash: color-mix(in srgb, var(--status-warning) 15%, transparent);
+    --zen-dim-near: 52%;
+    --zen-dim-far: 32%;
+    --zen-dim-browse: 72%;
+    --zen-sight: color-mix(in srgb, var(--accent-main) 48%, transparent);
+    --zen-bar-line: 13%;
+    /* 见亮色那一份：定稿的小卡与抽屉。 */
+    --elevation-note: 0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent), 0 14px 30px -8px rgb(0 0 0 / 0.6);
+    --elevation-paper:
+        0 0 0 1px rgb(255 255 255 / 0.06),
+        0 1px 2px rgb(0 0 0 / 0.4),
+        0 12px 22px -12px rgb(0 0 0 / 0.75);
+    --elevation-drawer:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
+        0 18px 36px -8px rgb(0 0 0 / 0.52),
+        0 38px 74px -16px rgb(0 0 0 / 0.6);
+    --zen-sheet-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 5%, transparent),
+        0 4px 12px color-mix(in srgb, var(--shadow-color) 32%, transparent),
+        0 24px 60px -16px color-mix(in srgb, var(--shadow-color) 56%, transparent);
     --shell-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 6%, transparent);
     /* 暗色的窗体底已经很暗：投影要重才看得见；次要的字不用再提亮，淡一档仍够对比。 */
     --shell-island-shadow:
@@ -455,8 +511,8 @@
         0 1px 3px color-mix(in srgb, var(--shadow-color) 40%, transparent);
     --shell-chrome-text: var(--text-muted);
     --shell-chrome-text-muted: color-mix(in srgb, var(--text-muted) 84%, var(--bg-main));
-    /* 开关与滑块的钮：暗色里面板色陷进槽里，钮取接近正文色的暖纸色，两态都读得出是一张纸。 */
-    --control-knob: color-mix(in srgb, var(--text-main) 86%, var(--bg-panel));
+    /* 开关与滑块的钮：暗色里面板色陷进槽里，比正文色再暗一档又像停用的，所以取比正文色更亮的近白。 */
+    --control-knob: color-mix(in srgb, white 92%, var(--text-main));
     --editor-tab-sheet-hover: color-mix(in srgb, var(--editor-tab-sheet) 45%, var(--panel-surface));
     --editor-tab-sheet-press: color-mix(in srgb, var(--editor-tab-sheet) 92%, var(--text-main));
     /* 浮层现在消费单独的 8px 纯 blur；完整的 14px 折射强档及其纯 blur fallback 只给大容器。

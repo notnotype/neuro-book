@@ -5,7 +5,7 @@
  */
 
 import {mount} from "@vue/test-utils";
-import {nextTick} from "vue";
+import {h, markRaw, nextTick} from "vue";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
@@ -62,6 +62,17 @@ describe("EditorGroupHead 的标签名字（输出 56、78）", () => {
     });
 });
 
+describe("EditorGroupHead 的控件按钮（输出 34）", () => {
+    it("控件交出组件时画在标签条右侧，收回时没有；沉浸时（没有标题动作）照样画", async () => {
+        const {wrapper} = mounted();
+        expect(wrapper.find("[data-editor-title-tool]").exists()).toBe(false);
+        await wrapper.setProps({titleTool: markRaw({render: () => h("button", "标记")}), titleActions: null});
+        expect(wrapper.get("[data-editor-title-tool]").text()).toBe("标记");
+        await wrapper.setProps({titleTool: null});
+        expect(wrapper.find("[data-editor-title-tool]").exists()).toBe(false);
+    });
+});
+
 describe("EditorGroupHead 的组顶部提示", () => {
     it("提示是文字值：按当前语言显示整句，切换语言后原地换成英文", async () => {
         const {area, text, wrapper} = mounted();
@@ -73,5 +84,31 @@ describe("EditorGroupHead 的组顶部提示", () => {
         text.setLocale("en-US");
         await nextTick();
         expect(wrapper.get("[data-editor-notice] span").text()).toBe("Cannot open user://x.md: only files in the project can be opened to continue writing");
+    });
+});
+
+describe("EditorGroupHead 的场景动作承接位（workbench-shell 输出 46）", () => {
+    it("场景模式把场景动作画在标签栏最右端，点击发出 scene-action；未传 sceneActions 时不渲染，不改动 IDE 结构", async () => {
+        const {wrapper} = mounted();
+        expect(wrapper.find("[data-scene-action]").exists()).toBe(false);
+        await wrapper.setProps({
+            sceneMode: true,
+            sceneActions: [{
+                id: "cheat",
+                title: "本章剧情",
+                icon: "i-lucide-panel-right",
+                pressed: false,
+                floating: false,
+                badge: null,
+                dot: true,
+                disabledReason: null,
+                ariaLabel: "本章剧情，有新稿子待挑",
+            }],
+        });
+        const btn = wrapper.get('[data-scene-action="cheat"]');
+        expect(btn.attributes("aria-label")).toBe("本章剧情，有新稿子待挑");
+        expect(btn.find("[data-scene-action-dot]").exists()).toBe(true);
+        await btn.trigger("click");
+        expect(wrapper.emitted("scene-action")).toEqual([["cheat"]]);
     });
 });

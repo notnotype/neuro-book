@@ -589,6 +589,7 @@
         "companion": {
             "bots": "切换 bot",
             "dock": "停靠到右侧",
+            "dockBlocked": "窗口不够宽，先收起右侧面板",
             "undock": "浮动显示",
             "collapse": "收起",
             "expand": "展开{{name}}"
@@ -1163,16 +1164,7 @@
             "stickers": "表情包"
         },
         "model": {
-            "label": "模型",
-            "follow": "跟随默认",
-            "followHint": "跟随默认时用“{{role}}”",
-            "unbound": "没选模型",
-            "unavailable": "不可用",
-            "serviceUnavailable": "模型服务不可用",
-            "modelGone": "这个模型现在用不了",
-            "roleGone": "这项用途已经不在了",
-            "roleUnbound": "“{{role}}”还没选模型",
-            "roleBroken": "“{{role}}”选的模型现在用不了"
+            "label": "模型"
         },
         "tools": {
             "section": {

@@ -235,4 +235,68 @@ describe("SearchSelect", () => {
         await wrapper.setProps({readonly: false, disabled: true});
         expect(wrapper.find("button[aria-label='清除选择']").exists()).toBe(false);
     });
+
+    it("列表关闭时长选项名带省略号与完整悬停提示；带浅色补充聚焦时标 data-focused 并高亮主标签", async () => {
+        const longName = "Claude Sonnet 4.6 Extended Thinking Super Long Model Name";
+        const wrapper = await mountSelect({
+            modelValue: "long",
+            options: [{value: "long", label: longName}, {value: "follow", label: "跟主力"}],
+        });
+        expect(input(wrapper).classes()).toContain("truncate");
+        expect(input(wrapper).attributes("title")).toBe(longName);
+
+        await wrapper.setProps({modelValue: "follow", selectedHint: longName, selectedMuted: true});
+        const frame = wrapper.get("[data-nb-search-select]");
+        expect(frame.attributes("data-focused")).toBeUndefined();
+        expect(wrapper.find("[data-nb-search-select-overlay]").exists()).toBe(true);
+
+        await input(wrapper).trigger("focus");
+        expect(frame.attributes("data-focused")).toBe("");
+        expect(wrapper.get("[data-nb-search-select-overlay] span").classes()).toContain("text-[var(--text-main)]");
+
+        await input(wrapper).trigger("blur");
+        expect(frame.attributes("data-focused")).toBeUndefined();
+    });
+
+    it("aria-describedby：支持仅 Field、仅外部、合并去重与两者皆空四种情形", async () => {
+        // 1. 两者皆空
+        const bare = await mountSelect();
+        expect(input(bare).attributes("aria-describedby")).toBeUndefined();
+        bare.unmount();
+
+        // 2. 仅外部透传（含多余空白与重复 id）
+        const externalOnly = await mountSelect({"aria-describedby": "  err-1   hint-1  err-1 "});
+        expect(input(externalOnly).attributes("aria-describedby")).toBe("err-1 hint-1");
+        expect(externalOnly.get("[data-nb-search-select]").attributes("aria-describedby")).toBeUndefined();
+        externalOnly.unmount();
+
+        // 3. 仅 Field 上下文
+        const fieldOnly = mount(Field, {
+            attachTo: document.body,
+            props: {label: "模型", description: "说明文字"},
+            slots: {default: () => h(SearchSelect, {modelValue: "gpt", options: OPTIONS})},
+        });
+        mounted.push(fieldOnly);
+        await flushPromises();
+        const fieldDescId = fieldOnly.get("input[role='combobox']").attributes("aria-describedby");
+        expect(fieldDescId).toBeTruthy();
+        fieldOnly.unmount();
+
+        // 4. Field + 外部透传合并并去重（保留 Field 在前、外部在后）
+        let errorId = "";
+        const merged = mount(Field, {
+            attachTo: document.body,
+            props: {label: "模型", error: "不可用"},
+            slots: {
+                default: (slot: {errorId?: string}) => {
+                    errorId = slot.errorId ?? "";
+                    return h(SearchSelect, {modelValue: "gpt", options: OPTIONS, "aria-describedby": `${errorId}  extra-a   extra-a`});
+                },
+            },
+        });
+        mounted.push(merged);
+        await flushPromises();
+        expect(errorId).toBeTruthy();
+        expect(merged.get("input[role='combobox']").attributes("aria-describedby")).toBe(`${errorId} extra-a`);
+    });
 });

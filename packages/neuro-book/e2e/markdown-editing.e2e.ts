@@ -460,6 +460,24 @@ test.describe("选区菜单", () => {
         await expect.poll(() => disk("notes/selection-ruby-switch.md")).toBe("<ruby text=\"lín\">林</ruby>和<ruby text=\"lín2\">霖</ruby>\n");
     });
 
+    test("挨着的字各自注音、读音比字宽：读音不叠在一起，各自在字的正上方，这一行不因此变高（输出 27）", async ({page}) => {
+        await openFile(page, "notes/ruby-neighbours.md", "前<ruby text=\"xīng\">星</ruby><ruby text=\"xiá\">瑕</ruby><ruby text=\"zhuàng\">状</ruby>后\n\n前<ruby text=\"yī\">一</ruby>后\n");
+        const boxes = await prose(page).locator("ruby").evaluateAll((items) => items.map((item) => {
+            const range = document.createRange();
+            range.selectNodeContents(item.querySelector(".nb-ruby-base")!);
+            const reading = document.createRange();
+            reading.selectNodeContents(item.querySelector(".nb-ruby-text")!);
+            const [base, text] = [range.getBoundingClientRect(), reading.getBoundingClientRect()];
+            return {left: text.left, right: text.right, offset: Math.abs((text.left + text.right - base.left - base.right) / 2)};
+        }));
+        for (const [index, box] of boxes.slice(0, 3).entries()) {
+            expect(box.offset).toBeLessThanOrEqual(1);
+            if (index > 0) expect(box.left - boxes[index - 1]!.right).toBeGreaterThanOrEqual(2);
+        }
+        const [wide, narrow] = await prose(page).locator("p").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+        expect(Math.abs(wide! - narrow!)).toBeLessThanOrEqual(0.5);
+    });
+
     test("注音是一个整体：拖选不带注音小字，从注音中间加粗时整段注音一起加粗（输出 26、场景 7）", async ({page}) => {
         await openFile(page, "notes/selection-whole-ruby.md", "前文<ruby text=\"zhù yīn\">注音</ruby>后文\n");
         const base = prose(page).locator(".nb-ruby-base");
@@ -541,21 +559,16 @@ test.describe("选区菜单", () => {
             probe.remove();
             return value;
         });
-        const surface = page.locator("[data-anchored-popover]");
-        const motion = () => surface.evaluate((element) => ({
-            name: getComputedStyle(element).animationName,
-            easing: getComputedStyle(element).animationTimingFunction,
-            state: element.getAttribute("data-state"),
-            // 定位写在原语外包的那一层上。
-            at: (element.parentElement as HTMLElement).style.transform,
-        }));
+        const surface = page.locator("[data-markdown-float]");
+        const motion = () => surface.evaluate((element) => ({property: getComputedStyle(element).transitionProperty, easing: getComputedStyle(element).transitionTimingFunction.split("), ")[0]!.replace(/\)?$/u, ")"), at: [element.style.left, element.style.top], opacity: Number(getComputedStyle(element).opacity)}));
         await dragSelect(page);
         await expect(selectionMenu(page)).toBeVisible();
         const opened = await motion();
-        expect(opened).toMatchObject({name: "nb-popover-in", easing: easeLayout, state: "open"});
-        // 点到第二段：选区换成那里的光标，菜单淡出，淡出期间不跟着跳。
+        expect(opened).toMatchObject({property: "opacity, transform", easing: easeLayout});
+        expect(opened.opacity).toBeLessThan(1);
+        // 点到第二段：选区换成那里的光标，菜单从此刻的样子淡出，淡出期间不跟着跳。
         await prose(page).locator("p").nth(1).click();
-        expect(await motion()).toMatchObject({name: "nb-popover-out", state: "closed", at: opened.at});
+        expect(await motion()).toMatchObject({property: "opacity, transform", at: opened.at});
         await expect(surface).toHaveCount(0, {timeout: 10_000});
 
         await page.keyboard.press("End");

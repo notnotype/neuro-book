@@ -5,9 +5,10 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {Text} from "@notnotype/nb-ui/text";
 
+import type {LineChars} from "nbook/shared/line-chars";
 import type {CatppuccinIcon} from "nbook/ui/file-icons/catppuccin";
 
-import type {WorkbenchPageDeclaration} from "../shared/contracts";
+import type {WorkbenchPageDeclaration, ZenPaper} from "../shared/contracts";
 
 /** 按平台写出快捷键（标题栏的命令搜索与菜单用的同一写法）：贡献界面的插件显示命令的快捷键时用它。 */
 import type {ViewLocation} from "../shared/views";
@@ -57,12 +58,22 @@ export interface ViewImplementation {
  */
 export interface ItemImplementation {
     text(): Text;
+    /**
+     * `text()` 说的那个数，给要自己组句子的地方用（禅模式的顶条）。`of` 是数的是谁（哪一份文档、哪一天）：它变了，两个数就不能相减。
+     * 还没读到时为 null。
+     */
+    measure?(): ItemMeasure | null;
     tooltip?(): Text;
     state?(): "normal" | "warning" | "error";
     /** 文字前的图标（外壳四输出 42）；`text()` 为空字符串时只画图标，名字（声明的 `title`）是可访问名称。 */
     icon?(): ItemIcon | null;
     /** 悬停或聚焦时显示的组件（外壳四输出 43），有它时取代 `tooltip()`；组件不收属性，数据由贡献方在 `load()` 里绑好。 */
     readonly hover?: ItemHover;
+}
+
+export interface ItemMeasure {
+    readonly of: string;
+    readonly count: number;
 }
 
 export interface ItemIcon {
@@ -94,19 +105,28 @@ export interface WorkbenchOverlayImplementation {
 
 /**
  * 写作搭子的实现（`workbench.companions`，`shared/companions.ts`）：只取得组件定义。组件收 `CompanionHostProps` 的属性
- * （`mode`、`position`、`topInset`、`active`），发 `update:mode`、`update:position`、`update:dockedWidth`，其余数据由贡献方在 `load()` 里绑好。
+ * （`mode`、`position`、`size`、`anchor`、`dockable`、`topInset`、`active`），发 `update:mode`、`update:position`、`update:dockedWidth`，其余数据由贡献方在 `load()` 里绑好。
  * 加载失败或渲染出错只影响搭子自己。
  */
 export interface WorkbenchCompanionImplementation {
     load(): Promise<Component>;
 }
 
-/**
- * 页边薄纸的实现（`workbench.margin-sheets`，`shared/margin-sheets.ts`）：只取得组件定义。组件不收属性，要收起时发 `close`，数据由贡献方在
- * `load()` 里绑好；底色、位置与进出由编辑器控件管，组件只画纸上的内容，自己滚动。加载失败或渲染出错只影响这张纸。
- */
-export interface WorkbenchMarginSheetImplementation {
-    load(): Promise<Component>;
+/** 标题栏那本书此刻的样子（`workbench.titlebar-book`，`shared/titlebar-book.ts`）。 */
+export interface TitlebarBook {
+    /** 书名；没有书名时是目录原名。 */
+    readonly title: string;
+    /** 书的颜色，`#rrggbb`。 */
+    readonly color: string;
+    /** 它的窗口开着：按钮画成按下。 */
+    readonly open: boolean;
+    /** 书已经从按钮里取出去了（窗口开着，或正收回来）：那本小书的位置空着。 */
+    readonly out: boolean;
+}
+
+/** 响应式读取；此刻没有书可说（作品数据还没读到）时返回 null，标题栏用窗口的作品名。 */
+export interface TitlebarBookImplementation {
+    book(): TitlebarBook | null;
 }
 
 /** 编辑器标签放下会怎样，见 `EditorTabDrag.dropOutcome`。 */
@@ -126,6 +146,8 @@ export interface EditorTabDrag {
     dropOutcome(tabId: string, action: LayoutDropAction): EditorTabDropOutcome;
     /** 拖影。 */
     ghost(tabId: string): {readonly label: string; readonly fileIcon: CatppuccinIcon | null; readonly icon?: string} | null;
+    /** 标签写的名字与它的小字（“用钱说话”与“第 2 章”）；没有小字时 `detail` 为 null。 */
+    title?(tabId: string): {readonly label: string; readonly detail: string | null} | null;
     /** `part` 是标签条的分区（固定、普通）：同一个位置可能分属两边。`keyboard`：键盘放下，手势会把焦点还给标签。结果说做成了没有；拒绝的提示由编辑器给。 */
     drop(tabId: string, action: LayoutDropAction, part: string | undefined, keyboard: boolean): Promise<boolean>;
     /** 整个浮动的编辑组停靠：逐个标签走同样的结算、合并与分区，中途被拒绝就停，剩下的留在窗里。 */
@@ -148,8 +170,13 @@ export interface EditorAreaParts {
     readonly host: Component;
     /** 一个标签的内容：编辑组每个标签一个，空的编辑组一个，属性 `panelId`、`tabId`（空的编辑组是 null）与 `context`。标签移到别的组时不重建，`panelId` 跟着变。 */
     readonly group: Component;
-    /** 一个编辑组的头（标签条、标题动作、提示条）：画在外框里，属性 `panelId`、`draggingTab`（正被实时布局拖着、还在标签条里的标签键）、`leadingAction`（场景左栏收起时贴在标签条左端的展开钮）、`frameActions`（外壳的框架按钮，浮动窗的“回到停靠”）、`strip`（画不画标签条那一行；场景的主画布不画，提示条照样有）、`tabShown`（这个标签 id 列不列进标签条）。不给时没有头，内容占满这块面板。 */
+    /** 一个编辑组的头（标签条、标题动作、提示条）：画在外框里，属性 `panelId`、`draggingTab`（正被实时布局拖着、还在标签条里的标签键）、`leadingAction`（场景左栏收起时贴在标签条左端的展开钮）、`frameActions`（外壳的框架按钮，浮动窗的“回到停靠”）、`sceneMode`（是否处于场景模式，控制窄栏逐级让位）、`sceneActions`（仅最右最上编辑组收到的场景主画布动作）、`onSceneAction`（点击场景动作回调）、`strip`（画不画标签条那一行；场景的主画布或无标签空态不画，提示条照样有）、`tabShown`（这个标签 id 列不列进标签条）。不给时没有头，内容占满这块面板。 */
     readonly head?: Component;
+    /**
+     * 一个编辑组里活动控件自己的标题按钮，画在没有头的地方（禅模式的顶条）：属性 `panelId`、`hidden`，插槽 `trigger`，事件
+     * `update:hidden`、`update:open`，含义见编辑器控件合同的 `titleTool`。控件没有这个按钮时只画插槽，`menu` 为假。
+     */
+    readonly titleTool?: Component;
 }
 
 export interface EditorAreaHostProps {
@@ -173,25 +200,29 @@ export interface EditorAreaContext {
     readonly visible: Readonly<Ref<boolean>>;
     /** 沉浸写作：场景声明了 `focusEditor`（写作景）时为真，编辑组收起面包屑与格式工具条，只留标签与稿面。缺省按假。 */
     readonly focus?: Readonly<Ref<boolean>>;
-    /** 场景的页边薄纸：这个场景没有时为 null，掀开着时 `open` 为假。由能让出页边的控件（Markdown）盖在稿面右缘。 */
-    readonly marginSheet?: Readonly<Ref<MarginSheetSlot | null>>;
     /** 稿面右缘的归属：写作景里同时只开一样。缺省按没被占。 */
     readonly rightEdge?: RightEdge;
+    /** 禅模式的稿纸怎么画；不在禅模式里是 null。控件要在它变的那一刻量位置：原样交下去，不要另包一层。 */
+    readonly zen?: Readonly<Ref<ZenPageSettings | null>>;
 }
 
-/** 稿面右缘与场景里别的东西（右岛、薄纸、展开的搭子）共用：编辑器自己的批注页边从这里知道能不能画、要用时请它们让开。 */
+/** 外壳交给稿纸的禅模式设定；与编辑器的 `EditorZen` 同形（编辑器依赖工作台，类型在这里再写一份）。 */
+export interface ZenPageSettings {
+    readonly paper: ZenPaper;
+    readonly chars: LineChars | null;
+    setWidth(patch: {readonly paper?: ZenPaper; readonly chars: LineChars | null}): void;
+    readonly focusParagraph: boolean;
+    readonly centerLine: boolean;
+    readonly marksHidden: boolean;
+    readonly lead: number;
+}
+
+/** 稿面右缘与场景里别的东西（右岛、展开的搭子）共用：编辑器自己的批注页边从这里知道能不能画、要用时请它们让开。 */
 export interface RightEdge {
     /** 此刻被占着：页边先不画，开关不动，占着的收起后照原样回来。 */
     readonly taken: Readonly<Ref<boolean>>;
     /** 收起占着右缘的东西。 */
     yield(): void;
-}
-
-/** 交给编辑器控件的一张页边薄纸；`component` 发 `close` 时调 `close()`。 */
-export interface MarginSheetSlot {
-    readonly component: Component;
-    readonly open: boolean;
-    close(): void;
 }
 
 /** 视图组件经只读的 `context` 属性收到它。 */

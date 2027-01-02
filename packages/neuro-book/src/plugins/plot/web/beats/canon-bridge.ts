@@ -27,6 +27,7 @@ import {calendarSummary, type Calendar, type DayOne, type FuzzyTable, type State
 import {calendarAnswerOf} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CanonOutputs, CanonResult, EntriesItem} from "nbook/plugins/canon/shared/contracts";
 
+import {isWrittenTelling} from "../../core/change-index";
 import {beatSceneIdOf, discardedBeatIds, tellingPerspectiveIdOf} from "../../core/beats/checks";
 import {beatLabels, beatPlace, explicitSceneBreakOf, listLabels, listPerspectives} from "../../core/beats/read";
 import type {BeatComposeFailure, BeatSceneData, LabelData, PerspectiveData} from "../../core/beats/types";
@@ -50,7 +51,9 @@ import {
     type BeatWorld,
     type Telling,
 } from "./story-beat-model";
-import {bt} from "./beat-text";
+import {FAILURE_TEXTS, PROBLEM_TEXTS} from "../write-failures";
+import {bt, readableDetail, writeFailureWords} from "./beat-text";
+import type {WriteFailureKey} from "./beat-text";
 
 export type WorldLineSummary = CanonOutputs["lines"]["lines"][number];
 
@@ -87,10 +90,10 @@ export interface WorldBeatsSnapshot {
 const SWATCH_HUE = new Map(PERSPECTIVE_SWATCHES.map((s) => [s.id, s.hue] as const));
 const NEUTRAL_HUE = "var(--text-muted)";
 
-export function paletteHueOf(color: string | null | undefined): string {
-    if (!color) return NEUTRAL_HUE;
-    return SWATCH_HUE.get(color) ?? NEUTRAL_HUE;
-}
+/** 视角色；没选过、或记着的不是色板里的一档时为 null。 */
+export const swatchHueOf = (color: string | null | undefined): string | null => SWATCH_HUE.get(color ?? "") ?? null;
+
+export const paletteHueOf = (color: string | null | undefined): string => swatchHueOf(color) ?? NEUTRAL_HUE;
 
 async function fetchAllPages<Item>(
     fetchPage: (cursor: string | undefined) => Promise<CanonResult<{readonly items: readonly Item[]; readonly cursor?: string; readonly version: number}>>,
@@ -127,6 +130,7 @@ export async function fetchWorldBeatsSnapshot(
             scenesRes,
             perspectivesRes,
             labelsRes,
+            notesRes,
             decisionsRes,
             entriesRes,
             calendarRes,
@@ -140,6 +144,8 @@ export async function fetchWorldBeatsSnapshot(
             fetchAllPages((cursor) => client.canonRead("records", {kind: RECORD_IDS.beatScene, includeDeleted: true, limit: 500, ...(cursor === undefined ? {} : {cursor})})),
             fetchAllPages((cursor) => client.canonRead("records", {kind: RECORD_IDS.perspective, includeDeleted: true, limit: 500, ...(cursor === undefined ? {} : {cursor})})),
             fetchAllPages((cursor) => client.canonRead("records", {kind: RECORD_IDS.label, includeDeleted: true, limit: 500, ...(cursor === undefined ? {} : {cursor})})),
+            // 挪拍、删拍要在同一次写入里带上细纲注释（core/outline/note-writes.ts），组合时得看得到它们。
+            fetchAllPages((cursor) => client.canonRead("records", {kind: RECORD_IDS.outlineNote, limit: 500, ...(cursor === undefined ? {} : {cursor})})),
             fetchAllPages((cursor) => client.canonRead("decisions", {limit: 500, ...(cursor === undefined ? {} : {cursor})})),
             fetchAllPages((cursor) => client.canonRead("entries", {limit: 500, include: {}, ...(cursor === undefined ? {} : {cursor})})),
             client.canonRead("time", {query: {kind: "calendar"}}),
@@ -155,6 +161,7 @@ export async function fetchWorldBeatsSnapshot(
             scenesRes,
             perspectivesRes,
             labelsRes,
+            notesRes,
             decisionsRes,
             entriesRes,
             // 历法读不到就整个不给：拿内置历法顶上，自定义历法的作品会算出错的日子，还像是对的
@@ -166,22 +173,20 @@ export async function fetchWorldBeatsSnapshot(
         }
         if (
             !statusRes.ok || !linesRes.ok || !chaptersRes.ok || !changesRes.ok || !tellingsRes.ok
-            || !scenesRes.ok || !perspectivesRes.ok || !labelsRes.ok || !decisionsRes.ok || !entriesRes.ok || !calendarRes.ok
+            || !scenesRes.ok || !perspectivesRes.ok || !labelsRes.ok || !notesRes.ok || !decisionsRes.ok || !entriesRes.ok || !calendarRes.ok
         ) {
             return {ok: false, failure: {code: "read-failed"}};
         }
 
         const changes: StoryChange[] = [];
-        const writtenBeatIds = new Set<string>();
-        for (const item of changesRes.value.items) {
-            changes.push(item.change);
-            if (item.written) writtenBeatIds.add(item.change.id);
-        }
+        for (const item of changesRes.value.items) changes.push(item.change);
+        const writtenBeatIds = new Set(tellingsRes.value.items.filter((item) => item.owner.kind === "change" && isWrittenTelling(item)).map((item) => item.owner.id));
 
         const recordsByKind: Record<string, readonly PluginRecord[]> = {
             [RECORD_IDS.beatScene]: scenesRes.value.items.map((item) => item.record),
             [RECORD_IDS.perspective]: perspectivesRes.value.items.map((item) => item.record),
             [RECORD_IDS.label]: labelsRes.value.items.map((item) => item.record),
+            [RECORD_IDS.outlineNote]: notesRes.value.items.map((item) => item.record),
         };
 
         const decisions: Decision[] = decisionsRes.value.items.map((item) => item.decision);
@@ -603,7 +608,7 @@ export function projectToBeatState(
             const rawPov = tellingPerspectiveIdOf(t);
             const resolvedPov = rawPov ? resolveRecord(perspectiveMap, rawPov) : null;
             const perspectiveId = resolvedPov && resolvedPov.state !== "deleted" ? resolvedPov.record.id : "";
-            const isEffectiveWritten = t.source === "chapter" && item?.located.kind === "found";
+            const isEffectiveWritten = item !== undefined && isWrittenTelling(item);
             const isLostProse = t.source === "chapter" && !isEffectiveWritten;
             const lostReason = isLostProse
                 ? (item?.located.kind === "elsewhere"
@@ -737,7 +742,7 @@ export function projectToBeatState(
 
 /**
  * 把剧情插件组合失败或内核写入失败格式化为作者可读的简体中文原因（docs/specs/plot/beats.md 失败与恢复表）。
- * 不吞掉任何未知内核码：保底返回原码与内核说明。
+ * 不把失败码给作者看：认不出的写服务给的说明，说明是内部写法时写“没有成功”。
  */
 export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, snapshot?: WorldBeatsSnapshot | null): string {
     const code = failure.code;
@@ -807,6 +812,8 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
             return typeof params?.name === "string" ? bt("anItemNamedAlreadyExists", {name: params.name}) : bt("thatNameIsTaken");
         case "label-unknown":
             return bt("theTagDoesntExistOrWas");
+        case "note-changed":
+            return bt("noteChangedElsewhere");
         case "invalid-certainty":
             return bt("undoHappenedFirst");
         case "candidate-certainty":
@@ -837,17 +844,12 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
             return bt("theInputIsntValid");
         }
         default: {
-            const detail = (failure as {readonly detail?: unknown; readonly message?: unknown}).detail;
-            const message = (failure as {readonly message?: unknown}).message;
-            if (typeof detail === "string" && detail.trim() !== "") return bt("text2", {code, detail});
-            if (typeof message === "string" && message.trim() !== "") return bt("text2", {code, detail: message});
-            const problems = (failure as {readonly problems?: readonly {readonly message?: string; readonly code?: string}[]}).problems;
-            if (Array.isArray(problems) && problems.length > 0) {
-                const first = problems[0];
-                if (first?.message) return first.message;
-                if (first?.code) return bt("text2", {code, detail: first.code});
-            }
-            return bt("theChangeWasRefused", {code});
+            const known = (FAILURE_TEXTS as Readonly<Record<string, WriteFailureKey | undefined>>)[code];
+            if (known !== undefined) return writeFailureWords(known);
+            const {detail, message, problems: given} = failure as {readonly detail?: unknown; readonly message?: unknown; readonly problems?: readonly {readonly code?: unknown; readonly message?: unknown}[]};
+            const problems = Array.isArray(given) ? given : [];
+            const why = problems.map((problem) => (PROBLEM_TEXTS as Readonly<Record<string, WriteFailureKey | undefined>>)[String(problem.code)]).find((key) => key !== undefined);
+            return readableDetail(detail) ?? readableDetail(message) ?? readableDetail(problems[0]?.message) ?? writeFailureWords(why ?? (code === "validation-failed" ? "writeFailure.rejected" : "writeFailure.other"));
         }
     }
 }

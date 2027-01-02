@@ -279,11 +279,11 @@ function botWelcomeScenes(): Scene[] {
 }
 
 /**
- * 角色行（ui/agent-conversation-view.md 验收 59）：助手一侧写会话的 Profile 名，两档一样；名字不全大写、字距不拉开。
+ * 角色行（ui/agent-conversation-view.md 验收 59）：会话档写会话的 Profile 名，bot 档写归属身份名；名字不全大写、字距不拉开。
  * 会话档与 bot 档各一，bot 档的 bot 名字（小星）与岗位名（星璃）不同；英文界面与很长的岗位名各一。
  */
-function roleRowScene(id: string, label: string, options: {profileName: string; locale: "zh-CN" | "en-US"; bot: boolean; model?: string}): Scene {
-    const {profileName, locale, bot, model = "deepseek-chat"} = options;
+function roleRowScene(id: string, label: string, options: {profileName: string; botName?: string; locale: "zh-CN" | "en-US"; bot: boolean; model?: string}): Scene {
+    const {profileName, botName = "小星", locale, bot, model = "deepseek-chat"} = options;
     const ask = locale === "zh-CN" ? "把第三章的开头改得更克制一点。" : "Make the opening of chapter three more restrained.";
     const answer = locale === "zh-CN" ? "好，我先读一遍再改。" : "Sure, I'll read it first and then edit.";
     return {
@@ -292,7 +292,7 @@ function roleRowScene(id: string, label: string, options: {profileName: string; 
         input: {
             props: {
                 ctx: conversationContext({
-                    session: {...conversationContext().session!, profileName, ...(bot ? {title: "小星", avatar: BOT_AVATAR, identity: {name: "小星", avatar: BOT_AVATAR}} : {})},
+                    session: {...conversationContext().session!, profileName, ...(bot ? {title: botName, avatar: BOT_AVATAR, identity: {name: botName, avatar: BOT_AVATAR}} : {})},
                     messages: [
                         {kind: "user", id: "rr-u", timestamp: Date.UTC(2026, 10, 16, 9, 0), intent: "normal", blocks: [{kind: "text", text: ask}], contentOmitted: false},
                         {kind: "assistant", id: "rr-a", timestamp: Date.UTC(2026, 10, 16, 9, 1), status: "done", text: answer, thinking: "", model, toolCalls: [], contentOmitted: false},
@@ -309,11 +309,11 @@ function roleRowScene(id: string, label: string, options: {profileName: string; 
 function roleRowScenes(): Scene[] {
     return [
         roleRowScene("role-row", "角色行：会话档写岗位名“写作助手”", {profileName: "写作助手", locale: "zh-CN", bot: false}),
-        roleRowScene("role-row-bot", "角色行：bot 档写岗位名“星璃”，不写 bot 的名字“小星”", {profileName: "星璃", locale: "zh-CN", bot: true}),
+        roleRowScene("role-row-bot", "角色行：bot 档写 bot 的名字“小星”（与头像同一身份），不写岗位名“星璃”", {profileName: "星璃", locale: "zh-CN", bot: true}),
         // 岗位名是中文常量、不随界面语言（bots 输出 31），英文界面里就是中英混排：用真实的名字，不用英文名掩盖。
         roleRowScene("role-row-en", "角色行（英文界面）：岗位名“通用助手”不翻译，用户一侧仍是 You", {profileName: "通用助手", locale: "en-US", bot: false}),
         // 头部不够宽时模型标签先让位，短名不被截（窄屏或加了分支切换、时间之后头部很紧）。
-        roleRowScene("role-row-short-name-long-model", "角色行：短岗位名“星璃”加很长的模型名，窄头部里模型标签先收缩、名字完整", {profileName: "星璃", locale: "zh-CN", bot: true, model: "claude-sonnet-4-5-20250929-extended-thinking"}),
+        roleRowScene("role-row-short-name-long-model", "角色行：短名字“星璃”加很长的模型名，窄头部里模型标签先收缩、名字完整", {profileName: "星璃", botName: "星璃", locale: "zh-CN", bot: true, model: "claude-sonnet-4-5-20250929-extended-thinking"}),
         roleRowScene("role-row-long", "角色行：很长的岗位名单行省略，模型标签与右端操作条不被挤掉", {profileName: "给长篇小说《雨夜钟楼》专用的责任编辑星璃（第三版）", locale: "zh-CN", bot: false}),
     ];
 }
@@ -691,7 +691,7 @@ export const agentConversationViewScenes: Scene[] = [
     },
     ...botWelcomeScenes(),
     ...roleRowScenes(),
-    ...(() => {
+    ...((): Scene[] => {
         const providerIcon = (key: string, fallback: string) => ({kind: "key" as const, set: "provider" as const, key, fallback});
         const fullFaultComposer = (patch: Partial<AgentConversationContext["composer"]>): AgentConversationContext["composer"] => ({
             ...conversationContext().composer,

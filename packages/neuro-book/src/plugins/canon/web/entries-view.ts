@@ -15,7 +15,6 @@ import type {ComponentType, EntryOp} from "@notnotype/nb-canon";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
-import type {Text} from "@notnotype/nb-ui/text";
 
 import type {CanonClient} from "../shared/contracts";
 import {checklistGroup} from "./components/entry-page/component-checklist";
@@ -79,15 +78,6 @@ export function entriesViewState(): EntriesViewState {
     return {expanded: shallowRef([]), expandedTouched: shallowRef(false), selected: shallowRef(undefined), creating: shallowRef(null), raised: shallowRef(0), near: shallowRef(null), mode: shallowRef("tree"), collapsedKinds: shallowRef([]), finding: shallowRef(false), query: shallowRef(""), filter: shallowRef(NO_FILTER)};
 }
 
-/** 统一「故事」侧栏顶部的无框总览入口项（`canon.sidebar-items`）。 */
-export interface SidebarOverviewItem {
-    readonly id: string;
-    readonly title: Text;
-    readonly icon: string;
-    readonly command: string;
-    readonly pageType?: string;
-}
-
 /** 首次打开侧栏时默认展开的分组（author-ui.md 输出 2）。 */
 const DEFAULT_EXPANDED_FOLDERS: readonly string[] = [ENTRY_KINDS.person];
 
@@ -97,12 +87,8 @@ export interface EntriesViewHostOptions {
     readonly state: EntriesViewState;
     /** 打开条目页（命令 `nbook.canon.open-entry`）。 */
     readonly open: (id: string) => void;
-    /** 顶部无框平铺总览入口（`canon.sidebar-items`，已按 `order` 再按贡献 id 排好）。 */
-    readonly sidebarItems?: () => readonly SidebarOverviewItem[];
     /** 编辑器当前活动组的页面类型 id（空串或 null 表示普通文件或空组）。 */
     readonly activePageType?: () => string | null;
-    /** 点击顶部总览入口执行其声明的命令。 */
-    readonly runCommand?: (command: string) => void;
     /** 条目牵着几条伏笔；不给或没有来源时筛选里没有这一项。 */
     readonly foreshadows?: EntryForeshadowRegistry;
     /** 图鉴墙：页面类型 id 与打开它；不给时底下没有入口。 */
@@ -215,7 +201,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                     result[parent] = {
                         loading: page.loading,
                         remaining: page.data?.remaining ?? 0,
-                        items: page.items.map((item): EntryTreeItem => ({id: item.id, name: item.nameAt ?? item.name, folder: item.folder, hasChildren: item.hasChildren, appeared: item.appeared ?? true, deleted: item.deleted})),
+                        items: page.items.map((item): EntryTreeItem => ({id: item.id, name: item.nameAt ?? item.name, type: item.type, folder: item.folder, hasChildren: item.hasChildren, appeared: item.appeared ?? true, deleted: item.deleted})),
                     };
                 }
                 return result;
@@ -223,18 +209,21 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
 
             /* ---------- 按分类、搜索与筛选：读全了的平铺目录 ---------- */
 
-            // 目录树只按展开的层读；这几样要整本书的条目（连字段与主文字），所以用到时才读，每次写入以后的重读也只在用着时有。
+            // 目录树只按展开的层读。图鉴墙入口上的总数、条目旁的简介要整本书的条目表：根这一层先画出来以后再读。按卷筛选还要剧情变更（在哪几卷出过场），
+            // 用到时才翻。
             const filtering = shallowRef(false);
-            const wholeBook = computed(() => visible.value && (state.mode.value === "kind" || state.finding.value || filtering.value || filterCount(state.filter.value) > 0));
-            const catalog = useEntryCatalog(world, () => wholeBook.value, excludeKinds);
+            const rootShown = computed(() => handles.value.get(ROOT)?.list.state.value.loading === false);
+            const wholeBook = computed(() => state.mode.value === "kind" || state.finding.value || filtering.value || filterCount(state.filter.value) > 0);
+            const catalog = useEntryCatalog(world, () => visible.value && (wholeBook.value || rootShown.value), excludeKinds, () => wholeBook.value);
+            const briefs = computed<ReadonlyMap<string, string>>(() => new Map((catalog.items.value ?? []).filter((item) => item.summary !== "").map((item) => [item.id, item.summary])));
             watch(() => filtering.value || state.filter.value.foreshadowed, (now) => {
                 if (now) options.foreshadows?.want();
             }, {immediate: true});
             const foreshadows = computed(() => options.foreshadows?.counts.value ?? null);
             const items = computed(() => catalog.items.value ?? []);
             const registeredKinds = registered.map((kind) => kind.kind);
-            const registeredKindIcons = new Map(registered.map((kind) => [kind.kind, kind.icon]));
-            const panelKinds = computed(() => catalogKinds(items.value, registeredKinds).map((kind) => ({...kind, iconClass: resolveKindIcon(kind.kind, registeredKindIcons.get(kind.kind))})));
+            const kindIcons = Object.fromEntries(registered.flatMap((kind) => (kind.icon === undefined ? [] : [[kind.kind, kind.icon]])));
+            const panelKinds = computed(() => catalogKinds(items.value, registeredKinds).map((kind) => ({...kind, iconClass: resolveKindIcon(kind.kind, kindIcons[kind.kind])})));
             const narrowing = computed(() => (state.finding.value && state.query.value.trim() !== "") || filterCount(state.filter.value) > 0);
             const hits = computed(() => (narrowing.value && catalog.items.value !== null ? matchCatalog(items.value, state.finding.value ? state.query.value : "", state.filter.value, foreshadows.value) : null));
             /** 树根这一层读到的分组，按读到的先后：命中的树照它分组与排列。 */
@@ -246,7 +235,12 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 return hits.value === null ? null : hitTree(items.value, hits.value, rootFolders.value);
             });
             const plainTree = computed(() => state.mode.value === "tree" && !narrowing.value);
-            const shownLayers = computed<Readonly<Record<string, EntryTreeLayer>>>(() => (plainTree.value ? layers.value : (derived.value?.layers ?? {[ROOT]: {items: [], remaining: 0, loading: true}})));
+            /** 原样的目录树把读到的简介补到各条上；没读到时就没有这一句，行高不变。 */
+            const briefed = computed<Readonly<Record<string, EntryTreeLayer>>>(() => (briefs.value.size === 0 ? layers.value : Object.fromEntries(Object.entries(layers.value).map(([parent, layer]) => [parent, {...layer, items: layer.items.map((item): EntryTreeItem => {
+                const brief = briefs.value.get(item.id);
+                return brief === undefined ? item : {...item, brief};
+            })}]))));
+            const shownLayers = computed<Readonly<Record<string, EntryTreeLayer>>>(() => (plainTree.value ? briefed.value : (derived.value?.layers ?? {[ROOT]: {items: [], remaining: 0, loading: true}})));
             const shownExpanded = computed(() => (plainTree.value ? state.expanded.value : (derived.value?.expanded ?? [])));
             const setExpanded = (value: readonly string[]): void => {
                 if (plainTree.value) {
@@ -264,7 +258,6 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             };
 
             const head = props.context === undefined ? null : viewHeadOf(props.context);
-
             const selected = computed(() => {
                 const id = state.selected.value;
                 return id !== undefined && Object.values(shownLayers.value).some((layer) => layer.items.some((item) => item.id === id)) ? id : undefined;
@@ -429,39 +422,8 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 const blocked = writeBlocked(world);
                 return blocked === null ? "" : port.t(blocked);
             };
-            const overviewNav = () => {
-                const items = options.sidebarItems?.() ?? [];
-                if (items.length === 0) return null;
-                const active = options.activePageType?.() || null;
-                return h("nav", {
-                    class: "relative flex shrink-0 flex-col gap-0.5 px-1.5 py-2 after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:h-[var(--border-w)] after:bg-[color-mix(in_srgb,var(--divider)_72%,transparent)]",
-                    "aria-label": port.t(text("views.entries.overviewLabel")),
-                    "data-sidebar-items": "",
-                }, items.map((item) => {
-                    const isActive = item.pageType !== undefined && active === item.pageType;
-                    return h("button", {
-                        key: item.id,
-                        type: "button",
-                        class: [
-                            "flex h-7 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[length:var(--text-sm)] transition-[background-color,color] duration-[var(--motion-fast)] ease-[var(--ease-layout)] nb-ui-focus-ring",
-                            isActive
-                                ? "bg-[var(--accent-bg)] font-medium text-[var(--accent-text)]"
-                                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]",
-                        ],
-                        "data-sidebar-item": item.id,
-                        "data-active": isActive ? "true" : undefined,
-                        "aria-current": isActive ? "page" : undefined,
-                        onClick: () => options.runCommand?.(item.command),
-                    }, [
-                        h("span", {class: [item.icon, "size-4 shrink-0", isActive ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"], "aria-hidden": "true"}),
-                        h("span", {class: "min-w-0 truncate"}, port.t(item.title)),
-                    ]);
-                }));
-            };
-
             // 视图声明 `layout: "fill"`：外壳不替它滚，撑满视图的高度，树在自己里面滚。
             return () => h("div", {class: "flex h-full min-h-0 flex-col"}, [
-                overviewNav(),
                 h(EntriesPanel, {
                     class: "min-h-0 flex-1",
                     mode: state.mode.value,

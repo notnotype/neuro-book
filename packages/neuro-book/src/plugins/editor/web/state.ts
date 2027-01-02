@@ -31,13 +31,17 @@ export const editorState = definePublicState("nbook.editor", {
     activeDocument: {type: "string", unready: ""},
     // 活动组为页面或空组时回退到最近或相邻可见编辑组的活动文件地址：供右侧分屏对照页在切焦点或刷新后继续跟随正文。
     visibleDocument: {type: "string", unready: ""},
+    // 各编辑组此刻画着的文件，按从左到右、每行一个地址：要分清眼前开着几份的视图用。
+    visibleDocuments: {type: "string", unready: ""},
     // 活动控件有查找框，且焦点不在自己管 Ctrl+F 的地方（设置窗口、节拍画布）：那里的快捷键不该被正文抢走。
     canFind: {type: "boolean", unready: false, reason: editorText("state.canFind.reason")},
+    // 活动控件记着作者刚才输入的位置：“回到刚才写的地方”据此可用。
+    hasWritingPlace: {type: "boolean", unready: false, reason: editorText("state.hasWritingPlace.reason")},
     // 活动标签有文本文档（字数要它）；与 `active` 分开：图片这类字节标签是活动的编辑器，但没有正文（输出 41）。
     hasDocument: {type: "boolean", unready: false, reason: editorText("state.hasDocument.reason")},
     // 活动标签的编辑器 id（输出 36）；页面或空组为空串。
     activeEditor: {type: "string", unready: ""},
-    // 活动标签的页面类型 id（canon 统一侧栏总览入口高亮用）；普通文件或空组为空串。
+    // 活动标签的页面类型 id（剧情分节的入口高亮用）；普通文件或空组为空串。
     activePageType: {type: "string", unready: ""},
     // 活动标签的文件有预览编辑器、它本身不是预览视图（输出 46）：“打开预览”据此可用。
     hasPreview: {type: "boolean", unready: false, reason: editorText("state.hasPreview.reason")},
@@ -105,7 +109,9 @@ export function editorStateValues(area: Readonly<ShallowRef<EditorArea | null>>,
         // 页面标签（欢迎页这类）不是文件，没有可揭示的地址。
         activeDocument: computed(() => fileTab.value?.address ?? ""),
         visibleDocument: computed(() => area.value?.visibleFileAddress.value ?? ""),
+        visibleDocuments: computed(() => area.value?.visibleFileAddresses.value.join("\n") ?? ""),
         canFind: computed(() => fileTab.value !== null && handle.value?.find !== undefined && area.value?.findElsewhere.value !== true),
+        hasWritingPlace: computed(() => handle.value?.writing?.known.value === true),
         hasDocument: computed(() => document.value !== null),
         activeEditor: computed(() => fileTab.value?.editor ?? ""),
         activePageType: computed(() => (pageTab.value === null ? "" : (pageIdOf(pageTab.value.address) ?? ""))),

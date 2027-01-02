@@ -130,7 +130,7 @@ const TWO = "甲乙丙丁戊己庚辛\n\n壬<comment body=\"第一条\">癸子�
 const PARAGRAPHS = "甲乙丙丁戊己庚辛\n\n壬<comment body=\"第一条\">癸子丑</comment>寅卯辰巳午\n\n未<comment body=\"第二条\">申酉</comment>戌亥\n\n这一段没有批注。\n\n末<comment body=\"第三条\">尾巴</comment>段\n";
 
 test.describe("加、改、删（验收 11、12）", () => {
-    test("Ctrl+Alt+M 在选区下方开卡片，打两行意见、Ctrl+Enter 保存，文件里是 body，撤销后没有批注", async ({page}) => {
+    test("Ctrl+Alt+M 在选区下方开卡片，Shift+Enter 换行打两行意见、Ctrl+Enter 或回车保存，文件里是 body，撤销后没有批注", async ({page}) => {
         await openFile(page, "notes/add.md", "甲乙丙丁戊\n\n己庚辛\n");
         await selectInFirstParagraph(page, 1, 3);
         await page.keyboard.press("Control+Alt+KeyM");
@@ -142,16 +142,17 @@ test.describe("加、改、删（验收 11、12）", () => {
         const held = await prose(page).locator(".nb-markdown-held-selection").boundingBox();
         const written = await popoverCard(page).boundingBox();
         if (held === null || written === null) throw new Error("取不到位置");
-        expect(Math.abs(written.x - held.x)).toBeLessThanOrEqual(4);
+        // 定稿：卡片的左缘比字再往左 14，里面的字才和正文差不多对齐。
+        expect(Math.abs(written.x - held.x + 14)).toBeLessThanOrEqual(4);
         expect(written.y).toBeGreaterThanOrEqual(held.y + held.height - 2);
         await page.keyboard.type("第一行");
-        await page.keyboard.press("Enter");
+        await page.keyboard.press("Shift+Enter");
         await page.keyboard.type("第二行");
         await page.keyboard.press("Control+Enter");
         await expect(prose(page).locator("comment")).toHaveText("乙丙");
         await expect(prose(page)).toBeFocused();
         await page.keyboard.press("Control+s");
-        await expect.poll(() => disk("notes/add.md")).toContain("甲<comment body=\"第一行&#10;第二行\">乙丙</comment>丁戊");
+        await expect.poll(() => disk("notes/add.md")).toMatch(/甲<comment body="第一行&#10;第二行" at="\d{4}-[^"]+">乙丙<\/comment>丁戊/u);
         await page.keyboard.press("Control+z");
         await expect(prose(page).locator("comment")).toHaveCount(0);
         await page.keyboard.press("Control+s");
@@ -174,7 +175,7 @@ test.describe("加、改、删（验收 11、12）", () => {
         await openFile(page, "notes/edit.md", TWO);
         await openByMarker(page, "癸子丑");
         await expect(popoverCard(page)).toContainText("第一条");
-        await expect(popoverCard(page)).toContainText("第 1 条，共 2 条");
+        await expect(popoverCard(page)).toContainText("1/2");
         await popoverCard(page).getByRole("button", {name: "编辑批注"}).click();
         const field = popoverCard(page).locator("textarea");
         await expect(field).toBeFocused();
@@ -191,6 +192,24 @@ test.describe("加、改、删（验收 11、12）", () => {
         await expect(prose(page)).toBeFocused();
         await page.keyboard.press("Control+s");
         await expect.poll(() => disk("notes/edit.md")).toBe("甲乙丙丁戊己庚辛\n\n壬癸子丑寅卯辰巳午<comment body=\"第二条\">未申酉</comment>戌亥\n");
+    });
+
+    test("标为已处理：正文里不再标出，文件里留着，撤销就回来；“关闭”只收卡片", async ({page}) => {
+        await openFile(page, "notes/done.md", TWO);
+        await openByMarker(page, "癸子丑");
+        await popoverCard(page).getByRole("button", {name: "关闭"}).click();
+        await expect(popoverCard(page)).toHaveCount(0);
+        await openByMarker(page, "癸子丑");
+        await popoverCard(page).getByRole("button", {name: "标为已处理"}).click();
+        await expect(popoverCard(page)).toHaveCount(0);
+        await expect(prose(page).locator("[data-comment-marker]")).toHaveCount(1);
+        await expect(prose(page).locator("comment").first()).toHaveCSS("text-decoration-line", "none");
+        await page.keyboard.press("Control+s");
+        await expect.poll(() => disk("notes/done.md")).toContain("<comment body=\"第一条\" done=\"true\">癸子丑</comment>");
+        await page.keyboard.press("Control+z");
+        await expect(prose(page).locator("[data-comment-marker]")).toHaveCount(2);
+        await page.keyboard.press("Control+s");
+        await expect.poll(() => disk("notes/done.md")).toBe(TWO);
     });
 
     test("空意见保存是取消，不删除原有的批注", async ({page}) => {
@@ -224,9 +243,9 @@ test.describe("加、改、删（验收 11、12）", () => {
         await commentViaBlockMenu("code", "代码块的意见");
         await expect(prose(page).locator(".nb-comment-block")).toHaveCount(2);
         await page.keyboard.press("Control+s");
-        await expect.poll(() => disk("notes/block-menu.md")).toContain("<comment body=\"段落的意见\">段落一</comment>");
-        await expect.poll(() => disk("notes/block-menu.md")).toMatch(/<comment body="表格的意见">\n\| 甲 \| 乙 \|[\s\S]*\n<\/comment>/);
-        await expect.poll(() => disk("notes/block-menu.md")).toMatch(/<comment body="代码块的意见">\n```\ncode\n```\n<\/comment>/);
+        await expect.poll(() => disk("notes/block-menu.md")).toMatch(/<comment body="段落的意见" at="[^"]+">段落一<\/comment>/u);
+        await expect.poll(() => disk("notes/block-menu.md")).toMatch(/<comment body="表格的意见" at="[^"]+">\n\| 甲 \| 乙 \|[\s\S]*\n<\/comment>/);
+        await expect.poll(() => disk("notes/block-menu.md")).toMatch(/<comment body="代码块的意见" at="[^"]+">\n```\ncode\n```\n<\/comment>/);
         // 空的段落没有文字可批注：块菜单里置灰。
         await page.keyboard.press("Control+End");
         await page.keyboard.press("Control+z");
@@ -358,7 +377,7 @@ test.describe("打开方式（验收 13、21）", () => {
         await openByMarker(page, "癸子丑");
         await popoverCard(page).getByRole("button", {name: "下一条批注"}).click();
         await expect(popoverCard(page)).toContainText("第二条");
-        await expect(popoverCard(page)).toContainText("第 2 条，共 2 条");
+        await expect(popoverCard(page)).toContainText("2/2");
         await expect(popoverCard(page).getByRole("button", {name: "下一条批注"})).toBeDisabled();
         await page.keyboard.press("Escape");
         await expect(popoverCard(page)).toHaveCount(0);
@@ -409,7 +428,7 @@ test.describe("打开方式（验收 13、21）", () => {
         await page.keyboard.up("Control");
         const card = await popoverCard(page).boundingBox();
         if (card === null) throw new Error("取不到卡片");
-        expect(Math.abs(card.x - comment.x)).toBeLessThanOrEqual(4);
+        expect(Math.abs(card.x - comment.x + 14)).toBeLessThanOrEqual(4);
         expect(card.y).toBeGreaterThanOrEqual(comment.y + comment.height - 2);
         expect(card.y).toBeLessThan(comment.y + comment.height + 30);
         await page.keyboard.press("Escape");
@@ -419,7 +438,7 @@ test.describe("打开方式（验收 13、21）", () => {
         await expect(popoverCard(page)).toBeVisible();
         const fromMarker = await popoverCard(page).boundingBox();
         if (fromMarker === null) throw new Error("取不到卡片");
-        expect(Math.abs(fromMarker.x - comment.x)).toBeLessThanOrEqual(4);
+        expect(Math.abs(fromMarker.x - comment.x + 14)).toBeLessThanOrEqual(4);
         expect(fromMarker.y).toBeGreaterThanOrEqual(comment.y + comment.height - 2);
     });
 
@@ -439,12 +458,19 @@ test.describe("打开方式（验收 13、21）", () => {
         await openFile(page, "notes/block.md", "前文\n\n<comment body=\"整块的意见\">\n\n第一段\n\n第二段\n\n第三段\n\n</comment>\n\n后文\n");
         await prose(page).locator("p", {hasText: "第三段"}).hover({modifiers: ["Control"]});
         await expect(popoverCard(page)).toContainText("整块的意见");
-        const third = await prose(page).locator("p", {hasText: "第三段"}).boundingBox();
+        const paragraph = prose(page).locator("p", {hasText: "第三段"});
+        const third = await paragraph.boundingBox();
+        // 这一行的字从哪里起：段首空两格开着时，比段落的左边再往里两格。
+        const textLeft = await paragraph.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return range.getClientRects()[0]!.left;
+        });
         const card = await popoverCard(page).boundingBox();
         if (third === null || card === null) throw new Error("取不到位置");
         // 卡片贴在鼠标所在的这一行下面（放得下时在下面），左边与这一行的文字对齐。
         expect(card.y).toBeGreaterThanOrEqual(third.y + third.height - 2);
-        expect(Math.abs(card.x - third.x)).toBeLessThanOrEqual(4);
+        expect(Math.abs(card.x - textLeft + 14)).toBeLessThanOrEqual(4);
         await page.keyboard.press("Escape");
         // 块批注的小符号在块里最后一个文字之后：点它，卡片贴在最后一行下面。
         await prose(page).locator("[data-comment-marker]").click();
@@ -808,7 +834,7 @@ test.describe("页边（验收 15、22）", () => {
         await expect(marginItems(page)).toHaveCount(4);
         await expect(marginItems(page).filter({has: page.locator("textarea")})).toHaveCount(0);
         await page.keyboard.press("Control+s");
-        await expect.poll(() => disk("notes/margin-add.md")).toContain("甲乙<comment body=\"页边里写的\">丙丁</comment>戊己庚辛");
+        await expect.poll(() => disk("notes/margin-add.md")).toMatch(/甲乙<comment body="页边里写的" at="[^"]+">丙丁<\/comment>戊己庚辛/u);
         await activeHead(page).hover();
         await marginSwitch(page).click();
     });
@@ -1072,10 +1098,12 @@ test.describe("批注的显示（验收 20）", () => {
             };
             return {two: chainAt("同一段文字"), three: chainAt("他一眼"), inBlock: chainAt("这一句另有批注")};
         });
-        expect(layers.two).toEqual([0.3, 0.6].map((value) => expect.closeTo(value, 2)));
-        expect(layers.three).toEqual([0.3, 0.6, 0.9].map((value) => expect.closeTo(value, 2)));
+        // 第 1 层照禅模式定稿离字 3 像素（正文 17 像素）。
+        const first = 3 / 17;
+        expect(layers.two).toEqual([first, 0.6].map((value) => expect.closeTo(value, 2)));
+        expect(layers.three).toEqual([first, 0.6, 0.9].map((value) => expect.closeTo(value, 2)));
         // 块批注里的行内批注：块是第 1 层，行内是第 2 层。
-        expect(layers.inBlock).toEqual([0.3, 0.6].map((value) => expect.closeTo(value, 2)));
+        expect(layers.inBlock).toEqual([first, 0.6].map((value) => expect.closeTo(value, 2)));
         const block = prose(page).locator(".nb-comment-block");
         const style = await block.evaluate((element) => ({borderLeft: getComputedStyle(element).borderLeftWidth, paddingLeft: getComputedStyle(element).paddingLeft}));
         expect(style).toEqual({borderLeft: "0px", paddingLeft: "0px"});

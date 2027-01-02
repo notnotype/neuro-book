@@ -118,7 +118,7 @@ describe("Spec workspace.resources 项目子进程里的 project://", () => {
         const seen = watching(second);
         await waitUntil("订阅就绪", () => seen.messages.some((message) => message.kind === "ready"));
 
-        expect(await first.files.read("project://chapter.md")).toEqual({ok: true, value: {text: "初稿", baseline: {hash: hash("初稿")}}});
+        expect(await first.files.read("project://chapter.md")).toEqual({ok: true, value: {text: "初稿", baseline: {hash: hash("初稿")}, modifiedAt: expect.any(Number)}});
         expect(await first.files.write("project://chapter.md", "二稿", {hash: hash("初稿")})).toMatchObject({ok: true});
         await waitUntil("写作者的保存事件", () => seen.changes().some((change) => change.path === "chapter.md" && change.source.kind === "user"));
         expect(seen.changes()).toContainEqual({type: "changed", path: "chapter.md", source: {kind: "user", plugin: "x.w1"}});

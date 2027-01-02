@@ -114,4 +114,17 @@ describe("FloatWindowHandles", () => {
         const wrapper = handles(layoutCatalogTranslate("zh-CN"));
         expect(wrapper.findAll("button").map((button) => button.attributes("aria-label")).sort()).toEqual(["用方向键移动浮动窗", "用方向键调整浮动窗大小"]);
     });
+
+    it("键盘缩放的角给左上时：能聚焦的是左上角，方向键往左、往上放大，右下两条边不动", () => {
+        const wrapper = handles(undefined, {keyboardCorner: "top-left"});
+        const corner = wrapper.get("button[data-float-handle]");
+        expect(corner.attributes("data-float-handle")).toBe("top-left");
+        expect(wrapper.findAll("[data-float-handle]")).toHaveLength(8);
+        corner.trigger("keydown", {key: "ArrowLeft"});
+        corner.trigger("keydown", {key: "ArrowUp", shiftKey: true});
+        expect(wrapper.emitted("commit")).toEqual([
+            [{...RECT, x: 90, width: 410}, {width: -1, height: -1}],
+            [{...RECT, y: 79, height: 301}, {width: -1, height: -1}],
+        ]);
+    });
 });

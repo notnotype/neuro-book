@@ -6,13 +6,14 @@
 import {join} from "node:path";
 
 import type {JsonValue, ModelErrorKind, RunResult, ToolContext, ToolResult, Usage} from "@notnotype/nb-harness/kernel/contracts";
+import {RequestRecorder, traceModelPort} from "@notnotype/nb-harness/kit/requests";
 import type {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, ContributionHandle, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {definitionAt} from "nbook/manifest";
-import {agentKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
-import type {AgentService, AgentToolImplementation} from "nbook/plugins/agent/shared/contracts";
+import {agentKey, requestTraceKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
+import type {AgentService, AgentToolImplementation, RequestTraceService} from "nbook/plugins/agent/shared/contracts";
 import {toolsPoint} from "nbook/plugins/agent/shared/points";
 import type {AgentToolDeclaration} from "nbook/plugins/agent/shared/points";
 import {modelsKey} from "nbook/plugins/models/shared/contracts";
@@ -211,21 +212,27 @@ export interface WorkflowWorld {
     readonly model: ScriptedModel;
     readonly subagents: ScriptedSubagents | null;
     readonly projects: FakeProjects;
+    /** 真实的请求记录器（`withRequests`），装成 Agent 那边提供的样子。 */
+    readonly requests: RequestRecorder | null;
     readonly storePath: string;
     readonly agentTools: ReadonlyMap<string, CapturedAgentTool>;
     owner(id: string): Promise<{readonly flows: WorkflowHost; stop(): Promise<void>}>;
-    window(id: string): Promise<WorkflowClient>;
+    /** 一个窗口；`disconnect` 断开它与服务端的链路，`reconnect` 连回同一个服务端进程。 */
+    window(id: string): Promise<WorkflowClient & {disconnect(): void; reconnect(): Promise<void>}>;
     close(): Promise<void>;
 }
 
 export async function workflowWorld(
     root: string,
-    options: {readonly clock?: ManualClock; readonly withSubagents?: boolean} = {},
+    options: {readonly clock?: ManualClock; readonly withSubagents?: boolean; readonly withRequests?: boolean} = {},
 ): Promise<WorkflowWorld> {
     const model = scriptedModel();
     const projects = fakeProjects();
     const subagentRig = options.withSubagents === true ? scriptedSubagents() : null;
     const capturedTools = new Map<string, CapturedAgentTool>();
+    const requests = options.withRequests === true
+        ? new RequestRecorder({root: join(root, "state", "agent", "requests"), settings: () => ({enabled: true, payload: true, headers: false}), report: () => undefined})
+        : null;
 
     const agentReceiverPlugin: PluginDefinition = {
         id: "test.agent-receiver",
@@ -285,6 +292,7 @@ export async function workflowWorld(
                 {id: "test.projects", key: projectsKey, create: () => projects.service},
                 {id: "test.models", key: modelsKey, create: () => model.service},
                 ...(subagentRig === null ? [] : [{id: "test.agent", key: agentKey, create: () => subagentRig.service}]),
+                ...(requests === null ? [] : [{id: "test.requests", key: requestTraceKey, create: (): RequestTraceService => ({trace: (port) => traceModelPort(port, requests)})}]),
             ],
         },
     );
@@ -294,6 +302,7 @@ export async function workflowWorld(
         model,
         subagents: subagentRig?.control ?? null,
         projects,
+        requests,
         storePath: join(root, "state", "workflow", "runs.sqlite"),
         agentTools: capturedTools,
         owner: async (id) => {
@@ -340,9 +349,9 @@ export async function workflowWorld(
                     }),
                 ],
             };
-            await settings.window(id, [page], {bound: false});
+            const opened = await settings.window(id, [page], {bound: false});
             if (captured === null) throw new Error("the test page did not activate");
-            return clientOf(captured);
+            return {...clientOf(captured), disconnect: () => opened.disconnect(), reconnect: async () => void (await opened.reconnect())};
         },
         close: async () => {
             for (const result of await settings.close()) {

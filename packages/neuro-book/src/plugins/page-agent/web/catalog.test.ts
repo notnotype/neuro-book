@@ -34,7 +34,7 @@ const WORKBENCH: WorkbenchCatalogView = {
         {id: "nbook.canon.timeline", title: "时间线", container: null, placed: false, actions: ["nbook.canon.timeline.zoom"]},
     ],
     containers: [{id: "nbook.project", title: "项目", region: "sidebar", views: ["nbook.files.explorer"]}],
-    activityItems: [{id: "nbook.settings", title: "设置", command: TOGGLE_SETTINGS_COMMAND}],
+    activityItems: [],
 };
 
 const COMMANDS: Readonly<Record<string, CatalogCommand>> = {
@@ -48,12 +48,12 @@ function sources(present: (locator: Locator) => boolean = () => false, settings:
 }
 
 describe("界面目录（输出 7）", () => {
-    it("设置的路径：活动栏的设置项 → 层（当前层不支持时）→ 节 → 行，每步写明点完出现什么", () => {
+    it("设置的路径：标题栏的齿轮 → 层（当前层不支持时）→ 节 → 行，每步写明点完出现什么", () => {
         const [theme] = findInCatalog(sources(), "主题", "setting", 5);
         expect(theme).toEqual({
             kind: "setting", title: "主题", description: "界面的配色", id: "nbook.workbench/theme",
             path: [
-                {at: {target: "workbench.activity", key: "nbook.settings"}, appears: {target: "settings.section", key: "appearance"}},
+                {at: {target: "workbench.titlebar", key: "settings"}, appears: {target: "settings.section", key: "appearance"}},
                 {at: {role: "radio", name: "用户", exact: true, within: {target: "settings.layers"}}, appears: null},
                 {at: {target: "settings.section", key: "appearance"}, appears: {target: "settings.row", key: "nbook.workbench/theme"}},
                 {at: {target: "settings.row", key: "nbook.workbench/theme"}, appears: null},
@@ -62,7 +62,7 @@ describe("界面目录（输出 7）", () => {
         // 两层都支持的设置沿用当前层，没有换层这一步。
         const [font] = findInCatalog(sources(), "正文字体", "setting", 5);
         expect(font!.path.map((step) => step.at)).toEqual([
-            {target: "workbench.activity", key: "nbook.settings"},
+            {target: "workbench.titlebar", key: "settings"},
             {target: "settings.section", key: "appearance"},
             {target: "settings.row", key: "nbook.editor/font"},
         ]);
@@ -103,7 +103,7 @@ describe("界面目录（输出 7）", () => {
         expect(findInCatalog(sources(), "时间线", undefined, 5)).toEqual([]);
     });
 
-    it("命令只收活动栏与视图标题栏上的，带快捷键与能否从命令面板运行", () => {
+    it("命令只收标题栏的齿轮、活动栏与视图标题栏上的，带快捷键与能否从命令面板运行", () => {
         const commands = findInCatalog(sources(), "新建", "command", 5);
         expect(commands).toEqual([{
             kind: "command", title: "新建文件", id: "nbook.files.new", palette: false,
@@ -114,7 +114,7 @@ describe("界面目录（输出 7）", () => {
         }]);
         expect(findInCatalog(sources(), "打开设置", "command", 5)).toEqual([{
             kind: "command", title: "打开设置", id: TOGGLE_SETTINGS_COMMAND, keybinding: "Ctrl+,", palette: true,
-            path: [{at: {target: "workbench.activity", key: "nbook.settings"}, appears: null}],
+            path: [{at: {target: "workbench.titlebar", key: "settings"}, appears: null}],
         }]);
     });
 

@@ -5,23 +5,11 @@
 
 import type {AuthorDecisionSegment} from "../core/author/decisions";
 import type {SecretSegment} from "../core/author/secrets";
-import {plotText} from "../shared/text";
 import type {StrandScale} from "./beats/arrange-axis";
 import type {TimelineLens} from "./foreshadow-timeline";
 
 export type PlotTable = "causalNet" | "arrange" | "secrets" | "ledger" | "decisions" | "goals" | "timeline";
 
-/** 剧情总览页标题（约定键），面包屑共用。 */
-export const TABLE_TITLES = {
-    causalNet: "editorPages.causal-net.title",
-    arrange: "editorPages.arrange.title",
-    secrets: "editorPages.secrets.title",
-    ledger: "editorPages.ledger.title",
-    decisions: "editorPages.decisions.title",
-    goals: "editorPages.goals.title",
-    timeline: "editorPages.timeline.title",
-} as const;
-export const tableTitle = (table: PlotTable) => plotText(TABLE_TITLES[table]);
 /** “谁知道什么”标签的状态。 */
 export interface SecretsPageState {
     /** 位置选择的值；空串是缺省位置。 */
@@ -73,12 +61,13 @@ export interface CausalNetPageState {
     worldId: string;
     /** 排法方向（自动 / 横向 / 纵向）。 */
     direction: "auto" | "horizontal" | "vertical";
-    /** 因果景里开着的页签；下面四项是另外四页在景里各自的状态，没去过的没有。旧版本存下的状态没有这几项。 */
+    /** 因果景里开着的页签；下面五项是另外五页在景里各自的状态，没去过的没有。旧版本存下的状态没有这几项。 */
     tab?: CausalHubTab;
     ledger?: LedgerPageState;
     secrets?: SecretsPageState;
     goals?: GoalsPageState;
     timeline?: TimelinePageState;
+    decisions?: DecisionsPageState;
     /** 演员视角选的人；null 或没有是不选。 */
     actor?: string | null;
 }
@@ -108,13 +97,14 @@ export interface TimelinePageState {
 }
 export const newTimelineState = (): TimelinePageState => ({scale: "day", naming: "date", day: null, people: [], side: "beat", sideOpen: null, railOpen: true});
 
-/** 因果景的五个页签：网图、伏笔轴、知情表、目标表、时间轴。 */
-export const CAUSAL_HUB_TABS = ["net", "ledger", "secrets", "goals", "timeline"] as const;
+/** 因果景的六个页签：网图、伏笔轴、知情表、目标表、时间轴、待定与约束。 */
+export const CAUSAL_HUB_TABS = ["net", "ledger", "secrets", "goals", "timeline", "decisions"] as const;
 export type CausalHubTab = (typeof CAUSAL_HUB_TABS)[number];
 
 export const newSecretsState = (): SecretsPageState => ({position: "", planned: false, segment: "all", people: null});
 export const newLedgerState = (): LedgerPageState => ({position: "", planned: false, lens: "volume", attention: false, query: "", volume: null});
 export const newGoalsState = (): GoalsPageState => ({position: "", planned: false, holder: null, finished: false, collapsed: []});
+export const newDecisionsState = (): DecisionsPageState => ({position: "", planned: false, segment: "pending", query: ""});
 
 /** 章节编排标签的状态（docs/specs/plot/chapter-arrange.md）。 */
 export interface ChapterArrangePageState {

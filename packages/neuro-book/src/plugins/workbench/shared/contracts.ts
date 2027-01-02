@@ -8,6 +8,7 @@ import type {LayoutDropAction, LayoutEdge, LayoutEdgeTarget, LayoutFloatRect} fr
 
 import {Type} from "typebox";
 
+import {LINE_CHARS_MAX, LINE_CHARS_MIN} from "nbook/shared/line-chars";
 import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 import type {DisplayText} from "nbook/shared/localized-text";
 import {defineSetting} from "nbook/shared/settings";
@@ -23,15 +24,17 @@ import {workbenchText} from "./text";
 
 export {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, PROJECT_VIEW_CONTAINER, WORKBENCH_VIEW_CONTAINERS_POINT, WORKBENCH_VIEWS_POINT} from "./views";
 export type {ViewContainerDeclaration, ViewDeclaration, ViewLocation} from "./views";
-export {AGENT_SCENE_ID, CANON_SCENE_ID, DEFAULT_SCENE_ID, LAUNCH_SCENE_PARAM, SCENE_AUX_VIEW_STATE, SCENE_SIDEBAR_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_SCENES_POINT, WRITING_SCENE_ID} from "./scenes";
-export type {SceneActionDecl, SceneAgentMode, SceneDeclaration, SceneTabScope, ScenePanelMode, ScenePrimaryRegion, WorkbenchMode, WrittenSceneDeclaration} from "./scenes";
+export {AGENT_SCENE_ID, ARRANGE_SCENE_VIEW_COMMAND, CANON_SCENE_ID, DEFAULT_SCENE_ID, LAUNCH_SCENE_PARAM, SCENE_AUX_VIEW_STATE, SCENE_FORMS_STATE, SCENE_RETURNING_STATE, sceneFormOf, SELECT_SCENE_COMMAND, STACK_SCENE_VIEWS_COMMAND, SCENE_SIDEBAR_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_SCENES_POINT, WRITING_SCENE_ID, ZEN_STATE} from "./scenes";
+export type {SceneActionDecl, SceneAgentMode, SceneDeclaration, SceneTabScope, ScenePanelMode, ScenePrimaryRegion, SceneViewForm, WorkbenchMode, WrittenSceneDeclaration} from "./scenes";
 // 条目贡献点（状态栏、标题栏、活动栏底部）、页面浮层与无项目首页贡献点：定义与校验在各自的模块，其它插件只从这里引用（跨插件运行时导入只能指向 shared/contracts）。
 export {WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT} from "./items";
 export type {ActivityBarItemDeclaration, ItemDeclaration} from "./items";
+export {WORKBENCH_ACCOUNT_POINT} from "./account";
 export {WORKBENCH_OVERLAYS_POINT} from "./overlays";
-export {WORKBENCH_COMPANIONS_POINT} from "./companions";
-export {WORKBENCH_MARGIN_SHEETS_POINT} from "./margin-sheets";
-export type {CompanionMode, CompanionPosition} from "./companions";
+export {TITLEBAR_BOOK_SELECTOR, WORKBENCH_TITLEBAR_BOOK_POINT} from "./titlebar-book";
+export type {TitlebarBookDeclaration} from "./titlebar-book";
+export {COMPANION_DEFAULT_WIDTH, COMPANION_MIN_SIZE, WORKBENCH_COMPANIONS_POINT} from "./companions";
+export type {CompanionAnchor, CompanionMode, CompanionPosition, CompanionSize} from "./companions";
 export type {OverlayDeclaration} from "./overlays";
 export {WORKBENCH_HOME_POINT, WORKBENCH_PATH} from "./home";
 export type {HomeDeclaration} from "./home";
@@ -293,6 +296,65 @@ export const sceneTransitionSetting = defineSetting({
     ],
 });
 
+/** 禅模式的缺省，在设置窗口“写作与编辑”那一页里自成一节。 */
+export const ZEN_SECTION = "nbook.workbench.zen";
+export const ZEN_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    icon: "i-lucide-maximize-2",
+    category: "app",
+    place: "writing",
+    order: 12,
+};
+
+/**
+ * 禅模式的纸宽与两个小开关（docs/specs/ui/workbench-shell.md“禅模式”）：设置里定缺省，顶上那条的“版面”改的也是它们。
+ * 只有用户层：这是个人写字时的习惯，项目文件不该替人改。
+ */
+export type ZenPaper = "narrow" | "standard" | "wide";
+export const zenPaperSetting = defineSetting({
+    plugin: "nbook.workbench",
+    name: "zenPaper",
+    schema: Type.Union([Type.Literal("narrow"), Type.Literal("standard"), Type.Literal("wide")]),
+    default: "standard",
+    layers: ["user"],
+    section: ZEN_SECTION,
+    order: 10,
+    choices: [
+        {value: "narrow", title: workbenchText("settings.zenPaper.choices.narrow.title")},
+        {value: "standard", title: workbenchText("settings.zenPaper.choices.standard.title")},
+        {value: "wide", title: workbenchText("settings.zenPaper.choices.wide.title")},
+    ],
+});
+/** 禅模式里在稿纸上拖出来的每行字数，与平时的“正文行宽”分开记；`preset` 是跟 `zenPaper` 那一档。归入禅模式分区，不落入“其它”。 */
+export const zenLineCharsSetting = defineSetting({
+    plugin: "nbook.workbench",
+    name: "zenLineChars",
+    schema: Type.Union([Type.Integer({minimum: LINE_CHARS_MIN, maximum: LINE_CHARS_MAX}), Type.Literal("full"), Type.Literal("preset")]),
+    default: "preset",
+    layers: ["user"],
+    section: ZEN_SECTION,
+    order: 15,
+});
+export const zenFocusParagraphSetting = defineSetting({
+    plugin: "nbook.workbench",
+    name: "zenFocusParagraph",
+    schema: Type.Boolean(),
+    default: false,
+    description: workbenchText("settings.zenFocusParagraph.description"),
+    layers: ["user"],
+    section: ZEN_SECTION,
+    order: 20,
+});
+export const zenCenterLineSetting = defineSetting({
+    plugin: "nbook.workbench",
+    name: "zenCenterLine",
+    schema: Type.Boolean(),
+    default: false,
+    description: workbenchText("settings.zenCenterLine.description"),
+    layers: ["user"],
+    section: ZEN_SECTION,
+    order: 30,
+});
+
 /**
  * 拖动的手感（docs/specs/ui/workbench-layout.md“实时布局”）：实时布局是卡片跟手、邻居真实让位；落点指示是布局不动、只画结果。只有用户层，理由同上。
  */
@@ -552,6 +614,17 @@ export interface ViewHeadOptIn {
 }
 
 /**
+ * 收成标题行时视图照样往面板头里送内容的标记（docs/specs/workbench/views.md 输出 19）：`const view: ViewImplementation & ViewHeadOptIn &
+ * ViewCollapsedHeadOptIn = {load, [VIEW_HEAD]: "start", [VIEW_HEAD_COLLAPSED]: true}`。收着的分节平时到展开那一刻才加载视图，头上就只有标题；
+ * 声明了它，这一节收着也加载、停放着。只给收起后的那一行自己有入口的视图用（“剧情”收成一条纸边，几个画布仍能直接点）。
+ */
+export const VIEW_HEAD_COLLAPSED: unique symbol = Symbol("nbook.workbench/view-head-collapsed");
+
+export interface ViewCollapsedHeadOptIn {
+    readonly [VIEW_HEAD_COLLAPSED]: true;
+}
+
+/**
  * 内置视图声明在浮动窗里自绘整个头（docs/specs/workbench/views.md 输出 19 的“自绘头”）：`band` 是视图画在内容顶上的那一条头有多高（CSS px），
  * 工作台把视图动作与框架按钮竖直居中盖在这一条的右端，别的视图拖到这一条上是添加到最后。只和 `VIEW_HEAD` 一起读：自绘时视图从 `ViewHead.ownHead` 得知。
  */
@@ -637,6 +710,21 @@ export interface ViewHead {
      * 视图把头画在内容顶上、给可拖的元素写 `data-window-drag`，右端按 CSS 变量 `--workbench-own-head-inset-end` 留出工作台盖上来的按钮。
      */
     readonly ownHead: Readonly<Ref<boolean>>;
+    /**
+     * 此刻面板头上有没有展开标记（工作台写，视图只读）：视图和同一容器里别的分节上下叠着、能收成标题行时为 true。不看 `claim`，所以视图可以据它
+     * 决定接不接管：叠着时那一行宜留给标记与标题。没给（工作台之外的替身）按 false。
+     */
+    readonly foldable?: Readonly<Ref<boolean>>;
+    /**
+     * 此刻收成了标题行（工作台写，视图只读）：头还在、内容不显示。不要拿 `context.visible` 代替：切到别的容器、被最大化盖住时视图同样不可见，头却在滑走。
+     * 没给按 false。
+     */
+    readonly collapsed?: Readonly<Ref<boolean>>;
+    /**
+     * 内容自己多高（CSS px，自绘的头算在内），视图写；null 是没有这个说法。场景里分出来浮着的一面（docs/specs/ui/workbench-shell.md 输出 46）没被拉过
+     * 大小时，窗跟着它长；别的地方不看它。
+     */
+    readonly fit?: Ref<number | null>;
 }
 
 /** 以上下文为键：视图手里只有 `context`，不另开一条注入通道。 */

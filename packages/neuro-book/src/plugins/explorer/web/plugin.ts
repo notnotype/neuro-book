@@ -18,7 +18,8 @@ import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contract
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import type {PublicStateRead} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {PROJECT_VIEW_CONTAINER, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {PROJECT_VIEW_CONTAINER, VIEW_HEAD, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import {clockKey} from "nbook/shared/host";
@@ -30,8 +31,9 @@ import {conversationSourcePoint, EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_S
 import {createConversationSources} from "./conversation-sources";
 import {followConversationSetting, hideMarkdownExtensionSetting, indentGuidesSetting} from "../shared/settings";
 import type {ExplorerContextItemDeclaration} from "../shared/contracts";
-import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, NEW_CONVERSATION_COMMAND, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, REFRESH_FILES_COMMAND, TOGGLE_ALL_SESSIONS_COMMAND, TOGGLE_MANIFESTS_COMMAND, TOGGLE_SESSION_LOG_COMMAND, explorerCommands} from "./commands";
+import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, NEW_CONVERSATION_COMMAND, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, REFRESH_FILES_COMMAND, TOGGLE_MANIFESTS_COMMAND, TOGGLE_SESSION_LOG_COMMAND, explorerCommands} from "./commands";
 import {explorerStoreFor} from "./preferences";
+import {createFileFind} from "./file-find";
 import {createExplorerSession} from "./session";
 import {explorerState, explorerStateValues} from "./state";
 import {explorerText} from "../shared/text";
@@ -72,7 +74,6 @@ const VIEWS: Readonly<Record<ExplorerViewKind, WrittenViewDeclaration>> = {
         weight: 2,
         actions: [
             {command: NEW_CONVERSATION_COMMAND, icon: "i-lucide-message-square-plus"},
-            {command: TOGGLE_ALL_SESSIONS_COMMAND, icon: "i-lucide-history", toggled: "nbook.explorer/sessionsAll"},
             COLLAPSE,
             {command: TOGGLE_SESSION_LOG_COMMAND, icon: "i-lucide-file-code", toggled: "nbook.explorer/sessionLog"},
         ],
@@ -173,13 +174,17 @@ export const explorerBrowserPlugin: PluginDefinition = {
             viewModule.catch(() => {
                 viewModule = null;
             });
+            const find = createFileFind(context.services.require(filesKey));
+            context.signal.addEventListener("abort", () => find.dispose(), {once: true});
             const contextMenu = new MenuItemRegistry(context.declarations.list<ExplorerContextItemDeclaration>(EXPLORER_CONTEXT_POINT), context.signal);
+            // 文件视图把查找的按钮放进头的右端；会话视图接管标题区，标题后面跟“已打开 / 全部”。另两个是普通的头。
+            const heads: Partial<Record<ExplorerViewKind, ViewHeadOptIn>> = {files: {[VIEW_HEAD]: "end"}, sessions: {[VIEW_HEAD]: "start"}};
             const views = Object.fromEntries(EXPLORER_VIEW_KINDS.map((kind): [string, ViewImplementation] => [EXPLORER_VIEW_IDS[kind], {
-                // “全部”时分节标题写“会话（全部）”，收着时也看得出。
-                ...(kind === "sessions" ? {titleSuffix: () => (session.controller.value?.sessions?.scope() === "all" ? explorerText("sessions.allSuffix") : null)} : {}),
+                ...heads[kind],
                 load: async () => createExplorerViewHost((await (viewModule ?? importView())).default, {
                     session,
                     view: kind,
+                    ...(kind === "files" ? {find} : {}),
                     label: () => text.t(explorerText(kind === "files" ? "views.nbook.explorer.title" : `views.${kind}.title`)),
                     commands,
                     state: context.services.require(publicStateKey),

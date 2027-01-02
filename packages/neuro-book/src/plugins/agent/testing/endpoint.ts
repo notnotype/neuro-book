@@ -11,9 +11,10 @@
 
 /**
  * 一条回复：一段文字、分几块流出的文字、一次或几次工具调用（`chunked`：参数分块流出），或一个错误状态码（可带回应头，例如 `retry-after`）。分块的文字可以带 `usage`：
- * 换掉缺省的用量块（OpenAI 的 `usage` 原样，例如带 `prompt_tokens_details` 的缓存命中与写入）。
+ * 换掉缺省的用量块（OpenAI 的 `usage` 原样，例如带 `prompt_tokens_details` 的缓存命中与写入）；`cut` 是写到输出上限停下的，不是说完了；
+ * `pause` 发完前几块就停住，等 `resume(name)` 再发后面的；`broken`（与 `pause` 同用）放行以后不再发，连接直接断掉。
  */
-export type Scripted = string | {readonly status: number; readonly headers?: Readonly<Record<string, string>>} | {readonly chunks: readonly string[]; readonly usage?: Readonly<Record<string, unknown>>} |{readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
+export type Scripted = string | {readonly status: number; readonly headers?: Readonly<Record<string, string>>} | {readonly chunks: readonly string[]; readonly thinking?: readonly string[]; readonly cut?: boolean; readonly pause?: {readonly after: number; readonly name: string}; readonly broken?: boolean; readonly usage?: Readonly<Record<string, unknown>>} |{readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
 
 export interface SeenRequest {
     readonly model: string;
@@ -32,10 +33,14 @@ export interface FakeEndpoint {
     script(...replies: Scripted[]): void;
     /** 第一条用户消息含 `text` 的请求从这条队列取（先于全局队列）；用完之后落到全局队列。 */
     scriptFor(text: string, ...replies: Scripted[]): void;
+    /** 第一条用户消息含 `text`、又没有排好的回复时，照那条消息现答一句；问几次答几次。同一个 `text` 后给的顶替先给的。 */
+    answerFor(text: string, answer: (asked: string) => Scripted): void;
     /** 下一次请求到达后挂住，交回放行函数与“已到达”的 Promise。 */
     hold(): {readonly arrived: Promise<void>; release(): void};
     /** 从现在起第一条用户消息含 `text` 的第 `nth` 个请求（缺省 1）到达后挂住；它不占 `hold()` 的挂起。 */
     holdFor(text: string, nth?: number): {readonly arrived: Promise<void>; release(): void};
+    /** 放行停在 `pause` 上的那条回复；先放行后走到那里也算。 */
+    resume(name: string): void;
     /** 丢掉没用完的脚本与挂起（每个测试之后调，免得上一个测试剩下的回复串到下一个）。 */
     reset(): void;
     stop(): void;
@@ -55,16 +60,28 @@ function holdGate(): {readonly arrived: () => void; readonly released: Promise<v
     return {arrived, released, handle: {arrived: arrivedPromise, release}};
 }
 
+/** 一条消息的字：内容是一整串，或分成几块。 */
+const wordsOf = (content: unknown): string => (typeof content === "string" ? content : Array.isArray(content) ? (content as readonly {readonly text?: string}[]).map((part) => part.text ?? "").join("\n") : "");
+
 export function fakeEndpoint(): FakeEndpoint {
     const queue: Scripted[] = [];
     const routes: {readonly text: string; readonly replies: Scripted[]}[] = [];
+    const answers = new Map<string, (asked: string) => Scripted>();
     const requests: SeenRequest[] = [];
     const holds: {arrived: () => void; released: Promise<void>}[] = [];
     const routeHolds: {readonly text: string; skip: number; readonly arrived: () => void; readonly released: Promise<void>}[] = [];
+    const pauses = new Map<string, PromiseWithResolvers<void>>();
+    const pauseOf = (name: string): PromiseWithResolvers<void> => {
+        const found = pauses.get(name) ?? Promise.withResolvers<void>();
+        pauses.set(name, found);
+        return found;
+    };
     let calls = 0;
     const server = Bun.serve({
         port: 0,
         hostname: "127.0.0.1",
+        // Bun 缺省 10 秒没有来往就断开连接：停在 `pause` 上的回复会被当成断线。
+        idleTimeout: 0,
         async fetch(request) {
             // 模型列表（模型服务的“重新拉取”、自动更新）：同真实的 OpenAI 兼容服务一样列出模型，不算一次对话请求。
             if (request.method === "GET" && new URL(request.url).pathname.endsWith("/models")) return Response.json({object: "list", data: [{id: "m", object: "model"}]});
@@ -90,9 +107,10 @@ export function fakeEndpoint(): FakeEndpoint {
                 await hold.released;
             }
             const route = routes.find((item) => item.replies.length > 0 && firstText.includes(item.text));
-            const reply = route?.replies.shift() ?? queue.shift() ?? "好";
+            const standing = [...answers].find(([text]) => firstText.includes(text))?.[1];
+            const reply = route?.replies.shift() ?? standing?.(wordsOf(firstUser?.content)) ?? queue.shift() ?? "好";
             calls += 1;
-            if (typeof reply === "object" && "status" in reply) return Response.json({error: {message: "Service overloaded"}}, {status: reply.status, ...(reply.headers === undefined ? {} : {headers: reply.headers})});
+            if (typeof reply === "object" && "status" in reply) return Response.json({error: {message: reply.status === 402 ? "Insufficient Balance" : "Service overloaded"}}, {status: reply.status, ...(reply.headers === undefined ? {} : {headers: reply.headers})});
             const texts = typeof reply === "string" ? [reply] : "chunks" in reply ? reply.chunks : null;
             const toolCalls = (scripted: {readonly tool: string; readonly args?: unknown}, index: number, chunked: boolean): string[] => {
                 const id = `call-${String(calls)}-${String(index)}`;
@@ -103,14 +121,36 @@ export function fakeEndpoint(): FakeEndpoint {
             };
             const scriptedCalls = typeof reply === "object" && "tools" in reply ? reply.tools : typeof reply === "object" && "tool" in reply ? [reply] : [];
             const chunked = typeof reply === "object" && "chunked" in reply && reply.chunked === true;
+            const thinkingChunks = typeof reply === "object" && "chunks" in reply && reply.thinking !== undefined
+                ? reply.thinking.map((text) => chunk({choices: [{index: 0, delta: {role: "assistant", reasoning_content: text}, finish_reason: null}]}))
+                : [];
             const parts = texts !== null
-                ? [...texts.map((text) => chunk({choices: [{index: 0, delta: {role: "assistant", content: text}, finish_reason: null}]})), chunk({choices: [{index: 0, delta: {}, finish_reason: "stop"}]})]
+                ? [...thinkingChunks, ...texts.map((text) => chunk({choices: [{index: 0, delta: {role: "assistant", content: text}, finish_reason: null}]})), chunk({choices: [{index: 0, delta: {}, finish_reason: typeof reply === "object" && "cut" in reply && reply.cut === true ? "length" : "stop"}]})]
                 : [
                     ...scriptedCalls.flatMap((call, index) => toolCalls(call, index, chunked)),
                     chunk({choices: [{index: 0, delta: {}, finish_reason: "tool_calls"}]}),
                 ];
             const usage = typeof reply === "object" && "chunks" in reply && reply.usage !== undefined ? reply.usage : {prompt_tokens: 12, completion_tokens: 3, total_tokens: 15};
             parts.push(chunk({choices: [], usage}));
+            const pause = typeof reply === "object" && "chunks" in reply ? reply.pause : undefined;
+            const broken = typeof reply === "object" && "chunks" in reply && reply.broken === true;
+            if (pause !== undefined) {
+                const gate = pauseOf(pause.name).promise;
+                const rest = [...parts, "data: [DONE]\n\n"];
+                const encoder = new TextEncoder();
+                return new Response(new ReadableStream<Uint8Array>({
+                    async start(controller) {
+                        const before = pause.after;
+                        for (const part of rest.slice(0, before)) controller.enqueue(encoder.encode(part));
+                        await gate;
+                        // 对面已经停下、断开了：后面的没有人收。
+                        if (request.signal.aborted) return;
+                        if (broken) return controller.error(new Error("fake endpoint: connection dropped"));
+                        for (const part of rest.slice(before)) controller.enqueue(encoder.encode(part));
+                        controller.close();
+                    },
+                }), {headers: {"content-type": "text/event-stream"}});
+            }
             return new Response(`${parts.join("")}data: [DONE]\n\n`, {headers: {"content-type": "text/event-stream"}});
         },
     });
@@ -125,6 +165,7 @@ export function fakeEndpoint(): FakeEndpoint {
             if (existing === undefined) routes.push({text, replies: [...replies]});
             else existing.replies.push(...replies);
         },
+        answerFor: (text, answer) => void answers.set(text, answer),
         hold: () => {
             const gate = holdGate();
             holds.push(gate);
@@ -135,9 +176,13 @@ export function fakeEndpoint(): FakeEndpoint {
             routeHolds.push({text, skip: nth - 1, arrived: gate.arrived, released: gate.released});
             return gate.handle;
         },
+        resume: (name) => pauseOf(name).resolve(),
         reset: () => {
+            for (const pause of pauses.values()) pause.resolve();
+            pauses.clear();
             queue.length = 0;
             routes.length = 0;
+            answers.clear();
             holds.length = 0;
             routeHolds.length = 0;
         },
@@ -147,10 +192,16 @@ export function fakeEndpoint(): FakeEndpoint {
     };
 }
 
-/** 把一个不要密钥的本机服务商与它的模型写进用户层设置，并把 `main` 角色绑到它（`nbook.models` 的设置项形状）。 */
+/**
+ * 把一个不要密钥的本机服务商与它的模型写进用户层设置，并把 `main` 角色绑到它（`nbook.models` 的设置项形状）。
+ *
+ * `tiny` 显式指向不存在的模型引用：按 `docs/specs/models/service.md` 输出 8，非 `main` 角色未绑定会自动回落 `main`，
+ * 显式绑定了不可用模型则不回落。这样非测标题的用例不会在每轮结束后异步发起标题生成请求、抢吃 `endpoint.script` 队列；
+ * 测标题生成时由用例显式改绑 `tiny`（见 `builtin-profiles.test.ts`、`requests.test.ts`）。
+ */
 export function localModelSettings(baseUrl: string, options: {readonly compactionRole?: boolean} = {}): Record<string, unknown> {
     return {
         "nbook.models/providers": [{id: "local", kind: "custom", name: "本机", baseUrl, api: "openai-completions", auth: "none", models: [{id: "m", enabled: true, contextWindow: 32_000}]}],
-        "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" ? "local/m" : null})).concat([{id: "compaction", axis: "specialist", name: "", description: "", model: options.compactionRole === true ? "local/m" : null}])},
+        "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" ? "local/m" : id === "tiny" ? "local/disabled" : null})).concat([{id: "compaction", axis: "specialist", name: "", description: "", model: options.compactionRole === true ? "local/m" : null}])},
     };
 }

@@ -6,6 +6,7 @@
  */
 
 import {shallowRef} from "@vue/reactivity";
+import type {Component} from "vue";
 
 import {arrangeMenu, formatKeybinding} from "nbook/plugins/commands/shared/contracts";
 import type {CommandService, KeyPlatform, MenuFacts, MenuItemRegistry} from "nbook/plugins/commands/shared/contracts";
@@ -13,35 +14,28 @@ import type {PublicStateService} from "nbook/plugins/state/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
 import {assembleTitleActions} from "nbook/ui/menus/title-actions";
 import type {TitleActionCandidate, TitleActionsModel} from "nbook/ui/menus/title-actions";
+import type {SceneActionItem} from "nbook/ui/menus/scene-actions";
 
 import {TITLEBAR_MENU_GROUPS} from "../../shared/menus";
 import type {TitlebarMenuItemDeclaration, ViewTitleItemDeclaration} from "../../shared/menus";
 import {workbenchText} from "../../shared/text";
 import {VIEW_ACTIONS_MAX} from "../../shared/views";
 import type {ViewAction} from "../../shared/views";
+import {SCENE_FORMS_STATE, sceneFormOf, TOGGLE_SCENE_VIEW_COMMAND} from "../../shared/scenes";
 import type {SceneActionDecl} from "../../shared/scenes";
 
 import {OPEN_COMMANDS_ID} from "../commands/open-commands";
+import type {ItemMeasure, TitlebarBook} from "../contracts";
 import type {ActivityItemRegistry, ShownActivityItem} from "../items/activity-items";
 import type {ItemRegistry, StripEntry} from "../items/registry";
+import type {TitlebarBookSlot} from "./book-slot";
 import type {MenuGroup} from "./menu-model";
 
 /** 交给活动栏的一个底部条目：再带上命令此刻不可用的原因（有命令且不可用时）。 */
 export type ActivityEntry = ShownActivityItem & {readonly disabledReason: string | null};
 
 /** 场景的一枚动作此刻的样子：标题按当前语言翻好，其余都从公开状态与命令目录读出。 */
-export interface ShownSceneAction {
-    readonly id: string;
-    readonly title: string;
-    readonly icon: string;
-    /** 没有按下态的普通按钮是 null。 */
-    readonly pressed: boolean | null;
-    /** 计数；没有声明、还没就绪或为 0 时是 null。 */
-    readonly badge: number | null;
-    readonly dot: boolean;
-    /** 命令此刻不可用的原因；可用时为 null。 */
-    readonly disabledReason: string | null;
-}
+export type ShownSceneAction = SceneActionItem;
 
 export interface ShellChrome {
     menus(text: TextResolver): MenuGroup[];
@@ -52,13 +46,23 @@ export interface ShellChrome {
      * 指向这条命令的入口（作品下拉的“回到书架”、可点的标志），与菜单“命令不在目录里不显示”同一规则（workbench/menus 输出 1）。
      */
     commandTitle(id: string, text: TextResolver): string | null;
+    /** 一条命令的快捷键，按平台写好；命令不在目录里或没有声明快捷键时为 null。 */
+    commandShortcut(id: string): string | null;
+    /** 左上角那本书（`workbench.titlebar-book`）；没有贡献时为 null。 */
+    book(): TitlebarBook | null;
+    /** 账号头像组件（`workbench.account`）；没有贡献、未加载完或加载失败时为 null。 */
+    account?(): Component | null;
+    /** 点了那本书：执行贡献方声明的命令。没有贡献、或命令不在目录里时返回 false。 */
+    runBook(): boolean;
     statusEntries(text: TextResolver): StripEntry[];
+    /** 状态栏一个条目此刻的数；没有为 null。 */
+    statusMeasure(id: string): ItemMeasure | null;
     titleEntries(text: TextResolver): StripEntry[];
     activityEntries(text: TextResolver): ActivityEntry[];
     /**
      * 场景声明的动作（输出 46）：命令不在目录里、或参数指的视图没有登记的不画。`hasView` 由外壳按视图目录回答。
      */
-    sceneActions(actions: ReadonlyArray<SceneActionDecl>, text: TextResolver, hasTarget: (kind: "view" | "sheet", id: string) => boolean): ShownSceneAction[];
+    sceneActions(actions: ReadonlyArray<SceneActionDecl>, text: TextResolver, hasView: (id: string) => boolean): ShownSceneAction[];
     /** 一个布尔公开状态此刻为真；没有声明、还没就绪时为假。 */
     isOn(key: string): boolean;
     /** 点了场景的一枚动作：执行它声明的命令。 */
@@ -108,6 +112,10 @@ export interface ShellChromeOptions {
     /** 别的插件给视图标题加的动作（`workbench.view-title`）。 */
     readonly viewTitle: MenuItemRegistry<ViewTitleItemDeclaration>;
     readonly platform: KeyPlatform;
+    /** 标题栏的书；测试里不关心它时不给。 */
+    readonly book?: TitlebarBookSlot;
+    /** 工作台账号头像位（`workbench.account`）；测试里不关心它时不给。 */
+    readonly account?: () => Component | null;
     readonly signal: AbortSignal;
 }
 
@@ -152,26 +160,59 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
         return read.status === "ready" ? read.value : null;
     };
 
+    const shortcutOf = (id: string): string | null => {
+        void version.value;
+        const command = commands.get(id);
+        return command.ok && command.value.keybinding !== undefined ? formatKeybinding(command.value.keybinding, options.platform) : null;
+    };
+
     return {
         isOn: (key) => readState(key) === true,
-        sceneActions: (actions, text, hasTarget) => {
+        sceneActions: (actions, text, hasView) => {
             void version.value;
+            const forms = readState(SCENE_FORMS_STATE);
+            const formsText = typeof forms === "string" ? forms : "";
             return actions.flatMap((action): ShownSceneAction[] => {
-                const {viewId, sheetId} = action.command.args ?? {};
-                if (!commands.get(action.command.id).ok || (typeof viewId === "string" && !hasTarget("view", viewId)) || (typeof sheetId === "string" && !hasTarget("sheet", sheetId))) return [];
+                const {viewId} = action.command.args ?? {};
+                if (!commands.get(action.command.id).ok || (typeof viewId === "string" && !hasView(viewId))) return [];
                 const title = text.t(action.title);
                 const {toggled, badge, dot, needs} = action;
                 const count = badge === undefined ? null : readState(badge);
+                const shownBadge = typeof count === "number" && count > 0 ? count : null;
                 const pressed = toggled === undefined ? null : typeof toggled === "string" ? readState(toggled) === true : readState(toggled.key) === toggled.value;
+                const floating = pressed === true && action.command.id === TOGGLE_SCENE_VIEW_COMMAND && typeof viewId === "string" && sceneFormOf(formsText, viewId) === "float";
+                const dotOn = dot !== undefined && readState(dot) === true;
                 const missing = needs !== undefined && pressed !== true && readState(needs.key) !== true ? text.t(needs.reason) : null;
+                const reason = disabledReason({title, command: action.command}, text) ?? missing;
+                const explicitAria = action.ariaLabel === undefined ? null : text.t(action.ariaLabel);
+                const emptyBadgeAria = action.emptyBadgeLabel === undefined ? null : text.t(action.emptyBadgeLabel);
+                const ariaBase = explicitAria ?? title;
+                const ariaLabel = reason !== null
+                    ? text.t(workbenchText("sceneActions.disabled", {title: ariaBase, reason}))
+                    : floating
+                        ? text.t(workbenchText("sceneActions.floating", {title: ariaBase}))
+                        : badge !== undefined && shownBadge === null && emptyBadgeAria !== null
+                            ? (pressed === true ? text.t(workbenchText("sceneActions.emptyBadgeOpen", {title: emptyBadgeAria})) : emptyBadgeAria)
+                            : pressed === true && shownBadge !== null
+                                ? text.t(workbenchText("sceneActions.withCountOpen", {title: ariaBase, count: String(shownBadge)}))
+                                : pressed === true
+                                    ? text.t(workbenchText("sceneActions.open", {title: ariaBase}))
+                                    : shownBadge !== null
+                                        ? text.t(workbenchText("sceneActions.withCount", {title: ariaBase, count: String(shownBadge)}))
+                                        : dotOn
+                                            ? text.t(workbenchText("sceneActions.withDot", {title: ariaBase}))
+                                            : ariaBase;
                 return [{
                     id: action.id,
                     title,
                     icon: action.icon,
                     pressed,
-                    badge: typeof count === "number" && count > 0 ? count : null,
-                    dot: dot !== undefined && readState(dot) === true,
-                    disabledReason: disabledReason({title, command: action.command}, text) ?? missing,
+                    floating,
+                    badge: shownBadge,
+                    hasBadge: badge !== undefined,
+                    dot: dotOn,
+                    disabledReason: reason,
+                    ariaLabel,
                 }];
             });
         },
@@ -186,10 +227,15 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
                 .map((group) => ({id: group.id, label: text.t(group.title), sections: arrangeMenu(items.filter((item) => item.declaration.group === group.id), facts(text))}))
                 .filter((group) => group.sections.length > 0);
         },
-        searchShortcut: () => {
-            void version.value;
-            const command = commands.get(OPEN_COMMANDS_ID);
-            return command.ok && command.value.keybinding !== undefined ? formatKeybinding(command.value.keybinding, options.platform) : null;
+        searchShortcut: () => shortcutOf(OPEN_COMMANDS_ID),
+        commandShortcut: shortcutOf,
+        book: () => options.book?.read() ?? null,
+        account: () => options.account?.() ?? null,
+        runBook: () => {
+            const command = options.book?.read()?.command;
+            if (command === undefined || !commands.get(command).ok) return false;
+            void commands.execute(command, {}, {source: "user"});
+            return true;
         },
         commandTitle: (id, text) => {
             void version.value;
@@ -197,6 +243,7 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
             return command.ok ? text.t(command.value.title) : null;
         },
         statusEntries: (text) => entries(options.statusItems, text),
+        statusMeasure: (id) => options.statusItems.measure(id),
         titleEntries: (text) => entries(options.titleItems, text),
         activityEntries: (text) => {
             void version.value;

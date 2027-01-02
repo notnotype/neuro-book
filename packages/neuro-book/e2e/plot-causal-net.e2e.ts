@@ -50,8 +50,8 @@ test.afterEach(() => {
     expect(errors).toEqual([]);
 });
 
-const storyEntry = (page: Page) => page.locator('[data-tool-view="nbook.canon.entries"]');
-const sidebarNav = (page: Page) => page.locator("[data-sidebar-items]");
+const storyEntry = (page: Page) => page.locator('[data-tool-entry="nbook.story"]');
+const sidebarNav = (page: Page) => page.locator("[data-plot-nav]");
 const activeTabLabel = (page: Page) => page.locator('[data-editor-tab][aria-selected="true"] [data-editor-tab-label]');
 const beatNet = (page: Page) => page.locator("[data-beat-net]");
 
@@ -189,7 +189,7 @@ test("因果景：没有左栏，五个页签来回切不丢选中；选中一�
     await expect(hub).toHaveAttribute("data-causal-hub", "net");
     await expect(beatNet(page)).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
     await expect(sidebarNav(page)).toBeHidden();
-    const tab = (name: string) => page.locator("[data-causal-hub-tabs]").getByRole("radio", {name, exact: true});
+    const tab = (name: string) => page.locator("[data-causal-hub-tabs]").getByRole("tab", {name, exact: true});
     const pane = (name: string) => page.locator(`[data-causal-hub-pane="${name}"]`);
 
     /** 沿全书轨一段一段点过去，直到画布上出现要找的那一样。 */

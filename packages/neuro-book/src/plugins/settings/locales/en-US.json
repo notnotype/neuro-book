@@ -28,6 +28,7 @@
     "places": {
         "appearance": "Appearance",
         "writing": "Writing & Editing",
+        "palette": "Text colours",
         "works": "Books",
         "models": "Providers & Models",
         "bots": "Bots",
@@ -63,13 +64,6 @@
     "state": {
         "windowOpen": {
             "reason": "The settings window is not open"
-        }
-    },
-    "activityItems": {
-        "nbook": {
-            "settings": {
-                "title": "Settings"
-            }
         }
     },
     "model": {
@@ -358,5 +352,29 @@
             "update": "check for updates",
             "license": "license"
         }
+    },
+    "book": {
+        "title": "Book Settings",
+        "scope": "Changes “{{title}}” only. Everything else follows app settings.",
+        "openApp": "Open App Settings",
+        "own": "Set for This Book ({{count, number}})",
+        "restoreAll": "Reset All",
+        "byCategory": "By Category",
+        "countNote": "{{count, number}} set for this book",
+        "same": "Same as app settings",
+        "follow": "Follows app settings",
+        "followAll": "Everything follows app settings",
+        "categoryOwn": "{{count, number}} set",
+        "badge": "{{count, number}} set",
+        "line": "{{count, number}} set here ({{names}})",
+        "lineMore": "{{count, number}} set here ({{names}} and more)",
+        "default": "App default: {{value}}",
+        "edit": "Edit",
+        "restore": "Reset",
+        "subScope": "These changes apply to “{{title}}” only, not to app defaults.",
+        "restoreGroup": "Reset Group ({{count, number}})",
+        "invalid": "This book’s settings file has errors. Fix it before changing settings here.",
+        "unavailable": "Temporarily unreachable; settings can’t be changed",
+        "openFile": "Open File"
     }
 }

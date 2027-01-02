@@ -74,6 +74,8 @@ describe("应用前端的 CSS 变量声明", () => {
                 "--reka-", // reka-ui 运行时尺寸变量
                 "--nb-layout-", // nb-layout 布局容器运行时变量
                 "--host-loading-", // index.html 启动脚本按 hint 写入
+                "--nb-mark-", // AnnotationCard.vue 用模板串 var(--nb-mark-${tone}) 引用 nb-ui 主题已声明的各档颜色
+                "--cp-tint-", // “本章剧情”用模板串 var(--cp-tint-${i}) 引用 chapter-plot.css 已声明的 0..6
                 "--stats-series-", // StatsPage.vue 用模板串 var(--stats-series-${i}) 引用已声明的 1..4
             ],
         })).toEqual([]);

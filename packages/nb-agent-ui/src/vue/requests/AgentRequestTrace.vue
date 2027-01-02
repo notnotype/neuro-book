@@ -50,7 +50,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{"update:query": [query: RequestTraceQuery]; "update:search": [search: string]; action: [action: RequestTraceAction]}>();
 
-const {t} = provideAgentText(() => props.locale);
+const {t, text} = provideAgentText(() => props.locale);
 
 // ─── 查找框：输入法组字时不发，停顿 300 毫秒才发（每发一次宿主就作废上一次查找、重扫一遍）───
 
@@ -106,11 +106,11 @@ const older = computed(() => (index.value >= 0 && index.value < props.rows.lengt
 const compareCandidates = computed(() => {
     const detail = props.detail.state === "ready" ? props.detail.value : null;
     if (detail === null) return [];
-    return props.rows.filter((row) => row.session === detail.session && row.startedAt < detail.startedAt);
+    return props.rows.filter((row) => row.session === detail.session && row.task?.id === detail.task?.id && row.startedAt < detail.startedAt);
 });
 
 const singleSession = computed(() => (props.query.sessions?.length ?? 0) === 1);
-const filtered = computed(() => (props.query.sessions?.length ?? 0) + (props.query.purposes?.length ?? 0) + (props.query.statuses?.length ?? 0) + (props.query.models?.length ?? 0) > 0 || props.query.since !== undefined);
+const filtered = computed(() => (props.query.sessions?.length ?? 0) + (props.query.taskKinds?.length ?? 0) + (props.query.tasks?.length ?? 0) + (props.query.purposes?.length ?? 0) + (props.query.statuses?.length ?? 0) + (props.query.models?.length ?? 0) > 0 || props.query.since !== undefined);
 // 列表正在重取时行是空的，不算被筛掉。
 const excluded = computed(() => props.selected !== null && index.value < 0 && props.detail.state === "ready" && props.list.state === "ready");
 
@@ -145,6 +145,23 @@ const sessionItems = computed<DropdownMenuItemData[]>(() => [
     {id: "session:", label: t("requests.filter.allSessions"), type: "radio", group: "session", checked: !singleSession.value},
     ...props.facets.sessions.map((facet) => ({id: `session:${facet.id}`, label: `${sessionLabel(facet.id)} (${String(facet.count)})`, type: "radio" as const, group: "session", checked: props.query.sessions?.[0] === facet.id && singleSession.value})),
 ]);
+/** 只看一次运行时筛选条上写它的名字；那次的请求还没加载到时（刚点过来）先空着写“一次运行”。 */
+const taskValue = computed(() => {
+    const id = props.query.tasks?.[0];
+    if (id !== undefined) {
+        const detail = props.detail.state === "ready" ? props.detail.value : null;
+        const task = [...props.rows, ...(detail === null ? [] : [detail])].find((row) => row.task?.id === id)?.task;
+        return task === undefined ? t("requests.filter.oneRun") : [text(task.title), task.note].filter(Boolean).join(" · ");
+    }
+    const kind = props.query.taskKinds?.[0];
+    if (kind === undefined) return t("requests.filter.all");
+    const found = props.facets.taskKinds.find((facet) => facet.id === kind);
+    return found === undefined ? kind : text(found.title);
+});
+const taskItems = computed<DropdownMenuItemData[]>(() => [
+    {id: "task:", label: t("requests.filter.allTasks"), type: "radio", group: "task", checked: (props.query.taskKinds?.length ?? 0) + (props.query.tasks?.length ?? 0) === 0},
+    ...props.facets.taskKinds.map((facet) => ({id: `task:${facet.id}`, label: `${text(facet.title)} (${String(facet.count)})`, type: "radio" as const, group: "task", checked: props.query.taskKinds?.[0] === facet.id})),
+]);
 const purposeItems = computed<DropdownMenuItemData[]>(() => PURPOSES.map((purpose) => ({id: `purpose:${purpose}`, label: t(`requests.purpose.${purpose}`), type: "checkbox", checked: props.query.purposes?.includes(purpose) === true})));
 const statusItems = computed<DropdownMenuItemData[]>(() => STATUSES.map((status) => ({id: `status:${status.value}`, label: t(`requests.status.${status.key}`), type: "checkbox", checked: props.query.statuses?.includes(status.value) === true})));
 const modelItems = computed<DropdownMenuItemData[]>(() => props.facets.models.map((facet) => ({id: `model:${facet.id}`, label: `${facet.id} (${String(facet.count)})`, type: "checkbox" as const, checked: props.query.models?.includes(facet.id) === true})));
@@ -166,6 +183,7 @@ const moreItems = computed<DropdownMenuItemData[]>(() => [
 
 const chips = computed(() => [
     {id: "session", label: t("requests.filter.session"), items: sessionItems.value, active: (props.query.sessions?.length ?? 0) > 0, value: singleSession.value ? sessionLabel(props.query.sessions![0]!) : (props.query.sessions?.length ?? 0) > 1 ? String(props.query.sessions!.length) : t("requests.filter.all")},
+    {id: "task", label: t("requests.filter.task"), items: taskItems.value, active: (props.query.taskKinds?.length ?? 0) + (props.query.tasks?.length ?? 0) > 0, value: taskValue.value},
     {id: "purpose", label: t("requests.filter.purpose"), items: purposeItems.value, active: (props.query.purposes?.length ?? 0) > 0, value: (props.query.purposes ?? []).map((purpose) => t(`requests.purpose.${purpose}`)).join(separator.value) || t("requests.filter.all")},
     {id: "status", label: t("requests.filter.status"), items: statusItems.value, active: (props.query.statuses?.length ?? 0) > 0, value: STATUSES.filter((status) => props.query.statuses?.includes(status.value) === true).map((status) => t(`requests.status.${status.key}`)).join(separator.value) || t("requests.filter.all")},
     {id: "model", label: t("requests.filter.model"), items: modelItems.value, active: (props.query.models?.length ?? 0) > 0, value: (props.query.models ?? []).map((model) => model.slice(model.indexOf("/") + 1)).join(separator.value) || t("requests.filter.all")},
@@ -177,9 +195,19 @@ function toggle<T>(values: readonly T[] | undefined, value: T): T[] {
     return current.includes(value) ? current.filter((item) => item !== value) : [...current, value];
 }
 
+function withoutTasks(): RequestTraceQuery {
+    const {tasks: _tasks, taskKinds: _kinds, ...rest} = props.query;
+    return rest;
+}
+
 function onSelect(id: string): void {
     const [kind, value = ""] = id.split(/:(.*)/su);
-    if (kind === "session") emit("update:query", {...props.query, sessions: value === "" ? [] : [value]});
+    // 一条请求不是会话发的就是别的事发的，两个筛选不会同时有结果：选了一个就清掉另一个。
+    if (kind === "session") emit("update:query", {...(value === "" ? props.query : withoutTasks()), sessions: value === "" ? [] : [value]});
+    else if (kind === "task") {
+        const {sessions, ...rest} = withoutTasks();
+        emit("update:query", value === "" ? {...rest, ...(sessions === undefined ? {} : {sessions})} : {...rest, taskKinds: [value]});
+    }
     else if (kind === "purpose") emit("update:query", {...props.query, purposes: toggle(props.query.purposes, value as RequestTracePurpose)});
     else if (kind === "status") emit("update:query", {...props.query, statuses: toggle(props.query.statuses, value as RequestTraceStatusFilter)});
     else if (kind === "model") emit("update:query", {...props.query, models: toggle(props.query.models, value)});

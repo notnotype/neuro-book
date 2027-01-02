@@ -358,7 +358,7 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: true});
         const strands = memoryArrangeStrands();
         const wrapper = mount(ChapterArrangePage, {
-            props: {reads, beatsStore: store, state, client, strands, island, chapterWords: {counts: () => counts, want: (chapters: readonly string[]) => wanted.push([...chapters])}},
+            props: {reads, beatsStore: store, state, client, strands, island, chapterWords: {counts: () => counts, want: (chapters: readonly string[]) => wanted.push([...chapters]), addressOf: async () => null}},
             global: {provide: provideText(port)},
             attachTo: document.body,
         });
@@ -383,8 +383,8 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
 
         const column = (id: string) => wrapper.find(`[data-ba-rhythm-chapter="${id}"]`);
         await waitUntil("节奏带与弦都出来", () => column("2").exists() && column("2").attributes("aria-label")!.includes("1 处伏笔") && wrapper.findAll("[data-fs-lane]").length === 1, {timeoutMs: 10_000});
-        expect(column("1").attributes("aria-label")).toBe("第 1 章 · 已写 0 拍 · 未写 0 拍 · 1,200 字 · 0 处伏笔");
-        expect(column("2").attributes("aria-label")).toBe("第 2 章 · 已写 0 拍 · 未写 1 拍 · 600 字 · 1 处伏笔");
+        expect(column("1").attributes("aria-label")).toBe("第 1 章 · 已写 0 条节拍 · 未写 0 条 · 1,200 字 · 0 处伏笔");
+        expect(column("2").attributes("aria-label")).toBe("第 2 章 · 已写 0 条节拍 · 未写 1 条 · 600 字 · 1 处伏笔");
         expect(column("3").attributes("aria-label")).toContain("没有正文");
         expect(wanted.at(-1)).toEqual(["1", "2", "3"]);
 
@@ -398,7 +398,7 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         const pane = (name: string) => aside.find(`[data-ba-island-pane="${name}"]`);
         await waitUntil("右岛两页都有内容", () => pane("pool").find("[data-ba-pool-row]").exists() && pane("ideas").text().includes("星瑾不吃煎蛋"));
         expect(wrapper.find("[data-ba-pool]").exists()).toBe(false);
-        expect(aside.find("[data-ba-island-tabs]").text()).toMatch(/未讲拍\s*1.*伏笔构想\s*[12]/u);
+        expect(aside.find("[data-ba-island-tabs]").text()).toMatch(/未讲节拍\s*1.*伏笔构想\s*[12]/u);
         expect(pane("cheat").text()).toBe("本章剧情的内容");
 
         await wrapper.find("[data-fs-bead]").trigger("click");

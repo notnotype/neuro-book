@@ -186,6 +186,23 @@ watch(() => props.drag == null, (ended) => {
     if (ended) hovered.value = null;
 }, {flush: "sync"});
 
+/**
+ * 主稿本（活页夹）与它里面的行画成一张浮起的纸：行是虚拟列表里各自定位的一条，纸也按行画，首尾两行各收圆角。值是这一行在纸上的位置；
+ * `chapters` 是夹里直接放着与分卷里的章节文件数，展开着才数得出。
+ */
+const paper = computed<ReadonlyMap<string, {readonly first: boolean; readonly last: boolean; readonly chapters: number | null}>>(() => {
+    const map = new Map<string, {first: boolean; last: boolean; chapters: number | null}>();
+    props.rows.forEach((row, at) => {
+        if (row.kind !== "entry" || !row.binder) return;
+        let end = at + 1;
+        while (end < props.rows.length && props.rows[end]!.depth > row.depth) end += 1;
+        const inside = props.rows.slice(at, end);
+        const chapters = inside.filter((item) => item.kind === "entry" && item.type === "file" && item.address.endsWith(".md")).length;
+        inside.forEach((item, index) => map.set(item.id, {first: index === 0, last: index === inside.length - 1, chapters: index === 0 && row.expanded && chapters > 0 ? chapters : null}));
+    });
+    return map;
+});
+
 defineExpose({focus: () => tree.value?.focus()});
 </script>
 
@@ -234,6 +251,7 @@ defineExpose({focus: () => tree.value?.focus()});
                 :hide-markdown-extension="hideMarkdownExtension === true"
                 :guide-active="slot.guideActive"
                 :now="now"
+                :paper="paper.get(slot.row.id) ?? null"
                 @edit-input="(name) => emit('edit-input', name)"
                 @edit-commit="emit('edit-commit')"
                 @edit-cancel="emit('edit-cancel')"

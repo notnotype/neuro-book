@@ -146,7 +146,7 @@ const otherBotWaiting = computed(() => allContacts.value.some((contact) => conta
 
 // 场景把消息视图升格成主舞台（Agent 景），或 IDE 右栏没有常驻侧轨且已接入模型：没有打开会话时自动直达第一位主 Bot。
 const isStage = computed(() => props.context.stage?.value === true);
-const hasFixedRail = computed(() => placement.value.kind === "edge" || (placement.value.kind === "rail" && placement.value.overlay !== true));
+const hasFixedRail = computed(() => placement.value.kind === "edge" || (placement.value.kind === "rail" && !overlaid.value));
 const popupRoster = computed(() => !ownHead.value && !hasFixedRail.value);
 const autoOpenFirst = computed(() => isStage.value || (popupRoster.value && props.hasModel === true));
 let stageAutoOpened: string | null = null;
@@ -453,7 +453,7 @@ defineExpose({
                             />
                         </Teleport>
                         <Teleport v-if="headEndSlot !== null" :to="headEndSlot">
-                            <IconButton class="messages-host__new" size="xs" icon-class="i-lucide-plus" :title="t('conversation.messages.newChat')" :aria-label="t('conversation.messages.newChat')" data-messages-new-chat :data-messages-frame-in-menu="hostMenu === null ? undefined : ''" @click="newChat" />
+                            <IconButton class="messages-host__new" size="xs" icon-class="i-lucide-plus" :title="t('conversation.messages.newChat')" :aria-label="t('conversation.messages.newChat')" data-messages-new-chat data-bot-head-new :data-messages-frame-in-menu="hostMenu === null ? undefined : ''" @click="newChat" />
                         </Teleport>
                     </div>
                     <Transition name="contact-cover-fade">
@@ -526,27 +526,6 @@ defineExpose({
 [data-panel-head]:has([data-messages-frame-in-menu]) [data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
     display: none;
 }
-
-/*
- * 三段：左边是谁（名牌与快切），右边是看什么（分区），再一道细线隔开新建与“⋯”。分区推到右边，左边名字长短变化时它不动。
- * 细线原本画在名牌之后，这里挪到分区之后。
- */
-[data-panel-head]:has([data-messages-new-chat]) [data-panel-head-after] {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-[data-panel-head]:has([data-messages-new-chat]) [data-delegates-switch] {
-    margin-left: auto;
-}
-
-[data-panel-head]:has([data-messages-new-chat]) .acv-head__sep {
-    order: 1;
-    height: 14px;
-}
-
-/* 名牌头像与快切头像同一档圆角。 */
-[data-panel-head]:has([data-bot-quick-switch]) [data-header-avatar] {
-    border-radius: 6px;
-}
 </style>
+
+<style src="./bot-panel-head.css"></style>

@@ -193,9 +193,17 @@
  */
 .nb-markdown comment,
 .nb-markdown .nb-comment-block {
-    text-decoration: underline wavy var(--status-warning);
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.3em;
+    background-color: var(--comment-wash, color-mix(in srgb, var(--status-warning) 13%, transparent));
+    text-decoration: underline wavy color-mix(in srgb, var(--status-warning) 70%, transparent);
+    text-decoration-thickness: 1.2px;
+    text-underline-offset: 3px;
+}
+
+/* 标为已处理的留在文件里，正文上不画。 */
+.nb-markdown comment[done="true"],
+.nb-markdown .nb-comment-block[data-comment-done] {
+    background-color: transparent;
+    text-decoration-line: none;
 }
 
 /*
@@ -302,6 +310,9 @@
  * 行尾，Home、End 与 Shift 加它们的选区在含注音的行里到不了真正的行首行尾（在没有 ProseMirror 的普通 contenteditable 里
  * 同样复现，见 docs/specs/workbench/markdown-editing.md 输出 27）。行内块是原子的行内盒，没有这个问题，折行段落里行尾的
  * 光标也仍画在这一行的末尾。只读显示不用改：那里没有光标。
+ * 读音比字宽时：`::before` 是一份看不见、不占高的读音，负的外边距让它每边少算 0.64em（正文的 0.45em），所以读音探出不到半个字时
+ * 块和字一样宽，两边的字不被推开；再宽才撑。挨着的两段读音会碰到时（`.nb-ruby-close`，`language/syntax/ruby/ruby-spacing.ts` 打的
+ * 记号）撑到读音那么宽，两边再各留一点。不改成格子：字成了块级，跨过注音选字时文字里会多出换行。
  * 排版与原生相近：读音不撑高行，基底顶上留 3px 让读音与上一行隔开（原生每个注音行高约多 6px）。代价是很长的基底（整句）
  * 不再跟着折行，整个注音块掉到下一行；注音通常只给词，不处理。
  */
@@ -310,11 +321,29 @@
     position: relative;
     padding-top: 3px;
     max-width: 100%;
+    text-align: center;
+}
+
+.nb-markdown.ProseMirror ruby::before {
+    content: attr(data-reading);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    margin-inline: -0.64em;
+    font-size: 0.7em;
+    white-space: nowrap;
+}
+
+.nb-markdown.ProseMirror ruby:has(.nb-ruby-close)::before {
+    margin-inline: 0;
+    padding-inline: 0.12em;
 }
 
 .nb-markdown.ProseMirror ruby > .nb-ruby-text {
     position: absolute;
-    top: 0;
+    /* 往上让一点，读音里向下伸的笔画（g、y）不碰到字，也不碰到名字的底色。 */
+    top: -2px;
     left: 50%;
     display: block;
     transform: translateX(-50%);
@@ -606,145 +635,330 @@
 }
 
 /*
- * 还没收下的 AI 改稿（`editor/inline-draft.ts`，docs/specs/workbench/inline-ai.md）：直接画在稿纸上，没有框。底是比纸暖一点的实色，
- * 往四周多铺 10px 用投影铺，不占位置，开关草稿时正文不挪；实色是因为相邻两段铺出来的边会叠在一起，半透明会叠出深一道的带子。
+ * 画在正文原处的 AI 改稿（`editor/inline-draft.ts`），像拿一支绿笔在稿纸上改过：新写的字是笔的颜色、垫一块淡底，删掉的字用同一支笔划一道，没动的
+ * 字照旧。平时大小、只换一两个字时也要一眼看得见，所以字色、底、划线三样都用。接着写的稿整段都是新字，没有旧字要对照：用正文的墨色，读着就是收下以后的样子，
+ * 只垫一层很淡的灰底表示还没收进正文（`.nb-inline-draft-new`）。
+ *
+ * 笔色从主题里表示“成了”的绿来，提亮一点、艳一点，隔着一行字也跳得出来，淡底上仍有 4.6:1。跟着主题与明暗走。不用蓝（留给选中与链接），也不用红褐、
+ * 琥珀、紫：设定名、对白与行下小字的几套配色占着。不加粗：和作者自己加粗的字分不开；描边只有一丝，补上字色变浅后显得细下去的笔画。
  */
-.nb-markdown .nb-inline-draft-block {
-    border-radius: 2px;
-    background: var(--nb-inline-draft-mist);
-    box-shadow: 0 0 0 10px var(--nb-inline-draft-mist);
+.nb-markdown,
+.nb-inline-draft-pen {
+    --nb-inline-draft-pen: oklch(from var(--status-success) calc(l + 0.03) calc(c * 1.25) h);
 }
 
-.nb-markdown {
-    --nb-inline-draft-mist: color-mix(in srgb, var(--status-warning) 5%, var(--paper-surface, var(--bg-panel)));
+/* 说给 AI 听的那几个字，和选中是一回事：用强调色，与改出来的新字（笔色）分得开。正文左上角的号、底与框里引用的小片都取它。 */
+.nb-markdown,
+.nb-inline-cite-scope {
+    --nb-inline-cite: var(--accent-text, var(--accent-main));
 }
 
-/* 稿正在来：原文压淡，新稿接在它下面。 */
-.nb-markdown .nb-inline-draft-pending {
-    opacity: 0.5;
-}
-
-.nb-markdown del.nb-inline-draft-del {
-    border-radius: var(--radius-inline, 3px);
-    background: var(--diff-del-bg);
-    color: color-mix(in srgb, var(--status-danger) 78%, var(--text-main));
-    text-decoration-line: line-through;
-    text-decoration-thickness: 1px;
-}
-
-.nb-markdown ins.nb-inline-draft-add {
-    border-radius: var(--radius-inline, 3px);
-    background: var(--diff-add-bg);
-    color: color-mix(in srgb, var(--status-success) 70%, var(--text-main));
-    text-decoration: none;
-}
-
-.nb-markdown .nb-inline-draft-del,
-.nb-markdown .nb-inline-draft-add {
+/*
+ * 行内改稿圈住待改的字（`editor/inline-draft.ts` 的 `heldOver`）：强调色的淡底加圆角，
+ * 裹住字身（`text-box: trim-both`），不盖行下小字与注音。带整句发送时，批注原本标出的字退掉批注暖黄底、改用同一底色的更浓一档，
+ * 整句多带上的字用淡一档，同色相只分浓淡，不混脏。
+ */
+.nb-markdown .nb-markdown-held-selection.nb-inline-draft-target {
+    padding-block: 0.19em 0.23em;
+    border-radius: 0.24em;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+    text-box: trim-both cap alphabetic;
+    background-color: color-mix(in srgb, var(--nb-inline-cite) 11%, transparent);
+}
+
+.nb-markdown comment:not([done="true"]):has(.nb-inline-draft-target) {
+    background-color: transparent;
+}
+
+.nb-markdown comment:not([done="true"]) .nb-markdown-held-selection.nb-inline-draft-target {
+    background-color: color-mix(in srgb, var(--nb-inline-cite) 23%, transparent);
+}
+
+.nb-markdown .nb-markdown-held-selection.nb-inline-draft-target comment:not([done="true"]) {
+    border-radius: 0.24em;
+    background-color: color-mix(in srgb, var(--nb-inline-cite) 14%, transparent);
+}
+
+/* 悬停进度珠或总览行时联动高亮对应的正文草稿处与所在段落，不改文档内容。 */
+.nb-markdown .nb-inline-draft-hover {
+    padding-block: 0.19em 0.23em;
+    border-radius: 0.24em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    background-color: color-mix(in srgb, var(--accent-main) 18%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 34%, transparent);
+    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.nb-markdown .nb-inline-draft-hover-block {
+    border-radius: var(--radius-control, 6px);
+    background-color: color-mix(in srgb, var(--accent-main) 6%, transparent);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.nb-markdown .nb-inline-draft-added,
+.nb-markdown .nb-inline-draft-removed {
+    text-decoration: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+/*
+ * 底只裹着字身，不铺满字框：行下的小字就在两行之间，铺满会盖住它。`text-box` 把行内盒裁到字身，`padding-block` 再让出一圈；都不影响行高。
+ */
+.nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-line, .nb-inline-draft-removed, .nb-inline-draft-accepted) {
+    padding-block: 0.19em 0.23em;
+    border-radius: 0.24em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    text-box: trim-both cap alphabetic;
 }
 
 .nb-markdown .nb-inline-draft-added {
-    animation: nb-inline-draft-in var(--motion-base) var(--ease-layout);
+    --text-main: var(--nb-inline-draft-pen);
+    outline: none;
+    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 15%, transparent);
+    color: var(--nb-inline-draft-pen);
+    -webkit-text-stroke: 0.018em currentColor;
 }
 
-/* 段距同正文：收下以后几段不挪位置。 */
-.nb-markdown .nb-inline-draft-added > p + p {
-    margin-top: var(--markdown-block-gap, 0.75em);
+/* 接着写的稿没有取舍（不带 `data-draft-hunk`）：平常的墨色，不描边。 */
+.nb-markdown .nb-inline-draft-added:not([data-draft-hunk]) {
+    --text-main: inherit;
+    background-color: transparent;
+    color: inherit;
+    -webkit-text-stroke-width: 0;
 }
 
-/* 不要这几段：留一条压淡的划线稿，还能点回来。 */
-.nb-markdown .nb-inline-draft-added[data-rejected] {
-    opacity: 0.45;
-    text-decoration: line-through;
+.nb-markdown .nb-inline-draft-new .nb-inline-draft-added:not([data-draft-hunk], [data-plain]) {
+    background-color: color-mix(in srgb, currentcolor 5%, transparent);
 }
 
-.nb-markdown .nb-inline-draft-empty {
+/* 从中间拆成两段的一处：底由每一行字自己垫，后一段的缩进不染上。 */
+.nb-markdown .nb-inline-draft-line {
+    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 15%, transparent);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.nb-markdown .nb-inline-draft-added:has(.nb-inline-draft-break),
+.nb-markdown .nb-inline-draft-added:has(.nb-inline-draft-break)[title]:hover,
+.nb-markdown :is(.nb-inline-draft-added[data-accepted="false"], .nb-inline-draft-added[data-plain]) .nb-inline-draft-line {
+    background-color: transparent;
+}
+
+/* 人名、对白自己的颜色也一起退：删掉的字里不该还有亮着的。 */
+.nb-markdown .nb-inline-draft-removed[data-accepted="true"],
+.nb-markdown .nb-inline-draft-removed[data-accepted="true"] * {
+    color: color-mix(in srgb, var(--text-main) 48%, var(--bg-main));
+}
+
+.nb-markdown .nb-inline-draft-removed[data-accepted="true"] {
+    text-decoration: line-through 0.09em var(--nb-inline-draft-pen);
+}
+
+/* 这一处不要：旧字照常，新字退成划线的浅字，没有笔的颜色，还能点回来。 */
+.nb-markdown .nb-inline-draft-added[data-accepted="false"] {
+    --text-main: color-mix(in srgb, var(--text-muted) 72%, transparent);
+    background-color: transparent;
+    color: var(--text-main);
+    text-decoration: line-through 1px;
+    -webkit-text-stroke-width: 0;
+}
+
+/* 悬停时底深一档。不描边：选完字指针多半就停在这句上，描边看着像已经点了它。 */
+.nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-removed)[title] {
+    cursor: pointer;
+}
+
+.nb-markdown :is(.nb-inline-draft-added, .nb-inline-draft-removed)[title]:hover {
+    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 26%, transparent);
+}
+
+.nb-markdown .nb-inline-draft-added[data-accepted="true"][title]:hover .nb-inline-draft-line {
+    background-color: color-mix(in srgb, var(--nb-inline-draft-pen) 26%, transparent);
+}
+
+.nb-markdown :is(.nb-inline-draft-added[data-accepted="false"], .nb-inline-draft-removed)[title]:hover {
+    background-color: color-mix(in srgb, var(--text-main) 9%, transparent);
+}
+
+.nb-markdown .nb-inline-draft-added:not(:empty):focus-visible,
+.nb-markdown .nb-inline-draft-added:empty:focus-visible + .nb-inline-draft-removed {
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 55%, transparent);
+}
+
+/* 只看新稿：划掉的都藏起来，新字也不带笔的颜色，读着就是收下以后的样子。 */
+.nb-markdown .nb-inline-draft-removed[data-plain][data-accepted="true"],
+.nb-markdown .nb-inline-draft-added[data-plain][data-accepted="false"] {
     display: none;
 }
 
-@keyframes nb-inline-draft-in {
-    from {
-        opacity: 0;
+.nb-markdown .nb-inline-draft-added[data-plain] {
+    --text-main: inherit;
+    background-color: transparent;
+    color: inherit;
+    text-decoration: none;
+    -webkit-text-stroke-width: 0;
+}
+
+/*
+ * 一段从中间拆开：末尾一个折行的小记号（不然看不出这里改了，也没有地方可点），后面的字另起一行，隔开段与段的距离。段首空几格由宿主按它的开关给
+ * （`.nb-inline-draft-indent`）。只看新稿、不要这一处时没有记号；不要时也不断开。
+ */
+.nb-markdown .nb-inline-draft-return {
+    display: inline-block;
+    width: 0.8em;
+    height: 0.8em;
+    margin-inline: 0.2em;
+    opacity: 0.62;
+    vertical-align: -0.08em;
+    background: currentcolor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4v7a4 4 0 0 1-4 4H4'/%3E%3Cpath d='m9 10-5 5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4v7a4 4 0 0 1-4 4H4'/%3E%3Cpath d='m9 10-5 5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* 并段：记号上划一道，与划掉的字一样。 */
+.nb-markdown .nb-inline-draft-removed[data-accepted="true"]:has(> .nb-inline-draft-return) {
+    background: linear-gradient(var(--nb-inline-draft-pen) 0 0) 50% 52% / 100% 0.09em no-repeat;
+}
+
+/* 接着写的稿占着光标所在的空段：那一段先让开，收下以后就是这样。 */
+.nb-markdown .nb-inline-draft-blank {
+    display: none;
+}
+
+/*
+ * 几处一起改时，每一处开头的号：挂在头一个字上方的行距里，不占位，正文不因为圈了几处而挪动，也不压着字。像脚注的小数字，没有底：
+ * 圈了五六处时稿纸上也不花。写要求时几处不分主次；之后正看着的那一处最清楚，别的退淡。
+ */
+.nb-markdown .nb-inline-draft-number {
+    position: relative;
+}
+
+.nb-markdown .nb-inline-draft-number::before {
+    position: absolute;
+    z-index: 1;
+    /* 字框比字身高出几像素；行距正好放得下这一个。 */
+    bottom: calc(100% - 5px);
+    left: -4px;
+    color: var(--nb-inline-cite);
+    content: attr(data-number);
+    font: 650 11px/1 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    text-indent: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+/* 头一个字上面有注音：让到注音左边，与它齐高。注音每边最多探出 0.45em（见上面 `ruby::before`）。 */
+.nb-markdown .nb-inline-draft-number[data-ruby]::before {
+    left: calc(-10px - 0.45em - var(--nb-inline-draft-lead, 0) * 1em);
+}
+
+.nb-markdown .nb-inline-draft-number[data-current="false"]::before {
+    opacity: 0.6;
+}
+
+.nb-markdown .nb-inline-draft-break {
+    display: block;
+    height: var(--markdown-block-gap, 0.75em);
+}
+
+.nb-markdown .nb-inline-draft-indent {
+    display: inline-block;
+}
+
+.nb-markdown .nb-inline-draft-added[data-accepted="false"] .nb-inline-draft-break,
+.nb-markdown .nb-inline-draft-added[data-accepted="false"] .nb-inline-draft-indent,
+.nb-markdown [data-plain] .nb-inline-draft-return {
+    display: none;
+}
+
+/* 只看新稿时，并成一段的几段接着排。 */
+.nb-markdown > .nb-inline-draft-joined {
+    display: inline;
+}
+
+/* 新加的几段照正文的段落排，外面这层不占盒子。 */
+.nb-markdown .nb-inline-draft-paragraphs {
+    display: contents;
+}
+
+/* 段距同正文的块与块之间（`.nb-markdown > * + *`），它们不是正文的直接子元素，另写一条。批注块与提示块里
+ * 有同样的段距；引用、列表项里没有，也就不给，收下时不跳。 */
+:is(.nb-markdown, .nb-markdown .nb-comment-block, .nb-markdown .nb-callout__content) > .nb-inline-draft-paragraphs:not(:first-child) > p,
+:is(.nb-markdown, .nb-markdown .nb-comment-block, .nb-markdown .nb-callout__content) > .nb-inline-draft-paragraphs > p + p {
+    margin-top: var(--markdown-block-gap, 0.75em);
+}
+
+/* 占着空章的头一段：它就是正文的第一段，上面没有段距，收下以后不往上跳。 */
+.nb-markdown > .nb-inline-draft-blank:first-child + .nb-inline-draft-paragraphs > p:first-child {
+    margin-top: 0;
+}
+
+/* 写到哪了：一条不占宽的竖线，跟着最后一个字走。 */
+.nb-markdown .nb-inline-draft-caret {
+    display: inline-block;
+    width: 0;
+    height: 1.1em;
+    box-shadow: 1px 0 0 0.5px var(--nb-inline-draft-pen);
+    vertical-align: -0.18em;
+}
+
+/* 整章的稿是平常的墨色，只有竖线看得出还在写。还没有字时旁边一句灰的。 */
+.nb-markdown .nb-inline-draft-added[data-chapter-ink] .nb-inline-draft-caret {
+    box-shadow: 1px 0 0 1px var(--accent-main);
+    animation: nb-chapter-draft-blink 0.9s steps(2) infinite;
+}
+
+.nb-markdown .nb-inline-draft-added[data-waiting]::after {
+    margin-inline-start: 0.5em;
+    color: var(--text-muted);
+    content: attr(data-waiting);
+}
+
+.nb-markdown .nb-chapter-draft-covered {
+    display: none;
+}
+
+@keyframes nb-chapter-draft-blink {
+    50% {
+        opacity: 0.15;
     }
 }
 
-/* 一处改动末尾的“收下、不要”：两颗 24px 的小按钮，图形用遮罩画（同批注的小符号），选中的一颗带状态色。 */
-.nb-markdown .nb-inline-draft-decide {
-    display: inline-flex;
-    margin-inline: 5px 3px;
-    border-radius: var(--radius-tag);
-    background: var(--bg-panel);
-    box-shadow: 0 0 0 1px var(--border-color);
-    line-height: 1;
-    text-indent: 0;
-    vertical-align: -0.06em;
-    -webkit-user-select: none;
-    user-select: none;
+@media (prefers-reduced-motion: reduce) {
+    .nb-markdown .nb-inline-draft-added[data-chapter-ink] .nb-inline-draft-caret {
+        animation: none;
+    }
 }
 
-.nb-markdown .nb-inline-draft-decide button {
-    display: grid;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: inherit;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    place-items: center;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+.nb-markdown .nb-inline-draft-fresh[data-age="1"] {
+    opacity: 0.45;
 }
 
-.nb-markdown .nb-inline-draft-decide button::before {
-    width: 13px;
-    height: 13px;
-    content: "";
-    background: currentcolor;
-    -webkit-mask: var(--nb-inline-draft-icon) center / contain no-repeat;
-    mask: var(--nb-inline-draft-icon) center / contain no-repeat;
+.nb-markdown .nb-inline-draft-fresh[data-age="2"] {
+    opacity: 0.7;
 }
 
-.nb-markdown .nb-inline-draft-decide [data-choice="accept"] {
-    --nb-inline-draft-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+.nb-markdown .nb-inline-draft-fresh[data-age="3"] {
+    opacity: 0.88;
 }
 
-.nb-markdown .nb-inline-draft-decide [data-choice="reject"] {
-    --nb-inline-draft-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
+/* 刚收下的 AI 改稿（`editor/inline-draft.ts`）：新写进去的字从笔的颜色慢慢干成正文的墨色，底一起褪掉。减弱动效时时长是零，当即一样。 */
+.nb-markdown .nb-inline-draft-accepted {
+    animation: nb-inline-draft-accepted calc(var(--motion-enter) * 2) var(--ease-layout);
 }
 
-.nb-markdown .nb-inline-draft-decide button:hover {
-    background: var(--bg-hover);
-    color: var(--text-main);
+/* 接着写的字本来就是墨色，只褪那层灰底。 */
+.nb-markdown .nb-inline-draft-accepted[data-bare] {
+    --nb-inline-draft-ink: currentcolor;
+    --nb-inline-draft-wash: 5%;
 }
 
-.nb-markdown .nb-inline-draft-decide button:focus-visible {
-    outline: 2px solid var(--focus-outline);
-    outline-offset: 1px;
-}
-
-.nb-markdown .nb-inline-draft-decide [data-choice="accept"][aria-pressed="true"] {
-    background: var(--diff-add-bg);
-    color: var(--status-success);
-}
-
-.nb-markdown .nb-inline-draft-decide [data-choice="reject"][aria-pressed="true"] {
-    background: var(--diff-del-bg);
-    color: var(--status-danger);
-}
-
-/* 草稿下面放宿主界面的位置：比正文两边各宽出一点，字体与排版回到界面的。 */
-.nb-markdown .nb-inline-draft-host {
-    margin: 18px -14px 14px;
-    color: var(--text-main);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    letter-spacing: normal;
-    line-height: 1.5;
-    text-indent: 0;
-    user-select: none;
-    white-space: normal;
-    animation: nb-inline-draft-in var(--motion-base) var(--ease-layout);
+@keyframes nb-inline-draft-accepted {
+    from {
+        background-color: color-mix(in srgb, var(--nb-inline-draft-ink, var(--nb-inline-draft-pen)) var(--nb-inline-draft-wash, 15%), transparent);
+        color: var(--nb-inline-draft-ink, var(--nb-inline-draft-pen));
+    }
 }

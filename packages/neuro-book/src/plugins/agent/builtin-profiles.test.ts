@@ -248,7 +248,7 @@ describe("主创", () => {
     });
 
     test("输出 5：规则文件建会话时读；改了文件要到压缩之后才生效", async () => {
-        const w = await world({userRules: "旧规则。", plugins: [compactor("前情摘要")], settings: {"nbook.models/roles": {items: ["tiny", "fast", "main", "deep", "compaction"].map((id) => ({id, axis: id === "compaction" ? "specialist" : "gradient", name: "", description: "", model: id === "main" || id === "compaction" ? "local/m" : null}))}}});
+        const w = await world({userRules: "旧规则。", plugins: [compactor("前情摘要")], settings: localModelSettings(endpoint.baseUrl, {compactionRole: true})});
         const session = await createMain(w);
         expect(messagesText(await turn(session, "第一轮"))).toContain("旧规则。");
         await writeFile(join(w.stateRoot, "user", "AGENTS.md"), "新规则。");
@@ -637,8 +637,9 @@ describe("标题和说明", () => {
         expect(await metaOf(session)).toEqual(["我的书", "说明一"]);
     });
 
-    test("输出 11、验收 3：tiny 没绑时不发请求，用第一句话作兜底标题；绑上之后换成生成的", async () => {
-        const w = await world({settings: {...withTiny(), "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" ? "local/m" : null}))}}});
+    test("输出 11、验收 3：tiny 解析不到可用模型时不发请求，用第一句话作兜底标题；绑上可用模型之后换成生成的", async () => {
+        // 按 docs/specs/models/service.md 输出 8，非 main 角色未绑定会跟随 main；显式绑定不可用模型时不回落，标题 Profile 解析不到可用模型。
+        const w = await world({settings: {...withTiny(), "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" ? "local/m" : id === "tiny" ? "small/missing" : null}))}}});
         const session = await createMain(w);
         await turn(session, `  第一句话
 很长很长，${"字".repeat(40)}`);

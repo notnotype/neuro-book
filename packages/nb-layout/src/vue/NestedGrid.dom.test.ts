@@ -2164,6 +2164,176 @@ describe("NestedGrid 浮动窗", () => {
         });
     });
 
+    describe("浮动窗压在树分隔线上方（输出 104）", () => {
+        /** 浮动窗盖住树分隔线 root:0（x=500），用来验证窗内按钮、窗手柄和内嵌网格都不会被外层分隔线抢走指针。 */
+        const OVER_SASH_FLOAT = {id: "f", rect: {x: 350, y: 50, width: 300, height: 200}};
+
+        function stubOuterGrid(wrapper: VueWrapper): HTMLElement {
+            const root = wrapper.element as HTMLElement;
+            stubRect(root, {left: 0, top: 0, right: CONTAINER.width, bottom: CONTAINER.height});
+            Object.defineProperty(root, "clientWidth", {value: CONTAINER.width, configurable: true});
+            Object.defineProperty(root, "clientHeight", {value: CONTAINER.height, configurable: true});
+            const outerSash = wrapper.get<HTMLElement>('[data-sash="root:0"]').element;
+            stubRect(outerSash, {left: 500, top: 0, right: 501, bottom: CONTAINER.height});
+            return outerSash;
+        }
+
+        it("点击与悬停窗内按钮（坐标落在底下树分隔线命中带内）不触发树分隔线，按钮照常收到按下", async () => {
+            const g = grid();
+            let downCount = 0;
+            const wrapper = mount(NestedGrid, {
+                attachTo: attachContainer(),
+                props: {
+                    node: g.root(),
+                    layout: g.layout(CONTAINER),
+                    onGestureCommit: () => ({ok: true}),
+                    floats: [OVER_SASH_FLOAT],
+                    contents: [{key: "x", leaf: "f", insetTop: 32, active: true}],
+                },
+                slots: {
+                    leaf: ({node}: {node: {id: string}}) => node.id === "f"
+                        ? h("button", {"data-dock": "", onPointerdown: () => { downCount += 1; }}, "停靠")
+                        : h("div", {"data-tree-leaf": node.id}, node.id),
+                    content: () => h("div", {class: "float-body"}, "body"),
+                },
+            });
+            wrappers.push(wrapper);
+            const outerSash = stubOuterGrid(wrapper);
+            await nextTick();
+            expect(outerSash.getAttribute("aria-disabled")).not.toBe("true");
+
+            // 鼠标先在树上悬停到分隔线，再移进浮动窗里的按钮：悬停高亮与光标立即清掉。
+            const treeLeaf = wrapper.get<HTMLElement>('[data-tree-leaf="a"]').element;
+            treeLeaf.dispatchEvent(pointerEvent("pointermove", 500, 400));
+            await nextTick();
+            expect(outerSash.getAttribute("data-sash-hover")).toBe("true");
+            expect(document.documentElement.getAttribute("data-nb-sash-cursor")).toBe("ew-resize");
+
+            const dockButton = wrapper.get<HTMLElement>("[data-dock]").element;
+            dockButton.dispatchEvent(pointerEvent("pointermove", 500, 66));
+            await nextTick();
+            expect(outerSash.hasAttribute("data-sash-hover")).toBe(false);
+            expect(document.documentElement.getAttribute("data-nb-sash-cursor")).toBeNull();
+
+            const down = pointerEvent("pointerdown", 500, 66);
+            dockButton.dispatchEvent(down);
+            dockButton.dispatchEvent(pointerEvent("pointerup", 500, 66));
+            await nextTick();
+            expect(down.defaultPrevented).toBe(false);
+            expect(downCount).toBe(1);
+            expect(wrapper.emitted("gesture-start")).toBeUndefined();
+        });
+
+        it("浮动窗自己的缩放手柄压在树分隔线上方时，照常开始缩放且不触发树分隔线", async () => {
+            const g = grid();
+            const previews: (GridRect | null)[] = [];
+            const commits: GridRect[] = [];
+            const rightOnSash = {id: "f", rect: {x: 200, y: 50, width: 300, height: 200}};
+            const wrapper = mount(NestedGrid, {
+                attachTo: attachContainer(),
+                props: {
+                    node: g.root(),
+                    layout: g.layout(CONTAINER),
+                    onGestureCommit: () => ({ok: true}),
+                    floats: [rightOnSash],
+                    contents: [{key: "x", leaf: "f", insetTop: 32, active: true}],
+                },
+                slots: {
+                    leaf: ({node}: {node: {id: string}}) => h("div", node.id),
+                    content: () => h("div", "body"),
+                    "float-chrome": ({id, rect}: {id: string; rect: GridRect}) => h(FloatWindowHandles, {
+                        key: id,
+                        rect,
+                        min: {width: 100, height: 60},
+                        onPreview: (next: GridRect | null) => void previews.push(next),
+                        onCommit: (next: GridRect) => void commits.push(next),
+                    }),
+                },
+            });
+            wrappers.push(wrapper);
+            const outerSash = stubOuterGrid(wrapper);
+            const rightHandle = wrapper.get<HTMLElement>('[data-float-chrome="f"] [data-float-handle="right"]').element;
+            rightHandle.setPointerCapture = () => undefined;
+            await nextTick();
+            expect(outerSash.getAttribute("aria-disabled")).not.toBe("true");
+
+            rightHandle.dispatchEvent(pointerEvent("pointermove", 500, 120));
+            await nextTick();
+            expect(outerSash.hasAttribute("data-sash-hover")).toBe(false);
+
+            rightHandle.dispatchEvent(pointerEvent("pointerdown", 500, 120));
+            rightHandle.dispatchEvent(pointerEvent("pointermove", 540, 120));
+            rightHandle.dispatchEvent(pointerEvent("pointerup", 540, 120));
+            await nextTick();
+            expect(wrapper.emitted("gesture-start")).toBeUndefined();
+            expect(previews[0]).toEqual({x: 200, y: 50, width: 340, height: 200});
+            expect(commits).toEqual([{x: 200, y: 50, width: 340, height: 200}]);
+        });
+
+        it("浮动窗里嵌套的 NestedGrid：内层分隔线照常拖动，窗内非分隔线区域不被外层分隔线抢走", async () => {
+            const g = grid();
+            const inner = createGrid<string>({kind: "branch", id: "inner", orientation: "horizontal", children: [
+                {kind: "leaf", id: "i1", ref: "i1", size: {width: 150, height: 0}},
+                {kind: "leaf", id: "i2", ref: "i2", size: {width: 149, height: 0}},
+            ]}, {sashSize: SASH});
+            const innerEvents: string[] = [];
+            let innerDownCount = 0;
+            const wrapper = mount(NestedGrid, {
+                attachTo: attachContainer(),
+                props: {
+                    node: g.root(),
+                    layout: g.layout(CONTAINER),
+                    onGestureCommit: () => ({ok: true}),
+                    floats: [OVER_SASH_FLOAT],
+                    contents: [{key: "x", leaf: "f", insetTop: 32, active: true}],
+                },
+                slots: {
+                    leaf: ({node}: {node: {id: string}}) => h("div", node.id),
+                    content: () => h(NestedGrid, {
+                        node: inner.root(),
+                        layout: inner.layout({width: 300, height: 168}),
+                        onGestureCommit: () => ({ok: true} as const),
+                        onGestureStart: () => void innerEvents.push("gesture-start"),
+                        onGestureEnd: () => void innerEvents.push("gesture-end"),
+                    }, {
+                        leaf: ({node}: {node: {id: string}}) => h("button", {"data-inner-leaf": node.id, onPointerdown: () => { innerDownCount += 1; }}, node.id),
+                    }),
+                },
+            });
+            wrappers.push(wrapper);
+            const outerSash = stubOuterGrid(wrapper);
+            const innerRoot = wrapper.get<HTMLElement>('[data-content="x"] [data-grid-scope]').element;
+            stubRect(innerRoot, {left: 350, top: 82, right: 650, bottom: 250});
+            Object.defineProperty(innerRoot, "clientWidth", {value: 300, configurable: true});
+            Object.defineProperty(innerRoot, "clientHeight", {value: 168, configurable: true});
+            // 内层分隔线放在 x=450（远离外层分隔线 x=500），i2 按钮盖在外层分隔线 x=500 上方。
+            const innerSash = wrapper.get<HTMLElement>('[data-sash="inner:0"]').element;
+            stubRect(innerSash, {left: 450, top: 82, right: 451, bottom: 250});
+            await nextTick();
+            expect(outerSash.getAttribute("aria-disabled")).not.toBe("true");
+
+            // 内层分隔线照常拖动。
+            innerSash.dispatchEvent(pointerEvent("pointerdown", 450, 140));
+            innerSash.dispatchEvent(pointerEvent("pointermove", 470, 140));
+            await settleFrame();
+            innerSash.dispatchEvent(pointerEvent("pointerup", 470, 140));
+            await nextTick();
+            expect(innerEvents).toEqual(["gesture-start", "gesture-end"]);
+            expect(wrapper.emitted("gesture-start")).toBeUndefined();
+
+            // 点在嵌套网格 i2 里、正好落在大树分隔线 x=500 上：外层不抢，按钮照常收到按下。
+            const innerButton = wrapper.get<HTMLElement>('[data-inner-leaf="i2"]').element;
+            innerButton.dispatchEvent(pointerEvent("pointermove", 500, 140));
+            await nextTick();
+            expect(outerSash.hasAttribute("data-sash-hover")).toBe(false);
+            innerButton.dispatchEvent(pointerEvent("pointerdown", 500, 140));
+            innerButton.dispatchEvent(pointerEvent("pointerup", 500, 140));
+            await nextTick();
+            expect(innerDownCount).toBe(1);
+            expect(wrapper.emitted("gesture-start")).toBeUndefined();
+        });
+    });
+
     describe("叶此刻的矩形（输出 174）", () => {
         it("等于同一份 placeGrid 的结果；浮动窗与不存在的 id 是 null；最大化时是盖住的外接矩形", async () => {
             // test-lint-allow spy: 只桩布局盒给出容器尺寸，不断言调用；happy-dom 没有布局引擎

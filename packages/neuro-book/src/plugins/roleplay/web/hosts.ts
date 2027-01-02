@@ -9,9 +9,12 @@ import type {Component, PropType} from "vue";
 import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
+import SceneActionStrip from "nbook/ui/menus/SceneActionStrip.vue";
+import {useSceneStageActions} from "nbook/ui/menus/scene-actions";
 
 import type {CardReport} from "../shared/card-client";
 import type {CardDraft, CardGrants, CardSummary, GameSummary, Mode, Player, SaveView} from "../shared/contracts";
+import {ROLEPLAY_SCENE_ID} from "../shared/scenes";
 import type {CustomRule, Rules} from "../shared/rules";
 import type {StateChange, StateTarget} from "../shared/state";
 import CardEditor from "./components/CardEditor.vue";
@@ -44,7 +47,12 @@ export function stageHost(desk: Desk): Component {
         inheritAttrs: false,
         setup() {
             const text = useRoleplayText();
+            const stageActions = useSceneStageActions(ROLEPLAY_SCENE_ID);
             return () => {
+                const actions = stageActions.actions.value;
+                const actionSlot = (divider: boolean) => (actions.length > 0
+                    ? {"scene-actions": () => h(SceneActionStrip, {actions, divider, onRun: stageActions.run})}
+                    : {});
                 const game = store.game.value;
                 if (store.page.value === "shelf" || game === null) return h(CardShelf, {
                     library: store.library.value,
@@ -61,7 +69,7 @@ export function stageHost(desk: Desk): Component {
                     onResume: (id: string) => void store.openGame(id),
                     onDelete: (card: CardSummary) => desk.ask({kind: "delete-card", card, games: gamesOf(desk, card.id)}),
                     onRetry: () => void store.reload(),
-                });
+                }, actionSlot(true));
                 const problem = game.model.problem;
                 return h(RoleplayStage, {
                     game,
@@ -97,7 +105,10 @@ export function stageHost(desk: Desk): Component {
                     onModels: () => desk.openModels(),
                     onClearPicks: () => void store.act((remote, id) => remote.clearPicks({game: id})),
                     onHarvest: () => void store.openHarvest(),
-                }, {card: ({maxHeight}: {readonly maxHeight: number}) => cardPanel(desk, maxHeight)});
+                }, {
+                    card: ({maxHeight}: {readonly maxHeight: number}) => cardPanel(desk, maxHeight),
+                    ...actionSlot(false),
+                });
             };
         },
     });

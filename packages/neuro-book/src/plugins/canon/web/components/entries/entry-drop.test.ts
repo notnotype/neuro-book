@@ -13,7 +13,7 @@ import type {EntryDropOver} from "./entry-drop";
 import {entryRows} from "./entry-tree";
 import type {EntryTreeItem, EntryTreeLayer} from "./entry-tree";
 
-const item = (id: string, extra: Partial<EntryTreeItem> = {}): EntryTreeItem => ({id, name: id, folder: "", hasChildren: false, appeared: true, deleted: false, ...extra});
+const item = (id: string, extra: Partial<EntryTreeItem> = {}): EntryTreeItem => ({id, name: id, type: "人物", folder: "", hasChildren: false, appeared: true, deleted: false, ...extra});
 const layer = (items: EntryTreeItem[]): EntryTreeLayer => ({items, remaining: 0, loading: false});
 
 // 原始顺序 a p b d c；树上是：人物[a[a1 a2] b]、p、d（已删除，有子条目）、地点[c]。

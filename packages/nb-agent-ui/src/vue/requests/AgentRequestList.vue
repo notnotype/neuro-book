@@ -34,14 +34,14 @@ const props = defineProps<{
 
 const emit = defineEmits<{action: [action: RequestTraceAction]}>();
 
-const {t, locale} = useAgentText();
+const {t, locale, text} = useAgentText();
 
 const PURPOSE_TONE: Readonly<Record<RequestTracePurpose, "neutral" | "accent" | "warning" | "success">> = {turn: "neutral", compaction: "accent", approval: "warning", background: "success"};
 const STATUS_ICON: Readonly<Record<Exclude<RequestTraceStatus, "running">, string>> = {ok: "i-lucide-circle-check", error: "i-lucide-circle-x", aborted: "i-lucide-circle-slash", interrupted: "i-lucide-circle-dashed"};
 
 const groups = computed<RequestGroup[]>(() => (props.grouped
     ? groupRequests(props.rows)
-    : props.rows.map((row) => ({key: row.id, session: row.session, background: false, turn: null, startedAt: row.startedAt, rows: [row]}))));
+    : props.rows.map((row) => ({key: row.id, ...(row.session === undefined ? {} : {session: row.session}), background: false, turn: null, startedAt: row.startedAt, rows: [row]}))));
 
 const percent = (rate: number | null): string => (rate === null ? "—" : `${String(Math.round(rate * 100))}%`);
 
@@ -58,8 +58,15 @@ function hitWhere(row: RequestTraceRow): string {
 }
 
 function groupLabel(group: RequestGroup): string {
+    if (group.task !== undefined) return [text(group.task.title), group.task.note].filter(Boolean).join(" · ");
     if (group.background) return t("requests.group.background");
     return group.turn === null ? t("requests.group.outside") : t("requests.group.turn", {index: group.turn.index});
+}
+
+/** 不分组时组头不在了，别的事发的写是哪件事；分组时写是哪一步。 */
+function purposeLabel(row: RequestTraceRow): string {
+    if (row.task === undefined) return t(`requests.purpose.${row.purpose}`);
+    return props.grouped ? row.task.step.label : text(row.task.title);
 }
 
 function shortModel(model: string): string {
@@ -140,7 +147,12 @@ function onScroll(event: Event): void {
 
         <div v-else ref="scrollRef" class="arl__scroll nb-ui-scrollbar-thin nb-ui-scrollbar-stable" role="listbox" tabindex="0" :aria-label="t('requests.list.label')" :aria-activedescendant="selected === null ? undefined : `arl-${selected}`" @keydown="onKeydown" @scroll.passive="onScroll">
             <div v-for="group in groups" :key="group.key" class="arl__group" role="group" :aria-label="grouped ? groupLabel(group) : undefined">
-                <div v-if="grouped" class="arl__group-head">
+                <div v-if="grouped && group.task !== undefined" class="arl__group-head">
+                    <!-- 只看一次运行时组头照写：它就是这一页在看的东西。 -->
+                    <span class="arl__group-session arl__group-session--task" :title="groupLabel(group)" data-request-task>{{ groupLabel(group) }}</span>
+                    <span class="arl__group-time">{{ formatClock(group.startedAt, locale) }}</span>
+                </div>
+                <div v-else-if="grouped" class="arl__group-head">
                     <span v-if="!singleSession" class="arl__group-session" :title="group.title ?? t('requests.filter.untitled')">{{ group.title ?? t("requests.filter.untitled") }}</span>
                     <span class="arl__group-turn">{{ groupLabel(group) }}</span>
                     <span v-if="group.turn?.input" class="arl__group-input" :title="group.turn.input">“{{ group.turn.input }}”</span>
@@ -163,7 +175,7 @@ function onScroll(event: Event): void {
                         <span v-else :class="STATUS_ICON[row.status]" aria-hidden="true"></span>
                     </span>
                     <span class="arl__line1">
-                        <Badge size="sm" variant="soft" :tone="PURPOSE_TONE[row.purpose]" class="arl__purpose">{{ t(`requests.purpose.${row.purpose}`) }}</Badge>
+                        <Badge size="sm" variant="soft" :tone="PURPOSE_TONE[row.purpose]" class="arl__purpose">{{ purposeLabel(row) }}</Badge>
                         <span class="arl__model" :title="row.model">{{ shortModel(row.model) }}</span>
                         <span class="arl__flags">
                             <Badge v-if="row.resend !== undefined" size="sm" variant="outline" :title="t('requests.row.resend', {count: row.resend})">×{{ row.resend }}</Badge>
@@ -290,6 +302,10 @@ function onScroll(event: Event): void {
     font-weight: var(--weight-medium);
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+/* 后台任务的组头只有这一段，末尾是哪一章：给足整行，不按会话名那样截短。 */
+.arl__group-session--task {
+    max-width: none;
 }
 .arl__group-turn {
     flex: none;

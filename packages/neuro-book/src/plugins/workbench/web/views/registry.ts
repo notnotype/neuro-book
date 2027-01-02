@@ -24,8 +24,8 @@ import {TextSchema} from "nbook/shared/text";
 import {entryBlockedText, entryFailureDetail} from "nbook/web/entry-failure";
 
 import type {ViewContainerDeclaration, ViewDeclaration} from "../../shared/views";
-import {VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE} from "../../shared/contracts";
-import type {ViewEntryFace, ViewEntryOptIn, ViewHeadAlign, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailBounds, ViewRailOptIn, ViewSurface, ViewSurfaceOptIn} from "../../shared/contracts";
+import {VIEW_ENTRY, VIEW_HEAD, VIEW_HEAD_COLLAPSED, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE} from "../../shared/contracts";
+import type {ViewCollapsedHeadOptIn, ViewEntryFace, ViewEntryOptIn, ViewHeadAlign, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailBounds, ViewRailOptIn, ViewSurface, ViewSurfaceOptIn} from "../../shared/contracts";
 import type {ViewImplementation} from "../contracts";
 
 /** 视图声明目录：视图 id 到声明。布局模型靠它决定视图的默认位置、尺寸约束与顺序。 */
@@ -60,6 +60,8 @@ export interface ViewSource {
     titleSuffix?(viewId: string): Text | null;
     /** 实现声明的视图段（views.md 输出 21），响应式，不加载视图；没声明、没交付时是 null。Lab 的局部实现可以不给。 */
     railOf?(viewId: string): ViewRailBounds | null;
+    /** 实现声明了收成标题行时照样加载（`VIEW_HEAD_COLLAPSED`），响应式，不加载视图。 */
+    headsCollapsed?(viewId: string): boolean;
     /** 实现声明的卡片底色（`"paper"` 时整张卡片用白纸底 `--panel-surface`），响应式，不加载视图；没声明时是 null。 */
     surfaceOf?(viewId: string): ViewSurface | null;
     /** 视图写的顶头样子（`VIEW_ENTRY`），响应式，不加载视图；没声明时是 null。 */
@@ -93,7 +95,7 @@ export const THIRD_PARTY_VIEW_ORDER = 1000;
 
 function catalogDeclaration(descriptor: ContributionDescriptor<ViewDeclaration>): ViewDeclaration {
     if (manifestFormat.isBuiltinId(descriptor.plugin)) return descriptor.declaration;
-    const {collapsed: _collapsed, weight: _weight, defaultPlaced: _defaultPlaced, floatSize: _floatSize, ...declaration} = descriptor.declaration;
+    const {collapsed: _collapsed, weight: _weight, defaultPlaced: _defaultPlaced, floatSize: _floatSize, sceneOnly: _sceneOnly, ...declaration} = descriptor.declaration;
     return {...declaration, order: declaration.order ?? THIRD_PARTY_VIEW_ORDER};
 }
 
@@ -178,6 +180,18 @@ export class ViewRegistry implements ViewSource {
     }
 
     /** 实现声明的视图段（views.md 输出 21）：同 `badge()` 从句柄同步读、不加载视图；形状不合（不是有限正数、下限高于上限、缺省不在范围里）按没声明。 */
+    headsCollapsed(viewId: string): boolean {
+        void this.#version.value;
+        const handle = this.#handles.get(viewId);
+        if (handle === undefined || !handle.published || this.#stopped) return false;
+        try {
+            return (handle.implementation() as ViewImplementation & Partial<ViewCollapsedHeadOptIn>)[VIEW_HEAD_COLLAPSED] === true;
+        } catch {
+            // 同 `railOf`：正在撤回的按没交付处理。
+            return false;
+        }
+    }
+
     railOf(viewId: string): ViewRailBounds | null {
         void this.#version.value;
         const handle = this.#handles.get(viewId);

@@ -202,6 +202,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 项目与项目实例 | [`runtime/projects.md`](runtime/projects.md) | 项目身份与登记表、项目子进程与进程间链路、宽限期与崩溃、客户端绑定、`projectsKey` 与租约、`{project}` 访问规则 |
 | 主应用账号登录 | [`runtime/account-login.md`](runtime/account-login.md) | 可选、可跳过的官方站登录：公开客户端的授权码加 PKCE、回环回调、id_token 与用户信息验证、持久化会话与过期、退出撤销、跳过、账号状态远程合同与额度预留位 |
 | 星河开书 | [`writing/book-opening.md`](writing/book-opening.md) | `nbook.book-opening`：书架上的全屏开书，题材星海、题名、世界、人物四幕与手填，手定不被盖掉，没有模型也走得通，最后一步经书架的新建流程落盘 |
+| 把节拍对上正文 | [`writing/record.md`](writing/record.md) | `nbook.writing.record`：收下一稿后认出写到了哪几条节拍、写在哪一句，一次写入、一步能退；正文再改节拍跟着走；作者手写的章点“对上正文” |
 | 应用首次引导 | [`onboarding/first-run.md`](onboarding/first-run.md) | 五步首次引导（外观与语言、可选登录、写作偏好、连接 AI、准备好了）：自动出现条件与记录、固定大小的框、桌面项与遥测告知的插槽、写作偏好对工作台的缺省、书架头像 |
 | 书架页 | [`workbench/bookshelf.md`](workbench/bookshelf.md) | 没有项目时的首页：案头（统计、最近写到、看板娘）、卡片与列表、封面、新建与打开已有作品、修改信息与移出书架、新鲜度与刷新 |
 | 工作台通知 | [`workbench/notifications.md`](workbench/notifications.md) | 提示的三个去处、本窗口的通知服务与右下角视口、常驻与时长、进度与动作、通知中心与铃铛 |
@@ -220,6 +221,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 文件资源管理器 | [`workbench/files-explorer.md`](workbench/files-explorer.md) | 三类文件夹呈现、浏览与基础操作、拖放、命令化、持久化、与编辑器的 dirty 结算；跨机器基础操作为已知限制 |
 | 编辑器区 | [`workbench/editor.md`](workbench/editor.md) | 编辑组与标签、文档模型（保存、冲突、外部修改）、Markdown 与源码编辑器、资源管理器的 dirty 结算、编辑器与语言贡献点、选择顺序、字节标签、预览的打开方式 |
 | Markdown 编辑命令与菜单 | [`workbench/markdown-editing.md`](workbench/markdown-editing.md) | 编辑命令与公开键、固定工具栏、选区菜单、斜杠菜单、块按钮与块菜单、正文右键、正文上方的属性面板与插件按属性名贡献的图标、显示名与类型、链接卡片、插图卡片与粘贴图片 |
+| 正文标记 | [`workbench/prose-marks.md`](workbench/prose-marks.md) | 写正文时自动标出设定名词与引号里的对话、停在名字上的小卡片、标记的贡献点 `markdown.annotations`、随手开关与设置 |
 | 稿纸上的 AI 改稿与续写 | [`workbench/inline-ai.md`](workbench/inline-ai.md) | 选区改写、续写与按拍起稿，正文里的草稿与逐字对照，协助程度三档，批注转入改写，写作助手已落盘改稿的撤回标记 |
 | 图片查看器 | [`workbench/image-viewer.md`](workbench/image-viewer.md) | 图片的字节编辑器：适应与缩放、棋盘格底、尺寸与大小、随文件更新 |
 | HTML 预览 | [`workbench/html-preview.md`](workbench/html-preview.md) | 沙箱里的预览编辑器：令牌限定的只读文件访问、相对引用、默认联网可关、随正文更新 |
@@ -256,6 +258,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 剧情：决策的守卫与检查、章的写作指示 | [`plot/decisions.md`](plot/decisions.md) | 地址守卫与读者守卫、约束与未定的事、到期没定与悬空、开写前的视图、涉及本章的决策、写作指示快照与它的检查 |
 | 剧情：故事时间轴、历法与世界线 | [`plot/timeline-worldlines-ui.md`](plot/timeline-worldlines-ui.md) | 按历法缩放的时间轴与六种时间状态、角色年龄、四类时间诊断与修正、改一拍的时间，历法、第 1 天与模糊词表的编辑和保存前的影响，底下的世界线、重来的一天几遍并排、被抹掉的那段、建与改分叉、换线与章讲哪条线 |
 | 剧情：写完以后的检查 | [`plot/checks.md`](plot/checks.md) | 本章涉及的知识点、窄问题的各层与问法、固定的一次调用、试读与判一致、预算与优先、引文核对、检查记录与过期、成为待处理、账本视图、费用记录 |
+| 剧情：粗纲拆成节拍 | [`plot/split.md`](plot/split.md) | 开始、停下与后台任务里的那次运行、给模型看什么、核对回话、再拆时谁不动、插在哪、一步撤回、单独去掉一处设定、底栏的几句话与各种没拆成 |
 | 剧情：写手的上下文 | [`plot/brief.md`](plot/brief.md) | 上下文的组成与顺序、这一场的秘密与绝密、在场的人、场景条件、称谓表、伏笔与决策段、本章允许新增什么与自陈、体积预算与裁剪、回溯与补叙章、确定与记录、名字的关卡 |
 | Harness 宿主套件 | [`harness/host-kit.md`](harness/host-kit.md) | 宿主给套件的按会话文件访问：地址改写与写入分类、本机读路径、带基线与取消的读写、列出与虚拟根、按工具调用绑定、宿主写全文；套件其余块的宿主无关条目以后补 |
 | 网页工具 | [`web/tools.md`](web/tools.md) | `nbook.web` 的 `web_search`、`web_fetch`：DeepSeek 与 Tavily 的搜索与读取、一次几条查询、结果与结构值、截止与重试、内容标记、密钥文件与远程合同 |
@@ -322,6 +325,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 图像配方 | [`images/recipes.md`](images/recipes.md) | 配方、预设、片段、风格组合四种文件；节与角色框；预设的引用加差异、更新与换预设；本书默认；我的预设库与官方预设；展开、内容快照与恢复；id 索引与重复 id |
 | 剧情：作者界面（剧情侧） | [`plot/author-ui.md`](plot/author-ui.md) | 侧栏“剧情”、谁知道什么、伏笔账本、目标表，人物与秘密条目页的知道什么、目标与态度、经历、谁知道；按窗口在看的线读（第二批第一期）。待晋升 |
 | 剧情：拍、一场戏、视角与标签 | [`plot/beats.md`](plot/beats.md) | 拍的样子、一场戏、视角与标签三种插件记录、拍与讲述上的标注、剧情插件写入的组合与拒收（接前因并调整、同时、合成与拿出、讲进与挪讲述、章与卷、视角的并进）、因果网的检查与插件不变量的检查 |
+| 剧情：一章的细纲与作者注释 | [`plot/outline.md`](plot/outline.md) | 从节拍与设定现算的细纲：分场、每场每拍写什么、怎么接上一章；写在整章、一场、一拍上的注释与它的归处、没处挂；进写前简报与不能给写手的整条扣下。待晋升 |
 | 剧情：两个标签共用的选中、撤销与编辑窗口 | [`plot/beat-editor.md`](plot/beat-editor.md) | 因果网图与章节编排共用的状态、选中与撤销栈，编辑一拍与编辑视角两个窗口、时间栏 |
 | 剧情：因果网图 | [`plot/causal-net.md`](plot/causal-net.md) | 一条线里按先后排开的拍与前因线、一场戏的竖排块、引用节点、标尺、查找与侧栏、检查与修正、全书轨与落点、换线、画布上的编辑与拖动改先后、键盘与窄版、长书速度 |
 | 剧情：章节编排 | [`plot/chapter-arrange.md`](plot/chapter-arrange.md) | 每章一列的讲述卡、写没写与补叙、分场、拖动讲进与挪讲述、因果浮条、侧栏的还没讲的拍与视角、多视角与视角线、按标签穿线、章与卷、章号条、长书速度 |

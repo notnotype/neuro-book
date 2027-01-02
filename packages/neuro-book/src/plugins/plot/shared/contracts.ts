@@ -14,6 +14,8 @@ import type {Static} from "typebox";
 
 /** 别的插件经这里取章与拍的合同（跨插件只引 `shared/contracts.ts`）：扮演整理成章时建章用。 */
 export {plotBeatsContract} from "./beats";
+export {FOLLOW_TASK, plotRecordContract, RECORD_TASK} from "./record";
+export type {Known, MarkedChapter, Matched, PastText, RecordComposed, RecordFollowed, RecordPrompt, RecordRefs, Yield} from "./record";
 export {OPEN_CAUSAL_NET_COMMAND, OPEN_LEDGER_COMMAND} from "./sidebar";
 
 export const PipelineInvariantKindSchema = Type.Union([
@@ -81,10 +83,11 @@ const methods = {
     decisionsFor: {input: Type.Object({chapter: Type.String(), mode: Type.Optional(Mode), ...Page}), output: Out, effect: "read", errors},
     /** 开写前的视图（decisions.md 输出 6）：只在这一章讲的线上算。 */
     beforeWriting: {input: Type.Object({chapter: Type.String()}), output: Out, effect: "read", errors},
-    /** 写手的上下文（brief.md）：写作指示取项目实例里推进来的快照；细纲、目标字数由调用方给，上一章末尾取自正文快照。插件版本不由调用方给。 */
-    brief: {input: Type.Object({chapter: Type.String(), outline: Type.String({maxLength: 200_000}), targetWords: Type.Integer({minimum: 1}), limits: Type.Optional(Type.Record(Type.String(), Type.Integer({minimum: 1})))}), output: Out, effect: "read", errors},
+    /** 写手的上下文（brief.md）：写作指示取项目实例里推进来的快照；目标字数由调用方给，细纲不给时从节拍现算（plot/outline.md 输出 12），上一章末尾取自正文快照。插件版本不由调用方给。 */
+    brief: {input: Type.Object({chapter: Type.String(), outline: Type.Optional(Type.String({maxLength: 200_000})), targetWords: Type.Integer({minimum: 1}), limits: Type.Optional(Type.Record(Type.String(), Type.Integer({minimum: 1})))}), output: Out, effect: "read", errors},
     /** 敏捷写作管线专用的无自陈投影简报（writing.pipeline 输出 2）：剥离三栏自陈与重复指示/目标字数段，导出已遮挡的 `PipelineInvariant[]`。 */
-    pipelineBrief: {input: Type.Object({chapter: Type.String(), outline: Type.String({maxLength: 200_000}), targetWords: Type.Integer({minimum: 1}), limits: Type.Optional(Type.Record(Type.String(), Type.Integer({minimum: 1})))}), output: Out, effect: "read", errors},
+    /** `rest`：接着正文往后写，写过的拍不再给；`writingInstruction`：写前交代的一句话，经同一保密关卡检查。 */
+    pipelineBrief: {input: Type.Object({chapter: Type.String(), /** 章名；不给就不写。 */ title: Type.Optional(Type.String({maxLength: 200})), outline: Type.Optional(Type.String({maxLength: 200_000})), rest: Type.Optional(Type.Boolean()), writingInstruction: Type.Optional(Type.String({maxLength: 2000})), targetWords: Type.Integer({minimum: 1}), limits: Type.Optional(Type.Record(Type.String(), Type.Integer({minimum: 1})))}), output: Out, effect: "read", errors},
     /** 给看的人开一张视图；`line` 不写时按活页夹上限那一章讲的线（canon.worldlines 输出 12）。 */
     openViewpoint: {input: Type.Object({viewer: Type.Union([Type.String(), Type.Null()]), until: ReadPositionSchema, purpose: Type.String(), line: Type.Optional(Type.String())}), output: Out, effect: "read", errors},
     closeViewpoint: {input: Type.Object({handle: Type.String()}), output: Type.Null(), effect: "read", errors},

@@ -27,7 +27,8 @@ export interface EntryCatalog {
     readonly volumes: ComputedRef<ReturnType<typeof volumeSets>>;
 }
 
-export function useEntryCatalog(world: CanonWorld, wanted: () => boolean, hiddenKinds: readonly string[]): EntryCatalog {
+/** `counting` 为假时只读条目表：不用“变过几次”“在哪几卷”的地方（总数、简介）不翻整本书的剧情变更。 */
+export function useEntryCatalog(world: CanonWorld, wanted: () => boolean, hiddenKinds: readonly string[], counting: () => boolean = () => true): EntryCatalog {
     const chaptersLive = useWorldRead(world, "chapters", () => (wanted() ? {} : null));
     const chaptersRead = useKeptRead(() => chaptersLive.value);
     const chapters = computed<readonly ChapterRef[]>(() => chaptersRead.value?.data?.items ?? []);
@@ -40,7 +41,7 @@ export function useEntryCatalog(world: CanonWorld, wanted: () => boolean, hidden
         return useKeptRead(() => list.state.value);
     };
     const entries = whole(useWorldList(world, "entries", () => (wanted() && chaptersRead.value?.data !== undefined ? {position: defaultPosition(chapters.value)} : null), PAGE));
-    const changes = whole(useWorldList(world, "changes", () => (wanted() ? {filter: {order: "asc" as const}} : null), PAGE));
+    const changes = whole(useWorldList(world, "changes", () => (wanted() && counting() ? {filter: {order: "asc" as const}} : null), PAGE));
 
     const counted = computed(() => changes.value?.data !== undefined && !changes.value.more);
     /** 翻页途中先不给：列表一截一截地长出来，数与分组跟着跳。读全过一次以后重读时照旧画。 */

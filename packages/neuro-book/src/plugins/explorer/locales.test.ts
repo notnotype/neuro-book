@@ -63,7 +63,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "commands.nbook.files.toggle-session-log.title": {"zh-CN": "显示会话日志", "en-US": "Show Session Logs"},
     "menu.openConversation": {"zh-CN": "打开对话", "en-US": "Open Conversation"},
     "sessions.all": {"zh-CN": "已显示全部 {total} 个会话", "en-US": "All {total} sessions shown"},
-    "sessions.allSuffix": {"zh-CN": "（全部）", "en-US": " (All)"},
     "sessions.clearSearch": {"zh-CN": "清除搜索", "en-US": "Clear search"},
     "sessions.loadFailed": {"zh-CN": "未能加载会话", "en-US": "Couldn’t load sessions"},
     "sessions.loading": {"zh-CN": "正在加载会话", "en-US": "Loading sessions"},
@@ -72,7 +71,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "sessions.newConversation": {"zh-CN": "新对话", "en-US": "New conversation"},
     "sessions.noMatch": {"zh-CN": "没有匹配的会话", "en-US": "No matching sessions"},
     "sessions.none": {"zh-CN": "还没有会话", "en-US": "No sessions yet"},
-    "sessions.noneOpen": {"zh-CN": "没有开着的对话", "en-US": "No open conversations"},
+    "sessions.noneOpen": {"zh-CN": "暂无开着的对话", "en-US": "No open conversations"},
     "sessions.progress": {"zh-CN": "已显示 {loaded} / {total}", "en-US": "Showing {loaded} of {total}"},
     "sessions.recovered": {"zh-CN": "已加载", "en-US": "Loaded"},
     "sessions.retry": {"zh-CN": "重试", "en-US": "Retry"},
@@ -90,8 +89,21 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "tree.childSessions": {"zh-CN": "子会话", "en-US": "Child sessions"},
     "tree.untitledSession": {"zh-CN": "未命名对话", "en-US": "Untitled conversation"},
     "views.sessions.actions.nbook.files.new-conversation.title": {"zh-CN": "新对话", "en-US": "New Conversation"},
-    "views.sessions.actions.nbook.files.toggle-all-sessions.title": {"zh-CN": "查看全部会话", "en-US": "Show All Sessions"},
     "views.sessions.actions.nbook.files.toggle-session-log.title": {"zh-CN": "显示会话日志", "en-US": "Show Session Logs"},
+    // 左侧栏 R3 新增的键（w00076 t05）：按名称找文件、会话的两种范围、主稿本的章数。
+    "find.button": {"zh-CN": "按名称找文件（/）", "en-US": "Find a file by name (/)"},
+    "find.close": {"zh-CN": "关闭查找", "en-US": "Close search"},
+    "find.count": {"zh-CN": "{count} 个文件", "en-US": "{count} files"},
+    "find.countMore": {"zh-CN": "命中很多，只列前 {count} 个", "en-US": "Many matches; showing the first {count}"},
+    "find.failed": {"zh-CN": "文件没有读出来，检查作品是否还开着", "en-US": "Could not read the files; check that the work is still open"},
+    "find.label": {"zh-CN": "按名称找文件", "en-US": "Find a file by name"},
+    "find.none": {"zh-CN": "没有叫“{query}”的文件", "en-US": "No file is called “{query}”"},
+    "find.placeholder": {"zh-CN": "文件名", "en-US": "File name"},
+    "find.scope": {"zh-CN": "这里只找文件名与所在的文件夹。", "en-US": "This searches file names and their folders."},
+    "sessions.scopeAll": {"zh-CN": "全部", "en-US": "All"},
+    "sessions.scopeOpen": {"zh-CN": "已打开", "en-US": "Open"},
+    "sessions.scopes": {"zh-CN": "列哪些会话", "en-US": "Which conversations to list"},
+    "tree.binderChapters": {"zh-CN": "{count} 章", "en-US": "{count} chapters"},
     // 设置窗口重做时改的名字与新增的键（w00066 t15），旧名字留在搜索词里。
     "settingsPages.nbook.explorer.title": {"zh-CN": "目录", "en-US": "File tree"},
     "settingsPages.nbook.explorer.description": {"zh-CN": "侧栏里的文件树", "en-US": "The file tree in the side bar"},
@@ -263,6 +275,8 @@ const ENGLISH_ONE: Readonly<Record<string, string>> = {
     "feedback.unknown.title_one": "The outcome of {action} for {count} item is unknown. Copy, cut, paste, drag and delete are unavailable until you dismiss it.",
     "dialog.delete.title_one": "Delete {count} item?",
     "tree.dragItems_one": "{count} item",
+    "find.count_one": "{count} file",
+    "tree.binderChapters_one": "{count} chapter",
 };
 
 const CATALOGS = {"zh-CN": zhCN, "en-US": enUS} as const;

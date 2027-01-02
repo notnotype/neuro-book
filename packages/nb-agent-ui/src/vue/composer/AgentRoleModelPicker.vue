@@ -28,8 +28,10 @@ const props = withDefaults(defineProps<{
     thinkingStyle?: ComposerThinkingStyle;
     /** 高、极高与最高档的星辉漫过整张浮层；缺省关着，列表文字更清楚。 */
     thinkingLush?: boolean;
-    /** 面板的锚点：输入框，右缘对齐；比面板窄时面板跟着收窄。没有时贴着触发器。 */
+    /** 面板的锚点：输入框，按 `align` 对齐；比面板窄时面板跟着收窄。没有时贴着触发器。 */
     anchor?: Element | null;
+    /** 浮层相对锚点的水平对齐方向；缺省 `"end"`（右缘对齐），工具栏偏左嵌入时可传 `"start"`。 */
+    align?: "start" | "center" | "end";
     disabled?: boolean;
     showImageSupport?: boolean;
     canManage?: boolean;
@@ -45,6 +47,7 @@ const props = withDefaults(defineProps<{
     thinkingStyle: "armillary",
     thinkingLush: false,
     anchor: null,
+    align: "end",
     disabled: false,
     showImageSupport: true,
     canManage: false,
@@ -652,7 +655,7 @@ onBeforeUnmount(() => {
         </template>
         <span class="i-lucide-chevron-down acv-role-picker__chevron" aria-hidden="true" />
     </button>
-    <AnchoredPopover ref="popoverRef" :open="open" :anchor="props.anchor ?? triggerRef" side="top" align="end" :side-offset="6" solid>
+    <AnchoredPopover ref="popoverRef" :open="open" :anchor="props.anchor ?? triggerRef" side="top" :align="props.align" :side-offset="6" solid>
         <div
             ref="panelRef"
             class="acv-role-picker"
@@ -737,8 +740,16 @@ onBeforeUnmount(() => {
                                 <span class="acv-role-picker__line">
                                     <span class="acv-role-picker__role-name">{{ role.name }}</span>
                                     <span v-if="role.isDefault" class="acv-role-picker__tag">{{ t("composer.model.default") }}</span>
+                                    <span v-if="role.tag !== undefined" class="acv-role-picker__tag" data-model-picker-role-tag>{{ role.tag }}</span>
                                     <span class="acv-role-picker__bound">
-                                        <template v-if="role.modelLabel !== null">
+                                        <template v-if="role.followingMain">
+                                            <span class="acv-role-picker__follow">{{ t("composer.model.followMain") }}</span>
+                                            <template v-if="role.modelLabel !== null">
+                                                <span class="acv-role-picker__bound-model" :title="role.modelLabel">{{ role.modelLabel }}</span>
+                                                <span v-if="role.effort !== undefined && role.effort !== null" class="acv-role-picker__fixed"><AgentThinkingMark :level="role.effort" inherited :sky-style="props.thinkingStyle" :size="13" />{{ levelLabel(role.effort) }}</span>
+                                            </template>
+                                        </template>
+                                        <template v-else-if="role.modelLabel !== null">
                                             <AgentIcon :icon="role.modelIcon ?? null" :size="13" />
                                             <span class="acv-role-picker__bound-model" :title="role.modelLabel">{{ role.modelLabel }}</span>
                                             <span v-if="role.effort !== undefined && role.effort !== null" class="acv-role-picker__fixed"><AgentThinkingMark :level="role.effort" inherited :sky-style="props.thinkingStyle" :size="13" />{{ levelLabel(role.effort) }}</span>
@@ -747,7 +758,7 @@ onBeforeUnmount(() => {
                                     </span>
                                 </span>
                                 <span v-if="role.locked !== undefined" class="acv-role-picker__sub">{{ role.locked }}</span>
-                                <span v-else-if="role.unavailable !== undefined && role.modelLabel !== null" class="acv-role-picker__sub is-problem" :title="role.unavailable">{{ role.unavailable }}</span>
+                                <span v-else-if="role.unavailable !== undefined && (role.modelLabel !== null || !role.followingMain)" class="acv-role-picker__sub is-problem" :title="role.unavailable">{{ role.unavailable }}</span>
                                 <span v-else-if="role.description !== undefined" class="acv-role-picker__sub" :title="role.description">{{ role.description }}</span>
                             </span>
                             <span class="acv-role-picker__check" :class="{'i-lucide-check': role === currentRole}" aria-hidden="true" />
@@ -1509,6 +1520,11 @@ onBeforeUnmount(() => {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.acv-role-picker__follow {
+    flex: none;
+    color: var(--text-muted);
 }
 
 .acv-role-picker__fixed {

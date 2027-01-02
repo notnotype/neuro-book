@@ -146,6 +146,13 @@
     border-radius: var(--radius-control);
 }
 
+.nb-ui-trough.nb-ui-control-invalid {
+    border-color: color-mix(in srgb, var(--status-danger) 56%, var(--border-color));
+    background-color: color-mix(in srgb, var(--status-danger) 4%, color-mix(in srgb, var(--text-main) 7%, transparent));
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--status-danger) 16%, transparent),
+                0 0 0 2px color-mix(in srgb, var(--status-danger) 11%, transparent);
+}
+
 .nb-ui-trough-paper {
     background-color: var(--bg-panel);
     box-shadow: var(--elevation-raised), 0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 14%, transparent);
@@ -410,23 +417,60 @@ input.nb-ui-native-input[type="number"] {
 }
 
 /*
- * 出错边框。双类选择器是为了在本层内压过上面的 `.nb-ui-control:focus`、`[data-state="open"]` 和只读、禁用的重置规则
+ * 出错边框与柔和环。双类选择器是为了在本层内压过上面的 `.nb-ui-control:focus`、`[data-state="open"]` 和只读、禁用的重置规则
  * （同在 components 层，层内才比特异性）；与控件模板上的原子类无关，那些类在 utilities 层，不设 border-color。
+ *
+ * 不直接画 1px 纯色 `--status-danger`：在 1.25x / 1.5x / 1.75x 非整数缩放下，1px 高饱和红线落在子像素边界上会发虚、
+ * 在圆角处显出像素锯齿，且顶部会与深灰 `--inset-shadow` 叠出脏边。改为柔和边色 + 极轻内衬与外圈抗锯齿环
+ * （`box-shadow` 沿完整圆角平滑绘制），各倍率四边等粗、圆角连贯、常态/悬停/聚焦分级不打架，且不改控件尺寸。
  */
-.nb-ui-control.nb-ui-control-invalid,
-.nb-ui-control.nb-ui-control-invalid:hover,
-.nb-ui-control.nb-ui-control-invalid:focus,
-.nb-ui-control.nb-ui-control-invalid:focus-within {
-    border-color: var(--status-danger);
+.nb-ui-control.nb-ui-control-invalid {
+    border-color: color-mix(in srgb, var(--status-danger) 56%, var(--control-outline, var(--border-color)));
+    background-color: color-mix(in srgb, var(--status-danger) 3.5%, var(--control-surface));
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--status-danger) 18%, transparent),
+                0 0 0 2px color-mix(in srgb, var(--status-danger) 11%, transparent);
+}
+
+.nb-ui-control.nb-ui-control-invalid:hover:not(:focus, :focus-within, :disabled, [readonly], [aria-readonly="true"], :has(input:disabled, input[readonly], textarea:disabled, textarea[readonly])) {
+    border-color: color-mix(in srgb, var(--status-danger) 68%, var(--control-outline, var(--border-color)));
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--status-danger) 22%, transparent),
+                0 0 0 2px color-mix(in srgb, var(--status-danger) 15%, transparent);
 }
 
 /*
  * 包装容器只看里面的输入框是不是只读：`:has(:read-only)` 会命中图标、步进按钮这类普通子元素（不可编辑的元素都匹配
  * `:read-only`），带图标的输入框、数字框出错聚焦时就没有红色辉光，同上面只读重置规则一样只认输入框。
  */
-.nb-ui-control.nb-ui-control-invalid:focus:not(:read-only):not([readonly]),
-.nb-ui-control.nb-ui-control-invalid:focus-within:not(:has(input:read-only, textarea:read-only)):not(:has([readonly])) {
-    box-shadow: var(--inset-shadow), 0 0 0 3px color-mix(in srgb, var(--status-danger) 18%, transparent);
+.nb-ui-control.nb-ui-control-invalid:focus:not(:read-only):not([readonly]):not(:disabled),
+.nb-ui-control.nb-ui-control-invalid:focus-within:not(:has(input:read-only, textarea:read-only)):not(:has([readonly])):not(:has(input:disabled, textarea:disabled)),
+.nb-ui-control.nb-ui-control-invalid[data-state="open"]:not([readonly]):not(:disabled) {
+    border-color: color-mix(in srgb, var(--status-danger) 78%, var(--control-outline, var(--border-color)));
+    background-color: var(--control-surface);
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--status-danger) 24%, transparent),
+                0 0 0 3px color-mix(in srgb, var(--status-danger) 18%, transparent);
+}
+
+/* 只读或禁用且出错：维持柔和出错边与浅环，聚焦时不扩出编辑态辉光。 */
+input.nb-ui-control.nb-ui-control-invalid:read-only,
+textarea.nb-ui-control.nb-ui-control-invalid:read-only,
+.nb-ui-control.nb-ui-control-invalid[readonly],
+.nb-ui-control.nb-ui-control-invalid:disabled,
+.nb-ui-control.nb-ui-control-invalid:has(input[readonly]),
+.nb-ui-control.nb-ui-control-invalid:has(input:disabled),
+.nb-ui-control.nb-ui-control-invalid:has(textarea[readonly]),
+.nb-ui-control.nb-ui-control-invalid:has(textarea:disabled),
+input.nb-ui-control.nb-ui-control-invalid:read-only:focus,
+textarea.nb-ui-control.nb-ui-control-invalid:read-only:focus,
+.nb-ui-control.nb-ui-control-invalid[readonly]:focus,
+.nb-ui-control.nb-ui-control-invalid:disabled:focus,
+.nb-ui-control.nb-ui-control-invalid:has(input[readonly]):focus-within,
+.nb-ui-control.nb-ui-control-invalid:has(input:disabled):focus-within,
+.nb-ui-control.nb-ui-control-invalid:has(textarea[readonly]):focus-within,
+.nb-ui-control.nb-ui-control-invalid:has(textarea:disabled):focus-within {
+    border-color: color-mix(in srgb, var(--status-danger) 50%, var(--control-outline, var(--border-color)));
+    background-color: color-mix(in srgb, var(--status-danger) 3%, var(--control-surface));
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--status-danger) 14%, transparent),
+                0 0 0 2px color-mix(in srgb, var(--status-danger) 9%, transparent);
 }
 
 /*
@@ -467,14 +511,19 @@ input.nb-ui-native-input[type="number"] {
     box-shadow: var(--focus-ring);
 }
 
-/* 出错时一直描红边：平时没有框，不描就看不出哪个字段错了。聚焦时也是红边、红光晕，选择器比上面的聚焦规则更具体。 */
+/* 出错时一直描柔和红边与浅环：平时没有框，不描就看不出哪个字段错了；聚焦时加深并扩出 3px 光晕。 */
 .nb-ui-control-inline.nb-ui-control-invalid {
-    border-color: var(--status-danger);
+    border-color: color-mix(in srgb, var(--status-danger) 56%, var(--control-outline, var(--border-color)));
+    background-color: color-mix(in srgb, var(--status-danger) 3.5%, transparent);
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--status-danger) 16%, transparent),
+                0 0 0 2px color-mix(in srgb, var(--status-danger) 11%, transparent);
 }
 
 .nb-ui-control-inline.nb-ui-control-invalid:is(:focus, :focus-within):not([readonly], :has(input[readonly])) {
-    border-color: var(--status-danger);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-danger) 18%, transparent);
+    border-color: color-mix(in srgb, var(--status-danger) 78%, var(--control-outline, var(--border-color)));
+    background-color: var(--control-surface);
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--status-danger) 24%, transparent),
+                0 0 0 3px color-mix(in srgb, var(--status-danger) 18%, transparent);
 }
 
 /*
@@ -1267,6 +1316,29 @@ input.nb-ui-native-input[type="number"] {
     .animate-pulse {
         animation: none !important;
     }
+}
+
+/*
+ * 悬停块（`useHoverSlide`）：一组导航里跟着鼠标走的一块浅底，比选中块浅一档。位置与宽高由脚本写在行内，滑动由这里的过渡做。
+ * 层级比选中块再低一层，经过选中项时从它下面走；所在的组要 `position: relative` 并 `isolation: isolate`。
+ */
+.nb-ui-hover-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -2;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--motion-move) var(--ease-layout),
+                width var(--motion-move) var(--ease-layout),
+                height var(--motion-move) var(--ease-layout),
+                opacity var(--motion-fast) var(--ease-layout);
+}
+
+.nb-ui-hover-slide[data-on] {
+    opacity: 1;
 }
 
 /*

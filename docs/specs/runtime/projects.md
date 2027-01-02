@@ -105,20 +105,21 @@ owners:
     - 不带模板时没有初始化阶段，行为同旧版。
 15. **移出书架。** `unregister(id)` 只改登记表，不动目录与身份文件。项目管理器按项目 id 把它与打开（第 3 条）串行：写表完成前不接纳同一 id 的打开。还有使用者的项目（`starting`、`running`）拒绝为 `project-running`（带状态）；没有使用者的（`idle-grace`）不等宽限期满，立即停止它，与已在 `stopping` 的一样等子进程真实退出后移出；只限本服务端进程管理的代次，不声称全局停止。移出后再登记该目录，按身份文件里的 id 得到同一 id 与新的短名登记。
 16. **统计。** `nbook.projects` 的 `project` 位置入口 `stats`（`onStartup`，项目一打开就开始）在项目实例里统计本项目：
-    - **口径**：项目目录里所有非隐藏的 `.md` 文件（扩展名不分大小写；名字以 `.` 开头的目录与文件不计，含 `.nbook/`；只计普通文件，符号链接、FIFO 等不计）；字数用 [workbench.editor](../workbench/editor.md) 输出 27 的算法，frontmatter 不计；“篇”是读得出并计入的文件数。读不出的文件（权限、编码、超过文件服务的正文上限）计入 `unreadable`，不按 0 字计。
+    - **口径**：只计入 `manuscripts.binder/binder.xml` 列出的正文章节（`manuscripts.binder/` 内非隐藏普通 `.md` 文件，按 `<五位编号>-<章名>.md` 与清单里的 `<chapter id>` 配对，平铺优先于子目录；符号链接、FIFO 等不计；`reference/`、`lorebook.content/`、大纲、笔记、未列入清单的草稿与其它目录一律不计入）。活页夹目录或清单不存在时为 0 字 0 篇；清单存在但损坏或读不出时记诊断 `projects.stats.binder-invalid` 并保留上一次有效统计直到修好。字数用 [workbench.editor](../workbench/editor.md) 输出 27 的算法，frontmatter 不计；“篇”是读得出并计入的章节文件数。读不出的章节文件（权限、编码、超过文件服务的正文上限）计入 `unreadable`，不按 0 字计。
     - **顺序**：先读完记录（`projects.stats`，读不出就从空开始）作初值，首扫完成前状态为 `counting`；再订阅 `nbook.files/project` 的变更并缓冲事件，然后扫描；扫完按顺序结算缓冲的事件。扫描并发读至多 4 个文件、每批让出一次执行权，只留字数与最后一段，不留全文；排队的事件超过 2000 条折成一次重扫。
-    - **事件**：路径是已计入的文件按文件重读；是已计入文件的上级目录按目录处理；都不是时 `lstat` 一次判定。目录事件（新建、移入、复制、删除、改名）与 `resync` 标记重扫：同一时间至多一次扫描在跑，另外至多排一次。订阅 `ended` 后不再扫描（结束前已收到的单文件事件仍结算），状态为 `ended`。
+    - **事件**：`manuscripts.binder` 目录本身、`binder.xml` 清单、已计入章节的上级目录或活页夹内新增子目录的变化与 `resync` 标记重扫（同一时间至多一次扫描在跑，另外至多排一次）；已计入的正文章节或刚落盘的清单内章节按文件重读；活页夹之外的路径与未列入清单的文件忽略，不计字数也不更新最近编辑。订阅 `ended` 后不再扫描（结束前已收到的单文件事件仍结算），状态为 `ended`。
     - **今天**：按服务端所在机器的本地日期。运行中跨午夜时先把基线换成当时的总字数，再计入之后的变化；打开时记录里的日期是今天就沿用基线，不是今天就以记录的总字数作基线（离线期间的外部修改算进打开当天）；从没统计过的作品，第一次扫完的总字数就是基线。
-    - **口径换了**：记录里存方言声明表的指纹（[workspace.markdown-syntaxes](../workspace/markdown-syntaxes.md) 输出 10）。打开时记录的指纹与当前不同（例如升级后多了一种内置方言），把记录里的每个文件当作待重算、整轮重扫；扫完以新的总字数作今天的基线，口径带来的差额不算今天写的字。没有指纹的记录（有指纹之前写的）按只有内置方言的声明表看待。
+    - **口径换了**：记录里存统计范围与方言声明表的指纹（`binder:<方言指纹>`，见 [workspace.markdown-syntaxes](../workspace/markdown-syntaxes.md) 输出 10）。打开时记录的指纹与当前不同（例如从旧版全目录统计升级到活页夹正文口径，或升级后多了一种内置方言），不沿用旧基线、也不把旧范围口径的跨日记录补交到本机统计，整轮重扫后以新的总字数作今天的基线，口径带来的差额不算今天写的字；旧记录里不再计入的最近编辑随之清空。
     - **最近编辑**：只由观察到的文件修改（`changed`：经文件服务保存或外部修改）更新：地址、片段名（文件名去掉扩展名）、时间与该文件最后一个非空段落的前 120 个码点（去掉 Markdown 标记前缀，frontmatter 不算段落）；新建与复制产生的 `created` 只计数。改名跟到新地址，删除清空；重开后沿用记录，首扫核对该文件还在。扫描不设最近编辑：文件合同不给修改时间，不猜。
     - **持久化**：user 分区记录 `projects.stats`（owner `nbook.projects`，按资源 id 寻址，资源 id 是项目 id，`locality: shared`，版本 1），值为快照 `{computedAt, words, files, unreadable, today: {date, baseline}, last}`。变化后最多每 30 秒写一次，按 revision 条件保存：冲突时重读，存着的 `computedAt` 更晚就放弃，否则以新 revision 重写；`unknown-outcome` 重读后同样核对；`busy`、`io-error` 保留旧记录、记诊断、下一轮再写；`corrupt`、`unsupported-version` 以条件 `reset` 覆盖（它是可重算的缓存），原件进原件区并记诊断，原件区满时放弃并记诊断。记录在状态根的 user 分区里，一个状态根只有一个服务端、同一作品的新代次要等上一代结束才创建，正常只有一个写者；写者冲突时后算完的胜出。
     - **停止**：在入口登记的资源释放里写最后一次（Storage 门面此时还在）：有整轮扫描在跑或排着就不写、保留旧记录（记诊断 `projects.stats.final-skipped`）；否则在途的单文件重读至多再等 1 秒，然后写一次。
 17. **书架与新鲜度。** 远程服务 `nbook.projects/stats`（提供方 `project`，调用方 `server`）的 `current()` 返回 `{status: "counting" | "complete" | "ended", snapshot}`。服务端的 `shelf()` 对每部作品返回登记项、作品信息与统计摘要（`ShelfItem`，schema 在共享合同里）：
     - 处于 `running`：经 `{project}` 目标调用 `current`（服务端插件对运行中的项目无租约访问，不打开项目、不续宽限期；至多等 2 秒，一个卡住的项目实例不拖住整张书架）：`complete` 为 `fresh`，`counting` 为 `counting`（带上次的快照），`ended`、超时或调用失败退回记录、为 `stale`；
     - 处于 `idle-grace`、`starting`、`stopping` 或没在运行：读记录，为 `stale`（宽限期里最多比实际旧 30 秒）；没有记录为 `none`；
+    - 有活页夹（`manuscripts.binder/binder.xml`）的作品另带 `outline`：`{volumes, chapters}`，每次现读这一份文件、不进统计记录，所以作品没开着也有。卷是最外层有名字的分组；没有活页夹或读不出时不带；
     - 今天的字数只在快照的 `today.date` 是今天时给出（`words - baseline`，可为负），否则为 null；
     - 一部作品的身份文件或记录读不出只影响它自己：作品信息为 null、统计按 `stale` 或 `none`，并记诊断。
-18. **合同版本与书架页。** `nbook.projects/projects` 现为 `version: 8`：在第 10 条的 `list`、`register` 之外有 `templates`（第 31 条）、`shelf`、`create`（可带 `template`，第 32 条；可带 `sections`，第 35 条）、`update`、`unregister`（对应第 13–15、17 条；作品信息的校验在服务端做，失败码带字段名）、`library`、`browse`（第 19、20 条）、`revealLibrary`（[`runtime.desktop-shell`](desktop-shell.md) 输出 34）与 `opened`（第 22 条）；旧页面调用得到 `version-changed`，按浏览器宿主的规则提示刷新。浏览器入口向工作台的 `workbench.home` 贡献书架页（[workbench.bookshelf](../workbench/bookshelf.md)）；“打开项目”的列表改用 `shelf` 的数据：显示名（书名优先，没有时短名）、路径、是否打开。
+18. **合同版本与书架页。** `nbook.projects/projects` 现为 `version: 9`：在第 10 条的 `list`、`register` 之外有 `templates`（第 31 条）、`shelf`、`create`（可带 `template`，第 32 条；可带 `sections`，第 35 条）、`update`、`unregister`（对应第 13–15、17 条；作品信息的校验在服务端做，失败码带字段名）、`library`、`browse`（第 19、20 条）、`revealLibrary`（[`runtime.desktop-shell`](desktop-shell.md) 输出 34）与 `opened`（第 22 条）；旧页面调用得到 `version-changed`，按浏览器宿主的规则提示刷新。浏览器入口向工作台的 `workbench.home` 贡献书架页（[workbench.bookshelf](../workbench/bookshelf.md)）；“打开项目”的列表改用 `shelf` 的数据：显示名（书名优先，没有时短名）、路径、是否打开。
 19. **作品目录。** `library()` 返回 `{path, source}`：设置 `nbook.projects/library` 非空时 `source` 为 `setting`，`path` 是展开 `~` 后的设置值；否则 `source` 为 `default`，`path` 是 `<文档目录>/NeuroBook`（文档目录解析不到时 `<主目录>/NeuroBook`）。只算路径，不建目录、不校验；新建作品时按第 14 条建出来。这个目录在应用的状态根里（或就是它）时另带 `insideStateRoot: true`：那里放不了作品（第 1 条）。
 20. **列目录。** `browse({path?})` 列一个目录的子目录：`{path, parent, entries: [{name, path, kind, title}]}`，`path` 与每个条目的 `path` 都是解析符号链接后的真实路径，`parent` 已是根目录时为 null；`entries` 按名字排序（数字按数值），隐藏目录（名字以 `.` 开头）不列，指向目录的符号链接按目录列（`name` 是链接名，`path` 是它指向的目录），悬空的不列；`kind` 为 `registered`（真实路径已在登记表）、`project`（有可解析的身份文件，`title` 取身份文件里的书名）或 `directory`；所列的目录与条目在应用的状态根里（或就是它）的带 `insideStateRoot: true`。`path` 省略为第 19 条的作品目录，它不存在时为它的上一级。`~` 按主目录展开。目录不存在、不是目录、不可读为 `invalid-parent`（`reason` 同第 1 条）。只读，不改登记表与身份文件。
 21. **封面。** 服务端入口向 `http.routes` 贡献路由，挂在 `/api/nbook.projects/`：
@@ -166,7 +167,7 @@ owners:
     - 不带 `template` 的新建与旧版一致（不写主题色）。Agent 工具 `project_create` 不接受模板。
 33. **初始化的执行与内置段。** 在身份文件写完、登记之前，按声明顺序串行执行各段，某段失败即停止；同一次新建里各段共用同一个作品目录，段彼此不通信。canon 提供：
     - `nbook.canon.world`：按 `preset` 写一份世界底稿。`xianxia` 与 `fantasy` 把一份合法的历法写进作品的项目层设置文件 `.nbook/settings.json` 的 `nbook.canon/calendar`（键平铺，文件此前不存在），`urban` 用内置公历、不写设置；示例条目（人物、组织或地点等，每题材两到三条）经与项目实例里同一份世界宿主一次编辑写入，作者是 `system`。不认识的题材抛错。
-    - `nbook.canon.sample-xingxia`：把官方示例书《星瑕》的三章正文、活页夹与世界日志写进作品目录；目录里除 `.nbook/` 外有别的东西时拒绝；身份文件（书名、id）沿用新建时写的。
+    - `nbook.canon.sample-xingxia`：把官方示例书《星瑕》的三章正文、活页夹与世界日志写进作品目录；目录里除 `.nbook/` 外有别的东西时拒绝；身份文件（书名、id）沿用新建时写的，简介、主题色与封面没有时补上示例书的。世界里带一份立好的开书契约（[`writing.book-opening`](../writing/book-opening.md)）。
     两段都在服务端进程里跑，用完关闭世界（世界持锁、开监视）。
 34. **失败与清理。** 初始化中任何一步失败（段抛错、段缺实现、取消）：整个作品目录递归删除，不登记，结果 `template-failed`（带 `detail` 与原目录路径；删不净时 `detail` 写明残留）；取消时清理后以取消原因 reject。这是对输出 14“只删空目录”的有意扩大：目录是本次排他新建的，里面只有身份文件与本次初始化写的东西；登记之后绝不再走这条删除。登记失败仍按输出 14 保留目录与身份文件。
 35. **附加的初始化段。** `create` 可带 `sections`（至多 4 段，各为 `{id, options}`）：在模板自己的段之后按顺序跑，和模板的段是同一次初始化，失败与清理同第 34 条。没有选模板时也能带。某段没有实现时为 `template-unavailable`（带缺的段 id），不建目录。它给界面里收集到的内容用（例如 [`writing.book-opening`](../writing/book-opening.md) 的草稿），不出现在模板的声明里。
@@ -243,7 +244,7 @@ owners:
 13. **作品信息。**修改书名、简介与主题色后读回；`null` 清除；不认识的字段与 `id` 保留；两个真实子进程分别改不同字段，两个字段都在；身份文件只读得到 `read-only`；符号链接的身份文件改的是目标、链接仍在；坏字段读取时被忽略并记诊断。
 14. **新建。**不给父目录时放进作品目录（设置里的或缺省的），父目录不存在被建出来；父目录不是目录或在状态根里得到 `invalid-parent`；同名目录已存在得到 `exists`；身份文件写失败（父目录只读）时目录被删掉；登记失败时目录与身份文件保留，再登记该目录按幂等规则完成；成功后书架上有它。
 15. **移出书架。**`running` 的项目被拒为 `project-running`；关掉最后一个窗口后不等宽限期满即可移出，子进程真实退出后登记表少一项、目录不动；移出与打开并发时，要么先打开（移出被拒）、要么先移出（打开得到 `unknown-project`），没有半状态。
-16. **统计。**普通 `.md`、内容文件夹的 `index.md`、活页夹章节都计入，隐藏目录与非 `.md` 不计，读不出的文件计入 `unreadable`；扫描期间的修改、目录移入与删除、`resync` 都反映到结果里；最近编辑随改名跟到新地址、随删除清空、重开后沿用；23:59 写的字算当天，00:05 写的字算次日的首笔；当天重开沿用基线，离线跨日后以记录总数作基线。
+16. **统计。**仅 `manuscripts.binder/binder.xml` 列出的正文章节计入，`reference/`、内容文件夹 `*.content/index.md`、根目录普通 `.md`、活页夹内未列入清单的文件、隐藏目录与非 `.md` 均不计，读不出的章节文件计入 `unreadable`；活页夹不存在时为 0 字 0 篇，清单损坏时保留上次有效数并记诊断，修好后自动恢复；扫描期间的修改、目录移入与删除、`resync` 与清单变更都反映到结果里；最近编辑只跟踪正文章节，随改名跟到新地址、随移出或删除清空、重开后沿用；23:59 写的字算当天，00:05 写的字算次日的首笔；当天重开沿用基线，离线跨日后以记录总数作基线；从旧版全目录口径升级后自动重算并重定基线，不产生负净增。
 17. **写入与停止。**两个写者冲突时较新的 `computedAt` 胜出；结果未知后重读核对；坏记录被条件 `reset`、原件在原件区；扫描未完成就停止不写记录，完成后停止写成并能在书架上看到。
 18. **书架。**运行中的作品为 `fresh` 或 `counting`，停止后为 `stale` 并带统计时间，没有记录为 `none`；`idle-grace` 里按 `stale`；一部作品的身份文件损坏不影响别的作品；打包产物里 `nbook.projects` 的 `project` 入口随项目子进程启动，打开耗时与常驻内存按第 12 条重测。
 19. **启动时打开。**打开作品 A、再打开 B，关掉窗口：经 `resume` 路由进 B（短名改过也对）；把 B 移出书架后经路由进书架；设置改成书架后有记录也进书架；记录损坏或登记表坏了都进书架并记诊断；新状态根上（没有记录）进书架。
@@ -258,7 +259,7 @@ owners:
 26. **新建选模板。** 选 `xianxia` 新建：目录里有身份文件（主题色取封面预设）、项目层设置里的历法与示例条目；选 `blank` 得到只有身份文件的作品；未知模板、缺段、选项不合各得到对应的码，且没有留下目录；不带模板的新建与旧版一致。
 27. **初始化失败清理。** 某一段在写了一半文件后失败（返回失败、抛错各一次）：整个作品目录不在、登记表不变、同名作品可以再建；初始化期间取消，清理后以取消原因 reject。
 28. **canon 两段。** `world` 段写出的历法通过 `nb-time` 校验、世界里读得到示例条目；`urban` 不写设置文件；示例书段写出三章正文与世界条目、身份文件不变，目录非空时拒绝且不覆盖已有文件。
-29. **远程合同。** `nbook.projects/projects` 为版本 8，`templates` 返回可用模板的展示声明（不含“初始化段”）。
+29. **远程合同。** `nbook.projects/projects` 为版本 9，`templates` 返回可用模板的展示声明（不含“初始化段”）。
 30. **附加段。** 带 `sections` 新建：模板的段先跑、附加的段后跑；没有实现的段得到 `template-unavailable` 且没有留下目录；附加的段失败时整个目录不在、登记表不变。
 
 Smoke：场景 1 由登记表与身份的合同测试在真实临时目录上运行；场景 2–10 由服务端宿主的合同测试以真实子进程与真实 WebSocket 运行（宽限期与截止用注入时钟或短参数）；场景 2–6、11 另在本机 Chrome 上由 `e2e/projects.e2e.ts` 运行；场景 12 由 `bun run smoke:server` 运行。场景 13–18 由 `identity.test.ts`、`manager.test.ts`、`registry.test.ts`、`projects-capability.test.ts`、`stats-tracker.test.ts`、`stats-writer.test.ts` 与 `projects.test.ts` 以真实临时目录、真实项目子进程与真实 Storage 运行，另在本机 Chrome 上由 `e2e/bookshelf.e2e.ts`（新建、加入、修改信息、移出）与 `e2e/bookshelf-stats.e2e.ts`（统计与继续写作）运行。场景 25 到 29 由 `registry.test.ts`、`templates.test.ts`、`projects.test.ts` 与 `template-sections.test.ts` 以真实临时目录、真实的世界宿主与真实的远程路由运行；选模板的界面不在本能力内，没有 e2e。

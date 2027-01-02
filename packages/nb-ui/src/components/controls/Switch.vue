@@ -11,7 +11,7 @@ import type {ClassValue} from "../../utils/cn";
 import {useFieldContext} from "../form/field-context";
 import type {ControlSize} from "../shared-types";
 
-export type SwitchSize = Extract<ControlSize, "sm" | "md" | "lg">;
+export type SwitchSize = Extract<ControlSize, "sm" | "md" | "lg"> | "compact";
 
 const props = withDefaults(defineProps<{
     modelValue?: boolean;
@@ -131,6 +131,8 @@ function labelRootClass(extraClass: unknown): string {
  */
 const geometry = computed(() => {
     if (props.size === "sm") return {track: "h-[18px] w-8", thumb: "h-3 w-3 data-[state=checked]:translate-x-[14px]"};
+    // 弹层里一行一个的那种：36×21、球 17，球离槽边 2（描边算在内）。
+    if (props.size === "compact") return {track: "h-[21px] w-9 p-px bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)]", thumb: "h-[17px] w-[17px] data-[state=checked]:translate-x-[15px]"};
     if (props.size === "lg") return {track: "h-7 w-[52px]", thumb: "h-[22px] w-[22px] data-[state=checked]:translate-x-6"};
     return {track: "h-6 w-11", thumb: "h-[18px] w-[18px] data-[state=checked]:translate-x-5"};
 });

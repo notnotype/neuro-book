@@ -140,8 +140,10 @@ export type StoredProvider = ProviderConfig | LegacyProviderConfig;
 export type RoleConfig = Static<typeof RoleConfigSchema>;
 export type RolesConfig = Static<typeof RolesSchema>;
 
-/** 内置角色：梯度四档与专精“压缩”；不能删、不能改 id 与轴（模型角色合同）。用这个包的应用共用同一组。 */
-export const BUILTIN_ROLES: ReadonlyArray<Pick<RoleConfig, "id" | "axis">> = [
+export type BuiltinRoleSpec = Pick<RoleConfig, "id" | "axis">;
+
+/** 内置角色：梯度四档与专精“压缩”；不能删、不能改 id 与轴（模型角色合同）。应用可在此基础上声明自己的内置专精角色。 */
+export const BUILTIN_ROLES: ReadonlyArray<BuiltinRoleSpec> = [
     {id: "tiny", axis: "gradient"},
     {id: "fast", axis: "gradient"},
     {id: "main", axis: "gradient"},
@@ -149,7 +151,11 @@ export const BUILTIN_ROLES: ReadonlyArray<Pick<RoleConfig, "id" | "axis">> = [
     {id: "compaction", axis: "specialist"},
 ];
 
-export const DEFAULT_ROLES: RolesConfig = {items: BUILTIN_ROLES.map((role) => ({...role, name: "", description: "", model: null}))};
+export const defaultRolesFor = (builtins: ReadonlyArray<BuiltinRoleSpec> = BUILTIN_ROLES): RolesConfig => ({
+    items: builtins.map((role) => ({...role, name: "", description: "", model: null})),
+});
+
+export const DEFAULT_ROLES: RolesConfig = defaultRolesFor(BUILTIN_ROLES);
 
 /**
  * 服务自己按 id 取的内置角色：没有指定角色时用 `main`，审批用 `fast`，压缩用 nb-harness 的 kit 按角色取模型时的那个 id。

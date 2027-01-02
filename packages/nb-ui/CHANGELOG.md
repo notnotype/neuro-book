@@ -11,15 +11,21 @@
 
 ### 新增
 
+- `Button` 加 `paper` 变体：纸面底加细描边的次按钮，给窗口与卡片里和文字并排的次要操作。
+- `useHoverSlide`（`@notnotype/nb-ui/composables`）与样式类 `.nb-ui-hover-slide`：一组导航项里跟着鼠标滑动的悬停底，和 `useActiveSlide` 配着用。
+- `ModalDialog` 加 `originTarget`（选择器）：不管从哪里打开，都从这个元素长出来、关闭时收回它那里；它不在画面上时照旧。
 - `Tabs` 的 `overflow` 加一档 `more`：放不下的标签直接收进末尾的“更多 N”，看得见的都是完整的图标与名字，不截断、不只留图标。
 - 通知队列的 `notify` 加 `background`：不是用户刚才的操作引起的通知，对话框开着时发出也不盖在它上面。
 - `useOpenOverlay(open)`（`@notnotype/nb-ui/composables`）：不用 nb-ui 的对话框组件、自己铺满窗口的页面登记一次，通知就会给它让位。
 - `DropdownMenu` 加 `returnFocus`：收起后还焦点之前问一次宿主，选中的命令已经换到别处时可以不还给触发器。
 - `AnchoredPopover` 加 `solid`：浮层用实底、不带背景模糊，给里面有持续动画的浮层用。
+- 阴影多了一档 `--elevation-paper`：放在面板里的纸卡，自带一圈细边和一层往下落的短影，主题可以覆盖。
 - 主题变量 `--sky-*`（`nbThemeSkyTokens`）：对话里思考控件的三套星空配色，亮暗各一套，主题可以覆盖。
 
 ### 改动
 
+- `nbook` 主题的 `--font-ui` 把 Microsoft YaHei 排到 Noto Sans CJK SC 前面：装过 Noto 的 Windows 也用雅黑。
+- `nbook` 主题的岛缝 `--shell-gap` 由 8px 收到 5px。其他主题不变。
 - `nbook` 主题收紧圆角：控件 12→7、按钮 10 / 12 / 12→7 / 8 / 10、面板 16→12、菜单 14→10、对话框与窗口 24→14；大控件（`--radius-control-lg`）由胶囊改为 10。其他主题不变。
 - 新增 `--radius-tooltip`（缺省等于 `--radius-control`，`nbook` 为 6），文字提示改取它。
 - `DropdownMenu`、`ContextMenu`、`Menubar` 与各级子菜单不再超过 8 项就截断：窗口放得下就全部展开，超过 20 项才截在第 21 项的中间。`Select`、`SuggestionMenu`、`QuickPick` 不变。

@@ -10,6 +10,7 @@
 import {findTab, layoutDropKey, moveTabToEdge, railLeafId, regionOfRailLeaf, regionOfStripLeaf, regionStripLeafId, sameLayoutShape, setActiveContainer, setContainerEntries, setPanelHidden} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutDropAction, LayoutPolicy, LayoutResult, LayoutSource, PanelName} from "@notnotype/nb-workbench-layout";
 
+import type {WorkbenchTextKey} from "../shared/text";
 import {VIEW_LOCATIONS} from "../shared/views";
 import {containerRegion, moveContainerTo, regionAnchor, regionContainers, regionSections, sectionLanding} from "./state/containers";
 
@@ -57,21 +58,35 @@ export type EntryDropAction =
     /** 整个容器从别的区域搬过来，入口排在这里（输出 44 的“移到”、输出 46）：分节的先后、大小、收成标题行都带着，放下时目标区域切到它。 */
     | {readonly kind: "move-container"; readonly region: PanelName; readonly container: string; readonly before: string | null};
 
-export type WorkbenchDropAction = LayoutDropAction | EntryDropAction;
+/** 场景右侧的一块停到场景给的一处（docs/specs/ui/workbench-shell.md 输出 46 的“右岛与浮窗”“从右侧视图里分出来的一面”）：改的是场景自己的摆法，不是布局文档。 */
+export interface SceneDockAction {
+    readonly kind: "scene-dock";
+    /** 是哪一处；同一场拖动里不重。 */
+    readonly id: string;
+    /** 落点的文字。 */
+    readonly label: WorkbenchTextKey;
+    /** 放在这里。 */
+    place(): void;
+}
 
-export const isEntryAction = (action: WorkbenchDropAction): action is EntryDropAction => action.kind === "new-container" || action.kind === "join-container" || action.kind === "move-entry" || action.kind === "move-container";
+/** 能提交给布局的落点。 */
+export type WorkbenchDropAction = LayoutDropAction | EntryDropAction;
+/** 拖动中判出来的落点：多一种只归场景的停到右侧，放下时由场景自己收（`place`），不经 `commit`。 */
+export type WorkbenchJudgedAction = WorkbenchDropAction | SceneDockAction;
+
+export const isEntryAction = (action: WorkbenchJudgedAction): action is EntryDropAction => action.kind === "new-container" || action.kind === "join-container" || action.kind === "move-entry" || action.kind === "move-container";
 
 /** 落点的比较键：库的落点按库的规则（浮动只看种类），入口的落点就是它的内容。 */
-export const workbenchDropKey = (action: WorkbenchDropAction): string => (isEntryAction(action) ? JSON.stringify(action) : layoutDropKey(action));
+export const workbenchDropKey = (action: WorkbenchJudgedAction): string => (isEntryAction(action) || action.kind === "scene-dock" ? JSON.stringify(action) : layoutDropKey(action));
 
 /** 落点加编辑组的分区（`part`）在判定里的键：同一个键就是画出来一样的落点（实时布局的缓存、放下时的去重、文件拖动的比较都用它）。 */
-export const dropKeyOf = (action: WorkbenchDropAction, part: string | undefined): string => JSON.stringify([workbenchDropKey(action), part ?? null]);
+export const dropKeyOf = (action: WorkbenchJudgedAction, part: string | undefined): string => JSON.stringify([workbenchDropKey(action), part ?? null]);
 
 /**
  * 这个落点算落在哪条标签条上（实时布局：标签条吸收来源，卡片收回）；不是标签条为 null。入口条的入口之间是一条标签条（输出 38“标签条上”）；
  * 入口上不吸收（并入，入口高亮），和中央一样。
  */
-export function dropStripOf(action: WorkbenchDropAction): string | null {
+export function dropStripOf(action: WorkbenchJudgedAction): string | null {
     if (action.kind === "strip") return action.panel;
     return action.kind === "new-container" || action.kind === "move-entry" || action.kind === "move-container" ? entryStripOf(action.region) : null;
 }
@@ -81,7 +96,7 @@ export function dropStripOf(action: WorkbenchDropAction): string | null {
  * 和 `dropStripOf` 只差在入口上的并入：并入不吸收来源，但它也在入口条上。来源是一个区域里一个容器唯一的视图时，那个区域的入口条是它自己的入口条（输出 45），
  * 停在别的入口上也不算离开：收起来源的话它的入口跟着没了，后面的入口补上来，被高亮的那个就滑离了指针。
  */
-export const homeStripOf = (action: WorkbenchDropAction): string | null => (isEntryAction(action) ? entryStripOf(action.region) : dropStripOf(action));
+export const homeStripOf = (action: WorkbenchJudgedAction): string | null => (isEntryAction(action) ? entryStripOf(action.region) : dropStripOf(action));
 
 /** 量到的一个入口，沿入口条的方向（活动栏从上到下，入口条从左到右）。 */
 export interface BarEntryRect {

@@ -1071,12 +1071,12 @@ test.describe("产品页：测试插件贡献的视图", () => {
         expect(nbook.editorRadius).toBe("12px");
         expect(nbook.activityCorners).toEqual(["12px", "0px"]);
         expect(nbook.sidebarCorners).toEqual(["0px", "12px"]);
-        // 缝 8，加上画在卡片外面的 1px 软边；岛顶与标题栏之间只有这 1px。
-        expect(nbook.activitybar.left).toBeCloseTo(9, 0);
+        // 缝 5，加上画在卡片外面的 1px 软边；岛顶与标题栏之间只有这 1px。
+        expect(nbook.activitybar.left).toBeCloseTo(6, 0);
         expect(nbook.activitybar.width).toBeCloseTo(48, 0);
         expect(nbook.activitybar.top - nbook.titlebarBottom).toBeCloseTo(1, 0);
         expect(nbook.sidebar.left).toBeCloseTo(nbook.activitybar.right, 1);
-        expect(nbook.editor.left - nbook.sidebar.right).toBeCloseTo(10, 0);
+        expect(nbook.editor.left - nbook.sidebar.right).toBeCloseTo(7, 0);
         expect(nbook.joinLine).toBe(nbook.divider);
         expect(nbook.titlebarLine).toBe("rgba(0, 0, 0, 0)");
         expect(nbook.seams).toEqual(["rgba(0, 0, 0, 0)"]);
@@ -1328,6 +1328,9 @@ test.describe("产品页：测试插件贡献的视图", () => {
             expect(await hitsItself(`${omegaHead} [data-panel-action="nbook.view.${action}"]`), action).toBe(true);
         }
         // 标签带只在浮动窗上（输出 20、39）：戊、丁、己三个标签，框架按钮只有“回到停靠”。
+        // 丁在右栏：编辑区最窄 480，840 宽时右栏先被收走；收起侧栏给它腾出地方。
+        await page.locator("[data-rail=\"sidebar\"] [data-tool-entry][aria-pressed=\"true\"]").click();
+        await expect(sample(page, D)).toBeVisible();
         const window = await floatWithTabs(page);
         const omega = page.getByRole("tab", {name: "样例戊"});
         await omega.click();

@@ -55,6 +55,9 @@ const stubReads = (): CanonReads => ({
     version: shallowRef(0),
     writeBlocked: shallowRef(null),
     useRead: () => shallowRef({data: undefined, error: null, loading: false, stale: false}),
+    // 侧栏“剧情”分节激活时就读待定数：没有读取位置时它不发请求。
+    usePosition: () => shallowRef(null),
+    useExternal: () => shallowRef({data: undefined, error: null, loading: false, stale: false}),
     retry: async () => undefined,
     write: async () => ({ok: false, code: "unavailable", detail: "stub"}),
 } as unknown as CanonReads);

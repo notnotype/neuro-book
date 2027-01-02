@@ -33,8 +33,10 @@ test.beforeAll(async () => {
     const id = randomUUID();
     const files: Record<string, string> = {
         ".nbook/project.json": JSON.stringify({schema: 1, id, title: "长夜行"}),
-        "notes/a.md": "第一章\n\n他把灯放低一些。\n",
-        "notes/b.md": "第二章\n",
+        "manuscripts.binder/binder.xml": "<binder nextId=\"3\"><chapter id=\"1\" title=\"第一章\"/><chapter id=\"2\" title=\"第二章\"/></binder>\n",
+        "manuscripts.binder/00001-第一章.md": "第一章\n\n他把灯放低一些。\n",
+        "manuscripts.binder/00002-第二章.md": "第二章\n",
+        "reference/参考资料.md": "字".repeat(50_000),
     };
     for (const [path, text] of Object.entries(files)) {
         await mkdir(dirname(join(bookDir, path)), {recursive: true});
@@ -68,7 +70,7 @@ async function savedCursor(page: Page): Promise<unknown> {
     try {
         const row = db.prepare("SELECT value FROM records WHERE owner = 'nbook.editor' AND key = 'editor.tabs' AND client = ?1").get(client) as {value: string} | undefined;
         const record = row === undefined ? null : JSON.parse(row.value) as {tabs: Record<string, {address?: string; cursor?: unknown}>};
-        return Object.values(record?.tabs ?? {}).find((tab) => tab.address === "project://notes/a.md")?.cursor ?? null;
+        return Object.values(record?.tabs ?? {}).find((tab) => tab.address === "project://manuscripts.binder/00001-第一章.md")?.cursor ?? null;
     } finally {
         db.close();
     }
@@ -83,9 +85,9 @@ async function openShelf(page: Page): Promise<void> {
 test("写过字、关掉窗口并等作品停止后，书架显示字数、片段与“统计于某时”；继续写作回到那个文件的末尾，刷新后不再定位", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await openBook(page);
-    const notes = page.locator('[data-explorer-row="project://notes"]');
-    if (await notes.getAttribute("aria-expanded") !== "true") await notes.click();
-    await page.locator('[data-explorer-row="project://notes/a.md"]').dblclick();
+    const binder = page.locator('[data-explorer-row="project://manuscripts.binder"]');
+    if (await binder.getAttribute("aria-expanded") !== "true") await binder.click();
+    await page.locator('[data-explorer-row="project://manuscripts.binder/00001-第一章.md"]').dblclick();
     await expect(prose(page)).toContainText("他把灯放低一些");
     await prose(page).click();
     await page.keyboard.press("Control+End");
@@ -105,11 +107,13 @@ test("写过字、关掉窗口并等作品停止后，书架显示字数、片�
     await expect(desk).toContainText("字");
     const book = page.locator("[data-book-card]", {hasText: "长夜行"});
     await expect(book).toContainText("统计于");
+    await expect(book).toContainText("19 字");
+    await expect(book).not.toContainText("万字");
     await expect(book).toContainText("2 篇");
 
     await desk.locator("[data-continue]").click();
     await page.waitForURL((url) => url.searchParams.get("project") === "book" && !url.searchParams.has("open") && !url.searchParams.has("at"));
-    await expect(activeTab(page)).toContainText("a.md");
+    await expect(activeTab(page)).toContainText("第一章");
     await expect(prose(page)).toContainText("雪落在灯罩上。");
     await expect(prose(page)).toBeFocused();
     await page.keyboard.type("化成水。");
@@ -122,7 +126,7 @@ test("写过字、关掉窗口并等作品停止后，书架显示字数、片�
     await expect.poll(() => savedCursor(page)).toEqual({offset: 1});
     await page.reload();
     await expect(root(page)).toHaveAttribute("data-rpc-state", "online");
-    await expect(activeTab(page)).toContainText("a.md");
+    await expect(activeTab(page)).toContainText("第一章");
     await expect(prose(page)).toContainText("他把灯放低一些");
     expect(new URL(page.url()).searchParams.has("open")).toBe(false);
     await expect(prose(page)).toBeFocused();

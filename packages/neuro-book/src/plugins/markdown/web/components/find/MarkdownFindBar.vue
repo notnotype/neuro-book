@@ -244,14 +244,14 @@ defineExpose({show, hide, step, open});
 </template>
 
 <style scoped>
-/* 不透明的一块，盖在稿面右上角，不推正文；右边开着轻浮窗时和稿纸一样让开它。 */
+/* 不透明的一块，盖在稿面右上角，不推正文；右边开着浮窗时和稿纸一样让开它。禅模式里要落到顶条下面，位置由稿面的两个变量给。 */
 .markdown-find {
     position: absolute;
-    top: 8px;
-    right: calc(12px + min(var(--workbench-float-reserve, 0px), max(0px, 100% - 400px)));
+    top: var(--markdown-find-top, 8px);
+    right: calc(var(--markdown-find-end, 12px) + min(var(--workbench-float-reserve, 0px), max(0px, 100% - 400px)));
     z-index: 3;
     box-sizing: border-box;
-    width: min(376px, calc(100% - 24px));
+    width: min(var(--markdown-find-width, 376px), calc(100% - 24px));
     padding: 6px;
     border: var(--border-w) solid var(--panel-outline);
     border-radius: calc(var(--radius-control) + 6px);

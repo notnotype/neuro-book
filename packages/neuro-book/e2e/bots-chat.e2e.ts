@@ -81,7 +81,7 @@ async function send(page: Page, text: string): Promise<void> {
 
 // 自己建一个没说过话的 bot（默认预设“星璃”）：不依赖别的用例有没有让星璃说过话，失败重试也还是一个没说过话的 bot。
 // conversation.md 输出 75、验收 28；helper 的定义在文件后半，用例运行时都已就绪。
-test("bot 的第一屏：还没说过话的 bot 是头像、名字与她自己的起手式，没有最近对话；点起手式只填进输入框；发一句话后第一屏消失，助手一侧的角色行写岗位名", async ({browser}) => {
+test("bot 的第一屏：还没说过话的 bot 是头像、名字与她自己的起手式，没有最近对话；点起手式只填进输入框；发一句话后第一屏消失，助手一侧的角色行写 bot 的名字", async ({browser}) => {
     const context = await newWindowContext(browser);
     const settingsPage = await context.newPage();
     await openWorkbench(settingsPage);
@@ -118,8 +118,8 @@ test("bot 的第一屏：还没说过话的 bot 是头像、名字与她自己�
     await context.close();
 });
 
-// 验收 28 的助手一侧：从预设“助手”新建的 bot，岗位是通用助手，第一屏是它自己的三条起手式（不是星璃与写作助手的），角色行写岗位名。
-test("助手 bot 的第一屏：头像、名字“助手”与通用助手自己的三条起手式，没有最近对话；发一句话后第一屏消失，助手一侧的角色行写“通用助手”", async ({browser}) => {
+// 验收 28 的助手一侧：从预设“助手”新建的 bot，岗位是通用助手，第一屏是它自己的三条起手式（不是星璃与写作助手的），角色行写 bot 的名字。
+test("助手 bot 的第一屏：头像、名字“助手”与通用助手自己的三条起手式，没有最近对话；发一句话后第一屏消失，助手一侧的角色行写“助手”", async ({browser}) => {
     const context = await newWindowContext(browser);
     const settingsPage = await context.newPage();
     await openWorkbench(settingsPage);
@@ -146,7 +146,7 @@ test("助手 bot 的第一屏：头像、名字“助手”与通用助手自己
     await send(page, "你好");
     await expect(chat(page).getByText("好的，请说。")).toBeVisible();
     await expect(welcome).toHaveCount(0);
-    await expect(chat(page).locator("[data-role='assistant'] .acv-role").first()).toHaveText("通用助手");
+    await expect(chat(page).locator("[data-role='assistant'] .acv-role").first()).toHaveText("助手");
     await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveText("我");
 
     await removeBot(settingsPage, botId);

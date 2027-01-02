@@ -34,7 +34,7 @@ import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {externalQuotaSlotKey, notificationsKey, quickPickKey, VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import {WORKBENCH_MODE_STATE} from "nbook/plugins/workbench/shared/scenes";
-import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
+import type {CompanionAnchor, CompanionMode, CompanionPosition, CompanionSize} from "nbook/plugins/workbench/shared/companions";
 import type {TitlebarMenuItemDeclaration, ViewEntryOptIn, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
@@ -56,7 +56,7 @@ import {Type} from "typebox";
 import type {AgentConversationServices, AgentViewRegistry, AgentWelcomeView, ComposerGroupView, ComposerIcon, ComposerModelView, RequestTraceAction, RequestTraceQuery} from "@notnotype/nb-agent-ui";
 
 import {descriptor} from "../plugin";
-import {approvalModeControlKey, ENABLE_EXTERNAL_CALLS_COMMAND, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwnersPoint, shownProfile, stickerAllowlistUsageKey} from "../shared/contracts";
+import {approvalModeControlKey, ENABLE_EXTERNAL_CALLS_COMMAND, MAIN_PROFILE, OPEN_REQUESTS_COMMAND, SESSION_OWNERS_POINT, sessionOwnersPoint, shownProfile, stickerAllowlistUsageKey} from "../shared/contracts";
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
@@ -65,7 +65,7 @@ import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point"
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
 import type {SettingWriteResult} from "nbook/shared/settings";
-import {MESSAGES_FLOAT_SIZE, MESSAGES_HEAD_BAND, MESSAGES_RAIL_BOUNDS} from "./messages-head";
+import {MESSAGES_FLOAT_SIZE, MESSAGES_HEAD_BAND, MESSAGES_MINIMUM_WIDTH, MESSAGES_RAIL_BOUNDS} from "./messages-head";
 import {createStatusItems} from "./status-items";
 import {createToolCards, translatedApproval} from "./tool-cards";
 import {createStatusLineWriter} from "./status-line-writes";
@@ -102,7 +102,7 @@ import {createLegReader} from "./external-legs";
 import type {ExternalChatsDeps} from "./external-chats";
 import {createExternalQuotaBrowserState, maxUsedPercentOf} from "./external-quota-status";
 import {createExternalRuntimeCache, EXTERNAL_RUNTIME_CACHE_RECORD} from "./external-runtime-cache";
-import type {StandbyCandidate} from "./components/ExternalUsagePage.vue";
+import type {StandbyCandidate} from "./components/external-usage-types";
 import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-rules";
 import {createProfileWriters, profilesPage} from "./profile-page";
@@ -167,7 +167,7 @@ export const SEARCH_SESSIONS_COMMAND = "nbook.agent.search-sessions";
 export const OPEN_IN_EDITOR_COMMAND = "nbook.agent.open-in-editor";
 /** “模型请求”页与打开它的命令（docs/specs/agent/request-trace.md 输出 13、26）。 */
 export const REQUESTS_PAGE = "nbook.agent.requests";
-export const OPEN_REQUESTS_COMMAND = "nbook.agent.open-requests";
+export {OPEN_REQUESTS_COMMAND};
 /** 新开一场对话、选好 Codex 或 Antigravity 的模型（external-sessions.md）。 */
 export const OPEN_CODEX_COMMAND = "nbook.agent.open-codex";
 export const OPEN_ANTIGRAVITY_COMMAND = "nbook.agent.open-antigravity";
@@ -204,7 +204,7 @@ const WORKBENCH_MAXIMIZED_STATE = "nbook.workbench/maximized";
  * （`replaces`，workbench/views.md 输出 20）。
  */
 // 对话视图只停右栏或单独浮动（workbench/views.md 输出 22 的“位置限制”，conversation.md 输出 57）；首次浮出默认展开为 840×620 QQ 式双栏独立沟通浮窗。
-const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar", floatSize: MESSAGES_FLOAT_SIZE};
+const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar", minimumSize: {width: MESSAGES_MINIMUM_WIDTH}, floatSize: MESSAGES_FLOAT_SIZE};
 /**
  * “会话”容器里的两个视图（conversation.md 输出 82）：上面 Bot 对话、下面普通会话，互不重复。默认都不占右栏席位，经搜索会话或打开视图命令按需唤出，
  * 打开一个时另一个一起落位（workbench/views.md 输出 26）。
@@ -231,7 +231,7 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [SEARCH_SESSIONS_COMMAND]: command("Show the session history in the messages view and focus its search box."),
     [CONNECT_MODEL_COMMAND]: {...command("Bring the messages view to the front and open the panel for connecting an AI model; without an open project, open the model providers settings."), category: agentText("commands.nbook.help.connect-model.category"), when: {requires: [NEEDS_MODEL_STATE]}},
     [LEARN_AGENT_COMMAND]: {...command("Walk through sending, approving and what to try next in the messages view, step by step."), category: agentText("commands.nbook.help.learn-agent.category"), when: {requires: [CAN_LEARN_STATE]}},
-    [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
+    [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected; with a task id (a workflow run), only the requests of that run.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1})), task: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false})),
     [OPEN_CODEX_COMMAND]: command("Start a conversation that uses Codex."),
     [OPEN_ANTIGRAVITY_COMMAND]: command("Start a conversation that uses Antigravity."),
     [ENABLE_EXTERNAL_CALLS_COMMAND]: {...command("Enable external Agents to read and write works."), effect: "write", expose: {human: false, agent: "never"}},
@@ -1667,10 +1667,14 @@ export const agentBrowserPlugin: PluginDefinition = {
 
             /** 消息视图“⋯”里的浮出窗口与最大化（MessagesHost 的 `frame`）。读公开状态：在渲染里调，模式或最大化变了自动重算。 */
             const messagesFrame = (): {readonly maximized: boolean; float(): void; toggleMaximized(panelId: string | null): void} | null => {
-                const read = (key: string) => (stateService.status === "resolved" ? stateService.instance.read(key) : null);
-                if (read(WORKBENCH_MODE_STATE)?.value === "scene") return null;
+                const readValue = (key: string): unknown => {
+                    if (stateService.status !== "resolved") return undefined;
+                    const entry = stateService.instance.read(key);
+                    return entry.status === "ready" ? entry.value : undefined;
+                };
+                if (readValue(WORKBENCH_MODE_STATE) === "scene") return null;
                 return {
-                    maximized: read(WORKBENCH_MAXIMIZED_STATE)?.value === true,
+                    maximized: readValue(WORKBENCH_MAXIMIZED_STATE) === true,
                     float: () => runOrWarn(FLOAT_COMMAND, {tab: `view:${CONVERSATION_VIEW}`}),
                     toggleMaximized: (panelId) => runOrWarn(TOGGLE_PANEL_MAXIMIZED_COMMAND, panelId === null ? {} : {panelId}),
                 };
@@ -1809,10 +1813,17 @@ export const agentBrowserPlugin: PluginDefinition = {
                         props: {
                             mode: {type: String as PropType<CompanionMode>, required: true},
                             position: {type: Object as PropType<CompanionPosition | null>, default: null},
+                            size: {type: Object as PropType<CompanionSize | null>, default: null},
+                            anchor: {type: Object as PropType<CompanionAnchor | null>, default: null},
+                            dockable: {type: Boolean, default: true},
                             topInset: {type: Number, default: 0},
+                            bottomInset: {type: Number, default: 0},
+                            orbLeftInset: {type: Number, default: 0},
+                            orbRightInset: {type: Number, default: 0},
+                            orbTopInset: {type: Number, default: undefined},
                             active: {type: Boolean, default: true},
                         },
-                        emits: ["expand", "update:mode", "update:position", "update:dockedWidth"],
+                        emits: ["expand", "update:mode", "update:position", "update:size", "update:dockedWidth"],
                         setup(props, {emit}) {
                             const registry = positionRegistry(createAgentViewRegistry, baseContributions);
                             showPosition("view");
@@ -1852,10 +1863,18 @@ export const agentBrowserPlugin: PluginDefinition = {
                                     notify: (message: string) => void notifications.notify({tone: "warning", message}),
                                     mode: props.mode,
                                     position: props.position,
+                                    size: props.size,
+                                    anchor: props.anchor,
+                                    dockable: props.dockable,
                                     topInset: props.topInset,
+                                    bottomInset: props.bottomInset,
+                                    orbLeftInset: props.orbLeftInset,
+                                    orbRightInset: props.orbRightInset,
+                                    orbTopInset: props.orbTopInset,
                                     onExpand: () => emit("expand"),
                                     "onUpdate:mode": (mode: CompanionMode) => emit("update:mode", mode),
                                     "onUpdate:position": (position: CompanionPosition) => emit("update:position", position),
+                                    "onUpdate:size": (size: CompanionSize) => emit("update:size", size),
                                     "onUpdate:dockedWidth": (width: number) => emit("update:dockedWidth", width),
                                     ref: handleRef,
                                 }));
@@ -2094,7 +2113,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     return done;
                 }},
                 [OPEN_REQUESTS_COMMAND]: {run: async (args) => {
-                    await requestsOf().open((args as {sessionId?: string; request?: number} | undefined) ?? {});
+                    await requestsOf().open((args as {sessionId?: string; request?: number; task?: string} | undefined) ?? {});
                     await commands.execute(OPEN_PAGE_COMMAND, {id: REQUESTS_PAGE});
                     return done;
                 }},

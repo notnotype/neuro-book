@@ -29,9 +29,11 @@ import type {PrototypeSample, SampleTypes} from "@notnotype/nb-canon/sample";
 import {BINDER_DIR, BINDER_MANIFEST} from "../../plugins/canon/backend/binder";
 import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS, LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT} from "../../plugins/canon/shared/components";
+import {nameSettings} from "../../plugins/canon/shared/name-marks";
 import {BUILTIN_TAG_DECLARATIONS} from "../../plugins/canon/shared/tags";
 import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_RECORDS} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
+import {dressXingxia, writePactSample} from "./xingxia-book";
 import {writePlotSample} from "./xingxia-plot";
 import {STORY_CHAPTERS, storyBinderManifest, writeStorySample} from "./xingxia-story";
 import {writeModuleSample} from "./xingxia-modules";
@@ -59,6 +61,8 @@ const ADDRESSES: Readonly<Record<string, string | null>> = {
     "identity.外观": "look.外貌",
     "identity.谁知道": null,
 };
+/** 原型没写、正文里却在用的别名：没有它，正文里的“滤镜”认不出是哪一条。 */
+const ALIASES: Readonly<Record<string, readonly string[]>> = {认知滤镜: ["滤镜"]};
 /** 这本书专有、内置人物里没有的字段：在用到它的条目上声明。 */
 const OWN_FIELDS = ["身体", "样子", "态度"] as const;
 
@@ -132,7 +136,8 @@ function toBuiltin(sample: PrototypeSample): PrototypeSample {
                 if (put.after === null) return put;
                 const moved = readdress(put.after) as Record<string, unknown>;
                 if (put.ref.kind !== "entry") return {...put, after: moved};
-                const init = moved.init as {data: Record<string, PrototypeBlock>};
+                const original = moved.init as {name: string; aliases: readonly string[]; data: Record<string, PrototypeBlock>};
+                const init = {...original, aliases: [...original.aliases, ...(ALIASES[original.name] ?? [])]};
                 const {character, identity, plotline: _plotline, ...rest} = init.data;
                 const person = character ?? identity;
                 if (person === undefined) return {...put, after: {...moved, init: {...init, data: rest}}};
@@ -180,11 +185,15 @@ export interface CanonSampleOptions {
     /** 另带因果与分卷（`xingxia-story.ts`）：两章计划章、两卷分组与剧情变更的前因；要和 `plot` 一起用。 */
     readonly story?: boolean;
     readonly modules?: boolean;
+    /** 另带简介、主题色、封面与开书契约（`xingxia-book.ts`）；`adopt` 时只补身份文件里还没有的几项。 */
+    readonly book?: boolean;
+    /** 写进作品自己的设置文件的值（docs/specs/settings/configuration.md 的“文件”）。 */
+    readonly settings?: Readonly<Record<string, unknown>>;
     /** 作品 id；不给时新生成。开发样例的目录被删以后按登记表里的 id 重建，用它。 */
     readonly projectId?: string;
     /**
      * 写进已经建好的作品目录（作品模板的 `sample-xingxia` 段，docs/specs/runtime/projects.md 输出 33）：目录里只许有身份文件
-     * （`.nbook/project.json`），不判空、不改写身份文件（书名与 id 沿用新建时写的）；`projectId` 不起作用。
+     * （`.nbook/project.json`），不判空，书名与 id 沿用新建时写的；`projectId` 不起作用。
      */
     readonly adopt?: boolean;
 }
@@ -201,6 +210,12 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
     const projectId = options.projectId ?? crypto.randomUUID();
     await mkdir(join(target, ".nbook"), {recursive: true});
     if (options.adopt !== true) await writeFile(join(target, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: projectId, title: "星瑕"})}\n`);
+    if (options.book === true) await dressXingxia(target);
+    // “联邦币”不是“联邦”：正文里的钱不当成组织名标出来（正文标记的“不标的词”）。已经有设置的作品不动。
+    const settings = join(target, ".nbook", "settings.json");
+    if (options.settings !== undefined || !(await Bun.file(settings).exists())) {
+        await writeFile(settings, `${JSON.stringify({[nameSettings.settings["names.never"].key]: ["联邦币"], ...options.settings}, null, 4)}\n`);
+    }
     const binder = join(target, BINDER_DIR);
     await mkdir(binder, {recursive: true});
     const fileOf = (chapter: {readonly id: string; readonly title: string}): string => join(binder, `${chapter.id.padStart(5, "0")}-${titleOf(chapter.title)}.md`);
@@ -251,6 +266,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
         if (options.story === true) await writeStorySample(service, changeIndex(service));
         if (options.tags === true) await writeTagSample(service, nameIndex(service));
         if (options.modules === true) await writeModuleSample(service, nameIndex(service));
+        if (options.book === true) await writePactSample(service);
         await service.idle();
         if (problems.length > 0) throw new Error(`世界报了错：\n${problems.join("\n")}`);
         const status = service.status();

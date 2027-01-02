@@ -91,9 +91,9 @@ function normalize(value: unknown): unknown {
     if (typeof value !== "object" || value === null) return value;
     const result: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
-        // 失败说明与令牌各端各写各的；码与形状要一样。`cause` 只在路由层失败时出现。
+        // 失败说明与令牌各端各写各的；码与形状要一样。`cause` 只在路由层失败时出现；`modifiedAt` 是各自写入时刻，核对同为数字即可。
         if (key === "detail" || key === "token" || key === "cause") continue;
-        result[key] = normalize(entry);
+        result[key] = key === "modifiedAt" && typeof entry === "number" ? "<number>" : normalize(entry);
     }
     return result;
 }
@@ -175,7 +175,7 @@ describe("Lab 内存文件适配器：与真实 Files 同形", () => {
             const saved = ok(await side.files.write("project://plain/a.md", "PA2", read.baseline));
             expect(saved.identity).toEqual({before, after: await tokenOf(side.files, "project://plain/a.md")});
             expect(saved.identity?.after).not.toBe(before);
-            expect(ok(await side.files.read("project://plain/a.md"))).toEqual({text: "PA2", baseline: saved.baseline});
+            expect(ok(await side.files.read("project://plain/a.md"))).toEqual({text: "PA2", baseline: saved.baseline, modifiedAt: expect.any(Number)});
         }
         await both(pair, (files) => files.write("project://plain/a.md", "旧基线", {hash: "0".repeat(64)}));
         await both(pair, (files) => files.write("project://plain/nope.md", "N", {hash: "0".repeat(64)}));

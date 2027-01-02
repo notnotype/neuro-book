@@ -1,42 +1,4 @@
 {
-    "commands": {
-        "draft": {
-            "title": "Draft This Chapter",
-            "noChapter": "Open a chapter first"
-        }
-    },
-    "titleItems": {
-        "draft": "Draft this chapter"
-    },
-    "state": {
-        "canDraft": {
-            "reason": "Open a chapter first"
-        }
-    },
-    "tier": {
-        "fast": "Direct",
-        "quality": "Reviewed",
-        "refine": "Refine"
-    },
-    "capsule": {
-        "stop": "Stop here",
-        "stopEmpty": "Stop",
-        "view": "Read draft",
-        "ready": "Draft ready",
-        "needsReview": "Draft needs your review",
-        "stopped": "Stopped here",
-        "dismiss": "Dismiss"
-    },
-    "start": {
-        "title": "Draft this chapter",
-        "outline": "What happens in this chapter",
-        "outlinePlaceholder": "Who is where, what happens, and the moment it ends on",
-        "tier": "How to write",
-        "fast": "First draft only",
-        "quality": "Draft, then review",
-        "words": "Target length",
-        "submit": "Start writing"
-    },
     "draft": {
         "versions": "Which draft",
         "first": "{{label}} first draft",
@@ -57,30 +19,78 @@
         "folded_other": "{{count}} unchanged paragraphs"
     },
     "actions": {
-        "adopt": "Use this draft",
-        "adoptFirstNow": "Use first draft, stop review",
-        "adoptRoundNow": "Use draft {{round}}, stop review",
-        "adopted": "In use",
+        "adopt": "Keep this draft",
+        "adoptFirstNow": "Keep the first draft, stop reviewing",
+        "adoptRoundNow": "Keep draft {{round}}, stop reviewing",
+        "adopted": "Kept",
         "refine": "Refine once more",
-        "restoreFirst": "Back to first draft"
+        "restoreFirst": "Back to first draft",
+        "copy": "Copy this draft",
+        "copied": "Copied"
     },
     "adopt": {
-        "changedTitle": "Replace this chapter's current text?",
-        "changed": "The text changed while the draft was being written. Using {{label}} replaces it; the current text stays in version history.",
+        "changedTitle": "Replace this chapter’s text?",
+        "changed": "This passage will be replaced with {{label}}. The old text stays in version history.",
         "confirm": "Replace with this draft",
-        "done": "{{label}} is now in the chapter"
+        "done": "{{label}} is now in the chapter",
+        "editedTitle": "You edited that passage",
+        "authored": "You wrote or changed:",
+        "missingTitle": "Can’t find that passage any more",
+        "missing": "It’s unclear where the earlier draft starts and ends, so nothing was changed. You can add {{label}} at the end and keep everything.",
+        "append": "Add at the end"
     },
     "errors": {
-        "role-unbound": "No default model is chosen for review",
-        "no-model": "No model is set up yet",
-        "no-credentials": "The model's key isn't filled in",
-        "context-insufficient": "This chapter doesn't fit in the model's context",
-        "invalid-style-slots": "This work's style settings conflict",
-        "hard-gate-failed": "This draft didn't pass checks and can't be used",
-        "baseline-changed": "The text just changed. Try using the draft again",
-        "already-active": "This chapter is being written",
-        "chapter-moved": "This chapter's file was renamed or deleted. Check it before going on",
-        "documents-blocked": "The chapter has unsaved changes that need attention first",
-        "other": "That didn't work. Try again"
+        "unbound": "No writing model has been chosen yet",
+        "unavailable": "The chosen model isn’t available — pick another",
+        "auth": "The model service rejected the key",
+        "quota": "The model service is out of credit",
+        "rate-limit": "Too many requests, try again shortly",
+        "network": "Can’t reach the model service",
+        "length": "It reached the longest text the model can write at once",
+        "gate": "What came out was garbled, so nothing was kept",
+        "context": "This chapter doesn’t fit in the model’s context",
+        "style": "The book’s style settings can’t be combined",
+        "limit": "This run used up its model calls",
+        "interrupted": "The connection dropped partway; what was written is here",
+        "lost": "The connection dropped partway and nothing was kept; it has to be written again",
+        "outline": "This chapter’s beats can’t be read yet",
+        "active": "This chapter is already being written",
+        "changed": "The text just changed, please try again",
+        "moved": "This chapter’s file was deleted, so the draft has nowhere to go",
+        "partly": "This version was used before and part of it is still in the text, so it wasn’t written again",
+        "blocked": "The chapter still has unsaved changes to resolve",
+        "unreadable": "The model’s reply couldn’t be matched to the text",
+        "world": "The story world can’t be written to right now",
+        "cut-off": "The connection dropped partway",
+        "unmatched": "Matching didn’t work, try again",
+        "other": "It didn’t work, please try again",
+        "there": "This version is already in the chapter",
+        "rewritten": "This passage was edited afterwards, so it can’t be undone",
+        "not-undone": "Couldn’t undo that, please try again"
+    },
+    "finished": {
+        "ready": "The chapter is written. Pick a version",
+        "open": "Take a look",
+        "gone": "This chapter was deleted. You can still copy the draft",
+        "read": "Read the draft"
+    },
+    "match": {
+        "done_one": "Matched {{count}} beat",
+        "done_other": "Matched {{count}} beats",
+        "partly_one": "Matched {{count}} beat, {{missing}} not found",
+        "partly_other": "Matched {{count}} beats, {{missing}} not found",
+        "none_one": "{{count}} beat wasn’t found in the text",
+        "none_other": "{{count}} beats weren’t found in the text",
+        "stuckOne_one": "Matched {{count}} beat. The world change in “{{beat}}” doesn’t fit yet, so it’s on hold",
+        "stuckOne_other": "Matched {{count}} beats. The world change in “{{beat}}” doesn’t fit yet, so it’s on hold",
+        "stuck_one": "Matched {{count}} beat. World changes in {{stuck}} of them don’t fit yet, so they’re on hold",
+        "stuck_other": "Matched {{count}} beats. World changes in {{stuck}} of them don’t fit yet, so they’re on hold",
+        "undo": "Undo matching",
+        "undoFailed": "Couldn’t undo, try again",
+        "changed": "Those beats were edited later. Undo from the change record",
+        "open": "Take a look",
+        "failed": "{{chapter}}: beats weren’t matched to the text",
+        "again": "Match again",
+        "settings": "Open settings"
     }
 }

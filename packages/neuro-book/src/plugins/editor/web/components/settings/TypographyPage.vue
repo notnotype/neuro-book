@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 设置窗口“外观”页的稿纸（同名 .md）：一段示例正文按真实的字体、字号与行距排在纸上，三项设置写在纸底虚掉的地方。 */
+/** 设置窗口“外观”页的稿纸（同名 .md）：一段示例正文按真实的字体、字号与行距排在纸上，四项设置写在纸底虚掉的地方。 */
 import {ChoiceGroup, Input, Slider} from "@notnotype/nb-ui/components";
 import {computed, ref, shallowRef, watch} from "vue";
 
@@ -23,7 +23,8 @@ const props = defineProps<{
 type Write<T> = (value: T) => Promise<boolean>;
 
 const text = useEditorText();
-const {"markdown.fontFamily": fontFamily, "markdown.fontSize": fontSize, "markdown.lineHeight": lineHeight} = markdownSettings;
+const {"markdown.fontFamily": fontFamily, "markdown.fontSize": fontSize, "markdown.lineHeight": lineHeight, "markdown.firstLineIndent": firstLineIndent} = markdownSettings;
+const indent = computed(() => shownIn(props.settings, firstLineIndent, props.context.layer.value));
 
 const family = computed(() => shownIn(props.settings, fontFamily, props.context.layer.value));
 /** 滑块拖着的时候先给纸看，松手才写；写完（或没写成）丢掉。 */
@@ -66,7 +67,7 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
 <template>
     <SettingsGroup bare>
         <div class="typography-page" data-typography-page>
-            <div class="typography-page__text" :style="paper" aria-hidden="true" data-typography-preview>
+            <div class="typography-page__text" :style="paper" aria-hidden="true" data-typography-preview :data-first-line-indent="indent ? '' : undefined">
                 <p class="typography-page__title">{{ text("settingsPages.typography.sample.title") }}</p>
                 <p v-for="key in SAMPLE" :key="key">{{ text(`settingsPages.typography.sample.${key}`) }}</p>
             </div>
@@ -128,6 +129,7 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
                         <output>{{ (height / 100).toFixed(2) }}</output>
                     </span>
                 </SettingsFieldRow>
+                <SettingsFieldRow class="typography-page__indent" :context="context" :settings="settings" :setting="firstLineIndent" variant="cell" data-typography-indent />
             </div>
         </div>
     </SettingsGroup>
@@ -136,7 +138,7 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
 <style scoped>
 .typography-page {
     position: relative;
-    height: 396px;
+    height: 446px;
     overflow: clip;
     border-radius: inherit;
 }
@@ -152,11 +154,24 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
     user-select: none;
 }
 
+/* 段距与稿纸一致（`MarkdownControl.vue` 的 `--markdown-block-gap`），样张才和真机一个样子。 */
 .typography-page__text p {
     margin: 0;
+}
+
+.typography-page__text p + p {
+    margin-top: 0.8em;
+}
+
+.typography-page__text[data-first-line-indent] p + p {
+    margin-top: 0.5em;
+}
+
+.typography-page__text[data-first-line-indent] p {
     text-indent: 2em;
 }
 
+.typography-page__text[data-first-line-indent] .typography-page__title,
 .typography-page__text .typography-page__title {
     font-weight: var(--weight-strong);
     text-align: center;
@@ -167,7 +182,7 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
 .typography-page__mist {
     position: absolute;
     inset: auto 0 0;
-    height: 216px;
+    height: 266px;
     pointer-events: none;
 }
 
@@ -207,6 +222,11 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
     grid-row: span 2;
 }
 
+/* 在行距正下方。 */
+.typography-page__indent {
+    grid-column: 2;
+}
+
 /* 标题对着第一行的字体选块，自己填的那一格在它下面，和右边的行距同一行。 */
 .typography-page__font :deep(.settings-row__main) {
     align-items: flex-start;
@@ -243,15 +263,19 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
 /* 卡片是尺寸容器：窄了就一项一行，纸跟着长高，示例正文仍露出上面几行。 */
 @container (max-width: 600px) {
     .typography-page {
-        height: 520px;
+        height: 570px;
     }
 
     .typography-page__mist {
-        height: 340px;
+        height: 390px;
     }
 
     .typography-page__dock {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .typography-page__indent {
+        grid-column: 1;
     }
 
     /* 窄屏下标题独立占行，避免修改后出现“还原”把字体选块挤换行。 */

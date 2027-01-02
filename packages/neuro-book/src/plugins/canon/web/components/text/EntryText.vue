@@ -686,15 +686,15 @@ const markEscape = (): void => {
 }
 /*
  * 正文的样子与章节一致（`@notnotype/nb-markdown/markdown.css`）：字号、行距、段距取章节纸面的缺省值（不跟“Markdown 正文”
- * 的设置：那是编辑器插件给章节控件的）。块与块之间同样隔一个段距：段距在块里按正文的字号算，这里照同一个字号算。
+ * 的设置：那是编辑器插件给章节控件的）。这里没有段首缩进，段距取章节关掉缩进时的那一档。块与块之间同样隔一个段距：段距在块里按正文的字号算，这里照同一个字号算。
  */
 .entry-text {
     --markdown-font-size: 17px;
-    --markdown-line-height: 1.95;
-    --markdown-block-gap: 1.1em;
+    --markdown-line-height: 1.8;
+    --markdown-block-gap: 0.8em;
 }
 .entry-text__block + .entry-text__block {
-    margin-top: calc(var(--markdown-font-size) * 1.1);
+    margin-top: calc(var(--markdown-font-size) * 0.8);
 }
 :deep(.canon-value) {
     border-bottom: 1px dotted var(--accent-main);

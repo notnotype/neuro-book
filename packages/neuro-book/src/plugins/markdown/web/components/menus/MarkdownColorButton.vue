@@ -28,7 +28,7 @@ function pick(color: string | null): void {
 </script>
 
 <template>
-    <span class="markdown-color-button">
+    <span class="markdown-color-button" :data-compact="props.inSelectionMenu === true ? '' : undefined">
         <span class="markdown-color-button__main">
             <IconButton
                 size="sm"
@@ -43,7 +43,7 @@ function pick(color: string | null): void {
         <Popover :open="open" side="bottom" @update:open="(next: boolean) => { open = next; }">
             <template #trigger>
                 <button type="button" class="markdown-color-button__arrow nb-ui-focus-ring" :title="pickLabel" :aria-label="pickLabel" :disabled="disabled">
-                    <span class="i-lucide-chevron-down h-3 w-3" aria-hidden="true" />
+                    <span class="markdown-color-button__chevron i-lucide-chevron-down h-3 w-3" aria-hidden="true" />
                 </button>
             </template>
             <div class="p-2" v-bind="props.inSelectionMenu === true ? {'data-markdown-menu-layer': ''} : {}">
@@ -116,5 +116,34 @@ function pick(color: string | null): void {
 .markdown-color-button__arrow:disabled {
     cursor: not-allowed;
     opacity: 0.4;
+}
+
+/* 选区菜单里高 30、左右两半挨紧：一行要放下全部格式。 */
+.markdown-color-button[data-compact] .markdown-color-button__main > :deep(button) {
+    width: 25px;
+    height: 30px;
+    border-radius: 6px 3px 3px 6px;
+}
+
+.markdown-color-button[data-compact] .markdown-color-button__main :deep([class*="i-lucide-"]) {
+    width: 15px;
+    height: 15px;
+}
+
+.markdown-color-button[data-compact] .markdown-color-button__bar {
+    right: 5px;
+    left: 5px;
+    height: 2.5px;
+}
+
+.markdown-color-button[data-compact] .markdown-color-button__arrow {
+    height: 30px;
+    border-radius: 3px 6px 6px 3px;
+    color: var(--text-muted);
+}
+
+.markdown-color-button[data-compact] .markdown-color-button__chevron {
+    width: 10px;
+    height: 10px;
 }
 </style>

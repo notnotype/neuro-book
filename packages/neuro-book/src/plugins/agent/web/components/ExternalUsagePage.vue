@@ -26,14 +26,8 @@ import type {RuntimeCardModel} from "./external-usage-model";
 import ExternalAgentRail from "./ExternalAgentRail.vue";
 import type {ExternalRailProgramItem, ExternalSubTabId} from "./ExternalAgentRail.vue";
 
-export interface StandbyCandidate {
-    readonly key: string;
-    readonly iconId: string | null;
-    readonly name: string;
-    readonly originText: string;
-    readonly actionLabel: string;
-    readonly onPick: () => void;
-}
+import type {StandbyCandidate} from "./external-usage-types";
+export type {StandbyCandidate};
 
 defineOptions({name: "ExternalUsagePage"});
 

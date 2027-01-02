@@ -91,5 +91,14 @@
         "save-blocked": "A chapter has unsaved or conflicting edits; resolve and save it in the editor first",
         "prepareFailed": "Could not load the manuscript outline: {{reason}}",
         "exportFailed": "Export did not complete: {{reason}}"
+    },
+    "bookPage": {
+        "layoutOf": "{{name}} Layout",
+        "optionsOf": "{{name}} Options",
+        "title": "Export Book",
+        "scopeAndAuthor": "Range and Author",
+        "fileStat": "{{fileName}}, {{chapters}}, {{words}}",
+        "export": "Export {{name}}",
+        "exporting": "Exporting…"
     }
 }

@@ -166,6 +166,8 @@ const wordsOf = (wrapper: ReturnType<typeof mount>, chapter: string): string => 
 };
 
 /** 正文对应的行尾字数（与编辑器状态栏同一个数法）。 */
+/** 行尾写的样子：数后面带单位。 */
+const wordsLabel = (name: string): string => `${wordsText(name)} 字`;
 const wordsText = (name: string): string => `${String(countWords(TEXTS[name]!, BUILTIN_DIALECT_TABLE))}`;
 
 describe("章节视图", () => {
@@ -176,7 +178,7 @@ describe("章节视图", () => {
         digests.register({digests: () => table.value, want: () => undefined});
         const visible = ref(true);
         const wrapper = view(visible);
-        await waitUntil("字数", () => wordsOf(wrapper, "1") === wordsText("00001-入学.md"));
+        await waitUntil("字数", () => wordsOf(wrapper, "1") === wordsLabel("00001-入学.md"));
         visible.value = false;
         await nextTick();
         const shown = {...wrapper.getComponent(ChaptersView).props()};
@@ -202,8 +204,8 @@ describe("章节视图", () => {
         expect(wrapper.get("header").text()).toContain("5 章");
         expect(wrapper.get('[data-chapter="1"]').text()).toContain("入学");
         expect(wrapper.get('[data-chapter="4"]').text()).toContain("第 4 章");
-        await waitUntil("字数", () => wordsOf(wrapper, "4") === wordsText("00004-.md"));
-        expect(wordsOf(wrapper, "1")).toBe(wordsText("00001-入学.md"));
+        await waitUntil("字数", () => wordsOf(wrapper, "4") === wordsLabel("00004-.md"));
+        expect(wordsOf(wrapper, "1")).toBe(wordsLabel("00001-入学.md"));
     });
 
     it("编辑器标签的章名和目录写的一样：没有名字的写第几章，章表没点名的用文件里的名字，别的文件不管", async () => {
@@ -259,8 +261,11 @@ describe("章节视图", () => {
         expect(wrapper.find("[data-chapter-digest]").exists()).toBe(false);
         table.value = new Map([["1", {beats: 2, written: 0, line: "领钱"}]]);
         await nextTick();
+        expect(wrapper.get('[data-chapter="1"] [data-chapter-beats]').text()).toContain("2 条未写");
         await wrapper.get("[data-chapters-density]").trigger("click");
-        expect(wrapper.get('[data-chapter="1"] [data-chapter-digest]').text()).toBe("0/2 拍领钱");
+        [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((item) => item.textContent!.includes("摘要"))!.click();
+        await waitUntil("换成展开全部摘要", () => wrapper.find("[data-chapter-digest]").exists());
+        expect(wrapper.get('[data-chapter="1"] [data-chapter-digest]').text()).toBe("领钱");
         expect(wrapper.find("[data-chapters-today]").exists()).toBe(false);
         today.value = 30;
         await nextTick();

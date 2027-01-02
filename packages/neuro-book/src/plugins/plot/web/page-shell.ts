@@ -9,6 +9,7 @@ import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 
 import type {AuthorName} from "../core/author/knowing";
 
+import {readableDetail} from "./beats/beat-text";
 import type {usePlotText} from "./text";
 
 /** 容器宽度不足这么多像素时换成列表（输出 6）。按容器量：侧栏开着时编辑区比视口窄。 */
@@ -35,11 +36,11 @@ export function useContainerWidth(root: Ref<HTMLElement | null>): Readonly<Shall
     return width;
 }
 
-/** 读取失败的那一句（输出 4）：线读不到另有说法；找不到写明；服务给了文字说明（例如取数抛错的消息）就写它，否则写失败码。 */
+/** 读取失败的那一句（输出 4）：线读不到另有说法；找不到写明；服务给了能看懂的说明就写它；不写失败码。 */
 export function failureText(failure: CanonFailure, text: ReturnType<typeof usePlotText>): string {
     if (failure.code === "line-not-found") return text("page.lineMissing");
-    const reason = failure.code === "not-found" ? text("page.notFound") : typeof failure.detail === "string" && failure.detail !== "" ? failure.detail : failure.code;
-    return text("page.failed", {reason});
+    const reason = failure.code === "not-found" ? text("page.notFound") : readableDetail(failure.detail);
+    return reason === null ? text("page.failedPlain") : text("page.failed", {reason});
 }
 
 /**

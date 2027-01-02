@@ -56,7 +56,7 @@
         "llm": "LLM",
         "provider": "Add provider, connect a provider",
         "check": "Check models, detect protocol, manage models, all models",
-        "roles": "Default models, who does what, model roles, thinking level, workload, gradient, specialist, bind, unbound",
+        "roles": "Default models, who does what, model roles, thinking level, workload, gradient, specialist, bind, unbound, prose, plot",
         "compaction": "context compaction trigger"
     },
     "readOnly": "The model service is not running; you can only view for now.",
@@ -430,19 +430,38 @@
         "capabilities": "Capabilities",
         "collapsed": "{{count}} models"
     },
+    "choice": {
+        "follow": "Use default",
+        "followHint": "Default uses “{{role}}”",
+        "followMain": "Follow Main",
+        "followMainModel": "Follow Main · {{model}}",
+        "unbound": "No model chosen",
+        "unavailable": "Unavailable",
+        "serviceUnavailable": "The model service is unavailable",
+        "modelGone": "This model can't be used right now",
+        "roleGone": "This task no longer exists",
+        "roleUnbound": "No model chosen for “{{role}}”",
+        "roleBroken": "The model chosen for “{{role}}” can't be used right now"
+    },
     "roles": {
         "title": "Default Models",
-        "rule": "Which model to use by default for each kind of task. Chats without a chosen model use Main. Tasks without a model chosen fail when used instead of switching silently.",
-        "attentionAlert": "Some default models are unset or unavailable",
+        "rule": "Which model to use by default for each kind of task. Any task without its own model follows Main for both model and thinking level.",
+        "attentionAlert": "Main has no model chosen, or a default model is unavailable",
         "gradient": "By workload",
         "description": "Description",
         "choose": "Choose a model",
+        "followMain": "Follow Main",
         "none": "No model",
         "unbound": "No model chosen",
         "status": {
             "unknown-model": "The chosen model {{model}} is unavailable: not in the list or disabled",
             "no-credentials": "The provider for {{model}} has no key yet",
             "no-login": "The provider for {{model}} needs you to sign in"
+        },
+        "statusShort": {
+            "unknown-model": "Model unavailable",
+            "no-credentials": "Provider needs a key",
+            "no-login": "Sign-in required"
         },
         "add": "Add a task",
         "newName": "New task",
@@ -452,29 +471,41 @@
         "builtin": {
             "tiny": {
                 "name": "Tiny",
-                "description": "Small things such as titles and tags"
+                "description": "Titles, tags, small tasks"
             },
             "fast": {
                 "name": "Fast",
-                "description": "Deciding whether to ask you, and background work that must be quick"
+                "description": "Quick ask-or-not checks"
             },
             "main": {
                 "name": "Main",
-                "description": "Used by chats with no model picked"
+                "description": "Default for chat"
             },
             "deep": {
                 "name": "Deep",
-                "description": "Work that needs deep thinking"
+                "description": "Complex reasoning tasks"
             },
             "compaction": {
                 "name": "Compaction",
-                "description": "Writes summaries when a chat gets too long"
+                "description": "Long-chat summaries"
+            },
+            "prose": {
+                "name": "Prose",
+                "description": "Drafting and revising prose"
+            },
+            "plot": {
+                "name": "Plot",
+                "description": "Split beats, link prose, notes"
             }
         },
         "specialist": "Specialized tasks",
+        "builtinTag": "Built-in",
+        "customTag": "Custom",
         "unavailable": "Unavailable",
         "effort": {
             "follow": "Thinking: model default",
+            "followMain": "Follow Main",
+            "followMainLevel": "Follow Main · {{level}}",
             "unbound": "Choose a model first",
             "none": "No thinking support",
             "fixed": "Thinking level fixed",
@@ -501,6 +532,7 @@
             "star": "Star",
             "telescope": "Telescope",
             "fold-vertical": "Fold",
+            "list-tree": "Outline",
             "library": "Library",
             "pen": "Pen",
             "brain": "Brain",

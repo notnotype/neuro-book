@@ -26,7 +26,7 @@ export const ROLEPLAY_SCENES: Readonly<Record<string, SceneDeclaration>> = {
         visibleViews: [LIBRARY_VIEW],
         panel: "hidden",
         showActivityBar: false,
-        showStatusBar: false,
+        showStatusBar: true,
         agentMode: "floating",
         hideEditorTabs: true,
         stageSurface: STAGE_PAGE,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 资源管理器视图的界面（同名 .md）。 */
-import {AlertDialog, Button, ContextMenu, ModalDialog, Checkbox, Input, Popover} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, ContextMenu, IconButton, ModalDialog, Checkbox, Input, Popover} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, ref, shallowRef, watch} from "vue";
@@ -13,12 +13,18 @@ import type {MenuEntry} from "../menu";
 import {useRootLabel} from "../root-label";
 import {useExplorerText} from "../text";
 import type {FieldProblem} from "nbook/shared/store/problem";
+import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
+import SidebarFind from "nbook/ui/sidebar/SidebarFind.vue";
+import SidebarModes from "nbook/ui/sidebar/SidebarModes.vue";
 import type {Modifiers, MotionNote, TreeKey} from "@notnotype/nb-tree";
 import type {Row} from "../tree/rows";
 import ExplorerFeedback from "./ExplorerFeedback.vue";
 import ExplorerTree from "./ExplorerTree.vue";
+import FileMatches from "./FileMatches.vue";
 import SessionsFrame from "./SessionsFrame.vue";
+import type {FileFindState} from "../file-find";
+import type {SessionScope} from "../sessions/session-list";
 import type {SessionsViewState} from "../sessions/view-state";
 
 const props = defineProps<{
@@ -26,6 +32,10 @@ const props = defineProps<{
     view?: "files" | "sessions" | "agent" | "reference" | null;
     /** 树的可访问名称；不给时是“文件”。 */
     label?: string;
+    /** 按名称找文件的状态；只有文件视图给。 */
+    find?: FileFindState | null;
+    /** 面板头给的位置：文件视图只有右端，会话视图有标题与标题后面那一格。没有时（Lab、并成标签条）不画头上的东西。 */
+    headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
     /** 会话视图的状态；别的视图不给。 */
     sessions?: SessionsViewState | null;
     rows: ReadonlyArray<Row>;
@@ -64,6 +74,10 @@ const text = useExplorerText();
 const rootLabel = useRootLabel();
 
 const emit = defineEmits<{
+    (event: "find-toggle", open: boolean): void;
+    (event: "find-query", query: string): void;
+    (event: "find-open", address: string, keep: boolean): void;
+    (event: "session-scope", scope: SessionScope): void;
     (event: "session-search", query: string): void;
     (event: "session-retry"): void;
     (event: "session-end", distance: number): void;
@@ -104,6 +118,39 @@ const focusTree = (): void => {
     void nextTick(() => tree.value?.focus());
 };
 watch(() => props.focusRequest, focusTree);
+
+/** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
+const elementOf = (slot: object | null | undefined): HTMLElement | null => (slot instanceof HTMLElement ? slot : null);
+const headEnd = computed(() => elementOf(props.headSlots?.end));
+const headTitle = computed(() => elementOf(props.headSlots?.title));
+const headAfter = computed(() => elementOf(props.headSlots?.afterTitle));
+
+/* ---------- 按名称找文件 ---------- */
+
+const findBox = ref<InstanceType<typeof SidebarFind> | null>(null);
+const findButton = ref<{$el: HTMLElement} | null>(null);
+/** 有字时结果替换树；只打开了框、还没输入时树照旧。 */
+const showMatches = computed(() => props.find?.open === true && (props.find.matches !== null || props.find.failed));
+function openFind(): void {
+    emit("find-toggle", true);
+    void nextTick(() => findBox.value?.focus());
+}
+function closeFind(): void {
+    emit("find-toggle", false);
+    findButton.value?.$el.focus({preventScroll: true});
+}
+function openFirstMatch(): void {
+    const first = props.find?.matches?.[0];
+    if (first !== undefined) emit("find-open", first.address, true);
+}
+/** 树上按“/”打开查找；内联输入框里的“/”照常输入。 */
+function onViewKeydown(event: KeyboardEvent): void {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || props.find == null || headEnd.value === null) return;
+    if (event.target instanceof HTMLInputElement) return;
+    event.preventDefault();
+    openFind();
+}
+const scopes = computed(() => [{value: "open", label: text("sessions.scopeOpen")}, {value: "all", label: text("sessions.scopeAll")}]);
 
 const roots = computed(() => props.rows.flatMap((row) => (row.kind === "root" ? [row] : [])));
 const unbound = computed(() => roots.value.some((root) => root.status.kind === "unbound"));
@@ -192,7 +239,26 @@ defineExpose({focusTree});
 </script>
 
 <template>
-    <div ref="viewRoot" class="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_fit-content(40%)] text-sm" :data-explorer-view="view ?? ''" :data-session-scope="sessions?.scope">
+    <div ref="viewRoot" class="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_fit-content(40%)] text-sm" :data-explorer-view="view ?? ''" :data-session-scope="sessions?.scope" @keydown="onViewKeydown">
+        <Teleport v-if="find != null && headEnd !== null" :to="headEnd">
+            <IconButton ref="findButton" size="xs" icon-class="i-lucide-list-filter" :aria-pressed="find.open" :aria-label="text('find.label')" :title="text('find.button')" class="nbook-toggle explorer-tool" data-explorer-find @click="find.open ? closeFind() : openFind()" />
+            <SidebarFind
+                ref="findBox"
+                :model-value="find.query"
+                :open="find.open"
+                :label="text('find.label')"
+                :placeholder="text('find.placeholder')"
+                :close-label="text('find.close')"
+                data-explorer-find-input
+                @update:model-value="(value) => emit('find-query', value)"
+                @close="closeFind"
+                @submit="openFirstMatch"
+            />
+        </Teleport>
+        <template v-if="sessions != null && headTitle !== null && headAfter !== null">
+            <Teleport :to="headTitle"><span class="explorer-title">{{ label }}</span></Teleport>
+            <Teleport :to="headAfter"><SidebarModes :label="text('sessions.scopes')" :options="scopes" :model-value="sessions.scope" data-session-scopes @update:model-value="(value) => emit('session-scope', value as SessionScope)" /></Teleport>
+        </template>
         <div class="min-w-0">
             <div v-if="unbound" class="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-secondary)]" data-explorer-unbound>
                 <span>{{ text("tree.noProject") }}</span>
@@ -210,8 +276,9 @@ defineExpose({focusTree});
                 <button v-if="problem.kind === 'unsaved'" type="button" class="nb-ui-focus-ring rounded px-1.5 py-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]" @click="emit('prefs-discard')">{{ text("view.discard") }}</button>
             </div>
         </div>
+        <FileMatches v-if="ready && showMatches" :state="find!" @open="(address: string, keep: boolean) => emit('find-open', address, keep)" />
         <SessionsFrame
-            v-if="ready"
+            v-else-if="ready"
             :state="sessions ?? null"
             @search="(query) => emit('session-search', query)"
             @retry="emit('session-retry')"
@@ -373,3 +440,16 @@ defineExpose({focusTree});
         </ModalDialog>
     </div>
 </template>
+
+<style scoped>
+/* 与别的分节头同一档：宋体加粗，压得住下面的根与行。 */
+.explorer-title {
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+}
+
+.explorer-tool:not([aria-pressed="true"], :hover) {
+    color: var(--text-muted);
+}
+</style>

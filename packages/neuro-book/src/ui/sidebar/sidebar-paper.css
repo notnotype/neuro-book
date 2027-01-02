@@ -1,0 +1,51 @@
+/*
+ * 左侧栏四个视图（目录、剧情、设定、项目）共用的纸面与字阶：侧栏是桌面，常驻的入口是一档浅纸（tile），当前的那一张浮起成亮纸片（lift）。
+ * 全部由配色令牌算出，换主题时跟着换。组件各自引入本文件，Lab 里单独摆它们时同样生效。
+ *
+ * 字阶只有三档整数：容器标题 `--text-lg`、名称 `--text-sm`、摘要与统计 `--text-xs`。
+ */
+:root {
+    --side-tile: color-mix(in srgb, var(--bg-panel) 62%, var(--bg-sidebar));
+    --side-tile-hover: color-mix(in srgb, var(--bg-hover) 34%, var(--side-tile));
+    --side-hover: color-mix(in srgb, var(--bg-hover) 56%, transparent);
+    --side-press: color-mix(in srgb, var(--bg-hover) 92%, transparent);
+    /* 压在当前纸片底下、只露出下沿的那一张 */
+    --side-under-sheet: color-mix(in srgb, var(--bg-panel) 62%, var(--bg-hover));
+    --side-lift:
+        0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+        0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 26%, transparent);
+    /* 拍数圆环还没写到的那一段 */
+    --side-ring-track: color-mix(in srgb, var(--text-main) 17%, transparent);
+    /* 清单里已写的拍（不是当前章） */
+    --side-stitch: color-mix(in srgb, var(--text-muted) 82%, var(--status-warning));
+    /* 清单里还没写的拍：空心圆点，对侧栏底与纸片都不低于 3:1 */
+    --side-stitch-hollow: color-mix(in srgb, var(--text-muted) 76%, transparent);
+
+    /* 设定分类的色相：印章、分类色点与图鉴拼贴共用。 */
+    --side-tone-person: color-mix(in srgb, var(--status-danger) 48%, var(--text-secondary));
+    --side-tone-org: color-mix(in srgb, var(--accent-main) 62%, var(--text-secondary));
+    --side-tone-place: color-mix(in srgb, var(--status-success) 62%, var(--text-secondary));
+    --side-tone-item: color-mix(in srgb, var(--status-warning) 62%, var(--text-secondary));
+    --side-tone-idea: color-mix(in srgb, var(--accent-main) 46%, var(--status-danger));
+    --side-tone-line: color-mix(in srgb, var(--status-danger) 66%, var(--accent-main));
+    --side-tone-seed: color-mix(in srgb, var(--status-info) 66%, var(--text-secondary));
+    --side-tone-role: color-mix(in srgb, var(--status-warning) 58%, var(--status-danger));
+    --side-tone-plain: var(--text-muted);
+}
+
+:root[data-nb-appearance="dark"] {
+    --side-tile: color-mix(in srgb, var(--bg-panel) 78%, var(--bg-sidebar));
+    --side-lift:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 40%, transparent),
+        0 12px 22px -12px color-mix(in srgb, var(--shadow-color) 75%, transparent);
+}
+
+@media (prefers-contrast: more) {
+    :root,
+    :root[data-nb-appearance="dark"] {
+        --side-lift: 0 0 0 1px var(--border-strong);
+        --side-stitch-hollow: var(--text-muted);
+    }
+}

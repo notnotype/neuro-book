@@ -6866,6 +6866,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     height: 46px;
     min-height: 46px;
     padding-left: var(--hub-start-pad, 12px);
+    padding-right: var(--hub-end-pad, 12px);
     border-bottom: 0;
     background: transparent;
 }
@@ -6933,6 +6934,11 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
 .bn.is-narrow .bn-head {
     gap: 6px;
     padding: 0 8px;
+}
+
+.bn.is-narrow .bn-head.is-hub {
+    padding-left: var(--hub-start-pad, 8px);
+    padding-right: var(--hub-end-pad, 8px);
 }
 
 .bn-head-group {

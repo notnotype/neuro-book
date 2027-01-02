@@ -106,7 +106,8 @@ export function requestsRemote(options: RequestsRemoteOptions): RemoteImplementa
     const {recorder, owners, titles} = options;
     const {contents, payloads} = textCachesOf(recorder);
 
-    const contextOf = (session: string): RowContext => {
+    const contextOf = (session: string | undefined): RowContext => {
+        if (session === undefined) return {};
         const owner = owners.ownerOf(session);
         const title = titles.of(owner ?? session);
         return {...(title === null ? {} : {title}), ...(owner === undefined ? {} : {background: {owner}})};
@@ -145,7 +146,7 @@ export function requestsRemote(options: RequestsRemoteOptions): RemoteImplementa
                 if (error instanceof TypeError) return context.fail("invalid-cursor");
                 throw error;
             }
-            const result: RequestPageView = {...page, rows: page.rows.map(view), facets: {sessions: mergeSessions(page.facets.sessions), models: page.facets.models}};
+            const result: RequestPageView = {...page, rows: page.rows.map(view), facets: {sessions: mergeSessions(page.facets.sessions), taskKinds: page.facets.taskKinds, models: page.facets.models}};
             return context.ok(result);
         }, (error) => context.fail("trace-unavailable", {reason: error.reason})),
         search: ({text, ...query}, context) => guarded(async () => {
@@ -169,9 +170,9 @@ export function requestsRemote(options: RequestsRemoteOptions): RemoteImplementa
         read: ({id}, context) => guarded(async () => {
             const detail = await recorder.read(id);
             if (detail === null) return context.fail("request-not-found");
-            const entry = await options.sessionEntry(detail.session);
+            const entry = detail.session === undefined ? null : await options.sessionEntry(detail.session);
             const {items, cut} = pageOf(detail.messages);
-            return context.ok({...detail, ...contextOf(detail.session), ...(entry.ok ? {profile: entry.value.profile} : {}), messages: items, messagesNext: cut ? items.length : null});
+            return context.ok({...detail, ...contextOf(detail.session), ...(entry?.ok === true ? {profile: entry.value.profile} : {}), messages: items, messagesNext: cut ? items.length : null});
         }, (error) => context.fail("trace-unavailable", {reason: error.reason})),
         messages: ({id, from}, context) => guarded(async () => {
             const detail = await recorder.read(id);

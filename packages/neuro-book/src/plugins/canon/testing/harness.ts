@@ -20,7 +20,7 @@ import {windowProjectKey} from "nbook/shared/projects";
 
 import {canonClientKey} from "../shared/contracts";
 import type {CanonClient} from "../shared/contracts";
-import {canonBrowserPlugin} from "../web/plugin";
+import {canonBrowserPluginWithoutBookPage} from "./browser-plugin";
 
 export function serverPlugins(): PluginDefinition[] {
     const silent = {error: () => undefined};
@@ -49,7 +49,7 @@ export async function windowOf(h: ProjectHarness, id: string, client: string, ex
         {
             capabilities: [{id: "window.project", key: windowProjectKey, create: () => ({project: {id: binding.id, name: binding.name, generation: binding.generation}})}],
             plugins: [
-                canonBrowserPlugin,
+                canonBrowserPluginWithoutBookPage,
                 ...extra,
                 {id: "app.writer", entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: canonClientKey}], activate: (context) => {
                     canon = context.services.require(canonClientKey);

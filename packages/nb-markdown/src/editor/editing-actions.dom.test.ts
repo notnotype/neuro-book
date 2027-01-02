@@ -5,7 +5,7 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {codecFor, defaultMarkdownLanguage} from "../language";
 import {blockAt, selectBlockText} from "./block-actions";
-import {listComments} from "./comments";
+import {listComments, refOf} from "./comments";
 import {markdownEditingActions} from "./editing-actions";
 
 const editors: Editor[] = [];
@@ -228,6 +228,46 @@ describe("批注（输出 28、29、34、35）", () => {
         expect(act(editor, "comment-delete", ref)).toBe(false);
         expect(act(editor, "comment-delete", {...ref, body: "新"})).toBe(true);
         expect(write().trim()).toBe("甲乙丙");
+    });
+});
+
+describe("批注的时间与已处理", () => {
+    const at = "2026-12-31T04:30:00Z";
+
+    it("宿主给了时刻就写进开标签，不给就不写；标为已处理后留在文件里、不再算进列表，撤销就回来", () => {
+        const {editor, write} = open("甲乙丙\n");
+        editor.commands.setTextSelection({from: 2, to: 3});
+        expect(act(editor, "comment", {text: "意见", at})).toBe(true);
+        expect(write().trim()).toBe(`甲<comment body="意见" at="${at}">乙</comment>丙`);
+        const [info] = listComments(editor.state.doc);
+        expect(info?.at).toBe(at);
+        expect(act(editor, "comment-resolve", {...refOf(info!)})).toBe(true);
+        expect(write().trim()).toBe(`甲<comment body="意见" at="${at}" done="true">乙</comment>丙`);
+        expect(listComments(editor.state.doc)).toEqual([]);
+        expect(act(editor, "comment-resolve", {...refOf(info!)})).toBe(false);
+        editor.commands.undo();
+        expect(listComments(editor.state.doc)).toHaveLength(1);
+    });
+
+    it("跨段的只写在第一截，读回来各截都有；第一截所在的段删掉后挪到下一截", () => {
+        const source = `一<comment id="c1" body="意见" at="${at}">甲</comment>\n\n<comment id="c1">乙</comment>二\n`;
+        const {editor, write} = open(source);
+        expect(listComments(editor.state.doc)).toMatchObject([{body: "意见", at}]);
+        expect(write()).toBe(source);
+        editor.commands.deleteRange({from: 0, to: editor.state.doc.child(0).nodeSize});
+        expect(write().trim()).toBe(`<comment id="c1" body="意见" at="${at}">乙</comment>二`);
+    });
+
+    it("没有意见、只有时间的也读得回来；整块批注同样能标为已处理", () => {
+        const empty = open(`甲<comment at="${at}">乙</comment>丙\n`);
+        empty.editor.commands.insertContentAt(1, "头");
+        expect(empty.write()).toContain("头甲<comment");
+        const block = open(`<comment body="整块" at="${at}">\n甲\n\n乙\n</comment>\n`);
+        const [info] = listComments(block.editor.state.doc);
+        expect(info).toMatchObject({block: true, at});
+        expect(act(block.editor, "comment-resolve", {...refOf(info!)})).toBe(true);
+        expect(block.write()).toContain(`<comment body="整块" at="${at}" done="true">`);
+        expect(listComments(block.editor.state.doc)).toEqual([]);
     });
 });
 

@@ -37,6 +37,10 @@ export type {CheckContext, CheckDeclaration, CheckImplementation, CheckIssue, Fi
 export {availableTemplates, ON_PROJECT_TEMPLATE_SECTIONS, PROJECT_TEMPLATE_SECTIONS_POINT, PROJECT_TEMPLATE_SECTIONS_PREFIX, PROJECT_TEMPLATES_POINT, resolveTemplateOptions, sectionsPoint, templatesPoint} from "./templates";
 export type {ExtraSection, SectionContext, SectionDeclaration, SectionImplementation, TemplateDeclaration, TemplateOption, TemplateOptionValues} from "./templates";
 
+/** 书籍信息窗口的分区（`./book-pages`）：别的插件把自己管的那一页交进来。 */
+export {PROJECTS_BOOK_PAGES_POINT} from "./book-pages";
+export type {BookPageDeclaration, BookPageDraft, BookPageHost, BookPageImplementation, BookPagePreviewHost, BookPageSummary} from "./book-pages";
+
 /** 书架的入口位与刷新、打开（`./shelf`）：别的插件跨插件只能引用这个文件，所以从这里再交出。 */
 export {bookshelfKey, PROJECTS_SHELF_ENTRY_POINT, shelfEntryPoint} from "./shelf-entry";
 export type {Bookshelf} from "./shelf-entry";
@@ -44,6 +48,8 @@ export type {Bookshelf} from "./shelf-entry";
 export const OPEN_PROJECT_COMMAND = "nbook.project.open";
 /** 回到书架：本窗口整页导航到 `/`（docs/specs/workbench/commands.md 的“命令目录（项目）”）。 */
 export const BACK_TO_SHELF_COMMAND = "nbook.project.back-to-shelf";
+/** 打开这本书的书籍信息窗口：标题栏左上角的书名执行它。 */
+export const BOOK_INFO_COMMAND = "nbook.project.book-info";
 
 /** 作品目录：新建作品的缺省父目录（服务端上的路径），只在用户层；空串为没设。首次新建成功后由书架页写入。 */
 export const librarySetting = defineSetting({
@@ -142,7 +148,7 @@ export const ProjectStatsSnapshotSchema = Type.Object({
         baseline: Type.Integer({minimum: 0}),
     }, {additionalProperties: false}),
     last: Nullable(ShelfLastEditSchema),
-    /** 算字数用的方言声明表的指纹（docs/specs/runtime/projects.md 输出 16）；旧记录没有。 */
+    /** 统计范围前缀与方言声明表的指纹（docs/specs/runtime/projects.md 输出 16）；旧记录没有或只有方言指纹。 */
     wordRules: Type.Optional(Type.String({minLength: 1})),
 }, {additionalProperties: false});
 
@@ -170,6 +176,11 @@ export const ShelfStatsSchema = Type.Object({
 
 export type ShelfStats = Static<typeof ShelfStatsSchema>;
 
+/** 活页夹清单里的卷数与章数。 */
+export const ShelfOutlineSchema = Type.Object({volumes: Type.Integer({minimum: 0}), chapters: Type.Integer({minimum: 0})}, {additionalProperties: false});
+
+export type ShelfOutline = Static<typeof ShelfOutlineSchema>;
+
 /** 书架上的一部作品：登记项、作品信息、封面与统计摘要。 */
 export const ShelfItemSchema = Type.Object({
     id: Type.String(),
@@ -184,6 +195,8 @@ export const ShelfItemSchema = Type.Object({
     path: Type.String(),
     state: ProjectRunStateSchema,
     stats: ShelfStatsSchema,
+    /** 没有活页夹、或清单读不出时没有这一项。 */
+    outline: Type.Optional(ShelfOutlineSchema),
 }, {additionalProperties: false});
 
 export type ShelfItem = Static<typeof ShelfItemSchema>;
@@ -222,7 +235,7 @@ export type TemplateInfo = Static<typeof TemplateInfoSchema>;
 
 export const projectsRemoteContract = defineRemoteService({
     id: "nbook.projects/projects",
-    version: 8,
+    version: 9,
     provider: "server",
     callers: ["browser", "tui"],
     methods: {

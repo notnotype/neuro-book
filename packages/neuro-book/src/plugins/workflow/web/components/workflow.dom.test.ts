@@ -91,6 +91,18 @@ describe("主画布“工作流运行”大图页", () => {
         expect(missing.text()).toContain("这次运行不在当前作品里");
     });
 
+    it("问过模型的运行能点去看它的模型请求；没有那一页时不画", async () => {
+        const session = sampleRuns({record: () => undefined});
+        const opened: string[] = [];
+        const wrapper = show(WorkflowRunPage, {context: pageContext(WAITING_RUN), session, onRequests: (run: string) => opened.push(run)});
+        await flushPromises();
+        await wrapper.get("[data-workflow-requests]").trigger("click");
+        expect(opened).toEqual([WAITING_RUN]);
+        const without = show(WorkflowRunPage, {context: pageContext(WAITING_RUN), session});
+        await flushPromises();
+        expect(without.find("[data-workflow-requests]").exists()).toBe(false);
+    });
+
     it("出错的运行写一句为什么", async () => {
         const session = sampleRuns({record: () => undefined});
         const wrapper = show(WorkflowRunPage, {context: pageContext("run-failed"), session});

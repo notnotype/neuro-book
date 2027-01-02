@@ -30,6 +30,7 @@ export interface MountedEditorArea {
     readonly host: Component;
     readonly group: Component;
     readonly head: Component;
+    readonly titleTool: Component;
 }
 
 /**
@@ -51,6 +52,7 @@ export function mountEditorArea(provider: EditorAreaProvider, text: TextResolver
         setup: (props) => () => h("p", {"class": "p-[var(--space-4)] text-[var(--status-danger)]", "role": "alert", "data-workbench-editor-failed": ""}, text.t(workbenchText("editorArea.failed", {reason: props.error.message}))),
     });
     const Nothing = defineComponent({name: "EditorAreaHostAbsent", inheritAttrs: false, setup: () => () => null});
+    const NoTitleTool = defineComponent({name: "EditorTitleToolAbsent", inheritAttrs: false, setup: (_, {slots}) => () => slots.trigger?.({menu: false})});
     let loading: Promise<EditorAreaParts> | null = null;
     const load = (): Promise<EditorAreaParts> => {
         loading ??= provider.load();
@@ -61,6 +63,7 @@ export function mountEditorArea(provider: EditorAreaProvider, text: TextResolver
         group: markRaw(defineAsyncComponent({loader: async () => (await load()).group, loadingComponent: Loading, errorComponent: Failed, delay: 0})),
         // 头也没有地方显示加载与失败：内容那边已经写了。
         head: markRaw(defineAsyncComponent({loader: async () => (await load()).head ?? Nothing, errorComponent: Nothing, delay: 0})),
+        titleTool: markRaw(defineAsyncComponent({loader: async () => (await load()).titleTool ?? NoTitleTool, errorComponent: Nothing, delay: 0})),
     };
 }
 

@@ -56,6 +56,14 @@ export function captureDialogOrigin(now: number = performance.now()): DialogOrig
     return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
 }
 
+export type DialogTargetFrom = {readonly x: number; readonly y: number; readonly scale: number};
+
+/** 调用方指定的来处（例如标题栏里的一本小书）：起点就是它，中心重合、缩到和它一样高；量不出来（不在画面上）为 null。 */
+export function dialogTargetFrom(panel: {left: number; top: number; width: number; height: number}, target: {left: number; top: number; width: number; height: number}): DialogTargetFrom | null {
+    if (target.width === 0 || target.height === 0 || panel.height === 0) return null;
+    return {x: target.left + target.width / 2 - (panel.left + panel.width / 2), y: target.top + target.height / 2 - (panel.top + panel.height / 2), scale: target.height / panel.height};
+}
+
 /** 面的矩形（视口坐标）和触发点算出入场起点相对终点的位移：从面中心指向触发点。 */
 export function dialogOriginOffset(panelRect: {left: number; top: number; width: number; height: number}, origin: DialogOrigin | null): DialogOffset {
     if (origin === null) return {x: 0, y: 0};
@@ -70,6 +78,8 @@ export type DialogOriginOptions = {
     readonly panel: () => HTMLElement | null;
     /** 面板的位置已经定下来：量矩形要等它，否则量到的是挪动之前的位置（浮动窗口打开时先量尺寸再居中）。缺省总是就绪。 */
     readonly ready?: () => boolean;
+    /** 面从哪个元素长出来、收回哪里；给了就不看按下与焦点，找不到或不在画面上时照旧。 */
+    readonly target?: () => Element | null;
 };
 
 /**
@@ -84,20 +94,41 @@ export function useDialogOrigin(options: DialogOriginOptions): {style: ComputedR
     trackDialogOrigin();
     const origin = shallowRef<DialogOrigin | null>(null);
     const offset = shallowRef<DialogOffset | null>(null);
+    const scale = shallowRef(ORIGIN_FROM_SCALE);
+
+    /** 按指定的来处重算起点；用布局尺寸而不是变换后的矩形，面正缩放着时也量得准。没有指定或量不到时返回 false。 */
+    const aim = (element: HTMLElement): boolean => {
+        const target = options.target?.() ?? null;
+        if (target === null) return false;
+        const rect = element.getBoundingClientRect();
+        // 缩放绕中心，中心加上没变换过的宽高就是终点的矩形。
+        const [width, height] = [element.offsetWidth, element.offsetHeight];
+        const from = dialogTargetFrom({left: rect.left + (rect.width - width) / 2, top: rect.top + (rect.height - height) / 2, width, height}, target.getBoundingClientRect());
+        if (from === null) return false;
+        offset.value = {x: from.x, y: from.y};
+        scale.value = from.scale;
+        return true;
+    };
 
     watch(options.open, (open) => {
-        if (!open) return;
+        if (!open) {
+            // 开着时窗口可能改过大小、来处可能挪过：收回去之前重量一次。
+            const element = options.panel();
+            if (element !== null) aim(element);
+            return;
+        }
         origin.value = captureDialogOrigin();
         offset.value = null;
+        scale.value = ORIGIN_FROM_SCALE;
     }, {immediate: true});
 
     watch(() => (options.open() && (options.ready?.() ?? true) ? options.panel() : null), (element) => {
-        if (element === null || origin.value === null || offset.value !== null) return;
+        if (element === null || offset.value !== null || (origin.value === null && options.target === undefined)) return;
         // `ready` 变真时，定下来的位置还只在状态里：宿主定位的观察者与这一个在同一轮 post 刷新里先后跑，面板的 left、top 要等
         // 这一轮刷新里接着的那次渲染才写进 DOM。现在量，量到的是挪动之前的位置（浮动窗口第一次打开时是左上角的初始位置）。
         // nextTick 在整轮刷新（含它触发的渲染）之后才 resolve，仍在浏览器绘制第一帧之前。
         void nextTick(() => {
-            if (options.panel() !== element || !options.open() || origin.value === null || offset.value !== null) return;
+            if (options.panel() !== element || !options.open() || offset.value !== null || aim(element) || origin.value === null) return;
             offset.value = dialogOriginOffset(element.getBoundingClientRect(), origin.value);
         });
     }, {flush: "post", immediate: true});
@@ -107,7 +138,7 @@ export function useDialogOrigin(options: DialogOriginOptions): {style: ComputedR
         return {
             "--nb-dialog-from-x": `${String(offset.value.x)}px`,
             "--nb-dialog-from-y": `${String(offset.value.y)}px`,
-            "--nb-dialog-from-scale": String(ORIGIN_FROM_SCALE),
+            "--nb-dialog-from-scale": String(scale.value),
             "--nb-dialog-enter-duration": "var(--motion-dialog)",
             "--nb-dialog-enter-ease": "var(--ease-layout)",
             "--nb-dialog-leave-duration": "var(--motion-dialog-leave)",

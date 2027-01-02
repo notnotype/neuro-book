@@ -23,15 +23,17 @@ const NO_PANELS: ReadonlySet<string> = new Set();
  * 头都在外框里，内容从头下面开始。工具面板的头是固定高度（`panelHeadHeights`）；编辑组的头是标签栏加可能有的提示条，是实测的，没有头时是 0。
  * `headless` 是此刻叶里不画头的工具面板，内容从叶的上边开始：画成并成一行的分节（头在区域的入口条里，输出 47），以及视图自绘头的浮动窗
  * （docs/specs/workbench/views.md 输出 19 的“自绘头”，头是视图画在内容顶上的）。由表面给，它决定离开、最大化过渡里画成什么。
+ * 右栏的视图关掉时留到收起的过渡走完（`leave`，docs/specs/ui/nested-grid.md 输出 155）：不留的话内容先没了，剩一块空地慢慢合上。
  */
-export function layoutContents(doc: LayoutDoc, editorHeadHeight: (panel: string) => number = () => 0, headless: ReadonlySet<string> = NO_PANELS, options?: {readonly auxiliaryStrip?: boolean}): GridContentInput[] {
+export function layoutContents(doc: LayoutDoc, editorHeadHeight: (panel: string) => number = () => 0, headless: ReadonlySet<string> = NO_PANELS, options?: {readonly auxiliaryStrip?: boolean; readonly hidden?: ReadonlySet<string>}): GridContentInput[] {
     const headHeight = panelHeadHeights(doc, options);
     return Object.entries(doc.panels).flatMap(([id, panel]): GridContentInput[] => {
+        const leave = panel.role === "tool" && regionOf(doc, id) === "auxiliarybar" ? {leave: "retain" as const} : {};
         const insetTop = panel.role === "editor" ? editorHeadHeight(id) : headless.has(id) ? 0 : headHeight(id);
         // 空的编辑组也要一块内容：空态的提示在里面。
         const empty: GridContentInput[] = panel.role === "editor" && (panel.tabs.length === 0 || panel.active === null) ? [{key: `editor:${id}`, leaf: id, insetTop, active: true}] : [];
         // 场景里没有属于它的标签时（`scene-projection.ts`）标签都在、没有一个活动：画空态，标签的内容照样停放着。
-        return [...empty, ...panel.tabs.map((tab) => ({key: tabKey(tab), leaf: id, insetTop, active: panel.active === tabKey(tab)}))];
+        return [...empty, ...panel.tabs.map((tab) => ({key: tabKey(tab), leaf: id, insetTop, active: panel.active === tabKey(tab), ...leave}))];
     });
 }
 
@@ -51,6 +53,8 @@ export interface VisibilityFacts {
     readonly railed?: ReadonlySet<PanelName>;
     /** 右栏出现第一层区域切换栏（投影的 `strips` 含 `auxiliarybar`）：右栏顶节退为第二层紧凑头高。 */
     readonly auxiliaryStrip?: boolean;
+    /** 场景里不画的面板：分节的头高按剩下几节算（`panelHeadHeights`）。 */
+    readonly sceneHidden?: ReadonlySet<string>;
 }
 
 /** 投影里并进入口条的分节（输出 47）：它们的头在区域的入口条里。 */
@@ -71,7 +75,7 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
     const doc = hiddenRegionsAtZero(recorded);
     const visible = new Set<string>();
     const floating = new Set(doc.floats.map((float) => float.panel));
-    const headHeight = panelHeadHeights(doc, {auxiliaryStrip: facts.auxiliaryStrip});
+    const headHeight = panelHeadHeights(doc, {...(facts.auxiliaryStrip === undefined ? {} : {auxiliaryStrip: facts.auxiliaryStrip}), ...(facts.sceneHidden === undefined ? {} : {hidden: facts.sceneHidden})});
     for (const [id, panel] of Object.entries(doc.panels)) {
         // 浮动窗不在呈现尺寸里：活动标签就算可见，被别的窗盖住、别的面板最大化时也算（提案第 6 节）。
         if (panel.active !== null && floating.has(id)) {
@@ -97,8 +101,16 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
  * 只列这一节：别的容器的分节此刻不显示，几节的容器借不出视图段（`railState` 同一个条件），都不为它们多加载；没声明视图段的视图加载了也没有东西借给侧轨，照旧第一次有效可见才加载。
  * `declaresRail` 不加载视图就能答（注册表的 `railOf`，看交付的声明）。放不下被收走、被最大化盖住的不算隐藏，不在此列。
  */
-export function standbyViews(doc: LayoutDoc, declaresRail: (viewId: string) => boolean, persistent: (viewId: string) => boolean = () => false): ReadonlySet<string> {
+export function standbyViews(doc: LayoutDoc, declaresRail: (viewId: string) => boolean, persistent: (viewId: string) => boolean = () => false, headsCollapsed: (viewId: string) => boolean = () => false): ReadonlySet<string> {
     const views = new Set<string>();
+    // 收成标题行、头上仍有自己的入口的视图（`VIEW_HEAD_COLLAPSED`）：当前容器里收着的那几节，区域没有隐藏时。
+    for (const region of VIEW_LOCATIONS) {
+        const anchor = doc.panels[regionAnchor(doc, region) ?? ""];
+        if (anchor === undefined || anchor.hidden === true || anchor.collapsed === true) continue;
+        for (const section of regionSections(doc, region)) {
+            if (section.container === anchor.activeContainer && section.viewId !== null && isSectionCollapsed(doc, section.panel) && headsCollapsed(section.viewId)) views.add(section.viewId);
+        }
+    }
     // 常驻的视图段（ui/workbench-layout.md 输出 50）：右栏当前容器借不出视图段时，侧轨借给常驻的那个视图，它不在当前容器也要加载。
     const right = doc.panels[regionAnchor(doc, "auxiliarybar") ?? ""];
     if (right !== undefined) {
@@ -298,13 +310,14 @@ const structureKeys = new WeakMap<LayoutDoc, string>();
 /**
  * 拖动的结构键（输出 32）：树的拓扑、标签集合与各区域的当前容器。尺寸、活动标签变了不算。
  * 当前容器在里面：判定的几何是拿起时量的（ADR 0046 决策 5），命令切走容器之后看得见的分节换了，旧几何指着的已经不是屏幕上的东西。
+ * `without` 是拿起来才开的那扇窗：它是手势自己放进去的，不算布局变了。
  */
-export function layoutStructureKey(doc: LayoutDoc): string {
-    const known = structureKeys.get(doc);
+export function layoutStructureKey(doc: LayoutDoc, without: string | null = null): string {
+    const known = without === null ? structureKeys.get(doc) : undefined;
     if (known !== undefined) return known;
     const shape = (node: LayoutDoc["tree"]["root"]): unknown => (node.kind === "leaf" ? node.id : [node.id, node.children.map(shape)]);
     const active = Object.values(doc.panels).flatMap((panel) => (panel.name === undefined || panel.entries === undefined ? [] : [[panel.name, panel.activeContainer ?? null]])).sort();
-    const key = JSON.stringify([shape(doc.tree.root), doc.floats.map((float) => float.panel).sort(), Object.values(doc.panels).flatMap((panel) => panel.tabs.map(tabKey)).sort(), active]);
-    structureKeys.set(doc, key);
+    const key = JSON.stringify([shape(doc.tree.root), doc.floats.map((float) => float.panel).filter((panel) => panel !== without).sort(), Object.entries(doc.panels).flatMap(([id, panel]) => (id === without ? [] : panel.tabs.map(tabKey))).sort(), active]);
+    if (without === null) structureKeys.set(doc, key);
     return key;
 }

@@ -7,6 +7,11 @@ export {default as AgentConversationView} from "./AgentConversationView.vue";
 export {default as AgentSessionList} from "./AgentSessionList.vue";
 // 设置页预览状态栏用同一个组件（显隐、次序与窄时收起都是它自己的算法）。
 export {default as AgentStatusBar} from "./composer/AgentStatusBar.vue";
+// 稿纸上的行内编辑器也能补充、排队与选模型：排队区与模型选择器用同一份，不另画。
+export {default as AgentQueuedMessages} from "./composer/AgentQueuedMessages.vue";
+export {default as AgentRoleModelPicker} from "./composer/AgentRoleModelPicker.vue";
+export {provideAgentView} from "./host";
+export {useAgentText} from "./text";
 // 外部 Agent 的审批不在对话里：应用把停靠区单独浮在页面上。
 export {default as AgentDock} from "./wizard/AgentDock.vue";
 export type {ViewAction} from "./view-action";

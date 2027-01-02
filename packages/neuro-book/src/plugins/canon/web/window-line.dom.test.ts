@@ -1,6 +1,6 @@
 /**
  * 窗口在看的线（docs/specs/canon/author-ui.md 输出 34）接在进程内的真实世界服务上：一主一子两条线，状态栏条目、公开状态与条目页的
- * 读取跟着窗口的线，标签标题不跟；分叉撤销以后回到按章节自动。
+ * 读取跟着窗口的线，标签标题不跟；分叉撤销以后回到跟着当前章。
  */
 
 import {mkdir, rm, writeFile} from "node:fs/promises";
@@ -80,7 +80,7 @@ function bare(id: string, chapter: string, key: number): StoryChangeDraft {
 }
 
 describe("窗口在看的线", () => {
-    it("一主一子：状态栏写按章节自动；选了子线，条目页按子线读、标签标题仍是缺省位置的名字；分叉撤销以后回到按章节自动", async () => {
+    it("一主一子：状态栏写跟着当前章；选了子线，条目页按子线读、标签标题仍是缺省位置的名字；分叉撤销以后回到跟着当前章", async () => {
         venue = await canonNodeWorld(tmp);
         const standIn = pageStandIn();
         const used = services();
@@ -107,33 +107,40 @@ describe("窗口在看的线", () => {
         expect(item.declaration).toMatchObject({alignment: "right", command: {id: "nbook.canon.pick-line"}, when: {requires: ["nbook.canon/lineReady"]}});
         await waitUntil("读到线表，有两条线", () => used.state("nbook.canon/lineReady") === true && used.reads().lineOptions.value.length === 2);
         expect(used.reads().lineOptions.value).toEqual([{id: "main", name: null, depth: 0}, {id: line, name: "回溯以后", depth: 1}]);
-        expect(port.t(item.implementation.text())).toBe("故事线：按章节自动");
+        expect(port.t(item.implementation.text())).toBe("故事线：跟着当前章");
         expect(used.state("nbook.canon/line")).toBe("");
+        // 没有固定看哪条线，或固定在主线：标题栏不写线名。
+        expect(used.state("nbook.canon/linePinned")).toBe(false);
+        used.reads().setLine("main");
+        expect(used.state("nbook.canon/linePinned")).toBe(false);
+        used.reads().setLine("");
 
         const page = standIn.page<EntryPageState>(ENTRY_PAGE);
         const component: Component = await page.load();
         const context: EditorPageContext<EntryPageState> = {recent: [], arg: starId, state: reactive({...page.initialState!(starId), tab: "text"})};
         const wrapper = mount(component, {props: {context}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
-        // 缺省位置是第 2 章末尾，按章节自动读的是主线。
+        // 缺省位置是第 2 章末尾，跟着当前章读的是主线。
         await waitUntil("主线上的值", () => wrapper.find("button[data-value]:not([role=radio])").exists() && wrapper.find("button[data-value]:not([role=radio])").text().includes("900"));
         expect(page.title!(starId)).toBe("星瑾");
-        // 页头的时光胶囊：按章节自动时写这一页实际读的线。
+        // 页头的时光胶囊：跟着当前章时写这一页实际读的线。
         expect(wrapper.get("[data-time-capsule]").text()).toContain("第 2 章 · 主线");
 
         used.reads().setLine(line);
         expect(used.state("nbook.canon/line")).toBe(line);
+        expect(used.state("nbook.canon/linePinned")).toBe(true);
         expect(port.t(item.implementation.text())).toBe("故事线：回溯以后");
         await waitUntil("子线上的值", () => wrapper.find("button[data-value]:not([role=radio])").text().includes("500"));
         expect(wrapper.text()).toContain("星瑾（回溯）");
         // 标签标题按缺省位置、不带窗口的线读。
         expect(page.title!(starId)).toBe("星瑾");
 
-        // 撤掉分叉：子线不在了，回到按章节自动，下一次选线时要说一句。
+        // 撤掉分叉：子线不在了，回到跟着当前章，下一次选线时要说一句。
         const stored = await other.canon.call("object", {ref: {kind: "change", id: ids["tmp:fork"]!}});
         if (!stored.ok) throw new Error(JSON.stringify(stored.failure));
         await publish(other.canon, [{ref: {kind: "change", id: ids["tmp:fork"]!}, after: {...(stored.value.object as StoryChangeDraft), status: "undone"}}]);
-        await waitUntil("回到按章节自动", () => used.state("nbook.canon/line") === "");
+        await waitUntil("回到跟着当前章", () => used.state("nbook.canon/line") === "");
+        expect(used.state("nbook.canon/linePinned")).toBe(false);
         expect(used.reads().lineOptions.value).toEqual([{id: "main", name: null, depth: 0}]);
         expect(port.t(item.implementation.text())).toBe("故事线：主线");
         await waitUntil("回到主线上的值", () => wrapper.find("button[data-value]:not([role=radio])").text().includes("900"));

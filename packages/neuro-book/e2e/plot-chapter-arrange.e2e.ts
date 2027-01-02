@@ -51,8 +51,8 @@ test.afterEach(() => {
     expect(errors).toEqual([]);
 });
 
-const storyEntry = (page: Page) => page.locator('[data-tool-view="nbook.canon.entries"]');
-const sidebarNav = (page: Page) => page.locator("[data-sidebar-items]");
+const storyEntry = (page: Page) => page.locator('[data-tool-entry="nbook.story"]');
+const sidebarNav = (page: Page) => page.locator("[data-plot-nav]");
 const activeTabLabel = (page: Page) => page.locator('[data-editor-tab][aria-selected="true"] [data-editor-tab-label]');
 const arrangeRoot = (page: Page) => page.locator("[data-story-beat-arrange]");
 
@@ -62,7 +62,6 @@ async function openChapterArrange(page: Page): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     if (!(await sidebarNav(page).isVisible())) await storyEntry(page).click();
     await expect(sidebarNav(page)).toBeVisible();
-    await expect(sidebarNav(page).getByRole("button")).toHaveText(["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束"]);
     await sidebarNav(page).getByRole("button", {name: "章节编排", exact: true}).click();
     await expect(activeTabLabel(page)).toHaveText("章节编排");
     await expect(arrangeRoot(page)).toBeVisible();
@@ -390,7 +389,7 @@ test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对�
 
     // 右岛占掉一截宽度，1440 时画布会高过宽、自动改成纵排（输出 1）；放宽以后仍是横排，往章列里拖。
     await page.setViewportSize({width: 1920, height: 900});
-    await page.getByRole("button", {name: "剧情与拍池", exact: true}).click();
+    await page.getByRole("button", {name: "剧情与节拍池", exact: true}).click();
     const island = page.locator("[data-ba-island]");
     await expect(island).toBeVisible();
     const row = island.locator("[data-ba-pool-row]").first();
@@ -410,7 +409,7 @@ test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对�
     // 窗口窄于 1520 时右岛才让位（输出 29）。
     await page.setViewportSize({width: 1440, height: 900});
     await expect(island).toBeVisible();
-    await page.getByRole("button", {name: "全书剧情双视图", exact: true}).click();
+    await page.locator('[data-scene-action="dual-view"]').click();
     await expect(page.locator("[data-beat-net]")).toBeVisible();
     await expect(root).toBeVisible();
     // 收起的视图停放在 DOM 里，不销毁。

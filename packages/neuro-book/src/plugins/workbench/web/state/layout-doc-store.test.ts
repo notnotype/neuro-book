@@ -12,7 +12,7 @@ import type {DeepReadonly} from "@vue/reactivity";
 import {Type} from "typebox";
 
 import {createGrid, GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
-import {barRef, findTreeNode, insertTab, isPanelShown, isSectionCollapsed, moveTabToEdge, moveTabToStrip, panelRef, regionNodeOf, removeTab, setContainerRail, setSiblingShares, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
+import {barRef, findTab, findTreeNode, floatTab, insertTab, isFloating, isPanelShown, isSectionCollapsed, moveTabToEdge, moveTabToStrip, panelRef, regionNodeOf, removeTab, setContainerRail, setSiblingShares, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutResult, PanelName, TabRef} from "@notnotype/nb-workbench-layout";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -29,12 +29,13 @@ import {BUSY_LAYOUT_CATALOG, openLayoutDoc} from "../testing/layout-doc";
 import {regionContainers, regionSections, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
 import {PANEL_HEAD_HEIGHT} from "./layout-constraints";
-import {layoutContents} from "./layout-present";
+import {layoutContents, viewKey} from "./layout-present";
 import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
+import type {ViewDeclaration} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
 import {createLayoutPolicy} from "./layout-constraints";
 import type {LayoutDocStore} from "./layout-doc-store";
-import {fitsSkeleton, INITIAL_EDITOR_PANEL} from "./default-tree";
+import {fitsSkeleton, INITIAL_EDITOR_PANEL, openNewViewSection} from "./default-tree";
 import {LAYOUT_DOC_RECORDS, LAYOUT_TEMPLATE_RECORD} from "./records";
 import {buildSceneCatalog} from "./scene-store";
 import type {SceneEphemeralState} from "./scene-store";
@@ -100,7 +101,7 @@ function sectionOf(store: LayoutDocStore, viewId: string): string {
 const containersIn = (doc: DeepReadonly<LayoutDoc>, region: PanelName): ReadonlyArray<readonly [string, ReadonlyArray<string>]> => regionContainers(doc as LayoutDoc, region).map((container) => [container.id, container.views] as const);
 
 /** 场景里什么都没有临时改过。 */
-const NO_EPHEMERAL: SceneEphemeralState = {sidebarView: {}, auxView: {}, auxFloating: {}, auxPosition: null, marginSheet: {}, stageEditorOpen: false, panelOpen: {}, sidebarHidden: {}, agentRailCollapsed: false, stageContainer: {}};
+const NO_EPHEMERAL: SceneEphemeralState = {zen: null, sidebarView: {}, auxView: {}, lifted: null, arrangement: {}, stageEditorOpen: false, panelOpen: {}, sidebarHidden: {}, agentRailCollapsed: false, stageContainer: {}};
 /** 右栏停靠着、每个区域都在的场景：只有场景里的右栏画侧轨。 */
 const DOCKED_SCENE = buildSceneCatalog([{
     capability: BUILTIN_SCENE_CONTRIBUTIONS[0]!.capability,
@@ -785,6 +786,47 @@ describe("呈现事实", () => {
         expect(store.state.maximized).toBeNull();
     });
 
+    it("场景里点开右岛：窗口窄了先让出左岛，再压窄编辑区，右岛一直开着；关掉右岛左岛回来", async () => {
+        const {store} = await open();
+        const before = store.actions.document();
+        const scene = buildSceneCatalog([{
+            capability: BUILTIN_SCENE_CONTRIBUTIONS[0]!.capability, id: "test.scene.island", plugin: "test", entry: null, location: "browser",
+            declaration: {...BUILTIN_SCENE_CONTRIBUTIONS[0]!.declaration, primaryRegion: "editor", agentMode: "floating", sidebarContainer: "view:test.side", visibleViews: ["test.side"], sidebarTabs: ["test.side"], onDemandAuxViews: ["test.aux"]},
+        }])[0]!;
+        const opened: SceneEphemeralState = {...NO_EPHEMERAL, auxView: {[scene.id]: "test.aux"}};
+        const shown = () => [store.actions.partVisible("sidebar"), store.actions.partVisible("auxiliarybar")];
+        store.actions.acceptExtent({width: 1440, height: 800});
+        store.actions.acceptSceneProjection({scene, ephemeral: NO_EPHEMERAL});
+        expect(shown()).toEqual([true, false]);
+        // 焦点留在左岛：作者从那里点过去的。
+        store.actions.focusPanel(sectionOf(store, "test.side"));
+        store.actions.acceptSceneProjection({scene, ephemeral: opened});
+        expect(shown()).toEqual([true, true]);
+        for (const width of [840, 640]) {
+            store.actions.acceptExtent({width, height: 800});
+            expect(shown()).toEqual([false, true]);
+        }
+        store.actions.acceptExtent({width: 840, height: 800});
+        store.actions.acceptSceneProjection({scene, ephemeral: NO_EPHEMERAL});
+        expect(shown()).toEqual([true, false]);
+        expect(store.actions.document()).toBe(before);
+    });
+
+    it("场景里拖左岛的宽度：宽度记进布局，底部面板这一刻的高是场景给的、不记；没有收起或拉开任何区域", async () => {
+        const {store, storage} = await open();
+        store.actions.acceptExtent({width: 1440, height: 900});
+        store.actions.acceptSceneProjection({scene: DOCKED_SCENE, ephemeral: {...NO_EPHEMERAL, sidebarHidden: {[DOCKED_SCENE.id]: false}}});
+        const [side, panel] = [presentedRegion(store, "sidebar"), presentedRegion(store, "panel")];
+        const panelSize = regionSize(store.actions.document(), "panel");
+        const before = {...store.state.presented, [side]: {width: 300, height: 640}, [panel]: {width: 800, height: 333}};
+        const result = store.actions.commitGesture(before, {...before, [side]: {width: 222, height: 640}}, {});
+        expect(result).toEqual({sidebar: null, panel: null, panelHeight: null});
+        await settled(store);
+        const saved = await savedDoc(storage, USER);
+        expect(regionSize(saved, "sidebar").width).toBe(222);
+        expect(regionSize(saved, "panel")).toEqual(panelSize);
+    });
+
     it("结构操作之前把呈现尺寸写回意图；手势落账立刻存，区域拖到零记在锚上", async () => {
         const {store, storage} = await open();
         const [side, aux] = [sectionOf(store, "test.side"), sectionOf(store, "test.aux")];
@@ -1223,7 +1265,9 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
                 ...VIEWS,
                 ["test.on-demand", {title: {"zh-CN": "按需", "en-US": "OnDemand"}, icon: "i", location: "auxiliarybar", layout: "scroll", defaultPlaced: false}],
             ]);
-            const {store} = await openLayoutDoc(w, "a", "c", false, catalog, GROUPS);
+            const {store} = await openLayoutDoc(w, "a", "c", false, new Map());
+            store.actions.acceptViewContainers(GROUPS);
+            store.actions.acceptViewCatalog(catalog);
             store.actions.acceptExtent({width: 1440, height: 900});
             expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual(["view:test.x1"]);
             expect(headerOf(store)).toBeNull();
@@ -1399,7 +1443,7 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
 
         /** 消息视图的范围（conversation 输出 57）：缺省 260，200–420，展开时聊天区至少 320。 */
         const BOUNDS = {width: 260, minimum: 200, maximum: 420, chatMinimum: 320};
-        const railed = async (width = 1440, persistent = false) => {
+        const railed = async (width = 1700, persistent = false) => {
             const opened = await open();
             opened.store.actions.acceptRailBounds((viewId) => (viewId === "test.x1" ? {...BOUNDS, ...(persistent ? {persistent} : {})} : null));
             opened.store.actions.acceptExtent({width, height: 900});
@@ -1508,7 +1552,7 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
         });
 
         it("展开着时交出这一刻最多能展开到多宽（`limit`）：预览请求比它宽时生效宽正好是它；轨宽手柄按它触界即停", async () => {
-            const {store} = await railed(1200);
+            const {store} = await railed(1460);
             expect(store.actions.requestRailExpanded(X1, true)).toEqual({ok: true, result: "done"});
             const limit = store.state.rail?.limit ?? 0;
             expect(limit).toBeGreaterThan(260);
@@ -1528,12 +1572,17 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
             expect(store.actions.requestRailExpanded(X1, true)).toEqual({ok: true, result: "too-narrow"});
         });
 
-        it("别的面板最大化时展开：先退出最大化（输出 50 的“预算”）", async () => {
+        it("IDE 里最大化了面板后切进场景：场景里不盖住别的区域，展开侧轨也不清掉 IDE 的最大化（切回 IDE 仍是最大化）", async () => {
             const {store} = await railed();
+            store.actions.acceptSceneProjection(null);
             expect(store.actions.toggleMaximized(INITIAL_EDITOR_PANEL)).toBe(true);
             expect(store.state.maximized).toBe(INITIAL_EDITOR_PANEL);
+            store.actions.acceptSceneProjection({scene: DOCKED_SCENE, ephemeral: {...NO_EPHEMERAL, sidebarHidden: {[DOCKED_SCENE.id]: false}}});
+            expect(store.state.maximized).toBeNull();
             expect(store.actions.requestRailExpanded(X1, true)).toEqual({ok: true, result: "done"});
             expect(store.state.maximized).toBeNull();
+            store.actions.acceptSceneProjection(null);
+            expect(store.state.maximized).toBe(INITIAL_EDITOR_PANEL);
         });
 
         it("视图浮出时意图带进窗、归位时带回；视图的“重置位置”（从别处回到声明的容器）同一次提交清掉它", async () => {
@@ -1789,3 +1838,118 @@ function sizeIn(doc: DeepReadonly<LayoutDoc>, id: string): {width: number; heigh
 function moveFirstTabToEdge(doc: LayoutDoc, target: {readonly kind: "split"; readonly panel: string; readonly edge: "bottom"}): LayoutResult {
     return moveTabToEdge(doc, {tab: "view:test.side", target}, POLICY);
 }
+
+describe("旧右栏视图的一次迁出（views 输出 26）", () => {
+    const view = (location: PanelName, extra: Partial<ViewDeclaration> = {}): ViewDeclaration => ({title: {"zh-CN": "视图", "en-US": "View"}, icon: "i", location, layout: "fill", ...extra});
+    const HUB = "nbook.agent.sessions-hub";
+    const GROUPS: ContainerCatalog = new Map([[HUB, {title: {"zh-CN": "会话", "en-US": "Sessions"}, icon: "i", location: "auxiliarybar"}]]);
+    const COMMON: ReadonlyArray<readonly [string, ViewDeclaration]> = [["nbook.agent.conversation", view("auxiliarybar", {order: 0})], ["test.mine", view("auxiliarybar", {order: 9})]];
+    /** 那些视图还缺省落在右栏时的目录：用它生成旧记录。 */
+    const BEFORE: ViewCatalog = new Map([
+        ...COMMON,
+        ["nbook.plot.chapter-cheat", view("auxiliarybar")],
+        ["nbook.workflow.runs", view("auxiliarybar")],
+        ["nbook.roleplay.radar", view("auxiliarybar")],
+        ["nbook.agent.bot-sessions", view("auxiliarybar", {container: HUB})],
+        ["nbook.agent.session-groups", view("auxiliarybar", {container: HUB})],
+    ]);
+    const NOW_DECLARED: ViewCatalog = new Map([
+        ...COMMON,
+        ["nbook.plot.chapter-cheat", view("auxiliarybar", {defaultPlaced: false})],
+        ["nbook.workflow.runs", view("panel")],
+        ["nbook.roleplay.radar", view("auxiliarybar", {defaultPlaced: false})],
+        ["nbook.agent.bot-sessions", view("auxiliarybar", {container: HUB, defaultPlaced: false})],
+        ["nbook.agent.session-groups", view("auxiliarybar", {container: HUB, defaultPlaced: false})],
+    ]);
+    const auxViews = (store: LayoutDocStore): ReadonlyArray<string> => containersIn(store.state.doc, "auxiliarybar").flatMap(([, views]) => views).sort();
+
+    async function open(w: StorageWorld, client: string, catalog: ViewCatalog) {
+        const window = await openLayoutDoc(w, client, "c", false, new Map());
+        window.store.actions.acceptViewContainers(GROUPS);
+        window.store.actions.acceptViewCatalog(catalog);
+        return window;
+    }
+
+    it("旧记录打开时迁出旧右栏视图、工作流回底部面板并马上写回版本标记；之后拖回右栏的不再移走", async () => {
+        const w = await world();
+        const old = await open(w, "a", BEFORE);
+        const oldDoc = old.store.actions.document();
+        expect(containersIn(oldDoc, "auxiliarybar").length).toBeGreaterThan(1);
+        const opened = await old.storage.open(USER);
+        if (!opened.ok) throw new Error(opened.detail);
+        await opened.handle.save({doc: oldDoc}, {expect: null});
+
+        const next = await open(w, "b", NOW_DECLARED);
+        expect(containersIn(next.store.state.doc, "auxiliarybar").map(([, views]) => views)).toEqual([["nbook.agent.conversation"], ["test.mine"]]);
+        expect(containersIn(next.store.state.doc, "panel").flatMap(([, views]) => views)).toEqual(["nbook.workflow.runs"]);
+        await settled(next.store);
+        expect(await read(next.storage, USER)).toMatchObject({placement: 1});
+        expect(findTab(await savedDoc(next.storage, USER), viewKey("nbook.plot.chapter-cheat"))).toBeNull();
+
+        expect(next.store.actions.apply((doc) => openNewViewSection(doc, "nbook.plot.chapter-cheat", "auxiliarybar", "view:nbook.plot.chapter-cheat")).ok).toBe(true);
+        await next.store.actions.save();
+        const again = await open(w, "d", NOW_DECLARED);
+        expect(auxViews(again.store)).toEqual(["nbook.agent.conversation", "nbook.plot.chapter-cheat", "test.mine"]);
+    });
+
+    it("带版本标记的记录里停在右栏的视图原样保留", async () => {
+        const w = await world();
+        const first = await open(w, "a", BEFORE);
+        await first.store.actions.save();
+        const second = await open(w, "b", NOW_DECLARED);
+        expect(auxViews(second.store)).toContain("nbook.plot.chapter-cheat");
+        expect(auxViews(second.store)).toContain("nbook.workflow.runs");
+    });
+
+    /** 用旧目录生成文档、改一下、按旧格式（不带标记）存进指定记录。 */
+    async function seedOld(w: StorageWorld, record: typeof USER, change: (store: LayoutDocStore) => void): Promise<void> {
+        const old = await open(w, "a", BEFORE);
+        change(old.store);
+        const opened = await old.storage.open(record);
+        if (!opened.ok) throw new Error(opened.detail);
+        const current = await opened.handle.read();
+        await opened.handle.save({doc: old.store.actions.document()}, {expect: current.status === "ok" ? current.revision : null});
+    }
+
+    it("浮动窗里的旧视图不迁", async () => {
+        const w = await world();
+        await seedOld(w, USER, (store) => {
+            expect(store.actions.apply((doc) => floatTab(doc, {tab: viewKey("nbook.plot.chapter-cheat"), rect: {x: 40, y: 40, width: 320, height: 240}}, POLICY)).ok).toBe(true);
+        });
+        const next = await open(w, "b", NOW_DECLARED);
+        const doc = next.store.actions.document();
+        const found = findTab(doc, viewKey("nbook.plot.chapter-cheat"));
+        expect(found !== null && isFloating(doc, found.panel)).toBe(true);
+        expect(auxViews(next.store)).toEqual(["nbook.agent.conversation", "test.mine"]);
+    });
+
+    it("项目里还没有记录时，缺标记的旧模板读入时迁出并写回带标记的模板", async () => {
+        const w = await world();
+        await seedOld(w, LAYOUT_TEMPLATE_RECORD, () => undefined);
+        await w.project(1, []);
+        const next = await openLayoutDoc(w, "b", "c", true, new Map());
+        next.store.actions.acceptViewContainers(GROUPS);
+        next.store.actions.acceptViewCatalog(NOW_DECLARED);
+        expect(auxViews(next.store)).toEqual(["nbook.agent.conversation", "test.mine"]);
+        await settled(next.store);
+        await waitUntil("模板写回", async () => (await read(next.storage, LAYOUT_TEMPLATE_RECORD) as {placement?: number}).placement === 1);
+        expect(findTab(await savedDoc(next.storage, LAYOUT_TEMPLATE_RECORD), viewKey("nbook.plot.chapter-cheat"))).toBeNull();
+    });
+
+    it("用户往会话容器里拖过别的视图时整组不动：顺序、高度与收起原样，别处的旧视图照常迁出", async () => {
+        const w = await world();
+        let arranged: LayoutDoc | null = null;
+        await seedOld(w, USER, (store) => {
+            expect(store.actions.moveView("test.mine", {container: HUB}).ok).toBe(true);
+            const first = viewSection(store.actions.document(), "nbook.agent.bot-sessions");
+            expect(store.actions.setCollapsed(first?.panel ?? "", true).ok).toBe(true);
+            arranged = store.actions.document();
+        });
+        const next = await open(w, "b", NOW_DECLARED);
+        const group = (doc: LayoutDoc): unknown => regionContainers(doc, "auxiliarybar").filter((container) => container.id === HUB)
+            .map((container) => container.sections.map((id) => [id, doc.panels[id]?.tabs, doc.panels[id]?.collapsed ?? false, findTreeNode(doc.tree.root, id)?.node.size]));
+        expect(group(next.store.state.doc as LayoutDoc)).toEqual(group(arranged!));
+        expect(containersIn(next.store.state.doc, "auxiliarybar")).toContainEqual([HUB, ["nbook.agent.bot-sessions", "nbook.agent.session-groups", "test.mine"]]);
+        expect(findTab(next.store.state.doc as LayoutDoc, viewKey("nbook.plot.chapter-cheat"))).toBeNull();
+    });
+});

@@ -16,6 +16,7 @@ import {rubyLexing, type RubyStyle, type RubyToken} from "@notnotype/nb-markdown
 
 import {CODE_EXCLUSIVE} from "../types";
 import type {MarkdownSyntax, MarkWriter, TokenReader, WriteContext} from "../types";
+import {rubySpacingPlugin} from "./ruby-spacing";
 import {wholeRubyPlugin} from "./whole-ruby";
 
 declare module "@tiptap/core" {
@@ -56,7 +57,7 @@ export const MarkdownRuby = Mark.create({
         return [{tag: "ruby", contentElement: (dom) => (dom as HTMLElement).querySelector(".nb-ruby-base") ?? (dom as HTMLElement)}];
     },
     renderHTML({mark, HTMLAttributes}) {
-        return ["ruby", mergeAttributes(HTMLAttributes, {class: "nb-ruby"}), ["span", {class: "nb-ruby-base"}, 0], ["rt", {class: "nb-ruby-text", contenteditable: "false"}, String(mark.attrs.text ?? "")]];
+        return ["ruby", mergeAttributes(HTMLAttributes, {class: "nb-ruby", "data-reading": String(mark.attrs.text ?? "")}), ["span", {class: "nb-ruby-base"}, 0], ["rt", {class: "nb-ruby-text", contenteditable: "false"}, String(mark.attrs.text ?? "")]];
     },
     addCommands() {
         return {
@@ -82,7 +83,7 @@ export const MarkdownRuby = Mark.create({
         };
     },
     addProseMirrorPlugins() {
-        return [wholeRubyPlugin(this.type)];
+        return [wholeRubyPlugin(this.type), rubySpacingPlugin(this.type)];
     },
 });
 

@@ -166,27 +166,62 @@ describe("密钥的两步写入（输出 13）", () => {
 });
 
 describe("模型端口按选择顺序解析（输出 8）", () => {
-    it("审批取快速档、压缩取压缩角色；没绑定是 role-unbound；绑定的模型有密钥才能用；失败带上走到的角色与卡住的服务商", async () => {
-        const store = memoryModelsConfig({providers: [custom("one")], roles: bound({fast: "one/qwen3:8b"})});
+    it("审批取快速档、压缩取压缩角色；非主力没绑定跟主力、主力没绑定才报 role-unbound；绑了但模型没了或没密钥照旧报错不回落", async () => {
+        const store = memoryModelsConfig({providers: [custom("one", {models: [{id: "qwen3:8b", enabled: true, contextWindow: 32_000, reasoning: true}, {id: "fast-m", enabled: true, contextWindow: 32_000}]})], roles: bound({fast: "one/fast-m"})});
         const {core, call} = await start(store);
         const port = core.service.port();
+        // fast 显式绑了但缺密钥：报 no-credentials，带上 fast 与服务商。
         expect(port.resolve(query({purpose: "approval"}))).toEqual({ok: false, code: "no-credentials", role: MODEL_ROLE_IDS.fast, provider: "one"});
-        expect(port.resolve(query({purpose: "compaction"}))).toEqual({ok: false, code: "role-unbound", role: MODEL_ROLE_IDS.compaction});
+        // compaction 没绑定，跟着主力，主力也没绑：报 role-unbound，role 为 main。
+        expect(port.resolve(query({purpose: "compaction"}))).toEqual({ok: false, code: "role-unbound", role: MODEL_ROLE_IDS.main});
         // 会话直接选了模型（不经角色）：只带服务商。
         expect(port.resolve(query({settings: {...CORE, model: "one/qwen3:8b"}}))).toEqual({ok: false, code: "no-credentials", provider: "one"});
         expect(await call("setKey", {provider: "one", value: KEY})).toEqual({ok: true, value: {kind: "stored"}});
-        expect(port.resolve(query({purpose: "approval"}))).toMatchObject({ok: true, info: {id: "one/qwen3:8b"}});
+        expect(port.resolve(query({purpose: "approval"}))).toMatchObject({ok: true, info: {id: "one/fast-m"}});
         expect(port.resolve(query())).toEqual({ok: false, code: "role-unbound", role: MODEL_ROLE_IDS.main});
+
+        // 绑上主力（带思考档）：未绑定的压缩、深度、轻量与按角色选的 role:deep 都跟着主力用同一模型和思考档，不取自己残留的旧档。
+        await call("setRole", {id: "deep", effort: "low"});
+        await call("setRole", {id: "main", model: "one/qwen3:8b", effort: "high"});
+        expect(port.resolve(query({purpose: "compaction"}))).toMatchObject({ok: true, info: {id: "one/qwen3:8b"}, role: MODEL_ROLE_IDS.compaction, defaultEffort: "high"});
+        expect(port.resolve(query({role: "deep"}))).toMatchObject({ok: true, info: {id: "one/qwen3:8b"}, role: "deep", defaultEffort: "high"});
+        expect(port.resolve(query({settings: {...CORE, model: "role:deep"}}))).toMatchObject({ok: true, info: {id: "one/qwen3:8b"}, role: "deep", defaultEffort: "high"});
+        expect(core.service.snapshot().roles.find((item) => item.id === "compaction")).toMatchObject({model: null, status: "ok"});
+
+        // 绑了但模型没了：照旧报 unknown-model，绝不悄悄回落到主力。
+        await call("setRole", {id: "deep", model: "one/gone"});
+        expect(port.resolve(query({role: "deep"}))).toEqual({ok: false, code: "unknown-model", role: "deep"});
+        expect(core.service.snapshot().roles.find((item) => item.id === "deep")).toMatchObject({model: "one/gone", status: "unknown-model"});
     });
 
-    it("第一次绑快速档时压缩跟着它（输出 14）", async () => {
+    it("应用声明的额外内置角色：旧配置打开自动补全、不可删改名、可直接绑定并跟随主力", async () => {
+        const extraBuiltins = [{id: "tiny", axis: "gradient" as const}, {id: "fast", axis: "gradient" as const}, {id: "main", axis: "gradient" as const}, {id: "deep", axis: "gradient" as const}, {id: "compaction", axis: "specialist" as const}, {id: "prose", axis: "specialist" as const}, {id: "plot", axis: "specialist" as const}];
+        const store = memoryModelsConfig({
+            providers: [custom("one")],
+            roles: {items: [...bound({main: "one/qwen3:8b"}).items, {id: "custom-1", axis: "specialist", name: "写正文", description: "自建", model: null}]},
+        });
+        const {core, call} = await start(store, {}, {builtinRoles: extraBuiltins});
+        await call("setKey", {provider: "one", value: KEY});
+        const ids = core.service.snapshot().roles.map((role) => role.id);
+        expect(ids).toEqual(["tiny", "fast", "main", "deep", "compaction", "prose", "plot", "custom-1"]);
+        expect(core.service.snapshot().roles.find((role) => role.id === "prose")).toMatchObject({builtin: true, model: null, status: "ok"});
+        expect(core.service.port().resolve(query({role: "plot"}))).toMatchObject({ok: true, info: {id: "one/qwen3:8b"}, role: "plot"});
+        expect(await call("removeRole", {id: "prose"})).toMatchObject({ok: false, code: "builtin-role"});
+        expect(await call("removeRole", {id: "plot"})).toMatchObject({ok: false, code: "builtin-role"});
+        expect(await call("setRole", {id: "plot", model: "one/qwen3:8b"})).toEqual({ok: true, value: null});
+        expect(store.roles.read().items.find((role) => role.id === "plot")?.model).toBe("one/qwen3:8b");
+        expect(store.roles.read().items.find((role) => role.id === "custom-1")?.name).toBe("写正文");
+    });
+
+    it("第一次绑快速档时不顺手改动压缩角色（输出 14）", async () => {
         const store = memoryModelsConfig({providers: [custom("one")]});
         const {call} = await start(store);
         expect(await call("setRole", {id: "fast", model: "one/qwen3:8b"})).toEqual({ok: true, value: null});
-        expect(store.roles.read().items.find((role) => role.id === "compaction")?.model).toBe("one/qwen3:8b");
+        expect(store.roles.read().items.find((role) => role.id === "fast")?.model).toBe("one/qwen3:8b");
+        expect(store.roles.read().items.find((role) => role.id === "compaction")?.model).toBeNull();
     });
 
-    it("只改档或图标不动绑定：省略的字段不改，null 清除；第一次绑定才让压缩跟着", async () => {
+    it("只改档或图标不动绑定：省略的字段不改，null 清除", async () => {
         const store = memoryModelsConfig({providers: [custom("one")], roles: bound({main: "one/qwen3:8b"})});
         const {call} = await start(store);
         const role = (id: string) => store.roles.read().items.find((item) => item.id === id)!;

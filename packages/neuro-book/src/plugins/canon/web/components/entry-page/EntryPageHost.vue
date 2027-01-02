@@ -109,7 +109,7 @@ const props = defineProps<{
      * 推成了 Promise。
      */
     client: Pick<CanonClient, "call">;
-    /** 窗口在看的线（输出 34）：空串是按章节自动，读取位置不写线。 */
+    /** 窗口在看的线（输出 34）：空串是跟着当前章，读取位置不写线。 */
     windowLine: PageLine;
     /** 模块类型的分页图标（类型声明的 `icon`，没写时通用的“模块”图标，输出 9）。 */
     iconOf: (type: string) => string;
@@ -206,7 +206,7 @@ const status = computed<EntryPageStatus>(() => {
     return view.value.deleted ? "deleted" : "normal";
 });
 
-// 标签标题与面包屑写缺省位置、实际模式下的名字（输出 6），不带窗口的线（输出 34）：按章节自动时就是这一页正在读的那份，只有读的
+// 标签标题与面包屑写缺省位置、实际模式下的名字（输出 6），不带窗口的线（输出 34）：跟着当前章时就是这一页正在读的那份，只有读的
 // 正是那里时才报；窗口选了线时另读一份缺省位置的。
 const headElsewhere = computed(() => windowLine.value !== "" || lockedAt.value !== null);
 const headRead = useWorldRead(world, "entry", () => (headElsewhere.value && chaptersKnown.value ? {id: props.id, position: defaultPosition(chapters.value), mode: "actual" as const} : null));

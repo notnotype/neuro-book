@@ -40,6 +40,23 @@ export const companionsPoint: ContributionPointDefinition = {id: WORKBENCH_COMPA
 /** 搭子浮层的三种形态，同 nb-ui `FloatingShell` 的 `mode`。 */
 export type CompanionMode = "float" | "dock" | "collapsed";
 
+/** 轻浮窗没拖过大小时的宽；外壳给正文让位也按它。 */
+export const COMPANION_DEFAULT_WIDTH = 400;
+/** 轻浮窗缩放的下限。 */
+export const COMPANION_MIN_SIZE: CompanionSize = {width: 300, height: 320};
+
+/** 轻浮窗拖出来的大小。 */
+export interface CompanionSize {
+    readonly width: number;
+    readonly height: number;
+}
+
+/** 没拖动过的轻浮窗停在哪：离视口右边、底边多远。 */
+export interface CompanionAnchor {
+    readonly right: number;
+    readonly bottom: number;
+}
+
 /** 搭子浮层在视口里的左上角（`float` 形态拖动后的位置）。 */
 export interface CompanionPosition {
     readonly x: number;

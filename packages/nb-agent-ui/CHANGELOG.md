@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 导出 `AgentQueuedMessages` 与 `useAgentText`：对话以外的输入框也能用同一份待发消息列表与叫法。它加了 `compact`，放在宿主自己的框里时去掉底色与边框。
+- `AgentRequestTrace` 能看不属于会话的请求：行上给 `task`（`RequestTraceTask`）就按那一次运行分组，筛选条多一项“后台任务”。`RequestTraceRow.session` 改为可选，`RequestTraceFacets` 要多给 `taskKinds`（没有就给空数组）。
 - `AgentMessagesList`、`AgentSessionPanel` 加 `toolsTarget`：宿主把标题行里的一个位置给它们时，搜索收成那里的一枚放大镜，点开才有输入框，加号、过滤与新建也在那里，名单不再占一行。`AgentSessionPanel` 另 expose `focusSearch()`。
 - 会话、联系人与聊天的条目加可选的 `host`（`AgentHostView`）：行上画一枚由谁托管的小标，不给就空着。
 - 导出 `startsTurnGroup(message)`：这条消息是不是一轮的开头。宿主只把最近一段历史交给视图时按它选起点，不把一轮切成两半。

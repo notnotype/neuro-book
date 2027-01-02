@@ -84,7 +84,7 @@ describe("作者用的目标表（goals.md 输出 6）", () => {
             know: {type: "nbook.plot.knowing", version: 1, enabled: true, fields: {知情: [], 听过的说法: null}},
             rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: [{id: xia, 态度: "还在生气", 起因: null, 称呼: "哥哥"}]}},
         }}});
-        expect(personGoals(w.view(), "actual", end("ch2"), jin)).toEqual({goals: [], attitudes: [{object: xia, 态度: "还在生气", notReduced: false, 起因: null, 称呼: "哥哥"}]});
+        expect(personGoals(w.view(), "actual", end("ch2"), jin)).toEqual({goals: [], attitudes: [{object: xia, 态度: "还在生气", notReduced: false, 起因: null, 称呼: "哥哥", 关系: null, 备注: null}]});
     });
 });
 

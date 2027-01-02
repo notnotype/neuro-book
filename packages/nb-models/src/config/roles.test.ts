@@ -7,7 +7,8 @@ import {Value} from "typebox/value";
 
 import {MODEL_ROLES} from "@notnotype/nb-harness/kit/shapes";
 
-import {BUILTIN_ROLES, DEFAULT_ROLES, MODEL_ROLE_IDS, RolesSchema} from "./shapes";
+import {BUILTIN_ROLES, DEFAULT_ROLES, defaultRolesFor, MODEL_ROLE_IDS, RolesSchema} from "./shapes";
+import {normalizeRoles} from "./normalize";
 
 const builtinIds = new Set(BUILTIN_ROLES.map((role) => role.id));
 
@@ -24,5 +25,21 @@ describe("内置角色", () => {
         expect(DEFAULT_ROLES.items.map((role) => role.id)).toEqual(BUILTIN_ROLES.map((role) => role.id));
         expect(DEFAULT_ROLES.items.every((role) => role.model === null)).toBe(true);
         expect(Value.Check(RolesSchema, DEFAULT_ROLES)).toBe(true);
+    });
+
+    it("旧设置补全应用声明的新内置专精角色：插在已有内置专精之后，不丢自建角色、不与同名自建角色冲突", () => {
+        const appBuiltins = [...BUILTIN_ROLES, {id: "prose", axis: "specialist" as const}, {id: "plot", axis: "specialist" as const}];
+        const legacy = {
+            items: [
+                ...defaultRolesFor(BUILTIN_ROLES).items.map((role) => (role.id === "main" ? {...role, model: "one/m"} : role)),
+                {id: "custom-1", axis: "specialist" as const, name: "写正文", description: "用户自己建的", model: "one/custom"},
+            ],
+        };
+        const upgraded = normalizeRoles(legacy, appBuiltins);
+        expect(upgraded.items.map((role) => role.id)).toEqual(["tiny", "fast", "main", "deep", "compaction", "prose", "plot", "custom-1"]);
+        expect(upgraded.items.find((role) => role.id === "main")?.model).toBe("one/m");
+        expect(upgraded.items.find((role) => role.id === "prose")).toEqual({id: "prose", axis: "specialist", name: "", description: "", model: null});
+        expect(upgraded.items.find((role) => role.id === "plot")).toEqual({id: "plot", axis: "specialist", name: "", description: "", model: null});
+        expect(upgraded.items.find((role) => role.id === "custom-1")).toEqual({id: "custom-1", axis: "specialist", name: "写正文", description: "用户自己建的", model: "one/custom"});
     });
 });

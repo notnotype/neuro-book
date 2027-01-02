@@ -358,6 +358,33 @@ describe("canon.revisions 输出 11、12：还原与依赖（场景 3）", () =>
         expect(second.world.dependents(first.revision.id)).toEqual([first.revision.id, second.revision.id]);
     });
 
+    test("一步步往回撤：还原过的修订与它的补偿抵消，不挡着还原更早的一次；补偿又被还原（重做）以后重新算数", () => {
+        const edit = (from: World, value: number) => {
+            const next = structuredClone(from.data.entries.get("e1")!);
+            next.init.data.panel!.fields.存款 = value;
+            return ok(from.publish(request([{ref: {kind: "entry", id: "e1"}, after: next}], {baseVersion: from.version}), "t"));
+        };
+        const deposit = (world: World): unknown => world.data.entries.get("e1")!.init.data.panel!.fields.存款;
+        const undo = (from: World, target: string) => from.revert(target, false, {requestId: `undo-${target}-${String(from.version)}`, by: {kind: "author"}}, "t") as WriteResult;
+        const first = edit(start(), 50000);
+        const second = edit(first.world, 60000);
+        const third = edit(second.world, 70000);
+
+        const one = ok(undo(third.world, third.revision.id));
+        const two = ok(undo(one.world, second.revision.id));
+        const three = ok(undo(two.world, first.revision.id));
+        expect([one, two, three].map((item) => deposit(item.world))).toEqual([60000, 50000, 40000]);
+
+        // 重做第三次写入：它重新算数，不能越过它去还原第二次。
+        const redone = ok(undo(one.world, one.revision.id));
+        expect(deposit(redone.world)).toBe(70000);
+        expect(undo(redone.world, second.revision.id)).toEqual({ok: false, failure: {code: "has-dependents", dependents: [third.revision.id]}} as unknown as WriteResult);
+
+        // 补偿还原的是更早的一次：它恢复的值不能被盖掉。
+        const both = ok(second.world.revert(first.revision.id, true, {requestId: "undo-both", by: {kind: "author"}}, "t") as WriteResult);
+        expect(undo(both.world, second.revision.id)).toEqual({ok: false, failure: {code: "has-dependents", dependents: [both.revision.id]}} as unknown as WriteResult);
+    });
+
     test("章序调整不能还原", () => {
         const result = start().reorder(new ChapterOrder(["ch3", "ch1", "ch2"]), "t", "r");
         if (result === null || !result.ok) throw new Error("no reorder");

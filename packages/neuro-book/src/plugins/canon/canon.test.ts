@@ -32,7 +32,7 @@ import type {CanonClient, CanonEvent, CanonProject} from "./shared/contracts";
 import {publish, serverPlugins, until, version, windowOf} from "./testing/harness";
 import {CANON_PROBE_ID, createCanonProbeProjectPlugin, PROBE_BROKEN_TAG, PROBE_DIAGNOSTIC, PROBE_MARK, PROBE_RECORD, PROBE_TAG} from "./testing/probe-plugin";
 import {venueScenario} from "./testing/venue-scenario";
-import {canonBrowserPlugin} from "./web/plugin";
+import {canonBrowserPluginWithoutBookPage} from "./testing/browser-plugin";
 
 let tmp = "";
 
@@ -503,7 +503,7 @@ describe("canon.project：世界服务在项目子进程里", () => {
             {identity: {location: "browser", instanceId: "browser-unbound", client: "profile-9"}, stopSignal: new AbortController().signal, emergency: () => undefined},
             {
                 capabilities: [{id: "window.project", key: windowProjectKey, create: () => ({project: null})}],
-                plugins: [canonBrowserPlugin, {id: "app.writer", entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: canonClientKey}], activate: (context) => {
+                plugins: [canonBrowserPluginWithoutBookPage, {id: "app.writer", entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: canonClientKey}], activate: (context) => {
                     unbound = context.services.require(canonClientKey);
                     return {};
                 }}]}],

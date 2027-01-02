@@ -39,7 +39,8 @@ describe("工作流渲染层的样式 token", () => {
             declaringTexts: ["theme.css", "tokens.css", "styles.css"].map((name) => stripStyleComments(readFileSync(join(nbUiSource, name), "utf8"))),
             declared: nbColorwayVarKeys,
             // 楷体只有 nbook 主题声明（packages/nb-ui/themes/nbook/vars.css），用到的地方都带缺省字体。
-            hostVars: new Set(["--font-emphasis"]),
+            // 右下角让位的宽度由宿主按自己摆的东西给（WorkflowRunShell.md），用到的地方缺省为 0。
+            hostVars: new Set(["--font-emphasis", "--run-shell-corner-reserve"]),
             runtimePrefixes: ["--tw-"],
         })).toEqual([]);
     });

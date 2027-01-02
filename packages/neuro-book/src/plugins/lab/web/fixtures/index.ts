@@ -13,6 +13,11 @@ import type NeuroBookLockup from "nbook/ui/brand/NeuroBookLockup.vue";
 import type NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
 import type NeuroBookMood from "nbook/ui/brand/NeuroBookMood.vue";
 import type JsonViewer from "nbook/ui/JsonViewer.vue";
+import type LineCharsInput from "nbook/ui/LineCharsInput.vue";
+import type BookGroup from "nbook/ui/book-dialog/BookGroup.vue";
+import type BookRow from "nbook/ui/book-dialog/BookRow.vue";
+import type SidebarFind from "nbook/ui/sidebar/SidebarFind.vue";
+import type SidebarModes from "nbook/ui/sidebar/SidebarModes.vue";
 import type HighlightedText from "nbook/ui/settings/HighlightedText.vue";
 import type SettingsDisclosureRow from "nbook/ui/settings/SettingsDisclosureRow.vue";
 import type SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
@@ -25,6 +30,7 @@ import type SettingsRow from "nbook/ui/settings/SettingsRow.vue";
 import type SkillChip from "nbook/ui/SkillChip.vue";
 import type FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import type TitleActions from "nbook/ui/menus/TitleActions.vue";
+import type SceneActionStrip from "nbook/ui/menus/SceneActionStrip.vue";
 import {localeSetting} from "nbook/plugins/settings/shared/contracts";
 import {appearanceSetting} from "nbook/plugins/workbench/shared/contracts";
 
@@ -237,6 +243,62 @@ export const labFixtures: LabFixture[] = [
             {id: "empty", label: "空对象", input: {props: {readOnly: false, maxHeight: 320}, model: {value: {}}}},
         ], load: async () => (await import("./JsonViewerFixture.vue")).default,
     }),
+    defineSubjectFixture<typeof LineCharsInput>({
+        component: "LineCharsInput",
+        events: ["update"],
+        writeBack: {update: {layer: "props", key: "value"}},
+        scenes: [
+            {id: "chars", label: "固定每行 34 字", input: {props: {value: 34, fullText: "铺满", label: "每行字数"}}},
+            {id: "full", label: "铺满", input: {props: {value: "full", fullText: "铺满", label: "每行字数"}}},
+            {id: "unset", label: "未设过（跟随默认）", input: {props: {value: null, fullText: "铺满", unsetText: "默认 34", label: "每行字数"}}},
+            {id: "disabled", label: "禁用", input: {props: {value: 34, fullText: "铺满", disabled: true, label: "每行字数"}}},
+        ],
+        subject: () => import("nbook/ui/LineCharsInput.vue"),
+    }),
+    defineLabFixture<typeof SidebarFind>({
+        component: "SidebarFind", scenes: [
+            {id: "open", label: "开着：盖住标题，右边三枚按钮不动", input: {props: {open: true, label: "查找章节", placeholder: "章名、章号或拍点", closeLabel: "关闭查找"}, model: {modelValue: "第12章"}}},
+            {id: "empty", label: "刚打开，还没输入", input: {props: {open: true, label: "Find a chapter", placeholder: "Title, number or beat", closeLabel: "Close search"}, model: {modelValue: ""}}},
+            {id: "closed", label: "收着", input: {props: {open: false, label: "查找章节", placeholder: "章名、章号或拍点", closeLabel: "关闭查找"}, model: {modelValue: ""}}},
+        ], load: async () => (await import("./SidebarFindFixture.vue")).default,
+    }),
+    defineLabFixture<typeof BookGroup>({
+        component: "BookGroup",
+        slots: ["default", "actions"],
+        scenes: [
+            {id: "titled", label: "标题、说明与两行", input: {props: {title: "历法与起始日", note: "只影响这本书"}, slots: {default: true}}},
+            {id: "actions", label: "标题右边有操作", input: {props: {title: "当前配置预览"}, slots: {default: true, actions: true}}},
+            {id: "bare", label: "自己画版面，不套卡片", input: {props: {title: "导出格式", bare: true}, slots: {default: true}}},
+        ],
+        load: async () => {
+            const BookRowView = (await import("nbook/ui/book-dialog/BookRow.vue")).default;
+            return createSubjectFixture<typeof BookGroup>((await import("nbook/ui/book-dialog/BookGroup.vue")).default, {
+                class: "w-full",
+                slotPresets: {
+                    default: () => [h(BookRowView, {title: "历法", value: "公历", link: true}), h(BookRowView, {title: "故事起始日", description: "设置后可识别“第 12 天”"})],
+                    actions: () => h("button", {type: "button"}, "展开"),
+                },
+            });
+        },
+    }),
+    defineLabFixture<typeof BookRow>({
+        component: "BookRow",
+        slots: ["default"],
+        scenes: [
+            {id: "link", label: "整行可点", input: {props: {title: "故事时间", value: "公历，未设起始日", link: true}}},
+            {id: "icon", label: "带图标，说明很长时值仍写全", input: {props: {title: "编辑器", description: "单击先看看，双击才留下标签、标签太多时换行、标签下面写出文件路径、排版工具栏、工具栏放在哪里", value: "跟随软件设置", icon: "i-lucide-square-pen", link: true}}},
+            {id: "marked", label: "这本书另设的一项", input: {props: {title: "正文字号", description: "软件默认：16", value: "20", accent: true, marked: true}}},
+            {id: "danger", label: "说明写出错的原因", input: {props: {title: "故事起始日", description: "日期无效：请按“年-月-日”填写", tone: "danger"}}},
+            {id: "control", label: "右边放控件", input: {props: {title: "保存位置", description: "/home/writer/Documents/NeuroBook/changyexing"}, slots: {default: true}}},
+        ],
+        load: async () => createSubjectFixture<typeof BookRow>((await import("nbook/ui/book-dialog/BookRow.vue")).default, {events: ["open"], class: "w-full", slotPresets: {default: () => h("button", {type: "button"}, "复制路径")}}),
+    }),
+    defineLabFixture<typeof SidebarModes>({
+        component: "SidebarModes", scenes: [
+            {id: "entries", label: "目录树与按分类", input: {props: {label: "设定怎么排", options: [{value: "tree", label: "目录树"}, {value: "kind", label: "按分类"}]}, model: {modelValue: "tree"}}},
+            {id: "english", label: "英文", input: {props: {label: "How entries are arranged", options: [{value: "tree", label: "Folders"}, {value: "kind", label: "By category"}]}, model: {modelValue: "kind"}}},
+        ], load: async () => (await import("./SidebarModesFixture.vue")).default,
+    }),
     defineLabFixture<typeof SurfaceTierDemo>({
         component: "SurfaceTierDemo", noInput: "该组件没有可编辑输入",
         scenes: [{id: "default", label: "5 档对照"}],
@@ -276,6 +338,22 @@ export const labFixtures: LabFixture[] = [
             ];
         })(),
         subject: () => import("nbook/ui/menus/TitleActions.vue"),
+    }),
+    defineSubjectFixture<typeof SceneActionStrip>({
+        component: "SceneActionStrip",
+        events: ["run"],
+        scenes: [
+            {id: "writing-closed", label: "写作「本章剧情」：关闭态", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: false, disabledReason: null}]}}},
+            {id: "writing-dot", label: "写作「本章剧情」：待挑稿子安静微点", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: true, disabledReason: null, ariaLabel: "本章剧情，有新稿子待挑"}]}}},
+            {id: "writing-docked", label: "写作「本章剧情」：右岛停靠按下态", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: true, floating: false, badge: null, dot: false, disabledReason: null, ariaLabel: "本章剧情，已打开"}]}}},
+            {id: "writing-floating", label: "写作「本章剧情」：轻浮窗按下态", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: true, floating: true, badge: null, dot: false, disabledReason: null, ariaLabel: "本章剧情，浮窗已打开"}]}}},
+            {id: "writing-compact-dot", label: "写作窄栏纯图标（340–460px）：保留微点", input: {props: {divider: true, compact: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: true, disabledReason: null, ariaLabel: "本章剧情，有新稿子待挑"}]}}},
+            {id: "writing-empty-floating", label: "写作无标签空态原位浮放（带微点）", input: {props: {floating: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: true, disabledReason: null, ariaLabel: "本章剧情，有新稿子待挑"}]}}},
+            {id: "canon-pending", label: "设定「待处理」：2 条待处理与 0 条占位", input: {props: {divider: true, actions: [{id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 2, hasBadge: true, dot: false, disabledReason: null, ariaLabel: "待处理，2 条"}]}}},
+            {id: "disabled", label: "不可用：禁用并说明原因", input: {props: {divider: true, actions: [{id: "cheat", title: "本章剧情", icon: "i-lucide-panel-right", pressed: false, badge: null, dot: false, disabledReason: "先打开一章正文"}]}}},
+            {id: "english", label: "英文界面（Chapter plot + quiet dot）", input: {props: {divider: true, actions: [{id: "cheat", title: "Chapter plot", icon: "i-lucide-panel-right", pressed: false, floating: false, badge: null, dot: true, disabledReason: null, ariaLabel: "Chapter plot, new drafts ready"}]}}},
+        ],
+        subject: () => import("nbook/ui/menus/SceneActionStrip.vue"),
     }),
     defineLabFixture<typeof InlineChip>({
         component: "InlineChip",

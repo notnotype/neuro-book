@@ -255,6 +255,7 @@ export default {
             title: "Choose a model",
             sessionOnly: "Applies to this session only",
             unbound: "No model chosen",
+            followMain: "Follow Main",
             specialist: "Specialized tasks",
             search: "Search models or providers",
             noMatch: "No matching models",
@@ -854,6 +855,9 @@ export default {
             all: "All",
             clear: "Clear filters",
             allSessions: "All sessions",
+            task: "Background task",
+            allTasks: "All",
+            oneRun: "One run",
             untitled: "Untitled conversation",
         },
         purpose: {

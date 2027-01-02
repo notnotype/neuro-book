@@ -51,6 +51,7 @@ export const UNDO_COMMAND = "nbook.edit.undo";
 export const REDO_COMMAND = "nbook.edit.redo";
 export const FIND_COMMAND = "nbook.edit.find";
 export const REPLACE_COMMAND = "nbook.edit.replace";
+export const RETURN_TO_WRITING_COMMAND = "nbook.editor.return-to-writing";
 export const GO_TO_LINE_COMMAND = "nbook.editor.go-to-line";
 
 const EDITOR = editorText("categories.editor");
@@ -63,6 +64,7 @@ const HIT_REVEAL_ARGS = Type.Object({
     rawEnd: Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER}),
     matchedText: Type.Optional(Type.String()),
     matchCase: Type.Optional(Type.Boolean()),
+    glow: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 
 const OPEN_ARGS = Type.Object({
@@ -136,6 +138,7 @@ export const EDITOR_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommand
     [REDO_COMMAND]: {category: EDIT, description: "Redo the latest undone edit in the active editor.", args: NO_ARGS, effect: "write", when: when("active", "writable"), expose: {agent: "never"}},
     [FIND_COMMAND]: {category: EDIT, description: "Open the find bar of the active editor and focus it.", args: NO_ARGS, effect: "read", when: when("canFind"), keybinding: "Mod+F", expose: {agent: "never"}},
     [REPLACE_COMMAND]: {category: EDIT, description: "Open the find bar of the active editor with its replace row.", args: NO_ARGS, effect: "read", when: when("canFind"), keybinding: "Mod+H", expose: {agent: "never"}},
+    [RETURN_TO_WRITING_COMMAND]: {category: EDITOR, description: "Move the caret back to where the author last typed in the active document and scroll there.", args: NO_ARGS, effect: "read", when: when("hasWritingPlace"), keybinding: "Alt+B", expose: {agent: "never"}},
     // 参数由面板的 `:N` 合成，不在候选里摆一个要手写 JSON 的半成品动作。
     [GO_TO_LINE_COMMAND]: {category: EDITOR, description: "Move the caret to a one-based line in the specified active document.", args: GO_TO_LINE_ARGS, effect: "read", when: when("active", "lineNavigation"), expose: {human: false, agent: "auto"}},
 };
@@ -321,6 +324,12 @@ export function editorCommands(area: Readonly<ShallowRef<EditorArea | null>>, so
         [REDO_COMMAND]: run((current) => edit(current, "redo")),
         [FIND_COMMAND]: run((current) => find(current, false)),
         [REPLACE_COMMAND]: run((current) => find(current, true)),
+        [RETURN_TO_WRITING_COMMAND]: run((current) => {
+            const writing = current.activeHandle.value?.writing;
+            if (writing === undefined || !writing.known.value) return unavailable(editorText("state.hasWritingPlace.reason"));
+            writing.reveal();
+            return {ok: true, value: null};
+        }),
         [GO_TO_LINE_COMMAND]: run((current, args) => {
             const {target, line} = args as Static<typeof GO_TO_LINE_ARGS>;
             const document = current.activeDocument.value;

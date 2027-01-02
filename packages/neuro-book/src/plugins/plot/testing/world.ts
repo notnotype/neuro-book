@@ -199,13 +199,13 @@ export class PlotWorld {
 
     /** 一条决策：待定建好，有 `conclusion` 时再由作者来源转成已定。返回正式 id。 */
     decision(text: string, extra: Partial<Decision> & {conclusion?: string} = {}): string {
-        // 结论、理由、约束、标注（守卫）只在已定时起作用，新建的待定决策不能带。
-        const {conclusion, reason, constraints, risks, marks, ...rest} = extra;
+        // 结论、选中的一组、理由、约束、标注（守卫）只在已定时起作用，新建的待定决策不能带。
+        const {conclusion, chosen, reason, constraints, risks, marks, ...rest} = extra;
         const id = `tmp:d${String(++this.#sequence)}`;
         const created = this.publish([{ref: {kind: "decision", id}, after: {id, text, status: "pending", about: [], hints: [], ...rest}}])[id]!;
         if (conclusion === undefined) return created;
         const stored = this.world.data.decisions.get(created)!;
-        const request: WriteRequest = {requestId: `plot-${String(++this.#sequence)}`, by: {kind: "author"}, what: "edit", title: "定", baseVersion: this.world.version, puts: [{ref: {kind: "decision", id: created}, after: {...stored, status: "decided", conclusion, ...(reason === undefined ? {} : {reason}), ...(constraints === undefined ? {} : {constraints}), ...(risks === undefined ? {} : {risks}), ...(marks === undefined ? {} : {marks})}}]};
+        const request: WriteRequest = {requestId: `plot-${String(++this.#sequence)}`, by: {kind: "author"}, what: "edit", title: "定", baseVersion: this.world.version, puts: [{ref: {kind: "decision", id: created}, after: {...stored, status: "decided", conclusion, ...(chosen === undefined ? {} : {chosen}), ...(reason === undefined ? {} : {reason}), ...(constraints === undefined ? {} : {constraints}), ...(risks === undefined ? {} : {risks}), ...(marks === undefined ? {} : {marks})}}]};
         const result = this.world.publish({...request, authorizations: [signAuthorization(request, created, "pending→decided")]}, "t");
         if (!result.ok) throw new Error(JSON.stringify(result.failure));
         this.world = result.world;
@@ -235,3 +235,5 @@ export const present = (who: string): CastMember => ({who, role: "present"});
 export const learns = (point: string, degree?: "knows" | "suspects"): Mark => ({kind: `${PLOT_PLUGIN_ID}.presentLearns`, version: 1, point, ...(degree === undefined ? {} : {degree})});
 export const addRow = (person: string, point: string, row: Record<string, unknown>): Patch => ({op: "listAdd", at: {entry: person, path: "know.知情"}, value: {id: point, ...row}});
 export const setSub = (person: string, point: string, sub: string, value: unknown): Patch => ({op: "set", at: {entry: person, path: `know.知情[${point}].${sub}`}, value});
+/** 细纲里讲到的一次，写明这一章里的先后。 */
+export const outlineTold = (id: string, order: number): TellingDraft => ({source: "outline", chapter: id, anchor: "细纲", order});

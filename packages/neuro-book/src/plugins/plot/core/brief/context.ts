@@ -9,7 +9,7 @@ import {compareIds, resolveRecord} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, Mark, Mode, PluginRecord, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
 import {DEFAULT_SECRECY, ENTRY_TYPES, MARK_IDS, RECORD_IDS, type Secrecy} from "../../shared/declarations";
-import {allTellings, isPositionFailure} from "../change-index";
+import {allTellings, isPositionFailure, isWrittenTelling} from "../change-index";
 import type {InstructionSnapshot} from "../../shared/instructions";
 
 /** 一份简报读的框架。 */
@@ -73,11 +73,12 @@ export function plansOf(frame: Frame, chapter: string): StoryChange[] {
             .filter((change) => change.status === "active" && change.certainty !== "idea" && change.nature !== "fork")
             .map((change) => [change.id, change] as const),
     );
+    const here = allTellings(view).filter((item) => item.owner.kind === "change" && item.telling.chapter === chapter && item.telling.edge === undefined);
+    // 分几处讲的，这一章写到了一处就算写过，与细纲、细纲页的按钮同一个判断。
+    const written = new Set(here.filter(isWrittenTelling).map((item) => item.owner.id));
     const picked = new Map<string, {change: StoryChange; order: number}>();
-    for (const item of allTellings(view)) {
-        if (item.owner.kind !== "change" || item.telling.chapter !== chapter || item.telling.edge !== undefined) continue;
-        const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && item.located.kind === "lost");
-        if (!unwritten) continue;
+    for (const item of here) {
+        if (written.has(item.owner.id) || (item.telling.source !== "outline" && item.telling.source !== "chapter")) continue;
         const change = eligible.get(item.owner.id);
         if (change === undefined) continue;
         const order = item.telling.order ?? Number.MAX_SAFE_INTEGER;
@@ -114,18 +115,12 @@ export function defaultPovOf(view: CanonReadView, chapter: string): string | nul
 
 /** 本章计划的参与者（去重，同一个人按出现的先后；`who` 与 `as` 都记下）。 */
 export function participantsOf(plans: readonly StoryChange[]): Participant[] {
-    const seen = new Set<string>();
-    const result: Participant[] = [];
-    for (const plan of plans) {
-        for (const member of plan.cast ?? []) {
-            const key = `${member.who ?? ""}|${member.label ?? ""}|${member.as ?? ""}|${member.role}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            result.push({...(member.who === undefined ? {} : {who: member.who}), ...(member.label === undefined ? {} : {label: member.label}), ...(member.as === undefined ? {} : {as: member.as}), role: member.role});
-        }
-    }
-    return result;
+    return distinctParticipants(plans.flatMap((plan) => (plan.cast ?? []).map((member) => ({...(member.who === undefined ? {} : {who: member.who}), ...(member.label === undefined ? {} : {label: member.label}), ...(member.as === undefined ? {} : {as: member.as}), role: member.role}))));
 }
+
+/** 去重，按出现的先后。 */
+export const distinctParticipants = (all: readonly Participant[]): Participant[] =>
+    [...new Map(all.map((member) => [`${member.who ?? ""}|${member.label ?? ""}|${member.as ?? ""}|${member.role}`, member] as const)).values()];
 
 const secrecyOf = (frame: Frame, id: string, mode: Mode): Secrecy | null => {
     const stored = frame.view.object({kind: "entry", id}) as {type?: string; deleted?: boolean} | undefined;

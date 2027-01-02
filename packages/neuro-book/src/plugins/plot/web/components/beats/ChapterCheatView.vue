@@ -1,36 +1,76 @@
 <script setup lang="ts">
 /**
- * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或轻浮窗，IDE 模式里停靠或浮动。跟着正在编辑的章走，
- * 三个页签：细纲与拍卡、伏笔账本、人物与知情。数据怎么算见 `beats/chapter-cheat.ts`。
+ * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或浮窗，IDE 模式里停靠或浮动。跟着正文走：光标在哪一章的稿面里就是哪一章。七页：
+ * 粗纲、节拍、细纲、人物、设定、伏笔；这一章有稿子时末尾隔竖线多一页稿子。合同见 docs/specs/plot/author-ui.md 输出 33 到 41。
  */
-import {computed, nextTick, onMounted, ref, useTemplateRef, watch} from "vue";
-import type {Ref} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, useTemplateRef, watch} from "vue";
+import type {Ref, WritableComputedRef} from "vue";
 
-import {MAIN_LINE} from "@notnotype/nb-canon/schema";
-import {GREGORIAN} from "@notnotype/nb-time";
-import {Button, DropdownMenu, IconButton, OverlayScrollbar, Select, Tabs, Textarea, ViewSwitch} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData, SelectOption, ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
-import {playContentEnter} from "@notnotype/nb-ui/composables";
-import {useText} from "@notnotype/nb-ui/text-port";
+import {DropdownMenu, IconButton, OverlayScrollbar, Tooltip} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {motionMs, playContentEnter, useActiveSlide, useHoverSlide} from "@notnotype/nb-ui/composables";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
-import {BEAT_TEXT_MAX} from "../../../core/beats/beats";
-import {composeCreateBeatInChapter} from "../../../core/beats/tellings";
-import type {Role} from "../../../core/foreshadowing";
+import {CHAPTER_DRAFT_VIEW} from "../../../shared/sidebar";
+import type {PlotCard} from "../../../shared/sidebar";
 import type {PlotAuthorClient} from "../../author";
-import {useRealBeatEditHost} from "../../beats/beat-edit-host";
-import {parseBinderChapterId} from "../../beats/chapter-address";
-import {chapterBeats, chapterOutline, chapterPlace} from "../../beats/chapter-cheat";
-import type {CheatBeat, CheatForeshadow, ForeshadowGroup} from "../../beats/chapter-cheat";
-import {snapshotName, useChapterReads} from "../../beats/chapter-reads";
+import {CARD_FRAME} from "../../beats/card-frame";
+import {isComposing} from "../../beats/composing";
+import {cardPlaceItems, pickCardPlace} from "../../beats/card-places";
+import type {CardPlaces} from "../../beats/card-places";
+import {keepTyping} from "../../beats/chapter-cheat-session";
+import type {ProseSpot} from "../../beats/chapter-items";
+import {useChapterLoop} from "../../beats/chapter-loop";
+import type {LoopNotice} from "../../beats/chapter-loop";
+import {CHEAT_PANES, migrateCheatPane} from "../../beats/chapter-pane";
+import type {CheatPane, LegacyCheatPane} from "../../beats/chapter-pane";
+import {snapshotName} from "../../beats/chapter-reads";
+import {MATCH_STATUS, useChapterWrite} from "../../beats/chapter-write";
+import type {ChapterWriting, WriteAction} from "../../beats/chapter-write";
+import {useChapterProse} from "../../beats/use-chapter-prose";
+import {useChapterCanon} from "../../beats/use-chapter-canon";
+import type {ChapterCanonSource, ProseTermHit} from "../../beats/use-chapter-canon";
+import {seedsWaiting} from "../../beats/chapter-seeds";
+import {draftPlaceItems, pickDraftPlace} from "../../beats/draft-place";
+import type {DraftPlace} from "../../beats/draft-place";
+import type {FirstChapter} from "../../beats/first-chapter-record";
+import {formatBeatFailure} from "../../beats/canon-bridge";
+import {ROW_MOTION, useHeightFollow} from "../../beats/pane-motion";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
-import {buildBeatIndex, buildWorldView, solveBeatTimes, type BeatState} from "../../beats/story-beat-model";
+import {useOwnChapterPlot, useSharedChapterPlot, viewKey} from "../../beats/use-chapter-plot";
+import type {PlotTarget, ReadPane} from "../../beats/use-chapter-plot";
+import {useDock} from "../../beats/use-dock";
+import {useSplitPanel} from "../../beats/use-split-live";
+import {listOf} from "../../labels";
+import {useKeepFocus} from "../../beats/keep-focus";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
+import ChapterBeatEditor from "./ChapterBeatEditor.vue";
+import ChapterBeatsLeaf from "./ChapterBeatsLeaf.vue";
+import ChapterBriefCard from "./ChapterBriefCard.vue";
+import ChapterCanonPane from "./ChapterCanonPane.vue";
+import ChapterCard from "./ChapterCard.vue";
+import ChapterDraftClash from "./ChapterDraftClash.vue";
+import ChapterDraftDock from "./ChapterDraftDock.vue";
+import ChapterDraftLeaf from "./ChapterDraftLeaf.vue";
+import ChapterFirstGuide from "./ChapterFirstGuide.vue";
+import type {GuideAt} from "./ChapterFirstGuide.vue";
 import ChapterLoop from "./ChapterLoop.vue";
-import StoryBeatNetEdit from "./StoryBeatNetEdit.vue";
+import ChapterMetaOf from "./ChapterMetaOf.vue";
+import ChapterOutlineLeaf from "./ChapterOutlineLeaf.vue";
+import ChapterPeoplePane from "./ChapterPeoplePane.vue";
+import ChapterPrewrite from "./ChapterPrewrite.vue";
+import ChapterProseDock from "./ChapterProseDock.vue";
+import ChapterProsePane from "./ChapterProsePane.vue";
+import ChapterSeedsPane from "./ChapterSeedsPane.vue";
+import ChapterSheetHead from "./ChapterSheetHead.vue";
+import ChapterSplitNote from "./ChapterSplitNote.vue";
+import ChapterSplitPanel from "./ChapterSplitPanel.vue";
+import ChapterSplitStrip from "./ChapterSplitStrip.vue";
+import ChapterSwapAsk from "./ChapterSwapAsk.vue";
+import "./chapter-plot.css";
 
 defineOptions({name: "ChapterCheatView"});
 
@@ -40,14 +80,24 @@ const props = withDefaults(defineProps<{
     beatsStore: PlotBeatsSharedStore;
     /** 当前活动编辑器文件地址（来自 `nbook.editor/activeDocument`）。 */
     activeDocument: Readonly<Ref<string>>;
+    /** 编辑区此刻画在眼前的几章；两章以上时卡头才写章名。 */
+    visibleChapters?: Readonly<Ref<readonly string[]>>;
     /** 在稿面旁边打开因果网并定位这一拍；编辑一拍里要挑拍时也走它。 */
     onOpenCausalNet: (beatId: string) => void;
     /** 在章节编排里看这一章。 */
     onOpenArrange: (chapterId: string) => void;
     /** 右分屏打开章节编排并定位本章。 */
     onOpenArrangeSplit: (chapterId?: string) => void;
-    /** 打开一章的正文。 */
-    onOpenChapter?: (chapterId: string) => void;
+    /** 打开一章的正文；给了 `spot` 时停在那一句。 */
+    onOpenChapter?: (chapterId: string, spot?: ProseSpot) => void;
+    /** 打开一个条目的设定页。 */
+    onOpenEntry?: (entryId: string) => void;
+    /** 打开设定场景新建一条词条。 */
+    onNewEntry?: () => void;
+    /** 在左侧打开的正文编辑器中定位并柔光高亮一处设定词命中。 */
+    onLocateProse?: (chapterId: string, hit: ProseTermHit) => void;
+    /** 「设定」页签读取正文与词表规则的宿主入口。 */
+    canonSource?: ChapterCanonSource | null;
     /** 打开伏笔账本。 */
     onOpenLedger: () => void;
     /** 打开待定与约束。 */
@@ -56,362 +106,834 @@ const props = withDefaults(defineProps<{
     onOpenSecrets?: () => void;
     /** 去设置里配模型（章节体检没有可用的模型时）。 */
     onOpenModels: () => void;
-    /** 面板头给的位置；没有时章号画在自己顶上。 */
-    headSlots?: Pick<ViewHeadSlots, "title" | "end"> | null;
-    /** 放在编排景的右岛里：跟着编排页当前的章走（不看编辑器），不画自己的头，章号写在章名前面。 */
+    /** 打开设置里“拆节拍”那一处；拆不了的地方不给，菜单里没有这一项。 */
+    onOpenSplitSettings?: () => void;
+    /** 面板头给的位置；没有时页签画在自己顶上。 */
+    headSlots?: Pick<ViewHeadSlots, "title" | "afterTitle" | "end"> | null;
+    /** 放在编排景的右岛里：跟着编排页当前的章走（不看编辑器）。 */
     follow?: (() => string | null) | null;
-}>(), {onOpenChapter: undefined, onOpenSecrets: undefined, headSlots: null, follow: null});
+    /** 粗纲怎么摆；这里没有别的摆法时为 null，只留在粗纲页。 */
+    draftPlace?: DraftPlace | null;
+    /** 别的几张卡能不能单独摆；给了它，就和单独摆着的那几扇（`ChapterCardView`）看同一份。 */
+    places?: CardPlaces | null;
+    /** 这位作者记过第一章没有；没给就不画指引。 */
+    firstChapter?: FirstChapter | null;
+    /** 从细纲写出正文；宿主没有写作能力时为 null，不画那个按钮。 */
+    writing?: ChapterWriting | null;
+    /** 以前存下的分页或旧版叠放状态；兼容迁到现行分页。 */
+    initialState?: LegacyCheatPane | null;
+}>(), {visibleChapters: undefined, onOpenChapter: undefined, onOpenEntry: undefined, onNewEntry: undefined, onLocateProse: undefined, canonSource: null, onOpenSecrets: undefined, onOpenSplitSettings: undefined, headSlots: null, follow: null, draftPlace: null, places: null, firstChapter: null, writing: null, initialState: null});
 
 const text = usePlotText();
-const port = useText();
 
-const EMPTY_BEAT_STATE: BeatState = {
-    bookTitle: "",
-    worlds: [{id: MAIN_LINE, name: "主线", parentId: null, forkBeatId: null}],
-    volumes: [],
-    chapters: [],
-    perspectives: [],
-    tags: [],
-    scenes: [],
-    beats: [],
-    tellings: [],
-    decisions: [],
-    time: {calendar: GREGORIAN},
-};
+const LOOP_NOTICE = {checkStale: "cheat.notice.checkStale", checkPending: "cheat.notice.checkPending", checkFailed: "cheat.notice.checkFailed"} as const satisfies Readonly<Record<LoopNotice["kind"], string>>;
 
-// ── 看哪一章：正在编辑的章；编辑的不是章时留着上一次的，或跟着别处选中的那一拍 ──
+// ── 哪一章、这一章的条目与读取、写入：和单独摆着的几张卡共用（`use-chapter-plot.ts`） ──
 
-const pinned = ref<string | null>(null);
-const activeChapter = computed(() => (props.follow === null ? parseBinderChapterId(props.activeDocument.value) : props.follow()));
-watch(activeChapter, (next) => {
-    if (next !== null) pinned.value = next;
-}, {immediate: true});
-
-const loaded = computed(() => props.beatsStore.snapshot.value !== null);
-const beatState = computed<BeatState>(() => {
-    void props.beatsStore.dataRevision.value;
-    return props.beatsStore.beatState(MAIN_LINE) ?? EMPTY_BEAT_STATE;
+const plot = (props.places === null ? useOwnChapterPlot : useSharedChapterPlot)({
+    reads: props.reads, client: props.client, beatsStore: props.beatsStore, activeDocument: props.activeDocument, visibleChapters: props.visibleChapters,
+    follow: props.follow === null ? null : () => props.follow!(),
+    firstChapter: props.firstChapter, places: props.places,
+    onOpenCausalNet: props.onOpenCausalNet, onOpenArrange: props.onOpenArrange, onOpenChapter: props.onOpenChapter, onOpenEntry: props.onOpenEntry,
 });
-const idx = computed(() => buildBeatIndex(beatState.value));
+const {loaded, beatState, idx, chapterId, chapter, viewLine, present, snapshot, chapterNo, chapterFull, readonlyReason, people, names, entryName, items, written, slot, instruct, drafts, session, writes, split, live} = plot;
+const {actor, wholeBook, secret, eager, seeds, outlineReads, peopleReads, outlineView, outlineCount, beatsChanged, outlineChanged, notes, noteCards, peopleView, seedsView, stale, settled} = plot;
+const {expanded, metaOpen, spotlight, openName, onAction, lineItems, pickLine, openChapter, nameOn} = plot;
+const {reply} = writes;
+const {done: splitDone, open: splitOpen, gone: splitGone, state: splitState} = split;
+const beatTexts = computed(() => new Map((snapshot.value?.changes ?? []).map((change) => [change.id, change.text] as const)));
+/** 人物、伏笔换章时先留着上一章的：章名跟着画面上的内容走。 */
+provide(CARD_FRAME, {places: props.places, floating: null, chapter: () => nameOn(shown.value === "people" ? peopleView.value.chapter : shown.value === "seeds" ? seedsView.value.chapter : (chapterId.value ?? ""))});
 
-watch(() => props.beatsStore.selection.value.tellingId, (id) => {
-    if (id === null || activeChapter.value !== null) return;
-    const chapter = beatState.value.tellings.find((telling) => telling.id === id)?.chapterId;
-    if (chapter !== undefined) pinned.value = chapter;
+// ── 稿子：写出来的几版、再改、用哪一版（`use-chapter-prose.ts`）；开写之前交代的一句 ──
+
+/** 按章留着的一格字，关掉面板、刷新以后还在。 */
+const typed = (slotName: string): WritableComputedRef<string> => computed({
+    get: () => session.typing.value[`${slotName}:${chapterId.value ?? ""}`] ?? "",
+    set: (words) => chapterId.value !== null && keepTyping(session, `${slotName}:${chapterId.value}`, words === "" ? null : words),
 });
-
-const chapterId = computed<string | null>(() => {
-    const candidate = activeChapter.value ?? pinned.value;
-    return candidate === null || (loaded.value && !idx.value.chapterById.has(candidate)) ? null : candidate;
+const prewrite = typed("prewrite");
+const refine = typed("refine");
+const {actions: writeActions, labelOf: writeLabel, run: runWrite, status: writeStatus, draft: proseDraft, searching: proseSearching, waitsInProse} = useChapterWrite({
+    text, writing: props.writing, chapterId, beats: computed(() => outlined.value), dock: () => dockSpeaks(),
+    activeDocument: computed(() => props.activeDocument.value),
+    target: computed(() => slot.value?.draft.target ?? null),
+    onStart: () => {
+        if (chapterId.value !== null) keepTyping(session, `prewrite:${chapterId.value}`, null);
+        showPane("prose");
+    },
 });
-const chapter = computed(() => (chapterId.value === null ? null : (idx.value.chapterById.get(chapterId.value) ?? null)));
-const place = computed(() => (chapterId.value === null ? null : chapterPlace(beatState.value, chapterId.value)));
+const prose = useChapterProse({text, chapterId, draft: proseDraft, searching: proseSearching, onUsed: () => {
+    split.fold();
+    writes.hush();
+    showPane("beats");
+}});
 
-/** 正在编辑正文时换章就是换开着的正文，两边不会各看各的；别的时候只换这里看的章。 */
-function goChapter(id: string | null): void {
-    if (id === null) return;
-    if (activeChapter.value !== null && props.onOpenChapter !== undefined) props.onOpenChapter(id);
-    else pinned.value = id;
+// ── 几页：粗纲、节拍、细纲、人物、伏笔，有稿子时多一页稿子 ──
+
+const PANE_OF = {beats: "beats", outline: "outline", relations: "people", knowing: "people", present: "people", wants: "seeds", seeds: "seeds", due: "seeds"} as const satisfies Readonly<Record<PlotCard, CheatPane>>;
+const hasExplicitInitial = props.initialState?.pane !== undefined || props.initialState?.leaf !== undefined;
+const pane = ref<CheatPane>(session.pane.value ?? migrateCheatPane(props.initialState, false));
+/** 首次读完这一章之前还没决定过默认页时，有节拍先看节拍、没有先看粗纲；之后换章保持当前页。 */
+let paneChosen = session.pane.value !== null || hasExplicitInitial;
+/** 粗纲改过、节拍还没跟上（正在拆或没拆成时不重复点亮页签提醒点）。 */
+const draftBehind = computed(() => split.available && split.plan.value.before && split.behind.value && !live.working.value && !live.splitting.value && splitState.value.kind !== "failed");
+/** 上一章的伏笔还没换下去时照旧，不先灭一下再亮。 */
+const seedsDot = computed<boolean>((before) => (seeds.held.value ? before ?? false : seeds.value.value !== null && seedsWaiting(seeds.value.value.seeds, plot.due.value)));
+interface Tab {
+    readonly value: CheatPane;
+    readonly label: string;
+    readonly icon: string;
+    /** 跟在页名后面的数，比页名轻一档。 */
+    readonly count?: number;
+    readonly dot: string | null;
+    readonly dotKind: string;
 }
-
-watch(() => props.reads.connection.value, (connection) => {
-    if (connection === "no-project") {
-        pinned.value = null;
-        drafts.value = {};
-        added.value = null;
-    }
-    else if (connection === "online" && !loaded.value) void props.beatsStore.ensureLoaded();
+/** 7 页统一用轮廓互异的 Lucide 图标：窄栏藏字只显图标时一眼可辨，且与 plot 卡片图标体系保持一致。 */
+const TAB_ICON = {
+    draft: "i-lucide-pen-line",
+    beats: "i-lucide-list-checks",
+    outline: "i-lucide-list-tree",
+    people: "i-lucide-users",
+    canon: "i-lucide-book-open",
+    seeds: "i-lucide-flag",
+    prose: "i-lucide-file-text",
+} as const satisfies Readonly<Record<CheatPane, string>>;
+/** 稿子排在最后，这一章写过才有；正在写时数还没定，先不写。 */
+const proseTab = computed<readonly Tab[]>(() => {
+    if (!prose.available.value) return [];
+    const writing = prose.live.value !== null;
+    return [{
+        value: "prose", label: text("cheat.prose.tab"), icon: TAB_ICON.prose, dotKind: writing ? "live" : "updated",
+        ...(writing || prose.count.value === 0 ? {} : {count: prose.count.value}),
+        dot: writing ? text("cheat.prose.tabWriting") : pane.value !== "prose" && prose.undecided.value ? text("cheat.prose.tabWaiting") : null,
+    }];
 });
-onMounted(() => {
-    if (props.reads.connection.value !== "no-project") void props.beatsStore.ensureLoaded();
-});
-
-// ── 细纲与拍卡 ──
-
-const beats = computed(() => (chapterId.value === null ? [] : chapterBeats(beatState.value, idx.value, chapterId.value)));
-const written = computed(() => beats.value.filter((item) => item.status === "written").length);
-const outline = computed(() => chapterOutline(beats.value, idx.value));
-const outlineFacts = computed(() => ([
-    ["cheat.outlinePerspective", outline.value.perspectives],
-    ["cheat.outlinePlace", outline.value.places],
-    ["cheat.outlinePeople", outline.value.people],
-] as const).filter(([, values]) => values.length > 0));
-/** 细纲那一段：几拍写着同一句时只念一遍，句末的标点让给分号。 */
-const outlineText = computed(() => [...new Set(outline.value.lines.map((line) => line.replace(/[。；;.]+$/u, "")))].join("；"));
-const outlineOpen = ref(false);
-const selectedBeat = computed(() => props.beatsStore.selection.value.beatId);
-const STATUS_KEY = {written: "cheat.statusWritten", planned: "cheat.statusPlanned", lost: "cheat.statusLost"} as const;
-
-// ── 伏笔、要留意的事、人物与知情：按章从剧情服务读 ──
-
-/** 换成谁的眼睛看“人物与知情”：null 是在场的人都列。 */
-const actor = ref<string | null>(null);
-const {foreshadows, guards, people, stage, candidates, read, failed: readFailed} = useChapterReads({actor, reads: props.reads, client: props.client, beatsStore: props.beatsStore, chapterId, beats, text});
-
-/** 名字前的圆点：这个人有自己的视角时用视角的颜色，没有时留素色。 */
-const hueByName = computed(() => new Map(beatState.value.perspectives.map((item) => [item.name, item.hue])));
-const actorStrip = computed<ViewSwitchOption[]>(() => [{value: null, label: text("cheat.actorEveryone")}, ...stage.value.map((item): ViewSwitchOption => ({value: item.id, label: item.name}))]);
-const pickActor = (id: ViewSwitchValue): void => {
-    actor.value = typeof id === "string" ? id : null;
-};
-/** 从菜单里选的人不在上面那一排时，菜单按钮写他的名字。 */
-const elsewhereActor = computed(() => (actor.value !== null && !stage.value.some((item) => item.id === actor.value) ? actorName.value : null));
-const actorName = computed(() => (actor.value === null ? null : (candidates.value.find((item) => item.id === actor.value)?.name ?? null)));
-const EVERYONE = "everyone";
-const actorItems = computed<DropdownMenuItemData[]>(() => [
-    {id: EVERYONE, type: "radio", group: "actor", label: text("cheat.actorEveryone"), checked: actor.value === null},
-    {id: "sep", label: "", separator: true},
-    ...candidates.value.map((item): DropdownMenuItemData => ({id: `p:${item.id}`, type: "radio", group: "actor", label: item.name, checked: item.id === actor.value})),
+const tabs = computed<readonly Tab[]>(() => [
+    {value: "draft" as const, label: text("cheat.tabWrite"), icon: TAB_ICON.draft, dot: null, dotKind: "draft"},
+    {value: "beats" as const, label: text("cheat.tabBeats"), icon: TAB_ICON.beats, dot: pane.value !== "beats" ? (draftBehind.value ? text("cheat.split.beatsOutdated") : beatsChanged.value ? text("cheat.beatsChanged") : null) : null, dotKind: draftBehind.value ? "beats" : "updated"},
+    {value: "outline" as const, label: text("cheat.tabOutline"), icon: TAB_ICON.outline, dot: pane.value !== "outline" && outlineChanged.value ? text("cheat.outlineChanged") : null, dotKind: "updated"},
+    {value: "people" as const, label: text("cheat.tabPeople"), icon: TAB_ICON.people, dot: null, dotKind: "people"},
+    {value: "canon" as const, label: text("cheat.tabCanon"), icon: TAB_ICON.canon, dot: null, dotKind: "canon"},
+    {value: "seeds" as const, label: text("cheat.tabSeeds"), icon: TAB_ICON.seeds, dot: pane.value !== "seeds" && seedsDot.value ? text("cheat.seedsWaiting") : null, dotKind: "seeds"},
+    ...proseTab.value,
 ]);
-const chooseActor = (id: string): void => {
-    actor.value = id === EVERYONE ? null : id.slice(2);
+const tabHint = (tab: Tab): string => {
+    const base = tab.count === undefined ? tab.label : `${tab.label} ${String(tab.count)}`;
+    return tab.dot === null ? base : [base, tab.dot].join(text("fmt.dot"));
 };
-// 选着的人在这一章还没出场，或被删了：回到在场的人，不留一个选不中的名字。
-watch([read, candidates], ([done]) => {
-    if (done && !readFailed.value && actor.value !== null && actorName.value === null) actor.value = null;
-});
+const activeTab = computed<Tab>(() => tabs.value.find((tab) => tab.value === pane.value) ?? tabs.value[0]!);
+const hiddenAlertDot = computed(() => tabs.value.find((tab) => tab.value !== pane.value && tab.dot !== null) ?? null);
+const compactTabItems = computed<DropdownMenuItemData[]>(() => tabs.value.map((tab) => ({
+    id: tab.value,
+    type: "radio",
+    group: "cheat-pane",
+    label: tab.count === undefined ? tab.label : `${tab.label} ${String(tab.count)}`,
+    iconClass: tab.icon,
+    checked: pane.value === tab.value,
+    ...(tab.dot === null ? {} : {description: tab.dot}),
+})));
 
-const GROUPS = [["planted", "cheat.foreshadowPlanted"], ["echoed", "cheat.foreshadowEchoed"], ["silent", "cheat.foreshadowSilent"]] as const satisfies ReadonlyArray<readonly [ForeshadowGroup, string]>;
-const foreshadowGroups = computed(() => GROUPS.map(([group, title]) => ({group, title: text(title), items: foreshadows.value.filter((item) => item.group === group)})).filter((item) => item.items.length > 0));
-const ROLE_KEY = {plant: "cheat.herePlant", echo: "cheat.hereEcho", mislead: "cheat.hereMislead", partial: "cheat.herePartial", payoff: "cheat.herePayoff"} as const satisfies Readonly<Record<Role, string>>;
-const hereForeshadows = computed(() => foreshadows.value.filter((item) => item.group !== "silent"));
-const chapterAt = computed(() => new Map(beatState.value.chapters.filter((item) => item.order > 0).sort((a, b) => a.order - b.order).map((item, at) => [item.id, at])));
-/** 埋在哪一章、离本章多远、上次在哪提到；一样都读不到时不画这一行。 */
-function foreshadowTrace(item: CheatForeshadow): string {
-    const label = (id: string | null): string | null => (id === null ? null : (idx.value.chapterById.get(id)?.label ?? null));
-    const planted = label(item.plantedIn);
-    const last = item.lastMentioned === item.plantedIn ? null : label(item.lastMentioned);
-    const here = chapterAt.value.get(chapterId.value ?? "");
-    const from = chapterAt.value.get(item.plantedIn ?? "");
-    return [
-        ...(planted === null ? [] : [text("cheat.foreshadowPlace", {chapter: planted})]),
-        ...(last !== null ? [text("cheat.foreshadowLast", {chapter: last})] : planted !== null && here !== undefined && from !== undefined && here > from ? [text("cheat.foreshadowAgo", {count: here - from})] : []),
-    ].join(" · ");
-}
-const DEGREE_KEY = {misbelieves: "cheat.stageMisbelieves", knows: "cheat.stageKnows", suspects: "cheat.stageSuspects", unaware: "cheat.stageUnaware", forgot: "cheat.stageForgot"} as const;
-
-// ── 页签：换页签时内容从那一侧挪进来，换章时只淡入 ──
-
-type Pane = "beats" | "foreshadow" | "people";
-const PANES: readonly Pane[] = ["beats", "foreshadow", "people"];
-const pane = ref<Pane>("beats");
-const tabs = computed(() => [
-    {value: "beats", label: text("cheat.tabBeats"), count: beats.value.length},
-    {value: "foreshadow", label: text("cheat.tabForeshadow"), ...(read.value ? {count: foreshadows.value.length} : {})},
-    {value: "people", label: text("cheat.tabPeople"), ...(read.value ? {count: stage.value.length} : {})},
-]);
 const scroller = useTemplateRef<HTMLElement>("scroller");
-const content = useTemplateRef<HTMLElement>("content");
-function showPane(next: string): void {
-    const from = PANES.indexOf(pane.value);
-    const to = PANES.indexOf(next as Pane);
-    if (to < 0 || to === from) return;
-    pane.value = next as Pane;
-    void nextTick(() => {
-        if (scroller.value !== null) scroller.value.scrollTop = 0;
-        if (content.value !== null) playContentEnter(content.value, {x: to > from ? 1 : -1});
-    });
+const main = useTemplateRef<HTMLElement>("main");
+const toTop = (): void => {
+    if (scroller.value !== null) scroller.value.scrollTop = 0;
+};
+/** 此刻画着的那一页：页签一点就换，内容要读的先等一下（`PATIENCE_MS`），不闪一屏空的。 */
+const shown = ref<CheatPane>(pane.value);
+/** 去过的页留着不拆：展开着的条目、秘密，等着的体检都在。 */
+const visited = ref<ReadonlySet<CheatPane>>(new Set<CheatPane>([pane.value]));
+/** 换过去的时候往哪边挪；旧的滚到哪里（滚动随后归零，旧的那份要在原处淡出）。 */
+const swap = ref({dx: 0, dy: 0, scrolled: 0});
+const SHIFT = 6;
+const swapStyle = (by: {readonly dx: number; readonly dy: number; readonly scrolled: number}): Record<string, number> => ({"--cp-dx": by.dx, "--cp-dy": by.dy, "--cp-scrolled": by.scrolled});
+const PATIENCE_MS = 160;
+function showPane(next: CheatPane): void {
+    // 离开粗纲时立刻把未存的字存下。
+    if (pane.value === "draft" && next !== "draft" && chapterId.value !== null) void drafts.flush(chapterId.value);
+    paneChosen = true;
+    pane.value = next;
+    session.pane.value = next;
 }
-/** 换章的那一下章号亮一下，说明内容跟着换了；第一次出现不亮。 */
-const synced = ref(false);
-watch(chapterId, (next, previous) => {
-    outlineOpen.value = false;
-    addOpen.value = false;
-    if (next === null || previous === null) return;
-    synced.value = true;
-    void nextTick(() => {
-        if (scroller.value !== null) scroller.value.scrollTop = 0;
-        if (content.value !== null) playContentEnter(content.value);
-    });
+function pickTab(next: CheatPane): void {
+    if (next !== pane.value) showPane(next);
+}
+// 外部流程（如开拆自动切到节拍、停下切回粗纲、关窗拦截切到粗纲）改了 `session.pane` 时跟上。
+watch(() => session.pane.value, (next) => {
+    if (next !== null && next !== pane.value) {
+        paneChosen = true;
+        pane.value = next;
+    }
+}, {flush: "sync"});
+// 首次加载完成：没指定过页时，有节拍进节拍页，空章进粗纲页。
+watch(() => loaded.value && chapter.value !== null, (ready) => {
+    if (!ready || paneChosen) return;
+    const initial = migrateCheatPane(props.initialState, items.value.length > 0);
+    paneChosen = true;
+    pane.value = initial;
+    shown.value = initial;
+    visited.value = new Set<CheatPane>([initial]);
+    session.pane.value = initial;
+}, {immediate: true, flush: "sync"});
+const eagerCanon = ref<string | null>(null);
+const canonPaneRef = useTemplateRef<InstanceType<typeof ChapterCanonPane>>("canonPaneRef");
+const canon = useChapterCanon({
+    reads: props.reads,
+    client: props.client,
+    beatsStore: props.beatsStore,
+    chapterId,
+    line: viewLine,
+    active: computed(() => pane.value === "canon" || shown.value === "canon" || (eagerCanon.value !== null && eagerCanon.value === chapterId.value)),
+    presentPeople: present,
+    draftText: computed(() => slot.value?.draft.text ?? ""),
+    source: props.canonSource ?? undefined,
+    text,
 });
-
-// ---------------------------------------------------------------------------
-// 在这里呼出「编辑这一拍」共用窗口（与因果网/编排共用同一份撤销栈与状态）
-// ---------------------------------------------------------------------------
-
-const readonlyReason = computed(() => {
-    const blocked = props.reads.writeBlocked.value;
-    if (blocked !== null) return port.t(blocked);
-    if (props.reads.connection.value !== "online") return text("cheat.offlineReadonly");
-    return null;
-});
-const isReadonly = computed(() => readonlyReason.value !== null);
-
-const editOpen = computed(() => props.beatsStore.editWindow.value.open && props.beatsStore.editWindow.value.owner === "chapter-cheat");
-const editBeatId = computed(() => (editOpen.value ? props.beatsStore.selection.value.beatId : null));
-const editWorldId = computed(() => {
-    const bid = editBeatId.value;
-    return (bid ? idx.value.beatById.get(bid)?.worldId : null) ?? MAIN_LINE;
-});
-const editWorldView = computed(() => buildWorldView(idx.value, editWorldId.value));
-const editTimes = computed(() => solveBeatTimes(idx.value, editWorldView.value));
-const editRef = ref<InstanceType<typeof StoryBeatNetEdit> | null>(null);
-
-const editHost = useRealBeatEditHost({
-    store: props.beatsStore,
-    origin: "chapter-cheat",
-    worldId: editWorldId,
-    beatId: editBeatId,
-    state: beatState,
-    idx,
-    view: editWorldView,
-    times: editTimes,
-    onStartPick: (_kind, beatId) => {
-        // 挑拍要在图上点：关掉这里的编辑窗，到因果网接着做
-        props.beatsStore.closeBeatEditor();
-        props.onOpenCausalNet(beatId);
-    },
-    onGoBeat: (targetBeatId) => {
-        props.beatsStore.select(targetBeatId, "chapter-cheat");
-    },
-    onRestoreDraft: (field, value) => {
-        editRef.value?.restoreDraft(field, value);
-    },
-});
-
-function selectBeat(item: CheatBeat): void {
-    props.beatsStore.select(item.beat.id, "chapter-cheat", item.telling.id);
+function locateCanonHit(payload: {readonly entryId: string; readonly hit: ProseTermHit}): void {
+    const id = chapterId.value;
+    if (id === null) return;
+    if (props.onLocateProse !== undefined) {
+        props.onLocateProse(id, payload.hit);
+    } else {
+        props.onOpenChapter?.(id, {paragraph: payload.hit.paragraph, offset: payload.hit.offset, quote: payload.hit.matchedText});
+    }
 }
-function editBeat(item: CheatBeat): void {
-    selectBeat(item);
-    props.beatsStore.openBeatEditor("chapter-cheat", item.beat.id, "text");
+/** 双向联动：右侧「设定」页签打开且作者点击左侧正文中的设定词（`.nb-mark-name[data-nb-mark-detail]`）时，高亮并展开右侧对应词条卡。 */
+function onProseCanonClick(event: MouseEvent): void {
+    if (shown.value !== "canon") return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const mark = target.closest<HTMLElement>(".nb-mark-name[data-nb-mark-detail]");
+    if (mark === null || mark.closest(".ProseMirror") === null) return;
+    if (!(document.getSelection()?.isCollapsed ?? true)) return;
+    const detail = mark.getAttribute("data-nb-mark-detail")?.trim() ?? "";
+    if (detail === "") return;
+    canonPaneRef.value?.focusEntry(detail.split(/\s+/u));
 }
-function locateInNet(item: CheatBeat): void {
-    selectBeat(item);
-    props.onOpenCausalNet(item.beat.id);
+onMounted(() => document.addEventListener("click", onProseCanonClick));
+onBeforeUnmount(() => document.removeEventListener("click", onProseCanonClick));
+
+const canShow = computed(() => pane.value === "draft" || pane.value === "beats" || pane.value === "canon" || (pane.value === "prose" ? prose.settled.value : settled[pane.value].value));
+/** 人物按点的那一页算，点下去就开始读；别的几页按画着的算。 */
+plot.watchPanes(() => new Set<ReadPane>([...(pane.value === "people" ? ["people" as const] : []), ...(shown.value === "draft" || shown.value === "prose" || shown.value === "canon" ? [] : [shown.value])]));
+let patience: ReturnType<typeof setTimeout> | undefined;
+function reveal(): void {
+    clearTimeout(patience);
+    patience = undefined;
+    const [from, to] = [CHEAT_PANES.indexOf(shown.value), CHEAT_PANES.indexOf(pane.value)];
+    swap.value = {dx: to > from ? SHIFT : -SHIFT, dy: 0, scrolled: scroller.value?.scrollTop ?? 0};
+    // 换页只藏不拆：焦点若留在即将藏起来的旧页里（例如粗纲输入框按 Ctrl+回车开拆），收回到面板本身，避免留在隐藏输入框或掉回 body。
+    if (document.activeElement instanceof Node && main.value?.contains(document.activeElement) === true) {
+        root.value?.focus({preventScroll: true});
+    }
+    visited.value = new Set([...visited.value, pane.value]);
+    shown.value = pane.value;
 }
-function locateInArrange(item: CheatBeat): void {
-    selectBeat(item);
-    props.onOpenArrange(item.telling.chapterId);
+watch([pane, canShow], ([to, ready]) => {
+    if (to === shown.value) {
+        clearTimeout(patience);
+        patience = undefined;
+    } else if (ready) reveal();
+    else patience ??= setTimeout(reveal, PATIENCE_MS);
+}, {flush: "sync"});
+watch(shown, toTop, {flush: "post"});
+onBeforeUnmount(() => clearTimeout(patience));
+function warm(tab: CheatPane): void {
+    if (tab === "people") eager.value = chapterId.value;
+    if (tab === "canon") eagerCanon.value = chapterId.value;
 }
 
-// ── 记一拍：写进本章细纲的末尾 ──
+// ── 按容器实测宽度响应式切态：宽时图标 + 文字，宽度不够整体隐藏文字只显图标；仅连纯图标都塞不下的极端场景才退回下拉 ──
 
-const addOpen = ref(false);
-/** 选择框里“不写视角”的值；视角记录的 id 不会是空串。 */
-const NO_POV = "";
-type AddDraft = {readonly text: string; readonly pov: string; readonly failure: string | null};
-const EMPTY_DRAFT: AddDraft = {text: "", pov: NO_POV, failure: null};
-/** 草稿按章存：写了一半换到别的章，字留在原来那一章，不会记进新的章；存的途中换了章，没写成的原因也落回原来那一章。 */
-const drafts = ref<Readonly<Record<string, AddDraft>>>({});
-function patchDraft(id: string | null, patch: Partial<AddDraft>): void {
-    if (id !== null) drafts.value = {...drafts.value, [id]: {...(drafts.value[id] ?? EMPTY_DRAFT), ...patch}};
-}
-const addDraft = computed(() => (chapterId.value === null ? EMPTY_DRAFT : (drafts.value[chapterId.value] ?? EMPTY_DRAFT)));
-const addText = computed({get: () => addDraft.value.text, set: (value) => patchDraft(chapterId.value, {text: value})});
-const addPov = computed({get: () => addDraft.value.pov, set: (value) => patchDraft(chapterId.value, {pov: value})});
-const addFailure = computed(() => addDraft.value.failure);
-const adding = ref(false);
-const addBox = useTemplateRef<HTMLElement>("addBox");
-const addButton = useTemplateRef<HTMLButtonElement>("addButton");
-const povOptions = computed<SelectOption[]>(() => [{value: NO_POV, label: text("cheat.addBeatNoPov")}, ...beatState.value.perspectives.map((item) => ({value: item.id, label: item.name}))]);
+type TabMode = "full" | "icon" | "picker";
+type IconTier = "wide" | "mid" | "tight";
+const tabStrip = useTemplateRef<HTMLElement>("tabStrip");
+const tabHover = useTemplateRef<HTMLElement>("tabHover");
+const tabMode = ref<TabMode>("full");
+const iconTier = ref<IconTier>("wide");
+const compactTabs = computed(() => tabMode.value === "picker");
+let fullTabsWidth = 0;
+/** 按 `@container` 断点分档缓存纯图标自然宽，避免宽档进 picker 后在窄档被旧宽档缓存困死。 */
+const ICON_MID_MAX_PX = 344;
+const ICON_TIGHT_MAX_PX = 296;
+const iconTierOf = (headWidth: number): IconTier => (headWidth <= ICON_TIGHT_MAX_PX ? "tight" : headWidth <= ICON_MID_MAX_PX ? "mid" : "wide");
+const iconTabsWidth: Record<IconTier, number> = {wide: 0, mid: 0, tight: 0};
+let lastIconTier: IconTier | null = null;
+/** 记录从哪一档掉进 picker：同档位恢复需走滞回防抖，跨到另一档（如缩进极窄档）则按新档位真实容量直接恢复。 */
+let pickerFromTier: IconTier | null = null;
+let headObserver: ResizeObserver | null = null;
+/** 平铺图文时离右端按钮至少留出的空当。 */
+const TAB_BUFFER_PX = 8;
+/** 纯图标态留出最小安全空当，保证 240px 下 7 页（含两位数稿子数）完整平铺不收下拉。 */
+const ICON_BUFFER_PX = 2;
+/** 切回上一档的滞回（18px），防止在临界宽度拖动时来回抖动。 */
+const TAB_HYSTERESIS_PX = 18;
+const FALLBACK_END_PX = 96;
 
-/** 表单收起后焦点回到“记一拍”：表单里的控件没了，焦点会掉到页面上，接着按的 Ctrl+Z 就到不了这个视图。 */
-function focusAddButton(): void {
-    void nextTick(() => addButton.value?.focus({preventScroll: true}));
+function availableTabWidth(header: HTMLElement, strip: HTMLElement): number {
+    const headWidth = header.clientWidth;
+    if (headWidth <= 0) return -1;
+    const endEl = header.querySelector<HTMLElement>(".workbench-panel-head__end, .ccv-more");
+    const endWidth = endEl !== null && endEl.offsetWidth > 0 ? Math.ceil(endEl.offsetWidth) : FALLBACK_END_PX;
+    const headerRect = header.getBoundingClientRect();
+    const stripRect = strip.getBoundingClientRect();
+    const style = getComputedStyle(header);
+    const padRight = Number.parseFloat(style.paddingRight) || 8;
+    const gap = Number.parseFloat(style.columnGap) || 0;
+    // 真实浏览器里直接量页签栏左缘、右内边距与 flex gap；无布局引擎（如 happy-dom）时退回 12 + 12 估算。
+    const leftUsed = headerRect.width > 0 ? Math.max(0, Math.ceil(stripRect.left - headerRect.left)) : 12;
+    const rightUsed = headerRect.width > 0 ? Math.ceil(padRight + gap) : 12;
+    return headWidth - leftUsed - endWidth - rightUsed;
 }
-function closeAdd(): void {
-    addOpen.value = false;
-    focusAddButton();
+
+function resetIconWidthCache(): void {
+    iconTabsWidth.wide = 0;
+    iconTabsWidth.mid = 0;
+    iconTabsWidth.tight = 0;
+    pickerFromTier = null;
 }
-function openAdd(): void {
-    if (addOpen.value) {
-        closeAdd();
+
+function resetTabHover(): void {
+    const hover = tabHover.value;
+    if (hover === null) return;
+    hover.removeAttribute("data-on");
+    hover.style.width = "0px";
+    hover.style.transform = "";
+}
+
+/**
+ * 量出页签条真实的自然内容宽度：真机优先取首尾 `[role="tab"]` 的几何跨度，避免 `nb-ui-hover-slide`
+ * 残留在旧宽档的定位坐标污染 `strip.scrollWidth`；无布局引擎（happy-dom）回退 `strip.scrollWidth`。
+ */
+function naturalStripWidth(strip: HTMLElement): number {
+    const items = strip.querySelectorAll<HTMLElement>("[role='tab']");
+    if (items.length > 0) {
+        const first = items[0]!.getBoundingClientRect();
+        const last = items[items.length - 1]!.getBoundingClientRect();
+        if (last.right > first.left) return Math.ceil(last.right - first.left);
+    }
+    return Math.ceil(strip.scrollWidth);
+}
+
+function measureTabs(): void {
+    const strip = tabStrip.value;
+    if (strip === null) return;
+    const header = strip.closest("header");
+    if (header === null) return;
+    const available = availableTabWidth(header, strip);
+    if (available < 0) {
+        tabMode.value = "full";
         return;
     }
-    addOpen.value = true;
-    undoNoticeId.value = null;
-    if (addText.value === "") {
-        const last = beats.value.at(-1)?.telling.perspectiveId;
-        patchDraft(chapterId.value, {pov: last !== undefined && povOptions.value.some((item) => item.value === last) ? last : NO_POV, failure: null});
-    }
-    void nextTick(() => addBox.value?.querySelector("textarea")?.focus({preventScroll: true}));
-}
-async function addBeat(): Promise<void> {
-    const target = chapterId.value;
-    const words = addText.value.trim();
-    if (target === null || words === "" || adding.value || isReadonly.value) return;
-    const pov = addPov.value;
-    adding.value = true;
-    patchDraft(target, {failure: null});
-    try {
-        const outcome = await props.beatsStore.runWorldWrite({
-            label: text("cheat.addBeat"),
-            origin: "chapter-cheat",
-            line: MAIN_LINE,
-            compose: (ctx) => composeCreateBeatInChapter(ctx, {text: words, chapter: target, perspective: pov === NO_POV ? null : pov}),
-        });
-        if (!outcome.ok) {
-            patchDraft(target, {failure: outcome.reason});
+    const tier = iconTierOf(header.clientWidth);
+    const tierChanged = iconTier.value !== tier;
+    if (tierChanged) {
+        iconTier.value = tier;
+        if (tabMode.value === "icon") {
+            resetTabHover();
+            lastIconTier = tier;
+            // 等新档位（data-icon-tier）生效后再测量紧凑纯图标真实宽度，避免用旧宽档宽度误掉进 picker。
+            void nextTick(measureTabs);
             return;
         }
-        patchDraft(target, EMPTY_DRAFT);
-        // 存的途中换了章：表单已经随换章收起，新的章上不该出现上一章的提示，也不抢焦点。
-        if (chapterId.value !== target) return;
-        if (outcome.revisionId !== undefined) added.value = {chapter: target, revision: outcome.revisionId};
-        closeAdd();
-    } finally {
-        adding.value = false;
+    }
+    if (tabMode.value === "icon" && lastIconTier !== null && lastIconTier !== tier) {
+        resetTabHover();
+    }
+    lastIconTier = tier;
+
+    // 并发触发（如 ResizeObserver 与 attachHeadObserver 同帧连调）时，DOM 可能尚未 flush 最新的 tabMode 或 iconTier；
+    // 必须等 data-tab-mode 与 data-icon-tier 对齐后再采样宽度与决定降级，否则会把旧态宽度误写进 iconTabsWidth 并锁死 picker。
+    const domMode = strip.getAttribute("data-tab-mode");
+    const domTier = strip.getAttribute("data-icon-tier");
+    if (domMode !== tabMode.value || (tabMode.value === "icon" && domTier !== tier)) {
+        void nextTick(measureTabs);
+        return;
+    }
+
+    const measured = naturalStripWidth(strip);
+    if (tabMode.value === "full" && measured > 0) fullTabsWidth = measured;
+    else if (tabMode.value === "icon" && measured > 0) iconTabsWidth[tier] = measured;
+
+    if (tabMode.value === "full") {
+        if (fullTabsWidth > 0 && available < fullTabsWidth + TAB_BUFFER_PX) {
+            tabMode.value = "icon";
+            void nextTick(measureTabs);
+        }
+        return;
+    }
+    if (tabMode.value === "icon") {
+        if (fullTabsWidth > 0 && available >= fullTabsWidth + TAB_BUFFER_PX + TAB_HYSTERESIS_PX) {
+            tabMode.value = "full";
+            return;
+        }
+        const tierWidth = iconTabsWidth[tier];
+        if (tierWidth > 0 && available < tierWidth + ICON_BUFFER_PX) {
+            pickerFromTier = tier;
+            tabMode.value = "picker";
+        }
+        return;
+    }
+    if (fullTabsWidth > 0 && available >= fullTabsWidth + TAB_BUFFER_PX + TAB_HYSTERESIS_PX) {
+        pickerFromTier = null;
+        tabMode.value = "full";
+    } else {
+        // 同档位恢复走滞回防抖；跨到另一档位时直接按新档位实测宽（或先探测）决定是否恢复 icon 态。
+        const tierWidth = iconTabsWidth[tier];
+        const hysteresis = pickerFromTier === tier ? TAB_HYSTERESIS_PX : 0;
+        if (tierWidth === 0 || available >= tierWidth + ICON_BUFFER_PX + hysteresis) {
+            pickerFromTier = null;
+            tabMode.value = "icon";
+            void nextTick(measureTabs);
+        }
     }
 }
-
-// ── 撤销：与因果网、章节编排共用一份撤销栈 ──
-
-/** 刚在这里记下的一拍。 */
-const added = ref<{readonly chapter: string; readonly revision: string} | null>(null);
-/** 栈是几处共用的：栈顶换成别的写入以后，“撤销”收回的就不是这一拍了，那时不给按钮。 */
-const canTakeBack = computed(() => {
-    const top = props.beatsStore.past.value.at(-1);
-    return added.value !== null && added.value.chapter === chapterId.value && top?.kind === "world" && top.revisionId === added.value.revision;
-});
-/** 从这里撤销、重做后共用 store 给的那条提示；别处操作的提示不显示在这里。 */
-const undoNoticeId = ref<number | null>(null);
-const undoNotice = computed(() => {
-    const notice = props.beatsStore.notice.value;
-    return notice !== null && notice.id === undoNoticeId.value ? notice : null;
-});
-/** 正在收回刚记的那一拍：store 先出栈、写完才给提示，中间留着这一行，免得收起又展开。 */
-const takingBack = ref(false);
-async function stepHistory(kind: "undo" | "redo"): Promise<void> {
-    // 只读时不碰栈：写不进去的一步会被 store 从栈里拿掉，恢复连接后就再也撤销不了。
-    if (isReadonly.value || takingBack.value) return;
-    const before = props.beatsStore.notice.value?.id;
-    takingBack.value = kind === "undo" && canTakeBack.value;
-    try {
-        await props.beatsStore[kind]("chapter-cheat");
-        const after = props.beatsStore.notice.value?.id;
-        if (after !== undefined && after !== before) undoNoticeId.value = after;
-    } finally {
-        takingBack.value = false;
-    }
-    // “撤销”按钮随这一行换掉时焦点会掉到页面上；作者已经去了别处就不抢。
-    await nextTick();
-    if (document.activeElement === document.body) focusAddButton();
+function attachHeadObserver(): void {
+    headObserver?.disconnect();
+    headObserver = null;
+    if (typeof ResizeObserver !== "function") return;
+    const header = tabStrip.value?.closest("header") ?? null;
+    if (header === null) return;
+    headObserver = new ResizeObserver(measureTabs);
+    headObserver.observe(header);
+    const endEl = header.querySelector<HTMLElement>(".workbench-panel-head__end, .ccv-more");
+    if (endEl !== null) headObserver.observe(endEl);
+    measureTabs();
 }
-function onKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
-    if ((event.target as Element | null)?.closest?.("input, textarea, [contenteditable='true']")) return;
+/** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。页签要能点，放在标题按钮后面那一格；没有那一格时画在自己顶上。 */
+const headAt = computed(() => {
+    const slots = props.headSlots;
+    return slots && slots.title instanceof HTMLElement && slots.afterTitle instanceof HTMLElement && slots.end instanceof HTMLElement ? {title: slots.title, tabs: slots.afterTitle, end: slots.end} : null;
+});
+onMounted(() => void nextTick(attachHeadObserver));
+onBeforeUnmount(() => headObserver?.disconnect());
+watch(() => [headAt.value?.tabs ?? null, chapter.value !== null] as const, () => void nextTick(attachHeadObserver));
+// 换语言、多出或收掉稿子页、稿子数字位数变化时页签总宽变化：清掉全部档位缓存并重测；
+// 窄栏下不先闪切回 full 再退 icon，仅在 wide 档探测是否恢复图文态。
+watch(() => tabs.value.map((tab) => `${tab.label}${String(tab.count ?? "")}`).join("|"), () => {
+    fullTabsWidth = 0;
+    resetIconWidthCache();
+    const header = tabStrip.value?.closest("header") ?? null;
+    if (header === null || header.clientWidth === 0 || iconTierOf(header.clientWidth) === "wide") {
+        tabMode.value = "full";
+    }
+    void nextTick(measureTabs);
+});
+watch(tabMode, () => {
+    resetTabHover();
+});
+
+useActiveSlide({active: computed(() => (compactTabs.value ? "" : pane.value)), marker: () => tabStrip.value?.querySelector<HTMLElement>("[data-cheat-tab-plate]") ?? null});
+useHoverSlide({group: () => (compactTabs.value ? null : tabStrip.value), block: () => tabHover.value, items: "[role='tab']"});
+/** 页签按方向键换，焦点跟着走。 */
+function onTabKey(event: KeyboardEvent): void {
+    const by = {ArrowRight: 1, ArrowLeft: -1}[event.key];
+    if (by === undefined) return;
     event.preventDefault();
-    void stepHistory(event.shiftKey ? "redo" : "undo");
+    const order = tabs.value.map((tab) => tab.value);
+    const next = order[(order.indexOf(pane.value) + by + order.length) % order.length]!;
+    const strip = (event.currentTarget as HTMLElement).parentElement;
+    showPane(next);
+    void nextTick(() => strip?.querySelector<HTMLElement>(`[data-tab-value="${next}"]`)?.focus());
+}
+/** 从别处（人物卡、细纲条目、草稿里的名字、单独摆着的卡）点过来：换到那一页。 */
+function show(target: PlotTarget): void {
+    if (target.to === "person" || target.to === "secret") showPane("people");
+    else if (target.to === "seeds") showPane("seeds");
+    else if (target.to === "draft") {
+        if (detached.value) {
+            if (target.quote !== null && chapterId.value !== null) session.quote.value = {chapter: chapterId.value, text: target.quote};
+            return;
+        }
+        session.quote.value = null;
+        showPane("draft");
+        void nextTick(() => {
+            toTop();
+            if (target.quote !== null && chapterId.value !== null) session.quote.value = {chapter: chapterId.value, text: target.quote};
+        });
+    } else {
+        showPane("beats");
+        if (target.to === "items") {
+            spotlight.value = target.person;
+            void nextTick(() => root.value?.querySelector('[data-cheat-spot="lit"]')?.scrollIntoView({block: "nearest"}));
+        } else void nextTick(() => {
+            const row = root.value?.querySelector(`[data-cheat-beat="${CSS.escape(target.beat)}"]`);
+            row?.scrollIntoView({block: "center"});
+            row?.querySelector<HTMLElement>("[data-cheat-toggle]")?.focus({preventScroll: true});
+        });
+    }
+}
+plot.attachPanel(show);
+watch(pane, (now) => {
+    if (now !== "beats") spotlight.value = null;
+});
+
+// ── 粗纲与节拍各自独立成页，两张卡均可单独摆 ──
+
+const away = (card: "beats" | "outline"): boolean => props.places?.available === true && props.places.floating(card);
+/** 粗纲单独摆着（浮窗或右岛上下摆）。 */
+const detached = computed(() => props.draftPlace !== null && props.draftPlace.form !== "stacked");
+const draftDetachId = computed(() => (props.draftPlace === null ? undefined : CHAPTER_DRAFT_VIEW));
+const draftSheet = useTemplateRef<HTMLElement>("draftSheet");
+const draftAwayHeight = ref(0);
+watch(detached, (now) => {
+    if (now) draftAwayHeight.value = draftSheet.value?.offsetHeight ?? 0;
+});
+const draftReturning = computed(() => props.places?.returning === "draft");
+const draftGap = computed(() => (draftReturning.value ? `${String(draftAwayHeight.value > 0 ? draftAwayHeight.value : 220)}px` : undefined));
+const chapterSwap = ref({dx: 0, dy: 0, scrolled: 0});
+const draftLeaves = useTemplateRef<HTMLElement>("draftLeaves");
+const beatsLeaves = useTemplateRef<HTMLElement>("beatsLeaves");
+useHeightFollow(() => chapterId.value ?? "", () => draftLeaves.value);
+useHeightFollow(() => chapterId.value ?? "", () => beatsLeaves.value);
+const quoted = computed(() => (session.quote.value !== null && session.quote.value.chapter === chapterId.value ? session.quote.value : null));
+const draftHasText = computed(() => (slot.value?.draft.text.trim() ?? "") !== "");
+
+/** Ctrl+回车：存下，接着就拆。粗纲已经和节拍对上时只存。 */
+function saveAndSplit(id: string): void {
+    void drafts.flush(id);
+    if (split.plan.value.pending > 0 && readonlyReason.value === null && ["idle", "failed", "stopped"].includes(splitState.value.kind)) split.start();
+}
+const boxOf = (selector: string): HTMLTextAreaElement | null =>
+    root.value?.querySelector<HTMLTextAreaElement>(`.ccv-leaf:not(.cp-swap-leave-active) ${selector}`)
+    ?? root.value?.querySelector<HTMLTextAreaElement>(selector)
+    ?? null;
+const wantDraftFocus = ref(false);
+/** 去写粗纲：换到粗纲页，光标放在字后面（粗纲还在读时等读完立刻聚焦）。 */
+function writeDraft(): void {
+    showPane("draft");
+    if (slot.value?.phase === "ready") {
+        wantDraftFocus.value = false;
+        void nextTick(() => boxOf("[data-cheat-draft-text]")?.focus({preventScroll: true}));
+    } else {
+        wantDraftFocus.value = true;
+    }
+}
+watch(() => wantDraftFocus.value && pane.value === "draft" && shown.value === "draft" && slot.value?.phase === "ready", (ready) => {
+    if (!ready) return;
+    wantDraftFocus.value = false;
+    void nextTick(() => boxOf("[data-cheat-draft-text]")?.focus({preventScroll: true}));
+}, {flush: "post"});
+watch(pane, (now) => {
+    if (now !== "draft") wantDraftFocus.value = false;
+});
+/** 聚焦节拍卡末尾的“记一条”。 */
+function focusAddBeat(): void {
+    void nextTick(() => {
+        const box = boxOf("[data-cheat-add-text]");
+        box?.scrollIntoView({block: "nearest"});
+        box?.focus({preventScroll: true});
+    });
+}
+/** 去记一条节拍：换到节拍页，光标在“记一条”里。节拍单独摆着时到那扇窗里。 */
+function noteBeat(): void {
+    if (away("beats")) {
+        plot.callToAdd();
+        return;
+    }
+    showPane("beats");
+    focusAddBeat();
+}
+function onGuideGo(to: "draft" | "beats" | "note"): void {
+    if (to === "draft") writeDraft();
+    else if (to === "note") focusAddBeat();
+    else noteBeat();
+}
+/** 没接模型，先自己记：说明收起，换到节拍页、光标进“记一条”。 */
+function noteSelf(): void {
+    split.fold();
+    noteBeat();
+    if (scroller.value !== null) setTimeout(() => boxOf("[data-cheat-add-text]")?.scrollIntoView({block: "nearest"}), motionMs(scroller.value, "--motion-move"));
+}
+// 刚新建的一章打开以后，光标直接进粗纲：新建完接着就写，不用再点一次。
+watch(() => session.fresh.value !== null && session.fresh.value === chapterId.value && slot.value?.phase === "ready" && chapter.value !== null, (ready) => {
+    if (!ready) return;
+    session.fresh.value = null;
+    writeDraft();
+}, {flush: "post"});
+/** 手里拿着单独摆着的一张停在面板上：先翻到它那一页，看得见松手落在哪。 */
+watch(() => props.places?.returning ?? null, (card) => {
+    if (card !== null) showPane(card === "draft" ? "draft" : PANE_OF[card]);
+});
+
+// ── 发给写手的内容紧跟在细纲卡下面；体检收在“更多”里，过期了、有没处理的在按钮上给一个点 ──
+
+const loop = useChapterLoop({
+    reads: props.reads, client: props.client, chapterId,
+    derivedOutline: computed(() => items.value.map((item) => item.text).join("\n")),
+    nameOf: (target) => snapshotName(props.beatsStore, target),
+    plannedWords: computed(() => slot.value?.draft.target ?? null),
+});
+const loopNotice = computed(() => listOf(loop.notices.value.map((notice) => text(LOOP_NOTICE[notice.kind], notice.kind === "checkPending" ? {count: notice.count} : undefined)), text));
+
+const isStale = computed(() => (shown.value === "people" || shown.value === "seeds") && stale[shown.value].value);
+/** 细纲、人物、伏笔换成另一章的那一下：方向同纸卡，滚动这时才归零（等的时候画面不动）。 */
+const paneSwap = ref({dx: 0, dy: 0, scrolled: 0});
+watch(() => (shown.value === "outline" ? outlineView.value.chapter : shown.value === "people" ? peopleView.value.chapter : shown.value === "seeds" ? seedsView.value.chapter : null), (now, before) => {
+    if (now === null || before === null) return;
+    paneSwap.value = {dx: 0, dy: chapterSwap.value.dy, scrolled: scroller.value?.scrollTop ?? 0};
+    void nextTick(toTop);
+});
+const loopOpen = ref(false);
+const briefOpen = ref(false);
+const briefDrawerId = useId();
+const briefDrawerEl = useTemplateRef<HTMLElement>("briefDrawerEl");
+let briefReturnFocus: HTMLElement | null = null;
+watch(pane, (now) => {
+    if (now !== "outline") briefOpen.value = false;
+});
+watch(briefOpen, (open) => {
+    if (open) {
+        briefReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        void nextTick(() => {
+            briefDrawerEl.value?.querySelector<HTMLElement>("[data-brief-close]")?.focus({preventScroll: true});
+        });
+    } else if (briefReturnFocus !== null) {
+        const target = briefReturnFocus.isConnected ? briefReturnFocus : root.value?.querySelector<HTMLElement>("[data-brief-toggle]") ?? null;
+        briefReturnFocus = null;
+        void nextTick(() => target?.focus({preventScroll: true}));
+    }
+});
+function onDrawerEsc(event: KeyboardEvent): void {
+    if (!briefOpen.value || event.key !== "Escape" || event.defaultPrevented || isComposing(event)) return;
+    event.preventDefault();
+    briefOpen.value = false;
+}
+onMounted(() => document.addEventListener("keydown", onDrawerEsc));
+onBeforeUnmount(() => document.removeEventListener("keydown", onDrawerEsc));
+watch(chapterId, (next, previous) => {
+    briefOpen.value = false;
+    if (next === null || previous == null) return;
+    // 往后翻从下面来，往前翻从上面来，和目录里的先后一致。
+    const order = (id: string): number => idx.value.chapterById.get(id)?.order ?? 0;
+    chapterSwap.value = {dx: 0, dy: order(next) >= order(previous) ? SHIFT : -SHIFT, scrolled: scroller.value?.scrollTop ?? 0};
+    if (shown.value === "draft" || shown.value === "beats") void nextTick(toTop);
+});
+// 第一次读到：占位的位置上淡入。
+watch(() => loaded.value && chapter.value !== null, (ready) => {
+    if (ready) void nextTick(() => main.value !== null && playContentEnter(main.value));
+});
+/** 打开时很快就读到的不画占位。 */
+const slow = ref(false);
+const slowTimer = setTimeout(() => (slow.value = true), PATIENCE_MS);
+onBeforeUnmount(() => clearTimeout(slowTimer));
+
+/** 粗纲卡右上角写字数；空的不写。 */
+const draftCount = computed(() => {
+    const words = [...(slot.value?.draft.text ?? "").replace(/\s+/gu, "")].length;
+    return words === 0 ? null : text("cheat.words", {count: words});
+});
+/** 节拍卡右上角始终看得见有几条、写了几条。 */
+const beatsCount = computed(() => (items.value.length === 0 ? text("cheat.beatsZero") : text("cheat.beatsCount", {total: items.value.length, written: written.value})));
+
+const root = useTemplateRef<HTMLElement>("root");
+/** 细纲里算数的节拍；设想、待定的不写，也就不等它。 */
+const outlined = computed(() => {
+    const outline = plot.outlineReads.value.value;
+    if (outline === null || outline.chapter !== chapterId.value) return null;
+    const read = new Map(items.value.map((item) => [item.beatId, item]));
+    return outline.groups.flatMap((group) => group.beats.flatMap((beat) => {
+        const item = read.get(beat.beat);
+        // 对上正文时世界不收、整条先待定的，还是写到了的那条。
+        return beat.idea || (beat.held && item?.stuck !== true) ? [] : [{id: beat.beat, written: item?.state === "written", retired: item?.retired === true, stuck: item?.stuck === true}];
+    }));
+});
+/** 右岛收起时这里还挂着，要量一下露没露着。 */
+const dockSpeaks = (): boolean => items.value.length > 0 && dock.speaks() && (root.value?.getBoundingClientRect().width ?? 0) > 0 && root.value?.checkVisibility() === true;
+const WRITE_ICON = {write: "i-lucide-feather", match: "i-lucide-text-search", retry: "i-lucide-rotate-ccw"} as const satisfies Readonly<Record<WriteAction, string>>;
+const WRITE_NOTE = {write: "cheat.write.moreNote", match: "cheat.write.matchNote", retry: "cheat.write.retryNote"} as const satisfies Readonly<Record<WriteAction, string>>;
+const writeWays = computed<DropdownMenuItemData[]>(() => writeActions.value.slice(1).map((action) => ({id: action, label: writeLabel(action), description: text(WRITE_NOTE[action]), iconClass: WRITE_ICON[action]})));
+/** 节拍、细纲两页说写正文与对上正文的全部状态；粗纲页只在正在对时借去说一句。 */
+const onBeats = computed(() => pane.value === "beats" || pane.value === "outline");
+const writeSaid = computed(() => {
+    if (onBeats.value) return writeStatus.value;
+    if (pane.value === "draft" && writeStatus.value !== null && writeStatus.value.tone === "busy" && MATCH_STATUS.has(writeStatus.value.id)) return writeStatus.value;
+    return null;
+});
+
+// ── 稿子页的来去；开写之前交代的那一格 ──
+
+const prewriteOpen = ref(false);
+const dockBar = useTemplateRef<HTMLElement>("dockBar");
+const proseUsable = computed(() => props.writing !== null);
+/** 一版都没写出来就回节拍：那句交代放回“交代”里，不用重写。 */
+function leaveFailed(): void {
+    const kept = prose.notice.value?.kept ?? "";
+    if (kept !== "" && prewrite.value === "") prewrite.value = kept;
+    prose.dismiss();
+    showPane("beats");
+}
+// 这一章没有稿子（换到了没写过的章、没写出来又说了知道了）：这一页没有了，回到写之前的那一页。
+watch(() => pane.value === "prose" && loaded.value && chapter.value !== null && prose.known.value && !prose.available.value, (gone) => {
+    if (gone) showPane(items.value.length > 0 ? "beats" : "draft");
+});
+// 离开这一页、收起右岛时，稿纸回到正文：只有在这一页上翻看时才画别的版。
+watch(pane, (_now, before) => {
+    if (before === "prose") prose.leave();
+});
+let islandObserver: ResizeObserver | null = null;
+onMounted(() => {
+    if (!proseUsable.value || typeof ResizeObserver !== "function" || root.value === null) return;
+    islandObserver = new ResizeObserver(([entry]) => {
+        if (entry !== undefined && entry.contentRect.width === 0 && pane.value === "prose") prose.leave();
+    });
+    islandObserver.observe(root.value);
+});
+onBeforeUnmount(() => {
+    islandObserver?.disconnect();
+    if (pane.value === "prose") prose.leave();
+});
+
+/** 开始写正文或对上正文时收起早先的“拆出 N 条”和“刚改了什么”，不挡住正在写、写好了与对上几条。 */
+function startWrite(action: WriteAction): void {
+    split.fold();
+    writes.hush();
+    prewriteOpen.value = false;
+    runWrite(action, {instruction: prewrite.value, review: session.polish.value});
+}
+// 正在写、正在对、刚用了一版或刚对上正文时，早先的编辑回话不再挡在底栏前面。
+watch(() => writeStatus.value?.tone === "busy" || writeStatus.value?.id === "matched" || writeStatus.value?.id === "used", (active) => {
+    if (active) writes.hush();
+}, {flush: "sync"});
+useKeepFocus(() => root.value);
+/** 拆的时候什么时候跟着滚在 `use-split-live.ts`；底栏此刻说哪件事在 `use-dock.ts`。 */
+const splitPanel = useSplitPanel({plot, front: computed(() => (pane.value === "draft" ? "draft" : pane.value === "beats" ? "items" : null)), detached, beatsAway: computed(() => away("beats")), root, scroller});
+const {strip} = splitPanel;
+/** 没拆成，而说明在作者此刻看不到的节拍页上：底栏说一句，带一条过去的路。 */
+const failedElsewhere = computed(() => strip.value !== null && pane.value !== "draft" && pane.value !== "beats" && pane.value !== "prose");
+const dock = useDock({
+    plot, detached, outdated: splitPanel.outdated, elsewhere: failedElsewhere, status: writeSaid, reply,
+    page: computed(() => (pane.value === "draft" || pane.value === "outline" || pane.value === "prose" ? pane.value : pane.value === "beats" ? "items" : null)),
+});
+const {turn: said, key: dockKey, drafted, stepless} = dock;
+const dockCount = computed(() => {
+    const [total, noted] = [items.value.length, onBeats.value ? noteCards.value.size : 0];
+    // 空节拍页卡片下面已有引导，底栏不再重复说“这一章还没有节拍”。
+    if (total === 0) return null;
+    const count = written.value === 0 ? text("cheat.dockCount", {total}) : text("cheat.dockWritten", {total, written: written.value});
+    return noted === 0 ? count : [count, text("cheat.note.count", {count: noted})].join(text("fmt.dot"));
+});
+/** 粗纲拆好、节拍有了，接着去看汇总出来的细纲；细纲单独摆着时就在眼前，不用去。 */
+const toOutline = computed(() => (items.value.length === 0 || away("outline") ? null : {id: "outline", label: text("cheat.goOutline"), run: () => showPane("outline")}));
+const next = computed(() => {
+    if (failedElsewhere.value && !onBeats.value) return {id: "failure", label: text("cheat.split.look"), run: () => showPane("beats")};
+    if (dock.leads.value || pane.value === "prose") return null;
+    if (onBeats.value) {
+        // 拆的时候又改了粗纲：说完拆了几条，接着就能更新；拆失败且已有节拍时（stepless）照常给写正文或对上正文。
+        if (splitPanel.outdated.value && !stepless.value) return {id: "update", label: text("cheat.split.update"), run: () => split.start()};
+        if (waitsInProse.value) return {id: "prose-page", label: text("cheat.prose.look"), run: () => showPane("prose")};
+        const action = writeActions.value[0];
+        if (action !== undefined) return {id: action === "match" || action === "retry" ? "match" : "prose", label: writeLabel(action), icon: WRITE_ICON[action], run: () => startWrite(action)};
+        if (pane.value === "beats" && items.value.length === 0 && !detached.value && split.available && split.behind.value && !split.plan.value.before) {
+            return {id: "split", label: text("cheat.split.start"), primary: true, run: () => split.start()};
+        }
+        return null;
+    }
+    if (pane.value === "draft") {
+        if (items.value.length > 0) return toOutline.value;
+        return away("beats") ? null : {id: "note", label: text("cheat.noteFirst"), run: noteBeat};
+    }
+    return null;
+});
+/** 人物、伏笔两页平时没有要接着做的，不留一条空底栏；空节拍页既无状态也无按钮时不留空底栏；粗纲单独摆着时粗纲页自己的底栏在那边。 */
+const docked = computed(() => (pane.value === "prose" ? prose.available.value : failedElsewhere.value) || (pane.value === "draft" && (!detached.value || reply.value !== null)) || (pane.value === "outline" && (items.value.length > 0 || reply.value !== null)) || (pane.value === "beats" && (said.value !== "count" || dockCount.value !== null || next.value !== null)));
+
+// ── 第一次写一章与空节拍页的指引（都放在卡片下面空白处） ──
+
+const guided = computed(() => props.firstChapter?.pending.value === true && loaded.value && items.value.length === 0 && !live.splitting.value && strip.value === null);
+const emptyBeatsGuide = computed(() => !guided.value && shown.value === "beats" && loaded.value && items.value.length === 0 && !live.working.value && !live.splitting.value && strip.value === null && !away("beats"));
+const guideAt = computed((): GuideAt => {
+    if (shown.value === "draft") return draftHasText.value ? "drafted" : "rough";
+    if (shown.value === "beats") return draftHasText.value ? "beats-drafted" : "beats";
+    // 稿子页与设定页不画 plot 首次指引：稿子页已动笔，设定页自有空态引导。
+    return shown.value === "prose" || shown.value === "canon" ? "beats" : shown.value;
+});
+
+// ── 菜单 ──
+
+const loopShown = computed(() => loopOpen.value && (pane.value === "draft" || pane.value === "beats"));
+const moreItems = computed<DropdownMenuItemData[]>(() => [
+    {id: "note", label: text("cheat.addBeatMenu"), iconClass: "i-lucide-plus", disabled: readonlyReason.value !== null},
+    {id: "author-note", label: text("cheat.note.menu"), iconClass: "i-lucide-pen-line", disabled: readonlyReason.value !== null},
+    ...(drafts.available ? [{id: "meta", label: text("cheat.editMeta"), iconClass: "i-lucide-sliders-horizontal"}] : []),
+    ...(loop.check.available ? [{id: "loop", label: text(loopShown.value ? "cheat.closeLoop" : "cheat.openLoop"), iconClass: "i-lucide-scan-search", ...(loopNotice.value === "" ? {} : {description: loopNotice.value})}] : []),
+    {id: "sep", label: "", separator: true},
+    ...(props.draftPlace === null || !drafts.available ? [] : [{id: "place", label: text("cheat.placeMenu"), iconClass: "i-lucide-layout-panel-top", children: draftPlaceItems(props.draftPlace, text)}]),
+    ...(props.places?.available !== true ? [] : [{id: "cards", label: text("cheat.cardsMenu"), iconClass: "i-lucide-picture-in-picture-2", children: cardPlaceItems(props.places, text)}]),
+    ...lineItems.value,
+    ...(props.onOpenSplitSettings === undefined || !split.available ? [] : [{id: "split-settings", label: text("cheat.splitSettings"), iconClass: "i-lucide-settings-2"}]),
+    {id: "elsewhere", label: text("cheat.elsewhere"), iconClass: "i-lucide-compass", children: [
+        ...(props.follow === null ? [{id: "split", label: text("cheat.openArrange"), iconClass: "i-lucide-columns-3"}] : []),
+        {id: "net", label: text("cheat.netShort"), iconClass: "i-lucide-network", disabled: items.value.length === 0},
+        {id: "ledger", label: text("cheat.ledger"), iconClass: "i-lucide-flag"},
+        ...(props.onOpenSecrets === undefined ? [] : [{id: "secrets", label: text("cheat.whoKnows"), iconClass: "i-lucide-users"}]),
+    ]},
+]);
+const moreLabel = computed(() => (loopNotice.value === "" ? text("cheat.more") : text("fmt.labeled", {label: text("cheat.more"), value: loopNotice.value})));
+const loopBox = useTemplateRef<HTMLElement>("loopBox");
+/** 展开完才知道有多高：条目多时它在视口外面，滚到看得见。 */
+function showLoop(): void {
+    const box = loopBox.value;
+    if (box !== null) box.scrollIntoView({block: "nearest", behavior: motionMs(box, "--motion-move") > 0 ? "smooth" : "auto"});
+}
+function onMore(id: string): void {
+    if (props.draftPlace !== null && pickDraftPlace(props.draftPlace, id)) return;
+    if (props.places !== null && pickCardPlace(props.places, id)) return;
+    if (pickLine(id)) return;
+    if (id === "note") noteBeat();
+    else if (id === "author-note") {
+        // 两页上是同一份：停在细纲就写在细纲上，别处去节拍。那张卡单独摆着时，光标到那扇窗里去。
+        const at = pane.value === "outline" || (away("outline") && !away("beats")) ? "outline" : "beats";
+        if (!away(at)) showPane(at);
+        notes.write({kind: "chapter"}, at);
+    }
+    else if (id === "split") props.onOpenArrangeSplit(chapterId.value ?? undefined);
+    else if (id === "split-settings") props.onOpenSplitSettings?.();
+    else if (id === "ledger") props.onOpenLedger();
+    else if (id === "secrets") props.onOpenSecrets?.();
+    else if (id === "net") {
+        const beat = expanded.value ?? items.value[0]?.beatId;
+        if (beat !== undefined) onAction("net", beat);
+    } else if (id === "loop") {
+        loopOpen.value = !loopShown.value;
+        if (pane.value !== "draft" && pane.value !== "beats") showPane(items.value.length > 0 ? "beats" : "draft");
+    } else if (id === "meta") {
+        if (pane.value !== "draft" && pane.value !== "beats") showPane(items.value.length > 0 ? "beats" : "draft");
+        metaOpen.value = true;
+    }
 }
 
 /** 没有章可看时给几章直接选。 */
 const quickChapters = computed(() => beatState.value.chapters.filter((item) => item.order > 0).slice(0, 8));
-
-/** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
-const headAt = computed(() => {
-    const slots = props.headSlots;
-    return slots && slots.title instanceof HTMLElement && slots.end instanceof HTMLElement ? {title: slots.title, end: slots.end} : null;
-});
 </script>
 
 <template>
-    <div class="ccv-root" data-plot-chapter-cheat :data-cheat-chapter="chapterId ?? ''" @keydown="onKeydown">
-        <!-- 面板头给了位置就送进去；没有（几个视图叠成标签）时画在自己顶上。 -->
-        <header v-if="props.follow === null" v-show="headAt === null && chapter !== null" class="ccv-head">
-            <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
-                <span class="ccv-head__title">{{ text("cheat.title") }}</span>
-                <span v-if="chapter !== null" class="ccv-head__chapter" :data-synced="synced ? '' : undefined" data-cheat-label @animationend="synced = false">{{ chapter.label }}</span>
+    <div ref="root" class="ccv-root cp-scope" tabindex="-1" data-plot-chapter-cheat :data-cheat-chapter="chapterId ?? ''" @keydown="plot.onHistoryKey($event, root)">
+        <!-- 面板头给了位置就送进去；没有（几个视图叠成标签、编排景的右岛）时画在自己顶上。 -->
+        <header v-show="headAt === null && chapter !== null" class="ccv-head">
+            <Teleport v-if="headAt !== null" :to="headAt.title"><span :class="chapter === null ? undefined : 'sr-only'" :data-panel-title-sr="chapter === null ? undefined : ''">{{ text("cheat.title") }}</span></Teleport>
+            <Teleport :to="headAt?.tabs ?? 'body'" :disabled="headAt === null">
+                <div v-if="chapter !== null" ref="tabStrip" class="ccv-tabs cp-scope" :role="compactTabs ? undefined : 'tablist'" :aria-label="text('cheat.title')" :data-tab-mode="tabMode" :data-icon-tier="iconTier" :data-compact="compactTabs ? '' : undefined" data-cheat-tabs>
+                    <DropdownMenu v-if="compactTabs" :items="compactTabItems" align="start" @select="(id: string) => pickTab(id as CheatPane)">
+                        <button type="button" class="ccv-tab ccv-tab--picker nb-ui-focus-ring" :aria-label="text('cheat.tabPicker')" data-cheat-tab-picker :data-tab-value="activeTab.value">
+                            <span class="ccv-tab__plate nb-ui-plate" aria-hidden="true" />
+                            <span class="ccv-tab__icon" :class="activeTab.icon" aria-hidden="true" />
+                            <span>{{ activeTab.label }}</span>
+                            <span v-if="activeTab.count !== undefined" class="ccv-tab__count">{{ activeTab.count }}</span>
+                            <Transition name="cp-pop"><i v-if="hiddenAlertDot !== null" class="ccv-tab__dot" :data-kind="hiddenAlertDot.dotKind" role="img" :aria-label="hiddenAlertDot.dot!" :title="hiddenAlertDot.dot!" data-cheat-dot /></Transition>
+                            <span class="ccv-tab__chevron i-lucide-chevron-down" aria-hidden="true" />
+                        </button>
+                    </DropdownMenu>
+                    <template v-else>
+                        <template v-for="tab in tabs" :key="tab.value"><i v-if="tab.value === 'prose'" class="ccv-tab-sep" aria-hidden="true" /><Tooltip :text="tabHint(tab)" side="bottom" :delay="220" :disabled="tabMode !== 'icon'"><button type="button" role="tab" class="ccv-tab nb-ui-focus-ring" :aria-selected="pane === tab.value" :aria-label="tabMode === 'icon' ? tabHint(tab) : undefined" :tabindex="pane === tab.value ? 0 : -1" :data-tab-value="tab.value" @click="pickTab(tab.value)" @pointerenter="warm(tab.value)" @focus="warm(tab.value)" @keydown="onTabKey"><span v-if="pane === tab.value" class="ccv-tab__plate nb-ui-plate" aria-hidden="true" data-cheat-tab-plate /><span class="ccv-tab__icon" :class="tab.icon" aria-hidden="true" /><span v-if="tabMode === 'full'" class="ccv-tab__label nb-ui-bold-stable" :data-label="tab.label"><span>{{ tab.label }}</span></span><span v-if="tab.count !== undefined" class="ccv-tab__count">{{ tab.count }}</span><Transition name="cp-pop"><i v-if="tab.dot !== null" class="ccv-tab__dot" :data-kind="tab.dotKind" role="img" :aria-label="tab.dot" :title="tabMode === 'icon' ? undefined : tab.dot" data-cheat-dot /></Transition></button></Tooltip></template>
+                        <span ref="tabHover" class="nb-ui-hover-slide" aria-hidden="true" />
+                    </template>
+                </div>
+            </Teleport>
+            <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
+                <DropdownMenu v-if="chapter !== null" root-class="ccv-more" :items="moreItems" align="end" @select="onMore">
+                    <button type="button" class="cp-icon cp-scope cp-hit nb-ui-focus-ring" :aria-label="moreLabel" :title="moreLabel" data-cheat-more><span class="i-lucide-ellipsis" aria-hidden="true" /><Transition name="cp-pop"><i v-if="loopNotice !== '' && !loopShown" class="cp-icon__dot" aria-hidden="true" data-cheat-more-dot /></Transition></button>
+                </DropdownMenu>
             </Teleport>
         </header>
 
@@ -421,16 +943,17 @@ const headAt = computed(() => {
         <div v-else-if="!loaded && props.beatsStore.error.value !== null" class="ccv-state">
             <ReadFailure :failure="props.beatsStore.error.value" @retry="props.beatsStore.retry()" />
         </div>
-        <div v-else-if="!loaded" class="ccv-state">
-            <p role="status" aria-busy="true">{{ text("page.loading") }}</p>
+        <div v-else-if="!loaded" class="ccv-first" role="status" aria-busy="true">
+            <span class="sr-only">{{ text("page.loading") }}</span>
+            <Transition name="cp-fade"><div v-if="slow" class="cp-wait cp-stack" aria-hidden="true"><div class="cp-card" /><div class="cp-card" /></div></Transition>
         </div>
         <div v-else-if="chapter === null" class="ccv-state" data-cheat-empty>
             <p class="ccv-state__title">{{ text("cheat.noChapterTitle") }}</p>
             <ul v-if="quickChapters.length > 0" class="ccv-quick">
                 <li v-for="item in quickChapters" :key="item.id">
-                    <button type="button" class="ccv-quick__item nb-ui-focus-ring" :data-cheat-pick-chapter="item.id" @click="pinned = item.id">
-                        <span class="ccv-num">{{ item.label }}</span>
-                        <span class="truncate">{{ item.title }}</span>
+                    <button type="button" class="ccv-quick__item nb-ui-focus-ring" :data-cheat-pick-chapter="item.id" @click="openChapter(item.id)">
+                        <span class="ccv-quick__no">{{ item.label }}</span>
+                        <span class="truncate">{{ item.title === item.label ? "" : item.title }}</span>
                     </button>
                 </li>
             </ul>
@@ -438,306 +961,403 @@ const headAt = computed(() => {
         </div>
 
         <template v-else>
-            <div class="ccv-context" data-cheat-head>
-                <span class="ccv-context__name" :title="chapter.title"><span v-if="props.follow !== null" class="ccv-num" data-cheat-label>{{ chapter.label }}</span> {{ chapter.title || (props.follow === null ? chapter.label : "") }}</span>
-                <span class="ccv-context__nav">
-                    <IconButton size="xs" icon-class="i-lucide-chevron-left" :disabled="place?.previous == null" :aria-label="text('cheat.previousChapter')" :title="text('cheat.previousChapter')" data-cheat-previous @click="goChapter(place?.previous ?? null)" />
-                    <IconButton size="xs" icon-class="i-lucide-chevron-right" :disabled="place?.next == null" :aria-label="text('cheat.nextChapter')" :title="text('cheat.nextChapter')" data-cheat-next @click="goChapter(place?.next ?? null)" />
-                </span>
-            </div>
-            <div class="ccv-tabs">
-                <Tabs :model-value="pane" :items="tabs" size="sm" plain-count flush :baseline="false" :aria-label="text('cheat.title')" data-cheat-tabs @update:model-value="showPane" />
-            </div>
-
-            <div class="ccv-main">
-                <div ref="scroller" class="ccv-scroll" tabindex="-1">
-                    <div ref="content" class="ccv-content" role="tabpanel" :aria-label="tabs.find((item) => item.value === pane)?.label" :data-cheat-pane="pane">
-                        <!-- 细纲与拍卡 -->
-                        <template v-if="pane === 'beats'">
-                            <section class="ccv-section" data-cheat-outline>
-                                <h3 class="ccv-section__head"><span>{{ text("cheat.outlineHeading") }}</span></h3>
-                                <p v-if="place !== null || outlineFacts.length > 0" class="ccv-arc">
-                                    <strong v-if="place !== null">{{ place.volume === null ? text("cheat.placeNoVolume", {index: place.index, count: place.count}) : text("cheat.place", {volume: place.volume, index: place.index, count: place.count}) }}</strong>
-                                    <span v-for="[key, values] in outlineFacts" :key="key" class="ccv-arc__fact">{{ text(key) }} {{ values.join("、") }}</span>
-                                </p>
-                                <button
-                                    v-if="outline.lines.length > 0"
-                                    type="button"
-                                    class="ccv-outline nb-ui-focus-ring"
-                                    :aria-expanded="outlineOpen"
-                                    @click="outlineOpen = !outlineOpen"
-                                >
-                                    <span :class="{'ccv-outline__clip': !outlineOpen}">{{ outlineText }}</span>
+            <div ref="main" class="ccv-main">
+                <div ref="scroller" class="ccv-scroll cp-scroll" tabindex="-1" data-cheat-scroll @scroll.passive="splitPanel.onScroll">
+                    <div class="ccv-content" role="tabpanel" :aria-label="tabs.find((tab) => tab.value === shown)?.label" :style="swapStyle(swap)" :data-cheat-pane="shown">
+                        <!-- 换页时只藏不拆。几页在同一处起，旧的浮着淡出、新的淡入。 -->
+                        <Transition name="cp-swap">
+                            <div v-show="shown === 'draft'" class="ccv-pane">
+                                <button v-if="detached" type="button" class="ccv-away cp-scope nb-ui-focus-ring" :data-returning="draftReturning ? '' : undefined" :style="{height: draftGap}" data-cheat-away="draft" :data-scene-slot="CHAPTER_DRAFT_VIEW" :data-scene-slot-estimated="draftAwayHeight > 0 ? undefined : ''" @click="props.draftPlace?.arrange('stacked')">
+                                    <span class="ccv-away__words"><b>{{ text("cheat.draft") }}</b><span>{{ text("cheat.draftAway") }}</span><span class="ccv-away__pull i-lucide-arrow-down-left" aria-hidden="true" /></span>
                                 </button>
-                                <p v-else class="ccv-muted">{{ text("cheat.noOutline") }}</p>
-                            </section>
-
-                            <section class="ccv-section" data-cheat-beats>
-                                <h3 class="ccv-section__head">
-                                    <span>{{ text("cheat.beatsHeading") }}</span>
-                                    <span class="ccv-section__end">
-                                        <span v-if="beats.length > 0" class="ccv-section__meta" data-cheat-count>{{ text("cheat.beatCount", {written, total: beats.length}) }}</span>
-                                        <button ref="addButton" type="button" class="ccv-link nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" :aria-expanded="addOpen" data-cheat-add-beat @click="openAdd"><span class="i-lucide-plus" aria-hidden="true" />{{ text("cheat.addBeat") }}</button>
-                                    </span>
-                                </h3>
-                                <Transition name="nb-ui-expand">
-                                    <div v-if="addOpen" ref="addBox" class="nb-ui-expand">
-                                        <form class="ccv-add" data-cheat-add-form @submit.prevent="addBeat" @keydown.esc.stop="closeAdd">
-                                            <Textarea v-model="addText" size="sm" autosize :min-rows="2" :max-rows="6" :maxlength="BEAT_TEXT_MAX" :placeholder="text('cheat.addBeatPlaceholder')" :aria-label="text('cheat.addBeat')" :invalid="addFailure !== null" data-cheat-add-text @keydown.ctrl.enter.prevent="addBeat" @keydown.meta.enter.prevent="addBeat" />
-                                            <div class="ccv-add__row">
-                                                <Select v-model="addPov" size="sm" :options="povOptions" :aria-label="text('cheat.addBeatPov')" data-cheat-add-pov />
-                                                <span class="ccv-add__count" data-cheat-add-count>{{ addText.length }}/{{ BEAT_TEXT_MAX }}</span>
-                                                <Button size="sm" variant="ghost" @click="closeAdd">{{ text("cheat.addBeatCancel") }}</Button>
-                                                <Button size="sm" variant="primary" type="submit" :loading="adding" :disabled="addText.trim() === '' || isReadonly" data-cheat-add-save>{{ text("cheat.addBeatSave") }}</Button>
-                                            </div>
-                                            <p v-if="addFailure !== null" class="ccv-add__failure" role="alert">{{ addFailure }}</p>
-                                        </form>
-                                    </div>
-                                </Transition>
-                                <div role="status">
+                                <section v-else-if="drafts.available" ref="draftSheet" class="ccv-sheet cp-card" :style="swapStyle(chapterSwap)" data-cheat-draft-sheet :data-scene-card="draftDetachId">
+                                    <ChapterSheetHead :heading="text('cheat.draft')" :chapter="nameOn(chapter.id)" :count="draftCount" :drag-hint="draftDetachId === undefined ? null : text('cheat.dragOut')" :data-scene-detach="draftDetachId" />
                                     <Transition name="nb-ui-expand">
-                                        <div v-if="!addOpen && (canTakeBack || takingBack || undoNotice !== null)" class="nb-ui-expand">
-                                            <p v-if="canTakeBack || takingBack" class="ccv-undo" data-cheat-added>
-                                                <span>{{ text("cheat.addBeatDone") }}</span>
-                                                <button type="button" class="ccv-link nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.addBeatUndo") }}</button>
-                                            </p>
-                                            <p v-else-if="undoNotice !== null" class="ccv-undo" :data-tone="undoNotice.tone" data-cheat-undo-notice>
-                                                <span>{{ undoNotice.text }}</span>
-                                                <button v-if="undoNotice.action !== undefined" type="button" class="ccv-link nb-ui-focus-ring" @click="undoNotice.action.run()">{{ undoNotice.action.label }}</button>
-                                            </p>
-                                        </div>
+                                        <div v-if="strip !== null && shown === 'draft'" class="nb-ui-expand"><div><ChapterSplitStrip :code="strip" :on-draft="true" @back="writeDraft()" @note="noteSelf()" @models="props.onOpenModels()" @dismiss="split.fold()" /></div></div>
                                     </Transition>
-                                </div>
-                                <p v-if="beats.length === 0" class="ccv-muted" data-cheat-no-beats>{{ text("cheat.noBeats") }}</p>
-                                <ol v-else class="ccv-rows">
-                                    <li
-                                        v-for="item in beats"
-                                        :key="item.telling.id"
-                                        class="ccv-row ccv-beat"
-                                        :data-selected="selectedBeat === item.beat.id ? '' : undefined"
-                                        :data-cheat-beat="item.beat.id"
-                                        :data-cheat-status="item.status"
-                                        @click="selectBeat(item)"
-                                        @dblclick="editBeat(item)"
-                                    >
-                                        <span class="ccv-mark" role="img" :data-mark="item.status" :aria-label="text(STATUS_KEY[item.status])" :title="text(STATUS_KEY[item.status])"></span>
-                                        <div class="ccv-beat__body">
-                                            <p class="ccv-beat__text"><span class="ccv-beat__num">{{ item.orderIndex }}.</span><span>{{ item.beat.text }}</span></p>
-                                            <p class="ccv-beat__meta">
-                                                <span class="ccv-beat__state">
-                                                    <span v-if="item.perspectiveName !== null">{{ item.perspectiveName }}</span>
-                                                    <span class="ccv-status" :data-status="item.status">{{ text(STATUS_KEY[item.status]) }}</span>
-                                                    <span v-if="item.telling.flashback">{{ text("cheat.flashback") }}</span>
-                                                </span>
-                                                <span v-if="item.sceneTitle !== null" class="ccv-beat__scene" :title="item.sceneTitle">{{ item.sceneTitle }}</span>
-                                            </p>
-                                            <Transition name="nb-ui-expand">
-                                                <div v-if="item.cause !== null && selectedBeat === item.beat.id" class="nb-ui-expand"><p class="ccv-beat__cause">{{ text("cheat.causedBy", {text: item.cause}) }}</p></div>
-                                            </Transition>
-                                        </div>
-                                        <div class="ccv-beat__actions" @click.stop @dblclick.stop>
-                                            <IconButton size="xs" icon-class="i-lucide-pencil" :aria-label="text('cheat.editBeat')" :title="text('cheat.editBeat')" :data-cheat-edit="item.beat.id" @click="editBeat(item)" />
-                                            <IconButton size="xs" icon-class="i-lucide-network" :aria-label="text('cheat.locateNet')" :title="text('cheat.locateNet')" :data-cheat-locate-net="item.beat.id" @click="locateInNet(item)" />
-                                            <IconButton size="xs" icon-class="i-lucide-columns-3" :aria-label="text('cheat.locateArrange')" :title="text('cheat.locateArrange')" :data-cheat-locate-arrange="item.beat.id" @click="locateInArrange(item)" />
-                                        </div>
-                                    </li>
-                                </ol>
-                            </section>
-
-                            <section v-if="guards.length > 0" class="ccv-section" data-cheat-reminders>
-                                <h3 class="ccv-section__head"><span>{{ text("cheat.remindersHeading") }}</span><span class="ccv-section__meta">{{ text("cheat.groupCount", {count: guards.length}) }}</span></h3>
-                                <ul class="ccv-rows">
-                                    <li v-for="item in guards" :key="item.key">
-                                        <button type="button" class="ccv-row ccv-guard nb-ui-focus-ring-inset" data-cheat-reminder="guard" @click="props.onOpenDecisions()">
-                                            <span class="ccv-fore__name">{{ item.title }}</span>
-                                            <span class="ccv-fore__flag" :data-tone="item.kind === 'premise-changed' ? 'warning' : 'danger'">{{ item.detail }}</span>
-                                        </button>
-                                    </li>
-                                </ul>
-                            </section>
-                        </template>
-
-                        <p v-else-if="!read" class="ccv-muted ccv-section" role="status" :aria-busy="!readFailed">{{ text(readFailed ? "cheat.readFailed" : "page.loading") }}</p>
-
-                        <!-- 伏笔账本 -->
-                        <template v-else-if="pane === 'foreshadow'">
-                            <p v-if="foreshadowGroups.length === 0" class="ccv-muted ccv-section" data-cheat-no-foreshadow>{{ text("cheat.noForeshadow") }}</p>
-                            <section v-else class="ccv-section">
-                                <h3 class="ccv-section__head">
-                                    <span>{{ text("cheat.foreshadowHeading") }}</span>
-                                    <span v-if="hereForeshadows.length > 0" class="ccv-section__meta">{{ text("cheat.foreshadowCount", {written: hereForeshadows.filter((item) => item.written).length, total: hereForeshadows.length}) }}</span>
-                                </h3>
-                                <div v-for="group in foreshadowGroups" :key="group.group" class="ccv-group" :data-cheat-foreshadow-group="group.group">
-                                    <h4 class="ccv-group__head"><span>{{ group.title }}</span><span>{{ text("cheat.groupCount", {count: group.items.length}) }}</span></h4>
-                                    <ul class="ccv-rows">
-                                        <li v-for="item in group.items" :key="item.id">
-                                            <button type="button" class="ccv-row ccv-fore nb-ui-focus-ring-inset" :data-done="item.written ? '' : undefined" data-cheat-reminder="foreshadow" @click="props.onOpenLedger()">
-                                                <span class="ccv-mark ccv-mark--sm" :data-mark="item.written ? 'foreshadow' : 'planned'" aria-hidden="true"></span>
-                                                <span class="ccv-fore__name">{{ item.name }}</span>
-                                                <span v-if="item.silentChapters !== null" class="ccv-fore__flag" data-tone="warning">{{ text("ledger.silent", {count: item.silentChapters}) }}</span>
-                                                <span v-else-if="item.written" class="ccv-fore__flag" :title="text(ROLE_KEY[item.role!])">{{ text("cheat.foreshadowWritten") }}</span>
-                                                <span v-else class="ccv-fore__flag" data-tone="accent">{{ text(ROLE_KEY[item.role!]) }}<span class="sr-only"> · {{ text("cheat.statusPlanned") }}</span></span>
-                                                <span v-if="item.note !== null" class="ccv-fore__note">{{ item.note }}</span>
-                                                <span v-if="foreshadowTrace(item) !== ''" class="ccv-fore__trace">{{ foreshadowTrace(item) }}</span>
-                                            </button>
-                                        </li>
-                                    </ul>
-                                </div>
-                            </section>
-                        </template>
-
-                        <!-- 人物与知情 -->
-                        <template v-else>
-                            <section class="ccv-section ccv-people">
-                                <h3 class="ccv-section__head">
-                                    <span>{{ text("cheat.peopleHeading") }}</span>
-                                    <DropdownMenu v-if="candidates.length > 0" :items="actorItems" align="end" @select="chooseActor">
-                                        <button type="button" class="ccv-link ccv-link--quiet nb-ui-focus-ring" :title="text('hub.actor.label')" :data-cheat-actor="actor ?? ''"><span class="ccv-actor__name">{{ elsewhereActor ?? text("cheat.otherActor") }}</span><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
-                                    </DropdownMenu>
-                                </h3>
-                                <ViewSwitch v-if="stage.length > 0" class="ccv-actor" :model-value="elsewhereActor === null ? actor : EVERYONE" :options="actorStrip" :aria-label="text('hub.actor.label')" @update:model-value="pickActor">
-                                    <template #option-prefix="{option}"><i v-if="option.value !== null" class="ccv-actor__dot" :style="{background: hueByName.get(option.label ?? '') ?? undefined}" aria-hidden="true" /></template>
-                                </ViewSwitch>
-                                <p v-if="people.length === 0" class="ccv-muted" data-cheat-no-people>{{ text("cheat.noPeople") }}</p>
-                                <div v-for="person in people" :key="person.id" class="ccv-person" :data-cheat-stage-person="person.id">
-                                    <h4 v-if="actor === null || elsewhereActor !== null" class="ccv-person__name">{{ person.name }}</h4>
-                                    <p v-if="person.knowing.length === 0" class="ccv-muted">{{ text("cheat.nothingToWatch") }}</p>
-                                    <ul v-else class="ccv-knowing">
-                                        <li v-for="item in person.knowing" :key="item.pointId" :data-cheat-stage-item="item.pointId" :data-cheat-stage-degree="item.degree" :data-cheat-redline="item.redline ? 'true' : undefined">
-                                            <span class="ccv-degree" :data-degree="item.degree">{{ text(DEGREE_KEY[item.degree]) }}</span>
-                                            <div>
-                                                <p class="ccv-knowing__point">{{ item.pointName }}</p>
-                                                <p v-if="item.belief !== null" class="ccv-knowing__belief" data-cheat-misbelief>“{{ item.belief }}”</p>
-                                                <p v-if="item.redline || item.gap !== null" class="ccv-knowing__sub">
-                                                    <span v-if="item.redline" class="ccv-danger">{{ text("cheat.stageRedline") }}</span>
-                                                    <span v-if="item.gap !== null" data-cheat-irony>{{ item.gap }}</span>
-                                                </p>
+                                    <div ref="draftLeaves" class="ccv-leaves">
+                                        <Transition name="cp-swap">
+                                            <div :key="chapter.id" class="ccv-leaf">
+                                                <template v-for="id in [chapter.id]" :key="id">
+                                                    <ChapterMetaOf v-if="metaOpen && shown === 'draft'" :plot="plot" :chapter-id="id" />
+                                                    <ChapterDraftLeaf
+                                                        :model-value="slot?.draft.text ?? ''"
+                                                        :names="names"
+                                                        :people="people"
+                                                        :disabled="slot?.phase !== 'ready'"
+                                                        :highlight="quoted"
+                                                        :caret="slot?.caret ?? null"
+                                                        @leave="(caret) => drafts.keepCaret(id, caret)"
+                                                        @update:model-value="(words) => drafts.edit(id, {text: words})"
+                                                        @blur="drafts.flush(id)"
+                                                        @save="saveAndSplit(id)"
+                                                        @open-name="openName"
+                                                    />
+                                                </template>
                                             </div>
-                                        </li>
-                                    </ul>
+                                        </Transition>
+                                    </div>
+                                </section>
+                                <section v-else class="ccv-sheet cp-card" data-cheat-draft-sheet>
+                                    <ChapterSheetHead :heading="text('cheat.draft')" :chapter="nameOn(chapter.id)" />
+                                    <p class="cp-blank">{{ text("cheat.draftUnreadable") }}</p>
+                                </section>
+                            </div>
+                        </Transition>
+                        <Transition name="cp-swap">
+                            <div v-show="shown === 'beats'" class="ccv-pane">
+                                <ChapterCard card="beats" class="ccv-sheet" :style="swapStyle(chapterSwap)" data-cheat-beats-sheet>
+                                    <template #sheet="{attrs}">
+                                        <ChapterSheetHead
+                                            v-bind="attrs"
+                                            :heading="text('cheat.items')"
+                                            :chapter="nameOn(chapter.id)"
+                                            :count="beatsCount"
+                                            :drag-hint="attrs['data-scene-detach'] === undefined ? null : text('cheat.dragOut')"
+                                        />
+                                    </template>
+                                    <Transition name="nb-ui-expand">
+                                        <div v-if="strip !== null && shown === 'beats'" class="nb-ui-expand"><div><ChapterSplitStrip :code="strip" :on-draft="false" :retry-disabled="readonlyReason !== null" @back="writeDraft()" @retry="split.start(split.plan.value.pending === 0)" @note="noteSelf()" @models="props.onOpenModels()" @dismiss="split.fold()" /></div></div>
+                                    </Transition>
+                                    <div ref="beatsLeaves" class="ccv-leaves">
+                                        <Transition name="cp-swap">
+                                            <div :key="chapter.id" class="ccv-leaf">
+                                                <ChapterBeatsLeaf v-for="id in [chapter.id]" :key="id" :plot="plot" :chapter-id="id" />
+                                            </div>
+                                        </Transition>
+                                    </div>
+                                </ChapterCard>
+                            </div>
+                        </Transition>
+                        <!-- 第一次去才挂上。写在里层：`v-if` 与 `v-show` 同在一个元素上时 Vue 会把进出各放两遍。 -->
+                        <Transition name="cp-swap">
+                            <div v-show="shown === 'outline'" class="ccv-pane">
+                                <template v-if="visited.has('outline')">
+                                    <ChapterCard card="outline" class="ccv-sheet ccv-sheet--script" :style="swapStyle(paneSwap)" data-cheat-outline-sheet>
+                                        <template #sheet="{attrs}">
+                                            <ChapterSheetHead v-bind="attrs" variant="script" :heading="text('cheat.tabOutline')" :chapter="nameOn(outlineView.chapter)" :count="outlineCount" :drag-hint="attrs['data-scene-detach'] === undefined ? null : text('cheat.dragOut')">
+                                                <template #actions>
+                                                    <IconButton size="xs" icon-class="i-lucide-pen-line" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('cheat.note.onChapterOutline')" :aria-label="text('cheat.note.onChapterOutline')" data-no-drag data-cheat-outline-head-note @click.stop="notes.write({kind: 'chapter'}, 'outline')" />
+                                                </template>
+                                            </ChapterSheetHead>
+                                        </template>
+                                        <ChapterOutlineLeaf :plot="plot" />
+                                    </ChapterCard>
+                                    <!-- 退居细纲卡尾的一行极简触发条：0px 干扰日常阅读，点击展开面板内完整抽屉。 -->
+                                    <Transition :css="false" v-bind="ROW_MOTION"><ChapterBriefCard v-if="loop.brief.available && !stale.outline.value && (outlineView.data?.groups.length ?? 0) > 0" v-model:open="briefOpen" mode="bar" :panel-id="briefDrawerId" class="ccv-brief" :active="shown === 'outline' && !stale.outline.value" :state="loop.brief" :beat-text="(beat) => items.find((item) => item.beatId === beat)?.text ?? null" /></Transition>
+                                </template>
+                            </div>
+                        </Transition>
+                        <Transition name="cp-swap">
+                            <div v-show="shown === 'people'" class="ccv-pane" :class="{'cp-held': isStale}" :inert="isStale" :style="swapStyle(paneSwap)">
+                                <template v-if="visited.has('people')">
+                                    <Transition name="cp-swap">
+                                        <ChapterPeoplePane :key="viewKey(peopleView)" v-model:actor="actor" v-model:whole-book="wholeBook" :data="peopleView.data" :phase="peopleReads.phase.value" :people="people" :present="peopleView.present" :secret="secret" :items-of="peopleView.itemsOf" @show-items="(person) => plot.go({to: 'items', person})" @open-entry="(id) => props.onOpenEntry?.(id)" />
+                                    </Transition>
+                                </template>
+                            </div>
+                        </Transition>
+                        <Transition name="cp-swap">
+                            <div v-show="shown === 'canon'" class="ccv-pane" :class="{'cp-held': canon.held.value}" :inert="canon.held.value" :style="swapStyle(paneSwap)">
+                                <template v-if="visited.has('canon')">
+                                    <ChapterCanonPane
+                                        ref="canonPaneRef"
+                                        :data="canon.data.value"
+                                        :phase="canon.phase.value"
+                                        @locate-prose="locateCanonHit"
+                                        @open-entry="(id) => props.onOpenEntry?.(id)"
+                                        @new-entry="props.onNewEntry?.()"
+                                        @retry="canon.retry()"
+                                    />
+                                </template>
+                            </div>
+                        </Transition>
+                        <Transition name="cp-swap">
+                            <div v-show="shown === 'seeds'" class="ccv-pane" :class="{'cp-held': isStale}" :inert="isStale" :style="swapStyle(paneSwap)">
+                                <template v-if="visited.has('seeds')">
+                                    <Transition name="cp-swap">
+                                        <ChapterSeedsPane :key="viewKey(seedsView)" :data="seedsView.data" :phase="seeds.phase.value" :decisions="seedsView.decisions" :wants="seedsView.wants" :save-wants="(words) => instruct({readerChange: words})" :typed="session.typing.value[`wants:${seedsView.chapter}`] ?? null" @update:typed="(words) => keepTyping(session, `wants:${seedsView.chapter}`, words)" :blocked="readonlyReason" :chapter-no="chapterNo" @open-ledger="props.onOpenLedger()" @open-decisions="props.onOpenDecisions()" :chapter-title="chapterFull" />
+                                    </Transition>
+                                </template>
+                            </div>
+                        </Transition>
+                        <Transition name="cp-swap">
+                            <div v-show="shown === 'prose'" class="ccv-pane" :inert="!prose.settled.value" :style="swapStyle(paneSwap)">
+                                <ChapterProsePane v-if="visited.has('prose') && prose.available.value" :shown="shown === 'prose'" :prose="prose" :chapter="nameOn(chapter.id)" :blocked="readonlyReason" @back="leaveFailed()" @settings="(which, focus) => props.writing?.openSettings(which, focus)" />
+                                <div v-else-if="shown === 'prose'" class="cp-wait" aria-hidden="true"><div class="cp-card" /></div>
+                            </div>
+                        </Transition>
+                        <Transition name="nb-ui-expand" @after-enter="showLoop">
+                            <div v-if="loopOpen && (shown === 'draft' || shown === 'beats')" class="nb-ui-expand"><div>
+                                <div ref="loopBox" class="ccv-loop cp-card" data-cheat-loop>
+                                    <ChapterLoop :check="loop.check" :chapter-id="chapter.id" :on-open-models="props.onOpenModels" />
                                 </div>
-                            </section>
-                        </template>
-
-                        <!-- 换页签时只藏不拆：拼过的简报、等着的体检留着。 -->
-                        <ChapterLoop
-                            v-show="pane === 'beats'"
-                            class="ccv-loop"
-                            :reads="props.reads"
-                            :client="props.client"
-                            :chapter-id="chapter.id"
-                            :outline="outline.lines"
-                            :name-of="(target) => snapshotName(props.beatsStore, target)"
-                            :on-open-models="props.onOpenModels"
-                        />
+                            </div></div>
+                        </Transition>
+                        <Transition :css="false" v-bind="ROW_MOTION">
+                            <ChapterFirstGuide v-if="(guided && shown !== 'prose' && shown !== 'canon') || emptyBeatsGuide" :at="guideAt" :flow="guided" :split="split.available" @go="onGuideGo" />
+                        </Transition>
                     </div>
                 </div>
                 <OverlayScrollbar :target="scroller" />
+
+                <!-- 面板内「发给写手的内容」完整抽屉（仅展开时覆盖右栏主体） -->
+                <Transition name="ccv-drawer-fade">
+                    <div v-if="briefOpen && shown === 'outline' && loop.brief.available" class="ccv-brief-backdrop" data-brief-backdrop @click="briefOpen = false" />
+                </Transition>
+                <Transition name="ccv-drawer-slide">
+                    <div v-if="briefOpen && shown === 'outline' && loop.brief.available" ref="briefDrawerEl" class="ccv-brief-drawer" role="dialog" :aria-label="text('loop.brief.title')" data-brief-drawer>
+                        <ChapterBriefCard
+                            v-model:open="briefOpen"
+                            mode="drawer"
+                            :panel-id="briefDrawerId"
+                            :active="true"
+                            :state="loop.brief"
+                            :beat-text="(beat) => items.find((item) => item.beatId === beat)?.text ?? null"
+                        />
+                    </div>
+                </Transition>
             </div>
 
-            <footer class="ccv-foot" data-cheat-footer>
-                <button v-if="props.follow === null" type="button" class="ccv-foot__link nb-ui-focus-ring" data-cheat-split-arrange @click="props.onOpenArrangeSplit(chapterId ?? undefined)">{{ text("cheat.splitArrange") }}</button>
-                <button v-if="pane === 'people' && props.onOpenSecrets !== undefined" type="button" class="ccv-foot__link ccv-foot__end nb-ui-focus-ring" data-cheat-open-secrets @click="props.onOpenSecrets()">{{ text("cheat.stageOpenSecrets") }}</button>
-                <button v-else type="button" class="ccv-foot__link ccv-foot__end nb-ui-focus-ring" data-cheat-open-ledger @click="props.onOpenLedger()">{{ text("cheat.openLedger") }}</button>
-            </footer>
+            <Transition name="nb-ui-expand">
+                <div v-if="!detached && slot !== null && slot.theirs !== null" class="ccv-clash nb-ui-expand"><ChapterDraftClash :mine="slot.draft" :theirs="slot.theirs" @keep="(choice) => drafts.resolve(chapter!.id, choice)" /></div>
+            </Transition>
 
-            <!-- 共用编辑一拍浮窗 -->
-            <StoryBeatNetEdit
-                ref="editRef"
-                :open="editOpen"
-                :data="editHost.panel.value"
-                :pick-at="null"
-                dock="body"
-                :width="420"
-                :max-height="620"
-                :parse="editHost.parse"
-                :preview="editHost.preview"
-                :tellings="editHost.tellings.value"
-                :perspectives="editHost.perspectives.value"
-                :telling-go="false"
-                :telling-add="false"
-                :readonly="isReadonly"
-                :readonly-reason="readonlyReason"
-                :saving="props.beatsStore.busy.value"
-                :field-errors="editHost.fieldErrors.value"
-                @close="props.beatsStore.closeBeatEditor()"
-                @text="editHost.handlers.text"
-                @description="editHost.handlers.description"
-                @certainty="editHost.handlers.certainty"
-                @booked="editHost.handlers.booked"
-                @opening="editHost.handlers.opening"
-                @ending="editHost.handlers.ending"
-                @standalone="editHost.handlers.standalone"
-                @order="editHost.handlers.order"
-                @take-out="editHost.handlers.takeOut"
-                @join-scene="editHost.handlers.joinScene"
-                @participants="editHost.handlers.participants"
-                @place="editHost.handlers.place"
-                @tags="editHost.handlers.tags"
-                @tag-create-attach="editHost.handlers.tagCreateAttach"
-                @tag-update="editHost.handlers.tagUpdate"
-                @tag-delete="editHost.handlers.tagDelete"
-                @time-add="editHost.handlers.timeAdd"
-                @time-remove="editHost.handlers.timeRemove"
-                @time-edge="editHost.handlers.timeEdge"
-                @pick="editHost.handlers.pick"
-                @why="editHost.handlers.why"
-                @unlink="editHost.handlers.unlink"
-                @go="editHost.handlers.go"
-                @telling-perspective="editHost.handlers.tellingPerspective"
-                @telling-remove="editHost.handlers.tellingRemove"
-            />
+            <Transition name="nb-ui-expand">
+                <div v-if="(pane === 'draft' || onBeats) && !detached && (splitGone.length > 0 || splitOpen)" class="ccv-clash nb-ui-expand"><ChapterSplitPanel :done="splitOpen ? splitDone : null" :gone="splitGone" :text-of="(beat) => beatTexts.get(beat) ?? null" :name-of="entryName" :failure="split.failure.value" :working="split.working.value" :blocked="readonlyReason" @drop="split.drop" @settle="split.settle" /></div>
+            </Transition>
+
+            <Transition name="nb-ui-expand">
+                <div v-if="docked" class="ccv-dock nb-ui-expand"><div>
+                    <ChapterProseDock v-if="said === 'prose'" v-model="refine" :prose="prose" :blocked="readonlyReason" @back="leaveFailed()" />
+                    <footer v-else ref="dockBar" class="cp-dock" :data-said="said === 'write' && writeSaid?.swap === true ? 'used' : undefined">
+                        <Transition name="cp-fade">
+                            <div :key="dockKey" class="cp-dock__line" role="status" data-cheat-dock>
+                                <template v-if="said === 'reply' && reply !== null"><span class="cp-dock__reply" :data-tone="reply.tone" :title="reply.text" data-cheat-undo-notice>{{ reply.text }}</span><button v-if="reply.undo !== null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('fmt.labeled', {label: text('cheat.takeBack'), value: reply.undo})" data-cheat-undo @click="plot.stepHistory('undo', root)">{{ text("cheat.takeBack") }}</button></template>
+                                <ChapterSplitNote v-else-if="said === 'split' && splitDone !== null" v-model:open="splitOpen" :done="splitDone" :blocked="readonlyReason" :outline="pane === 'beats' && toOutline !== null" @outline="showPane('outline')" @hold="split.hold" @undo="plot.stepHistory('undo', root)" />
+                                <template v-else-if="said === 'write' && writeSaid !== null">
+                                    <span class="cp-dock__state" :data-tone="writeSaid.tone" :title="writeSaid.text" :data-cheat-write="writeSaid.id"><i aria-hidden="true" /><span>{{ writeSaid.text }}</span></span>
+                                    <button v-if="writeSaid.undo != null" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" :class="{'cp-dock__act--link': writeSaid.swap === true}" :disabled="readonlyReason !== null || writeSaid.undoing" :title="readonlyReason ?? undefined" data-cheat-undo-match @click="writeSaid.undo()">{{ text(writeSaid.id === "matched" ? "cheat.write.undoMatch" : "cheat.prose.undo") }}</button>
+                                    <button v-if="writeSaid.swap === true && prose.count.value > 1" type="button" class="cp-dock__act cp-dock__act--link cp-hit nb-ui-focus-ring" data-cheat-swap @click="showPane('prose')">{{ text("cheat.prose.switch") }}</button>
+                                </template>
+                                <template v-else-if="said === 'elsewhere'"><span class="cp-dock__state" data-tone="warn" :title="text('cheat.split.failedElsewhere')" data-cheat-split-elsewhere><i aria-hidden="true" /><span>{{ text("cheat.split.failedElsewhere") }}</span></span><button v-if="onBeats" type="button" class="cp-dock__act cp-hit nb-ui-focus-ring" data-cheat-split-look @click="showPane('beats')">{{ text("cheat.split.look") }}</button></template>
+                                <ChapterDraftDock v-if="drafted" :key="chapter.id" :drafts="drafts" :chapter-id="chapter.id" :has-beats="items.length > 0" :reason="(failure) => formatBeatFailure(failure, snapshot)" :split="split" :blocked="readonlyReason" :replied="said !== 'draft'" :stepless="stepless" :counted="pane === 'beats'" :outline="pane === 'draft' && toOutline !== null" @outline="showPane('outline')" />
+                                <span v-else-if="said === 'count' && dockCount !== null" class="cp-dock__state" :data-tone="items.length > 0 ? 'ok' : undefined" :title="dockCount" data-cheat-count><i aria-hidden="true" /><span>{{ dockCount }}</span></span>
+                            </div>
+                        </Transition>
+                        <Transition name="cp-fade">
+                            <span v-if="next !== null && 'icon' in next" :key="next.id" class="cp-dock__write">
+                                <ChapterPrewrite v-if="writeActions.includes('write')" v-model="prewrite" v-model:open="prewriteOpen" v-model:polish="session.polish.value" :dock="dockBar" :blocked="readonlyReason" @start="startWrite('write')" />
+                                <span class="cp-dock__split">
+                                    <button type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cp-dock__go--main': !prewriteOpen, 'cp-dock__go--icon': prewriteOpen}" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
+                                    <DropdownMenu v-if="writeWays.length > 0" :items="writeWays" align="end" @select="(way: string) => startWrite(way as WriteAction)">
+                                        <button type="button" class="cp-dock__ways cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
+                                    </DropdownMenu>
+                                </span>
+                            </span>
+                            <button v-else-if="next !== null && 'primary' in next && next.primary" :key="next.id" type="button" class="cp-dock__go ccv-go-primary nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" data-cheat-split="split" @click="(event) => event.detail <= 1 && next?.run()">{{ next.label }}</button>
+                            <button v-else-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :data-cheat-next="next.id" @click="next.run()">{{ next.label }}</button>
+                        </Transition>
+                    </footer>
+                </div></div>
+            </Transition>
+
+            <ChapterBeatEditor :plot="plot" />
+            <ChapterSwapAsk :prose="prose" />
         </template>
     </div>
 </template>
 
 <style scoped>
 .ccv-root {
-    --ccv-inset: 16px;
     display: flex;
     width: 100%;
     height: 100%;
     min-width: 0;
     min-height: 0;
     flex-direction: column;
-    overflow: hidden;
+    outline: none;
     color: var(--text-main);
+    container: chapter-plot / inline-size;
+    overflow: hidden;
 }
 
 .ccv-head {
     display: flex;
+    height: 48px;
     flex: none;
     align-items: center;
-    padding: 12px var(--ccv-inset) 6px;
+    padding: 0 8px 0 10px;
+    container-type: inline-size;
 }
 
-.ccv-head__title {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    white-space: nowrap;
+.ccv-tabs {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 1px;
+    isolation: isolate;
 }
 
-.ccv-head__chapter {
-    margin-inline-start: 8px;
-    padding: 1px 7px;
-    border-radius: 6px;
-    background: var(--accent-bg);
-    color: var(--accent-text);
-    font-size: calc(var(--text-xs) - 0.5px);
-    font-variant-numeric: tabular-nums;
-    font-weight: var(--weight-medium);
+/* 选中的浮纸左缘和下面的纸卡对齐；精致 26px 轻量浮块，与甲稿顶栏同体量。 */
+.ccv-tab {
+    position: relative;
+    display: inline-flex;
+    height: 26px;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    padding: 0 5.5px;
+    border-radius: var(--radius-button-sm);
+    color: var(--text-muted);
+    font-size: 11.5px;
     line-height: 18px;
     white-space: nowrap;
+    transition: color var(--motion-fast);
 }
 
-.ccv-head__chapter[data-synced] {
-    animation: ccv-synced var(--motion-layout) var(--ease-layout);
+/* 六页与七页图文态渐进收紧内边距，保证 440px 宽栏下 7 页签含稿子数字完整平铺。 */
+.ccv-tabs[data-tab-mode="full"]:has(> .ccv-tab:nth-of-type(6)) > .ccv-tab {
+    padding: 0 5px;
+    font-size: 11.5px;
 }
 
-@keyframes ccv-synced {
-    40% {
-        background: color-mix(in srgb, var(--accent-main) 34%, var(--accent-bg));
-    }
+.ccv-tabs[data-tab-mode="full"]:has(> .ccv-tab:nth-of-type(7)) > .ccv-tab {
+    gap: 2.5px;
+    padding: 0 3.5px;
+    font-size: 11.5px;
+}
+
+.ccv-tabs[data-tab-mode="full"]:has(> .ccv-tab:nth-of-type(7)) > .ccv-tab > .ccv-tab__icon {
+    width: 12px;
+    height: 12px;
+}
+
+.ccv-tabs[data-tab-mode="full"]:has(> .ccv-tab:nth-of-type(7)) > .ccv-tab-sep {
+    margin: 0 1.5px;
+}
+
+.ccv-tab__icon {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    color: currentColor;
+    opacity: 0.78;
+    transition: color var(--motion-fast), opacity var(--motion-fast);
+}
+
+.ccv-tab:hover,
+.ccv-tab:hover > .ccv-tab__icon {
+    color: var(--text-main);
+    opacity: 1;
+}
+
+.ccv-tab[aria-selected="true"],
+.ccv-tab--picker {
+    color: var(--text-main);
+    font-weight: var(--weight-strong);
+}
+
+.ccv-tab[aria-selected="true"] > .ccv-tab__icon,
+.ccv-tab--picker > .ccv-tab__icon {
+    color: var(--text-main);
+    opacity: 1;
+}
+
+/* 宽度不足时整体切为纯图标态：同高浮纸、清晰图标、保留稿子数与状态微点，绝不参差。 */
+.ccv-tabs[data-tab-mode="icon"] {
+    gap: 2px;
+}
+
+.ccv-tabs[data-tab-mode="icon"] > .ccv-tab {
+    min-width: 30px;
+    justify-content: center;
+    gap: 2.5px;
+    padding: 0 7px;
+}
+
+.ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__icon {
+    width: 14.5px;
+    height: 14.5px;
+    color: currentColor;
+}
+
+.ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__count {
+    font-size: 10.5px;
+    line-height: 1;
+}
+
+.ccv-tab--picker {
+    gap: 5px;
+    padding: 0 8px 0 9px;
+}
+
+.ccv-tab__chevron {
+    width: 12.5px;
+    height: 12.5px;
+    flex: none;
+    color: var(--text-muted);
+}
+
+.ccv-tab__plate {
+    position: absolute;
+    z-index: -1;
+    border: 1px solid color-mix(in srgb, var(--border-color) 75%, transparent);
+    border-radius: inherit;
+    background: var(--bg-panel);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    inset: 0;
+}
+
+/* 稿子和前面六页不是一类：中间隔一道短短的竖线。 */
+.ccv-tab-sep {
+    width: 1px;
+    height: 12px;
+    flex: none;
+    margin: 0 3px;
+    background: var(--border-strong);
+    opacity: 0.45;
+}
+
+.ccv-tab__count {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+}
+
+:is(.ccv-tab[aria-selected="true"], .ccv-tab--picker) > .ccv-tab__count {
+    color: var(--accent-text);
+}
+
+.ccv-tab__dot {
+    width: 5px;
+    height: 5px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--status-warning);
+}
+
+/* 压在页签右上角，不占宽：点亮、熄掉时页签不挪。收成下拉时还跟在字后面。 */
+.ccv-tab:not(.ccv-tab--picker) > .ccv-tab__dot {
+    position: absolute;
+    top: 5px;
+    right: 2px;
+}
+
+.ccv-tabs[data-tab-mode="icon"] > .ccv-tab > .ccv-tab__dot {
+    top: 4px;
+    right: 3px;
+}
+
+/* 节拍在别处刚更新过，不是要处理的告警。 */
+.ccv-tab__dot:is([data-kind="updated"], [data-kind="live"]) {
+    background: var(--accent-main);
+}
+
+.ccv-head > :deep(.ccv-more) {
+    margin-inline-start: auto;
 }
 
 .ccv-state {
@@ -746,7 +1366,7 @@ const headAt = computed(() => {
     flex-direction: column;
     justify-content: center;
     gap: var(--space-4);
-    padding: var(--space-5) var(--ccv-inset);
+    padding: var(--space-5) 16px;
     color: var(--text-muted);
     font-size: var(--text-sm);
 }
@@ -765,7 +1385,7 @@ const headAt = computed(() => {
     border-radius: var(--radius-control);
     color: var(--text-secondary);
     text-align: start;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
 .ccv-quick__item:hover {
@@ -773,89 +1393,9 @@ const headAt = computed(() => {
     color: var(--text-main);
 }
 
-.ccv-context {
-    display: flex;
+.ccv-quick__no {
     flex: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: 2px 10px 4px var(--ccv-inset);
-}
-
-.ccv-context__name {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.ccv-context__nav {
-    display: flex;
-    flex: none;
-    gap: 2px;
-}
-
-.ccv-context__nav :deep(button) {
-    color: var(--text-muted);
-}
-
-.ccv-context__nav :deep(button:hover:not(:disabled)) {
-    color: var(--text-main);
-}
-
-/*
- * 页签照定稿：标题之间 18px、选中的加重、下面一根 1.5px 的线，通栏的细线缩进到内容两侧。nb-ui 的 Tabs 没有这几档，在这里
- * 改它按钮的样式；加重用描边，切换时宽度不变、后面的页签不挪。
- */
-.ccv-tabs {
-    flex: none;
-    margin: 4px var(--ccv-inset) 0;
-    border-bottom: var(--border-w) solid var(--divider);
-}
-
-.ccv-tabs :deep([role="tablist"]) {
-    gap: 18px;
-    padding-bottom: 10px;
-}
-
-.ccv-tabs :deep([role="tab"]) {
-    height: auto;
-    gap: 5px;
-    padding: 4px 0 7px;
-    font-size: calc(var(--text-xs) + 0.5px);
-    font-weight: var(--weight-normal, 400);
-    line-height: 18px;
-}
-
-.ccv-tabs :deep([role="tab"]:not([aria-selected="true"])) {
-    color: var(--text-muted);
-}
-
-.ccv-tabs :deep([role="tab"]:not([aria-selected="true"]):hover) {
-    color: var(--text-main);
-}
-
-.ccv-tabs :deep([role="tab"][aria-selected="true"]) {
-    color: var(--text-main);
-    -webkit-text-stroke: 0.4px currentColor;
-}
-
-.ccv-tabs :deep([role="tab"]::after) {
-    height: 1.5px;
-    border-radius: 1px;
-}
-
-.ccv-tabs :deep([role="tab"] > span:last-child:not(:first-child)) {
-    font-family: inherit;
     font-variant-numeric: tabular-nums;
-    -webkit-text-stroke: 0;
-}
-
-.ccv-tabs :deep([role="tab"][aria-selected="true"] > span:last-child:not(:first-child)) {
-    color: var(--accent-text);
 }
 
 .ccv-main {
@@ -869,557 +1409,240 @@ const headAt = computed(() => {
 .ccv-scroll {
     min-height: 0;
     flex: 1;
+    outline: none;
     overflow: hidden auto;
     overscroll-behavior: contain;
-    outline: none;
 }
 
 .ccv-content {
-    padding: 4px var(--ccv-inset) var(--space-5);
+    position: relative;
+    min-height: 100%;
+    padding: 12px 12px 20px;
+    /* 旧的那页比新的长：多出来的不撑出滚动条。横向放开，纸边与投影不被切。 */
+    overflow-y: clip;
 }
 
-.ccv-section {
-    padding-block: 14px;
+.ccv-sheet--script {
+    background: var(--cp-paper-script);
+    box-shadow: inset 0 0 0 1px var(--cp-sheet-border), var(--cp-sheet-shadow);
 }
 
-.ccv-section + .ccv-section {
-    border-top: var(--border-w) solid var(--divider);
+/* 换着的两页都从这里起；旧的绝对定位，按内边距摆回同一处。 */
+.ccv-pane {
+    position: relative;
 }
 
-/* 写前简报与章节体检两行自带上下留白，上面不画线：面板的高度正好裁在这里时，这条线会和底栏的线叠成空着的两道。 */
-
-.ccv-section__head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-4);
-    margin: 0 0 8px;
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
-    letter-spacing: 0.02em;
-    line-height: 20px;
+.ccv-content > .cp-swap-leave-active {
+    position: absolute;
+    top: calc(12px - var(--cp-scrolled, 0) * 1px);
+    right: 12px;
+    left: 12px;
 }
 
-.ccv-section__end {
-    display: flex;
-    min-width: 0;
-    align-items: baseline;
-    gap: 14px;
+@container chapter-plot (max-width: 280px) {
+    .ccv-content {
+        padding: 8px 8px 16px;
+    }
+
+    .ccv-content > .cp-swap-leave-active {
+        top: calc(8px - var(--cp-scrolled, 0) * 1px);
+        right: 8px;
+        left: 8px;
+    }
 }
 
-.ccv-link {
-    flex: none;
-    border-radius: 4px;
-    color: var(--accent-text);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    letter-spacing: 0;
-    white-space: nowrap;
-    transition: color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+.ccv-first {
+    position: relative;
+    flex: 1;
+    padding: 12px 10px;
 }
 
-/* 图标当成行内的一个字放：整个按钮按文字的基线与左边的读数对齐。 */
-.ccv-link > [class^="i-"] {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    margin-inline: 0 3px;
-    vertical-align: -1.5px;
+.ccv-leaves {
+    position: relative;
 }
 
-.ccv-link:hover:not(:disabled) {
-    color: var(--text-main);
-}
-
-.ccv-link:disabled {
-    cursor: not-allowed;
-    opacity: 0.45;
-}
-
-.ccv-link--quiet {
-    color: var(--text-muted);
-    font-weight: var(--weight-normal, 400);
-}
-
-.ccv-section__head > :first-child {
+.ccv-clash,
+.ccv-dock {
     flex: none;
 }
 
-.ccv-section__meta {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: calc(var(--text-xs) - 0.5px);
-    font-weight: var(--weight-normal, 400);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.ccv-muted {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    line-height: 1.6;
-}
-
-.ccv-arc {
-    margin: 0 0 9px;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    line-height: 1.55;
-}
-
-.ccv-arc > strong {
-    color: var(--text-secondary);
-    font-weight: var(--weight-medium);
-}
-
-.ccv-arc > * + *::before {
-    color: var(--text-muted);
-    content: " · ";
-}
-
-/* 细纲与下面的拍不同：整段铺一层浅底，点它展开全文。 */
-.ccv-outline {
+.ccv-away {
     display: block;
     width: 100%;
-    padding: 9px 11px;
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--text-main) 4%, transparent);
-    color: var(--text-main);
-    font-size: calc(var(--text-sm) - 1px);
-    line-height: 1.68;
+    height: 36px;
+    margin-bottom: 10px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: var(--cp-back);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    color: var(--text-muted);
+    font-size: 11.5px;
     text-align: start;
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    transition: height var(--motion-move) var(--ease-layout), background-color var(--motion-base), box-shadow var(--motion-base), color var(--motion-fast);
 }
 
-.ccv-outline:hover {
-    background: color-mix(in srgb, var(--text-main) 8%, transparent);
+.ccv-away:hover {
+    background: color-mix(in srgb, var(--cp-back) 45%, var(--bg-panel));
+    color: var(--text-secondary);
 }
 
-.ccv-outline__clip {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 5;
+.ccv-away__words {
+    display: flex;
+    height: 36px;
+    align-items: center;
+    gap: 6px;
+    transition: opacity var(--motion-fast);
 }
 
-.ccv-rows {
+.ccv-away__words b {
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ccv-away__pull {
+    width: 12px;
+    height: 12px;
+    margin-inline-start: auto;
+    opacity: 0.55;
+    transition: opacity var(--motion-fast), color var(--motion-fast);
+}
+
+.ccv-away:hover .ccv-away__pull {
+    color: var(--accent-text);
+    opacity: 1;
+}
+
+.ccv-away[data-returning] {
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--cp-back) 70%, var(--bg-panel));
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 22%, var(--cp-back));
+}
+
+.ccv-away[data-returning] .ccv-away__words {
+    opacity: 0;
+}
+
+.ccv-sheet {
+    position: relative;
+    z-index: 2;
+}
+
+.ccv-brief {
+    margin-top: 14px;
+    scroll-margin-top: 12px;
+}
+
+.ccv-brief-backdrop {
+    position: absolute;
+    z-index: 30;
+    inset: 0;
+    background: color-mix(in srgb, var(--shadow-color) 22%, transparent);
+}
+
+.ccv-brief-drawer {
+    position: absolute;
+    z-index: 35;
+    top: 8px;
+    right: 6px;
+    bottom: 6px;
+    left: 6px;
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    margin: 0 -8px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-dialog);
+    background: var(--bg-panel);
+    box-shadow: var(--elevation-drawer, var(--elevation-popover));
 }
 
-.ccv-row {
-    width: 100%;
-    padding: 7px 8px;
-    border-radius: 9px;
-    text-align: start;
-    transition: background-color var(--motion-fast) var(--ease-layout);
+.ccv-drawer-fade-enter-active,
+.ccv-drawer-fade-leave-active {
+    transition: opacity var(--motion-base);
 }
 
-.ccv-row:hover {
-    background: var(--bg-hover);
+.ccv-drawer-fade-enter-from,
+.ccv-drawer-fade-leave-to {
+    opacity: 0;
 }
 
-.ccv-row[data-selected] {
-    background: var(--accent-bg);
+.ccv-drawer-slide-enter-active,
+.ccv-drawer-slide-leave-active {
+    transition: transform var(--motion-move) var(--ease-layout), opacity var(--motion-base);
 }
 
-.ccv-num {
-    flex: none;
+.ccv-drawer-slide-enter-from,
+.ccv-drawer-slide-leave-to {
+    opacity: 0;
+    transform: translateY(14px);
+}
+
+.ccv-loop {
+    margin-top: 10px;
+    padding: 4px 14px;
+}
+
+.ccv-go-primary {
+    background: var(--accent-main);
+    box-shadow: none;
+    color: var(--text-inverse);
+}
+
+.ccv-go-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent-main) 88%, var(--text-main));
+}
+
+.ccv-go-primary:disabled {
+    background: var(--cp-wash);
+    box-shadow: none;
     color: var(--text-muted);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-}
-
-.ccv-beat {
-    position: relative;
-    display: grid;
-    grid-template-columns: 18px minmax(0, 1fr);
-    column-gap: 10px;
     cursor: default;
 }
 
-/* 状态由正文里找不找得到算出来，点不动：打勾是写了，空框是排了还没写，虚线框是对应的正文找不到了。 */
-.ccv-mark {
-    display: grid;
-    width: 18px;
-    height: 18px;
-    margin-top: 1px;
-    place-items: center;
-    border: 1.5px solid color-mix(in srgb, var(--text-main) 24%, transparent);
-    border-radius: 5px;
-    background: var(--bg-panel);
-    color: var(--bg-panel);
+/* 纯图标态按容器宽度与 data-icon-tier 渐进收紧间距（同时兼容 Teleport 进 WorkbenchPanelHead 脱离 @container 上下文的场景），
+ * 保证 240px 至宽屏每一像素下 6 页与 7 页（含两位数稿子数字与竖线）都完整平铺且不挤右端按钮。 */
+.ccv-tabs[data-tab-mode="icon"][data-icon-tier="mid"] {
+    gap: 1px;
 }
 
-/* 对勾用两条边画：图标字体的线在这个尺寸里太细。 */
-.ccv-mark:is([data-mark="written"], [data-mark="foreshadow"])::after {
-    width: 5px;
-    height: 9px;
-    margin-top: -2px;
-    border: solid currentColor;
-    border-width: 0 2px 2px 0;
-    content: "";
-    transform: rotate(45deg);
+.ccv-tabs[data-tab-mode="icon"][data-icon-tier="mid"] > .ccv-tab {
+    min-width: 24px;
+    gap: 2px;
+    padding: 0 4.5px;
 }
 
-/* 状态色与次要文字调一下：一列打勾不比拍的文字抢眼，暗色里也不刺眼。 */
-.ccv-mark[data-mark="written"] {
-    border-color: transparent;
-    background: color-mix(in srgb, var(--status-success) 80%, var(--text-muted));
+.ccv-tabs[data-tab-mode="icon"][data-icon-tier="mid"] > .ccv-tab-sep {
+    margin: 0 2px;
 }
 
-.ccv-mark[data-mark="foreshadow"] {
-    border-color: transparent;
-    background: var(--accent-main);
+.ccv-tabs[data-tab-mode="icon"][data-icon-tier="tight"] {
+    gap: 0;
 }
 
-.ccv-mark[data-mark="lost"] {
-    border-color: var(--status-warning);
-    border-style: dashed;
+.ccv-tabs[data-tab-mode="icon"][data-icon-tier="tight"] > .ccv-tab {
+    min-width: 17px;
+    gap: 1px;
+    padding: 0 1.5px;
 }
 
-.ccv-mark--sm {
-    width: 16px;
-    height: 16px;
-    margin-top: 2px;
+.ccv-tabs[data-tab-mode="icon"][data-icon-tier="tight"] > .ccv-tab > .ccv-tab__icon {
+    width: 13px;
+    height: 13px;
 }
 
-.ccv-mark--sm::after {
-    scale: 0.88;
+.ccv-tabs[data-tab-mode="icon"][data-icon-tier="tight"] > .ccv-tab > .ccv-tab__count {
+    font-size: 9.5px;
+    letter-spacing: -0.02em;
 }
 
-.ccv-beat__text {
-    display: flex;
-    gap: 6px;
-    font-size: calc(var(--text-sm) - 1px);
-    line-height: 1.48;
+.ccv-tabs[data-tab-mode="icon"][data-icon-tier="tight"] > .ccv-tab > .ccv-tab__dot {
+    top: 3px;
+    right: 1px;
+    width: 4.5px;
+    height: 4.5px;
 }
 
-.ccv-beat__num {
-    flex: none;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    font-weight: var(--weight-medium);
-    line-height: 19px;
-}
-
-[data-cheat-status="written"] .ccv-beat__text {
-    color: var(--text-secondary);
-}
-
-.ccv-beat__meta,
-.ccv-beat__cause {
-    margin-top: 2px;
-    color: var(--text-muted);
-    font-size: calc(var(--text-xs) - 0.5px);
-    line-height: 18px;
-}
-
-.ccv-beat__meta {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.ccv-beat__state {
-    flex: none;
-}
-
-.ccv-beat__state > * + *::before {
-    color: var(--text-muted);
-    content: " · ";
-    font-weight: var(--weight-normal, 400);
-}
-
-.ccv-beat__scene {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.ccv-status[data-status="written"] {
-    color: color-mix(in srgb, var(--status-success) 80%, var(--text-muted));
-    font-weight: var(--weight-strong);
-}
-
-.ccv-status[data-status="lost"] {
-    color: var(--status-warning);
-    font-weight: var(--weight-medium);
-}
-
-.ccv-add {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 2px 0 12px;
-}
-
-.ccv-add__row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.ccv-add__row > :first-child {
-    min-width: 0;
-    flex: 1;
-}
-
-.ccv-add__count {
-    flex: none;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-}
-
-.ccv-undo {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 8px;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    line-height: 20px;
-}
-
-.ccv-undo[data-tone="warn"] > span {
-    color: var(--status-warning);
-}
-
-.ccv-add__failure {
-    color: var(--status-danger);
-    font-size: var(--text-xs);
-    line-height: 1.55;
-}
-
-/* 按钮浮在行的右上角：不占宽，出现时文字不折行。 */
-.ccv-beat__actions {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    display: flex;
-    border-radius: var(--radius-control);
-    background: var(--bg-panel);
-    box-shadow: 0 0 0 1px var(--divider);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.ccv-beat:hover .ccv-beat__actions,
-.ccv-beat:focus-within .ccv-beat__actions {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-@media (hover: none) {
-    .ccv-beat[data-selected] .ccv-beat__actions {
-        opacity: 1;
-        pointer-events: auto;
-    }
-}
-
-.ccv-group + .ccv-group {
-    margin-top: 14px;
-}
-
-.ccv-group__head {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 4px;
-    color: var(--text-muted);
-    font-size: calc(var(--text-xs) - 0.5px);
-    font-variant-numeric: tabular-nums;
-    font-weight: var(--weight-medium);
-    line-height: 20px;
-}
-
-.ccv-group__head > :last-child {
-    font-weight: var(--weight-normal, 400);
-}
-
-.ccv-fore,
-.ccv-guard {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    column-gap: 10px;
-}
-
-.ccv-fore {
-    grid-template-columns: 16px minmax(0, 1fr) auto;
-}
-
-.ccv-fore > .ccv-mark {
-    align-self: start;
-}
-
-.ccv-fore__name {
-    font-size: calc(var(--text-sm) - 1px);
-    font-weight: var(--weight-medium);
-    line-height: 20px;
-}
-
-.ccv-fore[data-done] .ccv-fore__name {
-    color: var(--text-muted);
-    text-decoration: line-through;
-}
-
-.ccv-fore__flag {
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    font-weight: var(--weight-medium);
-    white-space: nowrap;
-}
-
-.ccv-fore__flag[data-tone="accent"] {
-    color: var(--accent-text);
-}
-
-.ccv-fore__flag[data-tone="warning"] {
-    color: var(--status-warning);
-}
-
-.ccv-fore__flag[data-tone="danger"] {
-    color: var(--status-danger);
-}
-
-.ccv-fore__note,
-.ccv-fore__trace {
-    grid-column: 2 / -1;
-    margin-top: 2px;
-    color: var(--text-muted);
-    font-size: calc(var(--text-xs) - 0.5px);
-    line-height: 1.5;
-}
-
-.ccv-fore__trace {
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-}
-
-.ccv-danger {
-    color: var(--status-danger);
-}
-
-.ccv-actor {
-    flex-wrap: wrap;
-    margin: 0 0 12px;
-}
-
-.ccv-actor__dot {
-    width: 6px;
-    height: 6px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--text-muted);
-}
-
-.ccv-person + .ccv-person {
-    margin-top: 16px;
-}
-
-.ccv-person__name {
-    margin-bottom: 6px;
-    font-size: calc(var(--text-xs) + 0.5px);
-    font-weight: var(--weight-strong);
-    line-height: 20px;
-}
-
-/* 程度那一列按这个人最长的一个词定宽：“蒙在鼓里”与英文的说法都不折行。 */
-.ccv-knowing {
-    display: grid;
-    grid-template-columns: minmax(34px, max-content) minmax(0, 1fr);
-    gap: 10px 8px;
-}
-
-.ccv-knowing > li {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-    font-size: calc(var(--text-xs) - 0.5px);
-}
-
-.ccv-degree {
-    color: var(--text-muted);
-    white-space: nowrap;
-    font-weight: var(--weight-strong);
-    line-height: 20px;
-}
-
-.ccv-degree[data-degree="knows"] {
-    color: var(--status-success);
-}
-
-.ccv-degree[data-degree="misbelieves"] {
-    color: var(--status-warning);
-}
-
-.ccv-knowing__point {
-    font-size: calc(var(--text-xs) + 0.5px);
-    line-height: 20px;
-}
-
-/* 他信着的那句话是引出来的原话，用正文的楷体与说明分开。 */
-.ccv-knowing__belief {
-    width: fit-content;
-    margin: 3px 0 2px;
-    padding: 2px 8px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
-    color: var(--text-secondary);
-    font-family: var(--font-emphasis);
-    font-size: calc(var(--text-xs) + 0.5px);
-    line-height: 1.55;
-}
-
-.ccv-knowing__sub {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 8px;
-    color: var(--text-muted);
-    line-height: 1.6;
-}
-
-.ccv-foot {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    margin-inline: var(--ccv-inset);
-    padding-block: 10px 12px;
-    border-top: var(--border-w) solid var(--divider);
-}
-
-.ccv-foot__link {
-    border-radius: 4px;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    line-height: 20px;
-    transition: color var(--motion-fast) var(--ease-layout);
-}
-
-.ccv-foot__link:hover {
-    color: var(--text-main);
-}
-
-.ccv-foot__end {
-    margin-inline-start: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .ccv-head__chapter[data-synced] {
-        animation-duration: 1ms;
-    }
+.ccv-tabs[data-tab-mode="icon"][data-icon-tier="tight"] > .ccv-tab-sep {
+    margin: 0 0.5px;
 }
 </style>

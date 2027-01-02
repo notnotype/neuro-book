@@ -6,7 +6,8 @@
  *   取新的，读得慢也不会把画面退回去。
  * - 运行停下、图也到了最后一张，就放开它的 `stream`：长对话里每张卡片都跟踪一次运行，不放会一直攒着。清单说它又在走了再接上；
  *   停着时采用、放弃也会改图，清单里的修订号一变就补读一次图。
- * - 断线重连后（`onResync`）整份重读：中间漏掉的增量补不回来，正在写的文字清掉，从下一截起算作缺头。
+ * - 断线重连后（`onResync`）重读清单与图。正在写的文字不在这里清：重建的订阅从头补发，第一截从字节 0 起、自己就换掉旧的，补发可能比 `onResync`
+ *   先到，清了反而丢掉刚补来的。
  */
 
 import {shallowRef} from "@vue/reactivity";
@@ -200,9 +201,7 @@ export function createRunsStore(options: RunsStoreOptions): RunsStore {
                     if (current()) onFrame(envelope);
                 }, {
                     onResync: () => {
-                        if (!current()) return;
-                        live.value = new Map();
-                        void read();
+                        if (current()) void read();
                     },
                     onEnd: (reason) => {
                         ended = true;

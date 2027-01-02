@@ -34,7 +34,7 @@ owners:
 - **部署**与**凭据**：列表缓存的两层有效性（输出 25）。部署由 `uid`、列表的变体、有效协议与有效地址算出；凭据是认证输入（密钥与生效的请求头）的 HMAC。
 - **类型不明**：列表没说明是不是对话模型、目录里也没有同 id 的行的模型（行的 `kind: "unknown"`）。
 - **中性身份**：改了协议或地址、或空白模板的服务商，发请求时不用模板的 OMP 服务商 id，用 `generic-endpoint`（[`harness/models.md`](../harness/models.md) 输出 21）。
-- **模型角色**：梯度四档 `tiny`、`fast`、`main`、`deep`，专精角色 `compaction` 与用户自建的；每个角色绑一个模型（[模型角色合同](../../proposals/model-roles-contract.md)）。
+- **模型角色**：梯度四档 `tiny`、`fast`、`main`、`deep`，专精角色 `compaction`、应用声明的内置专精角色（NeuroBook 另含 `prose`“写正文”与 `plot`“剧情整理”）与用户自建的；每个角色可选绑一个模型，非 `main` 角色未绑定时自动跟随 `main` 的模型与思考档。
 - **凭据库**：`<状态根>/agent/credentials.db`，OMP 的 `AuthStorage`，明文 SQLite。
 - **启动环境**：服务端进程启动时 `process.env` 的快照，早于任何导入 OMP 的模块（OMP 导入时会把家目录等处的 `.env` 并进 `process.env`，那些不算，口径同 ADR 0032）。
 
@@ -77,7 +77,7 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
     icon?: string;                                                              // 角色图标的键，键到图标的表在应用里}>};
 ```
 
-来源模型在设置里只存用户改过的字段与启用开关，其余每次从来源读；没有条目的来源模型按来源值、启用，缺上下文窗口的不启用（要用户补上）。缺省的角色是四档加 `compaction`，都未绑定。
+来源模型在设置里只存用户改过的字段与启用开关，其余每次从来源读；没有条目的来源模型按来源值、启用，缺上下文窗口的不启用（要用户补上）。缺省的角色是四档、内置专精角色（`compaction` 与应用声明的内置专精角色，如 NeuroBook 的 `prose`“写正文”与 `plot`“剧情整理”），都未绑定。旧设置里缺少新增的内置角色时，读取与首次写入时按内置顺序自动补全（插在内置专精角色之后、用户自建角色之前），保留原有角色与用户自建角色；用户自建角色使用独立 id（`custom-*`），与内置角色同名时不冲突。
 
 **v1 形状的读法**：设置里每个服务商可以是 v2，也可以是 v1 的 `{id, kind: "catalog" | "custom", name, baseUrl?, api?, apiKeyEnv?, auth, headers?, models}`，读的时候按 v1 运行时的语义归一，行为与升级前相同；第一次写服务商设置时整份写成 v2：
 
@@ -116,9 +116,9 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
    | `compaction` | 调用方指名的角色 → `compaction` |
    | `approval` | 调用方指名的角色 → `fast` |
 
-   `settings.model` 除了模型引用，还可以是 `role:<角色 id>`（会话选的是角色，改绑后跟着变）：角色不存在或 id 为空得 `unknown-model`，存在但没绑定得 `role-unbound`。
+   `settings.model` 除了模型引用，还可以是 `role:<角色 id>`（会话选的是角色，改绑后跟着变）：角色不存在或 id 为空得 `unknown-model`，存在且未绑定时按下面的规则跟随 `main`。
 
-   走到角色而它没有绑定：`role-unbound`（不回落到别的模型）；指名的或绑定的模型不在列表里（含已移出）、没启用、有效上下文窗口不明、目录里有但不能当对话模型发（行的状态 `unsupported`）：`unknown-model`；没有可用的密钥：`no-credentials`；`main` 也解析不到时同样按这几条。推理档按模型支持的档夹取（输出 18）。失败结果带上选中了什么：走到角色时（包括角色绑定的模型解析失败）带 `role`（角色 id），`no-credentials` 带 `provider`（服务商 id）；会话直接选了模型引用时没有 `role`。对话的提示卡据此写哪个角色、哪家服务商（[agent.conversation](../agent/conversation.md)）。
+   走到非 `main` 角色而它没有绑定：自动使用 `main` 绑定的模型与 `main` 的默认思考档（不取该角色上残留的旧思考档；实际模型 id 如实写入请求、会话日志、工作流运行图与请求记录）；只有 `main` 自己没有绑定时才为 `role-unbound`（`role: "main"`）。非 `main` 角色显式绑定了模型但该模型不在列表里（含已移出）、没启用、有效上下文窗口不明、目录里有但不能当对话模型发（行的状态 `unsupported`），照旧报 `unknown-model`，没有可用的密钥照旧报 `no-credentials`，**不悄悄回落到 `main`**；跟随 `main` 而 `main` 绑定的模型不可用或无凭据时同样按这几条失败，失败的 `role` 记为 `main`。推理档按模型支持的档夹取（输出 18）。失败结果带上选中了什么：走到角色时（包括角色绑定的模型解析失败）带 `role`（角色 id；跟随 `main` 失败时为 `"main"`），`no-credentials` 带 `provider`（服务商 id）；会话直接选了模型引用时没有 `role`。快照里每个角色的 `status` 与这次解析的结论一致（未绑定的非 `main` 角色在 `main` 可用时为 `ok`，`model` 仍为 `null` 以区分“跟随主力”与“显式绑定”）。对话的提示卡据此写哪个角色、哪家服务商（[agent.conversation](../agent/conversation.md)）。
 9. **来源漂移**：设置里来历是 `source` 的条目在来源里没有了（服务商的列表不再有它，或 OMP 升级后目录里没有了），条目保留、模型行标 `missing`（界面写“服务商已不再提供”，可移除），解析为 `unknown-model`，写一条诊断；用户在界面里重新选。目录里有这一行、但它不能当对话模型发（传输不走 HTTP 请求的 Bedrock、Cursor、Codex，或图片生成这类不是对话类的模型）时，行标 `unsupported`，同样解析为 `unknown-model`。服务商的列表里没有、但用户配置过（设置里有条目，或被角色绑着）且目录里有这一行的模型不算漂移：照常可用、照常解析，行上 `unlisted: true`（界面写“列表里没有”）；没配置过的目录模型仍跟着列表走。账号真用不了时调用以服务商的错误失败（服务商的列表可能不全，例如 DeepSeek 的 `/models` 不列 `deepseek-v4-flash`）。
 10. **`modelsKey`**：`port(profileDefaults?)` 交出所有会话共用的模型端口，`profileDefaults(profile)` 每次解析都调，换 Profile、改 Profile 设置即时生效；`snapshot()` 给出启用的模型、角色及其有效性；`onChange`。
 11. **检测**：`check` 发一条很短的请求（最大输出 min(32, 模型上限)、不带推理、超时 30 秒），结果是通过，或失败的类别、一句话与服务商原文（遮盖过、截到 8 KB）。结果不落盘。服务端没有批量检测：“检测全部”由调用方逐个调 `check`、自己限并发（设置页的做法见 [`models/settings-pages.md`](settings-pages.md) 输出 8）。
@@ -149,12 +149,12 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
 
     设置写入失败的映射：`invalid-value` 原样；`conflict` 重试后仍冲突为 `write-conflict`；层文件有错、写盘失败、连不上为 `settings-unavailable`。任何响应、事件与诊断里都没有密钥；`keyStatus` 只说有没有、读的是哪个变量、变量有没有值。请求头的值照设置文件原样出现在快照与事件里（设置文件对浏览器本来可读，设置页要显示与编辑它们），不进诊断与错误原文；凭据类的值应写成 `env:<变量名>`（见“边界与兼容”的信任边界）。
 13. **`setKey`**：值以 `env:` 开头时先写 `apiKeyEnv`、再删库里的密钥；否则先写库、再清 `apiKeyEnv`。`apiKeyEnv` 有值时盖过库里的密钥，所以后一步失败时生效的仍是前一步之前的或之后的那一个、不会混用；这时返回 `partially-applied`，详情带写后的实际密钥状态。
-14. **压缩角色的初值**：第一次绑 `fast` 而 `compaction` 未绑时，同一次写把 `compaction` 设成同一个模型（压缩先跟着快速档，之后各改各的）。
+14. **压缩角色的初值**：`compaction` 与其它非 `main` 角色一样，未绑定时自动跟随 `main`；绑定 `fast` 或其它角色时只修改该角色自身，不自动改写用户未动过的 `compaction`。
 15. **删除时解除绑定**：删服务商、删模型、移出来源模型（进 `excluded`）之后，绑着它们的角色变成未绑定（`role-unbound`），不留指向不存在的模型的引用；停用模型不解除，角色这时解析为 `unknown-model`，重新启用即恢复。删服务商同时删掉凭据库里这家的密钥。
 16. **请求的传输**：每次请求现读两个超时设置交给适配器（[`harness/models.md`](../harness/models.md) 输出 18），`maxHttpAttempts` 固定为 1；检测同样这样。
 18. **角色的思考档**：
-    - 角色可以设默认档 `effort`（`off` 或档位，不写是跟随模型）与图标键 `icon`。`setRole` 按字段打补丁：省略的不改，`null` 清除（`model: null` 解除绑定，`effort: null` 跟随模型，`icon: null` 用默认图标）；只改档或图标时不带出 `model`，也不触发输出 14（压缩跟着快速档只在 `fast` 从未绑定变成绑定时）。改绑模型时已存的档位保留，请求时按新模型的档夹取，界面说明实际用哪一档。
-    - 请求的档位：会话里明确选的 > 解析到的角色的默认档 > 不发（模型按自己的默认）。角色的默认档是**这一次解析的属性**（`ModelResolution.defaultEffort`），不写进按模型缓存的信息：同一个模型绑给两个角色，各用各的；会话直接选模型（不经角色）时没有角色默认档。走角色时解析也带角色 id（`ModelResolution.role`），会话快照的 `model` 带 `role` 与 `defaultEffort`：界面“用 X 的默认”回到哪个角色，按内核这次解析走的角色，不按 Profile 声明的角色自己推。夹取、`off` 的含义与各条请求怎么用见 [`harness/models.md`](../harness/models.md) 输出 12。
+    - 角色可以设默认档 `effort`（`off` 或档位，不写是跟随模型）与图标键 `icon`。`setRole` 按字段打补丁：省略的不改，`null` 清除（`model: null` 解除绑定，`effort: null` 跟随模型，`icon: null` 用默认图标）；只改档或图标时不带出 `model`。改绑模型时已存的档位保留，请求时按新模型的档夹取，界面说明实际用哪一档。
+    - 请求的档位：会话里明确选的 > 解析到的角色的默认档（非 `main` 角色未绑定时取 `main` 的默认档） > 不发（模型按自己的默认）。角色的默认档是**这一次解析的属性**（`ModelResolution.defaultEffort`），不写进按模型缓存的信息：同一个模型绑给两个角色，各用各的；会话直接选模型（不经角色）时没有角色默认档。走角色时解析也带角色 id（`ModelResolution.role`），会话快照的 `model` 带 `role` 与 `defaultEffort`：界面“用 X 的默认”回到哪个角色，按内核这次解析走的角色，不按 Profile 声明的角色自己推。夹取、`off` 的含义与各条请求怎么用见 [`harness/models.md`](../harness/models.md) 输出 12。
     - 快照里每个模型带 `thinking`（推理能力：`none`、`fixed`、`levels` 加 `off`、`unset`、`verified`），按真实的 OMP 模型算；建不出模型（目录漂移、自定义缺窗口）时按配置的 `reasoning` 退成 `fixed` 或 `none`。
     - 请求里的内容见验收 4。
 17. **压缩的触发点**：全局设置 `nbook.models/compaction`（在“服务商与模型”页的“对话太长时”一段：三种写法选一种，换到 `percent`、`tokens` 时先写下 80、96000）与模型配置的 `compaction` 同一个形状 `{mode, value?}`，模型的覆盖全局。`reserve`：留预留量，`value` 是把窗口当成这个数来算，没写就是内核的缺省；`percent`：窗口的百分比（`value` 必写、1 到 100，窗口未知时不给）；`tokens`：固定的触发点（`value` 必写）。超出范围的值在设置入口就按 `invalid-value` 拒绝。解析时窗口知道了才算成 `compactAt` 交给内核：超过窗口按窗口，没有意义或不大于 0 时不给，由内核按缺省算。全局设置改了，从下一次解析起生效。快照里的 `compaction` 是模型自己的配置，旧的 `compactAt` 给成 `{mode: "tokens"}`。
@@ -226,7 +226,7 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
 | `no-credentials` | 这家没有可用的密钥 | 去设置里填密钥或设环境变量 |
 | `unknown-model` | 模型不在、没启用或缺上下文窗口 | 去设置里选别的模型或补字段 |
 | 列表状态的 `error.reason`（`auth`、`not-found`、`unreachable`、`bad-response`、`timeout`、`no-credentials`、`storage`） | 拉服务商的列表没成（输出 25），沿用上一份 | 按原因改密钥、地址，或稍后重新拉取 |
-| `role-unbound` | 要的角色没有绑定模型 | 去“模型角色”绑定 |
+| `role-unbound` | `main` 角色没有绑定模型（或请求了不存在的角色 id） | 去“默认模型”给主力选一个模型 |
 | `write-conflict` | 重试 3 次仍有别处同时在写 | 稍后重试 |
 | `settings-unavailable` | 设置文件有错或写不进去 | 先修好设置文件 |
 | `credentials-unavailable` | 凭据库读写失败 | 看诊断 |

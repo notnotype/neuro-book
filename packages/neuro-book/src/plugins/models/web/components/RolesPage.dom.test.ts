@@ -45,16 +45,18 @@ const effortOf = (role: string) => document.querySelector(`[data-role-row='${rol
 const triggerOf = (role: string) => effortOf(role).querySelector<HTMLButtonElement>("button[role='combobox']")!;
 
 describe("角色的思考档", () => {
-    it("没绑定、模型不推理时停用并写原因；绑了可调档的模型时可选", async () => {
+    it("非主力未绑定时思考档停用并显示跟主力（带主力档位）；模型不推理时写不支持思考；绑了可调档的模型时可选", async () => {
         await render();
-        // 样例里：tiny 没绑定；fast 绑的 DeepSeek Flash 不推理；main 绑的 Claude Sonnet 有三档。
+        // 样例里：tiny/prose/plot/polish 没绑定（跟主力，主力档位为高）；fast 绑的 DeepSeek Flash 不推理；main 绑的 Claude Sonnet 有三档。
         expect(triggerOf("tiny").disabled).toBe(true);
-        expect(effortOf("tiny").textContent).toContain("先选模型");
+        expect(effortOf("tiny").textContent).toContain("跟主力 · 高");
         expect(triggerOf("fast").disabled).toBe(true);
         expect(effortOf("fast").textContent).toContain("不支持思考");
         expect(triggerOf("main").disabled).toBe(false);
         expect(effortOf("main").textContent).toContain("高");
-        expect(effortOf("polish").textContent).toContain("先选模型");
+        expect(effortOf("polish").textContent).toContain("跟主力 · 高");
+        expect(effortOf("prose").textContent).toContain("跟主力 · 高");
+        expect(effortOf("plot").textContent).toContain("跟主力 · 高");
     });
 
     it("已存的档位在不推理的模型上仍显示并能清除，清除写 effort: null", async () => {
@@ -146,29 +148,48 @@ describe("角色绑定的模型没有凭据", () => {
 });
 
 describe("空服务商与规则说明", () => {
-    it("一家服务商都没有时照常画出 5 个内置项、顶部规则说明与按轻重分/专门用途分组", async () => {
+    it("一家服务商都没有时照常画出 7 个内置项、顶部规则说明与按轻重分/专门用途分组；仅主力一处提示未选，无红框", async () => {
         const emptyRoles = SAMPLE_SNAPSHOT.roles.filter((role) => role.builtin).map((role) => ({...role, model: null, status: "unbound" as const}));
         await render({...SAMPLE_SNAPSHOT, providers: [], roles: emptyRoles}, {});
         const rule = document.querySelector("[data-roles-rule]")?.textContent ?? "";
         expect(rule).toContain("不同用途默认用哪个模型");
-        expect(rule).toContain("不会自动换别的");
+        expect(rule).toContain("跟着“主力”");
         expect(rule).not.toContain("活");
-        expect(document.querySelectorAll("[data-role-row]")).toHaveLength(emptyRoles.length);
+        expect(document.querySelectorAll("[data-role-row]")).toHaveLength(7);
+        // 只有主力一处提醒，不出现一片红标签或红框。
+        expect(document.querySelectorAll("[data-role-unbound]")).toHaveLength(1);
+        expect(document.querySelector("[data-role-row='main'] [data-role-unbound]")).not.toBeNull();
+        expect(document.querySelectorAll("[aria-invalid='true']")).toHaveLength(0);
         const headings = [...document.querySelectorAll(".settings-group__title")].map((el) => el.textContent?.trim());
         expect(headings).toEqual(["按轻重分", "专门用途"]);
         expect(document.querySelector("[data-role-add]")?.textContent?.trim()).toBe("加一种用途");
+        expect(document.querySelector("[data-role-row='prose']")?.textContent).toContain("写正文");
+        expect(document.querySelector("[data-role-row='plot']")?.textContent).toContain("剧情整理");
+        // 主力没选时：主力思考档写“先选模型”，其余非主力写“跟主力”。
+        expect(effortOf("main").textContent).toContain("先选模型");
+        expect(effortOf("prose").textContent).toContain("跟主力");
     });
 
-    it("S6：未选模型时“没选模型”只出现一次（下拉显示占位“选一个模型”）；已选模型时下拉首项为“不选模型”可清空", async () => {
+    it("S6：非主力未选时显示“跟主力”与主力模型名且不标红；已选模型的非主力可从首项改回“跟主力”；主力已选可清空", async () => {
         const {store} = await render();
         const tinyRow = document.querySelector("[data-role-row='tiny']")!;
         const tinyInput = tinyRow.querySelector<HTMLInputElement>("[data-role-model] input")!;
-        // 整行中“没选模型”只在状态胶囊出现 1 次，下拉框里不重复出现。
-        expect(tinyRow.textContent?.match(/没选模型/gu)).toHaveLength(1);
-        expect(tinyInput.value).toBe("");
-        expect(tinyInput.placeholder).toBe("选一个模型");
+        expect(tinyRow.querySelector("[data-role-unbound]")).toBeNull();
+        expect(tinyInput.getAttribute("aria-invalid")).toBeNull();
+        expect(tinyInput.value).toBe("跟主力");
+        expect(tinyRow.querySelector("[data-role-model]")?.textContent).toContain("Claude Sonnet 4.5");
 
-        // 已选模型的行（main）：打开下拉首项为“不选模型”，点击后清空所选模型。
+        // 已选模型的非主力行（fast）：打开下拉首项为“跟主力”，点击后改回跟主力。
+        const fastInput = document.querySelector<HTMLInputElement>("[data-role-row='fast'] [data-role-model] input")!;
+        fastInput.dispatchEvent(new FocusEvent("focus", {bubbles: true}));
+        fastInput.click();
+        await flushPromises();
+        const fastOptions = [...document.body.querySelectorAll<HTMLElement>("[role='option']")];
+        expect(fastOptions[0]?.textContent).toContain("跟主力");
+        choose(fastOptions[0]!);
+        await waitUntil("fast 改回跟主力", () => store.snapshot.value?.roles.find((role) => role.id === "fast")?.model === null, {timeoutMs: 10_000});
+
+        // 已选模型的主力行（main）：打开下拉首项为“不选模型”，点击后清空所选模型。
         const mainInput = document.querySelector<HTMLInputElement>("[data-role-row='main'] [data-role-model] input")!;
         mainInput.dispatchEvent(new FocusEvent("focus", {bubbles: true}));
         mainInput.click();
@@ -211,5 +232,75 @@ describe("空服务商与规则说明", () => {
         nameInput.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
         await flushPromises();
         expect(writeCalls).toEqual([]);
+    });
+
+    it("用户自建用途与内置用途重名时两行分别标出“内置”和“自建”，不改名也不删除", async () => {
+        const colliding = {
+            ...SAMPLE_SNAPSHOT,
+            roles: [
+                ...SAMPLE_SNAPSHOT.roles,
+                {id: "custom-prose", axis: "specialist" as const, builtin: false, name: "写正文", description: "我的自建写法", model: null, effort: null, icon: null, status: "ok" as const},
+            ],
+        };
+        render(colliding);
+        await waitUntil("重名自建行", () => document.querySelector("[data-role-row='custom-prose']") !== null, {timeoutMs: 10_000});
+
+        expect(document.querySelector("[data-role-row='prose'] [data-role-origin='builtin']")?.textContent?.trim()).toBe("内置");
+        expect(document.querySelector("[data-role-row='custom-prose'] [data-role-origin='custom']")?.textContent?.trim()).toBe("自建");
+        expect((document.querySelector("[data-role-row='custom-prose'] input") as HTMLInputElement).value).toBe("写正文");
+        // 未重名的内置角色和其它自建角色不画多余标签。
+        expect(document.querySelector("[data-role-row='plot'] [data-role-origin]")).toBeNull();
+        expect(document.querySelector("[data-role-row='polish'] [data-role-origin]")).toBeNull();
+    });
+
+    it("各内置行与自建行同高：出错原地提示、键盘可聚焦看完整原因、读屏不重复播报", async () => {
+        await render();
+        const builtinIds = ["tiny", "fast", "main", "deep", "compaction", "prose", "plot"];
+        for (const id of builtinIds) {
+            const label = document.querySelector(`[data-role-row='${id}'] .roles-page__label`)!;
+            // 每条内置行的文字区永远只有恰好两行（名称 + 单行副文），出错时不额外叠加第三行。
+            expect(label.children).toHaveLength(2);
+            expect(label.querySelectorAll(".roles-page__sub")).toHaveLength(1);
+        }
+
+        // 出错行（deep：unknown-model）原地显示短原因，可键盘聚焦看 Tooltip，不加 role="alert"；
+        // 完整原因放在独立 sr-only 中，由模型下拉 aria-describedby 指向且不带多余分隔符。
+        const deepRow = document.querySelector("[data-role-row='deep']")!;
+        const deepProblem = deepRow.querySelector<HTMLElement>("[data-role-problem]")!;
+        const deepInput = deepRow.querySelector<HTMLInputElement>("[data-role-model] input")!;
+        expect(deepProblem.classList.contains("roles-page__sub")).toBe(true);
+        expect(deepProblem.getAttribute("role")).toBeNull();
+        expect(deepProblem.getAttribute("tabindex")).toBe("0");
+        expect(deepProblem.textContent?.trim()).toBe("模型已停用或不存在");
+        expect(deepProblem.getAttribute("aria-label")).toContain("deepseek/deepseek-legacy");
+        const deepDescId = deepInput.getAttribute("aria-describedby")!;
+        expect(deepDescId).toBeTruthy();
+        const deepSr = document.getElementById(deepDescId)!;
+        expect(deepSr.classList.contains("sr-only")).toBe(true);
+        expect(deepSr.textContent).toContain("deepseek/deepseek-legacy");
+        expect(deepSr.textContent).not.toContain(" — ");
+
+        // 正常与跟主力行不带错误关联。
+        expect(document.querySelector("[data-role-row='tiny'] [data-role-problem]")).toBeNull();
+        expect(document.querySelector<HTMLInputElement>("[data-role-row='tiny'] [data-role-model] input")?.getAttribute("aria-describedby")).toBeNull();
+
+        // 自建行出错时名字同行放紧凑 16px 图标（不塞长文挤名字框），同样可键盘聚焦并关联独立 sr-only 完整原因。
+        const brokenCustom = {
+            ...SAMPLE_SNAPSHOT,
+            roles: SAMPLE_SNAPSHOT.roles.map((role) => (role.id === "polish" ? {...role, model: "local/gone", status: "unknown-model" as const} : role)),
+        };
+        const {wrapper: customWrapper} = await render(brokenCustom);
+        const polishRow = customWrapper.element.querySelector("[data-role-row='polish']") as HTMLElement;
+        const polishLabel = polishRow.querySelector(".roles-page__label") as HTMLElement;
+        expect(polishLabel.children).toHaveLength(2);
+        const polishIcon = polishLabel.querySelector<HTMLElement>(".roles-page__name [data-role-problem]")!;
+        expect(polishIcon).not.toBeNull();
+        expect(polishIcon.querySelector(".i-lucide-circle-alert")).not.toBeNull();
+        expect(polishIcon.textContent?.trim()).toBe("");
+        expect(polishIcon.getAttribute("role")).toBeNull();
+        expect(polishIcon.getAttribute("tabindex")).toBe("0");
+        expect(polishIcon.getAttribute("aria-label")).toContain("local/gone");
+        const polishDescId = polishRow.querySelector<HTMLInputElement>("[data-role-model] input")!.getAttribute("aria-describedby")!;
+        expect(document.getElementById(polishDescId)?.textContent).toContain("local/gone");
     });
 });

@@ -25,6 +25,8 @@ export const chatInput = (page: Page) => page.getByRole("textbox", {name: "消�
 /** 打开作品，经命令面板把对话带到前面。 */
 export async function openConversationAt(page: Page, serverUrl: string): Promise<void> {
     await page.goto(new URL("/?project=book", serverUrl).href);
+    // 冷启动：机器忙时第一次打开可能超过默认 15s，同 chapter-writing.ts openOutline 先等 RPC 就绪。
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online", {timeout: 60_000});
     await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await page.keyboard.press("Control+Shift+P");

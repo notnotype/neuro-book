@@ -21,7 +21,7 @@
 - `editable` 时名字与简介本身是按钮（`data-edit="entry.name"`、`data-edit="entry.summary"`；没有简介时写“一句话简介”），悬停与键盘聚焦时浅底加铅笔（铅笔一直占位，只换透明度，不挪字），点了发出带这个按钮的 `edit-name`、`edit-summary`，宿主在它上面开就地改的浮层。下面一行别名标签，各带“×”（可读名“去掉别名 某某”），末尾“添加别名”：点了出一个输入框，回车或失焦时非空就加上（已有的不再加），Escape 放弃。`editReason` 非空时这些按钮禁用、悬停提示是它；`busy` 时别名的加与去不可用。
 - 插槽 `bar` 在页头下面、分页内容上面，各分页共用这一处，放版式稿落空时的那一行（改值的编辑在右侧抽屉里，`EditDrawer`，不占这里）。页头写入失败的原因不在这里：宿主把它放进浮动提示（`PageNotices`）的失败那一行，不推开内容。
 
-事件：选线发 `update:line`（空串是按章节自动），选位置发 `update:position`，“算上还没发生的情节”发 `update:planned`，切分页发 `update:tab`，点“是谁”的链接发 `open-entry`，点“重试”发 `retry`，选“删除条目”发 `delete`（确认对话框在宿主里）；点名字、简介发 `edit-name`、`edit-summary`（带被点的按钮），别名发 `aliases`（`{add}` 或 `{remove}`），“更多”里的“条目属性…”、点种类、出场与“管理模块”发 `properties`（带入口：`kind`、`appears`、`modules`），点藏书票发 `open-look`，点仪带的一格发 `pick`，按“双章对比”发 `update:comparing`，右键菜单里的“添加模块”打开时发 `add-open`、选了一组发 `add-component`（带类型 id），分页右键的“去掉‘某某’模块”发 `remove-component`，已删除页的“恢复”发 `restore`。对话框与写入都在宿主里。
+事件：选线发 `update:line`（空串是跟着当前章），选位置发 `update:position`，“算上还没发生的情节”发 `update:planned`，切分页发 `update:tab`，点“是谁”的链接发 `open-entry`，点“重试”发 `retry`，选“删除条目”发 `delete`（确认对话框在宿主里）；点名字、简介发 `edit-name`、`edit-summary`（带被点的按钮），别名发 `aliases`（`{add}` 或 `{remove}`），“更多”里的“条目属性…”、点种类、出场与“管理模块”发 `properties`（带入口：`kind`、`appears`、`modules`），点藏书票发 `open-look`，点仪带的一格发 `pick`，按“双章对比”发 `update:comparing`，右键菜单里的“添加模块”打开时发 `add-open`、选了一组发 `add-component`（带类型 id），分页右键的“去掉‘某某’模块”发 `remove-component`，已删除页的“恢复”发 `restore`。对话框与写入都在宿主里。
 
 ## 数据
 
@@ -51,7 +51,7 @@ type EntryPageProps = {
     readOnly?: string;
     /** 可选的线；默认空（不画线选择）。 */
     lineOptions?: readonly {readonly id: string; readonly name: string | null; readonly depth: number}[];
-    /** 窗口在看的线；空串是按章节自动。 */
+    /** 窗口在看的线；空串是跟着当前章。 */
     line?: string;
     /** 这一页按自己的位置实际读的线；默认主线。 */
     resolvedLine?: string;

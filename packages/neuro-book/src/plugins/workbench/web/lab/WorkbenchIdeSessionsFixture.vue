@@ -349,11 +349,11 @@ const contacts = computed<MessagesContactSection[]>(() => [{
         const {open: treeOpen, chats} = bots.value[bot.key]!;
         const main = chats.find((chat) => chat.main)!;
         return {
-            key: bot.key, name: bot.name, avatar: bot.avatar, host: hostMark(main.runtime ?? null), unread: main.unread, activity: chats.some((chat) => chat.activity === "waiting") ? "waiting" : chats.some((chat) => chat.activity === "running") ? "running" : "idle", last: bot.last, pinnedAt: null,
+            key: bot.key, name: bot.name, avatar: bot.avatar, host: hostMark(main.runtime ?? null), unread: main.unread, activity: chats.some((chat) => chat.activity === "waiting") ? ("waiting" as const) : chats.some((chat) => chat.activity === "running") ? ("running" as const) : ("idle" as const), last: bot.last, pinnedAt: null,
             status: main.activity === "waiting" ? bot.status : null,
             othersUnread: chats.some((chat) => !chat.main && chat.unread > 0),
             tree: {
-                open: treeOpen, state: {kind: "ready"}, creating: false, problem: null, files: null,
+                open: treeOpen, state: {kind: "ready" as const}, creating: false, problem: null, files: null,
                 chats: chats.map((chat) => ({sessionId: chat.id, main: chat.main, title: chat.title, at: chat.at, unread: chat.unread, activity: chat.activity, unavailable: null, works: chat.works, open: chat.expanded, host: hostMark(chat.runtime ?? null)})),
             },
         };
@@ -668,7 +668,6 @@ function setAppearance(next: "light" | "dark"): void {
                 mode="ide"
                 :scenes="[]"
                 active-scene-id=""
-                :scene-actions="[]"
                 :appearance="appearance"
                 @toggle-part="toggleRegion"
                 @set-appearance="setAppearance"
@@ -696,7 +695,7 @@ function setAppearance(next: "light" | "dark"): void {
                     :more-label="message('common.more')"
                     :joined="joined"
                     :entries="activityEntries"
-                    :items="[{id: 'settings', title: message('titlebar.settings'), icon: 'i-lucide-settings', interactive: true, pressed: false, disabledReason: null}]"
+                    :items="[{id: 'settings', title: message('titlebar.appSettings'), icon: 'i-lucide-settings', interactive: true, pressed: false, disabledReason: null}]"
                     @select="(id) => selectEntry('sidebar', id)"
                 />
             </template>

@@ -31,12 +31,6 @@ export const epubFormatDeclaration: ExportFormatDeclaration = {
     order: 10,
     options: [
         {
-            key: "paragraphIndent",
-            kind: "boolean",
-            title: {"zh-CN": "正文首行缩进两格", "en-US": "First-line paragraph indent (2em)"},
-            default: true,
-        },
-        {
             key: "includeCover",
             kind: "boolean",
             title: {"zh-CN": "嵌入作品封面", "en-US": "Embed book cover"},
@@ -53,6 +47,12 @@ export const epubFormatDeclaration: ExportFormatDeclaration = {
             key: "volumePages",
             kind: "boolean",
             title: {"zh-CN": "生成独立分卷扉页", "en-US": "Separate volume divider pages"},
+            default: true,
+        },
+        {
+            key: "paragraphIndent",
+            kind: "boolean",
+            title: {"zh-CN": "正文首行缩进两格", "en-US": "First-line paragraph indent (2em)"},
             default: true,
         },
     ],

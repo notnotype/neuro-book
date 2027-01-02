@@ -258,7 +258,8 @@ describe("左栏与配置项的落位（输出 1、2、8、12）", () => {
     it("固定的几页在前，没有分区的页不列；没写 place 的分区各占一页，按 category 分组、组内按 order、同值按 id", async () => {
         const {window} = await catalog();
         expect(window.nav.value.map((group) => group.items.map((item) => item.id))).toEqual([
-            ["appearance"],
+            // “写作与编辑”里有工作台自己的禅模式分区。
+            ["appearance", "writing"],
             ["advanced"],
             ["x.notes.first"],
             ["x.notes.page"],
@@ -603,6 +604,7 @@ describe("搜索（输出 21）", () => {
             "x.notes.main": list({title: title("笔记"), groups: [{id: "editor", title: title("编辑器")}]}),
             "x.notes.page": pageSection({title: {"zh-CN": "模型服务", "en-US": "Model Providers"}, keywords: [{"zh-CN": "密钥", "en-US": "API key"}]}),
             "x.notes.user": pageSection({title: title("只给用户"), layers: ["user"], keywords: [title("密钥")]}),
+            "x.notes.works": pageSection({title: title("作品"), place: "works", keywords: [title("书架")]}),
         };
         const started = await start([contributor("x.notes", sections, toggle(), [tones, keyed, sized, onPage])], bound);
         const opened = windowFor(started.probe, bound);
@@ -628,9 +630,9 @@ describe("搜索（输出 21）", () => {
         const window = await searching();
         window.search("紧张");
         expect(window.hits.value[0]).toMatchObject({title: "语气", note: t("window.hitChoice", {place: "笔记", choice: "紧张"})});
-        // “主题”的说明里也有这个字：名字对上的两项排在它前面，虽然它的页在左栏更靠上。
+        // “主题”的说明里也有这个字：名字对上的项（含工作台的禅模式每行字数）都排在它前面，虽然它的页在左栏更靠上。
         window.search("字");
-        expect(window.hits.value.map((hit) => [hit.title, hit.note])).toEqual([["字体", "笔记"], ["字号", "笔记"], ["主题", "外观"]]);
+        expect(window.hits.value.map((hit) => [hit.title, hit.note])).toEqual([["禅模式每行字数", "写作与编辑"], ["字体", "笔记"], ["字号", "笔记"], ["主题", "外观"]]);
         window.search("外观");
         expect(window.hits.value[0]).toMatchObject({target: "appearance", key: null, note: t("window.wholePage")});
     });
@@ -646,6 +648,14 @@ describe("搜索（输出 21）", () => {
         expect(results(window)).toEqual([["x.notes.page", null], ["x.notes.user", null]]);
         window.search("fontfamily");
         expect(results(window)).toEqual([["x.notes.main", "x.notes/fontFamily"]]);
+    });
+
+    it("一页里只有一个同名的分区：按名字只列一条，按它的搜索词也找得到，两种都写成整页", async () => {
+        const window = await searching();
+        window.search("作品");
+        expect(window.hits.value.filter((hit) => hit.key === null)).toMatchObject([{title: "作品", note: t("window.wholePage")}]);
+        window.search("书架");
+        expect(window.hits.value).toMatchObject([{target: "x.notes.works", key: null, title: "作品", note: t("window.wholePage")}]);
     });
 
     it("搜索时右边不动；落到一条命中就去那一页并指出那一行、搜索词留着；清空搜索留在落到的地方；关窗口清空", async () => {

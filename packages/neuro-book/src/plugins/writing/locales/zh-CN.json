@@ -1,42 +1,4 @@
 {
-    "commands": {
-        "draft": {
-            "title": "写这一章",
-            "noChapter": "先打开一章正文"
-        }
-    },
-    "titleItems": {
-        "draft": "写这一章"
-    },
-    "state": {
-        "canDraft": {
-            "reason": "先打开一章正文"
-        }
-    },
-    "tier": {
-        "fast": "直出",
-        "quality": "审修",
-        "refine": "精修"
-    },
-    "capsule": {
-        "stop": "停在这一稿",
-        "stopEmpty": "停下",
-        "view": "看稿",
-        "ready": "稿子写好了",
-        "needsReview": "写好了，要你过目",
-        "stopped": "停在这一稿",
-        "dismiss": "收起"
-    },
-    "start": {
-        "title": "写这一章",
-        "outline": "这一章写什么",
-        "outlinePlaceholder": "谁在哪里，发生什么，停在哪一刻",
-        "tier": "写法",
-        "fast": "直出初稿",
-        "quality": "写完再审修",
-        "words": "目标字数",
-        "submit": "开始写"
-    },
     "draft": {
         "versions": "看哪一稿",
         "first": "{{label}} 初稿",
@@ -54,30 +16,73 @@
         "folded_other": "{{count}} 段没有改动"
     },
     "actions": {
-        "adopt": "采用当前稿",
-        "adoptFirstNow": "采用初稿，不再审修",
-        "adoptRoundNow": "采用第 {{round}} 稿，不再审修",
-        "adopted": "已采用",
+        "adopt": "收下这一稿",
+        "adoptFirstNow": "收下初稿，不再审修",
+        "adoptRoundNow": "收下第 {{round}} 稿，不再审修",
+        "adopted": "已收下",
         "refine": "再精修一轮",
-        "restoreFirst": "撤回至初稿"
+        "restoreFirst": "撤回至初稿",
+        "copy": "复制这一稿",
+        "copied": "已复制"
     },
     "adopt": {
         "changedTitle": "换掉这一章现在的正文？",
-        "changed": "写稿期间正文改过。采用后，现在的正文会换成 {{label}}；原来的留在版本历史里。",
+        "changed": "这一段会换成 {{label}}；原来的留在版本历史里。",
         "confirm": "换成这一稿",
-        "done": "{{label}} 已写进正文"
+        "done": "{{label}} 已写进正文",
+        "editedTitle": "你在原来那一段里改过字",
+        "authored": "其中你写的、改过的：",
+        "missingTitle": "找不到原来那段了",
+        "missing": "正文里说不准原来那一稿从哪到哪，没有动它。可以把 {{label}} 接到正文最后，原来的都留着。",
+        "append": "接到最后"
     },
     "errors": {
-        "role-unbound": "审校要用的默认模型还没选",
-        "no-model": "还没有能用的模型",
-        "no-credentials": "模型的密钥没有填好",
-        "context-insufficient": "模型的上下文放不下这一章",
-        "invalid-style-slots": "这部作品的文风设置写不成一份",
-        "hard-gate-failed": "这一稿没有通过校验，不能采用",
-        "baseline-changed": "正文刚被改过，请再采用一次",
-        "already-active": "这一章正在写",
-        "chapter-moved": "这一章的文件已经改名或删掉，请检查后再处理",
-        "documents-blocked": "正文还有没保存好的改动，先处理它们",
-        "other": "没有办成，请重试"
+        "unbound": "还没有选好写作用的模型",
+        "unavailable": "选的模型用不了，去换一个",
+        "auth": "模型服务不认这个密钥",
+        "quota": "模型服务的额度用完了",
+        "rate-limit": "请求太频繁，过一会儿再试",
+        "network": "连不上模型服务",
+        "length": "写到了模型一次能写的长度",
+        "gate": "这次写出来的字不成样子，没有留下",
+        "context": "模型的上下文放不下这一章",
+        "style": "这部作品的文风设置写不成一份",
+        "limit": "这次用掉的调用次数到顶了",
+        "interrupted": "写到一半断开了，断开前写好的在这里",
+        "lost": "写到一半断开了，没有留下字，要重新写",
+        "outline": "还读不到这一章的节拍",
+        "active": "这一章正在写",
+        "changed": "正文刚被改过，再点一次",
+        "moved": "这一章的文件已经删掉，稿子放不进去了",
+        "partly": "这一版用过，正文里还留着一部分，没有再写一遍",
+        "blocked": "正文还有没保存好的改动，先处理它们",
+        "unreadable": "模型回的话没法对上正文",
+        "world": "作品世界这会儿写不进去",
+        "cut-off": "对到一半断开了",
+        "unmatched": "没有对成，再试一次",
+        "other": "没有写成，再试一次",
+        "there": "这一版已经在正文里了",
+        "rewritten": "这一段后来又改过，撤不回了",
+        "not-undone": "没能撤回，再试一次"
+    },
+    "finished": {
+        "ready": "正文写好了，去挑一版",
+        "open": "去看",
+        "gone": "这一章已经删了，写好的稿还能复制出来",
+        "read": "看稿"
+    },
+    "match": {
+        "done_other": "对上 {{count}} 条节拍",
+        "partly_other": "对上 {{count}} 条节拍，还有 {{missing}} 条没认出来",
+        "none_other": "{{count}} 条节拍都没认出来",
+        "stuckOne_other": "对上 {{count}} 条节拍，“{{beat}}”的设定变化套不上，先没生效",
+        "stuck_other": "对上 {{count}} 条节拍，有 {{stuck}} 条的设定变化套不上，先没生效",
+        "undo": "撤回对上",
+        "undoFailed": "没能撤回，再试一次",
+        "changed": "这几条节拍后来又改过，到改动记录里看着撤",
+        "open": "去看",
+        "failed": "{{chapter}}：节拍没对上正文",
+        "again": "再对一次",
+        "settings": "去设置"
     }
 }

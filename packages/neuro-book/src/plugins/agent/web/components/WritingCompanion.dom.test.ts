@@ -12,6 +12,7 @@ import type {ViewHead} from "nbook/plugins/workbench/shared/contracts";
 
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 
+import {clearAvoidZones, setAvoidZone} from "nbook/shared/floating-avoid";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import type {OwnerContact, OwnerContactsState, SessionOwnerProvider} from "../../shared/contracts";
@@ -20,12 +21,15 @@ import {AGENT_TEXT_NAMESPACE} from "../../shared/text";
 import {createContactOpener} from "../contact-opener";
 import {gatedProvider} from "../owner-providers";
 import {agentCatalogs} from "../text";
+import {ORB_EDGE, ORB_FALLBACK_SIZE, ORB_STORAGE_KEY} from "./companion-orb";
+import type {OrbStorage} from "./companion-orb";
 import WritingCompanion from "./WritingCompanion.vue";
 
 /**
  * 对话的替身：只留搭子用到的合同。收 `close`（给了才画头里的“关闭”，同真对话）与 `escape`（输入框里的 Esc，这里是个按钮），
  * 暴露 `focusComposer` 与 `insertIntoComposer`；真对话要整套宿主与服务才能挂，在 e2e。
  */
+let conversationRenders = 0;
 const Conversation = defineComponent({
     props: {
         head: {type: Object as PropType<ViewHead | null>, default: null},
@@ -35,6 +39,7 @@ const Conversation = defineComponent({
     setup(props, {expose}) {
         expose({focusComposer: () => void (document.body.dataset.composerFocused = "yes"), insertIntoComposer: () => true});
         return () => {
+            conversationRenders += 1;
             const slots = props.head?.slots.value ?? null;
             const placed = slots !== null;
             return h("div", {"data-fake-conversation": ""}, [
@@ -53,6 +58,7 @@ const textOf = (locale: "zh-CN" | "en-US") => ({provide: provideText(testTextPor
 const mounted: Array<{unmount(): void}> = [];
 afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    clearAvoidZones();
     document.body.innerHTML = "";
     delete document.body.dataset.composerFocused;
 });
@@ -63,7 +69,27 @@ const VEGA: OwnerContact = {id: "vega", name: "织女", unread: 0, seenSeq: 0, l
 
 type Mode = "float" | "dock" | "collapsed";
 
-function setup(options: {externalUnread?: (sessionId: string) => boolean; contacts?: OwnerContact[]; mode?: Mode; hasModel?: boolean | null; locale?: "zh-CN" | "en-US"} = {}) {
+function memoryOrbStorage(initial: Record<string, string> = {}): OrbStorage & {readonly map: Map<string, string>} {
+    const map = new Map(Object.entries(initial));
+    return {
+        getItem: (key: string) => map.get(key) ?? null,
+        setItem: (key: string, value: string) => void map.set(key, value),
+        map,
+    };
+}
+
+function setup(options: {
+    externalUnread?: (sessionId: string) => boolean;
+    contacts?: OwnerContact[];
+    mode?: Mode;
+    hasModel?: boolean | null;
+    locale?: "zh-CN" | "en-US";
+    orbLeftInset?: number;
+    orbRightInset?: number;
+    orbTopInset?: number;
+    bottomInset?: number;
+    orbStorage?: OrbStorage | null;
+} = {}) {
     const contactList = shallowRef<readonly OwnerContact[]>(options.contacts ?? [LYRA, VEGA]);
     const state = shallowRef<OwnerContactsState>({kind: "ready"});
     const opens: string[] = [];
@@ -108,6 +134,10 @@ function setup(options: {externalUnread?: (sessionId: string) => boolean; contac
     const reveals: number[] = [];
     let modelSettings = 0;
     const companion = ref<InstanceType<typeof WritingCompanion> | null>(null);
+    const position = ref<{x: number; y: number} | null>(null);
+    const size = ref<{width: number; height: number} | null>(null);
+    const place = ref<{anchor: {right: number; bottom: number} | null; dockable: boolean}>({anchor: null, dockable: true});
+    const orbStorage = options.orbStorage === undefined ? memoryOrbStorage() : options.orbStorage;
     const Host = defineComponent({
         setup() {
             return () => h(WritingCompanion, {
@@ -127,8 +157,21 @@ function setup(options: {externalUnread?: (sessionId: string) => boolean; contac
                 report: () => undefined,
                 notify: () => undefined,
                 mode: mode.value,
-                position: null,
+                position: position.value,
+                size: size.value,
+                ...place.value,
+                "onUpdate:position": (next: {x: number; y: number}) => {
+                    position.value = next;
+                },
+                "onUpdate:size": (next: {width: number; height: number}) => {
+                    size.value = next;
+                },
                 topInset: 40,
+                bottomInset: options.bottomInset ?? 0,
+                orbLeftInset: options.orbLeftInset ?? 0,
+                orbRightInset: options.orbRightInset ?? 0,
+                orbTopInset: options.orbTopInset,
+                orbStorage,
                 // 同工作台：收到 `update:mode` 就改模式（v-model）。
                 "onUpdate:mode": (next: Mode) => {
                     if (next !== "collapsed") restore = next;
@@ -144,7 +187,7 @@ function setup(options: {externalUnread?: (sessionId: string) => boolean; contac
     });
     const wrapper = mount(Host, {global: textOf(options.locale ?? "zh-CN"), attachTo: document.body});
     mounted.push(wrapper);
-    return {wrapper, companion, contactList, state, providers, activity, hasModel, host, mode, modes, opens, seen, reveals, reloads: () => reloads, modelSettings: () => modelSettings, answer: (next: typeof answer) => {
+    return {wrapper, companion, contactList, state, providers, activity, hasModel, host, mode, position, size, place, modes, opens, seen, reveals, orbStorage, reloads: () => reloads, modelSettings: () => modelSettings, answer: (next: typeof answer) => {
         answer = next;
     }};
 }
@@ -158,6 +201,80 @@ const collapseButton = (): HTMLButtonElement => document.querySelector("[data-co
 const badgeOf = (element: Element | null): string | null => element?.querySelector("[data-companion-badge]")?.textContent?.trim() ?? null;
 
 describe("写作搭子", () => {
+    it("四边四角缩放：拖动中只改外壳样式、对话不重画，松手记下大小；右下角没动时不记位置；键盘从左上角缩放", async () => {
+        const {size, position, mode} = setup();
+        await flushPromises();
+        const element = shell()!;
+        // happy-dom 没有布局与指针捕获：给出此刻的矩形。
+        element.getBoundingClientRect = () => ({left: 600, top: 100, width: 400, height: 600}) as DOMRect;
+        const left = document.querySelector<HTMLElement>("[data-float-handle=left]")!;
+        left.setPointerCapture = () => undefined;
+        const pointer = (type: string, x: number) => left.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: 300}));
+        left.dispatchEvent(new PointerEvent("pointerover", {bubbles: true}));
+        await flushPromises();
+        const renders = conversationRenders;
+        pointer("pointerdown", 600);
+        pointer("pointermove", 500);
+        expect([element.style.left, element.style.width, element.dataset.dragging]).toEqual(["500px", "500px", "true"]);
+        expect(size.value).toBeNull();
+        await flushPromises();
+        expect(conversationRenders).toBe(renders);
+        pointer("pointerup", 500);
+        await flushPromises();
+        expect(size.value).toEqual({width: 500, height: 600});
+        expect(position.value).toBeNull();
+        expect(element.dataset.dragging).toBe("false");
+
+        // Esc 取消：样式还原、什么都不记。
+        const width = element.style.width;
+        pointer("pointerdown", 600);
+        pointer("pointermove", 400);
+        left.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await flushPromises();
+        expect(element.style.width).toBe(width);
+        expect(size.value).toEqual({width: 500, height: 600});
+
+        const corner = document.querySelector<HTMLButtonElement>("button[data-float-handle]")!;
+        expect(corner.dataset.floatHandle).toBe("top-left");
+        corner.dispatchEvent(new FocusEvent("focusin", {bubbles: true}));
+        await flushPromises();
+        corner.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true}));
+        await flushPromises();
+        expect(size.value).toEqual({width: 410, height: 600});
+
+        mode.value = "dock";
+        await flushPromises();
+        expect(document.querySelector("[data-float-handle]")).toBeNull();
+    });
+
+    it("缩放：拖出去又拖回原大小，外壳仍贴右下角；手柄没被指针移上来过就直接按下，也从此刻的矩形算起", async () => {
+        const {size, position} = setup();
+        await flushPromises();
+        const element = shell()!;
+        element.getBoundingClientRect = () => ({left: 600, top: 100, width: 400, height: 600}) as DOMRect;
+        const left = document.querySelector<HTMLElement>("[data-float-handle=left]")!;
+        left.setPointerCapture = () => undefined;
+        const pointer = (type: string, x: number) => left.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: 300}));
+        // 触屏直按：之前没有任何 pointerover 与 focusin。
+        pointer("pointerdown", 600);
+        pointer("pointermove", 500);
+        expect([element.style.left, element.style.width]).toEqual(["500px", "500px"]);
+        pointer("pointermove", 600);
+        pointer("pointerup", 600);
+        await flushPromises();
+        expect(size.value).toEqual({width: 400, height: 600});
+        size.value = {width: 400, height: 600};
+        await flushPromises();
+        const anchored = element.style.cssText;
+        pointer("pointerdown", 600);
+        pointer("pointermove", 500);
+        pointer("pointermove", 600);
+        pointer("pointerup", 600);
+        await flushPromises();
+        expect(element.style.cssText).toBe(anchored);
+        expect(position.value).toBeNull();
+    });
+
     it("float 与 dock 画外壳、bot 切换条与对话；读屏名是第一个 bot；收起时外壳 inert、胶囊代表第一个 bot", async () => {
         const {mode} = setup();
         await flushPromises();
@@ -321,6 +438,20 @@ describe("写作搭子", () => {
         expect(mode.value).toBe("dock");
     });
 
+    it("宿主给了停的地方：没拖动过时停在那里、不当成作者摆的；停靠不了时那一枚按不动、写着原因，画成停靠时照样能换回来", async () => {
+        const world = setup();
+        await flushPromises();
+        world.place.value = {anchor: {right: 402, bottom: 220}, dockable: false};
+        await flushPromises();
+        expect([shell()!.style.right, shell()!.style.bottom]).toEqual(["402px", "220px"]);
+        expect(world.position.value).toBeNull();
+        expect(dockButton().disabled).toBe(true);
+        expect(dockButton().title).not.toBe("");
+        world.mode.value = "dock";
+        await flushPromises();
+        expect(dockButton().disabled).toBe(false);
+    });
+
     it("页面一加载就是展开的浮窗：不抢焦点；一开始就收起的：不画外壳的默认胶囊，只有自己的", async () => {
         setup();
         await flushPromises();
@@ -441,5 +572,152 @@ describe("写作搭子", () => {
         await host.open("plain-1");
         await flushPromises();
         expect(titleSlot.style.display).not.toBe("none");
+    });
+
+    it("悬浮球：轻点（< 5px）正常展开不误拖；拖拽（>= 5px）用 translate3d 跟手、不触发点击，松手贴边吸附并持久化", async () => {
+        const storage = memoryOrbStorage();
+        const {mode} = setup({mode: "collapsed", orbStorage: storage});
+        await flushPromises();
+
+        const orbWrap = (): HTMLElement => document.querySelector<HTMLElement>("[data-companion-orb]")!;
+        const button = (): HTMLButtonElement => capsule()!;
+        expect(orbWrap().dataset.orbSide).toBe("right");
+        expect(orbWrap().style.transform).toBe("translate3d(0px, 0px, 0)");
+
+        // 1. 微小抖动（3px < 5px）后抬起 + click：不进入拖拽态，正常展开
+        button().dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 1, button: 0, isPrimary: true, clientX: 980, clientY: 720}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 1, button: 0, isPrimary: true, clientX: 977, clientY: 720}));
+        expect(orbWrap().dataset.orbDragging).toBe("false");
+        window.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 1, button: 0, isPrimary: true, clientX: 977, clientY: 720}));
+        button().click();
+        await flushPromises();
+        expect(mode.value).toBe("float");
+
+        // 收回继续测真正拖拽
+        mode.value = "collapsed";
+        await flushPromises();
+
+        // 2. 拖向左半屏（>= 5px）：实时跟手、设置 dragging 态，松手吸附左缘且吞掉紧随的 click
+        const btn = button();
+        btn.setPointerCapture = () => undefined;
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 2, button: 0, isPrimary: true, clientX: 960, clientY: 700}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 2, button: 0, isPrimary: true, clientX: 120, clientY: 360}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("true");
+        expect(orbWrap().style.transform).toContain("translate3d(");
+        window.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 2, button: 0, isPrimary: true, clientX: 120, clientY: 360}));
+        // 紧随 pointerup 的合成 click 不应误展开
+        btn.click();
+        await flushPromises();
+        expect(mode.value).toBe("collapsed");
+        expect(orbWrap().dataset.orbDragging).toBe("false");
+        expect(orbWrap().dataset.orbSide).toBe("left");
+        const saved = JSON.parse(storage.map.get(ORB_STORAGE_KEY)!) as {side: string; yRatio: number};
+        expect(saved.side).toBe("left");
+        expect(saved.yRatio).toBeGreaterThanOrEqual(0);
+        expect(saved.yRatio).toBeLessThanOrEqual(1);
+
+        // 3. 重新挂载：从持久化恢复到左侧边缘
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+        document.body.innerHTML = "";
+        setup({mode: "collapsed", orbStorage: storage});
+        await flushPromises();
+        expect(orbWrap().dataset.orbSide).toBe("left");
+    });
+
+    it("悬浮球自动让位：底部轻舱重叠时平滑上移到顶缘上方 14px，轻舱收起回原位；若让位期间用户手动拖到新位则尊重用户落位", async () => {
+        const storage = memoryOrbStorage();
+        setup({mode: "collapsed", orbLeftInset: 200, orbRightInset: 100, orbTopInset: 80, bottomInset: 28, orbStorage: storage});
+        await flushPromises();
+
+        const orbWrap = (): HTMLElement => document.querySelector<HTMLElement>("[data-companion-orb]")!;
+        const parseTranslateY = (): number => {
+            const match = /translate3d\((-?\d+)px,\s*(-?\d+)px,\s*0\)/u.exec(orbWrap().style.transform);
+            return match === null ? Number.NaN : Number(match[2]);
+        };
+
+        const vpW = window.innerWidth;
+        const vpH = window.innerHeight;
+        const restAnchorY = vpH - 28 - ORB_EDGE - ORB_FALLBACK_SIZE;
+        expect(orbWrap().dataset.orbYielded).toBe("false");
+        expect(parseTranslateY()).toBe(0);
+
+        // 发布与右下角悬浮球重叠的轻舱矩形
+        const cabinTop = restAnchorY - 120;
+        setAvoidZone("test-cabin", {left: 214, top: cabinTop, width: Math.max(300, vpW - 328), height: 150});
+        await flushPromises();
+        expect(orbWrap().dataset.orbYielded).toBe("true");
+        // 上移到轻舱顶缘上方 14px：dy = (cabinTop - 14 - ORB_FALLBACK_SIZE) - restAnchorY
+        expect(parseTranslateY()).toBe(cabinTop - 14 - ORB_FALLBACK_SIZE - restAnchorY);
+
+        // 轻舱收起（清空避让区）：平滑回到右下角原位
+        setAvoidZone("test-cabin", null);
+        await flushPromises();
+        expect(orbWrap().dataset.orbYielded).toBe("false");
+        expect(parseTranslateY()).toBe(0);
+
+        // 再次展开轻舱，用户在让位期间手动拖到左侧中段 -> 轻舱收起后仍留在左侧，不弹回右下角
+        setAvoidZone("test-cabin", {left: 214, top: cabinTop, width: Math.max(300, vpW - 328), height: 150});
+        await flushPromises();
+        expect(orbWrap().dataset.orbYielded).toBe("true");
+
+        const btn = capsule()!;
+        btn.setPointerCapture = () => undefined;
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 9, button: 0, isPrimary: true, clientX: vpW - 140, clientY: cabinTop - 40}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 9, button: 0, isPrimary: true, clientX: 230, clientY: 220}));
+        window.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 9, button: 0, isPrimary: true, clientX: 230, clientY: 220}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbSide).toBe("left");
+
+        setAvoidZone("test-cabin", null);
+        await flushPromises();
+        expect(orbWrap().dataset.orbSide).toBe("left");
+        expect(orbWrap().dataset.orbYielded).toBe("false");
+    });
+
+    it("悬浮球拖拽中断收尾：拖拽中触发 window blur 或 lostpointercapture 立刻退出拖拽态并恢复选字，副指按下不打断", async () => {
+        const storage = memoryOrbStorage();
+        setup({mode: "collapsed", orbStorage: storage});
+        await flushPromises();
+
+        const orbWrap = (): HTMLElement => document.querySelector<HTMLElement>("[data-companion-orb]")!;
+        const btn = capsule()!;
+        btn.setPointerCapture = () => undefined;
+
+        // 副指（isPrimary: false）按下不启动拖拽
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 20, button: 0, isPrimary: false, clientX: 960, clientY: 700}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 20, button: 0, isPrimary: false, clientX: 200, clientY: 300}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("false");
+
+        // 主指开始拖拽：选字被临时阻止
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 21, button: 0, isPrimary: true, clientX: 960, clientY: 700}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 21, button: 0, isPrimary: true, clientX: 400, clientY: 320}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("true");
+        const blockedSelect = new Event("selectstart", {cancelable: true});
+        document.dispatchEvent(blockedSelect);
+        expect(blockedSelect.defaultPrevented).toBe(true);
+
+        // 拖拽中窗口失焦（如 Alt+Tab / 切入禅模式）：立刻清理拖拽态、不保存半空坐标、恢复全局选字
+        window.dispatchEvent(new Event("blur"));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("false");
+        expect(orbWrap().dataset.orbSide).toBe("right");
+        expect(orbWrap().style.transform).toBe("translate3d(0px, 0px, 0)");
+        expect(storage.map.has(ORB_STORAGE_KEY)).toBe(false);
+        const restoredSelect = new Event("selectstart", {cancelable: true});
+        document.dispatchEvent(restoredSelect);
+        expect(restoredSelect.defaultPrevented).toBe(false);
+
+        // 再次拖拽并触发 lostpointercapture（匹配 pointerId）也干净收尾
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 22, button: 0, isPrimary: true, clientX: 960, clientY: 700}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 22, button: 0, isPrimary: true, clientX: 300, clientY: 280}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("true");
+        btn.dispatchEvent(new PointerEvent("lostpointercapture", {bubbles: true, pointerId: 22, isPrimary: true}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("false");
+        expect(orbWrap().style.transform).toBe("translate3d(0px, 0px, 0)");
     });
 });

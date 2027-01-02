@@ -457,7 +457,9 @@ export class World {
         const set = [root];
         const indexes = [start];
         const lines = revisionLines(this.revisions);
+        const settled = cancelledSince(this.revisions, start);
         for (const [offset, later] of this.revisions.slice(start + 1).entries()) {
+            if (settled.has(later.id)) continue;
             const index = start + 1 + offset;
             // 线上的修订依赖它写下时定义这条线的分叉的新建修订（worldlines 输出 11）：该线上最近一次新建分叉的修订。
             const definers = new Set<number>();
@@ -1125,6 +1127,22 @@ function restorableFields(revision: Revision, op: Extract<Op, {kind: "modify"}>)
     const shifted = (revision.impact.shifted ?? []).includes(id);
     if (!rekeyed && !shifted) return op.fields;
     return op.fields.filter((field) => !(rekeyed && field.path === "at") && !(shifted && /^told\[[^\]]+\]\.order$/u.test(field.path)));
+}
+
+/**
+ * `start` 之后已经互相抵消的修订：一次写入与还原它的补偿（输出 12）。两样合起来没有留下改动，不挡着还原更早的修订，作者才能一步步往回撤。
+ * 补偿还原的有一次在 `start` 或更早时整对都照算：把它跳过，还原 `start` 就会盖掉那次补偿恢复的值。补偿自己又被还原（等于重做）时，
+ * 抵消的是补偿与还原它的那一次，原来那次写入仍算数；从新到旧看，先遇到的正是最后生效的那一次。
+ */
+function cancelledSince(revisions: readonly Revision[], start: number): ReadonlySet<string> {
+    const later = new Set(revisions.slice(start + 1).map((revision) => revision.id));
+    const settled = new Set<string>();
+    for (let index = revisions.length - 1; index > start; index -= 1) {
+        const {id, reverts = []} = revisions[index]!;
+        if (settled.has(id) || reverts.length === 0 || !reverts.every((target) => later.has(target))) continue;
+        for (const each of [id, ...reverts]) settled.add(each);
+    }
+    return settled;
 }
 
 function dependsOn(later: Revision, earlier: Revision): boolean {

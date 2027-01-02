@@ -589,6 +589,7 @@
         "companion": {
             "bots": "Switch bot",
             "dock": "Dock to the right",
+            "dockBlocked": "Not enough room. Close the side panel first",
             "undock": "Float",
             "collapse": "Collapse",
             "expand": "Expand {{name}}"
@@ -1163,16 +1164,7 @@
             "stickers": "Sticker packs"
         },
         "model": {
-            "label": "Model",
-            "follow": "Use default",
-            "followHint": "Default uses “{{role}}”",
-            "unbound": "No model chosen",
-            "unavailable": "Unavailable",
-            "serviceUnavailable": "The model service is unavailable",
-            "modelGone": "This model can't be used right now",
-            "roleGone": "This task no longer exists",
-            "roleUnbound": "No model chosen for “{{role}}”",
-            "roleBroken": "The model chosen for “{{role}}” can't be used right now"
+            "label": "Model"
         },
         "tools": {
             "section": {

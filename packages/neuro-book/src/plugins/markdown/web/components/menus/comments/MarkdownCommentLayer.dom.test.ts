@@ -151,7 +151,7 @@ const leaveComments = (editor: Editor): void => {
 };
 
 describe("打开与收起（输出 30、38）", () => {
-    it("按住 Ctrl 把鼠标停在批注上立刻弹出“看”卡片，写着意见与“第 i 条，共 n 条”；不按 Ctrl 的悬停与停在没有批注的字上不弹", async () => {
+    it("按住 Ctrl 把鼠标停在批注上立刻弹出“看”卡片，写着意见与第几条；不按 Ctrl 的悬停与停在没有批注的字上不弹", async () => {
         const {editor} = harness(TWO);
         leaveComments(editor);
         moveOver(commentElement(editor, "乙丙"));
@@ -159,8 +159,7 @@ describe("打开与收起（输出 30、38）", () => {
         expect(popover()).toBeNull();
         await peekOpen(editor, "乙丙");
         expect(popover()?.textContent).toContain("第一条");
-        expect(popover()?.textContent).toContain("commentCounter");
-        expect(popover()?.textContent).toContain('"i":1');
+        expect(popover()?.querySelector("[data-markdown-comment-counter]")?.textContent).toBe("1/2");
     });
 
     it("先把指针停在批注上、再按下 Ctrl（或 ⌘）同样弹；松开不收", async () => {
@@ -404,6 +403,37 @@ describe("打开与收起（输出 30、38）", () => {
         leaveComments(editor);
         await settle();
         expect(popover()?.textContent).toContain("第二条");
+    });
+
+    it("标为已处理：卡片收起、正文里不再标出、文件里还留着；关闭只收卡片，指针还停在原处时不再弹", async () => {
+        const {editor} = harness(TWO);
+        await peekOpen(editor, "乙丙");
+        (popover()?.querySelector("[data-markdown-comment-close]") as HTMLElement).click();
+        await vi.waitFor(() => expect(popover()).toBeNull());
+        expect(listComments(editor.state.doc)).toHaveLength(2);
+        moveOver(commentElement(editor, "乙丙"), {ctrlKey: true});
+        await settle();
+        expect(popover()).toBeNull();
+        clickMarker(editor, 0);
+        await vi.waitFor(() => expect(popover()).not.toBeNull());
+        (popover()?.querySelector("[data-markdown-comment-resolve]") as HTMLElement).click();
+        await vi.waitFor(() => expect(popover()).toBeNull());
+        expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["第二条"]);
+        expect(commentElement(editor, "乙丙").getAttribute("done")).toBe("true");
+    });
+
+    it("新批注记下写的时刻，保存后再看写着“刚刚”；旧批注没有时间", async () => {
+        const {editor, wrapper} = harness("甲乙丙丁\n");
+        editor.commands.setTextSelection(find(editor, "乙丙"));
+        (wrapper.vm as unknown as {beginAdd(): void}).beginAdd();
+        await vi.waitFor(() => expect(popover()?.querySelector("textarea")).not.toBeNull());
+        expect(popover()?.querySelector("[data-markdown-comment-quote]")?.textContent).toContain("乙丙");
+        await type(popover() as HTMLElement, "记一条");
+        keyDown(popover()?.querySelector("textarea") as HTMLElement, {key: "Enter", ctrlKey: true});
+        await vi.waitFor(() => expect(listComments(editor.state.doc)).toHaveLength(1));
+        editor.commands.setTextSelection(1);
+        clickMarker(editor, 0);
+        await vi.waitFor(() => expect(popover()?.querySelector("[data-markdown-comment-time]")?.textContent).toBe("commentTimeJust"));
     });
 
     describe("小符号", () => {

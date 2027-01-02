@@ -6,6 +6,7 @@
 import {Type} from "typebox";
 
 import type {WrittenSettingsPageDeclaration, WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
+import {LineCharsSettingSchema} from "nbook/shared/line-chars";
 import {defineSetting, defineSettings} from "nbook/shared/settings";
 
 import {IMAGE_FOLDER_DEFAULT} from "./image-location";
@@ -26,9 +27,10 @@ export const EDITOR_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     keywords: (["preview", "wrap", "breadcrumbs", "toolbar", "focus", "attachments"] as const).map((key) => editorText(`settingsPages.nbook.editor.keywords.${key}`)),
 };
 
-/** 正文的字体、字号与行距：和主题一起放在“外观”页，由 `web/components/settings/TypographyPage.vue` 画。 */
+/** 正文的字体、字号、行距与首行缩进：和主题一起放在“外观”页，由 `web/components/settings/TypographyPage.vue` 画。 */
 export const TYPOGRAPHY_SECTION = "nbook.editor.typography";
 export const TYPOGRAPHY_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: editorText("settingsPages.typography.description"),
     icon: "i-lucide-type",
     category: "app",
     place: "appearance",
@@ -40,6 +42,7 @@ export const TYPOGRAPHY_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
 /** 代码编辑器里不常动的几项，放在“高级”页。 */
 export const CODE_DETAILS_SECTION = "nbook.editor.code";
 export const CODE_DETAILS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    description: editorText("settingsSections.code.description"),
     icon: "i-lucide-code-xml",
     category: "app",
     place: "advanced",
@@ -102,20 +105,15 @@ export const markdownToolbarPlacementSetting = defineSetting({
     ],
 });
 
-/** Markdown 正文行宽的档位（docs/specs/workbench/editor.md 输出 52）。`standard` 是主题与写作景原来的版心，`full` 铺满编辑区。 */
+/** Markdown 正文每行几个字（docs/specs/workbench/editor.md 输出 52）：20 到 60 或 `full`；旧版的档名照旧读得到（`lineCharsOf`）。 */
 export const markdownLineWidthSetting = defineSetting({
     plugin: "nbook.editor",
     name: "markdown.lineWidth",
-    schema: Type.Union([Type.Literal("compact"), Type.Literal("standard"), Type.Literal("wide"), Type.Literal("full")]),
-    default: "standard",
+    schema: LineCharsSettingSchema,
+    default: "default",
+    description: editorText("settings.markdown.lineWidth.description"),
     section: EDITOR_SECTION,
     order: 50,
-    choices: [
-        {value: "compact"},
-        {value: "standard"},
-        {value: "wide"},
-        {value: "full"},
-    ],
 });
 
 /** 正文上方的 frontmatter 属性面板画不画。关掉只是不画，文件里的 frontmatter 原样保存。 */
@@ -193,14 +191,14 @@ export const CODE_FONT_SIZE_DEFAULT = 14;
 export const MARKDOWN_FONT_SIZE_MIN = 8;
 export const MARKDOWN_FONT_SIZE_MAX = 40;
 export const MARKDOWN_FONT_SIZE_DEFAULT = 17;
-/** 行距存整数百分比（195 是 1.95 倍）：设置窗口的数字框按 1 步进，小数没有步进；取值下限 120 避免注音与行内小块叠在上一行。 */
+/** 行距存整数百分比（180 是 1.8 倍）：设置窗口的数字框按 1 步进，小数没有步进；取值下限 120 避免注音与行内小块叠在上一行。 */
 export const MARKDOWN_LINE_HEIGHT_MIN = 120;
 export const MARKDOWN_LINE_HEIGHT_MAX = 300;
-export const MARKDOWN_LINE_HEIGHT_DEFAULT = 195;
+export const MARKDOWN_LINE_HEIGHT_DEFAULT = 180;
 
 /**
- * Markdown 编辑器纸面的排版（docs/specs/workbench/editor.md 输出 52）：字体、字号、行距。
- * 字号与行距只允许用户层。对话里的 Markdown 不归它。
+ * Markdown 编辑器纸面的排版（docs/specs/workbench/editor.md 输出 52）：字体、字号、行距、段首空两格。
+ * 字体、字号、行距只允许用户层；段首空两格另允许单本书覆盖（稿纸页仍只改全局那一份）。对话里的 Markdown 不归它。
  */
 export const {settings: markdownSettings, contributions: markdownSettingContributions} = defineSettings("nbook.editor", {
     "markdown.fontFamily": {
@@ -224,6 +222,13 @@ export const {settings: markdownSettings, contributions: markdownSettingContribu
         layers: ["user"],
         section: TYPOGRAPHY_SECTION, order: 30,
         ui: {unit: editorText("settings.markdown.lineHeight.unit")},
+    },
+    /** 只改显示，不往文件里写空格（输出 32）。 */
+    "markdown.firstLineIndent": {
+        schema: Type.Boolean(),
+        default: true,
+        layers: ["user", "project"],
+        section: TYPOGRAPHY_SECTION, order: 40,
     },
 });
 

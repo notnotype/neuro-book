@@ -2,7 +2,7 @@
     "editor": {
         "placeholder": "从这里开始写",
         "placeholderChapter": "从这里开始写正文",
-        "placeholderChapterWithOutline": "本章已有细纲，从这里开始写正文"
+        "placeholderChapterWithOutline": "已有节拍，从这里开始写正文"
     },
     "image": {
         "missing": "{{name}}（不在作品里，不显示）"
@@ -27,61 +27,226 @@
         "region": "改稿要求",
         "regionInsert": "续写要求",
         "rewrite": "改写",
-        "expand": "扩写",
-        "tone": "换语气",
+        "presets": "预设",
+        "preset": {
+            "expand": {
+                "name": "扩写",
+                "text": "写得更展开，补上动作、神态与感官，情节不变"
+            },
+            "shorter": {
+                "name": "短一点",
+                "text": "删掉多余修饰与解释，句子收短，节奏更紧"
+            },
+            "plain": {
+                "name": "去 AI 味",
+                "text": "去掉书面腔、排比和总结句，换成具体动作与日常口吻"
+            },
+            "colder": {
+                "name": "冷一点",
+                "text": "压低情绪温度，克制留白，不直接点破心理"
+            },
+            "tone": {
+                "name": "换语气",
+                "text": "换一种语气："
+            }
+        },
         "handoff": "转交写作搭子",
-        "expandPreset": "写得更展开，补上动作、神态与感官，情节不变",
-        "tonePreset": "换一种语气：",
-        "placeholder": "想怎么改这一段",
-        "placeholderInsert": "接下来写什么",
-        "placeholderBeat": "这一拍有什么要求",
-        "generate": "生成改稿",
-        "generateInsert": "开始写",
+        "handoffShort": "转交搭子",
+        "handoffHint": "把选区与已写要求转交写作搭子继续聊",
+        "handoffContext": "围绕这几处原文：{{quotes}}",
+        "placeholder": "想怎么改，回车发送；再选几个字能一起改",
+        "placeholderInsert": "接下来写什么，回车开始；也可以先选几个字来改",
+        "placeholderBeat": "这条节拍有什么要求，回车开始",
+        "placeholderChat": "直接问这章的剧情、人物动机或伏笔，不会改动正文…",
+        "placeholderBridge": "交代前后两段之间想怎么过渡，回车补写…",
+        "placeholderEmpty": "交代写作助手做什么，输入 @ 引用设定或 $ 调技能…",
+        "placeholderExpanded": "大编辑区：回车换行，{{mod}}↵ 发送。输入 @ 引用设定或 $ 调技能…",
+        "placeholderReviewAt": "不满意就再说一句，或点下方「预设」微调第 {{number}} 处…",
+        "presetsHint": "常用改写预设（点选只填字，不直接发送）",
         "cancel": "取消",
         "stop": "停下",
-        "contexts": "写的时候带上",
-        "context": {
-            "beats": "本章拍卡",
-            "knowing": "人物知情",
-            "foreshadows": "伏笔"
-        },
         "caution": "留意：{{text}}",
         "tooLong": "一次最多改 {{count}} 字，少选一些再试",
         "writing": "正在写",
         "review": "改稿对照",
         "reviewInsert": "新稿",
-        "stat": "采纳 {{accepted}}/{{total}} 处",
-        "statOne": "改了一处",
         "statInsert": "新写 {{count}} 字",
         "same": "和原文一样，没有改动",
-        "cut": "没写完，停在半截",
-        "accept": "采纳",
-        "reject": "拒绝",
+        "cut": "没写完，停在半截；后面的原文没动",
+        "accept": "收下",
+        "acceptPlace": "收下第 {{number}} 处",
+        "acceptSome": "收下 {{count}} 处",
+        "reject": "退回",
         "again": "换一版",
-        "refine": "继续微调",
-        "refineSend": "按这个要求再改",
+        "refine": "再说一句，接着改",
+        "refineSend": "接着改",
         "previous": "上一版",
         "next": "下一版",
         "version": "第 {{at}} 版，共 {{total}} 版",
-        "hunkAccept": "采纳这一处",
-        "hunkReject": "保留原文",
-        "applied": "已采纳改稿",
+        "hunkAccept": "点一下，换成新的",
+        "hunkReject": "点一下，这一处留原文",
+        "applied": "已收下",
         "appliedInsert": "新稿已写进正文",
         "undo": "撤回",
         "dismiss": "关闭提示",
+        "mode": {
+            "chat": {
+                "label": "对话",
+                "desc": "只问答推演，不改正文"
+            },
+            "rewrite": {
+                "label": "改写",
+                "desc": "按要求原位重写选区"
+            },
+            "polish": {
+                "label": "润色",
+                "desc": "保留原意，打磨文气节奏"
+            },
+            "expand": {
+                "label": "扩写",
+                "desc": "补细动作、感官与留白"
+            },
+            "shorten": {
+                "label": "缩写",
+                "desc": "去水分，压紧句式"
+            },
+            "continue": {
+                "label": "续写",
+                "desc": "从正文光标处往下接写"
+            },
+            "bridge": {
+                "label": "承接",
+                "desc": "补出前后两段之间的过渡"
+            }
+        },
+        "send": {
+            "chat": "提问",
+            "rewrite": "改写",
+            "polish": "润色",
+            "expand": "扩写",
+            "shorten": "缩写",
+            "continue": "续写",
+            "bridge": "承接",
+            "comments": "按 {{count}} 处批注改写"
+        },
+        "dock": {
+            "title": "写作助手",
+            "hintIdle": "随时交代",
+            "hintAnnotations": "载入先标后改",
+            "hintGenerating": "专心看正文，随时点开",
+            "hintDiff": "回到绿笔对照或继续微调",
+            "generating": "正在写…",
+            "generatingAt": "正在改第 {{current}}/{{total}} 处…",
+            "queued": "队列 {{count}}",
+            "pendingDiff": "{{count}} 处改稿待收",
+            "pendingAnnotations": "{{count}} 条批注待改",
+            "stopHint": "停止生成并保留已写内容",
+            "ariaGenerating": "展开写作助手查看生成进度"
+        },
+        "rail": {
+            "generatingAt": "正在改第 {{current}}/{{total}} 处",
+            "thinkingNow": "正在思考…",
+            "replying": "正在回复…",
+            "pendingDiff": "{{count}} 处改稿待收",
+            "loadedComments": "已载入 {{count}} 条批注",
+            "selectedPlaces": "已圈选 {{count}} 处",
+            "overview": "总览",
+            "tuneNotes": "微调意见",
+            "queue": "队列 {{count}}",
+            "rush": "一键出完",
+            "rushHint": "跳过逐字打出，立刻显示完整结果",
+            "turns": "{{count}} 轮",
+            "turnsHint": "展开或收起对话记录",
+            "newTopic": "换话题",
+            "loadComments": "载入 {{count}} 条待改批注",
+            "collapseHint": "收起到底条 (Esc)"
+        },
+        "session": {
+            "current": "写作助手",
+            "untitled": "未命名话题",
+            "newHint": "新开话题",
+            "turns": "{{count}} 轮"
+        },
+        "drawer": {
+            "placesCommentsTitle": "批注微调",
+            "placesOverviewTitle": "改稿处览",
+            "queueTitle": "待发队列（{{count}} 条）",
+            "queuePausedTitle": "待发队列（已暂停 · {{count}} 条）"
+        },
+        "thinking": {
+            "running": "正在思考 {{seconds}}s…",
+            "doneSeconds": "已思考 {{seconds}}s",
+            "donePlain": "思考过程",
+            "expandFull": "展开思考全文"
+        },
+        "thread": {
+            "label": "行内写作对话",
+            "editedSummary": "已生成 {{count}} 处正文改稿 · {{task}}"
+        },
+        "history": {
+            "copy": "复制"
+        },
+        "noModel": {
+            "railTitle": "写作助手尚未接通模型",
+            "title": "还没有接入可用模型",
+            "desc": "行内改写与对话至少需要启用一个模型。在设置里填入密钥即可直接开始，密钥仅存于本机。",
+            "retry": "重新检测",
+            "setup": "去设置模型"
+        },
+        "editor": {
+            "expand": "展开多行大编辑区",
+            "collapse": "收起大编辑区"
+        },
+        "mention": {
+            "triggerHint": "输入 @ 引用设定/章节，或 $ 调用技能",
+            "title": "引用作品文件或写作技能",
+            "filesGroup": "作品设定与章节",
+            "skillsGroup": "写作技能",
+            "empty": "没有匹配的文件或技能",
+            "skillsTitle": "写作技能",
+            "skillsEmpty": "暂无可用技能"
+        },
+        "footer": {
+            "queueWhisper": "↵ 补充 · {{mod}}↵ 稍后",
+            "expandedSendWhisper": "{{mod}}↵ 发送",
+            "enqueue": "加入队列",
+            "resumeQueue": "继续执行",
+            "batchHint": "全部收下或全部退回"
+        },
+        "float": {
+            "dock": "落底",
+            "dockHint": "落到底部轻舱，方便多处改写与展开抽屉",
+            "saveComment": "存为批注",
+            "saveCommentHint": "将选中文字与已写意见存为正文批注",
+            "rewriteThis": "改这句"
+        },
+        "away": {
+            "prompt": "有一句要求还没写完",
+            "streaming": "正在改前面那一段",
+            "review": "有一处改稿还没定",
+            "back": "回去看"
+        },
+        "lost": {
+            "draft": "这一段在别处改过，改稿放不回去了",
+            "request": "这一段在别处改过，没写完的要求收起来了",
+            "copyDraft": "复制改稿",
+            "copyRequest": "复制要求",
+            "copied": "已复制",
+            "failed": "没能复制，再试一次",
+            "draftAt": "第 {{numbers}} 处在别处改过，改稿放不回去了",
+            "placeAt": "第 {{numbers}} 处在别处改过，这一处不改了"
+        },
         "settings": "去设置",
         "continueRegion": "继续写",
-        "continue": "继续写",
         "continueNext": "续写下一段",
-        "fromBeat": "按拍起稿",
-        "beatsGroup": "本章还没写的拍",
-        "beatOption": "拍 {{order}} · {{text}}",
-        "beatMark": "拍 {{order}} · {{text}}",
+        "beatsGroup": "本章还没写的节拍",
+        "beatOption": "节拍 {{order}} · {{text}}",
+        "beatMark": "节拍 {{order}} · {{text}}",
         "orderSeparator": "、",
-        "nextHint": "下一拍",
-        "nextBeat": "下一拍 {{order}}",
-        "otherBeat": "换一拍",
-        "writeBeat": "按拍续写",
+        "nextHint": "下一条节拍",
+        "nextBeat": "下一条节拍 {{order}}",
+        "otherBeat": "换一条节拍",
+        "writeBeat": "按节拍续写",
         "fromComment": "按批注改写",
         "safety": {
             "label": "撤回写作助手的改稿",
@@ -100,12 +265,323 @@
             }
         },
         "failure": {
-            "unconfigured": "还没有选好写作用的模型",
-            "auth": "模型服务不认这个密钥",
+            "unconfigured": "主力还没选模型",
+            "unusable": "选的模型现在用不了",
+            "auth": "模型服务的密钥没填或不对",
             "quota": "模型服务的额度用完了",
             "rate-limit": "请求太频繁，过一会儿再试",
             "network": "连不上模型服务",
+            "too-many": "一句话最多说 10 处，去掉几处再发",
+            "no-agent": "稿纸上的 AI 要用 Agent 插件，它现在没有启用",
             "provider": "模型这次没写出来，再试一次"
+        },
+        "chapter": {
+            "waiting": "正在起笔…"
+        },
+        "moreWays": "更多改写方式",
+        "handle": {
+            "open": "打开行内编辑器",
+            "close": "收起行内编辑器",
+            "openComments": "打开行内编辑器，{{count}} 条待处理批注",
+            "resume": "展开待定改稿（{{count}} 处）"
+        },
+        "byPlan": "按本章安排改写",
+        "byPlanInsert": "接着往下写",
+        "refineLabel": "接着改的要求",
+        "showPlain": "只看新稿",
+        "showPlainShort": "新稿",
+        "placeholderMany": "这几处想怎么改",
+        "placeholderComments": "还有要补充的就写在这里，回车按各处意见改",
+        "missing": "这一处没写出来",
+        "writeMissing": "写这一处",
+        "appliedMany": "已收下 {{count}} 处",
+        "appliedSome": "收下 {{count}} 处，退回 {{dropped}} 处",
+        "untouchedComments": "还有 {{count}} 条没改到标出的字，留着",
+        "dropped": "已全部退回",
+        "restore": "找回改稿",
+        "places": {
+            "label": "这句话说的是哪几处",
+            "add": "也说说这几个字",
+            "go": "第 {{number}} 处：{{quote}}",
+            "drop": "不说这一处",
+            "next": "下一处",
+            "acceptAll": "全部收下",
+            "acceptAllCount": "全部收下（{{count}} 处）",
+            "rejectAll": "全部退回",
+            "rejectAllCount": "全部退回（{{count}} 处）",
+            "statusWriting": "正在写…",
+            "statusWaiting": "排队中",
+            "statusReady": "待确认",
+            "statusMissing": "未写到",
+            "full": "一句话最多说 {{count}} 处，正在写、还没写完的几处也算在内",
+            "tooMany": "一句话最多说 {{count}} 处，去掉几处再发",
+            "overflow": "一次最多改 {{limit}} 处，先改前 {{limit}} 条批注；还有 {{rest}} 条待处理，本批完成后继续",
+            "overlapDeferred": "另有 {{count}} 条与本批重叠的批注，处理完本批后可继续",
+            "overflowAndOverlap": "一次最多改 {{limit}} 处；还有 {{rest}} 条超出上限、{{overlap}} 条重叠，本批完成后继续",
+            "switchContinue": "改为接着写",
+            "switchComments": "按本章的 {{count}} 条批注改",
+            "previous": "前一处",
+            "more": "还有 {{count}} 处",
+            "less": "收起",
+            "ownNote": "单独写意见",
+            "noteLabel": "第 {{number}} 处的意见"
+        },
+        "acceptBlocked": {
+            "commentUnplaceable": "还有未处理的批注无处挂靠，没有收下；先处理批注或留一点正文",
+            "unrepresentable": "这处改稿写不回 Markdown，没有收下；可以退回或换个改法"
+        },
+        "talk": {
+            "label": "前面说过的",
+            "renew": "换个话题",
+            "plain": "改一改",
+            "rewriting": "正在改",
+            "ready": "{{count}} 处等你收",
+            "held": "前一句停下了",
+            "comments": "{{count}} 条批注",
+            "stopped": "停下了，没有写完",
+            "failed": "没写出来",
+            "refine": "不满意就说一句"
+        }
+    },
+    "measure": {
+        "label": "每行字数",
+        "perLine": "每行 {{count}} 字",
+        "atEnd": "每行 {{count}} 字，到头了",
+        "unit": "字",
+        "end": "到头",
+        "fits": "放得下 {{count}} 字",
+        "full": "铺满",
+        "fitsFull": "设的比这里放得下的多，现在按 {{count}} 字排"
+    },
+    "annotations": {
+        "zen": {
+            "label": "标记",
+            "hideAll": "暂时隐藏全部标记",
+            "hideAllHint": "一键恢复纯纸面，不改平时设置",
+            "usual": "随平时设置显示",
+            "notes": "行下提醒",
+            "notesHint": "伏笔与人物保密提醒落在行间",
+            "comments": "批注",
+            "commentsHint": "本章 {{count}} 条批注，点文字后的小符号查看",
+            "commentsNone": "本章暂无批注，选中文字可添加",
+            "settings": "打开写作与标记设置…"
+        },
+        "dialogue": {
+            "switchTitle": "对话着色",
+            "switchHint": "成对引号里的台词和叙述分开",
+            "title": "对话",
+            "sample": "“你好”"
+        },
+        "menu": {
+            "title": "正文标记",
+            "all": "这个标签页显示正文标记",
+            "count": "{{count}} 处",
+            "hidden": "已隐藏",
+            "off": "没有打开",
+            "empty": "还没有",
+            "failed": "暂时标不出来",
+            "only": "只看",
+            "tabOnly": "只影响这个标签页，关掉标签就恢复",
+            "reset": "恢复",
+            "saveFailed": "没能写进设置",
+            "settings": "配色与详细设置…",
+            "hide": "隐藏",
+            "show": "显示",
+            "tabOnlyShort": "只在这个标签页"
+        },
+        "card": {
+            "loading": "正在读取“{{title}}”",
+            "failed": "没读到",
+            "retry": "重试",
+            "same": "{{count}} 个同名条目"
+        },
+        "notes": "行下的提醒"
+    },
+    "palette": {
+        "title": "正文配色",
+        "side": {
+            "label": "看哪一种纸面",
+            "light": "亮色",
+            "dark": "暗色"
+        },
+        "method": {
+            "title": "画法",
+            "speechWash": "对话铺底",
+            "nameWash": "名词铺底",
+            "speechWashNote": "名词换字色",
+            "nameWashNote": "对话换字色",
+            "speechWashHint": "谁在说话一眼看得出，名字只换字色，满页也不花。",
+            "nameWashHint": "名字一眼找得到，适合整页都是对话的章节。"
+        },
+        "schemes": {
+            "title": "配色",
+            "cinnabar": "朱批",
+            "amber": "琥珀",
+            "cinnabarNote": "赭红点名，暖灰衬对话",
+            "amberNote": "琥珀点名，米黄衬对话",
+            "ownNote": "自己存的"
+        },
+        "changed": "{{name}}（改过）",
+        "strength": "浓淡",
+        "byKind": "按设定类型分色",
+        "colors": "颜色与浓淡",
+        "row": {
+            "speech": "对话",
+            "name": "设定名词",
+            "person": "人物",
+            "place": "地点",
+            "organization": "组织",
+            "thing": "物品与概念",
+            "speechWashNote": "引号里的字铺底",
+            "speechInkNote": "引号里的字换色",
+            "nameWashNote": "名字后面铺底",
+            "nameInkNote": "名字换字色",
+            "nameKindNote": "颜色在下面按类型改",
+            "personNote": "角色的名字与称呼",
+            "placeNote": "场所、地名与区域",
+            "organizationNote": "机构、势力与部门",
+            "thingNote": "道具与专有名词"
+        },
+        "strengthOf": "{{name}}的浓淡",
+        "colorOf": "改{{name}}的颜色",
+        "faint": "这种纸面上可能看不清",
+        "restore": "还原",
+        "restoreOne": "还原{{name}}",
+        "restoreTo": "还原为{{name}}",
+        "save": {
+            "open": "存为新一套…",
+            "title": "存为一套配色",
+            "name": "给这套配色起个名字",
+            "confirm": "保存",
+            "empty": "还没写名字",
+            "long": "最多 {{count}} 个字",
+            "taken": "已经有这个名字了",
+            "full": "最多存 {{count}} 套"
+        },
+        "remove": "删除“{{name}}”",
+        "removeHint": "正在用这一套时，会换回朱批。",
+        "removeConfirm": "删除",
+        "sample": {
+            "method": "[person:星瑕]说：“以后想买什么就买。”",
+            "scheme": "“给[person:星瑾]买草莓蛋糕，[quiet:想买什么就买|埋下]。”",
+            "rest": "“[caution:你走的那几年，一个电话都没有|以为哥哥不想回家]。”",
+            "speech": "“以后想买什么就买。”",
+            "name": "[name:星瑕] · “给[name:星瑾]的卡”",
+            "person": "[person:星瑕] · “提到[person:星瑾]”",
+            "place": "[place:蛋糕店] · “提到[place:旧码头]”",
+            "organization": "[organization:星海会] · “提到[organization:巡夜队]”",
+            "thing": "[thing:那张卡] · “提到[thing:铜钥匙]”",
+            "mini": "“[person:星瑾]别走”",
+            "narration": "[person:星瑕]绕去[place:蛋糕店]，放下[thing:那张卡]，避开[organization:星海会]。",
+            "dialogue": "“零花钱。”[person:星瑕]说，“以后给[person:星瑾]买什么都行。”",
+            "schemeNarration": "[person:星瑕]绕去[place:蛋糕店]，放下[thing:那张卡]。"
+        },
+        "strengthAll": "整体浓淡",
+        "strengthMarks": {
+            "light": "淡",
+            "middle": "适中",
+            "strong": "浓"
+        },
+        "byKindNote": "人物、地点、组织、物品",
+        "more": "其余段落与按类型分色",
+        "marksLink": {
+            "text": "标哪些、小卡片出现在哪：",
+            "open": "正文标记设置"
+        },
+        "recolor": "改色",
+        "tag": {
+            "narration": "叙述",
+            "speech": "对话",
+            "rest": "其余"
+        },
+        "pickHint": "点样张里的对话或名字，直接改色"
+    },
+    "settingsSections": {
+        "marks": {
+            "title": "正文标记",
+            "description": "标哪几类、小卡片放在哪里",
+            "keywords": "高亮、着色、人名、对话"
+        }
+    },
+    "settingsPages": {
+        "palette": {
+            "title": "正文配色",
+            "keywords": "对话颜色、名字颜色、朱批、琥珀、底色、浓淡、高亮、按类分色"
+        }
+    },
+    "settings": {
+        "marks": {
+            "comments": {
+                "title": "在正文里显示批注"
+            },
+            "enabled": {
+                "title": "显示正文标记"
+            },
+            "cardPlace": {
+                "title": "小卡片出现的位置",
+                "choices": {
+                    "beside": {
+                        "title": "名字旁边"
+                    },
+                    "right": {
+                        "title": "稿纸右侧"
+                    },
+                    "left": {
+                        "title": "稿纸左侧"
+                    }
+                }
+            },
+            "dialogue": {
+                "title": "给引号里的对话着色"
+            },
+            "straightQuotes": {
+                "title": "直引号也算对话"
+            },
+            "method": {
+                "title": "画法",
+                "choices": {
+                    "speechWash": {
+                        "title": "对话铺底，名词换字色"
+                    },
+                    "nameWash": {
+                        "title": "名词铺底，对话换字色"
+                    }
+                }
+            },
+            "scheme": {
+                "title": "配色"
+            },
+            "colors": {
+                "title": "改过的颜色"
+            },
+            "schemes": {
+                "title": "自己存的配色"
+            },
+            "ink": {
+                "title": "对话的浓淡"
+            },
+            "wash": {
+                "title": "设定名词的浓淡"
+            },
+            "byKind": {
+                "title": "按设定类型分色",
+                "description": "人物、地点、组织、物品各用一色"
+            },
+            "rest": {
+                "title": "其余段落",
+                "choices": {
+                    "same": {
+                        "title": "一样浓"
+                    },
+                    "soft": {
+                        "title": "退轻一点"
+                    },
+                    "faint": {
+                        "title": "明显退后"
+                    }
+                },
+                "description": "光标离开以后的段落；正在写的那一段不变"
+            }
         }
     }
 }

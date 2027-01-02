@@ -8,7 +8,7 @@ import {getSchema} from "@tiptap/core";
 import {Fragment, Slice} from "@tiptap/pm/model";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {closeHistory, history, undo} from "@tiptap/pm/history";
-import {EditorState} from "@tiptap/pm/state";
+import {EditorState, Selection} from "@tiptap/pm/state";
 import {Transform} from "@tiptap/pm/transform";
 import {describe, expect, it} from "bun:test";
 
@@ -139,6 +139,27 @@ describe("重载（“状态与转换”：外部修改后重新读入，哪些�
         expect(tr.doc.child(0)).toBe(read.doc.child(0));
         expect(tr.doc.child(1)).toBe(read.doc.child(1));
         expect(tr.doc.textContent).toBe("甲中间尾外改");
+    });
+
+    it("别处同时改了首尾两段：中间没变的段还是编辑器里原来的节点，在它里面的光标不动、撤销仍撤得到", () => {
+        const read = codec.read("甲\n\n乙\n\n丙\n");
+        let state = EditorState.create({doc: read.doc, plugins: [history()]});
+        const at = read.doc.child(0).nodeSize + 2;
+        state = state.apply(state.tr.insertText("我", at));
+        const middle = state.doc.child(1);
+        const cursor = Selection.near(state.doc.resolve(at + 1));
+        state = state.apply(state.tr.setSelection(cursor));
+        const tr = state.tr;
+        codec.reload(tr, "甲外外\n\n乙我\n\n新\n\n丙外\n");
+        state = state.apply(tr.setMeta("addToHistory", false));
+        expect(state.doc.eq(codec.read("甲外外\n\n乙我\n\n新\n\n丙外\n").doc)).toBe(true);
+        expect(state.doc.child(1)).toBe(middle);
+        expect(state.selection.$head.parent.textContent).toBe("乙我");
+        expect(state.selection.$head.parentOffset).toBe(2);
+        undo(state, (next) => {
+            state = state.apply(next);
+        });
+        expect(state.doc.textContent).toBe("甲外外乙新丙外");
     });
 
     it("frontmatter 也按新正文", () => {

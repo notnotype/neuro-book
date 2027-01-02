@@ -1,7 +1,7 @@
 /**
  * 作者界面（剧情侧）在真实 Chrome 与生产构建上的验收（docs/specs/plot/author-ui.md 验收 1 到 6）：`scripts/canon-sample.ts --plot`
  * 生成带剧情数据的星瑕样本（经产品的世界宿主逐次发布），登记成项目 `book`；世界服务、剧情插件与项目子进程都是真的。用例只读，
- * 换线的几条最后换回“按章节自动”。等页面上可观察的变化，不按时长等。
+ * 换线的几条最后换回“跟着当前章”。等页面上可观察的变化，不按时长等。
  */
 
 import {execFile} from "node:child_process";
@@ -58,9 +58,9 @@ async function open(page: Page): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
-const storyEntry = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
+const storyEntry = (page: Page) => page.locator("[data-tool-entry=\"nbook.story\"]");
 const legacyPlotEntry = (page: Page) => page.locator("[data-tool-view=\"nbook.plot.sidebar\"]");
-const sidebarNav = (page: Page) => page.locator("[data-sidebar-items]");
+const sidebarNav = (page: Page) => page.locator("[data-plot-nav]");
 const plotPage = (page: Page, table: "secrets" | "ledger" | "decisions" | "goals") => page.locator(`[data-plot-page="${table}"]`);
 const entryPage = (page: Page) => page.locator("[data-entry-page]");
 const activeTabLabel = (page: Page) => page.locator("[data-editor-tab][aria-selected=\"true\"] [data-editor-tab-label]");
@@ -80,7 +80,7 @@ async function personCell(page: Page, secret: string, person: string): Promise<L
     return secretRow(page, secret).locator("th, td").nth(column);
 }
 
-/** 显示统一「故事」侧栏，点顶部无框总览入口。 */
+/** 显示侧栏“故事”，在上面的“剧情”一节里点一项。 */
 async function openTable(page: Page, title: string): Promise<void> {
     if (!(await sidebarNav(page).isVisible())) await storyEntry(page).click();
     await expect(sidebarNav(page)).toBeVisible();
@@ -91,7 +91,7 @@ async function openTable(page: Page, title: string): Promise<void> {
 /** 从设定视图点开人物或秘密的条目页（秘密在主体下面）。 */
 async function openEntry(page: Page, name: string, parents: readonly string[]): Promise<void> {
     const row = (label: string) => page.locator("[data-tree-id]").filter({hasText: new RegExp(`^${label}`, "u")}).first();
-    if (!(await row(parents[0]!).isVisible())) await page.locator("[data-tool-view=\"nbook.canon.entries\"]").click();
+    if (!(await row(parents[0]!).isVisible())) await page.locator("[data-tool-entry=\"nbook.story\"]").click();
     for (const folder of parents) {
         const item = row(folder);
         await expect(item).toBeVisible();
@@ -105,13 +105,30 @@ async function openEntry(page: Page, name: string, parents: readonly string[]): 
 }
 
 
-test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧栏列六项无框总览（含因果网、章节编排与时间轴）；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
+test("验收 1：活动栏只有一个“故事”入口，里面上面一节“剧情”列两张画布与五张核查表、下面一节“设定”只有条目树；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
     await open(page);
     await expect(legacyPlotEntry(page)).toHaveCount(0);
     await expect(storyEntry(page)).toBeVisible();
+    // 待定数写在入口的角标上：画在图标上面、不出活动栏，也不挪动按钮（和没有角标的入口同一条中线）。
+    const badge = page.locator("[data-tool-count=\"nbook.story\"]");
+    await expect(badge).toHaveText(/^\d+$/u);
+    expect(await badge.evaluate((mark: HTMLElement) => {
+        const button = document.querySelector("[data-tool-entry=\"nbook.story\"]")!;
+        const other = document.querySelector("[data-tool-entry=\"nbook.workbench.project\"]")!;
+        const [face, icon, own, plain, strip] = [mark, button.firstElementChild!, button, other, button.closest("nav")!].map((element) => element.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect, DOMRect, DOMRect];
+        const [x, y] = [(Math.max(face.left, icon.left) + Math.min(face.right, icon.right)) / 2, (Math.max(face.top, icon.top) + Math.min(face.bottom, icon.bottom)) / 2];
+        // 角标不接指针，命中测试看不到它：量的这一下打开。
+        mark.style.pointerEvents = "auto";
+        const top = document.elementFromPoint(x, y);
+        mark.style.pointerEvents = "";
+        return {onTop: mark.contains(top), inside: face.left >= strip.left && face.right <= strip.right, aligned: own.left === plain.left};
+    })).toEqual({onTop: true, inside: true, aligned: true});
     await openTable(page, "谁知道什么");
-    await expect(sidebarNav(page).getByRole("button")).toHaveText(["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束"]);
-    await expect(sidebarNav(page).getByRole("button", {name: "谁知道什么", exact: true})).toHaveAttribute("data-active", "true");
+    await expect.poll(() => sidebarNav(page).locator("[data-plot-nav-item]").evaluateAll((items) => items.map((item) => item.getAttribute("aria-label")))).toEqual(["因果网", "章节编排", "待定与约束", "时间轴", "伏笔账本", "谁知道什么", "目标表"]);
+    await expect(sidebarNav(page).locator("[aria-current=\"page\"]")).toHaveAttribute("data-plot-nav-item", "secrets");
+    await expect(page.locator("[data-entries-panel]")).toBeVisible();
+    // 页面只有一级，标签下面不再有“设定 › …”那一行。
+    await expect(page.locator("[data-editor-page-breadcrumbs]")).toHaveCount(0);
     const table = plotPage(page, "secrets");
     await expect(table.locator("[data-secret-row]")).toHaveCount(5);
     await expect(table.locator("th[scope=\"rowgroup\"]")).toHaveText(["关于「星瑕」", "关于「父母」"]);
@@ -238,44 +255,62 @@ test("验收 5：状态栏选回溯线，状态栏写线名，谁知道什么与
     await open(page);
     await openTable(page, "谁知道什么");
     await expect(await personCell(page, "那几年哥哥是被软禁", "星瑾")).toContainText("信错了");
-    await expect(lineItem(page)).toHaveText("故事线：按章节自动");
+    await expect(lineItem(page)).toHaveText("故事线：跟着当前章");
     let busy = await watchBusy(page);
     await pickLine(page, /重来的那个晚上/u);
     await expect(lineItem(page)).toHaveText("故事线：重来的那个晚上");
     await expect(await personCell(page, "那几年哥哥是被软禁", "星瑾")).toHaveText(/^知道/u);
     expect(await busy()).toBe(false);
 
-    // 星瑾的“知道什么”：子线上听星瑕说了；换回按章节自动，回到信错了，同样不闪占位。
+    // 星瑾的“知道什么”：子线上听星瑕说了；换回跟着当前章，回到信错了，同样不闪占位。
     await openEntry(page, "星瑾", ["人物"]);
     await selectTab(entryPage(page), "知道什么");
     const row = entryPage(page).locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"});
     await expect(row).toContainText("听星瑕说");
     busy = await watchBusy(page);
-    await pickLine(page, "按章节自动");
-    await expect(lineItem(page)).toHaveText("故事线：按章节自动");
+    await pickLine(page, "跟着当前章");
+    await expect(lineItem(page)).toHaveText("故事线：跟着当前章");
     await expect(row).toContainText("信错了");
     expect(await busy()).toBe(false);
 });
 
-test("验收 5 的页头：作品有两条线时，展开时光胶囊选一条线，胶囊写线名，状态栏跟着；选“按章节自动”回来", async ({page}) => {
+test("场景模式的标题栏平时不写故事线；固定看着别的线时写出线名，点它就回到跟着当前章，不弹选择列表", async ({page}) => {
+    await open(page);
+    const mode = (value: "scene" | "ide") => page.locator(`[data-titlebar-mode-switch] [data-value="${value}"]`).click();
+    const pinned = page.locator("[data-titlebar-leading]");
+    await mode("scene");
+    await expect(page.locator("[data-titlebar-scene-switch]")).toBeVisible();
+    await expect(pinned).toHaveCount(0);
+    await mode("ide");
+    await pickLine(page, /重来的那个晚上/u);
+    await mode("scene");
+    await expect(pinned).toHaveText("在看「重来的那个晚上」");
+    await pinned.click();
+    await expect(pinned).toHaveCount(0);
+    await expect(page.locator("[data-workbench-palette]")).toHaveCount(0);
+    await mode("ide");
+    await expect(lineItem(page)).toHaveText("故事线：跟着当前章");
+});
+
+test("验收 5 的页头：作品有两条线时，展开时光胶囊选一条线，胶囊写线名，状态栏跟着；选“跟着当前章”回来", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑾", ["人物"]);
     const capsule = timeCapsule(page);
-    // 有两条线时胶囊在位置后面写线名；缺省按章节自动，不是固定看一条线。
+    // 有两条线时胶囊在位置后面写线名；缺省跟着当前章，不是固定看一条线。
     await expect(capsule).toContainText("主线");
-    await expect(lineItem(page)).toHaveText("故事线：按章节自动");
+    await expect(lineItem(page)).toHaveText("故事线：跟着当前章");
 
     await openTime(page);
-    await expect(lineChoice(page)).toContainText("按章节自动");
+    await expect(lineChoice(page)).toContainText("跟着当前章");
     await lineChoice(page).click();
     await page.getByRole("option", {name: "重来的那个晚上"}).click();
     await expect(capsule).toContainText("重来的那个晚上");
     await expect(lineItem(page)).toHaveText("故事线：重来的那个晚上");
 
     await lineChoice(page).click();
-    await page.getByRole("option", {name: "按章节自动"}).click();
+    await page.getByRole("option", {name: "跟着当前章"}).click();
     await expect(capsule).toContainText("主线");
-    await expect(lineItem(page)).toHaveText("故事线：按章节自动");
+    await expect(lineItem(page)).toHaveText("故事线：跟着当前章");
 });
 
 test("验收 5 的页头：作品里有还没发生的情节时，展开的时光胶囊里有“算上还没发生的情节”开关，拨开时胶囊的说明写“含未发生”，拨回去不再写", async ({page}) => {

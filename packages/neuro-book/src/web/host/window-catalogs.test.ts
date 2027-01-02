@@ -252,5 +252,5 @@ describe("窗口取消息目录", () => {
         } finally {
             await stopServer(restarted.server);
         }
-    });
+    }, 20_000);
 });

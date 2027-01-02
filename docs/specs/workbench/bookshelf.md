@@ -11,13 +11,13 @@ owners:
 
 ## 目标与非目标
 
-没有绑定项目的窗口打开 `/` 时看到书架页（书房）：上半是案头（写作统计、最近写到、看板娘），一步回到上次写到的地方；下半是全部作品，卡片与列表两种视图，能新建作品、打开已有作品、修改作品信息与封面、移出书架。作品目录在设置窗口的“作品”分区里改，这个分区也由 `nbook.projects` 贡献（输出 21）。数据来自 `nbook.projects` 的远程服务（[`runtime.projects`](../runtime/projects.md)），统计只读缓存与运行中项目的实时状态，不为显示统计而打开项目。
+没有绑定项目的窗口打开 `/` 时看到书架页（书房）：上半是案头（写作统计、最近写到、看板娘），一步回到上次写到的地方；下半是全部作品，卡片与列表两种视图，能新建作品、打开已有作品、修改作品信息与封面、移出书架。作品目录在设置窗口的“作品”分区里改，这个分区也由 `nbook.projects` 贡献（输出 21）。打开着的作品，在工作台左上角点书名进“书籍信息窗口”改（输出 30 起）。数据来自 `nbook.projects` 的远程服务（[`runtime.projects`](../runtime/projects.md)），统计只读缓存与运行中项目的实时状态，不为显示统计而打开项目。
 
 不承诺：
 
 - 按天的写作量细条、云同步、个人资料页（头像位只做登录与退出，不做资料编辑）。
 - 删除作品目录：“移出书架”只取消登记，删除文件留给文件管理器。
-- 书名同步到已打开窗口的标题栏：窗口打开时从引导取一次显示名（[`runtime.browser-host`](../runtime/browser-host.md) 启动序列第 2 步），之后改书名要刷新才更新。
+- 在书架或别的窗口改的书名同步到已打开的窗口：窗口打开时从引导取一次显示名（[`runtime.browser-host`](../runtime/browser-host.md) 启动序列第 2 步），下次打开书籍信息窗口或刷新才更新。在本窗口的书籍信息里改的立刻更新。
 - 按统计状态筛选；封面裁剪。
 
 ## 术语与参与者
@@ -116,6 +116,18 @@ owners:
 
 29. 贡献点 `projects.opening`：声明与采用规则同 `projects.desk`（输出 22）。有贡献时书架顶部“新建作品”旁多一个“一起开书”，没有时没有这个入口，建书台照旧。打开后贡献的组件铺满窗口，书架不可交互（`inert`）；组件收到当前可选的模板与一个建书的动作（书名、简介、模板、附加的初始化段，[`runtime.projects`](../runtime/projects.md) 输出 35），建书用的还是书架自己的新建流程。组件发 `close` 时回到书架，焦点回到“一起开书”；发 `open` 时进入那部作品的写作景。同名目录、书名不合规的失败带回给组件，指到书名。现在的贡献方是 [`writing.book-opening`](../writing/book-opening.md)。
 
+**书籍信息窗口**（开发者 2026-12-30 选定的版面与动画）
+
+30. 打开：点标题栏的书名（命令 `nbook.project.book-info`，[`ui.workbench-shell`](../ui/workbench-shell.md) 输出 28、46），场景模式与 IDE 模式一样；再执行一次命令是请求关闭。居中的模态窗口（例外同输出 11），宽 `min(860px, 页面宽 - 40px)`，高 `min(636px, 页面高 - 32px)`。左栏是这本书、目录与两个出口（打开其他作品…、回到书架），右边是标题与眼前这一页，要点保存的页底部有操作栏。再打开时停在上次那一页的第一级。窄于 520px 时目录横排在顶上，横着滚动。
+31. 动画：打开时书从标题栏的书名处飞到中间、放大、翻开封面露出窗口，有封面图用封面图；关闭不倒放，整扇窗缩向书名处。减弱动效时，或标题栏上找不到书名时，直接出现与消失。关上后焦点回到书名按钮。
+32. 目录：书籍信息、开书契约、故事时间、单独设置、作品文件；“作品操作”下面是导出作品、用模板开新书。选中块滑到新的一项，内容从同一方向进来，悬停块跟着指针。名字右边可以有一小段尾注：开书契约写“已立”或“未立”，单独设置写“N 项”。用模板开新书现在做不了：照样列出、不能点，悬停与读屏给出原因。
+33. “书籍信息”页：封面、书名、统计、简介、主题色。书名与简介离开输入框就存（书名按回车也算），主题色与封面选了就存；统计写成“2 卷，5 章，共 836 字”，没有分卷时不写卷，没有活页夹的书写篇数；存好时标题右边写“已保存”。书名清空后离开就恢复原来的。没存上时原因写在书名下面那一行，改过的字留着。封面规则同输出 11；没有封面图时按书名与作品色画一本。书名放不下就折行，最多三行。改完，标题栏与欢迎页跟着变。主题色有八个，选中的一颗外面是一圈同色；这本书现在的颜色不在八个里时补在末尾。下面两组是开书契约的预览（[`writing.book-opening`](../writing/book-opening.md) 的“已有作品的契约”）与“设定与文件”，后者每行写出现状，点一行进到那一页。
+34. “作品文件”页：作品目录的路径（家目录写成 `~`）与“复制路径”，复制的是完整路径；这本书的设置文件（`.nbook/settings.json`）可以展开看内容，也可以关掉窗口、在设置窗口的“设置文件”里打开。“显示位置”现在做不了，停用并写明原因。
+35. 没保存的改动：换页、进出二级页、点出口与关窗之前都先问，问话从窗口底部滑出，不另开一层窗口；可选继续编辑、放弃改动、保存并离开（存不了的改动没有这一项）。离开输入框就存的那几格由窗口先替用户存，存不上才问。有没保存的改动时关闭或刷新页面，浏览器会问。
+36. Esc 一次退一层：问话、二级页、窗口。点遮罩与右上角的叉都是请求关闭。要打开别的窗口的动作（打开其他作品、软件设置）先关上这扇窗再做。
+37. 贡献点 `projects.book-pages`：别的插件把自己管的一页放进目录。只收浏览器入口的贡献，贡献 id 以贡献方插件 id 开头；声明是标题、图标、分组（`book` 或 `actions`）、次序与要不要在“设定与文件”里列一行。实现给出组件、可选的现状（尾注与一句话，没打开过也要给得出）与可选的一块预览（画在“书籍信息”页上，只收书名、简介与“打开这一页”）；组件只在自己那一页开着时挂载，只收一个宿主对象，用它进出二级页、登记没保存的改动、在换到别处之前先处理没保存的改动、画底部操作、关窗后再做一件事。组件第一次显示时才加载，加载失败写在原处、能重试。现在的贡献方：开书契约（`nbook.book-opening`）、故事时间（`nbook.canon`）、单独设置（`nbook.settings`，[`settings.window`](../settings/settings-window.md) 的“单独设置页”）、导出作品（`nbook.export`，[`export.book`](../export/export.md) 输出 8）。
+38. “故事时间”页：历法、故事起始日与正文时间词，写进这本书的设置，与设置窗口里的“故事时间”是同一份。起始日离开输入框或按回车就存，读不懂时写明怎么填、字留着；换历法模板与改时间词的跨度在二级页里，点保存才写；换历法会让几处剧情时间失效时，操作栏写出几处。写的时候别处先改过，就写明并不覆盖。
+
 ## 状态与转换
 
 | 当前 | 事件 | 下一状态 |
@@ -181,9 +193,12 @@ owners:
 15. Given 模板建书台，When 依次走过三步（择书格、题书名、启程），Then 外框的宽高在三步里不变（0 像素跳动）；When 筛“示例样书”，Then 列表里只有示例书且被选中、左栏显示它的书封与预置清单；When 在第二步改书名，Then 左栏书封上的字实时变化。
 16. Given 空书架，When 点“体验样书”，Then 零表单建出《星瑕》并整页进入它的工作台（地址里不留 `scene`）；When 第二次从建书台装入，Then 打开已有的那一部，书架上仍只有一部《星瑕》。
 17. Given 模板建书台，When 在第三步创建时书名与已有目录同名，Then 建书台退回第二步、书名标红并得到焦点、原因在页脚，不发通知；When 改了书名，Then 红字收掉。Given 模板建书台，When 选“东方仙侠”、题名并选“和 AI 一起开书”后“创建并进入”，Then 作品目录里有项目层的历法设置与示例条目、进入后处在 Agent 景；When 点页脚的“快速新建空白作品…”，Then 建书台关闭、打开输出 11 的对话框。
+18. Given 打开了作品的窗口，When 点标题栏的书名，Then 直接打开书籍信息窗口、不出菜单；When 改书名按回车、改简介后不离开输入框就按 Esc，Then 两样都写进作品的身份文件，标题栏显示新书名，窗口关上、焦点回到书名按钮；刷新后仍是新书名。
+19. Given 书籍信息窗口的“故事时间”，When 选了别的历法模板没保存就按 Esc 或点遮罩，Then 窗口底部问怎么处理；When 继续编辑，Then 选择还在；When 放弃改动，Then 窗口关上、作品设置没有变。
+20. Given 场景模式的六个场景与 IDE 模式，When 在每一处点书名，Then 打开的都是同一扇窗。
+21. Given 有活页夹、没立过契约的作品，When 打开书籍信息窗口，Then 统计写出卷数与章数，契约写着还没立；When 点“现在立契约”、写一句话并保存，Then 目录尾注变成“已立”，预览写着那句话，刷新后仍在。
 
-
-Smoke：`e2e/bookshelf.e2e.ts`（生产构建、真实服务端与项目子进程、本机 Chrome）；模板建书台与空书架（验收 14 到 17）为 `e2e/bookshelf-templates.e2e.ts`；Lab 场景 `BookshelfPage`、`ShelfDesk`、`ShelfCards`、`BookCard`、`BookCover`、`ShelfList`、`ProjectInfoDialog`、`PathPickerDialog`、`WelcomePage`、`WorksSettingsPage`；欢迎页 `e2e/welcome.e2e.ts`。
+Smoke：`e2e/bookshelf.e2e.ts`（生产构建、真实服务端与项目子进程、本机 Chrome）；模板建书台与空书架（验收 14 到 17）为 `e2e/bookshelf-templates.e2e.ts`；Lab 场景 `BookshelfPage`、`ShelfDesk`、`ShelfCards`、`BookCard`、`BookCover`、`ShelfList`、`ProjectInfoDialog`、`PathPickerDialog`、`WelcomePage`、`WorksSettingsPage`、`BookInfoDialog`；欢迎页 `e2e/welcome.e2e.ts`；书籍信息窗口（验收 18 到 21）`e2e/book-info.e2e.ts`。
 
 ## 实现合同
 
@@ -196,8 +211,8 @@ Smoke：`e2e/bookshelf.e2e.ts`（生产构建、真实服务端与项目子进�
 
 ## 证据
 
-- 批准依据：齿轮代替设置菜单与“作品”分区（输出 1、12、21，验收 13）为 t80 计划（记录在主工作区 master 的 `.agents/works/w00017-application-runtime-architecture/tasks/t80-settings-ui/plan.md`）第 6 节，开发者 2026-10-12 批准；欢迎页（输出 18–20、验收 10–12）为 [t79 计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t79-workbench-polish/plan.md) 第 6 节，开发者 2026-10-12 确认；提案 [书架页](../../proposals/bookshelf.md)（开发者 2026-10-10 同意全部推荐；2026-10-11 改为卡片与列表、加封面与案头，见决策记录）；取舍见 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 2026-10-10 的 t75 条目（按推荐先做，开发者 2026-10-14 整体追认）。
+- 批准依据：齿轮代替设置菜单与“作品”分区（输出 1、12、21，验收 13）为 t80 计划（记录在主工作区 master 的 `.agents/works/w00017-application-runtime-architecture/tasks/t80-settings-ui/plan.md`）第 6 节，开发者 2026-10-12 批准；欢迎页（输出 18–20、验收 10–12）为 [t79 计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t79-workbench-polish/plan.md) 第 6 节，开发者 2026-10-12 确认；提案 [书架页](../../proposals/bookshelf.md)（开发者 2026-10-10 同意全部推荐；2026-10-11 改为卡片与列表、加封面与案头，见决策记录）；取舍见 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 2026-10-10 的 t75 条目（按推荐先做，开发者 2026-10-14 整体追认）；书籍信息窗口（输出 30 到 38、验收 18 到 20）为开发者 2026-12-30 在 w00076 t20 选定（左边目录、右边内容，打开用“抽书”、关闭往左上角缩小、带封面）。
 - 模板建书台（输出 23 到 28）：实现 [`web/components/TemplateStudioDialog.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/TemplateStudioDialog.vue) 与 [`web/studio-model.ts`](../../../packages/neuro-book/src/plugins/projects/web/studio-model.ts)，宿主接线在 `BookshelfHost.vue`；真机截图（浅色与暗色的空书架三卡、建书台三步、窄屏、一键装入成功）在 [t05 的证据目录](../../../.agents/works/w00070-onboarding-and-writing-loop/tasks/t05-templates-studio-ui/evidences/)；启动场景参数见 [`ui.workbench-shell`](../ui/workbench-shell.md) 输出 49。
-- 实现入口：[`web/shelf-page.ts`](../../../packages/neuro-book/src/plugins/projects/web/shelf-page.ts)（取数、刷新与动作）、[`web/bookshelf-home.ts`](../../../packages/neuro-book/src/plugins/projects/web/bookshelf-home.ts)、[`web/components/BookshelfHost.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/BookshelfHost.vue)、[`web/components/BookshelfPage.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/BookshelfPage.vue) 及同目录的案头、卡片、封面、列表、作品信息对话框与目录选择器组件、[`web/shelf-preferences.ts`](../../../packages/neuro-book/src/plugins/projects/web/shelf-preferences.ts)；“作品”分区 [`web/works-section.ts`](../../../packages/neuro-book/src/plugins/projects/web/works-section.ts)、[`web/components/WorksSettingsPage.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/WorksSettingsPage.vue)、共用的列目录 [`web/browse.ts`](../../../packages/neuro-book/src/plugins/projects/web/browse.ts)；首页贡献点在工作台（[ui.workbench-shell](../ui/workbench-shell.md) 输出 36）；案头的贡献位（输出 22）：[`projects/web/desk.ts`](../../../packages/neuro-book/src/plugins/projects/web/desk.ts)、[`web/components/ShelfDesk.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/ShelfDesk.vue)
+- 实现入口：[`web/shelf-page.ts`](../../../packages/neuro-book/src/plugins/projects/web/shelf-page.ts)（取数、刷新与动作）、[`web/bookshelf-home.ts`](../../../packages/neuro-book/src/plugins/projects/web/bookshelf-home.ts)、[`web/components/BookshelfHost.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/BookshelfHost.vue)、[`web/components/BookshelfPage.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/BookshelfPage.vue) 及同目录的案头、卡片、封面、列表、作品信息对话框与目录选择器组件、[`web/shelf-preferences.ts`](../../../packages/neuro-book/src/plugins/projects/web/shelf-preferences.ts)；“作品”分区 [`web/works-section.ts`](../../../packages/neuro-book/src/plugins/projects/web/works-section.ts)、[`web/components/WorksSettingsPage.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/WorksSettingsPage.vue)、共用的列目录 [`web/browse.ts`](../../../packages/neuro-book/src/plugins/projects/web/browse.ts)；首页贡献点在工作台（[ui.workbench-shell](../ui/workbench-shell.md) 输出 36）；案头的贡献位（输出 22）：[`projects/web/desk.ts`](../../../packages/neuro-book/src/plugins/projects/web/desk.ts)、[`web/components/ShelfDesk.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/ShelfDesk.vue)；书籍信息窗口（输出 30 到 38）：状态与“先问再走”在 [`web/book-info.ts`](../../../packages/neuro-book/src/plugins/projects/web/book-info.ts)，贡献点在 [`shared/book-pages.ts`](../../../packages/neuro-book/src/plugins/projects/shared/book-pages.ts)，窗口是 [`BookInfoDialog.vue`](../../../packages/neuro-book/src/plugins/projects/web/components/BookInfoDialog.vue)；组件测试 [`BookInfoDialog.dom.test.ts`](../../../packages/neuro-book/src/plugins/projects/web/components/BookInfoDialog.dom.test.ts)、[`BookTimePage.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/components/settings/BookTimePage.dom.test.ts)、[`welcome.dom.test.ts`](../../../packages/neuro-book/src/plugins/projects/web/welcome.dom.test.ts)（欢迎页跟着新书名），真实浏览器 [`book-info.e2e.ts`](../../../packages/neuro-book/e2e/book-info.e2e.ts)。
 - 合同测试：欢迎页（输出 18–20）为 [`welcome.e2e.ts`](../../../packages/neuro-book/e2e/welcome.e2e.ts)（新建章节，场景 11）、[`web/welcome.test.ts`](../../../packages/neuro-book/src/plugins/projects/web/welcome.test.ts)（快捷入口的筛选与次序）、组件测试 `WelcomePage.dom.test.ts`、[`projects.test.ts`](../../../packages/neuro-book/src/plugins/projects/projects.test.ts) 的命令登记（`nbook.help.welcome`）；[`shelf-page.test.ts`](../../../packages/neuro-book/src/plugins/projects/shelf-page.test.ts)（输出 9 到 17 与状态表：真实服务端与浏览器实例、真实通知队列、注入时钟）、[`shelf-format.test.ts`](../../../packages/neuro-book/src/plugins/projects/web/shelf-format.test.ts)、组件测试 `BookshelfPage.dom.test.ts`（焦点交回书架）、`ShelfCards.dom.test.ts`、`ShelfDesk.dom.test.ts`、`ShelfList.dom.test.ts`、`ProjectInfoDialog.dom.test.ts`、`PathPickerDialog.dom.test.ts`、`TemplateStudioDialog.dom.test.ts`（输出 23 到 28：真实模板声明列表、分类筛选、示例书一键装入、选项按种类渲染、启程方式缺省与提交、关闭先问放弃）、`BookshelfHost.dom.test.ts`（建书台提交的次序与失败留在建书台、样书卡零表单与重复装入）、[`studio-model.test.ts`](../../../packages/neuro-book/src/plugins/projects/web/studio-model.test.ts)（分类、六档色板、选项缺省值、启程方式映射、示例书书名）、`WorksSettingsPage.dom.test.ts`（输出 21：没设时的缺省目录与取不到时的说明、选定后写进用户层、写不进去发通知并回到实际值、层不可写时停用）；案头的贡献位（输出 22）：[`projects/web/desk.test.ts`](../../../packages/neuro-book/src/plugins/projects/web/desk.test.ts)、[`ShelfDesk.dom.test.ts`](../../../packages/neuro-book/src/plugins/projects/web/components/ShelfDesk.dom.test.ts)、[`bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)（书房）
 - Smoke：欢迎页为 [`welcome.e2e.ts`](../../../packages/neuro-book/e2e/welcome.e2e.ts)（验收 10–12）；[`bookshelf.e2e.ts`](../../../packages/neuro-book/e2e/bookshelf.e2e.ts)（验收 1 的无统计部分、3、4、5、7、8、9、13；3、9 经建书台页脚的“快速新建空白作品…”进入）、[`bookshelf-templates.e2e.ts`](../../../packages/neuro-book/e2e/bookshelf-templates.e2e.ts)（验收 14 到 17：空书架三卡等宽等高与窄屏单列、建书台三步外框恒定与分类筛选、示例书一键装入与重复装入、按题材模板建书并落在所选场景）、[`bookshelf-stats.e2e.ts`](../../../packages/neuro-book/e2e/bookshelf-stats.e2e.ts)（验收 1、2）；验收 6 由 `shelf-page.test.ts` 的刷新失败一组覆盖；Lab 场景 `BookshelfPage` 等（[`lab:shot` 截图](../../../.agents/works/w00017-application-runtime-architecture/tasks/t76-bookshelf-polish/evidences/)）

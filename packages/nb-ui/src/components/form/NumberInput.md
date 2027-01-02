@@ -58,6 +58,10 @@ type NumberInputProps = {
     size?: NumberInputSize;
     /** 根控制容器的 title；默认 undefined。 */
     title?: string;
+    /** 值到 `max` 时框里显示的字；默认 undefined。 */
+    maxText?: string;
+    /** 值为空时步进从这个数起；默认 undefined（加从 `min`、减从 `max` 起）。 */
+    stepFrom?: string;
 };
 
 type NumberInputEmits = {
@@ -72,6 +76,8 @@ type NumberInputSlots = {
 };
 ```
 
+`maxText` 给定且 `modelValue` 解析到不小于 `max` 时，框里显示这几个字而不是数字（例如“铺满”）；`modelValue` 与步进照旧按数字算。用户在框里编辑时发出的是框里的原文，调用方自己去掉非数字。
+
 `modelValue` 是受控值：输入事件和步进事件只发出新字符串，不在组件内部保存模型副本。组件没有 expose API。根节点是槽。未声明的 `aria-*` 与 `role` 落到中间的原生 input（独立使用时写 `aria-label` 给数字框起名），其余 attrs、`class`、`style` 与监听落到槽上。
 
 组件通过 `useFieldContext()` 可选读取 input id、required、`aria-describedby` 和 invalid，并将这些语义属性应用到原生 input 或控制器样式。没有 Field 时仍可独立使用。
@@ -83,7 +89,7 @@ type NumberInputSlots = {
 - **聚焦**：输入框聚焦时整道槽外画隔一道缝的实线外环（`.nb-ui-focus-ring-offset-within`），颜色淡入走 `--motion-fast`；悬停不改边框。步进按钮悬停铺 10% 正文色、按下缩到 0.93，走 `--motion-fast`。
 - **禁用**：输入与两个步进按钮均 disabled，容器降低不透明度。
 - **只读**：输入保留值但不允许修改，两个步进按钮禁用；外观与可编辑时相同，不像停用那样变淡（与 `Input` 等其它控件的只读一致）；Enter 提交行为见「交互」。
-- **错误**：Field 的 invalid 上下文使槽的描边换成 `--status-danger`，并给 input 设置 `aria-invalid`。
+- **错误**：Field 的 invalid 上下文为槽应用 `.nb-ui-control-invalid` 柔和出错外观（调和红边与平滑外环），并给 input 设置 `aria-invalid`。
 - **加载中、空数据**：没有专用状态；宿主通过 disabled、placeholder 或外部文案表达。
 
 ## 不支持

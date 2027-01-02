@@ -124,6 +124,23 @@ describe("plot.brief 输出 1、6、11、12、15：组成、场景条件、固�
         expect(brief(w, "ch2").record.previousDigest).toBeNull();
     });
 
+    test("上一章末尾截在半句中间时，从下一段起；没有下一段、或那样剩不到一半，就从下一句起；截处正好是段首句首、或没有句末可找，照旧", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const tail = (text: string): string => {
+            w.texts.set("ch1", text);
+            return brief(w, "ch2").common.find((part) => part.key === "previous")!.items[0]!.text;
+        };
+        const long = "长".repeat(400);
+        expect(tail(`${"前".repeat(500)}，今天降温。”\n\n星瑾坐下来。${long}`)).toBe(`星瑾坐下来。${long}`);
+        // 只有最后一小段在换行后面：从句子起，不只剩那一小段。
+        expect(tail(`${"前".repeat(500)}。”${long}。\n她走了。`)).toBe(`${long}。\n她走了。`);
+        expect(tail(`${"前".repeat(500)}\n${"段".repeat(600)}`)).toBe("段".repeat(600));
+        expect(tail(`${"前".repeat(500)}。${"句".repeat(599)}。`)).toBe(`${"句".repeat(599)}。`);
+        expect(tail("字".repeat(900))).toBe("字".repeat(600));
+        // 没截过的不动，哪怕开头是半句。
+        expect(tail("，今天降温。\n她走了。")).toBe("，今天降温。\n她走了。");
+    });
+
     test("计划上的场景条件照抄；写作指示有结尾时加一句；同样的输入再拼一次逐字相同；只改细纲、目标字数或上一章末尾，记录就不同", () => {
         const w = new PlotWorld(CHAPTERS);
         const jin = w.person("星瑾");
@@ -392,6 +409,7 @@ describe("plot.brief I5 审查之后：绝密不泄、知情变化、渲染同�
         const hidden = w.point("星瑾想查哥哥", jin, {保密: "secret"});
         w.change(chapter("ch2"), {patches: [addRow(jin, pointA, {程度: "knows"}), addRow(brother, pointA, {程度: "knows"}), addRow(sage, pointA, {程度: "suspects"})]});
         w.goal("别让人知道她在查", jin, {隐秘: {ref: hidden}});
+        w.goal("先翻哥哥的抽屉", jin, {隐秘: {ref: hidden}});
         const fs = w.foreshadow("信里的话");
         w.decision("两个秘密的决定", {about: [{kind: "entry", id: pointA}, {kind: "entry", id: pointB}], conclusion: "只暗示"});
         w.change(chapter("ch5"), {kind: "plan", text: "三人说话", cast: [{who: jin, role: "present"}, {who: brother, role: "present"}, {who: sage, role: "present"}], told: [
@@ -401,6 +419,8 @@ describe("plot.brief I5 审查之后：绝密不泄、知情变化、渲染同�
         const result = brief(w, "ch5", {instruction: instruction("ch5", {pov: {kind: "entry", id: jin}, povMode: "limited"})});
         const text = result.text;
         for (const line of [fixed.OTHERS_NO_ATTITUDE, fixed.POV_OWN_SECRET, fixed.DONT_BREAK, fixed.hiddenGoalSeeSecrets, fixed.otherDecisionSee("哥哥能回溯"), "只是怀疑"]) expect(text).toContain(line);
+        // 两个目标都藏着：说一遍就够。
+        expect(section(result, "people").split(fixed.hiddenGoalSeeSecrets)).toHaveLength(2);
         expect(fixed.onlyWriteTo("explicit")).toBe("只能写到：明说");
     });
 
@@ -795,6 +815,35 @@ describe("plot.brief（审查补二）：线、冲突写名字、已删除的条
 });
 
 describe("composePipelineBrief：敏捷写作管线无自陈投影与已遮挡 ChapterInvariant[]", () => {
+    test("开头写章名与视角，没有的不写；没定视角时不拿它限制心理描写；秘密一段说清是要守住的、名字就是真相的只写一遍", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const [guard, hero] = [w.person("卫兵"), w.person("勇者")];
+        const trait = w.point("勇者手背有疤", hero, {保密: "secret"});
+        w.change(chapter("ch2"), {patches: [addRow(hero, trait, {程度: "knows"})]});
+        const cast = [{who: guard, role: "present" as const}, {who: hero, role: "present" as const}];
+        w.change(chapter("ch4"), {kind: "plan", text: "卫兵盘问勇者", cast});
+        const input = {view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest} as const;
+        const compose = (more: Partial<Parameters<typeof composePipelineBrief>[0]> = {}) => {
+            const result = composePipelineBrief({...input, ...more});
+            if (typeof result === "string") throw new Error(result);
+            return result;
+        };
+        const plain = compose();
+        expect(plain.text).not.toContain(`## ${fixed.TITLES.chapter}`);
+        expect(plain.text).toContain(fixed.PEOPLE_HEADER_NO_POV);
+        expect(plain.text).not.toContain("非视角人物");
+        expect(plain.text).toContain(`### ${fixed.BRIEF_PARTS.secrets}\n${fixed.SECRETS_HEADER}\n`);
+        expect(plain.text).not.toContain("真相：勇者手背有疤");
+        expect(plain.text).toContain("勇者手背有疤\n写手知道；知道的：勇者");
+        const secrets = plain.invariants.filter((inv) => inv.kind === "secrecy_gate");
+        expect(secrets).toHaveLength(1);
+        expect(secrets[0]!.statement).not.toContain(fixed.SECRETS_HEADER);
+
+        const named = compose({title: "城门夜查", instruction: instruction("ch4", {pov: {kind: "entry", id: guard}, povMode: "limited"})});
+        expect(named.text.startsWith(`## ${fixed.TITLES.chapter}\n章名：城门夜查\n视角人物：卫兵\n视角方式：有限视角\n`)).toBe(true);
+        expect(named.text).toContain(fixed.PEOPLE_HEADER);
+    });
+
     test("剥离三栏自陈与重复指示/目标字数段，并在同一 Gate 遮挡下导出称谓禁直呼、绝密遮挡、结尾锚点与禁写话题不变量", () => {
         const w = new PlotWorld(CHAPTERS);
         const [guard, hero, butler] = [w.person("卫兵"), w.person("勇者"), w.person("管家")];
@@ -846,5 +895,30 @@ describe("composePipelineBrief：敏捷写作管线无自陈投影与已遮挡 C
             forbiddenTerms: ["现代网络黑话"],
         }));
         expect(projected.invariants.some((inv) => inv.kind === "secrecy_gate" && inv.statement.includes("有一件涉及管家的绝密设定"))).toBe(true);
+    });
+
+    test("写前交代过同一保密关卡：未给时简报逐字相同，正常要求放行，命中绝密名或冲突马甲时标为扣下", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const [guard, hero, butler] = [w.person("卫兵"), w.person("勇者"), w.person("管家")];
+        const mask = w.person("旅人", {sameAs: hero});
+        const unmask = w.point("旅人就是勇者", hero, {保密: "topSecret", 揭穿: {ref: mask}});
+        const killer = w.point("管家是凶手", butler, {保密: "topSecret", 表现: "神色如常"});
+        w.change(chapter("ch2"), {patches: [addRow(hero, unmask, {程度: "knows"}), addRow(butler, killer, {程度: "knows"})]});
+        w.change(chapter("ch4"), {
+            kind: "plan",
+            text: "卫兵盘问旅人，管家在旁边看着",
+            cast: [{who: guard, role: "present"}, {who: hero, role: "present", as: mask}, {who: butler, role: "present"}],
+        });
+
+        const base = composePipelineBrief({view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest});
+        const clean = composePipelineBrief({view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest, writingInstruction: "对白简短有力，不要铺垫太长"});
+        const secretHit = composePipelineBrief({view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest, writingInstruction: "别写破管家是凶手这件事"});
+        const maskHit = composePipelineBrief({view: w.view(), chapter: "ch4", targetWords: 2000, pluginVersion: "test", digest, writingInstruction: "让卫兵隐约觉得勇者不对劲"});
+        if (typeof base === "string" || typeof clean === "string" || typeof secretHit === "string" || typeof maskHit === "string") throw new Error("unexpected");
+
+        expect(clean.text).toBe(base.text);
+        expect(clean.writingInstructionWithheld).toBeUndefined();
+        expect(secretHit.writingInstructionWithheld).toBe(true);
+        expect(maskHit.writingInstructionWithheld).toBe(true);
     });
 });

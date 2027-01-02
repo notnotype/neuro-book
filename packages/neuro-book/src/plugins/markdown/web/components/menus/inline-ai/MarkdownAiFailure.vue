@@ -8,17 +8,21 @@ import {usePluginText} from "nbook/shared/use-plugin-text";
 
 import type zhCN from "../../../../locales/zh-CN.json";
 
-const props = defineProps<{failure: InlineFailure}>();
+const props = defineProps<{
+    failure: InlineFailure | null;
+}>();
 const emit = defineEmits<{(event: "settings"): void}>();
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 /** 在设置里才能解决的几类；其余的再试一次就行，不引人去设置。 */
-const fixable = computed(() => props.failure === "unconfigured" || props.failure === "auth" || props.failure === "quota");
+const fixable = computed(() => props.failure === "unconfigured" || props.failure === "unusable" || props.failure === "auth" || props.failure === "quota");
+const message = computed(() => (props.failure === null ? "" : text(`ai.failure.${props.failure}`)));
 </script>
 
 <template>
-    <div class="markdown-ai-failure" role="alert" :data-inline-ai-failure="props.failure">
-        <span class="min-w-0">{{ text(`ai.failure.${props.failure}`) }}</span>
-        <Button v-if="fixable" size="xs" variant="accent" data-inline-ai-settings @click="emit('settings')">{{ text("ai.settings") }}</Button>
+    <div class="markdown-ai-failure" role="alert" :data-inline-ai-failure="props.failure ?? ''">
+        <span class="i-lucide-circle-alert" aria-hidden="true" />
+        <span class="min-w-0">{{ message }}</span>
+        <Button v-if="fixable" size="xs" variant="accent" class="markdown-ai-failure__settings" data-inline-ai-settings @click="emit('settings')">{{ text("ai.settings") }}</Button>
     </div>
 </template>
 
@@ -26,10 +30,21 @@ const fixable = computed(() => props.failure === "unconfigured" || props.failure
 .markdown-ai-failure {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--divider);
-    color: var(--status-warning);
+    gap: 7px;
+    padding: 6px 12px;
+    background: color-mix(in srgb, var(--status-danger) 8%, transparent);
+    color: var(--status-danger);
     font-size: var(--text-xs);
+    line-height: 18px;
+}
+
+.markdown-ai-failure > :first-child {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+}
+
+.markdown-ai-failure__settings {
+    margin-inline-start: auto;
 }
 </style>

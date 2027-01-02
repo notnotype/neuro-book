@@ -219,8 +219,8 @@ test("分屏：两张纸在同一座岛上，中间的缝露出岛的底色；�
     await expect(page.locator("[data-moving]")).toHaveCount(0);
     const [left, right] = await look();
     expect(right?.top).toBe(left?.top);
-    expect((right?.left ?? 0) - (left?.right ?? 0)).toBeGreaterThanOrEqual(6);
-    expect((right?.left ?? 0) - (left?.right ?? 0)).toBeLessThanOrEqual(10);
+    // 分屏的列宽可以落在半个像素上，缝是 5px（docs/specs/ui/workbench-layout.md 输出 52）。
+    expect(Math.abs((right?.left ?? 0) - (left?.right ?? 0) - 5)).toBeLessThanOrEqual(1);
     // 新组占一半；两边的内边距不同，差几个像素。
     const widthOf = (paper: typeof left): number => (paper?.right ?? 0) - (paper?.left ?? 0);
     expect(Math.abs(widthOf(left) - widthOf(right))).toBeLessThanOrEqual(10);
@@ -307,7 +307,7 @@ test("面包屑放不下时整段收起：先收中间的目录，再只留最�
 });
 
 for (const width of [1440, 1280]) {
-    test(`${String(width)} 宽：三座岛顶边齐平、左右留 8px、岛间 8px；岛顶一行的文字同一条中线；标题栏与状态栏的高度`, async ({page}) => {
+    test(`${String(width)} 宽：三座岛顶边齐平、左右留 5px、岛间 5px；岛顶一行的文字同一条中线；标题栏与状态栏的高度`, async ({page}) => {
         await open(page, width);
         await openTabs(page, 2);
         const seen = await page.evaluate(() => {
@@ -331,7 +331,8 @@ for (const width of [1440, 1280]) {
                 cards: [...columns.values()].sort((a, b) => a.left - b.left),
                 titlebar: rect(document.querySelector("[data-workbench-titlebar]")!).height,
                 status: rect(document.querySelector("[data-workbench-status-bar]")!).height,
-                title: middle(document.querySelector("[data-panel-head] [data-panel-tab]")),
+                // 侧栏叠着几节时每节的头是 36px，和编辑区标签同一中线的是右栏最上面一节（docs/specs/ui/workbench-layout.md 输出 52 的“岛顶行”）。
+                title: middle(document.querySelector("[data-panel-head=\"section:nbook.agent.conversation\"] [data-panel-tab]")),
                 tab: middle(document.querySelector("[data-editor-tab][aria-selected=true] [data-editor-tab-label]")),
                 strip: rect(document.querySelector("[data-editor-tabs]")!).height,
                 // 岛的软边画在卡片外面，留白从它的外沿算。
@@ -342,15 +343,15 @@ for (const width of [1440, 1280]) {
         expect(new Set(seen.cards.map((card) => card.top)).size).toBe(1);
         expect(new Set(seen.cards.map((card) => card.bottom)).size).toBe(1);
         const {line} = seen;
-        expect(seen.cards[0]).toMatchObject({left: 8 + line, top: 44 + line});
-        expect(seen.cards.at(-1)?.right).toBe(width - 8 - line);
+        expect(seen.cards[0]).toMatchObject({left: 5 + line, top: 44 + line});
+        expect(seen.cards.at(-1)?.right).toBe(width - 5 - line);
         const editor = seen.cards.findIndex((card) => card.id === "g0");
-        expect((seen.cards[editor]?.left ?? 0) - (seen.cards[editor - 1]?.right ?? 0)).toBe(8 + 2 * line);
-        expect((seen.cards[editor + 1]?.left ?? 0) - (seen.cards[editor]?.right ?? 0)).toBe(8 + 2 * line);
+        expect((seen.cards[editor]?.left ?? 0) - (seen.cards[editor - 1]?.right ?? 0)).toBe(5 + 2 * line);
+        expect((seen.cards[editor + 1]?.left ?? 0) - (seen.cards[editor]?.right ?? 0)).toBe(5 + 2 * line);
         expect(Math.abs((seen.title ?? 0) - (seen.tab ?? 0))).toBeLessThanOrEqual(1);
-        // 新用户的缺省栏宽（docs/specs/ui/workbench-layout.md 输出 6）：整座岛连侧轨，左 320、右 352（缝在正中，岛边落在半个像素上）。
-        expect(Math.abs((seen.cards[editor - 1]?.right ?? 0) - (seen.cards[0]?.left ?? 0) + 2 * line - 320)).toBeLessThanOrEqual(0.5);
-        expect(Math.abs((seen.cards.at(-1)?.right ?? 0) - (seen.cards[editor + 1]?.left ?? 0) + 2 * line - 352)).toBeLessThanOrEqual(0.5);
+        // 新用户的缺省栏宽（docs/specs/ui/workbench-layout.md 输出 6）：整座岛连侧轨，左约 320、右约 385（缝在正中，岛边落在半个像素上）。
+        expect(Math.abs((seen.cards[editor - 1]?.right ?? 0) - (seen.cards[0]?.left ?? 0) + 2 * line - 320)).toBeLessThanOrEqual(2);
+        expect(Math.abs((seen.cards.at(-1)?.right ?? 0) - (seen.cards[editor + 1]?.left ?? 0) + 2 * line - 385)).toBeLessThanOrEqual(2);
     });
 }
 

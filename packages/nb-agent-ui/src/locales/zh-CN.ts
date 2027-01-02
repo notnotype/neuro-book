@@ -246,6 +246,7 @@ export default {
             title: "选择模型",
             sessionOnly: "只对这个会话生效",
             unbound: "还没选模型",
+            followMain: "跟主力",
             specialist: "专门用途",
             search: "搜索模型或服务商",
             noMatch: "没有匹配的模型",
@@ -842,6 +843,9 @@ export default {
             all: "全部",
             clear: "清除筛选",
             allSessions: "全部会话",
+            task: "后台任务",
+            allTasks: "全部",
+            oneRun: "一次运行",
             untitled: "未命名会话",
         },
         purpose: {

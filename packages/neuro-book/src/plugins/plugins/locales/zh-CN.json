@@ -511,7 +511,7 @@
         },
         "nbook-inline-ai": {
             "name": "稿纸行内 AI",
-            "description": "在稿纸上就地改稿、续写与按拍起稿，逐字对照后采纳。"
+            "description": "在稿纸上就地改稿、续写与按节拍起稿，逐字对照后采纳。"
         },
         "nbook-markdown": {
             "name": "Markdown",

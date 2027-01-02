@@ -4,10 +4,12 @@ import {blockAt, holdCaret, holdSelection, insertSlashBlock, linksTouching, rele
 import type {CommentInfo} from "@notnotype/nb-markdown/editor";
 import {relativeTarget} from "@notnotype/nb-markdown";
 import type {Editor} from "@tiptap/core";
+import type {Node as PMNode} from "@tiptap/pm/model";
 import {TextSelection} from "@tiptap/pm/state";
-import {computed, inject, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
+import type {EditorState} from "@tiptap/pm/state";
+import {computed, inject, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch} from "vue";
 
-import type {EditorEditing, EditorMarginSheet, EditorMenus} from "nbook/plugins/editor/shared/contracts";
+import type {EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 import type {InlineBeat} from "nbook/plugins/inline-ai/shared/contracts";
 import type {StickerPickerItem} from "nbook/plugins/stickers/shared/contracts";
 import {usePluginText} from "nbook/shared/use-plugin-text";
@@ -28,6 +30,7 @@ import MarkdownStickerCard from "./MarkdownStickerCard.vue";
 import MarkdownStickerMenu from "./MarkdownStickerMenu.vue";
 import MarkdownTextPrompt from "./MarkdownTextPrompt.vue";
 import {useInlineChapter} from "./inline-ai/chapter";
+import {createChapterPaper} from "./inline-ai/chapter-paper";
 import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./inline-ai/entries";
 import MarkdownAiBeats from "./inline-ai/MarkdownAiBeats.vue";
 import MarkdownAiContinue from "./inline-ai/MarkdownAiContinue.vue";
@@ -36,9 +39,12 @@ import MarkdownInlineAi from "./inline-ai/MarkdownInlineAi.vue";
 import {useAiSafety} from "./inline-ai/safety";
 import {altOfName, altOfUrl} from "./image-card-text";
 import {linkRequest} from "./link-input";
+import {catchUpSelection} from "./dom-selection";
+import {cautionFor} from "./inline-ai/caution";
+import {useSelectionMenu} from "./selection-menu";
 import {selectionAnchor} from "./selection-anchor";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     editor: Editor | null;
     scroller: HTMLElement | null;
     editing: EditorEditing;
@@ -47,21 +53,27 @@ const props = defineProps<{
     binding: string | null;
     /** 批注页边此刻画得出来（输出 33）：`MarkdownControl` 按开关与宽度算好。 */
     marginDrawn: boolean;
-    /** 盖在稿面右缘的薄纸；没有为 null。 */
-    sheet: EditorMarginSheet | null;
+    /** 正文上画着批注，缺省画；收起时悬停、点击都不出卡片。 */
+    commentsShown?: boolean;
     /** 此刻正在编辑的文件的地址：链接与图片写成相对它的地址（输出 57）。按函数取，换文档不重建。 */
     base: () => string | null;
     /** 同一个地址，响应式的：正文里的 AI 按它读这一章的剧情。控件藏着时为 null。 */
     address: string | null;
     /** 写作景的稿纸：只有它有文末的续写入口与左边的拍标，别处的 Markdown 不是在写正文。 */
     immersive?: boolean;
+    /** 在禅模式里：纸面上平时不出块按钮。 */
+    zen?: boolean;
     /** 正文最后一段下面、与文字同宽、不占高度的元素：续写入口与拍标画进这里，跟着正文滚。 */
     foot?: HTMLElement | null;
     /** 正文之前、与文字同宽、不占高度的元素：撤回标记画在它上面的留白里。 */
     head?: HTMLElement | null;
+    /** 一截 Markdown 读成这个编辑器里的样子。 */
+    read: (editor: Editor, markdown: string) => PMNode;
     /** 插图能力（输出 54、58）：null 是宿主没有提供，插图卡片只能插入网址的图片。 */
     media: MarkdownMedia | null;
-}>();
+    /** 试写一遍 Markdown 的校验器（供行内改稿收下前兜底）；缺省时按标准方言校验。 */
+    validateMarkdown?: (doc: PMNode) => boolean;
+}>(), {commentsShown: true});
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 
@@ -77,12 +89,22 @@ const cardOpen = computed(() => prompting.value !== null || imageOpen.value || s
 /** 正文里的 AI（docs/specs/workbench/inline-ai.md）：没装那个插件、作者选了“纯手搓”时没有任何入口。 */
 const inlineAi = inject(markdownInlineAiKey, null);
 const aiLayer = useTemplateRef<InstanceType<typeof MarkdownInlineAi>>("aiLayer");
+const selectionMenu = useTemplateRef<InstanceType<typeof MarkdownSelectionMenu>>("selectionMenu");
 const aiActive = ref(false);
 const aiUndoable = ref(false);
 const slashOpen = ref(false);
 const aiEnabled = computed(() => inlineAi !== null && props.binding !== null && !props.readonly && inlineAi.assist.value !== "manual");
 /** 不能用时不必读这一章的剧情。 */
 const chapter = useInlineChapter(inlineAi, computed(() => (aiEnabled.value ? props.address : null)));
+/** 整章的稿：只画在稿面上，写、停、挑都在右栏的“稿子”页。 */
+const chapterPaper = createChapterPaper({
+    editor: () => props.editor,
+    scroller: () => props.scroller,
+    paper: () => (aiEnabled.value && props.address !== null ? `${String(props.binding)} ${props.address}` : null),
+    draft: inlineAi?.chapterDraft(computed(() => (aiEnabled.value ? props.address : null)), {paper: true}) ?? shallowRef(null),
+    read: (editor, markdown) => props.read(editor, markdown),
+    waiting: () => text("ai.chapter.waiting"),
+});
 const beats = computed(() => chapter.value?.beats.value ?? []);
 const unwritten = computed(() => beats.value.filter((beat) => !beat.written));
 const deep = computed(() => inlineAi?.assist.value === "deep");
@@ -93,14 +115,19 @@ const {change: safetyChange, reverted: safetyReverted, busy: safetyBusy, problem
     editor: () => props.editor,
     address: computed(() => (props.immersive === true && !props.readonly ? props.address : null)),
 });
-/** 稿纸底下同时只有一样：正在改稿、起稿菜单开着、撤回条还在时，续写入口让开。 */
-const footShown = computed(() => aiEnabled.value && props.immersive === true && !aiActive.value && !slashOpen.value && !aiUndoable.value);
-const aiEntries = computed(() => (inlineAi === null || inlineAi.assist.value === "manual" ? null : {shortcut: props.menus.keyLabel(INLINE_AI_KEY), handoff: props.menus.has(HANDOFF_COMMAND), ownRow: props.immersive === true}));
+/**
+ * 文末带子上摆的拍；不画时为 null。只有深度共创画。稿纸底下同时只有一样：正在改稿、有整章的稿等着定、起稿菜单开着、撤回条还在时，带子让开。
+ */
+const footBeat = computed(() => (deep.value && aiEnabled.value && props.immersive === true && !aiActive.value && !chapterPaper.shown.value && !slashOpen.value && !aiUndoable.value ? unwritten.value[0] ?? null : null));
+const aiEntries = computed(() => (inlineAi === null || inlineAi.assist.value === "manual" ? null : {shortcut: props.menus.keyLabel(INLINE_AI_KEY), handoff: props.menus.has(HANDOFF_COMMAND)}));
 /** 光标在链接里的卡片：有没有“去掉链接”、碰到的几条地址是否不同（不同时不预填、不能确认）。 */
 const linkMixed = ref(false);
 const commentLayer = useTemplateRef<InstanceType<typeof MarkdownCommentLayer>>("commentLayer");
 /** 批注卡片在“写”：选区菜单不显示（同注音卡片开着）。 */
 const commentWriting = ref(false);
+const {visible: menuOpen, resume: resumeMenu, dismiss: dismissMenu, recheck: recheckMenu} = useSelectionMenu(props, () => cardOpen.value || commentWriting.value);
+/** 文末带子上那一拍要留意的事：那一拍真的讲到在场的人还不知道的事才有。 */
+const footCaution = computed(() => cautionFor(chapter.value?.knowing.value ?? [], footBeat.value));
 /** 右键菜单开着：批注浮层不弹（点在批注文字上时光标会移进去）。 */
 const contextOpen = ref(false);
 /** 卡片里预填的文字与有没有“移除注音”：按打开那一刻的选区算（输出 9）。 */
@@ -211,17 +238,24 @@ function onKeyDown(event: KeyboardEvent): void {
     const editor = props.editor;
     if (editor === null || props.readonly || event.isComposing) return;
     if (!(event.target instanceof Node) || !editor.view.dom.contains(event.target)) return;
-    // 改写与续写（Ctrl+J）：开着时再按是回到输入框，所以焦点在草稿的界面里也算。开不了（代码块里、已在审阅）时不拦。
+    // Alt+F10 走进选区菜单（富文本编辑器通用的键）。
+    if (event.key === "F10" && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && menuOpen.value) {
+        event.preventDefault();
+        selectionMenu.value?.focus();
+        return;
+    }
+    // 改写与续写（Ctrl+J）：开着时再按是回到输入框（焦点已在改写框里时由它自己接）。开不了（代码块里、已在审阅）时不拦。
     if (aiEntries.value !== null && props.menus.keyMatches(INLINE_AI_KEY, event)) {
+        catchUpSelection(editor);
         if (aiLayer.value?.open({task: editor.state.selection.empty ? "continue" : "rewrite"}) === true) event.preventDefault();
         return;
     }
-    // 草稿的输入框也在编辑器的 DOM 里，但不是正文。
-    if (!props.menus.matches("link", event) || inlineDraftHostOf(event.target) || !props.editing.enabled("link")) return;
+    if (!props.menus.matches("link", event)) return;
+    catchUpSelection(editor);
+    if (!props.editing.enabled("link")) return;
     event.preventDefault();
     openPrompt("link");
 }
-const inlineDraftHostOf = (target: Node): boolean => (target instanceof Element ? target : target.parentElement)?.closest("[data-inline-draft-host]") != null;
 let detach: (() => void) | null = null;
 watch(() => props.scroller, (scroller) => {
     detach?.();
@@ -271,20 +305,20 @@ function caretToEnd(editor: Editor): void {
     }
     editor.view.dispatch(tr.setSelection(TextSelection.atEnd(tr.doc)));
 }
-function continueAtEnd(beat: InlineBeat | null): void {
+function continueAtEnd(beat: InlineBeat): void {
     const {editor} = props;
     if (editor === null) return;
     caretToEnd(editor);
-    if (aiLayer.value?.open(beat === null ? {task: "continue"} : {task: "beat", beat, start: true}) !== true) removeBlank();
+    if (aiLayer.value?.open({task: "beat", beat, start: true}) !== true) removeBlank();
 }
-/** 按批注改写：选中它批注的文字，意见填进要求里；发不发、改不改要求由作者决定。 */
+/** 按批注改写：选中它批注的文字，意见填进要求里（草稿扩成整句并关联批注，收下时同一步标已处理）；发不发、改不改要求由作者决定。 */
 function rewriteFromComment(info: CommentInfo): void {
     const {editor} = props;
     const first = info.segments[0];
     if (editor === null || first === undefined) return;
     const {doc, tr} = editor.state;
     editor.view.dispatch(tr.setSelection(TextSelection.between(doc.resolve(first.from), doc.resolve(info.segments.at(-1)!.to))));
-    aiLayer.value?.open({task: "rewrite", instruction: info.body.trim()});
+    aiLayer.value?.open({task: "rewrite", instruction: info.body.trim(), comment: info});
 }
 /** 在文末另起一段打 `/`，等于替作者打开起稿菜单；放弃时这一段收掉（同块按钮的 `+`）。 */
 function pickBeat(): void {
@@ -381,22 +415,15 @@ function closeSticker(reason: "escape" | "blur"): void {
 defineExpose({
     /** 工具栏的“⋯”里点了注音、双语、链接或图片。 */
     prompt: openPrompt,
+    /** 控件要换到别的文档了：没定的改稿先存起来。要在收掉编辑状态之前调。 */
+    parkDraft: () => aiLayer.value?.park(),
+    /** 正文要换成 `source` 了：是不是把画着的整章新稿写了进去，在这里收下的还是别处。见 `chapter-paper.ts`。 */
+    draftLanding: (state: EditorState, source: string) => chapterPaper.landing(state, source),
+    draftLanded: () => chapterPaper.landed(),
 });
 </script>
 
 <template>
-    <MarkdownSelectionMenu
-        :editor="props.editor"
-        :scroller="props.scroller"
-        :editing="props.editing"
-        :menus="props.menus"
-        :readonly="props.readonly"
-        :binding="props.binding"
-        :suspended="cardOpen || commentWriting || aiActive"
-        :ai="aiEntries"
-        @ai="(action) => aiLayer?.act(action)"
-        @prompt="(action) => (action === 'comment' ? commentLayer?.beginAdd() : openPrompt(action))"
-    />
     <MarkdownSlashMenu
         :editor="props.editor"
         :scroller="props.scroller"
@@ -425,6 +452,7 @@ defineExpose({
         :menus="props.menus"
         :readonly="props.readonly"
         :binding="props.binding"
+        :quiet="props.zen === true"
         @inserted="onInserted"
         @comment="(block) => (block === null ? commentLayer?.beginAdd() : commentLayer?.beginAddBlock(block))"
     />
@@ -448,9 +476,10 @@ defineExpose({
         :binding="props.binding"
         :blocked="cardOpen || contextOpen || aiActive"
         :margin-drawn="props.marginDrawn"
-        :sheet="props.sheet"
+        :hidden="!props.commentsShown"
         :rewrite-label="aiEnabled ? text('ai.fromComment') : null"
         @writing="(writing) => { commentWriting = writing; }"
+        @added="dismissMenu"
         @rewrite="rewriteFromComment"
     />
     <MarkdownTextPrompt
@@ -490,19 +519,38 @@ defineExpose({
         @close="closeSticker"
     />
     <MarkdownInlineAi
-        v-if="inlineAi !== null"
         ref="aiLayer"
         :editor="props.editor"
+        :scroller="props.scroller"
         :menus="props.menus"
         :service="inlineAi"
         :enabled="aiEnabled"
         :binding="props.binding"
         :chapter="chapter"
         :address="props.address"
+        :menu-open="menuOpen"
+        :chapter-active="chapterPaper.shown.value"
+        :validate="props.validateMarkdown"
         @active="(active) => { aiActive = active; }"
         @undoable="(undoable) => { aiUndoable = undoable; }"
         @done="(wrote) => { if (wrote) blankBlock = null; else removeBlank(); }"
-    />
+        @resume="resumeMenu"
+    >
+        <template #menu="{room}">
+            <MarkdownSelectionMenu
+                ref="selectionMenu"
+                :editing="props.editing"
+                :menus="props.menus"
+                :readonly="props.readonly"
+                :ai="aiEntries"
+                :room="room"
+                @ai="(action) => aiLayer?.act(action)"
+                @prompt="(action) => (action === 'comment' ? commentLayer?.beginAdd() : openPrompt(action))"
+                @refocus="props.editor?.view.focus()"
+                @left="recheckMenu"
+            />
+        </template>
+    </MarkdownInlineAi>
     <Teleport v-if="props.head != null && safetyChange !== null" :to="props.head">
         <div class="markdown-ai-head">
             <MarkdownAiSafety :change="safetyChange" :reverted="safetyReverted" :busy="safetyBusy" :problem="safetyProblem" @toggle="toggleSafety" />
@@ -510,16 +558,8 @@ defineExpose({
     </Teleport>
     <Teleport v-if="props.foot != null" :to="props.foot">
         <Transition name="markdown-ai-foot">
-            <div v-if="footShown" class="markdown-ai-foot">
-                <MarkdownAiContinue
-                    :beat="unwritten[0] ?? null"
-                    :deep="deep"
-                    :caution="chapter?.knowing.value[0]?.text ?? null"
-                    :shortcut="props.menus.keyLabel(INLINE_AI_KEY)"
-                    @continue="continueAtEnd(null)"
-                    @beat="continueAtEnd(unwritten[0] ?? null)"
-                    @pick="pickBeat"
-                />
+            <div v-if="footBeat !== null" class="markdown-ai-foot">
+                <MarkdownAiContinue :beat="footBeat" :caution="footCaution" @beat="continueAtEnd(footBeat)" @pick="pickBeat" />
             </div>
         </Transition>
         <MarkdownAiBeats v-if="deep && aiEnabled && props.immersive === true && props.editor !== null && props.scroller !== null" :editor="props.editor" :beats="beats" :origin="props.foot" :scroller="props.scroller" />
@@ -543,7 +583,7 @@ defineExpose({
     container-type: inline-size;
 }
 
-/* 离场不做动画：让位给的那一样（浮笺、菜单）当即出现，两样不能叠着。 */
+/* 离场不做动画：让位给的那一样（改写框、菜单）当即出现，两样不能叠着。 */
 .markdown-ai-foot-enter-active {
     transition: opacity var(--motion-base) var(--ease-layout);
 }

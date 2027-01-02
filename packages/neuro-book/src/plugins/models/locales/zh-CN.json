@@ -56,7 +56,7 @@
         "llm": "大模型",
         "provider": "添加服务商、接上一家、接一家",
         "check": "检测模型、检测协议、管理模型、全部模型",
-        "roles": "默认模型、谁来做、模型角色、思考档、按轻重分、专门用途、专门的活、梯度、专精、绑定、未绑定",
+        "roles": "默认模型、谁来做、模型角色、思考档、按轻重分、专门用途、专门的活、梯度、专精、绑定、未绑定、写正文、剧情整理",
         "compaction": "自动压缩的触发点、上下文压缩"
     },
     "readOnly": "模型服务没有运行，暂时只能查看。",
@@ -427,19 +427,38 @@
         "capabilities": "能力",
         "collapsed": "{{count}} 个模型"
     },
+    "choice": {
+        "follow": "跟随默认",
+        "followHint": "跟随默认时用“{{role}}”",
+        "followMain": "跟主力",
+        "followMainModel": "跟主力 · {{model}}",
+        "unbound": "没选模型",
+        "unavailable": "不可用",
+        "serviceUnavailable": "模型服务不可用",
+        "modelGone": "这个模型现在用不了",
+        "roleGone": "这项用途已经不在了",
+        "roleUnbound": "“{{role}}”还没选模型",
+        "roleBroken": "“{{role}}”选的模型现在用不了"
+    },
     "roles": {
         "title": "默认模型",
-        "rule": "不同用途默认用哪个模型。聊天里没另选时，用“主力”。没选模型的，用到时会报错，不会自动换别的。",
-        "attentionAlert": "有默认模型还没选或不可用",
+        "rule": "不同用途默认用哪个模型。没单独选的，都跟着“主力”用同一个模型和思考档。",
+        "attentionAlert": "主力还没选模型，或有默认模型不可用",
         "gradient": "按轻重分",
         "description": "说明",
         "choose": "选一个模型",
+        "followMain": "跟主力",
         "none": "不选模型",
-        "unbound": "没选模型",
+        "unbound": "还没选模型",
         "status": {
             "unknown-model": "选的模型 {{model}} 用不了：列表里没有或已停用",
             "no-credentials": "选的模型 {{model}} 所属服务商还没有密钥",
             "no-login": "选的模型 {{model}} 所属服务商还没登录"
+        },
+        "statusShort": {
+            "unknown-model": "模型已停用或不存在",
+            "no-credentials": "服务商还没有密钥",
+            "no-login": "服务商还没登录"
         },
         "add": "加一种用途",
         "newName": "新用途",
@@ -449,11 +468,11 @@
         "builtin": {
             "tiny": {
                 "name": "轻量",
-                "description": "起标题、打标签这类小事"
+                "description": "起标题、打标签等小事"
             },
             "fast": {
                 "name": "快速",
-                "description": "判断要不要问你、要快的后台任务"
+                "description": "判断要不要问、快速后台任务"
             },
             "main": {
                 "name": "主力",
@@ -466,12 +485,24 @@
             "compaction": {
                 "name": "压缩",
                 "description": "对话太长时写摘要"
+            },
+            "prose": {
+                "name": "写正文",
+                "description": "写整章正文或精修"
+            },
+            "plot": {
+                "name": "剧情整理",
+                "description": "拆节拍、对上正文、记剧情账"
             }
         },
         "specialist": "专门用途",
+        "builtinTag": "内置",
+        "customTag": "自建",
         "unavailable": "用不了",
         "effort": {
             "follow": "思考：按模型默认",
+            "followMain": "跟主力",
+            "followMainLevel": "跟主力 · {{level}}",
             "unbound": "先选模型",
             "none": "不支持思考",
             "fixed": "思考档位固定",
@@ -498,6 +529,7 @@
             "star": "星标",
             "telescope": "望远镜",
             "fold-vertical": "折叠",
+            "list-tree": "大纲",
             "library": "书库",
             "pen": "钢笔",
             "brain": "大脑",

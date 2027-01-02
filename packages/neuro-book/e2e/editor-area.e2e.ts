@@ -376,7 +376,7 @@ test("关闭 dirty 标签先问：取消不关，不保存则丢弃；向右拆�
     await page.keyboard.type("！");
     await expect(page.locator("[data-editor-group]").first().locator("[data-editor-prose]")).toHaveText("第四章草稿！");
 
-    // 两组之间的分隔线：拖动它，左组变窄、右组变宽；刷新后宽度照旧。
+    // 两组之间的分隔线：拖动它，左组变窄、右组变宽；刷新后宽度照旧。分屏时每列最窄 360，只拖 60。
     const widths = () => page.locator("[data-editor-group]").evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().width)));
     const [left = 0, right = 0] = await widths();
     const sash = page.locator("[data-sash-kind=\"editors\"]");
@@ -385,15 +385,15 @@ test("关闭 dirty 标签先问：取消不关，不保存则丢弃；向右拆�
     if (box === null) throw new Error("分隔线没有盒");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 - 120, box.y + box.height / 2, {steps: 6});
+    await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2, {steps: 6});
     await page.mouse.up();
-    await expect.poll(widths).toEqual([left - 120, right + 120]);
+    await expect.poll(widths).toEqual([left - 60, right + 60]);
 
     await page.reload();
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-editor-group]")).toHaveCount(2);
-    await expect.poll(widths).toEqual([left - 120, right + 120]);
+    await expect.poll(widths).toEqual([left - 60, right + 60]);
     await expect(heads(page).first().locator("[data-editor-tab-label]")).toHaveText(["d.md"]);
     // 刷新丢掉了未保存的修改（不跨刷新保留草稿）：正文是磁盘上的。
     await expect(prose(page)).toHaveText("第四章");
@@ -402,8 +402,8 @@ test("关闭 dirty 标签先问：取消不关，不保存则丢弃；向右拆�
 });
 
 test("三组 A | B | C：拖 B | C 往左，B 到最小宽度后推着 A 走；不松手往右拖回，A | B 不动、B 先长回来；松手后就是这样（ui/nested-grid 输出 21）", async ({page}) => {
-    // 宽到三组都比最小宽度（220）宽出不少，B 才有一段先缩、A 才有一段被推。
-    await page.setViewportSize({width: 2400, height: 900});
+    // 宽到三组都比最小宽度（360）宽出不少，B 才有一段先缩、A 才有一段被推。
+    await page.setViewportSize({width: 2800, height: 900});
     await open(page);
     await closeAll(page);
     await item(page, "project://notes/a.md").dblclick();
@@ -417,8 +417,8 @@ test("三组 A | B | C：拖 B | C 往左，B 到最小宽度后推着 A 走；�
         .sort((left, right) => left.x - right.x)
         .map((rect) => Math.round(rect.width)));
     const [a = 0, b = 0, c = 0] = await widths();
-    expect(b - 220, "B 要有一段能先缩").toBeGreaterThan(100);
-    expect(a - 220, "A 要有一段能被推").toBeGreaterThan(100);
+    expect(b - 360, "B 要有一段能先缩").toBeGreaterThan(100);
+    expect(a - 360, "A 要有一段能被推").toBeGreaterThan(100);
     const boxes = await page.locator("[data-sash-kind=\"editors\"]").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON() as {x: number; y: number; width: number; height: number}));
     expect(boxes).toHaveLength(2);
     const sash = boxes.sort((left, right) => left.x - right.x)[1]!;
@@ -428,11 +428,11 @@ test("三组 A | B | C：拖 B | C 往左，B 到最小宽度后推着 A 走；�
     // 组的内容比它的外框窄几像素，最小宽度按拖到底时读到的算。
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x - (b - 220) - 80, y, {steps: 10});
+    await page.mouse.move(x - (b - 360) - 80, y, {steps: 10});
     await expect.poll(async () => (await widths())[0]!, "A 被推着变窄").toBeLessThan(a - 60);
     const [pushedA = 0, floorB = 0, pushedC = 0] = await widths();
-    expect(floorB).toBeLessThanOrEqual(220);
-    await page.mouse.move(x - (b - 220) - 20, y, {steps: 4});
+    expect(floorB).toBeLessThanOrEqual(360);
+    await page.mouse.move(x - (b - 360) - 20, y, {steps: 4});
     const back = [pushedA, floorB + 60, pushedC - 60];
     await expect.poll(widths).toEqual(back);
     await page.mouse.up();
@@ -1909,7 +1909,7 @@ test("状态栏条目：Markdown 有字数、没有光标位置；输入后出�
     await closeAll(page);
 });
 
-test("纸面与空态：没有标签时正中是淡色标志与三行提示，点提示执行对应命令；Markdown 正文在 720px 版心里、17px、行距 1.95，编辑区是面板底色、外壳根是主题的窗体底", async ({page}) => {
+test("纸面与空态：没有标签时正中是淡色标志与三行提示，点提示执行对应命令；Markdown 正文缺省一行 36 个汉字（17px 时版心 715px）、17px、行距 1.8，编辑区是面板底色、外壳根是主题的窗体底", async ({page}) => {
     await open(page);
     await closeAll(page);
     const empty = page.locator("[data-editor-group-active] [data-editor-empty]");
@@ -1950,12 +1950,12 @@ test("纸面与空态：没有标签时正中是淡色标志与三行提示，�
         return {
             group: getComputedStyle(group).backgroundColor === surface,
             shell: getComputedStyle(document.querySelector("[data-workbench-shell]")!).backgroundColor === ground,
-            measure: getComputedStyle(control).maxWidth,
+            measure: Math.round(Number.parseFloat(getComputedStyle(control).maxWidth)),
             size: text.fontSize,
             leading: text.lineHeight,
         };
     });
-    expect(paper).toEqual({group: true, shell: true, measure: "720px", size: "17px", leading: "33.15px"});
+    expect(paper).toEqual({group: true, shell: true, measure: 715, size: "17px", leading: "30.6px"});
     await closeAll(page);
 });
 
@@ -2191,7 +2191,19 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
 
         await more.click();
         const menu = page.getByRole("menu");
-        expect(await menu.locator('[role^="menuitem"], [role="separator"]').evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("role") === "separator" ? "---" : (node.querySelector(".nb-ui-menu-item__label")?.textContent ?? node.textContent ?? "").trim())))).toEqual(["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开", "---", "测试编辑区按钮", "---", "本章剧情", "全书剧情双视图"]);
+        const entries = await menu.locator('[role^="menuitem"], [role="separator"]').evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("role") === "separator" ? "---" : (node.querySelector(".nb-ui-menu-item__label")?.textContent ?? node.textContent ?? "").trim())));
+        // 核对编辑器自己的节与关键贡献项的相对次序，不写死全量：其它内置插件会按文件类型增减菜单项。
+        const sections = entries.reduce<string[][]>((groups, entry) => {
+            if (entry === "---") groups.push([]);
+            else groups.at(-1)!.push(entry);
+            return groups;
+        }, [[]]);
+        expect(sections[0]).toEqual(["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开"]);
+        const keyItems = ["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开", "测试编辑区按钮", "本章剧情", "全书剧情双视图"];
+        const positions = keyItems.map((label) => entries.indexOf(label));
+        expect(positions.every((index) => index >= 0)).toBe(true);
+        expect(positions).toEqual([...positions].sort((left, right) => left - right));
+        expect(sections.findIndex((group) => group.includes("测试编辑区按钮"))).toBeGreaterThan(0);
         await menu.getByRole("menuitem", {name: "测试编辑区按钮"}).click();
         await expect(page.getByText(`收到 ${JSON.stringify({address: "project://a.md"})}`)).toBeVisible();
     });

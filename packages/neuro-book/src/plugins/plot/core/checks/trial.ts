@@ -12,7 +12,7 @@ import type {CanonReadView, ReadPosition, TellingPosition} from "@notnotype/nb-c
 
 import type {CheckRequest, TrialAnswer} from "../../shared/checks";
 import {MARK_IDS} from "../../shared/declarations";
-import {allTellings} from "../change-index";
+import {allTellings, isWrittenTelling} from "../change-index";
 import {foreshadowIndex} from "../foreshadowing";
 import {readerKnowing, readerTellings} from "../knowledge";
 import {perViewCache} from "../view-cache";
@@ -55,7 +55,7 @@ export function revealTable(view: CanonReadView): ReadonlyMap<string, number> {
             const settled = new Set(on.changes({certainty: "settled", status: "active", discarded: false}).map((change) => change.id));
             for (const item of allTellings(on)) {
                 if (item.owner.kind !== "change" || item.telling.edge !== undefined || item.telling.chapter === undefined) continue;
-                const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && item.located.kind === "lost");
+                const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && !isWrittenTelling(item));
                 if (!unwritten || !settled.has(item.owner.id)) continue;
                 const index = view.chapters.indexOf(item.telling.chapter);
                 if (index !== -1) for (const mark of item.telling.marks ?? []) if (mark.kind === MARK_IDS.reveal && mark.version === 1 && mark.mode === "explicit") note(mark.point, index);

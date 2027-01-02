@@ -2925,11 +2925,15 @@ describe("中断、设置与模型（输出 7–9）", () => {
     });
 
     test("选了没绑定的角色：不用重开就说明原因、还能改；绑定之后不刷新页面就能发送", async () => {
-        const w = await world();
+        // 按 docs/specs/models/service.md 输出 8，非主力未绑定跟随主力；主力未绑定时才报 role-unbound。
+        const local = localModelSettings(endpoint.baseUrl, {compactionRole: true});
+        const unboundRoles = {items: (local["nbook.models/roles"] as {items: {id: string; model: string | null}[]}).items.map((role) => (role.id === "main" ? {...role, model: null} : role))};
+        const w = await world({"nbook.models/roles": unboundRoles});
         const models = shallowRef<readonly ComposerModelView[]>([{key: "local/m", label: "M", supportsImages: false}]);
         const h = await harness(w, {models: () => models.value});
         expect(await h.host.create(PROFILE)).not.toBeNull();
-        expect(h.ctx().composer.effectiveModel).toBe("M");
+        h.host.act({type: "model.set", modelKey: "local/m"});
+        await until("直接选模型可用", () => h.ctx().availability.status === "ready" && h.ctx().composer.effectiveModel === "M");
 
         h.host.act({type: "model.set", modelKey: "role:deep"});
         await until("说明没绑定", () => h.ctx().availability.status === "profile-unavailable");
@@ -3075,15 +3079,18 @@ describe("中断、设置与模型（输出 7–9）", () => {
     });
 
     test("提示卡：角色没绑定写出角色与 Profile，去绑定打开角色页、定位到这个角色；服务商一家都没有时先说接上模型", async () => {
-        const w = await world();
+        // 按 docs/specs/models/service.md 输出 8，非主力未绑定跟随主力，主力未绑定时才报 role-unbound（role: "main"）。
+        const local = localModelSettings(endpoint.baseUrl, {compactionRole: true});
+        const unboundRoles = {items: (local["nbook.models/roles"] as {items: {id: string; model: string | null}[]}).items.map((role) => (role.id === "main" ? {...role, model: null} : role))};
+        const MAIN_UNBOUND = {key: "role:main", name: "主力", axis: "gradient", modelLabel: null, id: "main", effort: null, status: "unbound"} as const;
+        const w = await world({"nbook.models/roles": unboundRoles});
         const providers = shallowRef<readonly {id: string; name: string}[] | null>([{id: "local", name: "本机"}]);
-        const h = await harness(w, {text: zh(), providers: () => providers.value, roles: () => [DEEP_UNBOUND]});
+        const h = await harness(w, {text: zh(), providers: () => providers.value, roles: () => [MAIN_UNBOUND, DEEP_UNBOUND]});
         expect(await h.host.create(PROFILE)).not.toBeNull();
-        h.host.act({type: "model.set", modelKey: "role:deep"});
         await until("出卡", () => h.ctx().availability.status === "profile-unavailable");
-        expect(h.ctx().availability).toMatchObject({title: "“深度”还没选模型", message: "测试默认用“深度”的模型对话。", actions: [{id: "bind-role", label: "去选模型"}]});
+        expect(h.ctx().availability).toMatchObject({title: "“主力”还没选模型", message: "测试默认用“主力”的模型对话。", actions: [{id: "bind-role", label: "去选模型"}]});
         h.host.act({type: "availability.act", action: "bind-role"});
-        expect(h.settingsOpened.at(-1)).toEqual({section: ROLES_SECTION, focus: "deep", layer: "user"});
+        expect(h.settingsOpened.at(-1)).toEqual({section: ROLES_SECTION, focus: "main", layer: "user"});
 
         providers.value = [];
         await until("换成接上模型", () => h.ctx().availability.actions[0]?.id === "connect-model");

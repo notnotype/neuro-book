@@ -51,7 +51,7 @@ const Chapter = Type.Union([Type.String({minLength: 1}), Type.Integer({minimum: 
 const briefDecl = plotObjectTool(
     LOOP_TOOL_IDS.brief,
     "brief",
-    "动笔写一章之前取写前简报：这一场的秘密怎么写、在场的人知道什么、场景条件、称谓、伏笔、决策、读者已经知道什么、上一章末尾。outline 传这一章的细纲（不传就没有细纲段），targetWords 缺省 3000。",
+    "动笔写一章之前取写前简报：这一场的秘密怎么写、在场的人知道什么、场景条件、称谓、伏笔、决策、读者已经知道什么、上一章末尾。细纲段缺省从这一章的节拍现算，带上作者写的注释；你另写了细纲才传 outline，传了就只用你的、不带注释。targetWords 缺省 3000。",
     "read",
     Type.Object({
         chapter: Chapter,
@@ -147,7 +147,7 @@ function briefMethod(services: PlotAgentServices): AgentToolImplementation {
                 if (isResult(chapter)) return chapter;
                 const read = await calls.plot("brief", {
                     chapter: chapter.id,
-                    outline: typeof args.outline === "string" ? args.outline : "",
+                    ...(typeof args.outline === "string" ? {outline: args.outline} : {}),
                     targetWords: typeof args.targetWords === "number" ? args.targetWords : DEFAULT_TARGET_WORDS,
                     ...(args.limits === undefined ? {} : {limits: args.limits as Record<string, number>}),
                 });

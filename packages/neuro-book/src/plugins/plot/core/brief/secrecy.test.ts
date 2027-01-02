@@ -1,6 +1,9 @@
 import {describe, expect, test} from "bun:test";
 
+import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import {secrecyBook, TARGET, type SecrecyBook} from "../../testing/brief-world";
+import {chapter, present} from "../../testing/world";
+import {composeAddOutlineNote} from "../outline/note-writes";
 import * as fixed from "./fixed";
 import {composeBrief, type BriefResult} from "./index";
 
@@ -71,6 +74,69 @@ describe("brief 输出 16：随机的书（种子网）", () => {
         }
         expect(problems).toEqual([]);
         // 网不能是空的：每种情况都要有种子走到。
+        for (const [name, count] of Object.entries(seen)) expect({name, covered: count > 0}).toEqual({name, covered: true});
+    }, 120_000);
+
+    test("细纲现算时：注释、场名、地点、写进正文的拍与上一章末拍里写到不能给的名字，都不进简报；能给的照样给", () => {
+        const problems: string[] = [];
+        const seen = {given: 0, withheld: 0, title: 0, titleDropped: 0, join: 0, joinDropped: 0, beat: 0, beatDropped: 0, placeDropped: 0, bare: 0, twoParts: 0};
+        for (const seed of SEEDS) {
+            const book = secrecyBook(seed);
+            const {w} = book;
+            const named = [...w.world.data.entries.values()].map((entry) => entry.init.name);
+            const pick = named[(seed * 7) % named.length]!;
+            // 每个条目各有一条提到它的注释：一半写在整章上，一半写在一场上。
+            const scene = w.publish([{ref: {kind: "record", id: "tmp:s"}, after: {id: "tmp:s", kind: RECORD_IDS.beatScene, version: 1, data: {title: `${pick}那一夜`, place: {label: `${pick}门口`}}}}])["tmp:s"]!;
+            const staged = w.change(chapter(TARGET, 40), {kind: "plan", text: "落座", marks: [{kind: MARK_IDS.inScene, version: 1, scene}]});
+            // 上一章里他都以本人出场：这一章戴着马甲、身份不给写手时，衔接里不能写出马甲名。
+            const body = [...w.world.data.entries.values()].find((entry) => entry.type === "人物")!;
+            w.change(chapter("ch5", 95), {kind: "plan", text: `见到${pick}`, cast: [present(body.id)]});
+            // 写进正文的一拍，讲在名字里带着它的地方。
+            const home = w.entry({type: "地点", parent: null, folder: "", order: 0, init: {name: `${pick}故居`, aliases: [], summary: "", text: [], data: {}}});
+            w.texts.set(TARGET, "写过的一句。");
+            const written = w.change(chapter(TARGET, 41), {text: `写过${pick}`, marks: [{kind: MARK_IDS.where, version: 1, entry: home}], told: [{source: "chapter", chapter: TARGET, quote: "写过的一句。"}]});
+            const noteOf = new Map<string, string>();
+            for (const [index, name] of named.entries()) {
+                const composed = composeAddOutlineNote({view: w.view()}, {chapter: TARGET, on: index % 2 === 0 ? {kind: "chapter"} : {kind: "group", scene, beats: [staged]}, text: `留意${name}。`});
+                if (!composed.ok) throw new Error(composed.code);
+                noteOf.set(w.publish(composed.puts)["tmp:note"]!, name);
+            }
+            const result = composeBrief({view: w.view(), chapter: TARGET, instruction: book.instruction, targetWords: 2000, pluginVersion: "test", digest});
+            if (typeof result === "string") throw new Error(result);
+            // 细纲之外的段照旧守：加了注释不该让别处漏出来。
+            problems.push(...violations(seed, book, result));
+            const items = result.common.find((section) => section.key === "outline")!.items.map((item) => item.text);
+            const text = items.join("\n");
+            // 整章的注释在最前面，每一份都要允许；分两段的章，各段的字按段名切开，按各自的真值判。
+            const starts = [...result.parts.map((part) => items.indexOf(`〔${part.label ?? ""}〕`)), items.length];
+            const head = items.slice(0, result.parts.length === 1 ? 0 : starts[0]);
+            for (const [part, truth] of book.parts.entries()) {
+                const secrets = sectionText(result, part, "secrets");
+                const mine = [...head, ...items.slice(Math.max(0, starts[part]!), starts[part + 1])].join("\n");
+                for (const name of truth.hidden) if (mine.includes(name)) problems.push(`种子 ${String(seed)}：细纲写出了第 ${String(part)} 份不能写的“${name}”`);
+                for (const [name, needed] of truth.requires) if (mine.includes(name) && !needed.every((item) => secrets.includes(`真相：${item}`))) problems.push(`种子 ${String(seed)}：细纲写出了“${name}”，第 ${String(part)} 份没给 ${needed.join("、")} 的真相`);
+            }
+            const withheld = new Set(result.hints.filter((hint) => hint.code === "nbook.plot.brief.noteWithheld").map((hint) => hint.objects![0]!.id));
+            for (const [id, name] of noteOf) if (withheld.has(id) === text.includes(`作者注释：留意${name}。`)) problems.push(`种子 ${String(seed)}：注释“${name}”给没给写手，与提示对不上`);
+            seen.withheld += withheld.size;
+            seen.given += noteOf.size - withheld.size;
+            if (text.includes("那一夜")) seen.title++; else seen.titleDropped++;
+            if (text.includes("停在“见到")) seen.join++; else seen.joinDropped++;
+            for (const [part, truth] of book.parts.entries()) {
+                const mask = [...truth.pairs].find(([, pair]) => pair.body === body.init.name && pair.needed === null)?.[0];
+                const join = items.slice(Math.max(0, starts[part]!), starts[part + 1]).find((item) => item.startsWith("接上一章"));
+                if (mask === undefined || join === undefined) continue;
+                seen.bare++;
+                if (join.includes(mask)) problems.push(`种子 ${String(seed)}：上一章以本人出场，衔接里写成了“${mask}”`);
+            }
+            const held = result.hints.some((hint) => hint.code === "nbook.plot.brief.beatWithheld" && hint.objects![0]!.id === written);
+            if (held !== text.includes(fixed.WITHHELD_BEAT)) problems.push(`种子 ${String(seed)}：写过的拍略去了没有，与提示对不上`);
+            if (text.includes(`写过${pick}`)) seen.beat++;
+            if (held) seen.beatDropped++;
+            if (!text.includes("故居")) seen.placeDropped++;
+            if (result.parts.length === 2) seen.twoParts++;
+        }
+        expect(problems).toEqual([]);
         for (const [name, count] of Object.entries(seen)) expect({name, covered: count > 0}).toEqual({name, covered: true});
     }, 120_000);
 });
