@@ -21,10 +21,8 @@ import {FloatWindowHandles} from "@notnotype/nb-layout/vue";
 
 import {subscribeAvoidZones} from "nbook/shared/floating-avoid";
 import type {AvoidRect} from "nbook/shared/floating-avoid";
-import {entryCountText} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewHead, ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
-import {COMPANION_DEFAULT_WIDTH, COMPANION_MIN_SIZE} from "nbook/plugins/workbench/shared/companions";
-import type {CompanionAnchor, CompanionMode, CompanionPosition, CompanionSize} from "nbook/plugins/workbench/shared/companions";
+import {COMPANION_DEFAULT_WIDTH, COMPANION_MIN_SIZE, entryCountText} from "nbook/plugins/workbench/shared/contracts";
+import type {CompanionAnchor, CompanionMode, CompanionPosition, CompanionSize, ViewHead, ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
 import type {ContactOpener} from "../contact-opener";
 import ConversationHost from "../ConversationHost.vue";

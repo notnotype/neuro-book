@@ -65,7 +65,7 @@ function open(service: ReturnType<typeof checkService>, onOpenModels: () => void
 }
 
 describe("写前简报", () => {
-    it("生成以后换章、收起再回来都还在，别的章各是各的", async () => {
+    it("挂上即拼好；换章各自拼、收起再回来已拼好的直接就在，别的章各是各的", async () => {
         const {reads} = sampleReads();
         const client = {...sampleClient("sample"), brief: sampleLoop("none").brief, check: checkService().check};
         const show = (chapterId: string) => {
@@ -74,11 +74,14 @@ describe("写前简报", () => {
             return {wrapper, phase: () => wrapper.get("[data-chapter-brief]").attributes("data-brief-state")};
         };
         const first = show("1");
-        expect(first.phase()).toBe("none");
-        await first.wrapper.get("[data-brief-toggle]").trigger("click");
-        await waitUntil("简报拼好", () => first.phase() === "ready");
+        expect(first.phase()).toBe("busy");
+        await waitUntil("第 1 章简报拼好", () => first.phase() === "ready");
         first.wrapper.unmount();
-        expect(show("2").phase()).toBe("none");
+        const second = show("2");
+        expect(second.phase()).toBe("busy");
+        await waitUntil("第 2 章简报拼好", () => second.phase() === "ready");
+        second.wrapper.unmount();
+        // 换回第 1 章时，同一客户端下之前拼好的简报还在，不必重拼。
         expect(show("1").phase()).toBe("ready");
     });
 });
@@ -150,35 +153,33 @@ describe("章节体检", () => {
 });
 
 describe("写前简报", () => {
-    it("点开就照现在的拼好；开着时改了字数只说一声、不换掉，收起再点开才重拼；换章收起，换回来还在", async () => {
+    it("挂上即拼好、点开看全文；开着时改了字数只说一声、不换掉，收起时自动重拼；换章收起，换回来还在", async () => {
         const {wrapper} = open(checkService());
         const state = (): string | undefined => wrapper.get("[data-chapter-brief]").attributes("data-brief-state");
-        await wrapper.get("[data-brief-toggle]").trigger("click");
         await waitUntil("拼好", () => state() === "ready");
-        expect(wrapper.findAll("[data-brief-block]").map((block) => block.attributes("data-brief-block"))).toEqual(["secrets", "notes", "people", "address", "scene", "foreshadow", "decisions", "reader", "previous"]);
-        expect(wrapper.get("[data-brief-block='notes']").text()).toContain("先写雾里的声音");
-        // 一件秘密一行：读者怎样、谁知道多少接在后面；名字就是真相的不写两遍，没有人知道、也没有别的可说时只写名字。
-        const lines = (block: string): readonly string[] => wrapper.findAll(`[data-brief-block='${block}'] li`).map((line) => line.text().replace(/\s+/gu, ""));
-        expect(lines("secrets")).toEqual(["信是陆停藏的·读者怀疑·陆停知道·沈砚误以为“寄信的人早就不在雾港了”·老周怀疑", "火漆的来历火漆十二年前就该销毁只能写到：暗示"]);
-        // 已经写在秘密那一行里的不在“读者已知”里再说；没有称呼差别的不列；只有名字的人合成一行；上一章只写停在哪一句。
-        expect(lines("reader")).toEqual(["渡轮晚了三个钟头·读者知道"]);
-        expect(lines("address")).toEqual(["叙述里把老周写作“看门人”"]);
-        expect(lines("people").at(-1)).toBe("老周、船上的厨子");
-        expect(lines("previous")).toEqual(["“雾散之前，谁也别下船。”"]);
+        await wrapper.get("[data-brief-toggle]").trigger("click");
+        const paper = wrapper.get("[data-brief-text]");
+        expect(paper.findAll(".cb-part").map((part) => part.text())).toEqual(["写作指示", "细纲", "简报", "通则", "这一场的秘密", "在场的人", "场景条件", "伏笔", "上一章末尾", "目标字数"]);
+        expect(paper.text()).toContain("先写雾里的声音");
+        expect(paper.text()).toContain("信是陆停藏的");
+        expect(paper.text()).toContain("“雾散之前，谁也别下船。”");
+        expect(wrapper.get("[data-brief-hints]").text()).toContain("k-seal");
 
         await wrapper.get("[data-brief-adjust]").trigger("click");
         await wrapper.get("[data-brief-words] input, input[data-brief-words]").setValue("4000");
         expect(state()).toBe("outdated");
-        expect(wrapper.find("[data-brief-block]").exists()).toBe(true);
+        expect(wrapper.find("[data-brief-text]").exists()).toBe(true);
         await wrapper.get("[data-brief-toggle]").trigger("click");
+        await waitUntil("收起后自动重拼好", () => state() === "ready");
         await wrapper.get("[data-brief-toggle]").trigger("click");
-        await waitUntil("重新拼好", () => state() === "ready");
         await wrapper.get("[data-brief-words] input, input[data-brief-words]").setValue("5000");
+        expect(state()).toBe("outdated");
 
         await wrapper.setProps({chapterId: "2"});
-        expect(state()).toBe("none");
-        expect(wrapper.find("[data-brief-block]").exists()).toBe(false);
+        await waitUntil("第 2 章拼好", () => state() === "ready");
+        expect(wrapper.find("[data-brief-text]").exists()).toBe(false);
         await wrapper.setProps({chapterId: "1"});
-        expect(state()).toBe("outdated");
+        // 换回时处于收起态，ChapterBriefCard 会在收起态自动按新字数重拼。
+        await waitUntil("换回第 1 章自动重拼好", () => state() === "ready");
     });
 });

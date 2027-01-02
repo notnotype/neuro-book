@@ -380,13 +380,14 @@ describe("右栏自适应两层顶头与岛顶行高度（输出 50、52）", ()
         const singleOptions = layoutProjectionOptions({doc: singleDoc, catalog: singleCatalog, viewportWidth: 1440, hideAuxiliaryRail: true, auxiliaryHeader: true});
         expect(singleOptions.regionStrip?.("auxiliarybar") ?? null).toBeNull();
         expect(headOf(singleOptions, panelOf(singleDoc, "chat"))).toBe(46);
-        expect(headOf(singleOptions, panelOf(singleDoc, "s"))).toBe(46);
+        // 侧栏独占一栏的岛顶行是 48px（SHELL_SIDEBAR_ISLAND_HEAD_HEIGHT），右栏单视图顶头是 46px。
+        expect(headOf(singleOptions, panelOf(singleDoc, "s"))).toBe(48);
 
         const multiCatalog: ViewCatalog = new Map([["s", VIEW()], ["chat", VIEW({location: "auxiliarybar", order: 0})], ["canon", VIEW({location: "auxiliarybar", order: 1})]]);
         const multiDoc = defaultLayoutDoc(multiCatalog);
         const multiOptions = layoutProjectionOptions({doc: multiDoc, catalog: multiCatalog, viewportWidth: 1440, hideAuxiliaryRail: true, auxiliaryHeader: true});
         expect(multiOptions.regionStrip?.("auxiliarybar")).toEqual({height: 36, mergeSole: false});
         expect(headOf(multiOptions, panelOf(multiDoc, "chat"))).toBe(34);
-        expect(headOf(multiOptions, panelOf(multiDoc, "s"))).toBe(46);
+        expect(headOf(multiOptions, panelOf(multiDoc, "s"))).toBe(48);
     });
 });

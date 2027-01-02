@@ -39,7 +39,7 @@ export type {
     SearchSelectOption, SearchSelectSize, SelectDirection, SelectOption,
     SelectSize, SelectVariant, Side, SkeletonShape, SliderSize, SpinnerSize,
     SuggestionMenuAnchor, SuggestionMenuGroup, SuggestionMenuItem, SuggestionMenuStatus, SuggestionSide, SwitchSize,
-    TableColumn, TableDensity, TabsItem, TabsSize, TagInputSize, TagInputVariant,
+    TableColumn, TableDensity, TabsItem, TabsSize, TabsVariant, TagInputSize, TagInputVariant,
     Tone, ViewSwitchOption, ViewSwitchSize, ViewSwitchValue,
     FieldContext,
 } from "@notnotype/nb-ui/components";

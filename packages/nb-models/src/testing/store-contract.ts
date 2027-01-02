@@ -31,13 +31,13 @@ export type LayerState = "unavailable" | "invalid";
 const provider = (id: string, name = id): StoredProvider => ({id, kind: "custom", name, baseUrl: "http://127.0.0.1:9/v1", api: "openai-completions", auth: "default", models: []});
 /** 同一个服务商，对象的键按相反的顺序写。 */
 const reordered = (value: StoredProvider): StoredProvider => Object.fromEntries(Object.entries(value).reverse()) as StoredProvider;
-const boundRoles = (model: string): RolesConfig => ({items: DEFAULT_ROLES.items.map((role) => (role.id === "main" ? {...role, model} : role))});
+const boundRoles = (model: string, defaults: RolesConfig = DEFAULT_ROLES): RolesConfig => ({items: defaults.items.map((role) => (role.id === "main" ? {...role, model} : role))});
 
 /**
  * 用 `setup` 交回的夹具跑一遍合同；`name` 出现在 describe 里，分清是哪个实现。每个用例一个新的夹具。`layerStates`：夹具
- * 做得出来的可写层坏状态，各核对一遍。
+ * 做得出来的可写层坏状态，各核对一遍。`defaultRoles`：应用声明了额外内置角色时传入它的缺省角色表，默认用基础角色表。
  */
-export function runModelsConfigStoreContract(name: string, setup: () => Promise<ModelsConfigFixture>, layerStates: ReadonlyArray<LayerState> = ["unavailable", "invalid"]): void {
+export function runModelsConfigStoreContract(name: string, setup: () => Promise<ModelsConfigFixture>, layerStates: ReadonlyArray<LayerState> = ["unavailable", "invalid"], defaultRoles: RolesConfig = DEFAULT_ROLES): void {
     describe(`ModelsConfigStore 合同：${name}`, () => {
         let fixture: ModelsConfigFixture;
         let changes: Array<ReadonlySet<ConfigKey>>;
@@ -63,18 +63,18 @@ export function runModelsConfigStoreContract(name: string, setup: () => Promise<
             const {store} = fixture;
             expect(store.providers.read()).toEqual([]);
             expect(store.providers.editable()).toEqual({status: "ok", value: undefined});
-            expect(store.roles.read()).toEqual(DEFAULT_ROLES);
+            expect(store.roles.read()).toEqual(defaultRoles);
 
             expect(await store.providers.write([provider("one")], {value: undefined})).toEqual({ok: true});
             expect(store.providers.read()).toEqual([provider("one")]);
             expect(store.providers.editable()).toEqual({status: "ok", value: [provider("one")]});
-            expect(await store.roles.write(boundRoles("one/m"), {value: undefined})).toEqual({ok: true});
-            expect(store.roles.read()).toEqual(boundRoles("one/m"));
+            expect(await store.roles.write(boundRoles("one/m", defaultRoles), {value: undefined})).toEqual({ok: true});
+            expect(store.roles.read()).toEqual(boundRoles("one/m", defaultRoles));
         });
 
         it("自己的写入也经 onChange 通知、带变化的键；取消订阅之后不再通知", async () => {
             const {store} = fixture;
-            expect(await store.roles.write(boundRoles("one/m"), {value: undefined})).toEqual({ok: true});
+            expect(await store.roles.write(boundRoles("one/m", defaultRoles), {value: undefined})).toEqual({ok: true});
             await changeOf("roles", 0);
             expect(changes.every((changed) => !changed.has("providers"))).toBe(true);
 

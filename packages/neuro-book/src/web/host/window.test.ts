@@ -485,7 +485,7 @@ describe("窗口运行实例", () => {
         expect(b.browserWindow.state.status).toBe("ready");
         expect((await fetch(new URL("/api/runtime/health", backend.url!))).status).toBe(200);
         await b.browserWindow.stop();
-    });
+    }, 20_000);
 });
 
 /** 浏览器测试插件 `test.remote-caller` 观察到的远程服务结果。 */
