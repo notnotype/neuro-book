@@ -63,7 +63,7 @@ const progressStyle = computed(() => ({
 </script>
 
 <template>
-    <div class="markdown-ai-undo nb-surface-glass-elevated" role="status" data-inline-ai-undo @pointerenter="onEnter" @pointerleave="onLeave">
+    <div class="markdown-ai-undo" role="status" data-inline-ai-undo @pointerenter="onEnter" @pointerleave="onLeave">
         <span class="markdown-ai-undo__dot" :data-dropped="props.places === 0 && props.dropped > 0 ? '' : undefined" aria-hidden="true" />
         <span class="markdown-ai-undo__said" :title="said">{{ said }}</span>
         <div
@@ -89,9 +89,26 @@ const progressStyle = computed(() => ({
     height: 34px;
     padding: 0 6px 0 12px;
     border-radius: var(--radius-menu);
+    background: color-mix(in srgb, var(--surface-elevated, var(--bg-input)) 92%, var(--bg-sidebar) 8%);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    backdrop-filter: var(--overlay-blur);
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 90%, transparent),
+        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+        0 12px 28px -8px color-mix(in srgb, var(--shadow-color) 16%, transparent);
     color: var(--text-main);
     font-size: var(--text-xs);
     white-space: nowrap;
+}
+
+:root[data-nb-appearance="dark"] .markdown-ai-undo {
+    background: color-mix(in srgb, var(--bg-input) 90%, var(--bg-hover) 10%);
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 9%, transparent),
+        0 6px 18px -4px color-mix(in srgb, var(--shadow-color) 48%, transparent),
+        0 18px 40px -10px color-mix(in srgb, var(--shadow-color) 58%, transparent);
 }
 
 .markdown-ai-undo__said {

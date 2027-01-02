@@ -31,7 +31,7 @@ async function copy(): Promise<void> {
 </script>
 
 <template>
-    <div class="markdown-ai-lost" :class="props.inside ? undefined : 'nb-surface-glass-elevated'" :data-inside="props.inside ? '' : undefined" role="status" data-inline-ai-lost>
+    <div class="markdown-ai-lost" :data-inside="props.inside ? '' : undefined" role="status" data-inline-ai-lost>
         <span class="markdown-ai-lost__dot" aria-hidden="true" />
         <span class="markdown-ai-lost__text">{{ outcome === "failed" ? text("ai.lost.failed") : props.lost.numbers.length > 0 ? text(`ai.lost.${props.lost.kind === "draft" ? "draftAt" : "placeAt"}`, {numbers: props.lost.numbers.join(text("ai.orderSeparator"))}) : text(props.lost.kind === "request" ? "ai.lost.request" : "ai.lost.draft") }}</span>
         <Button v-if="props.lost.text !== ''" size="xs" variant="secondary" :icon-class="outcome === 'copied' ? 'i-lucide-check' : 'i-lucide-copy'" data-inline-ai-lost-copy @mousedown.prevent @click="copy">{{ text(outcome === "copied" ? "ai.lost.copied" : props.lost.kind === "draft" ? "ai.lost.copyDraft" : "ai.lost.copyRequest") }}</Button>
@@ -48,16 +48,36 @@ async function copy(): Promise<void> {
     max-width: 100%;
     height: 34px;
     padding: 0 6px 0 12px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-menu);
+    background: color-mix(in srgb, var(--surface-elevated, var(--bg-input)) 92%, var(--bg-sidebar) 8%);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    backdrop-filter: var(--overlay-blur);
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 90%, transparent),
+        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+        0 12px 28px -8px color-mix(in srgb, var(--shadow-color) 16%, transparent);
     color: var(--text-main);
     font-size: var(--text-xs);
     white-space: nowrap;
+}
+
+:root[data-nb-appearance="dark"] .markdown-ai-lost:not([data-inside]) {
+    background: color-mix(in srgb, var(--bg-input) 90%, var(--bg-hover) 10%);
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 9%, transparent),
+        0 6px 18px -4px color-mix(in srgb, var(--shadow-color) 48%, transparent),
+        0 18px 40px -10px color-mix(in srgb, var(--shadow-color) 58%, transparent);
 }
 
 .markdown-ai-lost[data-inside] {
     flex-shrink: 0;
     border-radius: 0;
     background: color-mix(in srgb, var(--status-warning) 9%, transparent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
 }
 
 .markdown-ai-lost__text {

@@ -192,15 +192,15 @@ export const fixtures: LabFixture[] = [
             {id: "unconfigured", label: "还没选好模型：能去设置", input: {props: {...BOX, failure: "unconfigured"}, model: {...EMPTY, input: INSTRUCTION}}},
             {id: "english", label: "英文界面", input: {props: {...REVIEW, draft: {...DRAFT, version: 2, versions: 2}}, model: EMPTY}},
         ],
-        load: async () => withText(createSubjectFixture<typeof MarkdownAiBox>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBox.vue")).default, {events: ["send", "cancel", "collapse", "dock", "stop", "rush", "accept", "reject", "acceptAll", "rejectAll", "again", "step", "move", "plain", "pick", "hover", "drop", "note", "takeBack", "discard", "resume", "renew", "switchSession", "refreshSessions", "promote", "configureModel", "retryModels", "comments", "continue", "handoff", "saveComment", "settings", "selectTask", "escape"], frame: PAPER})),
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiBox>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiBox.vue")).default, {events: ["send", "cancel", "collapse", "dock", "stop", "rush", "accept", "reject", "acceptAll", "rejectAll", "again", "step", "move", "plain", "pick", "hover", "drop", "note", "takeBack", "discard", "resume", "renew", "switchSession", "refreshSessions", "configureModel", "retryModels", "comments", "continue", "handoff", "saveComment", "settings", "selectTask", "escape"], frame: PAPER})),
     }),
     defineLabFixture<typeof MarkdownAiDock>({
         component: "MarkdownAiDock",
         scenes: [
-            {id: "idle", label: "待命态松烟墨条", input: {props: {shortcut: "Ctrl+J"}}},
+            {id: "idle", label: "待命态底条", input: {props: {shortcut: "Ctrl+J"}}},
             {id: "annotations", label: "有三条待改批注", input: {props: {comments: 3, shortcut: "Ctrl+J"}}},
             {id: "generating", label: "生成中收起活态带微型停下钮", input: {props: {busy: true, activeIndex: 2, totalPlaces: 3, queued: 1, shortcut: "Ctrl+J"}}},
-            {id: "diff", label: "有两处绿笔待收", input: {props: {pending: 2, shortcut: "Ctrl+J"}}},
+            {id: "diff", label: "有两处改稿待收", input: {props: {pending: 2, shortcut: "Ctrl+J"}}},
             {id: "english", label: "英文界面", input: {props: {comments: 3, shortcut: "⌘J"}}},
         ],
         load: async () => withText(createSubjectFixture<typeof MarkdownAiDock>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiDock.vue")).default, {events: ["open", "stop"], frame: "flex items-end justify-center pt-6"})),

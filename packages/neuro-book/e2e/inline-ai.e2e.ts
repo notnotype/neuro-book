@@ -155,9 +155,15 @@ async function clickBatch(page: Page, action: "全部收下" | "全部退回"): 
     await batch.click();
     await page.getByRole("menuitem", {name: new RegExp(`^${action}`)}).click();
 }
-/** 从框里一处一处跳到第 `number` 处。 */
+/** 从框里跳到第 `number` 处（≤4 处直接点顶栏进度珠，>4 处亦支持翻页钮）。 */
 async function goTo(page: Page, number: string): Promise<void> {
     const current = prose(page).locator('.nb-inline-draft-number[data-current="true"]');
+    const bead = page.locator(`[data-inline-ai-bead="${number}"]`);
+    if (await bead.count() > 0) {
+        await bead.click();
+        await expect(current).toHaveAttribute("data-number", number);
+        return;
+    }
     for (let step = 0; step < 10 && await current.getAttribute("data-number") !== number; step += 1) await page.locator("[data-inline-ai-next]").click();
     await expect(current).toHaveAttribute("data-number", number);
 }
@@ -983,8 +989,10 @@ test("R7 呼吸式轻舱：7 任务共用下拉、模型选择器、⤢ 大框�
     await setAssist("light");
     await openChapter(page);
 
-    // 1. 打开轻舱，核对 7 种任务共用 DropdownMenu + 对话模式纯问答不改正文
+    // 1. 打开轻舱，核对空态无「打开到右栏」、无机械术语「当前行内会话」、7 种任务共用 DropdownMenu + 对话模式纯问答不改正文
     await page.locator("[data-inline-ai-dock]").first().click();
+    await expect(page.locator("[data-inline-ai-promote]")).toHaveCount(0);
+    await expect(page.locator("[data-inline-ai-rail]")).not.toContainText("当前行内会话");
     await page.locator("[data-inline-ai-task]").click();
     const taskItems = page.getByRole("menuitemradio");
     await expect(taskItems).toHaveCount(7);

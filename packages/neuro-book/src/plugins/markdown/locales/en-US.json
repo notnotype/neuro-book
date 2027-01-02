@@ -60,7 +60,7 @@
         "placeholderChat": "Ask about plot, character motives or foreshadowing without editing the text…",
         "placeholderBridge": "Describe how to bridge the two paragraphs, Enter to write…",
         "placeholderEmpty": "Tell the assistant what to do, type @ for references or $ for skills…",
-        "placeholderExpanded": "Expanded editor: Enter for newline, Ctrl+Enter to send. Type @ or $…",
+        "placeholderExpanded": "Expanded editor: Enter for newline, {{mod}}↵ to send. Type @ or $…",
         "placeholderReviewAt": "Say what to refine, or pick a preset for place {{number}}…",
         "presetsHint": "Quick rewrite presets (fills input without sending)",
         "cancel": "Cancel",
@@ -157,21 +157,18 @@
             "rushHint": "Skip typing animation and show full result",
             "reply": "Reply",
             "history": "History {{count}}",
-            "openRight": "Open in panel",
-            "openRightHint": "Continue this session in the right conversation panel",
             "newTopic": "New topic",
             "collapseHint": "Collapse to dock bar (Esc)"
         },
         "session": {
-            "current": "Current inline session",
-            "untitled": "Untitled session",
-            "newHint": "New inline session",
+            "current": "Writing Assistant",
+            "untitled": "Untitled topic",
+            "newHint": "New topic",
             "turns": "{{count}} turns"
         },
         "drawer": {
-            "collapse": "Hide",
-            "placesCommentsTitle": "Inline comment notes (does not alter text comments)",
-            "placesOverviewTitle": "Passages overview · hover to highlight, click to jump",
+            "placesCommentsTitle": "Comment notes",
+            "placesOverviewTitle": "Passages",
             "thinkingTitle": "Thinking & notes",
             "thinkingWaiting": "Model is thinking through this edit…",
             "thinkingEmpty": "No separate thinking or summary notes returned for this turn.",
@@ -220,10 +217,10 @@
             "skillsEmpty": "No skills available"
         },
         "footer": {
-            "queueWhisper": "↵ Steer · ⌃↵ Later",
-            "expandedSendWhisper": "⌃↵ Send",
-            "enqueue": "Queue ↵",
-            "resumeQueue": "Resume ↵",
+            "queueWhisper": "↵ Steer · {{mod}}↵ Later",
+            "expandedSendWhisper": "{{mod}}↵ Send",
+            "enqueue": "Queue",
+            "resumeQueue": "Resume",
             "batchHint": "Accept all or revert all"
         },
         "float": {

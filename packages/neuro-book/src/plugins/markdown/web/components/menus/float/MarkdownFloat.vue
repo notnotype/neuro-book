@@ -419,18 +419,24 @@ function onMousedown(event: MouseEvent): void {
 }
 
 .markdown-float[data-mode="card"] {
-    border: 1px solid color-mix(in srgb, var(--text-main) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text-main) 9%, transparent);
     border-radius: var(--radius-dialog);
-    background-color: var(--glass-bg);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    box-shadow: var(--glass-rim), var(--shadow-float);
+    background-color: color-mix(in srgb, var(--surface-elevated, var(--bg-input)) 94%, var(--bg-panel) 6%);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    backdrop-filter: var(--overlay-blur);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 88%, transparent),
+        0 2px 8px -2px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+        0 14px 34px -10px color-mix(in srgb, var(--shadow-color) 16%, transparent);
 }
 
-.markdown-float[data-mode="card"][data-side="docked"] {
-    border-color: color-mix(in srgb, var(--text-main) 12%, transparent);
-    background-color: var(--glass-bg);
-    box-shadow: var(--glass-rim), var(--shadow-float);
+:root[data-nb-appearance="dark"] .markdown-float[data-mode="card"] {
+    border-color: color-mix(in srgb, var(--text-main) 11%, transparent);
+    background-color: color-mix(in srgb, var(--bg-input) 92%, var(--bg-panel) 8%);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 8%, transparent),
+        0 4px 12px -2px color-mix(in srgb, var(--shadow-color) 44%, transparent),
+        0 18px 44px -10px color-mix(in srgb, var(--shadow-color) 58%, transparent);
 }
 
 /* 那一段滚出去了：框藏着，焦点还留在里面，接着打字就滚回来。 */
@@ -440,7 +446,19 @@ function onMousedown(event: MouseEvent): void {
 }
 
 .markdown-float[data-mode="card"]:focus-within {
-    border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
+    border-color: color-mix(in srgb, var(--accent-main) 30%, var(--border-color));
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 88%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--accent-main) 7%, transparent),
+        0 14px 34px -10px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .markdown-float[data-mode="card"]:focus-within {
+    border-color: color-mix(in srgb, var(--accent-main) 38%, var(--border-color));
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 8%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--accent-main) 12%, transparent),
+        0 18px 44px -10px color-mix(in srgb, var(--shadow-color) 58%, transparent);
 }
 
 .markdown-float[data-mode="card"]:has(.is-streaming) {

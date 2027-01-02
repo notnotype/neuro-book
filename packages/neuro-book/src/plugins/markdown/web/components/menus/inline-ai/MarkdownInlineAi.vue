@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 选区菜单、呼吸式 Agent 轻舱与松烟墨收起条、8s 撤回条的统一宿主层（同名 .md）。 */
+/** 选区菜单、呼吸式 Agent 轻舱与底缘收起条、8s 撤回条的统一宿主层（同名 .md）。 */
 import {provideAgentView} from "@notnotype/nb-agent-ui/vue";
 import type {AgentViewRenderers} from "@notnotype/nb-agent-ui/vue";
 import {listComments} from "@notnotype/nb-markdown/editor";
@@ -26,7 +26,7 @@ import {markdownStickerPickerKey, markdownStickersKey} from "../../../parts/stic
 import {catchUpSelection} from "../dom-selection";
 import MarkdownFloat from "../float/MarkdownFloat.vue";
 import {dockSpan} from "../float/place";
-import {FOCUS_SESSION_COMMAND, HANDOFF_COMMAND, INLINE_AI_KEY, isEditTask} from "./entries";
+import {HANDOFF_COMMAND, INLINE_AI_KEY, isEditTask} from "./entries";
 import type {InlineAiAction, InlineSelectableTask} from "./entries";
 import {stepToCaret} from "./follow-caret";
 import MarkdownAiAway from "./MarkdownAiAway.vue";
@@ -455,6 +455,9 @@ const dockActiveIndex = computed(() => {
     return index >= 0 ? index + 1 : Math.max(1, spots.value.length);
 });
 
+/** 平台修饰键前缀（macOS 显示 ⌘，Linux/Windows 显示 Ctrl+），与底条 Ctrl+J / ⌘J 同源。 */
+const modKey = computed(() => (props.menus.keyLabel(INLINE_AI_KEY).includes("⌘") ? "⌘" : "Ctrl+"));
+
 const undoBottomStyle = computed(() => {
     const offset = dockOpen.value && dockBox.value !== null ? Math.round(dockBox.value.height + 24) : 16;
     return {bottom: `${String(offset)}px`};
@@ -669,22 +672,6 @@ async function handleSwitchSession(id: string): Promise<void> {
     }
 }
 
-let promoting = false;
-async function handlePromote(): Promise<void> {
-    if (talk === null || promoting) return;
-    promoting = true;
-    try {
-        const result = await talk.promote();
-        if (result.ok) {
-            props.menus.execute(FOCUS_SESSION_COMMAND, {sessionId: result.sessionId});
-        } else {
-            failure.value = result.reason;
-        }
-    } finally {
-        promoting = false;
-    }
-}
-
 /** 转交写作搭子：把当前选区摘录与输入框已写要求拼入 `text` 参数一并带过去（无选区且无输入时仅传文件地址）。 */
 function toCompanion(includeContext = true): void {
     if (props.address === null) return;
@@ -861,7 +848,7 @@ defineExpose({
                     :session-title="sessionTitle"
                     :sessions="sessions"
                     :can-handoff="props.menus.has(HANDOFF_COMMAND)"
-                    :can-promote="props.menus.has(FOCUS_SESSION_COMMAND)"
+                    :mod-key="modKey"
                     :address="props.address"
                     @send="handleSend"
                     @cancel="cancel"
@@ -886,7 +873,6 @@ defineExpose({
                     @renew="() => void handleRenew()"
                     @switch-session="(id) => void handleSwitchSession(id)"
                     @refresh-sessions="() => void refreshSessions()"
-                    @promote="() => void handlePromote()"
                     @select-task="handleSelectTask"
                     @configure-model="(patch) => void talk?.configure(patch)"
                     @comments="switchToComments"

@@ -25,7 +25,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
     (event: "renew"): void;
     (event: "switchSession", sessionId: string): void;
-    (event: "close"): void;
 }>();
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
@@ -134,9 +133,6 @@ onMounted(async () => {
                 <Button size="xs" variant="ghost" icon-class="i-lucide-plus" :disabled="!props.renewable" data-inline-ai-renew @click="emit('renew')">
                     {{ text("ai.talk.renew") }}
                 </Button>
-                <Button size="xs" variant="ghost" @click="emit('close')">
-                    {{ text("ai.drawer.collapse") }}
-                </Button>
             </div>
         </header>
         <div v-if="props.said.length === 0" class="markdown-ai-said__empty">
@@ -148,7 +144,7 @@ onMounted(async () => {
                     <p class="markdown-ai-said__prompt">{{ askedOf(item) }}</p>
                     <div class="markdown-ai-said__meta">
                         <span v-if="formatTime(item.createdAt) !== ''" class="markdown-ai-said__time">{{ formatTime(item.createdAt) }}</span>
-                        <span class="markdown-ai-said__status" :data-state="item.state">{{ statusLabelOf(item) }}</span>
+                        <span v-if="item.state !== 'done'" class="markdown-ai-said__status" :data-state="item.state">{{ statusLabelOf(item) }}</span>
                         <Button
                             v-if="writtenOf(item) !== ''"
                             size="xs"
@@ -184,7 +180,7 @@ onMounted(async () => {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 7px 12px 5px;
+    padding: 6px 10px 4px 14px;
     background: var(--surface-subtle-on-paper);
     color: var(--text-muted);
     font-size: var(--text-2xs);
@@ -216,7 +212,7 @@ onMounted(async () => {
     display: flex;
     flex-direction: column;
     margin: 0;
-    padding: 2px 12px 10px;
+    padding: 2px 10px 10px 14px;
     list-style: none;
 }
 
@@ -225,11 +221,22 @@ onMounted(async () => {
     min-width: 0;
     flex-direction: column;
     gap: 4px;
-    padding: 8px 4px;
+    padding: 8px 0;
 }
 
 .markdown-ai-said__item + .markdown-ai-said__item {
-    border-top: 1px solid color-mix(in srgb, var(--divider) 85%, transparent);
+    position: relative;
+}
+
+.markdown-ai-said__item + .markdown-ai-said__item::before {
+    position: absolute;
+    top: 0;
+    right: 4px;
+    left: 4px;
+    height: 1px;
+    background: color-mix(in srgb, var(--divider) 65%, transparent);
+    content: "";
+    pointer-events: none;
 }
 
 .markdown-ai-said__top {
@@ -303,9 +310,8 @@ onMounted(async () => {
 
 .markdown-ai-said__excerpt {
     margin: 0;
-    padding: 4px 8px;
-    border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--bg-panel) 74%, transparent);
+    padding: 2px 0 2px 8px;
+    background: transparent;
     color: var(--text-muted);
     font-family: var(--font-emphasis);
     font-size: var(--text-xs);
