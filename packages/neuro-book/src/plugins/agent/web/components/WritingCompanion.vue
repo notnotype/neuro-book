@@ -12,13 +12,15 @@
  * 滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。
  */
 import {noModelDoorOf, type ModelConnect} from "../model-gate";
-import {computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch} from "vue";
 import type {Component} from "vue";
 
 import {Button, FloatingShell, IconButton} from "@notnotype/nb-ui/components";
 import type {GridRect, LayoutFloatResize} from "@notnotype/nb-layout";
 import {FloatWindowHandles} from "@notnotype/nb-layout/vue";
 
+import {subscribeAvoidZones} from "nbook/shared/floating-avoid";
+import type {AvoidRect} from "nbook/shared/floating-avoid";
 import {entryCountText} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewHead, ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 import {COMPANION_DEFAULT_WIDTH, COMPANION_MIN_SIZE} from "nbook/plugins/workbench/shared/companions";
@@ -32,6 +34,18 @@ import type {OwnerProvider} from "../owner-providers";
 import type {SessionHost} from "../session-host";
 import {useAgentPageText} from "../text";
 import {useWindowFocus} from "../window-focus";
+import {
+    clampOrbPoint,
+    computeOrbBounds,
+    loadOrbPlacement,
+    ORB_DRAG_THRESHOLD,
+    ORB_EDGE,
+    ORB_FALLBACK_SIZE,
+    resolveOrbPosition,
+    saveOrbPlacement,
+    snapOrbPlacement,
+} from "./companion-orb";
+import type {OrbPlacement, OrbStorage} from "./companion-orb";
 import ContactCover from "./ContactCover.vue";
 import type {ContactCoverState} from "./ContactCover.vue";
 
@@ -65,7 +79,15 @@ const props = withDefaults(defineProps<{
     dockable?: boolean;
     topInset: number;
     bottomInset?: number;
-}>(), {anchor: null, dockable: true, bottomInset: 0});
+    /** 宿主左侧栏占宽（px）：悬浮球拖动与贴边不进入左侧栏、不脱离编辑区/舞台。 */
+    orbLeftInset?: number;
+    /** 宿主右岛占宽（px）：悬浮球拖动与贴边不压住右岛。 */
+    orbRightInset?: number;
+    /** 悬浮球顶部安全内距（px，避开顶栏与标签栏）；缺省同 `topInset`。 */
+    orbTopInset?: number;
+    /** 悬浮球落位持久化存储（缺省取 `localStorage`，测试可注入替身或 `null`）。 */
+    orbStorage?: OrbStorage | null;
+}>(), {anchor: null, dockable: true, bottomInset: 0, orbLeftInset: 0, orbRightInset: 0, orbTopInset: undefined, orbStorage: undefined});
 
 const emit = defineEmits<{
     /** 点了胶囊：展开成哪种形态由宿主定（收起前的那种）。 */
@@ -333,6 +355,203 @@ function moveTo(position: CompanionPosition): void {
     applied(shell);
 }
 
+// ─── 悬浮球（Floating Orb）：自由拖拽、左右贴边吸附、本地持久化与避让区自动让位 ───────────
+
+function defaultOrbStorage(): OrbStorage | null {
+    try {
+        return typeof window === "undefined" ? null : window.localStorage;
+    } catch {
+        return null;
+    }
+}
+const resolveOrbStorage = (): OrbStorage | null => (props.orbStorage === undefined ? defaultOrbStorage() : props.orbStorage);
+
+const viewportWidth = ref(typeof window === "undefined" ? 1440 : window.innerWidth);
+const viewportHeight = ref(typeof window === "undefined" ? 900 : window.innerHeight);
+const onOrbViewportResize = (): void => {
+    viewportWidth.value = window.innerWidth;
+    viewportHeight.value = window.innerHeight;
+};
+
+const orbButtonRef = useTemplateRef<HTMLButtonElement>("orbButtonRef");
+const orbSize = shallowRef({width: ORB_FALLBACK_SIZE, height: ORB_FALLBACK_SIZE});
+function measureOrbSize(): void {
+    const el = orbButtonRef.value;
+    if (el === null) return;
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    if (width > 0 && height > 0 && (width !== orbSize.value.width || height !== orbSize.value.height)) {
+        orbSize.value = {width, height};
+    }
+}
+const orbSizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => measureOrbSize()) : null;
+watch(orbButtonRef, (el) => {
+    orbSizeObserver?.disconnect();
+    if (el === null) return;
+    measureOrbSize();
+    orbSizeObserver?.observe(el);
+}, {immediate: true, flush: "post"});
+
+const orbPlacement = ref<OrbPlacement>(loadOrbPlacement(resolveOrbStorage()));
+const avoidZones = shallowRef<ReadonlyArray<AvoidRect>>([]);
+const stopAvoidZones = subscribeAvoidZones((next) => {
+    avoidZones.value = next;
+});
+
+const orbBounds = computed(() => computeOrbBounds(
+    {width: viewportWidth.value, height: viewportHeight.value},
+    orbSize.value,
+    {
+        left: props.orbLeftInset,
+        right: props.orbRightInset,
+        top: props.orbTopInset ?? props.topInset,
+        bottom: props.bottomInset,
+    },
+    ORB_EDGE,
+));
+
+const orbResolved = computed(() => resolveOrbPosition(orbPlacement.value, orbSize.value, orbBounds.value, avoidZones.value));
+const orbDragging = ref(false);
+const orbDragPoint = shallowRef<{readonly x: number; readonly y: number} | null>(null);
+/** 首次挂出直接落位不播飞入动画，挂载稳定后才放开过渡（拖放吸附、自动让位与回弹均平滑滑移）。 */
+const orbAnimate = ref(false);
+let orbAnimateFrame = 0;
+
+const orbVisual = computed(() => orbDragPoint.value ?? {x: orbResolved.value.x, y: orbResolved.value.y});
+/** 与 `FloatingShell` 默认右下角收起锚点（`right: ORB_EDGE`, `bottom: bottomInset + ORB_EDGE`）的相对 GPU 位移。 */
+const orbTransformStyle = computed(() => {
+    const anchorX = viewportWidth.value - ORB_EDGE - orbSize.value.width;
+    const anchorY = viewportHeight.value - Math.max(0, props.bottomInset) - ORB_EDGE - orbSize.value.height;
+    const dx = Math.round(orbVisual.value.x - anchorX);
+    const dy = Math.round(orbVisual.value.y - anchorY);
+    return {transform: `translate3d(${String(dx)}px, ${String(dy)}px, 0)`};
+});
+
+let orbDragCleanup: (() => void) | null = null;
+let suppressOrbClick = false;
+let suppressOrbClickFrame = 0;
+
+function clearOrbClickSuppression(): void {
+    suppressOrbClick = false;
+    if (suppressOrbClickFrame !== 0) {
+        cancelAnimationFrame(suppressOrbClickFrame);
+        suppressOrbClickFrame = 0;
+    }
+}
+
+function cancelOrbDrag(): void {
+    orbDragCleanup?.();
+    orbDragCleanup = null;
+}
+
+function onOrbPointerDown(event: PointerEvent): void {
+    if (event.button !== 0 || props.mode !== "collapsed") return;
+    cancelOrbDrag();
+    clearOrbClickSuppression();
+
+    const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    const pointerId = event.pointerId;
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
+    const startX = orbVisual.value.x;
+    const startY = orbVisual.value.y;
+    let moved = false;
+
+    const onSelectStart = (selectEvent: Event): void => {
+        if (moved) selectEvent.preventDefault();
+    };
+
+    const onMove = (moveEvent: PointerEvent): void => {
+        if (moveEvent.pointerId !== pointerId) return;
+        const dx = moveEvent.clientX - startClientX;
+        const dy = moveEvent.clientY - startClientY;
+        if (!moved) {
+            if (Math.hypot(dx, dy) < ORB_DRAG_THRESHOLD) return;
+            moved = true;
+            orbDragging.value = true;
+            orbAnimate.value = true;
+            try {
+                target?.setPointerCapture?.(pointerId);
+            } catch {
+                // 测试环境或不支持指针捕获的设备忽略。
+            }
+        }
+        moveEvent.preventDefault();
+        orbDragPoint.value = clampOrbPoint(startX + dx, startY + dy, orbBounds.value);
+    };
+
+    const cleanup = (): void => {
+        try {
+            if (target?.hasPointerCapture?.(pointerId)) target.releasePointerCapture(pointerId);
+        } catch {
+            // 已释放。
+        }
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+        document.removeEventListener("selectstart", onSelectStart);
+        orbDragging.value = false;
+        orbDragPoint.value = null;
+        orbDragCleanup = null;
+    };
+
+    const onUp = (upEvent: PointerEvent): void => {
+        if (upEvent.pointerId !== pointerId) return;
+        const finalPoint = orbDragPoint.value;
+        const didDrag = moved;
+        cleanup();
+        if (didDrag && finalPoint !== null) {
+            const next = snapOrbPlacement(finalPoint.x, finalPoint.y, orbSize.value, orbBounds.value);
+            orbPlacement.value = next;
+            saveOrbPlacement(next, resolveOrbStorage());
+            suppressOrbClick = true;
+            if (typeof requestAnimationFrame === "function") {
+                suppressOrbClickFrame = requestAnimationFrame(() => {
+                    suppressOrbClickFrame = 0;
+                    suppressOrbClick = false;
+                });
+            }
+        }
+    };
+
+    const onCancel = (cancelEvent: PointerEvent): void => {
+        if (cancelEvent.pointerId !== pointerId) return;
+        cleanup();
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    document.addEventListener("selectstart", onSelectStart);
+    orbDragCleanup = cleanup;
+}
+
+function onOrbClick(): void {
+    if (suppressOrbClick) {
+        clearOrbClickSuppression();
+        return;
+    }
+    emit("expand");
+}
+
+watch(() => props.mode, (next) => {
+    if (next !== "collapsed") cancelOrbDrag();
+});
+
+onMounted(() => {
+    window.addEventListener("resize", onOrbViewportResize);
+    if (typeof requestAnimationFrame === "function") {
+        orbAnimateFrame = requestAnimationFrame(() => {
+            orbAnimateFrame = requestAnimationFrame(() => {
+                orbAnimateFrame = 0;
+                orbAnimate.value = true;
+            });
+        });
+    } else {
+        orbAnimate.value = true;
+    }
+});
+
 // ─── 外壳 ─────────────────────────────────────────────────────────────
 
 const setMode = (mode: CompanionMode): void => emit("update:mode", mode);
@@ -347,7 +566,15 @@ const collapse = (): void => {
 };
 /** 按标题不开列表：搭子里没有会话列表。 */
 const noTitleAction = (): void => undefined;
-onBeforeUnmount(() => void (focusWanted.value = false));
+onBeforeUnmount(() => {
+    focusWanted.value = false;
+    cancelOrbDrag();
+    clearOrbClickSuppression();
+    stopAvoidZones();
+    orbSizeObserver?.disconnect();
+    if (orbAnimateFrame !== 0) cancelAnimationFrame(orbAnimateFrame);
+    if (typeof window !== "undefined") window.removeEventListener("resize", onOrbViewportResize);
+});
 
 /**
  * 把引用插进对话的输入框；对话被盖住（选 bot、主对话还在取）、没有对话时交回 false。`composerReady` 是此刻插不插得进，响应式。
@@ -359,10 +586,12 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
 <template>
     <FloatingShell
         class="wc-shell"
+        collapsed-class="pointer-events-none"
         :mode="props.mode"
         :position="props.position"
         :top-inset="props.topInset"
         :bottom-inset="props.bottomInset"
+        :collapsed-offset="ORB_EDGE"
         :width="props.size?.width ?? COMPANION_DEFAULT_WIDTH"
         :float-right="props.anchor?.right"
         :float-bottom="props.anchor?.bottom"
@@ -484,25 +713,38 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
         </div>
 
         <template #collapsed>
-            <!-- 没有联系人时不画胶囊；外面这层保证插槽内容不为空（空内容会退回外壳的默认胶囊）。nb-pet 接管这个角落时替换这一层。 -->
+            <!-- 没有联系人时不画悬浮球；外面这层保证插槽内容不为空（空内容会退回外壳的默认胶囊）。nb-pet 接管这个角落时替换这一层。 -->
             <div class="wc-capsule-slot">
-                <button
+                <div
                     v-if="represented !== null"
-                    type="button"
-                    class="wc-capsule nb-surface-glass-elevated nb-focus-ring"
-                    :class="{'wc-capsule--pop': popIn}"
-                    :aria-label="capsuleLabel"
-                    data-companion-capsule
-                    @click="emit('expand')"
+                    class="wc-orb-wrap"
+                    :style="orbTransformStyle"
+                    data-companion-orb
+                    :data-orb-side="orbResolved.side"
+                    :data-orb-yielded="orbResolved.yielded ? 'true' : 'false'"
+                    :data-orb-bottom-corner="orbResolved.bottomCorner ? 'true' : 'false'"
+                    :data-orb-dragging="orbDragging ? 'true' : 'false'"
+                    :data-orb-animate="orbAnimate ? 'true' : 'false'"
                 >
-                    <span class="wc-avatar wc-avatar--lg" aria-hidden="true">
-                        <img v-if="avatarOf(represented) !== null" :src="avatarOf(represented)!" alt="" class="wc-avatar__img" draggable="false" @error="onAvatarError">
-                        <template v-else>{{ initialOf(represented) }}</template>
-                        <Transition name="wc-dot">
-                            <span v-if="capsuleBadge !== null" class="wc-dot" :class="`wc-dot--${capsuleBadge.tone}`" data-companion-badge>{{ capsuleBadge.text }}</span>
-                        </Transition>
-                    </span>
-                </button>
+                    <button
+                        ref="orbButtonRef"
+                        type="button"
+                        class="wc-capsule nb-surface-glass-elevated nb-focus-ring"
+                        :class="{'wc-capsule--pop': popIn}"
+                        :aria-label="capsuleLabel"
+                        data-companion-capsule
+                        @pointerdown="onOrbPointerDown"
+                        @click="onOrbClick"
+                    >
+                        <span class="wc-avatar wc-avatar--lg" aria-hidden="true">
+                            <img v-if="avatarOf(represented) !== null" :src="avatarOf(represented)!" alt="" class="wc-avatar__img" draggable="false" @error="onAvatarError">
+                            <template v-else>{{ initialOf(represented) }}</template>
+                            <Transition name="wc-dot">
+                                <span v-if="capsuleBadge !== null" class="wc-dot" :class="`wc-dot--${capsuleBadge.tone}`" data-companion-badge>{{ capsuleBadge.text }}</span>
+                            </Transition>
+                        </span>
+                    </button>
+                </div>
             </div>
         </template>
     </FloatingShell>
@@ -759,7 +1001,25 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
     font-size: var(--text-sm);
 }
 
-/* 收起态：右下角的毛玻璃小胶囊。外圈的呼吸光晕是 4 秒的循环，只动阴影，不占布局。 */
+/* 收起态悬浮球外壳：GPU translate3d 实时跟手，松手吸附与避让滑移走 --motion-move + --ease-layout。 */
+.wc-orb-wrap {
+    display: inline-flex;
+    pointer-events: auto;
+    touch-action: none;
+    will-change: transform;
+}
+
+.wc-orb-wrap[data-orb-animate="true"]:not([data-orb-dragging="true"]) {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.wc-orb-wrap[data-orb-dragging="true"] {
+    transition: none;
+    cursor: grabbing;
+    user-select: none;
+}
+
+/* 收起态：毛玻璃悬浮球。外圈的呼吸光晕只动阴影，不占布局；拖动时抬升为 --shadow-float-dragging。 */
 .wc-capsule {
     position: relative;
     display: inline-flex;
@@ -767,8 +1027,11 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
     padding: var(--space-4);
     border-radius: var(--radius-pill);
     color: var(--text-main);
-    cursor: pointer;
-    transition: scale var(--motion-base) var(--ease-spring);
+    cursor: grab;
+    user-select: none;
+    transition:
+        scale var(--motion-base) var(--ease-spring),
+        box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .wc-capsule:hover {
@@ -777,6 +1040,17 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
 
 .wc-capsule:active {
     scale: 0.96;
+}
+
+.wc-orb-wrap[data-orb-dragging="true"] .wc-capsule {
+    cursor: grabbing;
+    scale: 1.06;
+    box-shadow: var(--glass-rim), var(--shadow-float-dragging);
+}
+
+.wc-orb-wrap[data-orb-dragging="true"] .wc-capsule::before {
+    animation-play-state: paused;
+    opacity: 0;
 }
 
 .wc-capsule::before {
@@ -817,8 +1091,14 @@ defineExpose({revealAndFocus: (settled?: Promise<unknown>): void => void revealA
         animation: none;
     }
 
+    .wc-orb-wrap,
+    .wc-orb-wrap[data-orb-animate="true"]:not([data-orb-dragging="true"]),
     .wc-capsule {
         transition: none;
+    }
+
+    .wc-orb-wrap[data-orb-dragging="true"] .wc-capsule {
+        scale: 1;
     }
 
     .wc-dot-enter-from,

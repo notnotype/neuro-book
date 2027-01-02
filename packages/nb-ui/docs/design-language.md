@@ -659,6 +659,7 @@ Apple 自己给 Liquid Glass 配了 Reduce Transparency / Increase Contrast 两�
 | 正文里一个字一个字出来 | 改稿的新字写在正文原处 | 新字逐个出现，末尾三个字由淡到实，不位移；浮在旁边的框随新增的一行往下让 | 出字按每秒至少 45 字、积压半秒内放完；框 `--motion-base`，布局 | 看得见写到哪、跟得上读；点一下全部出完，减弱动效时直接给结果 | 应用的 `inline-ai/session.ts` 与 nb-markdown 的 `inline-draft.ts` |
 | 改写框落到底部 | 圈到第二处、或点单处浮条“落底” | 同一块浮层从选中的字旁边滑到编辑区底部 | `--motion-move`，布局 | 还是手边那一块，只是要管几处了 | 应用的 `MarkdownFloat.vue`、`MarkdownAiBox.vue` |
 | 收起条 ↔ 轻舱升落 | 点松烟墨底条、点轻舱收起钮、`Ctrl+J` 或 `Esc` | 同一底缘锚点上，松烟墨底条与轻舱交替淡入并做轻幅垂直升落与缩放，可随时打断折返 | 进 `opacity` `--motion-base`、`transform` `--motion-move`，布局；退 `opacity` `--motion-fast`、`transform` `--motion-base`，收回 | 看得清轻舱从底条长出、又收回底条，不硬闪切 | 应用的 `MarkdownInlineAi.vue`、`MarkdownAiDock.vue`、`MarkdownFloat.vue` |
+| 悬浮球贴边吸附与自动让位 | 拖拽悬浮球松手、底部行内轻舱展开/变高/收起或左右侧栏切换 | 悬浮球以 GPU `transform: translate3d(...)` 滑向最近左右安全边或轻舱顶缘上方 14px，轻舱收起后滑回原位；拖动中关闭过渡并抬升为 `--shadow-float-dragging` | 位移 `--motion-move`，布局；抬升投影 `--motion-fast`，布局；减弱动效归零 | 让位与吸附连续可追踪，不挡轻舱操作也不跳闪 | 应用的 `WritingCompanion.vue`、`companion-orb.ts` |
 | 行内轻舱活态呼吸 | 待命、批注待改、绿笔待收或流式生成中 | 松烟墨印章外环、顶部流式脉搏点与当前写入进度珠只做 `opacity` 与外环光影呼吸，不改布局尺寸；状态同时由文案与静色表达 | 慢呼吸 `calc(var(--motion-layout) * 7)`、生成态 `calc(var(--motion-layout) * 3)`，`--ease-loop` | 提示轻舱或后台改稿仍在活态运行，减弱动效时静止 | 应用的 `MarkdownAiDock.vue`、`MarkdownAiBox.vue` |
 | 收下的新字干成墨色 | 收下改稿 | 新字从绿笔的颜色变成正文的墨色，淡底一起褪掉 | 两倍 `--motion-enter`，布局曲线 | 看得出收下的是哪几个字 | `markdown.css` 的 `nb-inline-draft-accepted` |
 | 打不进去的字：框轻晃一下 | 往改稿盖着的原文里打字 | 改写框朝那一段让 4px 再回去，描边亮着；接着打字时一直亮，不一下一下地重来 | 位移 `--motion-enter`，描边 420ms | 不然像键盘坏了；减弱动效时只亮描边 | 应用的 `MarkdownFloat.vue` 的 `nudge()` |

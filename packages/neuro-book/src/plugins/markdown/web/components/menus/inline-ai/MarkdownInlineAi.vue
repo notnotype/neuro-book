@@ -10,12 +10,13 @@ import type {SourceMap} from "@notnotype/nb-markdown/language";
 import type {Editor} from "@tiptap/core";
 import type {Node as PMNode, Schema} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
-import {computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, toRef, useTemplateRef, watch} from "vue";
+import {computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, toRef, useId, useTemplateRef, watch} from "vue";
 
 import type {EditorMenus} from "nbook/plugins/editor/shared/contracts";
 import type {InlineAiService, InlineChapter, InlineFailure, InlineSessionSummary} from "nbook/plugins/inline-ai/shared/contracts";
 import {PROVIDERS_SECTION, ROLES_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
+import {setAvoidZone} from "nbook/shared/floating-avoid";
 import {usePluginText} from "nbook/shared/use-plugin-text";
 import {providerIcon} from "nbook/ui/provider-icons";
 
@@ -433,6 +434,81 @@ watch([() => props.scroller, () => props.editor, dockVisible], ([scroller, edito
 }, {immediate: true, flush: "post"});
 onBeforeUnmount(() => dockObserver?.disconnect());
 
+/** 向跨插件避让区注册表发布轻舱或收起底条的视口矩形，供星璃悬浮球自动让位（不产生跨插件依赖）。 */
+const avoidId = `inline-ai:${useId()}`;
+const dockTrackEl = useTemplateRef<HTMLElement>("dockTrackEl");
+function publishAvoidZone(): void {
+    const scroller = props.scroller;
+    if (scroller === null || !scroller.isConnected) {
+        setAvoidZone(avoidId, null);
+        return;
+    }
+    const scrollerRect = scroller.getBoundingClientRect();
+    if (scrollerRect.width <= 0 || scrollerRect.height <= 0) {
+        setAvoidZone(avoidId, null);
+        return;
+    }
+    if (dockOpen.value && dockBox.value !== null && dockBox.value.width > 0 && dockBox.value.height > 0) {
+        setAvoidZone(avoidId, {
+            left: scrollerRect.left + dockBox.value.left,
+            top: scrollerRect.top + dockBox.value.top,
+            width: dockBox.value.width,
+            height: dockBox.value.height,
+        });
+        return;
+    }
+    if (active.value && !minimized.value && !docked.value && !away.value) {
+        const el = float.value?.element() ?? null;
+        if (el !== null) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                setAvoidZone(avoidId, {left: rect.left, top: rect.top, width: rect.width, height: rect.height});
+                return;
+            }
+        }
+    }
+    if (dockVisible.value) {
+        const track = dockTrackEl.value;
+        const width = track?.offsetWidth ?? 0;
+        const height = track?.offsetHeight ?? 0;
+        if (width > 0 && height > 0) {
+            const center = dockArea.value.center > 0 ? dockArea.value.center : scrollerRect.width / 2;
+            setAvoidZone(avoidId, {
+                left: scrollerRect.left + center - width / 2,
+                top: scrollerRect.top + scrollerRect.height - 14 - height,
+                width,
+                height,
+            });
+            return;
+        }
+        if (track !== null) {
+            const rect = track.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                setAvoidZone(avoidId, {left: rect.left, top: rect.top, width: rect.width, height: rect.height});
+                return;
+            }
+        }
+    }
+    setAvoidZone(avoidId, null);
+}
+const avoidObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => publishAvoidZone()) : null;
+watch(
+    [() => props.scroller, dockTrackEl, dockOpen, dockBox, dockVisible, dockArea, active, minimized, docked, away],
+    ([scroller, track]) => {
+        avoidObserver?.disconnect();
+        if (scroller !== null) avoidObserver?.observe(scroller);
+        if (track !== null) avoidObserver?.observe(track);
+        publishAvoidZone();
+    },
+    {immediate: true, flush: "post"},
+);
+if (typeof window !== "undefined") window.addEventListener("resize", publishAvoidZone);
+onBeforeUnmount(() => {
+    avoidObserver?.disconnect();
+    if (typeof window !== "undefined") window.removeEventListener("resize", publishAvoidZone);
+    setAvoidZone(avoidId, null);
+});
+
 const dockClipStyle = computed(() => {
     const area = dockArea.value;
     return area.width > 0
@@ -495,7 +571,7 @@ function openFromDock(): void {
 }
 
 /** 从停底轻舱收起为松烟墨底条：有生成中或待收草稿时保留并最小化；空提示态直接收回待命底条。 */
-function collapseToDock(): void {
+function collapseToDock(refocusBody = true): void {
     if (!docked.value) {
         cancel();
         return;
@@ -504,10 +580,10 @@ function collapseToDock(): void {
     expanded.value = false;
     presetsOpen.value = false;
     if (phase.value === "prompt" && waiting.value === 0 && activeChat.value?.state !== "writing") {
-        quit();
+        quit(refocusBody);
     } else {
         minimized.value = true;
-        focusBody();
+        if (refocusBody) focusBody();
     }
 }
 
@@ -563,10 +639,10 @@ function cancel(): void {
     }
     quit();
 }
-function quit(): void {
+function quit(refocusBody = true): void {
     const back = isEditTask(task.value) && !docked.value;
     if (listed.value) collapse();
-    focusBody();
+    if (refocusBody) focusBody();
     if (back) emit("resume");
     discard();
 }
@@ -688,6 +764,8 @@ function toCompanion(includeContext = true): void {
     if (prompt !== "") parts.push(prompt);
     const carried = parts.join("\n");
     props.menus.execute(HANDOFF_COMMAND, carried === "" ? {addresses: [props.address]} : {addresses: [props.address], text: carried});
+    // 从停底轻舱转交写作搭子时轻柔收回底条且不抢焦点，避免展开的搭子浮窗与轻舱叠压。
+    if (dockOpen.value) collapseToDock(false);
 }
 
 function openSettings(reason: InlineFailure): void {
@@ -890,7 +968,7 @@ defineExpose({
 
     <div class="markdown-inline-ai__dock-clip" :style="dockClipStyle">
         <Transition name="markdown-inline-ai-dock">
-            <div v-if="dockVisible" class="markdown-inline-ai__dock-track" :style="dockTrackStyle">
+            <div v-if="dockVisible" ref="dockTrackEl" class="markdown-inline-ai__dock-track" :style="dockTrackStyle">
                 <MarkdownAiDock
                     :comments="unresolvedComments.length"
                     :pending="dockPending"
@@ -957,7 +1035,7 @@ defineExpose({
 .markdown-inline-ai__dock-track {
     position: absolute;
     bottom: 14px;
-    max-width: calc(100% - 136px);
+    max-width: calc(100% - 28px);
     transform: translateX(-50%);
     pointer-events: auto;
 }

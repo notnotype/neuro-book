@@ -1,7 +1,7 @@
 /** 选区菜单与改写框摆在哪（docs/specs/workbench/markdown-editing.md 输出 7、docs/specs/workbench/inline-ai.md 输出 3）。 */
 import {describe, expect, it} from "bun:test";
 
-import {CARD_MAX_WIDTH, cardRoom, cardSide, cardSpan, cardTop, clearOf, dockClear, dockRoom, dockSpan, dockTop, EDGE, inSight, outOfSight, placeMenu, placePill, rowsToShow, scrollForCard, scrollForCaret, scrollToShow} from "./place";
+import {CARD_MAX_WIDTH, cardRoom, cardSide, cardSpan, cardTop, clearOf, DOCK_EDGE, dockClear, dockRoom, dockSpan, dockTop, EDGE, inSight, outOfSight, placeMenu, placePill, rowsToShow, scrollForCard, scrollForCaret, scrollToShow} from "./place";
 import type {Anchor, Area} from "./place";
 
 const area: Area = {width: 1100, height: 780};
@@ -115,18 +115,21 @@ describe("停在底部", () => {
         expect(dockTop(area, dockRoom(area))).toBeGreaterThan(200);
     });
 
-    it("宽稿面延展至 CARD_MAX_WIDTH 对齐版心，窄稿面仅右侧给星璃让位、左侧回归 EDGE 紧凑留白", () => {
-        // 1440px 桌面的编辑区宽约 1140、版心宽约 580：轻舱可延展至 680px 并居中对齐版心，确保模型名完整可读
+    it("宽稿面延展至 CARD_MAX_WIDTH 对齐版心，中窄稿面左右对称居中、不再为右下角偏左挤压", () => {
+        // 1440px 桌面的编辑区宽约 1140、版心宽约 580：轻舱延展至 680px 并左右完全对称居中
         const desktop = dockSpan({left: 280, width: 580}, {width: 1140, height: 780});
         expect(desktop.width).toBe(CARD_MAX_WIDTH);
         expect(desktop.left + desktop.width / 2).toBe(280 + 580 / 2);
+        expect(desktop.left).toBe(1140 - desktop.left - desktop.width);
 
-        // 窄稿面仅右侧给星璃让出 68px，左侧回收到 EDGE（12px）以保留更大可用宽度
-        for (const width of [340, 476, 520, 616]) {
+        // 左右双栏打开的中窄编辑区（580–650px）与 520px/340px 窄屏：左右各留 DOCK_EDGE（14px）完全对称居中
+        for (const width of [340, 476, 520, 580, 616, 650]) {
             const span = dockSpan({left: 48, width: width - 96}, {width, height: 780});
-            expect(span.left).toBe(EDGE);
-            expect(span.left + span.width).toBeLessThanOrEqual(width - 68);
-            expect(span.width).toBe(width - EDGE - 68);
+            const rightGap = width - span.left - span.width;
+            expect(span.left).toBe(DOCK_EDGE);
+            expect(rightGap).toBe(DOCK_EDGE);
+            expect(span.width).toBe(width - DOCK_EDGE * 2);
+            expect(span.left + span.width / 2).toBe(width / 2);
         }
     });
 
