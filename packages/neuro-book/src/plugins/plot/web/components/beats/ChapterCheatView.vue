@@ -6,7 +6,7 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, useTemplateRef, watch} from "vue";
 import type {Ref, WritableComputedRef} from "vue";
 
-import {DropdownMenu, OverlayScrollbar, Tooltip} from "@notnotype/nb-ui/components";
+import {DropdownMenu, IconButton, OverlayScrollbar, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {motionMs, playContentEnter, useActiveSlide, useHoverSlide} from "@notnotype/nb-ui/composables";
 
@@ -1033,8 +1033,14 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                         <Transition name="cp-swap">
                             <div v-show="shown === 'outline'" class="ccv-pane">
                                 <template v-if="visited.has('outline')">
-                                    <ChapterCard card="outline" class="ccv-sheet" :style="swapStyle(paneSwap)" data-cheat-outline-sheet>
-                                        <template #sheet="{attrs}"><ChapterSheetHead v-bind="attrs" :heading="text('cheat.tabOutline')" :chapter="nameOn(outlineView.chapter)" :count="outlineCount" :drag-hint="attrs['data-scene-detach'] === undefined ? null : text('cheat.dragOut')" /></template>
+                                    <ChapterCard card="outline" class="ccv-sheet ccv-sheet--script" :style="swapStyle(paneSwap)" data-cheat-outline-sheet>
+                                        <template #sheet="{attrs}">
+                                            <ChapterSheetHead v-bind="attrs" variant="script" :heading="text('cheat.tabOutline')" :chapter="nameOn(outlineView.chapter)" :count="outlineCount" :drag-hint="attrs['data-scene-detach'] === undefined ? null : text('cheat.dragOut')">
+                                                <template #actions>
+                                                    <IconButton size="xs" icon-class="i-lucide-pen-line" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('cheat.note.onChapterOutline')" :aria-label="text('cheat.note.onChapterOutline')" data-no-drag data-cheat-outline-head-note @click.stop="notes.write({kind: 'chapter'}, 'outline')" />
+                                                </template>
+                                            </ChapterSheetHead>
+                                        </template>
                                         <ChapterOutlineLeaf :plot="plot" />
                                     </ChapterCard>
                                     <!-- 退居细纲卡尾的一行极简触发条：0px 干扰日常阅读，点击展开面板内完整抽屉。 -->
@@ -1142,10 +1148,12 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                         <Transition name="cp-fade">
                             <span v-if="next !== null && 'icon' in next" :key="next.id" class="cp-dock__write">
                                 <ChapterPrewrite v-if="writeActions.includes('write')" v-model="prewrite" v-model:open="prewriteOpen" v-model:polish="session.polish.value" :dock="dockBar" :blocked="readonlyReason" @start="startWrite('write')" />
-                                <DropdownMenu v-if="writeWays.length > 0" :items="writeWays" align="end" @select="(way: string) => startWrite(way as WriteAction)">
-                                    <button type="button" class="cp-dock__ways nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
-                                </DropdownMenu>
-                                <button type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cp-dock__go--main': !prewriteOpen, 'cp-dock__go--icon': prewriteOpen}" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
+                                <span class="cp-dock__split" :data-has-ways="writeWays.length > 0 ? '' : undefined">
+                                    <button type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cp-dock__go--main': !prewriteOpen, 'cp-dock__go--icon': prewriteOpen}" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
+                                    <DropdownMenu v-if="writeWays.length > 0" :items="writeWays" align="end" @select="(way: string) => startWrite(way as WriteAction)">
+                                        <button type="button" class="cp-dock__ways cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
+                                    </DropdownMenu>
+                                </span>
                             </span>
                             <button v-else-if="next !== null && 'primary' in next && next.primary" :key="next.id" type="button" class="cp-dock__go ccv-go-primary nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" data-cheat-split="split" @click="(event) => event.detail <= 1 && next?.run()">{{ next.label }}</button>
                             <button v-else-if="next !== null" :key="next.id" type="button" class="cp-dock__go nb-ui-focus-ring" :data-cheat-next="next.id" @click="next.run()">{{ next.label }}</button>
@@ -1406,9 +1414,13 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 .ccv-content {
     position: relative;
     min-height: 100%;
-    padding: 12px 10px 24px;
+    padding: 12px 12px 20px;
     /* 旧的那页比新的长：多出来的不撑出滚动条。横向放开，纸边与投影不被切。 */
     overflow-y: clip;
+}
+
+.ccv-sheet--script {
+    box-shadow: inset 0 0 0 1px var(--cp-sheet-border), var(--cp-sheet-shadow);
 }
 
 /* 换着的两页都从这里起；旧的绝对定位，按内边距摆回同一处。 */
@@ -1419,8 +1431,20 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 .ccv-content > .cp-swap-leave-active {
     position: absolute;
     top: calc(12px - var(--cp-scrolled, 0) * 1px);
-    right: 10px;
-    left: 10px;
+    right: 12px;
+    left: 12px;
+}
+
+@container chapter-plot (max-width: 280px) {
+    .ccv-content {
+        padding: 8px 8px 16px;
+    }
+
+    .ccv-content > .cp-swap-leave-active {
+        top: calc(8px - var(--cp-scrolled, 0) * 1px);
+        right: 8px;
+        left: 8px;
+    }
 }
 
 .ccv-first {

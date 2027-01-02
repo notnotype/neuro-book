@@ -199,7 +199,7 @@ const showPanel = computed(() => props.mode === "drawer" || (props.mode === "car
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 8px 8px 12px;
+    padding: 9px 10px 9px 12px;
     border: 1px solid var(--border-color);
     border-radius: var(--radius-panel);
     background: color-mix(in srgb, var(--bg-panel) 65%, var(--bg-sidebar));
@@ -243,10 +243,9 @@ const showPanel = computed(() => props.mode === "drawer" || (props.mode === "car
 }
 
 .cb-strip__meta {
-    color: var(--text-muted);
+    color: var(--cp-faint);
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
-    opacity: 0.85;
 }
 
 .cb-strip__warn {
@@ -376,7 +375,7 @@ const showPanel = computed(() => props.mode === "drawer" || (props.mode === "car
     padding: 12px 14px;
     border: 1px solid var(--divider);
     border-radius: var(--radius-control);
-    background: var(--surface-subtle-on-paper, var(--bg-subtle));
+    background: var(--cp-paper-soft);
     color: var(--text-secondary);
     font-size: 12.5px;
     line-height: 1.65;

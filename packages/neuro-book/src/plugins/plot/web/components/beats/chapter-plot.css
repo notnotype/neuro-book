@@ -5,6 +5,9 @@
     --cp-wash: color-mix(in srgb, var(--text-main) 6%, transparent);
     --cp-wash-2: color-mix(in srgb, var(--text-main) 10%, transparent);
     --cp-line: color-mix(in srgb, var(--text-main) 6%, transparent);
+    --cp-rule: color-mix(in srgb, var(--text-main) 11%, transparent);
+    --cp-faint: color-mix(in srgb, var(--text-muted) 72%, var(--bg-panel));
+    --cp-paper-soft: color-mix(in srgb, var(--bg-subtle) 48%, var(--bg-panel));
     --cp-hover: color-mix(in srgb, var(--bg-hover) 56%, transparent);
     --cp-press: color-mix(in srgb, var(--bg-hover) 92%, transparent);
     /* 叠在后面的那张纸：比前面的暗一档，快被前面盖住的那一截再暗一点。 */
@@ -12,10 +15,13 @@
     --cp-back-edge: color-mix(in srgb, var(--cp-back) 95%, var(--shadow-color));
     /* 指着能拿起来的卡头：整张卡抬起一点，外面一圈浅浅的主色。 */
     --cp-pickup: 0 0 0 1px color-mix(in srgb, var(--accent-main) 24%, transparent), 0 4px 12px -4px color-mix(in srgb, var(--shadow-color) 16%, transparent), 0 14px 28px -12px color-mix(in srgb, var(--shadow-color) 28%, transparent);
-    /* 作者注释的小笺：纸上贴的一张暖色的。 */
-    --cp-note: color-mix(in srgb, var(--status-warning) 6%, color-mix(in srgb, var(--bg-subtle) 64%, var(--bg-panel)));
-    --cp-note-hover: color-mix(in srgb, var(--status-warning) 9%, color-mix(in srgb, var(--bg-subtle) 64%, var(--bg-panel)));
-    --cp-note-line: color-mix(in srgb, var(--status-warning) 22%, transparent);
+    /* 作者旁批小笺：温润暖米纸，零字面色。 */
+    --cp-note: color-mix(in srgb, var(--status-warning) 4%, color-mix(in srgb, var(--bg-subtle) 18%, var(--bg-panel)));
+    --cp-note-hover: color-mix(in srgb, var(--status-warning) 7%, color-mix(in srgb, var(--bg-subtle) 24%, var(--bg-panel)));
+    --cp-note-line: color-mix(in srgb, var(--status-warning) 12%, color-mix(in srgb, var(--border-color) 72%, var(--bg-panel)));
+    /* 手稿清读纸页轻盈投影与暖边（零字面色）。 */
+    --cp-sheet-border: color-mix(in srgb, var(--border-color) 75%, transparent);
+    --cp-sheet-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent), 0 14px 34px -16px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     --cp-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
     /* 没有视角色的人物各取一档（`tintsOf`）；最后一档是中性的，给名册里找不到的人。 */
     --cp-tint-0: #2b5f7e;
@@ -29,9 +35,13 @@
 }
 
 :root[data-nb-appearance="dark"] .cp-scope {
-    --cp-note: color-mix(in srgb, var(--status-warning) 7.5%, transparent);
-    --cp-note-hover: color-mix(in srgb, var(--status-warning) 11.5%, transparent);
-    --cp-note-line: color-mix(in srgb, var(--status-warning) 24%, transparent);
+    --cp-rule: color-mix(in srgb, var(--text-main) 12%, transparent);
+    --cp-faint: color-mix(in srgb, var(--text-muted) 76%, var(--bg-panel));
+    --cp-paper-soft: color-mix(in srgb, var(--bg-subtle) 62%, var(--bg-panel));
+    --cp-note: color-mix(in srgb, var(--status-warning) 8%, var(--bg-panel));
+    --cp-note-hover: color-mix(in srgb, var(--status-warning) 12%, var(--bg-panel));
+    --cp-note-line: color-mix(in srgb, var(--status-warning) 26%, var(--border-color));
+    --cp-sheet-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 45%, transparent), 0 18px 42px -16px color-mix(in srgb, var(--shadow-color) 56%, transparent);
     --cp-tint-0: #76b0d1;
     --cp-tint-1: #df9b8d;
     --cp-tint-2: #7ec2b4;
@@ -228,20 +238,22 @@
     color: var(--text-main);
 }
 
-/* 滚动区的上下两头淡出，不在头和底栏边上另画线。上下留的空要不小于淡出的这一截，停在头上时第一张卡是整的。 */
+/* 滚动区的上下两头轻淡出：底部保留 6px 柔和收口，与带分隔线的底栏自然衔接。 */
 .cp-scroll {
-    mask-image: linear-gradient(to bottom, transparent, black 7px, black calc(100% - 10px), transparent);
+    mask-image: linear-gradient(to bottom, transparent, black 7px, black calc(100% - 6px), transparent);
 }
 
-/* 底栏一行：左边说此刻怎么样，右边是接着做的那一步；窄时先收说明，按钮不动。 */
+/* 底栏一行：安静的顶分隔线与侧栏纸底，左边说此刻怎么样，右边是克制的动作区；窄时先收说明，按钮不动。 */
 .cp-dock {
     position: relative;
     display: flex;
-    height: 46px;
+    height: 44px;
     flex: none;
     align-items: center;
     gap: 8px;
     padding: 0 12px;
+    border-top: 1px solid var(--divider);
+    background: var(--bg-sidebar);
     font-size: 12px;
 }
 
@@ -313,15 +325,15 @@
 /* 接着做的那一步：一张小纸片，不和正文里的主按钮抢。 */
 .cp-dock__go {
     display: inline-flex;
-    height: 30px;
+    height: 28px;
     flex: none;
     align-items: center;
     margin-inline-start: auto;
-    padding: 0 12px;
-    border-radius: 8px;
+    padding: 0 11px;
+    border-radius: var(--radius-button-sm);
     background: var(--bg-panel);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     white-space: nowrap;
     transition: background-color var(--motion-fast);
@@ -336,35 +348,47 @@
     left: auto;
 }
 
-/* 这一页真正要做的那件事：比“接着做”重一档；旁边的小箭头是同一件事的另一种做法，平时只有一个浅浅的记号。 */
+/* 这一页真正要做的那件事：克制 28px 主按钮，旁边的小箭头紧贴在主按钮右侧组成贴合式动作区。 */
 .cp-dock__write {
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
     margin-inline-start: auto;
+}
+
+.cp-dock__split {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 1px;
 }
 
 /* 交代的浮层开着时主按钮在那里，这一枚退成普通的，宽窄不变。 */
 .cp-dock__go--icon {
-    gap: 6px;
+    gap: 5px;
     margin-inline-start: 0;
-    padding: 0 13px 0 11px;
-    font-weight: 600;
+    padding: 0 11px 0 10px;
+    font-weight: 500;
 }
 
 .cp-dock__go--main {
-    gap: 6px;
+    gap: 5px;
     margin-inline-start: 0;
-    padding: 0 13px 0 11px;
+    padding: 0 11px 0 10px;
     background: var(--accent-main);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     color: var(--text-inverse);
-    font-weight: 600;
+    font-weight: 500;
 }
 
 .cp-dock__go--main:hover:not(:disabled) {
     background: color-mix(in srgb, var(--accent-main) 88%, var(--text-main));
+}
+
+.cp-dock:not([data-said="used"]) .cp-dock__split[data-has-ways] .cp-dock__go {
+    border-start-end-radius: var(--radius-inline);
+    border-end-end-radius: var(--radius-inline);
 }
 
 .cp-dock__go--main > span,
@@ -378,14 +402,14 @@
 .cp-dock__quiet {
     position: relative;
     display: inline-flex;
-    height: 30px;
+    height: 28px;
     flex: none;
     align-items: center;
     gap: 4px;
-    padding: 0 9px;
-    border-radius: 8px;
+    padding: 0 8px;
+    border-radius: var(--radius-button-sm);
     color: var(--text-secondary);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     white-space: nowrap;
     transition: background-color var(--motion-fast), color var(--motion-fast);
@@ -408,15 +432,26 @@
 .cp-dock__ways {
     display: grid;
     width: 24px;
-    height: 30px;
-    border-radius: 8px;
+    height: 28px;
+    border-radius: var(--radius-button-sm);
+    background: transparent;
     color: var(--text-muted);
     place-items: center;
     transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
 .cp-dock__ways:is(:hover:not(:disabled), [data-state="open"]) {
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    background: var(--cp-wash);
+    color: var(--text-main);
+}
+
+.cp-dock__split .cp-dock__ways {
+    border-radius: var(--radius-inline) var(--radius-button-sm) var(--radius-button-sm) var(--radius-inline);
+    background: color-mix(in srgb, var(--text-main) 5%, var(--bg-panel));
+}
+
+.cp-dock__split .cp-dock__ways:is(:hover:not(:disabled), [data-state="open"]) {
+    background: color-mix(in srgb, var(--text-main) 9%, var(--bg-panel));
     color: var(--text-main);
 }
 
@@ -448,13 +483,14 @@
         gap: 4px;
     }
 
-    .cp-dock__go--main {
+    .cp-dock__go--main,
+    .cp-dock__go--icon {
         gap: 4px;
         padding: 0 10px 0 8px;
     }
 
     .cp-dock__ways {
-        width: 20px;
+        width: 22px;
     }
 }
 
@@ -557,18 +593,18 @@
     margin-inline-start: auto;
 }
 
-[data-scene-detach]:hover > .cp-grip {
+[data-scene-detach]:hover .cp-grip {
     opacity: 0.74;
 }
 
 /* 没有悬停的屏幕上没有“指着时”，一直清楚。 */
 @media (hover: none) {
-    [data-scene-detach] > .cp-grip {
+    [data-scene-detach] .cp-grip {
         opacity: 0.74;
     }
 }
 
-[data-scene-detach]:active > .cp-grip {
+[data-scene-detach]:active .cp-grip {
     color: var(--accent-text);
     opacity: 1;
 }
