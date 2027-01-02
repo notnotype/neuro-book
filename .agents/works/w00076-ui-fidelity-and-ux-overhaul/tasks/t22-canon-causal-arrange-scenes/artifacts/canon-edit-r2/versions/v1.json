@@ -1,0 +1,119 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "canon-edit-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "设定场景中间区域重做 · R2 三席盲评",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6aea5c6b24be4418668ea8d3ce4e19819383bc2cf772a6c134d3777a713b20ba",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "c/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t22-canon-r2-base",
+            "type": "single",
+            "label": "设定中间区域（条目页骨架与原地编辑），以哪一稿为底？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲 · 书页档案（单栏无框）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙 · 编目账簿（宽屏双栏高密度，推荐）"
+                },
+                {
+                    "value": "c",
+                    "label": "丙 · 器物纸卡（纸卡配彩色圆章）"
+                },
+                {
+                    "value": "no",
+                    "label": "都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t22-canon-r2-history",
+            "type": "single",
+            "label": "「历史回看 + 双章对比 + 值的来历」合一入口，更喜欢哪一稿的展开方式？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲 · 右上浮层"
+                },
+                {
+                    "value": "b",
+                    "label": "乙 · 页内展开三页签账簿（推荐）"
+                },
+                {
+                    "value": "c",
+                    "label": "丙 · 页内展开带章变动胶囊"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着挑，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t22-canon-r2-gallery",
+            "type": "single",
+            "label": "图鉴墙（世界设定与剧情条目分区呈现），视觉更喜欢哪一稿？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲 · 简约图标卡"
+                },
+                {
+                    "value": "b",
+                    "label": "乙 · 紧凑账簿卡"
+                },
+                {
+                    "value": "c",
+                    "label": "丙 · 彩色圆章纸卡（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着挑，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-02T05:48:25.993Z"
+}

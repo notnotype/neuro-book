@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设定场景中间区域重做 · R2 三席盲评</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+html, body {
+  margin: 0;
+  background: var(--bg-main, #edeae2);
+  color: var(--text-main, #1f1d1a);
+  font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans CN", sans-serif;
+}
+main {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 12px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tab {
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary, #4d4942);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .14s, color .14s, box-shadow .14s;
+}
+.tab:hover {
+  background: var(--bg-hover, #e6e1d7);
+  color: var(--text-main, #1f1d1a);
+}
+.tab[aria-selected="true"] {
+  background: var(--bg-panel, #fdfbf7);
+  color: var(--text-main, #1f1d1a);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .12);
+}
+.stage {
+  position: relative;
+  height: max(840px, calc(100vh - 180px));
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-panel, #fdfbf7);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .08);
+}
+.pane {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.pane[data-on="true"] {
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 1;
+}
+.pane > [data-nbdev-embed] {
+  width: 100%;
+  height: 100%;
+}
+.pane iframe {
+  width: 100% !important;
+  height: 100% !important;
+  border: 0 !important;
+  display: block;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.65;
+}
+th, td {
+  padding: 6px 14px 6px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-color, #dcd6ca);
+}
+th {
+  color: var(--text-secondary, #4d4942);
+  font-weight: 600;
+}
+td:first-child {
+  white-space: nowrap;
+  font-weight: 600;
+}
+</style>
+</head>
+<body class="antialiased">
+<main>
+
+<section
+  data-nbdev-question="t22-canon-r2-base"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="a:甲 · 书页档案（单栏无框）|b:乙 · 编目账簿（宽屏双栏高密度，推荐）|c:丙 · 器物纸卡（纸卡配彩色圆章）|no:都不对，附言里写"
+  data-nbdev-recommend="b">
+  <h2>设定中间区域（条目页骨架与原地编辑），以哪一稿为底？</h2>
+  <p data-nbdev-desc>三稿均沿用定稿左栏与标签栏最右「待处理 2」，并排全走现成 NBLayout 标签分屏。试点：点魔力直接改目标数再 Ctrl+Z、点「刻薄的亲戚」展开未填项 Tab 连填、切「星瑾」核对 AI 记账、右键标签向右拆分。</p>
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab" role="tab" aria-selected="true" data-nbdev-skip>甲 · 书页档案</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-nbdev-skip>乙 · 编目账簿</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-nbdev-skip>丙 · 器物纸卡</button>
+  </div>
+  <div class="stage">
+    <div class="pane" data-on="true">
+      <div data-nbdev-embed="a/index.html" data-height="900" data-title="甲 · 书页档案"></div>
+    </div>
+    <div class="pane" data-on="false">
+      <div data-nbdev-embed="b/index.html" data-height="900" data-title="乙 · 编目账簿"></div>
+    </div>
+    <div class="pane" data-on="false">
+      <div data-nbdev-embed="c/index.html" data-height="900" data-title="丙 · 器物纸卡"></div>
+    </div>
+  </div>
+</section>
+
+<details data-nbdev-archive>
+  <summary>三席差异速览（功能已全量对齐 features-canon.md 38 现有 + A–N 14 新增 + 5 收纳）</summary>
+  <table>
+    <thead>
+      <tr><th>维度</th><th>甲（书页档案 / 阅改一体）</th><th>乙（编目账簿 / 宽屏双栏）</th><th>丙（器物纸卡 / 彩色圆章）</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>主内容骨架</td><td>居中 800px 单栏无框书页，靠留白和衬线小节标题分层，首屏最安静</td><td>宽屏双栏无框账簿（首屏同看人物/数值/技能/物品栏），分屏时自动折单栏</td><td>有边有影的独立白色纸卡 + 彩色小圆章，页头下 5 张独立圆角状态卡</td></tr>
+      <tr><td>历史与对比</td><td>页头右上弹出「历史与版本」浮层</td><td>页内状态带下方直接展开三页签抽屉（按章回看 / 双章对比 / 值的来历）</td><td>页内展开带时间轴变动胶囊卡（前史变1 / 第1章变1 / 第2章变2 / 最新状态）</td></tr>
+      <tr><td>AI 核对与秘密页</td><td>星瑾字段下楷体原句框 + 没错/直接改掉/看原句；秘密页支持原地改谁知道</td><td>字段与数值卡均显 AI 记标 + 楷体原句；星瑾秘密页 5 态芯片点切</td><td>星瑾模块首行置顶「✦ AI 刚记 · 第 2 章」；秘密页下拉原地改谁知道</td></tr>
+      <tr><td>Gate 1 备注</td><td>亮/暗/1100/分屏全绿，0 报错 0 溢出</td><td>亮/暗/1100/分屏全绿，0 报错 0 溢出；分屏自动折单栏非常利落</td><td>亮/暗/1100/分屏全绿，0 报错 0 溢出；分屏窄宽时状态卡与模块条略折行，融合可收紧</td></tr>
+    </tbody>
+  </table>
+</details>
+
+<section
+  data-nbdev-question="t22-canon-r2-history"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="a:甲 · 右上浮层|b:乙 · 页内展开三页签账簿（推荐）|c:丙 · 页内展开带章变动胶囊|mix:混着挑，附言里写"
+  data-nbdev-recommend="b">
+  <h2>「历史回看 + 双章对比 + 值的来历」合一入口，更喜欢哪一稿的展开方式？</h2>
+  <p data-nbdev-desc>在星瑕或星瑾页点头上「历史」按钮即可试看，三稿都默认对比真有变动的第 1 章与第 2 章，点「第 2 章改过」都能跳原文再一键返回。</p>
+</section>
+
+<section
+  data-nbdev-question="t22-canon-r2-gallery"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="a:甲 · 简约图标卡|b:乙 · 紧凑账簿卡|c:丙 · 彩色圆章纸卡（推荐）|mix:混着挑，附言里写"
+  data-nbdev-recommend="c">
+  <h2>图鉴墙（世界设定与剧情条目分区呈现），视觉更喜欢哪一稿？</h2>
+  <p data-nbdev-desc>点左边「世界观图鉴墙」即可对比，三稿均把伏笔、秘密、剧情线、底稿单独分区，不再混在人物地点里留空卡。</p>
+</section>
+
+</main>
+<script>
+const tabs = [...document.querySelectorAll('.tab')];
+const panes = [...document.querySelectorAll('.pane')];
+function syncPaneActive(idx) {
+  panes.forEach((p, k) => {
+    const active = k === idx;
+    p.dataset.on = String(active);
+    const frame = p.querySelector('iframe');
+    if (frame && frame.contentWindow) {
+      try {
+        frame.contentWindow.dispatchEvent(new CustomEvent('nbdev:pane-active', { detail: { active } }));
+      } catch (_) {}
+    }
+  });
+}
+function show(i) {
+  tabs.forEach((t, k) => t.setAttribute('aria-selected', String(k === i)));
+  syncPaneActive(i);
+}
+tabs.forEach((t, i) => t.addEventListener('click', () => show(i)));
+</script>
+</body>
+</html>
