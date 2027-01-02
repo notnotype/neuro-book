@@ -29,6 +29,8 @@ import {descriptor} from "./plugin";
 import {INLINE_PROFILE, inlineAiKey} from "./shared/contracts";
 import type {InlineAiService, InlineDelivery, InlineRequest, InlineSaid, InlineTalk} from "./shared/contracts";
 import {inlineAiBrowserPlugin} from "./web/plugin";
+import {openTalk} from "./web/talk";
+import type {TalkRemote} from "./web/talk";
 
 const endpoint = fakeEndpoint();
 afterAll(() => endpoint.stop());
@@ -626,12 +628,12 @@ describe("R7 全能力底座：8 种任务、模型覆写、思考流、引用�
         expect(seenThinking.some((text) => text.includes("先看原句语气"))).toBe(true);
         await first.close();
 
-        // 重启服务端后从会话日志重算恢复 thinking、thinkingMs 与 createdAt
+        // 重启服务端后从会话日志重算恢复 thinking 与 createdAt；日志重放无实时时间戳时 thinkingMs 必须为 null（绝不拿整轮输出时间造假）
         const reopened = await opened({root: first.root});
         await waitUntil("重启后恢复思考内容", () => reopened.talk.said.value.length === 1);
         const restored = reopened.talk.said.value[0]!;
         expect(restored.thinking).toBe("先看原句语气，把抽象词换成具体动作。");
-        expect(typeof restored.thinkingMs).toBe("number");
+        expect(restored.thinkingMs).toBeNull();
         expect(restored.createdAt).toBe(live.createdAt);
         expect(restored.places[0]!.text).toBe("他把钥匙扣在掌心，没抬头。");
     });
@@ -987,5 +989,168 @@ describe("R7 全能力底座：8 种任务、模型覆写、思考流、引用�
         for (const event of [...contEvents, ...failTail]) replayedFail.apply(event);
         expect(liveFail.said()).toEqual(replayedFail.said());
         expect(liveFail.said()[0]).toMatchObject({state: "failed", failure: "network", reply: null});
+    });
+
+    test("Gemini 4 google-generative-ai 本地模拟端点：必发 includeThoughts: true，thinking_delta 实流送达，重放 thinkingMs 为 null", async () => {
+        const receivedBodies: Array<{readonly generationConfig?: {readonly thinkingConfig?: {readonly includeThoughts?: boolean; readonly thinkingLevel?: string}}}> = [];
+        const releaseReply = Promise.withResolvers<void>();
+        const geminiServer = Bun.serve({
+            port: 0,
+            hostname: "127.0.0.1",
+            async fetch(request) {
+                const body = await request.json() as (typeof receivedBodies)[number];
+                receivedBodies.push(body);
+                const encoder = new TextEncoder();
+                const thoughtEvents = [
+                    {candidates: [{content: {role: "model", parts: [{thought: true, text: "先通读本章，"}]}}]},
+                    {candidates: [{content: {role: "model", parts: [{thought: true, text: "识别出作者在提问剧情。"}]}}]},
+                ];
+                const replyEvent = {candidates: [{content: {role: "model", parts: [{text: "<reply>这一章写了兄妹之间的心结。</reply>"}]}, finishReason: "STOP"}], usageMetadata: {promptTokenCount: 20, candidatesTokenCount: 15, totalTokenCount: 35}};
+                return new Response(new ReadableStream<Uint8Array>({
+                    async start(controller) {
+                        for (const item of thoughtEvents) {
+                            controller.enqueue(encoder.encode(`data: ${JSON.stringify(item)}\n\n`));
+                        }
+                        await releaseReply.promise;
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify(replyEvent)}\n\n`));
+                        controller.close();
+                    },
+                }), {headers: {"content-type": "text/event-stream"}});
+            },
+        });
+        cleanups.push(async () => {
+            releaseReply.resolve();
+            void geminiServer.stop(true);
+        });
+
+        const geminiSettings = {
+            ...MODELS,
+            "nbook.models/providers": [{
+                id: "google-local",
+                uid: "uid-google-local",
+                template: "blank-gemini",
+                name: "Google Local",
+                baseUrl: `http://127.0.0.1:${String(geminiServer.port)}/v1beta`,
+                api: "google-generative-ai",
+                auth: "none",
+                followSource: false,
+                excluded: [],
+                models: [{id: "gemini-4-neon", enabled: true, contextWindow: 128_000, reasoning: true, efforts: ["low", "medium", "high"]}],
+            }],
+            "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" || id === "fast" ? "google-local/gemini-4-neon" : null}))},
+        };
+
+        const {talk, root, close} = await opened({settings: geminiSettings});
+        expect(await talk.configure({effort: "low"})).toBe(true);
+        const seenThinkingBeforeReply: string[] = [];
+        const {watch} = await import("vue");
+        const stopWatch = watch(talk.said, () => {
+            const current = said(talk, reqMsg.id);
+            if (current?.thinking && !current.reply) seenThinkingBeforeReply.push(current.thinking);
+        }, {flush: "sync"});
+        const reqMsg = message(ask("这一章写了什么？", [place("g1", "", {before: "星瑕推门进了客厅。"})], {task: "continue"}));
+        await tell(talk, reqMsg, "prompt");
+        await waitUntil("首字前实时收到 thinking_delta", () => seenThinkingBeforeReply.some((t) => t.includes("先通读本章")));
+        releaseReply.resolve();
+        await settled(talk, reqMsg.id);
+        stopWatch();
+
+        expect(receivedBodies).toHaveLength(1);
+        expect(receivedBodies[0]!.generationConfig?.thinkingConfig?.includeThoughts).toBe(true);
+        const done = said(talk, reqMsg.id)!;
+        expect(done).toMatchObject({
+            state: "done",
+            thinking: "先通读本章，识别出作者在提问剧情。",
+            reply: "这一章写了兄妹之间的心结。",
+            places: [{key: "g1", text: null}],
+        });
+        expect(typeof done.thinkingMs).toBe("number");
+        expect(done.thinkingMs!).toBeGreaterThanOrEqual(0);
+        await close();
+
+        // 重启日志重放：思考正文保留，但无实时 delta 时间戳时 thinkingMs 必须为 null
+        const reopened = await opened({root, settings: geminiSettings});
+        await waitUntil("重启恢复 Gemini 轮次", () => reopened.talk.said.value.length === 1);
+        expect(reopened.talk.said.value[0]!.thinking).toBe("先通读本章，识别出作者在提问剧情。");
+        expect(reopened.talk.said.value[0]!.thinkingMs).toBeNull();
+    });
+
+    test("openTalk delta 错位自愈：思考流早于 changed（index < 0）或漏片（before.length < at）时节流 reload 接回后续增量", async () => {
+        let onDelta: ((payload: {kind: "thinking" | "reply" | "place"; id: string; key?: string; at: number; text: string}) => void) | null = null;
+        let reloadCount = 0;
+        let serverState: {
+            revision: number;
+            running: boolean;
+            said: InlineSaid[];
+            sessionId: string | null;
+            title: string;
+            override: {model: string | null; effort: string | null};
+            resolved: null;
+        } = {
+            revision: 1,
+            running: false,
+            said: [],
+            sessionId: "sess-1",
+            title: "",
+            override: {model: null, effort: null},
+            resolved: null,
+        };
+        const fakeRemote = {
+            talk: async () => {
+                reloadCount += 1;
+                return {ok: true as const, value: serverState};
+            },
+            say: async () => ({ok: true as const, value: {ok: true as const}}),
+            take: async () => ({ok: true as const, value: {ok: true}}),
+            revise: async () => ({ok: true as const, value: {ok: true}}),
+            stop: async () => ({ok: true as const, value: {ok: true}}),
+            resume: async () => ({ok: true as const, value: {ok: true}}),
+            renew: async () => ({ok: true as const, value: {ok: true}}),
+            configure: async () => ({ok: true as const, value: serverState}),
+            sessions: async () => ({ok: true as const, value: []}),
+            switch: async () => ({ok: true as const, value: {ok: true}}),
+            promote: async () => ({ok: true as const, value: {ok: true as const, sessionId: "p1"}}),
+            events: {
+                changed: {subscribe: async () => () => undefined},
+                delta: {
+                    subscribe: async (_input: unknown, handler: NonNullable<typeof onDelta>) => {
+                        onDelta = handler;
+                        return () => undefined;
+                    },
+                },
+            },
+        } as unknown as TalkRemote;
+
+        const controller = new AbortController();
+        cleanups.push(async () => controller.abort());
+        const talk = openTalk(fakeRemote, null, controller.signal, "win-resync");
+        await waitUntil("初始 reload 完成", () => reloadCount === 1);
+
+        // 场景 1：首片 thinking delta 抢在 changed 之前到达（index < 0），应触发节流 reload 自愈
+        const baseItem: InlineSaid = {
+            id: "msg-r1",
+            window: "win-resync",
+            address: "project://a.md",
+            text: "问剧情",
+            task: "chat",
+            delivery: "followup",
+            state: "writing",
+            failure: null,
+            places: [],
+            reply: null,
+            thinking: "第一段思考",
+            thinkingMs: null,
+            createdAt: 1,
+        };
+        serverState = {...serverState, revision: 2, running: true, said: [baseItem]};
+        onDelta!({kind: "thinking", id: "msg-r1", at: 0, text: "第一段思考"});
+        await waitUntil("index < 0 触发自愈 reload", () => reloadCount === 2 && talk.said.value[0]?.thinking === "第一段思考");
+
+        // 场景 2：中途漏片（before.length < at），再触发一次节流 reload 同步后，后续增量无缝拼接
+        serverState = {...serverState, revision: 3, said: [{...baseItem, thinking: "第一段思考，第二段思考"}]};
+        onDelta!({kind: "thinking", id: "msg-r1", at: 11, text: "，第三段"});
+        await waitUntil("before.length < at 触发自愈 reload", () => reloadCount === 3 && talk.said.value[0]?.thinking === "第一段思考，第二段思考");
+        onDelta!({kind: "thinking", id: "msg-r1", at: 11, text: "，第三段"});
+        expect(talk.said.value[0]?.thinking).toBe("第一段思考，第二段思考，第三段");
     });
 });

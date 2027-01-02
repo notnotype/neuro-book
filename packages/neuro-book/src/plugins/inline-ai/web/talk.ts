@@ -30,6 +30,26 @@ export function openTalk(remote: TalkRemote, project: string | null, signal: Abo
         const talk = await remote.talk({project});
         if (talk.ok && !signal.aborted) state.value = talk.value;
     };
+    let resyncTimer: ReturnType<typeof setTimeout> | null = null;
+    let resyncing = false;
+    /** 思考/回复流遇到乱序早到（index < 0）或漏片错位（before.length < at）时，节流 250ms 从服务端重拉一次自愈，杜绝整轮静默断流。 */
+    const scheduleResync = (): void => {
+        if (signal.aborted || resyncTimer !== null || resyncing) return;
+        resyncTimer = setTimeout(() => {
+            resyncTimer = null;
+            if (signal.aborted) return;
+            resyncing = true;
+            void reload().finally(() => {
+                resyncing = false;
+            });
+        }, 250);
+    };
+    signal.addEventListener("abort", () => {
+        if (resyncTimer !== null) {
+            clearTimeout(resyncTimer);
+            resyncTimer = null;
+        }
+    }, {once: true});
     // 先订上再取：取之后的变化都收得到。
     const ready = (async () => {
         await Promise.all([
@@ -37,17 +57,26 @@ export function openTalk(remote: TalkRemote, project: string | null, signal: Abo
             remote.events.delta.subscribe({project}, ({kind, id, key, at, text}) => {
                 const {said} = state.value;
                 const index = said.findIndex((item) => item.id === id);
-                if (index < 0) return;
+                if (index < 0) {
+                    if (kind === "thinking" || kind === "reply") scheduleResync();
+                    return;
+                }
                 const current = said[index]!;
                 if (kind === "thinking") {
                     const before = current.thinking ?? "";
-                    if (before.length !== at) return;
+                    if (before.length !== at) {
+                        if (before.length < at) scheduleResync();
+                        return;
+                    }
                     state.value = {...state.value, said: said.with(index, {...current, thinking: before + text})};
                     return;
                 }
                 if (kind === "reply") {
                     const before = current.reply ?? "";
-                    if (before.length !== at) return;
+                    if (before.length !== at) {
+                        if (before.length < at) scheduleResync();
+                        return;
+                    }
                     state.value = {...state.value, said: said.with(index, {...current, reply: before + text})};
                     return;
                 }

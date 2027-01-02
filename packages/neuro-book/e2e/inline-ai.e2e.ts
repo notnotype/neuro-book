@@ -981,8 +981,8 @@ test("同一场对话：正在写时补充、稍后发送，停下以后留着�
     await expect.poll(disk).toBe(before);
 
     await page.locator("[data-inline-ai-dock]").first().click();
-    await page.locator("[data-inline-ai-history]").click();
-    await expect(page.locator("[data-inline-ai-said-item]").last()).toContainText("收短");
+    await page.locator("[data-inline-ai-drawer-thread]").click();
+    await expect(page.locator("[data-inline-ai-turn]").last()).toContainText("收短");
 });
 
 test("R7 呼吸式轻舱：7 任务共用下拉、模型选择器、⤢ 大框、单处存为批注、1440/900/520 零遮挡改稿末行与零重叠写作搭子", async ({page}) => {
@@ -1121,7 +1121,7 @@ test("在写作助手展开、连续多行打字、删字、切任务与收起�
     }
 });
 
-test("默认续写档提问“这一章写了什么”：默认露出实时滚动思考窗、纯回复自动展开且自动收折思考窗、0 处正文改动且可追问续写", async ({page}) => {
+test("默认续写档多轮对话与内联思考：突发思考 600ms 反闪退、原地展开思考不藏回答、多轮轻对话流一键折展、0px 滚动偏移且可追问续写", async ({page}) => {
     await setAssist("light");
     const chapterFile = join(book, CHAPTER);
     const originalFile = await readFile(chapterFile, "utf8");
@@ -1132,18 +1132,33 @@ test("默认续写档提问“这一章写了什么”：默认露出实时滚�
         await openChapter(page);
         const beforeText = await prose(page).innerText();
 
+        const scrollTopOf = () => prose(page).evaluate((root) => {
+            let scroller: HTMLElement | null = root.parentElement;
+            while (scroller !== null && (!/auto|scroll/u.test(getComputedStyle(scroller).overflowY) || scroller.scrollHeight <= scroller.clientHeight)) {
+                scroller = scroller.parentElement;
+            }
+            return scroller === null ? 0 : Math.round(scroller.scrollTop);
+        });
+        const initialScrollTop = await scrollTopOf();
+
         await page.locator("[data-inline-ai-dock]").first().click();
         await expect(page.locator("[data-inline-ai-box]")).toBeVisible();
+        // 前序用例共用同一服务端会话，若已有历史先点 `+` 新开话题，从干净 0 轮开始验证多轮轻对话流
+        const newSessionBtn = page.locator("[data-inline-ai-new-session]");
+        if (await newSessionBtn.count() > 0) {
+            await newSessionBtn.click();
+            await expect(page.locator("[data-inline-ai-drawer-thread]")).toHaveCount(0);
+        }
         await expect(page.locator("[data-inline-ai-task]")).toContainText("续写");
 
-        // 脚本：先吐 2 段思考流并暂停，验证无需点击即默认展示滚动思考带；放行后吐 `<reply>` 纯回答
+        // 1) 脚本：先吐 2 段思考流并暂停，验证无需点击即在轻对话流原地展开实时滚动思考视口；放行后吐 `<reply>` 纯回答
         await endpointControl(endpoint.control).script({
             thinking: [
                 "先梳理本章主线：星瑕办了两万块银行卡并订了草莓蛋糕。",
                 "用户是在询问本章内容概括，而非要求续写正文，应当通过 reply 直接回答。",
             ],
             chunks: [
-                "<reply>这一章写了星瑕办卡买蛋糕想弥补妹妹，",
+                "<reply>这一章写了**星瑕**办卡买蛋糕想弥补妹妹，",
                 "但星瑾因当年失联仍心存芥蒂，最终两人不欢而散。</reply>",
             ],
             pause: {after: 2, name: "live-think-e2e"},
@@ -1153,31 +1168,54 @@ test("默认续写档提问“这一章写了什么”：默认露出实时滚�
         await page.keyboard.type("这一章写了什么？");
         await page.keyboard.press("Enter");
 
-        // 1) 思考阶段：默认露出滚动思考窗（未手动点「思考」按钮），且正文 0 改动
-        const liveThink = page.locator("[data-inline-ai-live-thinking]");
+        const liveThink = page.locator("[data-inline-ai-thinking-live]");
         await expect(liveThink).toBeVisible();
         await expect(liveThink).toContainText("先梳理本章主线");
         await expect(added(page)).toHaveCount(0);
+        expect(await scrollTopOf()).toBe(initialScrollTop);
 
-        // 2) 放行进入纯回复：滚动思考窗自动收折，轻舱回复区自动呈现完整回答，正文 0 改动且不进入对照态
+        // 2) 放行进入纯回复：回复以 Markdown 排版直接落于宣纸面，600ms 反闪退结束后思考视口自动平滑折回回答正上方单行
         await fetch(`${endpoint.control}/resume`, {method: "POST", body: JSON.stringify({name: "live-think-e2e"})});
-        await expect(page.locator("[data-inline-ai-reply]")).toContainText("星瑕办卡买蛋糕想弥补妹妹");
-        await expect(page.locator("[data-inline-ai-reply]")).toContainText("两人不欢而散");
-        await expect(liveThink).toHaveCount(0);
+        const firstReply = page.locator("[data-inline-ai-reply]").first();
+        await expect(firstReply).toContainText("星瑕办卡买蛋糕想弥补妹妹");
+        await expect(firstReply).toContainText("两人不欢而散");
+        await expect(liveThink).toHaveCount(0, {timeout: 3000});
         await expect(page.locator("[data-inline-ai-review]")).toHaveCount(0);
         await expect(added(page)).toHaveCount(0);
         expect(await prose(page).innerText()).toBe(beforeText);
 
-        // 3) 顶栏可随时重开完整思考过程
-        await page.locator("[data-inline-ai-drawer-thinking]").click();
-        await expect(page.locator("[data-inline-ai-thinking]")).toContainText("而非要求续写正文");
+        // 3) 原地点击思考行展开全文：回答依然同屏可见，绝不隐藏下方回答
+        await page.locator("[data-inline-ai-thinking-toggle]").first().click();
+        await expect(page.locator("[data-inline-ai-thinking-full]").first()).toContainText("而非要求续写正文");
+        await expect(firstReply).toBeVisible();
 
-        // 4) 追问要求写入：自然切回写入正文并进入对照态
+        // 4) 第二轮短突发思考（无暂停，模拟 Gemini 突发）：思考视口在 600ms 反闪退期可见，随后折回单行；多轮连续可见且可一键折展
+        await endpointControl(endpoint.control).script({
+            thinking: ["结合上文伏笔给出一个自然推进建议。"],
+            chunks: ["<reply>可以让星瑾在收走蛋糕盒时意外看到那张小票，心里松动一丝。</reply>"],
+        });
+        await line(page).click();
+        await page.keyboard.type("后面怎么写比较好？");
+        await page.keyboard.press("Enter");
+        await expect(page.locator("[data-inline-ai-turn]")).toHaveCount(2);
+        await expect(page.locator("[data-inline-ai-reply]").nth(1)).toContainText("意外看到那张小票");
+        await expect(page.locator("[data-inline-ai-drawer-thread]")).toContainText("2 轮");
+        expect(await scrollTopOf()).toBe(initialScrollTop);
+
+        // 一键折展对话流
+        await page.locator("[data-inline-ai-drawer-thread]").click();
+        await expect(page.locator("[data-inline-ai-thread]")).toHaveCount(0);
+        await page.locator("[data-inline-ai-drawer-thread]").click();
+        await expect(page.locator("[data-inline-ai-turn]")).toHaveCount(2);
+        expect(await scrollTopOf()).toBe(initialScrollTop);
+
+        // 5) 追问要求写入：自然切回写入正文，进入对照态后自动收折对话流释放稿纸视野
         await endpointControl(endpoint.control).script("<edit id=\"1\">桌角还沾着一点化开的淡黄奶油，没人去擦。</edit>");
         await line(page).click();
         await page.keyboard.type("好，按刚才的氛围往下续写一句");
         await page.keyboard.press("Enter");
         await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+        await expect(page.locator("[data-inline-ai-thread]")).toHaveCount(0);
         await expect(added(page)).toContainText("桌角还沾着一点化开的淡黄奶油");
         await page.locator("[data-inline-ai-reject]").click();
     } finally {

@@ -133,7 +133,6 @@ const {
     versions,
     talk,
     activeChat,
-    activeThinking,
     streamingOutputReady,
     runStartedAt,
 } = session;
@@ -217,8 +216,12 @@ watch(phase, (now, before) => {
         activeDrawer.value = null;
     } else if (now === "prompt") {
         minimized.value = false;
-    } else if ((now === "streaming" || now === "review") && before === "prompt" && activeDrawer.value === "places") {
-        // 开始流式生成或进入对照态时自动收起微调抽屉，把稿纸视野还给作者（随时可点“总览”重开）。
+    } else if (now === "review") {
+        // 进入正文绿笔对照态时自动收折上部面板，把稿纸视野还给作者（顶栏仍留 `N 轮 ⌄` 随时展开回看）。
+        if (activeDrawer.value === "thread" || activeDrawer.value === "places") {
+            activeDrawer.value = null;
+        }
+    } else if (now === "streaming" && before === "prompt" && activeDrawer.value === "places") {
         activeDrawer.value = null;
     }
 }, {flush: "sync"});
@@ -227,13 +230,24 @@ watch(minimized, (now) => {
     if (now) session.hover(null);
 });
 
-// 任意模式进入纯回复流（`chat` 或续写/改写档经 `<reply>` 回答）且已吐出第一个回复字时，自动在轻舱内平滑展开回复区；思考阶段期间让给默认滚动思考带。
+// 正在生成或刚落定的最新轮次一旦吐出思考流（停底非对照）或纯回复流（任意形态），立即展开统一对话流 `thread`，杜绝思考/回复被藏死。
 watch(
-    () => [activeChat.value?.id ?? null, (activeChat.value?.reply ?? "").trim() !== ""] as const,
-    ([id, hasReply], [beforeId, hadReply]) => {
-        if (id === null || !hasReply || !docked.value || minimized.value) return;
-        if (id !== beforeId || !hadReply) {
-            activeDrawer.value = "reply";
+    () => {
+        const currentItem = said.value.findLast((item) => item.state === "writing") ?? said.value.at(-1) ?? null;
+        const hasEdited = currentItem !== null && currentItem.places.some((place) => place.text !== null && place.text.trim() !== "");
+        return [
+            currentItem?.id ?? null,
+            (currentItem?.thinking ?? "").trim() !== "",
+            (currentItem?.reply ?? "").trim() !== "" && !hasEdited,
+            currentItem?.state === "writing",
+        ] as const;
+    },
+    ([id, hasThinking, hasPureReply, writingNow], [beforeId, hadThinking, hadPureReply]) => {
+        if (id === null || minimized.value || activeDrawer.value === "queue" || phase.value === "review") return;
+        const freshReply = hasPureReply && (id !== beforeId || !hadPureReply);
+        const freshThinking = docked.value && writingNow && hasThinking && (id !== beforeId || !hadThinking);
+        if (freshReply || freshThinking) {
+            activeDrawer.value = "thread";
         }
     },
     {flush: "sync"},
@@ -643,9 +657,13 @@ function undo(): void {
 
 function handleSend(next: boolean, extra?: InlineSendExtra): void {
     const isChat = task.value === "chat";
+    const hasSelectedPassages = spots.value.some((spot) => spot.state === "cited" && spot.quote !== "");
     if (session.send(next, extra)) {
-        // 新发一轮时若之前停留在旧回复/旧思考抽屉，先收起以便实时滚动思考预览带默认现身；一旦回复吐出首字再平滑切入回复区。
-        if (isChat || activeDrawer.value === "reply") {
+        // 对话或停底无圈选提问/续写发出第 0 秒即平滑展开统一对话流，立即呈现用户泡与呼吸思考行；
+        // 有圈选改稿先收起阻塞面板，若产生思考或纯回复由上方 watcher 自动展开。
+        if (docked.value && (isChat || !hasSelectedPassages)) {
+            activeDrawer.value = "thread";
+        } else if (activeDrawer.value === "places") {
             activeDrawer.value = null;
         }
     }
@@ -658,8 +676,8 @@ function handleStop(): void {
 
 function handleSelectTask(nextTask: InlineSelectableTask): void {
     session.setTask(nextTask);
-    if (nextTask === "chat" && activeChat.value !== null) {
-        activeDrawer.value = "reply";
+    if (nextTask === "chat" && said.value.some((item) => item.state !== "queued" && item.state !== "held")) {
+        activeDrawer.value = "thread";
     }
 }
 
@@ -853,7 +871,6 @@ defineExpose({
                     :running="running"
                     :said="said"
                     :active-chat="activeChat"
-                    :active-thinking="activeThinking"
                     :streaming-output-ready="streamingOutputReady"
                     :run-started-at="runStartedAt"
                     :window="talk.window"

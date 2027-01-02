@@ -151,16 +151,12 @@
             "loadedComments": "已载入 {{count}} 条批注",
             "selectedPlaces": "已圈选 {{count}} 处",
             "overview": "总览",
-            "notes": "说明",
             "tuneNotes": "微调意见",
-            "thinkingSeconds": "思考 {{seconds}}s",
-            "thought": "思考过程",
-            "thoughtSeconds": "已思考 {{seconds}}s",
             "queue": "队列 {{count}}",
             "rush": "一键出完",
             "rushHint": "跳过逐字打出，立刻显示完整结果",
-            "reply": "Agent 回复",
-            "history": "记录 {{count}}",
+            "turns": "{{count}} 轮",
+            "turnsHint": "展开或收起对话记录",
             "newTopic": "换话题",
             "loadComments": "载入 {{count}} 条待改批注",
             "collapseHint": "收起到底条 (Esc)"
@@ -174,26 +170,21 @@
         "drawer": {
             "placesCommentsTitle": "批注微调",
             "placesOverviewTitle": "改稿处览",
-            "thinkingTitle": "思考与修改说明",
-            "thinkingWaiting": "模型正在思考这一轮改法…",
-            "thinkingEmpty": "本轮模型未返回单独的思考过程或修改说明。",
             "queueTitle": "待发队列（{{count}} 条）",
-            "queuePausedTitle": "待发队列（已暂停 · {{count}} 条）",
-            "replyTitle": "写作助手回复",
-            "replyStreaming": "正在整理回复…",
-            "replyEmpty": "还没有对话回复。"
+            "queuePausedTitle": "待发队列（已暂停 · {{count}} 条）"
         },
         "thinking": {
-            "expandFull": "展开全文"
+            "running": "正在思考 {{seconds}}s…",
+            "doneSeconds": "已思考 {{seconds}}s",
+            "donePlain": "思考过程",
+            "expandFull": "展开思考全文"
+        },
+        "thread": {
+            "label": "行内写作对话",
+            "editedSummary": "已生成 {{count}} 处正文改稿 · {{task}}"
         },
         "history": {
-            "titleWithSession": "历史对话 · {{title}}",
-            "switchSession": "切会话",
-            "empty": "这个会话还没有历史记录。",
-            "copy": "复制",
-            "statusDone": "已完成",
-            "statusStopped": "已停下",
-            "statusFailed": "未完成"
+            "copy": "复制"
         },
         "noModel": {
             "railTitle": "写作助手尚未接通模型",

@@ -66,7 +66,7 @@ export class TalkLog {
     #request: number | null = null;
     #raw = "";
     #thinkingRaw = "";
-    #requestStartedAt: number | null = null;
+    #liveRequestStartedAt: number | null = null;
     #thinkingStartedAt: number | null = null;
     #thinkingEndedAt: number | null = null;
     /** 这一轮是谁开的头。 */
@@ -215,7 +215,7 @@ export class TalkLog {
                 this.#request = request;
                 this.#raw = "";
                 this.#thinkingRaw = "";
-                this.#requestStartedAt = typeof at === "number" ? at : null;
+                this.#liveRequestStartedAt = Date.now();
                 this.#thinkingStartedAt = null;
                 this.#thinkingEndedAt = null;
                 this.#answering = [...this.#open];
@@ -250,7 +250,7 @@ export class TalkLog {
                 const rawText = partial === undefined ? "" : textOf(partial);
                 const thought = partial === undefined ? "" : thinkingOf(partial);
                 const thinking = thought.trim() === "" ? null : thought;
-                const thinkingMs = thinking === null ? null : this.#computeThinkingMs(at);
+                const thinkingMs = thinking === null ? null : this.#computeThinkingMs();
                 const afterReply = extractReply(rawText);
                 const found = rawText === "" ? new Map() : readPlaces(rawText, this.#editKeys());
                 for (const id of this.#answering) {
@@ -276,7 +276,7 @@ export class TalkLog {
                 const rawText = textOf(content);
                 const thought = thinkingOf(content);
                 const thinking = thought.trim() === "" ? null : thought;
-                const thinkingMs = thinking === null ? null : this.#computeThinkingMs(at);
+                const thinkingMs = thinking === null ? null : this.#computeThinkingMs();
                 const afterReply = extractReply(rawText);
                 const {summary} = extractSummary(afterReply.cleaned);
                 const editKeys = this.#editKeys();
@@ -400,17 +400,19 @@ export class TalkLog {
         return grown;
     }
 
-    #computeThinkingMs(eventAt?: number): number {
-        if (this.#thinkingStartedAt !== null && this.#thinkingEndedAt !== null) {
-            return Math.max(0, Math.round(this.#thinkingEndedAt - this.#thinkingStartedAt));
-        }
+    #computeThinkingMs(): number | null {
         if (this.#thinkingStartedAt !== null) {
-            return Math.max(0, Math.round(Date.now() - this.#thinkingStartedAt));
+            const end = this.#thinkingEndedAt ?? Date.now();
+            const streamSpan = Math.max(0, Math.round(end - this.#thinkingStartedAt));
+            // Gemini 等模型先在服务端内部推理，紧贴正文首字前突发吐出思考摘要导致 streamSpan 极短；
+            // 若本次实时流请求起点已知且 streamSpan < 250ms，按请求起点到思考结束补足真实耗时。
+            if (this.#liveRequestStartedAt !== null && streamSpan < 250) {
+                return Math.max(streamSpan, Math.max(0, Math.round(end - this.#liveRequestStartedAt)));
+            }
+            return streamSpan;
         }
-        if (this.#requestStartedAt !== null && typeof eventAt === "number") {
-            return Math.max(0, Math.round(eventAt - this.#requestStartedAt));
-        }
-        return 0;
+        // 日志重放阶段没有实时 delta 时间戳，返回 null（UI 显示克制的「思考过程」），绝不拿整轮输出时间造假。
+        return null;
     }
 
     #editKeys(): string[] {

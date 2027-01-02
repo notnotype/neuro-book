@@ -2495,7 +2495,7 @@ describe("同一场对话", () => {
     it("前面说过的收着，点开看得到；正在写、有话排着时不能换话题，换了就空了", async () => {
         const {editor, generations} = harness(THREE);
         await click("[data-inline-ai-dock]");
-        expect(document.querySelector("[data-inline-ai-history]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-drawer-thread]")).toBeNull();
         await cite(editor, "他掏钱，");
         await say("更笨");
         generations[0]!.finish(all("他慌忙掏钱，"));
@@ -2503,13 +2503,13 @@ describe("同一场对话", () => {
         await click("[data-inline-ai-accept]");
         await click('[data-inline-ai-undo] button[aria-label="关闭提示"]');
         await click("[data-inline-ai-dock]");
-        expect(document.querySelector("[data-inline-ai-said]")).toBeNull();
-        await click("[data-inline-ai-history]");
-        expect(find("[data-inline-ai-said-item]").textContent).toContain("更笨");
-        expect(find("[data-inline-ai-said-item]").textContent).toContain("他慌忙掏钱，");
-        await click("[data-inline-ai-renew]");
-        expect(document.querySelector("[data-inline-ai-said]")).toBeNull();
-        expect(document.querySelector("[data-inline-ai-history]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-thread]")).toBeNull();
+        await click("[data-inline-ai-drawer-thread]");
+        expect(find("[data-inline-ai-turn]").textContent).toContain("更笨");
+        expect(find("[data-inline-ai-turn]").textContent).toContain("他慌忙掏钱，");
+        await click("[data-inline-ai-new-session]");
+        expect(document.querySelector("[data-inline-ai-thread]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-drawer-thread]")).toBeNull();
     });
 
     it.each(["停下", "没写成"])("接着写的时候又圈了一句，这一轮%s：两处回到引用里；再发时圈着的原文按改写带上，接着写另成一句，全部收下一个字都不丢", async (how) => {
@@ -2675,7 +2675,7 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         generations[0]!.reply("雨檐下的停顿呼应了前文的旧伞。");
         generations[0]!.finish({outcome: "text", texts: [], reply: "雨檐下的停顿呼应了前文的旧伞。"});
         await flushPromises();
-        expect(find("[data-inline-ai-reply]").textContent).toContain("雨檐下的停顿呼应了前文的旧伞。");
+        await waitUntil("MarkdownDisplay 完成首次渲染", () => (document.querySelector("[data-inline-ai-reply]")?.textContent ?? "").includes("雨檐下的停顿呼应了前文的旧伞。"));
         expect(added(editor)).toEqual([]);
         expect(body(editor)).toBe("雨停了。\n他站在门口。");
 
@@ -2704,7 +2704,7 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         expect(slot.textContent).toContain("Claude Sonnet 4");
     });
 
-    it("严格互斥抽屉与悬停高亮：打开思考/说明抽屉会收起总览，悬停进度珠实时高亮对应正文草稿", async () => {
+    it("严格互斥面板与悬停高亮：进入对照态自动收折对话流、点开 N 轮收起总览且原地展开思考不隐藏说明、悬停进度珠高亮正文", async () => {
         const {editor, generations} = harness("雨停了。\n\n他掏钱。\n");
         select(editor, "雨停了。");
         await pressJ(editor);
@@ -2720,14 +2720,21 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         });
         await flushPromises();
 
+        // 进入对照态时自动收折对话流，释放稿纸视野
+        expect(document.querySelector("[data-inline-ai-thread]")).toBeNull();
+
         await click("[data-inline-ai-drawer-places]");
         expect(document.querySelector("[data-inline-ai-places]")).not.toBeNull();
-        expect(document.querySelector("[data-inline-ai-thinking]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-thread]")).toBeNull();
 
-        await click("[data-inline-ai-drawer-thinking]");
+        // 切到 N 轮对话流：收起总览，同时展示内联思考行与修改说明（原地点开思考不隐藏下方说明）
+        await click("[data-inline-ai-drawer-thread]");
         expect(document.querySelector("[data-inline-ai-places]")).toBeNull();
-        expect(find("[data-inline-ai-thinking]").textContent).toContain("先收紧第一句节奏");
-        expect(find("[data-inline-ai-thinking]").textContent).toContain("已按两处节奏微调完成");
+        expect(find("[data-inline-ai-reply]").textContent).toContain("已按两处节奏微调完成");
+        await click("[data-inline-ai-thinking-toggle]");
+        await flushPromises();
+        expect(find("[data-inline-ai-thinking-full]").textContent).toContain("先收紧第一句节奏");
+        expect(find("[data-inline-ai-reply]").textContent).toContain("已按两处节奏微调完成");
 
         // 悬停进度珠高亮正文草稿，移出取消高亮
         const bead2 = find<HTMLButtonElement>('[data-inline-ai-bead="2"]');
@@ -2842,13 +2849,13 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         const missingBatch = find<HTMLButtonElement>("[data-inline-ai-batch]");
         expect(missingBatch.classList.contains("markdown-ai-box__split-caret")).toBe(true);
 
-        // 悬停总览行挂上高亮后，切到思考抽屉立刻清理高亮（不残留 .nb-inline-draft-hover）
+        // 悬停总览行挂上高亮后，切到对话流面板立刻清理高亮（不残留 .nb-inline-draft-hover）
         await click("[data-inline-ai-drawer-places]");
         const placeRow2 = find<HTMLElement>('[data-inline-ai-place="2"]');
         placeRow2.dispatchEvent(new MouseEvent("mouseenter", {bubbles: true}));
         await flushPromises();
         expect(editor.view.dom.querySelector(".nb-inline-draft-hover")).not.toBeNull();
-        await click("[data-inline-ai-drawer-thinking]");
+        await click("[data-inline-ai-drawer-thread]");
         expect(editor.view.dom.querySelector(".nb-inline-draft-hover")).toBeNull();
 
         // 悬停进度珠挂上高亮后，点收起为松烟墨底条同样清理高亮
@@ -2953,7 +2960,7 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         expect(document.querySelector("[data-inline-ai-plain]")).not.toBeNull();
     });
 
-    it("默认续写档问本章内容：默认露出实时滚动思考带、纯回复流式展开同时自动收折思考带、0 处正文改动且可继续追问切回写入", async () => {
+    it("默认续写档多轮对话与内联思考：第 0 秒呼吸读秒、600ms 反闪退、原地展开思考不藏回答、进入对照态自动收折", async () => {
         const {editor, generations} = harness("星瑕办了一张两万的卡，顺手订了草莓蛋糕。\n\n星瑾没去碰那张卡。\n");
         const beforeBody = body(editor);
         await click("[data-inline-ai-dock]");
@@ -2963,32 +2970,24 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         expect(generations).toHaveLength(1);
         expect(generations[0]!.request.task).toBe("continue");
 
-        // 1) 尚未吐出思考与回复时：顶栏应呈现活跃的「正在思考…」状态，绝不死静
+        // 1) 发出第 0 秒即平滑展开对话流，呈现用户泡 + 呼吸思考行（绝不死静、无顶栏三胶囊打架）
         expect(find("[data-inline-ai-now]").textContent).toContain("正在思考");
-        expect(document.querySelector("[data-inline-ai-live-thinking]")).toBeNull();
+        expect(find("[data-inline-ai-thread]").textContent).toContain("这一章写了什么？");
+        expect(find("[data-inline-ai-thinking-toggle]").textContent).toContain("正在思考");
+        expect(document.querySelector("[data-inline-ai-thinking-live]")).toBeNull();
 
-        // 2) 思考流到达且尚未输出回复/正文：无需手动点「展开」，轻舱默认露出实时滚动思考预览带
+        // 2) 首片思考到达：原地展开 3–4 行实时滚动视口
         generations[0]!.thinking("先通读本章正文：星瑕办卡买蛋糕想弥补妹妹，却因多年失联引发隔阂。这是总结提问，应走 reply。");
         await flushPromises();
-        const liveThink = find("[data-inline-ai-live-thinking]");
-        expect(liveThink.textContent).toContain("先通读本章正文");
+        expect(find("[data-inline-ai-thinking-live]").textContent).toContain("先通读本章正文");
 
-        // 点击预览带可展开完整思考抽屉，关掉抽屉后回到默认预览带并自动滚到底部
-        await click("[data-inline-ai-live-thinking-expand]");
-        expect(document.querySelector("[data-inline-ai-thinking]")).not.toBeNull();
-        expect(document.querySelector("[data-inline-ai-live-thinking]")).toBeNull();
-        await click("[data-inline-ai-drawer-thinking]");
-        await flushPromises();
-        const reExpandedViewport = find<HTMLElement>("[data-inline-ai-live-thinking] .markdown-ai-box__live-think-viewport");
-        expect(reExpandedViewport.scrollTop).toBe(reExpandedViewport.scrollHeight);
-
-        // 3) 纯回复首字到达：思考预览带自动收折，回复区自动在轻舱展开实时流式展示
+        // 3) 模拟 Gemini 突发短思考后立刻吐出回复：600ms 反闪退期内思考视口保持可见不被瞬杀，同时下方实时显示回答
         generations[0]!.reply("这一章主要写了星瑕办卡订蛋糕想给妹妹零花钱，");
         await flushPromises();
-        expect(document.querySelector("[data-inline-ai-live-thinking]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-thinking-live]")).not.toBeNull();
         expect(find("[data-inline-ai-reply]").textContent).toContain("星瑕办卡订蛋糕");
 
-        // 4) 纯回复完成（0 处正文改动）：绝不进空对照态、正文一字未动、回复保留在轻舱、顶栏保留思考回顾胶囊
+        // 4) 纯回复完成（0 处正文改动）：600ms 反闪退结束后自动平滑折成单行 `已思考 1.2s` 原地留在回答正上方
         generations[0]!.finish({
             outcome: "text",
             texts: [null],
@@ -3000,17 +2999,45 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         expect(body(editor)).toBe(beforeBody);
         expect(added(editor)).toEqual([]);
         expect(document.querySelector("[data-inline-ai-review]")).toBeNull();
+        await waitUntil("反闪退满 600ms 后自动收折思考视口", () => document.querySelector("[data-inline-ai-thinking-live]") === null, {timeout: 2000});
+        expect(find("[data-inline-ai-thinking-toggle]").textContent).toContain("已思考 1.2s");
         expect(find("[data-inline-ai-reply]").textContent).toContain("仍介意当年的疏离");
-        expect(find("[data-inline-ai-drawer-thinking]").textContent).toContain("已思考");
 
-        // 5) 继续追问要求写入：自然切回正文续写并进入对照态
-        await write(input(), "好，接着写星瑾转身回房后的细节");
+        // 5) 原地点击 `已思考 1.2s` 展开思考全文：回答依然同屏可见，绝不隐藏回答！
+        await click("[data-inline-ai-thinking-toggle]");
+        await flushPromises();
+        expect(find("[data-inline-ai-thinking-full]").textContent).toContain("却因多年失联引发隔阂");
+        expect(find("[data-inline-ai-reply]").textContent).toContain("仍介意当年的疏离");
+
+        // 6) 多轮追问 + 一键折展对话流：两轮问答连续可见，点顶栏 `2 轮` 可一键收折与重开
+        await write(input(), "那后面怎么推进好？");
         key(input(), {key: "Enter"});
         await flushPromises();
         expect(generations).toHaveLength(2);
-        generations[1]!.finish(written("客厅里只剩空调低低的嗡鸣，蛋糕盒上的红丝带微微滑落。"));
+        generations[1]!.finish({
+            outcome: "text",
+            texts: [null],
+            reply: "可以借星瑾收拾蛋糕盒时发现小票，悄悄把心结拉近一步。",
+            thinking: "结合前文伏笔给推进建议。",
+            thinkingMs: 800,
+        });
+        await flushPromises();
+        expect(document.querySelectorAll("[data-inline-ai-turn]")).toHaveLength(2);
+        expect(find("[data-inline-ai-drawer-thread]").textContent).toContain("2 轮");
+        await click("[data-inline-ai-drawer-thread]");
+        expect(document.querySelector("[data-inline-ai-thread]")).toBeNull();
+        await click("[data-inline-ai-drawer-thread]");
+        expect(document.querySelectorAll("[data-inline-ai-turn]")).toHaveLength(2);
+
+        // 7) 追问要求写入：自然切回正文续写，进入对照态后自动收折对话流释放稿纸视野
+        await write(input(), "好，接着写星瑾转身回房后的细节");
+        key(input(), {key: "Enter"});
+        await flushPromises();
+        expect(generations).toHaveLength(3);
+        generations[2]!.finish(written("客厅里只剩空调低低的嗡鸣，蛋糕盒上的红丝带微微滑落。"));
         await flushPromises();
         expect(document.querySelector('[data-inline-ai-review="ready"]')).not.toBeNull();
+        expect(document.querySelector("[data-inline-ai-thread]")).toBeNull();
         expect(added(editor)).toEqual(["客厅里只剩空调低低的嗡鸣，蛋糕盒上的红丝带微微滑落。"]);
     });
 

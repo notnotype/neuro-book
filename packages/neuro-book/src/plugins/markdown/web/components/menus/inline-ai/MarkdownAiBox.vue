@@ -44,12 +44,12 @@ import type {MarkdownReferenceCandidate, MarkdownSkillCandidate} from "../../../
 import {INLINE_TASK_MODES, isEditTask, taskRoleFor} from "./entries";
 import type {InlineSelectableTask} from "./entries";
 import MarkdownAiFailure from "./MarkdownAiFailure.vue";
-import MarkdownAiSaid from "./MarkdownAiSaid.vue";
+import MarkdownAiThread from "./MarkdownAiThread.vue";
 import {INLINE_PRESETS} from "./presets";
 import type {InlinePresetId} from "./presets";
 import type {InlineSendExtra, InlineSpot, InlineTask} from "./session";
 
-export type InlineDrawer = "thinking" | "places" | "queue" | "history" | "reply";
+export type InlineDrawer = "thread" | "places" | "queue";
 
 /** 正看着的那一处的稿，按钮照它画。 */
 export interface BoxDraft {
@@ -88,13 +88,11 @@ const props = withDefaults(defineProps<{
     running: boolean;
     /** 对话里说过的，按先后，排着的在最后。 */
     said: readonly InlineSaid[];
-    /** 当前会话的对话模式回复（`task === "chat"`）。 */
+    /** 当前会话的对话模式回复（`task === "chat"` 或任意模式下 `<reply>` 通道）。 */
     activeChat?: InlineSaid | null;
-    /** 当前或最近一次请求的思考/修改说明记录。 */
-    activeThinking?: InlineSaid | null;
-    /** 当前流式请求是否已开始吐出正文草稿或纯回复字（用于思考结束后平滑收折默认滚动思考预览带）。 */
+    /** 当前流式请求是否已开始吐出正文草稿或纯回复字。 */
     streamingOutputReady?: boolean;
-    /** 当前运行开始时刻（`performance.now()`），用于实时思考读秒。 */
+    /** 当前运行开始时刻（`performance.now()`），用于内联思考实时读秒。 */
     runStartedAt?: number | null;
     /** 这个窗口的号；别的窗口排的话不能在这里取出来改。 */
     window: string;
@@ -132,7 +130,6 @@ const props = withDefaults(defineProps<{
     address?: string | null;
 }>(), {
     activeChat: null,
-    activeThinking: null,
     streamingOutputReady: false,
     runStartedAt: null,
     picker: null,
@@ -192,9 +189,7 @@ const {t} = useAgentText();
 const referencesHost = inject(markdownReferencesKey, null);
 
 const root = useTemplateRef<HTMLElement>("root");
-const drawerScrollRef = useTemplateRef<HTMLElement>("drawerScroll");
 const drawerBodyRef = useTemplateRef<HTMLElement>("drawerBody");
-const liveThinkScrollRef = useTemplateRef<HTMLElement>("liveThinkScroll");
 const promptRef = useTemplateRef<{
     focus(at?: "start" | "end" | "keep"): void;
     insertText(text: string): void;
@@ -411,6 +406,8 @@ const queue = computed(() => props.said.filter((item) => item.state === "queued"
 
 const hasHeldQueue = computed(() => queue.value.some((item) => item.held !== undefined));
 const past = computed(() => props.said.filter((item) => item.state === "done" || item.state === "failed" || item.state === "stopped"));
+/** 对话流里可见的全部轮次（含已完成与正在生成的轮次，排除待发队列项）。 */
+const threadItems = computed(() => props.said.filter((item) => item.state === "done" || item.state === "failed" || item.state === "stopped" || item.state === "writing"));
 
 watch(hasHeldQueue, (held, before) => {
     if (held && !before) activeDrawer.value = "queue";
@@ -436,137 +433,9 @@ watch(() => queue.value.length, (now, before) => {
     if (now === 0 && activeDrawer.value === "queue") activeDrawer.value = null;
 });
 
-watch(() => past.value.length === 0, (none) => {
-    if (none && activeDrawer.value === "history") activeDrawer.value = null;
+watch(() => threadItems.value.length === 0, (none) => {
+    if (none && activeDrawer.value === "thread") activeDrawer.value = null;
 });
-
-// ── 思考实时读秒 ──
-
-const thinkingSeconds = ref(0);
-let thinkingTimer: ReturnType<typeof setInterval> | null = null;
-
-function stopThinkingClock(): void {
-    if (thinkingTimer !== null) {
-        clearInterval(thinkingTimer);
-        thinkingTimer = null;
-    }
-}
-
-watch(
-    [() => props.phase === "streaming" || isChatStreaming.value, () => props.runStartedAt, () => props.activeThinking?.thinkingMs],
-    ([streaming, startedAt, finishedMs]) => {
-        stopThinkingClock();
-        if (!streaming) {
-            thinkingSeconds.value = finishedMs !== null && finishedMs !== undefined ? +(finishedMs / 1000).toFixed(1) : 0;
-            return;
-        }
-        const origin = startedAt ?? performance.now();
-        const update = (): void => {
-            thinkingSeconds.value = Math.max(0.1, +((performance.now() - origin) / 1000).toFixed(1));
-        };
-        update();
-        thinkingTimer = setInterval(update, 100);
-    },
-    {immediate: true},
-);
-
-const thinkingBody = computed(() => props.activeThinking?.thinking?.trim() ?? "");
-const summaryBody = computed(() => {
-    const item = props.activeThinking;
-    if (item === null || item.task === "chat") return "";
-    // 非 chat 模式下若本轮是纯 `<reply>` 回复（无改稿），回复正文已在 `reply` 区展示，不再在思考抽屉重复塞一遍。
-    if (item.places.every((place) => place.text === null)) return "";
-    return item.reply?.trim() ?? "";
-});
-
-// ── 默认实时可见的滚动思考预览带（无需手动点开「思考」抽屉） ──
-
-const showLiveThinking = computed(() =>
-    props.docked
-    && isStreamingNow.value
-    && thinkingBody.value !== ""
-    && !props.streamingOutputReady
-    && activeDrawer.value === null
-    && !showNoModelGuide.value,
-);
-/** 保留收折过渡期间的最后思考文本，避免 `.nb-ui-expand` 收折被内容提前清空而瞬跳。 */
-const shownLiveThinking = ref("");
-let liveThinkAutoFollow = true;
-let drawerAutoFollow = true;
-
-watch(showLiveThinking, (visible) => {
-    if (visible) {
-        liveThinkAutoFollow = true;
-        shownLiveThinking.value = thinkingBody.value;
-        void nextTick(() => {
-            const el = liveThinkScrollRef.value;
-            if (el !== null) el.scrollTop = el.scrollHeight;
-        });
-    }
-}, {immediate: true, flush: "sync"});
-
-watch(thinkingBody, (next) => {
-    if (showLiveThinking.value) {
-        shownLiveThinking.value = next;
-        if (liveThinkAutoFollow) {
-            void nextTick(() => {
-                const el = liveThinkScrollRef.value;
-                if (el !== null) el.scrollTop = el.scrollHeight;
-            });
-        }
-    }
-    if (activeDrawer.value === "thinking" && drawerAutoFollow) {
-        void nextTick(() => {
-            const el = drawerScrollRef.value;
-            if (el !== null) el.scrollTop = el.scrollHeight;
-        });
-    }
-}, {flush: "post"});
-
-watch(() => props.activeChat?.reply ?? "", (next) => {
-    if (next === "" || activeDrawer.value !== "reply" || !drawerAutoFollow) return;
-    void nextTick(() => {
-        const el = drawerScrollRef.value;
-        if (el !== null) el.scrollTop = el.scrollHeight;
-    });
-}, {flush: "post"});
-
-function onLiveThinkScroll(): void {
-    const el = liveThinkScrollRef.value;
-    if (el === null) return;
-    liveThinkAutoFollow = el.scrollHeight - el.scrollTop - el.clientHeight <= 12;
-}
-
-function onDrawerScroll(): void {
-    const el = drawerScrollRef.value;
-    if (el === null) return;
-    drawerAutoFollow = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
-}
-
-function onLiveThinkAfterLeave(): void {
-    if (!showLiveThinking.value) shownLiveThinking.value = "";
-}
-
-// ── 回复复制反馈 ──
-
-const replyCopied = ref(false);
-let replyCopyTimer: ReturnType<typeof setTimeout> | null = null;
-
-async function copyReply(): Promise<void> {
-    const body = props.activeChat?.reply?.trim() ?? "";
-    if (body === "") return;
-    try {
-        await navigator.clipboard?.writeText(body);
-    } catch {
-        // 剪贴板不可用时静默降级。
-    }
-    replyCopied.value = true;
-    if (replyCopyTimer !== null) clearTimeout(replyCopyTimer);
-    replyCopyTimer = setTimeout(() => {
-        replyCopied.value = false;
-        replyCopyTimer = null;
-    }, 1200);
-}
 
 let unmounted = false;
 let sending = false;
@@ -574,9 +443,7 @@ let sending = false;
 onBeforeUnmount(() => {
     unmounted = true;
     emit("hover", null);
-    stopThinkingClock();
     if (queueFlashTimer !== null) clearTimeout(queueFlashTimer);
-    if (replyCopyTimer !== null) clearTimeout(replyCopyTimer);
 });
 
 // ── 对照态与批量操作 ──
@@ -812,24 +679,23 @@ function dispatchSend(next: boolean): void {
     })();
 }
 
-// ── 互斥抽屉切换动效 ──
+// ── 互斥上部面板切换动效（thread / places / queue 三态） ──
 
 const drawerOpen = computed(() => activeDrawer.value !== null && !showNoModelGuide.value);
-/** 保留收起过渡期间的最后展开抽屉，避免 `activeDrawer -> null` 抢先卸载内容吃掉 `.nb-ui-expand` 高度收起动画。 */
+/** 保留收起过渡期间的最后展开面板，避免 `activeDrawer -> null` 抢先卸载内容吃掉 `.nb-ui-expand` 高度收起动画。 */
 const shownDrawer = ref<InlineDrawer | null>(activeDrawer.value);
 watch(activeDrawer, (now) => {
     if (now !== null) shownDrawer.value = now;
 }, {immediate: true, flush: "sync"});
-/** 空态且无展开抽屉、无思考预览带、非流式态时顶栏与输入区融为一体不画线；其余态画渐隐发丝线。 */
-const railDivided = computed(() => drawerOpen.value || showLiveThinking.value || isStreamingNow.value || props.phase !== "prompt" || cited.value.length > 0 || showNoModelGuide.value);
+/** 空态且无展开面板、非流式态时顶栏与输入区融为一体不画线；其余态画两端内缩 14px 的渐隐发丝线。 */
+const railDivided = computed(() => drawerOpen.value || isStreamingNow.value || props.phase !== "prompt" || cited.value.length > 0 || showNoModelGuide.value);
 /** 单会话且尚无历史轮次时不暴露无意义下拉与新建钮；有历史或多会话时自动显露。 */
-const hasSessionControls = computed(() => props.sessions.length > 1 || past.value.length > 0 || props.activeChat !== null);
+const hasSessionControls = computed(() => props.sessions.length > 1 || threadItems.value.length > 0);
 /** 空态顶栏右侧收起钮左侧是否存在其他按钮，决定是否显示竖隔线。 */
-const hasEmptyRailTools = computed(() => props.comments > 0 || props.activeChat !== null || thinkingBody.value !== "" || queue.value.length > 0 || past.value.length > 0);
+const hasEmptyRailTools = computed(() => props.comments > 0 || threadItems.value.length > 0 || queue.value.length > 0);
 const isMultiline = computed(() => input.value.includes("\n"));
 
 function toggleDrawer(name: InlineDrawer): void {
-    drawerAutoFollow = true;
     activeDrawer.value = activeDrawer.value === name ? null : name;
 }
 
@@ -981,7 +847,7 @@ function spotStatusLabel(spot: InlineSpot): string {
         <!-- ==================== 单处选区轻浮条顶栏（非停底态） ==================== -->
         <header v-if="!props.docked" class="markdown-ai-box__float-head" data-inline-ai-float-head>
             <div class="markdown-ai-box__float-cite">
-                <span class="markdown-ai-box__orb" :data-tone="props.phase === 'streaming' ? 'streaming' : props.phase === 'review' ? 'diff' : 'accent'" aria-hidden="true" />
+                <span class="markdown-ai-box__orb" :data-tone="isStreamingNow ? 'streaming' : props.phase === 'review' ? 'diff' : 'accent'" aria-hidden="true" />
                 <span class="markdown-ai-box__float-snippet" :title="activeSpot?.quote ?? ''">
                     {{ activeSpot?.quote ? `“${activeSpot.quote}”` : label }}
                 </span>
@@ -1000,16 +866,16 @@ function spotStatusLabel(spot: InlineSpot): string {
                     <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
                 </button>
                 <button
-                    v-if="past.length > 0"
+                    v-if="threadItems.length > 0"
                     type="button"
-                    class="markdown-ai-box__rail-btn nb-ui-focus-ring"
-                    :class="{'is-active': activeDrawer === 'history'}"
-                    :aria-expanded="activeDrawer === 'history'"
-                    data-inline-ai-history
-                    @click="toggleDrawer('history')"
+                    class="markdown-ai-box__rail-btn markdown-ai-box__turns-btn nb-ui-focus-ring"
+                    :class="{'is-open': activeDrawer === 'thread'}"
+                    :aria-expanded="activeDrawer === 'thread'"
+                    data-inline-ai-drawer-thread
+                    @click="toggleDrawer('thread')"
                 >
-                    <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
-                    <span>{{ text("ai.rail.history", {count: past.length}) }}</span>
+                    <span class="markdown-ai-box__tabular">{{ text("ai.rail.turns", {count: threadItems.length}) }}</span>
+                    <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
                 </button>
                 <button
                     v-if="past.length > 0"
@@ -1193,29 +1059,19 @@ function spotStatusLabel(spot: InlineSpot): string {
                         <span>{{ text("ai.rail.overview") }}</span>
                         <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
                     </button>
-                    <button
-                        v-if="isChatStreaming && (props.activeChat?.reply ?? '').trim() !== ''"
-                        type="button"
-                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
-                        :class="{'is-active': activeDrawer === 'reply'}"
-                        :aria-expanded="activeDrawer === 'reply'"
-                        data-inline-ai-drawer-reply
-                        @click="toggleDrawer('reply')"
-                    >
-                        <span>{{ text("ai.rail.reply") }}</span>
-                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
-                    <button
-                        type="button"
-                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
-                        :class="activeDrawer === 'thinking' ? 'is-active' : 'is-info'"
-                        :aria-expanded="activeDrawer === 'thinking'"
-                        data-inline-ai-drawer-thinking
-                        @click="toggleDrawer('thinking')"
-                    >
-                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.thinkingSeconds", {seconds: thinkingSeconds.toFixed(1)}) }}</span>
-                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
+                    <Tooltip v-if="threadItems.length > 0" :text="text('ai.rail.turnsHint')" side="top">
+                        <button
+                            type="button"
+                            class="markdown-ai-box__rail-btn markdown-ai-box__turns-btn nb-ui-focus-ring"
+                            :class="{'is-open': activeDrawer === 'thread'}"
+                            :aria-expanded="activeDrawer === 'thread'"
+                            data-inline-ai-drawer-thread
+                            @click="toggleDrawer('thread')"
+                        >
+                            <span class="markdown-ai-box__tabular">{{ text("ai.rail.turns", {count: threadItems.length}) }}</span>
+                            <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                        </button>
+                    </Tooltip>
                     <button
                         v-if="queue.length > 0"
                         type="button"
@@ -1257,17 +1113,19 @@ function spotStatusLabel(spot: InlineSpot): string {
                         <span>{{ text("ai.rail.overview") }}</span>
                         <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
                     </button>
-                    <button
-                        type="button"
-                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
-                        :class="{'is-active': activeDrawer === 'thinking'}"
-                        :aria-expanded="activeDrawer === 'thinking'"
-                        data-inline-ai-drawer-thinking
-                        @click="toggleDrawer('thinking')"
-                    >
-                        <span>{{ text("ai.rail.notes") }}</span>
-                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
+                    <Tooltip v-if="threadItems.length > 0" :text="text('ai.rail.turnsHint')" side="top">
+                        <button
+                            type="button"
+                            class="markdown-ai-box__rail-btn markdown-ai-box__turns-btn nb-ui-focus-ring"
+                            :class="{'is-open': activeDrawer === 'thread'}"
+                            :aria-expanded="activeDrawer === 'thread'"
+                            data-inline-ai-drawer-thread
+                            @click="toggleDrawer('thread')"
+                        >
+                            <span class="markdown-ai-box__tabular">{{ text("ai.rail.turns", {count: threadItems.length}) }}</span>
+                            <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                        </button>
+                    </Tooltip>
                     <button
                         v-if="queue.length > 0"
                         type="button"
@@ -1279,18 +1137,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                     >
                         <span class="markdown-ai-box__tabular">{{ text("ai.rail.queue", {count: queue.length}) }}</span>
                         <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
-                    <button
-                        v-if="past.length > 0"
-                        type="button"
-                        class="markdown-ai-box__rail-btn markdown-ai-box__hide-narrow nb-ui-focus-ring"
-                        :class="{'is-active': activeDrawer === 'history'}"
-                        :aria-expanded="activeDrawer === 'history'"
-                        data-inline-ai-history
-                        @click="toggleDrawer('history')"
-                    >
-                        <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
-                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.history", {count: past.length}) }}</span>
                     </button>
                     <span class="markdown-ai-box__rail-sep" aria-hidden="true" />
                     <Tooltip :text="text('ai.rail.collapseHint')" side="top">
@@ -1311,30 +1157,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                         <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
                     </button>
                     <button
-                        v-if="props.activeChat !== null"
-                        type="button"
-                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
-                        :class="{'is-active': activeDrawer === 'reply'}"
-                        :aria-expanded="activeDrawer === 'reply'"
-                        data-inline-ai-drawer-reply
-                        @click="toggleDrawer('reply')"
-                    >
-                        <span>{{ text("ai.rail.reply") }}</span>
-                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
-                    <button
-                        v-if="thinkingBody !== ''"
-                        type="button"
-                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
-                        :class="{'is-active': activeDrawer === 'thinking'}"
-                        :aria-expanded="activeDrawer === 'thinking'"
-                        data-inline-ai-drawer-thinking
-                        @click="toggleDrawer('thinking')"
-                    >
-                        <span class="markdown-ai-box__tabular">{{ thinkingSeconds > 0 ? text("ai.rail.thoughtSeconds", {seconds: thinkingSeconds.toFixed(1)}) : text("ai.rail.thought") }}</span>
-                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
-                    <button
                         v-if="canContinue"
                         type="button"
                         class="markdown-ai-box__rail-btn nb-ui-focus-ring"
@@ -1343,6 +1165,19 @@ function spotStatusLabel(spot: InlineSpot): string {
                     >
                         {{ text("ai.places.switchContinue") }}
                     </button>
+                    <Tooltip v-if="threadItems.length > 0" :text="text('ai.rail.turnsHint')" side="top">
+                        <button
+                            type="button"
+                            class="markdown-ai-box__rail-btn markdown-ai-box__turns-btn nb-ui-focus-ring"
+                            :class="{'is-open': activeDrawer === 'thread'}"
+                            :aria-expanded="activeDrawer === 'thread'"
+                            data-inline-ai-drawer-thread
+                            @click="toggleDrawer('thread')"
+                        >
+                            <span class="markdown-ai-box__tabular">{{ text("ai.rail.turns", {count: threadItems.length}) }}</span>
+                            <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                        </button>
+                    </Tooltip>
                     <button
                         v-if="queue.length > 0"
                         type="button"
@@ -1354,18 +1189,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                     >
                         <span class="markdown-ai-box__tabular">{{ text("ai.rail.queue", {count: queue.length}) }}</span>
                         <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
-                    <button
-                        v-if="past.length > 0"
-                        type="button"
-                        class="markdown-ai-box__rail-btn markdown-ai-box__hide-narrow nb-ui-focus-ring"
-                        :class="{'is-active': activeDrawer === 'history'}"
-                        :aria-expanded="activeDrawer === 'history'"
-                        data-inline-ai-history
-                        @click="toggleDrawer('history')"
-                    >
-                        <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
-                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.history", {count: past.length}) }}</span>
                     </button>
                     <span class="markdown-ai-box__rail-sep" aria-hidden="true" />
                     <Tooltip :text="text('ai.rail.collapseHint')" side="top">
@@ -1384,30 +1207,19 @@ function spotStatusLabel(spot: InlineSpot): string {
                         <span class="markdown-ai-box__comment-dot" aria-hidden="true" />
                         <span class="markdown-ai-box__tabular">{{ text("ai.rail.loadComments", {count: props.comments}) }}</span>
                     </button>
-                    <button
-                        v-if="props.activeChat !== null"
-                        type="button"
-                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
-                        :class="{'is-active': activeDrawer === 'reply'}"
-                        :aria-expanded="activeDrawer === 'reply'"
-                        data-inline-ai-drawer-reply
-                        @click="toggleDrawer('reply')"
-                    >
-                        <span>{{ text("ai.rail.reply") }}</span>
-                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
-                    <button
-                        v-if="thinkingBody !== ''"
-                        type="button"
-                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
-                        :class="{'is-active': activeDrawer === 'thinking'}"
-                        :aria-expanded="activeDrawer === 'thinking'"
-                        data-inline-ai-drawer-thinking
-                        @click="toggleDrawer('thinking')"
-                    >
-                        <span class="markdown-ai-box__tabular">{{ thinkingSeconds > 0 ? text("ai.rail.thoughtSeconds", {seconds: thinkingSeconds.toFixed(1)}) : text("ai.rail.thought") }}</span>
-                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
+                    <Tooltip v-if="threadItems.length > 0" :text="text('ai.rail.turnsHint')" side="top">
+                        <button
+                            type="button"
+                            class="markdown-ai-box__rail-btn markdown-ai-box__turns-btn nb-ui-focus-ring"
+                            :class="{'is-open': activeDrawer === 'thread'}"
+                            :aria-expanded="activeDrawer === 'thread'"
+                            data-inline-ai-drawer-thread
+                            @click="toggleDrawer('thread')"
+                        >
+                            <span class="markdown-ai-box__tabular">{{ text("ai.rail.turns", {count: threadItems.length}) }}</span>
+                            <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                        </button>
+                    </Tooltip>
                     <button
                         v-if="queue.length > 0"
                         type="button"
@@ -1420,18 +1232,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                         <span class="markdown-ai-box__tabular">{{ text("ai.rail.queue", {count: queue.length}) }}</span>
                         <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
                     </button>
-                    <button
-                        v-if="past.length > 0"
-                        type="button"
-                        class="markdown-ai-box__rail-btn nb-ui-focus-ring"
-                        :class="{'is-active': activeDrawer === 'history'}"
-                        :aria-expanded="activeDrawer === 'history'"
-                        data-inline-ai-history
-                        @click="toggleDrawer('history')"
-                    >
-                        <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
-                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.history", {count: past.length}) }}</span>
-                    </button>
                     <span v-if="hasEmptyRailTools" class="markdown-ai-box__rail-sep" aria-hidden="true" />
                     <Tooltip :text="text('ai.rail.collapseHint')" side="top">
                         <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
@@ -1440,42 +1240,26 @@ function spotStatusLabel(spot: InlineSpot): string {
             </div>
         </header>
 
-        <!-- ==================== 生成中默认可见的实时滚动思考预览带（思考结束吐出正文/回复后平滑自动收折） ==================== -->
-        <Transition name="nb-ui-expand" @before-enter="onDrawerBeforeEnter" @before-leave="onDrawerBeforeLeave" @after-leave="onLiveThinkAfterLeave">
-            <div v-if="showLiveThinking" class="nb-ui-expand markdown-ai-box__live-think-shell" data-inline-ai-live-thinking>
-                <div class="markdown-ai-box__live-think">
-                    <div
-                        ref="liveThinkScroll"
-                        class="markdown-ai-box__live-think-viewport"
-                        role="button"
-                        tabindex="0"
-                        :aria-label="text('ai.thinking.expandFull')"
-                        @scroll.passive="onLiveThinkScroll"
-                        @click="toggleDrawer('thinking')"
-                        @keydown.enter.prevent="toggleDrawer('thinking')"
-                    >
-                        <p class="markdown-ai-box__live-think-text">{{ shownLiveThinking }}</p>
-                    </div>
-                    <button
-                        type="button"
-                        class="markdown-ai-box__live-think-more nb-ui-focus-ring"
-                        data-inline-ai-live-thinking-expand
-                        @click="toggleDrawer('thinking')"
-                    >
-                        <span>{{ text("ai.thinking.expandFull") }}</span>
-                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                    </button>
-                </div>
-            </div>
-        </Transition>
-
-        <!-- ==================== 严格互斥抽屉区（.nb-ui-expand 平滑展开，最高 214px） ==================== -->
+        <!-- ==================== 严格互斥上部面板（thread / places / queue 三态，透明同宣纸底 + .nb-ui-expand 平滑开合） ==================== -->
         <Transition name="nb-ui-expand" @before-enter="onDrawerBeforeEnter" @before-leave="onDrawerBeforeLeave">
-            <div v-if="drawerOpen" class="nb-ui-expand markdown-ai-box__drawer-shell" :data-inline-ai-drawer="shownDrawer">
-                <div ref="drawerScroll" class="markdown-ai-box__drawer-scroll" @scroll.passive="onDrawerScroll">
-                    <div ref="drawerBody" class="markdown-ai-box__drawer-inner">
-                        <!-- 1. 多处总览 / 批注原地可编辑意见 -->
-                        <section v-if="shownDrawer === 'places'" class="markdown-ai-box__places" data-inline-ai-places>
+            <div
+                v-if="drawerOpen"
+                class="nb-ui-expand markdown-ai-box__drawer-shell"
+                :data-surface="shownDrawer === 'thread' ? 'paper' : 'subtle'"
+                :data-inline-ai-drawer="shownDrawer"
+            >
+                <div ref="drawerBody" class="markdown-ai-box__drawer-inner">
+                    <!-- 1. 统一多轮轻对话流（自带 useStreamScroll 与透明宣纸底，无通栏灰条） -->
+                    <MarkdownAiThread
+                        v-if="shownDrawer === 'thread'"
+                        :items="threadItems"
+                        :run-started-at="props.runStartedAt"
+                        :compact="!props.docked"
+                    />
+
+                    <!-- 2. 多处总览 / 批注原地可编辑意见 -->
+                    <div v-else-if="shownDrawer === 'places'" class="markdown-ai-box__drawer-scroll">
+                        <section class="markdown-ai-box__places" data-inline-ai-places>
                             <header class="markdown-ai-box__drawer-head">
                                 <span class="markdown-ai-box__drawer-title">
                                     {{ props.phase === "prompt" && fromComments ? text("ai.drawer.placesCommentsTitle") : text("ai.drawer.placesOverviewTitle") }}
@@ -1524,28 +1308,11 @@ function spotStatusLabel(spot: InlineSpot): string {
                                 </div>
                             </div>
                         </section>
+                    </div>
 
-                        <!-- 2. 思考与修改说明 -->
-                        <section v-else-if="shownDrawer === 'thinking'" class="markdown-ai-box__thinking" data-inline-ai-thinking>
-                            <header class="markdown-ai-box__drawer-head">
-                                <span class="markdown-ai-box__drawer-title">
-                                    <span class="markdown-ai-box__orb" :data-tone="props.phase === 'streaming' ? 'streaming' : 'diff'" aria-hidden="true" />
-                                    <span>{{ text("ai.drawer.thinkingTitle") }}</span>
-                                    <span v-if="effectiveModelName" class="markdown-ai-box__drawer-sub">· {{ effectiveModelName }}</span>
-                                    <span v-if="thinkingSeconds > 0" class="markdown-ai-box__drawer-sub markdown-ai-box__tabular">({{ thinkingSeconds.toFixed(1) }}s)</span>
-                                </span>
-                            </header>
-                            <div class="markdown-ai-box__drawer-content">
-                                <p v-if="summaryBody !== ''" class="markdown-ai-box__summary-text">{{ summaryBody }}</p>
-                                <p v-if="thinkingBody !== ''" class="markdown-ai-box__thinking-text">{{ thinkingBody }}</p>
-                                <p v-if="summaryBody === '' && thinkingBody === ''" class="markdown-ai-box__drawer-empty">
-                                    {{ props.phase === "streaming" ? text("ai.drawer.thinkingWaiting") : text("ai.drawer.thinkingEmpty") }}
-                                </p>
-                            </div>
-                        </section>
-
-                        <!-- 3. 队列管理（复用 AgentQueuedMessages） -->
-                        <section v-else-if="shownDrawer === 'queue'" class="markdown-ai-box__queue-drawer" data-inline-ai-queue>
+                    <!-- 3. 队列管理（复用 AgentQueuedMessages） -->
+                    <div v-else-if="shownDrawer === 'queue'" class="markdown-ai-box__drawer-scroll">
+                        <section class="markdown-ai-box__queue-drawer" data-inline-ai-queue>
                             <header class="markdown-ai-box__drawer-head">
                                 <span class="markdown-ai-box__drawer-title">
                                     {{ hasHeldQueue ? text("ai.drawer.queuePausedTitle", {count: queue.length}) : text("ai.drawer.queueTitle", {count: queue.length}) }}
@@ -1559,39 +1326,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                                     @remove="(id) => emit('discard', id)"
                                     @continue="emit('resume')"
                                 />
-                            </div>
-                        </section>
-
-                        <!-- 4. 多行完整可读历史（MarkdownAiSaid） -->
-                        <MarkdownAiSaid
-                            v-else-if="shownDrawer === 'history'"
-                            :said="past"
-                            :renewable="!props.running && queue.length === 0 && props.phase === 'prompt'"
-                            :session-title="props.sessionTitle"
-                            :sessions="props.sessions"
-                            :active-session-id="props.sessionId"
-                            @renew="emit('renew')"
-                            @switch-session="(id) => emit('switchSession', id)"
-                        />
-
-                        <!-- 5. 对话模式舱内回复 -->
-                        <section v-else-if="shownDrawer === 'reply'" class="markdown-ai-box__reply" data-inline-ai-reply>
-                            <header class="markdown-ai-box__drawer-head">
-                                <span class="markdown-ai-box__drawer-title">
-                                    <span>{{ text("ai.drawer.replyTitle") }}</span>
-                                    <span v-if="effectiveModelName" class="markdown-ai-box__drawer-sub">· {{ effectiveModelName }}</span>
-                                </span>
-                                <div class="markdown-ai-box__drawer-head-actions">
-                                    <Button v-if="(props.activeChat?.reply ?? '').trim() !== ''" size="xs" variant="ghost" @click="void copyReply()">
-                                        {{ replyCopied ? text("ai.lost.copied") : text("ai.history.copy") }}
-                                    </Button>
-                                </div>
-                            </header>
-                            <div class="markdown-ai-box__drawer-content">
-                                <p v-if="(props.activeChat?.reply ?? '').trim() !== ''" class="markdown-ai-box__reply-text">{{ props.activeChat?.reply }}</p>
-                                <p v-else class="markdown-ai-box__drawer-empty">
-                                    {{ isChatStreaming ? text("ai.drawer.replyStreaming") : text("ai.drawer.replyEmpty") }}
-                                </p>
                             </div>
                         </section>
                     </div>
@@ -2068,7 +1802,6 @@ function spotStatusLabel(spot: InlineSpot): string {
     --cabin-primary-hover: color-mix(in srgb, var(--status-danger) 74%, var(--text-main));
     --cabin-primary-fg: var(--text-inverse);
     --cabin-primary-shadow: 0 1px 3px color-mix(in srgb, var(--status-danger) 26%, transparent);
-    --cabin-drawer-bg: color-mix(in srgb, var(--bg-subtle) 92%, var(--bg-main));
     --cabin-bead-bg: color-mix(in srgb, var(--shadow-color) 7.5%, transparent);
 
     display: flex;
@@ -2086,7 +1819,6 @@ function spotStatusLabel(spot: InlineSpot): string {
     --cabin-primary-hover: color-mix(in srgb, var(--status-danger) 86%, var(--bg-panel));
     --cabin-primary-fg: var(--text-inverse);
     --cabin-primary-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 36%, transparent);
-    --cabin-drawer-bg: color-mix(in srgb, var(--bg-panel) 78%, var(--bg-input));
     --cabin-bead-bg: color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 
@@ -2110,7 +1842,6 @@ function spotStatusLabel(spot: InlineSpot): string {
 
 .markdown-ai-box__rail[data-divided]::after,
 .markdown-ai-box__float-head::after,
-.markdown-ai-box__live-think-shell::after,
 .markdown-ai-box__drawer-shell::after {
     position: absolute;
     right: 14px;
@@ -2302,9 +2033,16 @@ function spotStatusLabel(spot: InlineSpot): string {
         opacity var(--motion-fast) var(--ease-layout);
 }
 
-.markdown-ai-box__rail-btn.is-active .markdown-ai-box__chevron {
+.markdown-ai-box__rail-btn.is-active .markdown-ai-box__chevron,
+.markdown-ai-box__turns-btn.is-open .markdown-ai-box__chevron {
     opacity: 1;
     transform: rotate(180deg);
+}
+
+/* 顶栏对话流折展按钮：极轻克制，展开仅柔和加深字色并转箭头，绝不用重红底胶囊抢戏 */
+.markdown-ai-box__turns-btn.is-open {
+    color: var(--text-main);
+    font-weight: var(--weight-medium);
 }
 
 .markdown-ai-box__session-trigger {
@@ -2376,71 +2114,14 @@ function spotStatusLabel(spot: InlineSpot): string {
     color: var(--cabin-primary-fg);
 }
 
-/* ── 默认实时滚动思考预览带（2–3 行柔底墨痕视口，顶部极轻渐隐遮罩，零信息重复、零 border-left 色条） ── */
-.markdown-ai-box__live-think-shell {
-    position: relative;
-    background: var(--cabin-drawer-bg);
-}
-
-.markdown-ai-box__live-think {
-    position: relative;
-    display: flex;
-    min-height: 0;
-    align-items: flex-end;
-    gap: 8px;
-    padding: 6px 10px 8px 14px;
-}
-
-.markdown-ai-box__live-think-more {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 3px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: var(--radius-tag);
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout);
-}
-
-.markdown-ai-box__live-think-more:hover {
-    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-main);
-}
-
-.markdown-ai-box__live-think-viewport {
-    min-width: 0;
-    flex: 1;
-    max-height: 56px;
-    overflow-y: auto;
-    cursor: pointer;
-    scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, var(--text-main) 30%, var(--text-main) 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, var(--text-main) 30%, var(--text-main) 100%);
-}
-
-.markdown-ai-box__live-think-viewport::-webkit-scrollbar {
-    display: none;
-}
-
-.markdown-ai-box__live-think-text {
-    margin: 0;
-    color: color-mix(in srgb, var(--text-secondary) 82%, var(--text-muted));
-    font-size: var(--text-xs);
-    line-height: 1.54;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-/* ── 互斥抽屉区 ── */
+/* ── 互斥上部面板区（thread 彻底透明与宣纸浑然一体，places/queue 极清透微底，无通栏灰条） ── */
 .markdown-ai-box__drawer-shell {
     position: relative;
-    background: var(--cabin-drawer-bg);
+    background: transparent;
+}
+
+.markdown-ai-box__drawer-shell[data-surface="subtle"] {
+    background: color-mix(in srgb, var(--bg-subtle) 42%, transparent);
 }
 
 .markdown-ai-box__drawer-scroll {
@@ -2465,7 +2146,7 @@ function spotStatusLabel(spot: InlineSpot): string {
     gap: 8px;
     min-height: 28px;
     padding: 6px 10px 4px 14px;
-    background: var(--cabin-drawer-bg);
+    background: color-mix(in srgb, var(--bg-panel) 84%, var(--bg-subtle));
     color: var(--text-muted);
     font-size: var(--text-2xs);
 }
@@ -2479,26 +2160,8 @@ function spotStatusLabel(spot: InlineSpot): string {
     font-weight: var(--weight-medium);
 }
 
-.markdown-ai-box__drawer-sub {
-    color: var(--text-muted);
-    font-weight: var(--weight-normal);
-}
-
-.markdown-ai-box__drawer-head-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-
 .markdown-ai-box__drawer-content {
     padding: 2px 10px 10px 14px;
-}
-
-.markdown-ai-box__drawer-empty {
-    margin: 0;
-    padding: 4px 0;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
 }
 
 /* 多处总览 & 批注原地可编辑意见 */
@@ -2625,30 +2288,6 @@ function spotStatusLabel(spot: InlineSpot): string {
 .markdown-ai-box__place-status[data-state="missing"] {
     background: var(--status-warning-bg);
     color: var(--status-warning);
-}
-
-.markdown-ai-box__thinking-text,
-.markdown-ai-box__summary-text,
-.markdown-ai-box__reply-text {
-    margin: 0;
-    font-size: var(--text-xs);
-    line-height: 1.64;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-.markdown-ai-box__thinking-text {
-    color: var(--text-secondary);
-}
-
-.markdown-ai-box__summary-text {
-    margin-bottom: 6px;
-    color: var(--text-main);
-    font-weight: var(--weight-medium);
-}
-
-.markdown-ai-box__reply-text {
-    color: var(--text-main);
 }
 
 /* ── 没接模型引导 ── */
