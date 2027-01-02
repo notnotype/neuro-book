@@ -66,7 +66,7 @@ onUnmounted(() => store.dispose());
     height: 420px;
     border-radius: 12px;
     background: var(--bg-panel);
-    box-shadow: var(--elevation-panel, var(--elevation-paper));
+    box-shadow: var(--elevation-paper);
     overflow: hidden;
 }
 </style>

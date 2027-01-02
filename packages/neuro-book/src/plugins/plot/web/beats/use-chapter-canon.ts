@@ -11,15 +11,20 @@ import type {ComputedRef, Ref} from "vue";
 
 import type {PluginRecord, StoryChange, TellingItem} from "@notnotype/nb-canon/schema";
 
-import {buildNameIndex, ENTRY_KINDS, NAME_KINDS} from "nbook/plugins/canon/shared/contracts";
+import {buildNameIndex, ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 import type {CanonNamedEntry, CanonNameRules, CanonOutputs, EntriesItem} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import {ENTRY_TYPES, MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import type {PlotAuthorClient} from "../author";
 import type {PlotText} from "../text";
+import {DEFAULT_NAME_RULES} from "./chapter-canon-types";
+import type {ChapterCanonSource, ProseTermHit} from "./chapter-canon-types";
 import type {ReadPhase} from "./chapter-plot-reads";
 import type {PlotBeatsSharedStore} from "./shared-store";
+
+export {DEFAULT_NAME_RULES};
+export type {ChapterCanonSource, ProseTermHit};
 
 /** 不在「设定」页签重复展示的种类：人物/身份归「人物」，伏笔归「伏笔」，知识点归人物与细纲，目标为隐藏类，剧情线为旧原型残留。 */
 export const EXCLUDED_CANON_KINDS: ReadonlySet<string> = new Set([
@@ -44,23 +49,6 @@ const KIND_ORDER: readonly string[] = [
     "概念",
     "底稿",
 ];
-
-export const DEFAULT_NAME_RULES: CanonNameRules = {
-    aliases: true,
-    kinds: [...NAME_KINDS],
-    skipCommon: true,
-    always: [],
-    never: [],
-};
-
-/** 一次正文命中：带原文件 UTF-16 区间（供 `revealHit` 精准定位）与正文段号。 */
-export interface ProseTermHit {
-    readonly rawStart: number;
-    readonly rawEnd: number;
-    readonly matchedText: string;
-    readonly paragraph: number;
-    readonly offset: number;
-}
 
 export interface CanonFieldRow {
     readonly label: string;
@@ -102,13 +90,6 @@ export interface ChapterCanonData {
     readonly rest: readonly CanonSpecimen[];
     readonly all: readonly CanonSpecimen[];
     readonly kinds: readonly string[];
-}
-
-export interface ChapterCanonSource {
-    /** 读取本章正文（优先编辑器内存实时文本，未打开回退磁盘文件）。 */
-    readonly readProse?: (chapter: string) => Promise<string | null>;
-    /** 读取项目正文设定词规则（来自 `nameSettings`）；未提供时走默认规则。 */
-    readonly nameRules?: () => CanonNameRules;
 }
 
 /** 跳过文件开头可选的 YAML frontmatter，返回正文在原文本中的起始 UTF-16 偏移。 */

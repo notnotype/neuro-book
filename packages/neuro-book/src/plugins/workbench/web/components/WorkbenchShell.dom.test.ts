@@ -78,7 +78,7 @@ const SCENES: ReadonlyArray<SceneEntry> = [
             showStatusBar: true,
             agentMode: "floating",
             hideEditorTabs: true,
-        },
+        } as const,
     },
 ].sort((a, b) => a.order - b.order);
 
@@ -295,7 +295,7 @@ function createFixture(initialMode: WorkbenchMode = "scene", initialSceneId = WR
     const views: ViewSource = {
         delivery: () => ({kind: "available"}),
         load: async () => ({status: "loaded", component: DummySidebarView}),
-        retry: async () => ({ok: true}),
+        retry: async () => ({status: "activated"}),
     };
 
     const chrome: ShellChrome = {

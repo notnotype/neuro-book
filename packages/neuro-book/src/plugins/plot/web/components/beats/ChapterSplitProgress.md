@@ -1,6 +1,7 @@
 ---
 标签: [state:inject, env:timer]
 别名: ["拆分进度"]
+验证入口: ChapterCheatView
 ---
 
 # ChapterSplitProgress

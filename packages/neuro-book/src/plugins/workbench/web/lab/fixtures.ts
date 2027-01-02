@@ -13,6 +13,7 @@ import {withWorkbenchText} from "./workbench-text";
 import type ThemeSettingsPage from "nbook/plugins/workbench/web/components/theme-editor/ThemeSettingsPage.vue";
 import type WorkbenchNotificationsView from "nbook/plugins/workbench/web/components/WorkbenchNotificationsView.vue";
 import type WorkbenchStatusBar from "nbook/plugins/workbench/web/components/WorkbenchStatusBar.vue";
+import type WorkbenchSceneBottomBar from "nbook/plugins/workbench/web/components/WorkbenchSceneBottomBar.vue";
 import type TitlebarBookButton from "nbook/plugins/workbench/web/components/TitlebarBookButton.vue";
 import type WorkbenchTitleBar from "nbook/plugins/workbench/web/components/WorkbenchTitleBar.vue";
 import type WorkbenchSceneBar from "nbook/plugins/workbench/web/components/WorkbenchSceneBar.vue";
@@ -552,5 +553,15 @@ export const fixtures: LabFixture[] = [
             ];
         })(),
         load: async () => withWorkbenchText(createSubjectFixture<typeof WorkbenchViewFrame>((await import("nbook/plugins/workbench/web/components/WorkbenchViewFrame.vue")).default, {events: ["retry-entry", "reload", "retry-render", "render-error"], class: "h-full w-full"})),
+    }),
+    defineLabFixture<typeof WorkbenchSceneBottomBar>({
+        component: "WorkbenchSceneBottomBar",
+        scenes: [
+            {id: "writing", label: "写作场景：禅模式、写作统计与底部面板开关", input: {props: {zen: {disabledReason: null}, statsAvailable: true, panelHidden: true}}},
+            {id: "activity", label: "带后台任务提示与未读通知铃铛", input: {props: {zen: {disabledReason: null}, statsAvailable: true, panelHidden: false, activity: {kind: "workflow", label: "1 待裁", title: "工作流：1 项待裁定", icon: "i-lucide-workflow", tone: "warn"}, unreadNotifications: 2}}},
+            {id: "zen-disabled", label: "未打开正文时禅模式禁用", input: {props: {zen: {disabledReason: "先打开一章正文"}, statsAvailable: true, panelHidden: true}}},
+            {id: "english", label: "英文界面", input: {props: {zen: {disabledReason: null}, statsAvailable: true, panelHidden: true, unreadNotifications: 1}}},
+        ],
+        load: async () => withWorkbenchText(createSubjectFixture<typeof WorkbenchSceneBottomBar>((await import("nbook/plugins/workbench/web/components/WorkbenchSceneBottomBar.vue")).default, {events: ["toggle-zen", "open-stats", "toggle-panel", "open-activity", "open-notifications"], class: "w-full"}), ["english"]),
     }),
 ];

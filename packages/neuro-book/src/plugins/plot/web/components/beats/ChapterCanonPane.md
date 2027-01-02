@@ -1,6 +1,7 @@
 ---
 标签: [state:local, state:inject, env:timer]
 别名: ["设定", "词条博物签", "Chapter Canon"]
+验证入口: ChapterCheatView
 ---
 
 # ChapterCanonPane

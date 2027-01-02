@@ -475,7 +475,6 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     provideService(quickPickKey, palettes.quickPick),
                     provideService(notificationsKey, {notify: (input) => notifications.notify(input)}),
                     provideService(editorPanelsKey, editorPanels),
-                    provideService(externalQuotaSlotKey, externalQuotaSlot),
                     provideService(workbenchCatalogKey, createWorkbenchCatalog({
                         document: () => layout.current.value?.actions.document() ?? null,
                         views: views.catalog,
@@ -484,6 +483,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                         viewTitleItems: context.declarations.list<ViewTitleItemDeclaration>(WORKBENCH_VIEW_TITLE_POINT),
                         text: resolverFor(() => displayLocale(settings), text),
                     })),
+                    provideService(externalQuotaSlotKey, externalQuotaSlot),
                 ],
                 receivers: {[WORKBENCH_THEMES_POINT]: themes.receiver(), [WORKBENCH_THEME_SCENES_POINT]: themes.sceneReceiver(), [WORKBENCH_PAGES_POINT]: pages.receiver(), [WORKBENCH_VIEWS_POINT]: views.receiver(), [WORKBENCH_EDITOR_AREA_POINT]: editorArea.receiver(), [WORKBENCH_STATUSBAR_ITEMS_POINT]: statusItems.receiver(), [WORKBENCH_TITLEBAR_ITEMS_POINT]: titleItems.receiver(), [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: activityItems.receiver(), [WORKBENCH_ACCOUNT_POINT]: account.receiver, [WORKBENCH_OVERLAYS_POINT]: overlays.receiver(), [WORKBENCH_COMPANIONS_POINT]: companions.receiver(), [WORKBENCH_HOME_POINT]: homeSlot.receiver(), [WORKBENCH_TITLEBAR_BOOK_POINT]: titlebarBook.receiver(), [WORKBENCH_TITLEBAR_MENU_POINT]: titlebarMenu.receiver(), [WORKBENCH_VIEW_TITLE_POINT]: viewTitle.receiver()},
                 contributions: {

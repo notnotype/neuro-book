@@ -1,6 +1,7 @@
 ---
 标签: [state:local, state:inject, env:portal]
 别名: ["换版先问"]
+验证入口: ChapterCheatView
 ---
 
 # ChapterSwapAsk

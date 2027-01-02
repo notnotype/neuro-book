@@ -691,7 +691,7 @@ export const agentConversationViewScenes: Scene[] = [
     },
     ...botWelcomeScenes(),
     ...roleRowScenes(),
-    ...(() => {
+    ...((): Scene[] => {
         const providerIcon = (key: string, fallback: string) => ({kind: "key" as const, set: "provider" as const, key, fallback});
         const fullFaultComposer = (patch: Partial<AgentConversationContext["composer"]>): AgentConversationContext["composer"] => ({
             ...conversationContext().composer,

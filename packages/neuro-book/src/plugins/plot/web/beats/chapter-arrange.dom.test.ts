@@ -358,7 +358,7 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: true});
         const strands = memoryArrangeStrands();
         const wrapper = mount(ChapterArrangePage, {
-            props: {reads, beatsStore: store, state, client, strands, island, chapterWords: {counts: () => counts, want: (chapters: readonly string[]) => wanted.push([...chapters])}},
+            props: {reads, beatsStore: store, state, client, strands, island, chapterWords: {counts: () => counts, want: (chapters: readonly string[]) => wanted.push([...chapters]), addressOf: async () => null}},
             global: {provide: provideText(port)},
             attachTo: document.body,
         });

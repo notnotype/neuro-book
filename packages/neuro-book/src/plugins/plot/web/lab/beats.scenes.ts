@@ -229,7 +229,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ArrangeIslandFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "visibleChapters" | "headSlots" | "follow" | "draftPlace" | "places" | "firstChapter" | "writing" | "onOpenModels" | "initialState">>({
+    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "visibleChapters" | "headSlots" | "follow" | "draftPlace" | "places" | "firstChapter" | "writing" | "onOpenModels" | "initialState" | "canonSource">>({
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
@@ -302,8 +302,8 @@ export const beatFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof ChapterNotes, "cards" | "fresh" | "notes" | "at">>({
         component: "ChapterNotes",
         scenes: [
-            {id: "notes", label: "两条：整章的、没处挂的", input: {props: {}}},
-            {id: "notes-writing", label: "下面正在写一条", input: {props: {}}},
+            {id: "notes", label: "两条：整章的、没处挂的", input: {props: {blocked: null}}},
+            {id: "notes-writing", label: "下面正在写一条", input: {props: {blocked: null}}},
         ],
         load: async () => chapterPart((await import("../components/beats/ChapterNotes.vue")).default, (parts, text, scene) => parts.notes(text, scene), []),
     }),
@@ -457,8 +457,8 @@ export const beatFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof ChapterBriefCard, "state" | "beatText" | "active">>({
         component: "ChapterBriefCard",
         scenes: [
-            {id: "none", label: "收着，点开就拼", input: {model: {open: false}}},
-            {id: "failed", label: "没拼成", input: {model: {open: true}}},
+            {id: "none", label: "收着，点开就拼", input: {props: {mode: "card"}, model: {open: false}}},
+            {id: "failed", label: "没拼成", input: {props: {mode: "card"}, model: {open: true}}},
         ],
         load: async () => (await import("./ChapterLoopFixture.vue")).default,
     }),

@@ -560,7 +560,6 @@ describe("单树非破坏场景投影", () => {
             removed: withPanel.removedPanels,
             unboundedAuxiliaryBar: withPanel.unboundedAuxiliaryBar,
             hideAuxiliaryRail: withPanel.hideAuxiliaryRail,
-            allowStageRailFallback: withPanel.allowStageRailFallback,
             auxiliaryLeading: withPanel.auxiliaryLeading,
         }));
         const withPanelResult = createGrid<string>(withPanelProj.input, {sashSize: withPanelProj.sashSize}).layout(extent);
@@ -639,7 +638,7 @@ describe("单树非破坏场景投影", () => {
             auxView: {[WRITING_SCENE_ID]: "nbook.plot.chapter-cheat"},
             arrangement: {
                 [WRITING_SCENE_ID]: {
-                    aux: {form: "island"},
+                    aux: {form: "island", position: null},
                     parts: {
                         "nbook.plot.chapter-outline": {form: "float", position: {x: 420, y: 120}},
                         "nbook.plot.chapter-beats": {form: "float", position: {x: 520, y: 140}},

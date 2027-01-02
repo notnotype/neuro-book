@@ -265,7 +265,9 @@ export function createSettingsHost(options: SettingsHostOptions): SettingsHost {
             setEntry(section.plugin, "available", null);
             generation += 1;
             const implementation: SettingsPageImplementation = {load};
-            const handle = {capability: SETTINGS_PAGES_POINT, id: sectionId, plugin: section.plugin, entry: "browser", generation, kind: "entry" as const, declaration: section.declaration, published: true, implementation: () => {
+            const declaration = pages.find((page) => page.id === sectionId)?.declaration
+                ?? (completePageDeclaration({id: sectionId, plugin: section.plugin, declaration: section.declaration}) as SettingsPageDeclaration);
+            const handle = {capability: SETTINGS_PAGES_POINT, id: sectionId, plugin: section.plugin, entry: "browser", generation, kind: "entry" as const, declaration, published: true, implementation: () => {
                 if (!handle.published) throw new Error("句柄已撤回");
                 return implementation;
             }};

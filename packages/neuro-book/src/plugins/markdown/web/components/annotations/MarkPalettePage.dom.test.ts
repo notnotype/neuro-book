@@ -8,6 +8,7 @@ import {afterEach, expect, it} from "vitest";
 import {h} from "vue";
 
 import SettingsWindow from "nbook/plugins/settings/web/components/SettingsWindow.vue";
+import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import {createSettingsPageScene} from "nbook/plugins/settings/web/lab/page-scene";
 import type {SettingsPageSceneOptions} from "nbook/plugins/settings/web/lab/page-scene";
 import {createSettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
@@ -175,7 +176,7 @@ it("键盘调浓淡后点设置窗口“全部还原”：样张、配色卡、�
     const settings = host.service("nbook.markdown");
     const look = createMarkLookPort(settings);
     host.publish(PALETTE_SECTION, async () => ({
-        render: (context) => h(MarkPalettePage, {context, settings, look}),
+        render: (context: SettingsPageContext) => h(MarkPalettePage, {context, settings, look}),
     }));
     host.window.openWindow({section: PALETTE_SECTION});
     const wrapper = mount(SettingsWindow, {props: {window: host.window}, global: {provide: provideText(host.text)}, attachTo: document.body});

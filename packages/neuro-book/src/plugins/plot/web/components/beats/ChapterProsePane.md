@@ -1,6 +1,7 @@
 ---
 标签: [state:inject, state:controlled]
 别名: ["稿子", "几版正文", "Drafts"]
+验证入口: ChapterCheatView
 ---
 
 # ChapterProsePane

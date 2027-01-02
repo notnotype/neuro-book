@@ -1,6 +1,6 @@
 ---
-标签:
-  - state:inject
+标签: [state:inject]
+验证入口: ChapterCheatView
 ---
 
 # ChapterCanonCard

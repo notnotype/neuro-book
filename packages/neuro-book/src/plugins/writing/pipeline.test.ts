@@ -579,7 +579,7 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
                 chapterId: "ch-lock-role",
                 chapterPath: "ch.md",
                 outline: "测试",
-                preset: "fast",
+                preset: "fast_single",
             }),
         ).toMatchObject({ok: false, code: "unknown-model", role: "prose"});
         scene.model.brokenRoles.delete("prose");
