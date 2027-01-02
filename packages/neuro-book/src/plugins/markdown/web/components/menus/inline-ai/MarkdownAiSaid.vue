@@ -181,7 +181,7 @@ onMounted(async () => {
     justify-content: space-between;
     gap: 8px;
     padding: 6px 10px 4px 14px;
-    background: var(--surface-subtle-on-paper);
+    background: var(--cabin-drawer-bg, var(--surface-subtle-on-paper));
     color: var(--text-muted);
     font-size: var(--text-2xs);
 }

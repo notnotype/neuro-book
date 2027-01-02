@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 稿纸底缘的 38px 温润象牙玉镇/沉暖抬升玉匣收起条（同名 .md）：4 种活态（待命 / 批注待改 / 生成中收起+微型停下 / 改稿待收）。 */
+/** 稿纸底缘的 38px 温润亚麻纸镇收起条（乙·暖陶宣纸，同名 .md）：4 种活态（待命赤陶朱批 / 批注待改 / 生成中收起+微型停下 / 改稿待收）。 */
 import {computed} from "vue";
 
 import {Tooltip} from "@notnotype/nb-ui/components";
@@ -148,30 +148,35 @@ const ariaLabel = computed(() => {
 
 <style scoped>
 /*
- * 稿纸底缘 38px 温润器物收起条（零字面颜色、零字面时长、亮暗分档）：
- * 亮态：宣纸玉镇（90% 净象牙白 + 8px 薄糊 + 暖纸柔影 + 浅晕瓷印）；
- * 暗态：沉暖抬升玉匣（88% 抬升底色 + 13% 柔环 + 浅晕瓷印），稳稳浮于暗稿纸之上。
+ * 稿纸底缘 38px 温润亚麻纸镇收起条（乙·暖陶宣纸，零字面颜色、零字面时长、亮暗分档）：
+ * 亮态：沉一档温润亚麻暖米纸 + 赤陶朱批浅晕瓷印 + 暖纸柔影；
+ * 暗态：温润深陶褐抬升玉匣 + 珊瑚朱浅晕瓷印 + 柔暖微边，稳稳浮于暗稿纸之上。
  */
 .markdown-ai-dock {
-    --dock-bg: color-mix(in srgb, var(--surface-elevated, var(--bg-input)) 90%, var(--bg-sidebar) 10%);
+    --dock-bg: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--bg-subtle) 70%, var(--bg-main)),
+        color-mix(in srgb, var(--bg-main) 55%, var(--bg-hover))
+    );
     --dock-fg: var(--text-main);
     --dock-muted: var(--text-muted);
-    --dock-divider: color-mix(in srgb, var(--text-main) 10%, transparent);
-    --dock-bevel-top: color-mix(in srgb, var(--bg-input) 92%, transparent);
-    --dock-keycap-bg: color-mix(in srgb, var(--text-main) 5%, transparent);
-    --dock-keycap-border: color-mix(in srgb, var(--text-main) 8%, transparent);
+    --dock-divider: color-mix(in srgb, var(--shadow-color) 14%, transparent);
+    --dock-bevel-top: color-mix(in srgb, var(--bg-input) 88%, transparent);
+    --dock-bevel-bottom: color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    --dock-keycap-bg: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+    --dock-keycap-border: color-mix(in srgb, var(--shadow-color) 18%, transparent);
     --dock-keycap-fg: var(--text-muted);
 
-    /* 四活态浅晕瓷印（亮态 11%–14% 浅底 + 同色极淡内环） */
-    --dock-signet-bg: color-mix(in srgb, var(--accent-main) 11%, var(--bg-panel));
-    --dock-signet-ring: color-mix(in srgb, var(--accent-main) 18%, transparent);
-    --dock-signet-fg: var(--accent-text);
+    /* 四活态浅晕瓷印（亮态：待命赤陶朱批呼应正文人名朱批，批注/生成/待收分别走琥珀/青/翡翠） */
+    --dock-signet-bg: color-mix(in srgb, var(--status-danger) 12%, transparent);
+    --dock-signet-ring: color-mix(in srgb, var(--status-danger) 24%, transparent);
+    --dock-signet-fg: color-mix(in srgb, var(--status-danger) 88%, var(--text-main));
     --dock-signet-diff-bg: color-mix(in srgb, var(--status-success) 12%, transparent);
-    --dock-signet-diff-ring: color-mix(in srgb, var(--status-success) 20%, transparent);
-    --dock-signet-annot-bg: color-mix(in srgb, var(--status-warning) 12%, transparent);
-    --dock-signet-annot-ring: color-mix(in srgb, var(--status-warning) 20%, transparent);
+    --dock-signet-diff-ring: color-mix(in srgb, var(--status-success) 24%, transparent);
+    --dock-signet-annot-bg: color-mix(in srgb, var(--status-warning) 13%, transparent);
+    --dock-signet-annot-ring: color-mix(in srgb, var(--status-warning) 26%, transparent);
     --dock-signet-run-bg: color-mix(in srgb, var(--status-info) 13%, transparent);
-    --dock-signet-run-ring: color-mix(in srgb, var(--status-info) 22%, transparent);
+    --dock-signet-run-ring: color-mix(in srgb, var(--status-info) 26%, transparent);
 
     --dock-chip-diff-bg: var(--status-success-bg);
     --dock-chip-diff-fg: var(--status-success);
@@ -179,20 +184,21 @@ const ariaLabel = computed(() => {
     --dock-chip-annot-fg: var(--status-warning);
     --dock-chip-run-bg: var(--status-info-bg);
     --dock-chip-run-fg: var(--status-info);
-    --dock-stop-bg: var(--status-danger-bg);
-    --dock-stop-hover-bg: color-mix(in srgb, var(--status-danger) 18%, transparent);
-    --dock-stop-fg: var(--status-danger);
+    --dock-stop-bg: color-mix(in srgb, var(--status-danger) 13%, transparent);
+    --dock-stop-hover-bg: color-mix(in srgb, var(--status-danger) 21%, transparent);
+    --dock-stop-fg: color-mix(in srgb, var(--status-danger) 88%, var(--text-main));
 
     --dock-shadow:
-        0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--shadow-color) 20%, transparent),
         inset 0 1px 0 var(--dock-bevel-top),
-        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 8%, transparent),
-        0 12px 28px -8px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+        inset 0 -1px 0 var(--dock-bevel-bottom),
+        0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 11%, transparent),
+        0 12px 26px -8px color-mix(in srgb, var(--shadow-color) 18%, transparent);
     --dock-shadow-hover:
-        0 0 0 1px color-mix(in srgb, var(--accent-main) 34%, color-mix(in srgb, var(--text-main) 10%, transparent)),
-        inset 0 1px 0 var(--dock-bevel-top),
-        0 4px 10px -2px color-mix(in srgb, var(--shadow-color) 11%, transparent),
-        0 16px 34px -8px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+        0 0 0 1px color-mix(in srgb, var(--status-danger) 36%, color-mix(in srgb, var(--shadow-color) 18%, transparent)),
+        inset 0 1px 0 color-mix(in srgb, var(--bg-input) 94%, transparent),
+        0 4px 10px -2px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+        0 16px 32px -8px color-mix(in srgb, var(--shadow-color) 22%, transparent);
 
     display: inline-flex;
     align-items: center;
@@ -208,6 +214,7 @@ const ariaLabel = computed(() => {
     color: var(--dock-fg);
     font-family: var(--font-ui);
     user-select: none;
+    will-change: transform;
     transition:
         transform var(--motion-base) var(--ease-layout),
         box-shadow var(--motion-base) var(--ease-layout),
@@ -215,29 +222,40 @@ const ariaLabel = computed(() => {
 }
 
 :root[data-nb-appearance="dark"] .markdown-ai-dock {
-    --dock-bg: color-mix(in srgb, var(--bg-input) 88%, var(--bg-hover) 12%);
-    --dock-divider: color-mix(in srgb, var(--text-main) 11%, transparent);
-    --dock-bevel-top: color-mix(in srgb, var(--text-main) 9%, transparent);
-    --dock-keycap-bg: color-mix(in srgb, var(--text-main) 7%, transparent);
-    --dock-keycap-border: color-mix(in srgb, var(--text-main) 10%, transparent);
-    --dock-signet-bg: color-mix(in srgb, var(--accent-main) 16%, transparent);
-    --dock-signet-ring: color-mix(in srgb, var(--accent-main) 26%, transparent);
-    --dock-signet-diff-bg: color-mix(in srgb, var(--status-success) 17%, transparent);
-    --dock-signet-diff-ring: color-mix(in srgb, var(--status-success) 28%, transparent);
-    --dock-signet-annot-bg: color-mix(in srgb, var(--status-warning) 17%, transparent);
-    --dock-signet-annot-ring: color-mix(in srgb, var(--status-warning) 28%, transparent);
-    --dock-signet-run-bg: color-mix(in srgb, var(--status-info) 18%, transparent);
-    --dock-signet-run-ring: color-mix(in srgb, var(--status-info) 30%, transparent);
+    --dock-bg: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--bg-hover) 93%, var(--status-danger) 7%),
+        color-mix(in srgb, var(--bg-input) 95%, var(--status-danger) 5%)
+    );
+    --dock-divider: color-mix(in srgb, var(--text-main) 14%, transparent);
+    --dock-bevel-top: color-mix(in srgb, var(--text-main) 14%, transparent);
+    --dock-bevel-bottom: color-mix(in srgb, var(--shadow-color) 42%, transparent);
+    --dock-keycap-bg: color-mix(in srgb, var(--bg-main) 46%, transparent);
+    --dock-keycap-border: color-mix(in srgb, var(--status-danger) 18%, color-mix(in srgb, var(--text-main) 12%, transparent));
+    --dock-keycap-fg: var(--text-secondary);
+    --dock-signet-bg: color-mix(in srgb, var(--status-danger) 20%, transparent);
+    --dock-signet-ring: color-mix(in srgb, var(--status-danger) 36%, transparent);
+    --dock-signet-fg: color-mix(in srgb, var(--status-danger) 88%, var(--text-main));
+    --dock-signet-diff-bg: color-mix(in srgb, var(--status-success) 18%, transparent);
+    --dock-signet-diff-ring: color-mix(in srgb, var(--status-success) 32%, transparent);
+    --dock-signet-annot-bg: color-mix(in srgb, var(--status-warning) 19%, transparent);
+    --dock-signet-annot-ring: color-mix(in srgb, var(--status-warning) 34%, transparent);
+    --dock-signet-run-bg: color-mix(in srgb, var(--status-info) 19%, transparent);
+    --dock-signet-run-ring: color-mix(in srgb, var(--status-info) 34%, transparent);
+    --dock-stop-bg: color-mix(in srgb, var(--status-danger) 20%, transparent);
+    --dock-stop-hover-bg: color-mix(in srgb, var(--status-danger) 30%, transparent);
+    --dock-stop-fg: color-mix(in srgb, var(--status-danger) 88%, var(--text-main));
     --dock-shadow:
-        0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--status-danger) 26%, color-mix(in srgb, var(--text-main) 12%, transparent)),
         inset 0 1px 0 var(--dock-bevel-top),
-        0 6px 18px -4px color-mix(in srgb, var(--shadow-color) 48%, transparent),
-        0 18px 40px -10px color-mix(in srgb, var(--shadow-color) 58%, transparent);
+        inset 0 -1px 0 var(--dock-bevel-bottom),
+        0 8px 22px -4px color-mix(in srgb, var(--shadow-color) 52%, transparent),
+        0 20px 42px -10px color-mix(in srgb, var(--shadow-color) 62%, transparent);
     --dock-shadow-hover:
-        0 0 0 1px color-mix(in srgb, var(--accent-main) 44%, color-mix(in srgb, var(--text-main) 14%, transparent)),
-        inset 0 1px 0 color-mix(in srgb, var(--text-main) 13%, transparent),
-        0 8px 22px -4px color-mix(in srgb, var(--shadow-color) 54%, transparent),
-        0 22px 46px -10px color-mix(in srgb, var(--shadow-color) 64%, transparent);
+        0 0 0 1px color-mix(in srgb, var(--status-danger) 42%, color-mix(in srgb, var(--text-main) 14%, transparent)),
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 18%, transparent),
+        0 10px 26px -4px color-mix(in srgb, var(--shadow-color) 58%, transparent),
+        0 24px 48px -10px color-mix(in srgb, var(--shadow-color) 68%, transparent);
 }
 
 .markdown-ai-dock:hover {
