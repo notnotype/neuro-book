@@ -6,7 +6,7 @@
     --cp-wash-2: color-mix(in srgb, var(--text-main) 10%, transparent);
     --cp-line: color-mix(in srgb, var(--text-main) 6%, transparent);
     --cp-rule: color-mix(in srgb, var(--text-main) 11%, transparent);
-    --cp-faint: color-mix(in srgb, var(--text-muted) 72%, var(--bg-panel));
+    --cp-faint: color-mix(in srgb, var(--text-muted) 86%, var(--bg-panel));
     --cp-paper-soft: color-mix(in srgb, var(--bg-subtle) 48%, var(--bg-panel));
     --cp-hover: color-mix(in srgb, var(--bg-hover) 56%, transparent);
     --cp-press: color-mix(in srgb, var(--bg-hover) 92%, transparent);
@@ -41,7 +41,7 @@
 
 :root[data-nb-appearance="dark"] .cp-scope {
     --cp-rule: color-mix(in srgb, var(--text-main) 12%, transparent);
-    --cp-faint: color-mix(in srgb, var(--text-muted) 76%, var(--bg-panel));
+    --cp-faint: color-mix(in srgb, var(--text-muted) 88%, var(--bg-panel));
     --cp-paper-soft: color-mix(in srgb, var(--bg-subtle) 62%, var(--bg-panel));
     --cp-note: color-mix(in srgb, var(--status-warning) 8%, var(--bg-panel));
     --cp-note-hover: color-mix(in srgb, var(--status-warning) 12%, var(--bg-panel));
@@ -360,12 +360,12 @@
     left: auto;
 }
 
-/* 这一页真正要做的那件事：克制 28px 完整圆角主按钮独立置右，次要方式按钮退为安静透明幽灵钮，不割裂主按钮。 */
+/* 这一页真正要做的那件事：克制 28px 完整圆角主按钮独立置右，次要方式按钮紧跟主按钮右侧保持透明幽灵态；与左侧「交代」拉开清晰间距，归属一目了然。 */
 .cp-dock__write {
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 4px;
+    gap: 10px;
     margin-inline-start: auto;
 }
 
@@ -373,7 +373,7 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
 }
 
 /* 交代的浮层开着时主按钮在那里，这一枚退成普通的，宽窄不变。 */
@@ -478,6 +478,10 @@
 
     .cp-dock__state {
         gap: 4px;
+    }
+
+    .cp-dock__write {
+        gap: 6px;
     }
 
     .cp-dock__go--main,
