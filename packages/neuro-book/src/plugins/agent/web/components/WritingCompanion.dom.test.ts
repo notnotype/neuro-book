@@ -585,10 +585,10 @@ describe("写作搭子", () => {
         expect(orbWrap().style.transform).toBe("translate3d(0px, 0px, 0)");
 
         // 1. 微小抖动（3px < 5px）后抬起 + click：不进入拖拽态，正常展开
-        button().dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 1, button: 0, clientX: 980, clientY: 720}));
-        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 1, button: 0, clientX: 977, clientY: 720}));
+        button().dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 1, button: 0, isPrimary: true, clientX: 980, clientY: 720}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 1, button: 0, isPrimary: true, clientX: 977, clientY: 720}));
         expect(orbWrap().dataset.orbDragging).toBe("false");
-        window.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 1, button: 0, clientX: 977, clientY: 720}));
+        window.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 1, button: 0, isPrimary: true, clientX: 977, clientY: 720}));
         button().click();
         await flushPromises();
         expect(mode.value).toBe("float");
@@ -600,12 +600,12 @@ describe("写作搭子", () => {
         // 2. 拖向左半屏（>= 5px）：实时跟手、设置 dragging 态，松手吸附左缘且吞掉紧随的 click
         const btn = button();
         btn.setPointerCapture = () => undefined;
-        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 2, button: 0, clientX: 960, clientY: 700}));
-        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 2, button: 0, clientX: 120, clientY: 360}));
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 2, button: 0, isPrimary: true, clientX: 960, clientY: 700}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 2, button: 0, isPrimary: true, clientX: 120, clientY: 360}));
         await flushPromises();
         expect(orbWrap().dataset.orbDragging).toBe("true");
         expect(orbWrap().style.transform).toContain("translate3d(");
-        window.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 2, button: 0, clientX: 120, clientY: 360}));
+        window.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 2, button: 0, isPrimary: true, clientX: 120, clientY: 360}));
         // 紧随 pointerup 的合成 click 不应误展开
         btn.click();
         await flushPromises();
@@ -663,9 +663,9 @@ describe("写作搭子", () => {
 
         const btn = capsule()!;
         btn.setPointerCapture = () => undefined;
-        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 9, button: 0, clientX: vpW - 140, clientY: cabinTop - 40}));
-        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 9, button: 0, clientX: 230, clientY: 220}));
-        window.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 9, button: 0, clientX: 230, clientY: 220}));
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 9, button: 0, isPrimary: true, clientX: vpW - 140, clientY: cabinTop - 40}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 9, button: 0, isPrimary: true, clientX: 230, clientY: 220}));
+        window.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 9, button: 0, isPrimary: true, clientX: 230, clientY: 220}));
         await flushPromises();
         expect(orbWrap().dataset.orbSide).toBe("left");
 
@@ -673,5 +673,51 @@ describe("写作搭子", () => {
         await flushPromises();
         expect(orbWrap().dataset.orbSide).toBe("left");
         expect(orbWrap().dataset.orbYielded).toBe("false");
+    });
+
+    it("悬浮球拖拽中断收尾：拖拽中触发 window blur 或 lostpointercapture 立刻退出拖拽态并恢复选字，副指按下不打断", async () => {
+        const storage = memoryOrbStorage();
+        setup({mode: "collapsed", orbStorage: storage});
+        await flushPromises();
+
+        const orbWrap = (): HTMLElement => document.querySelector<HTMLElement>("[data-companion-orb]")!;
+        const btn = capsule()!;
+        btn.setPointerCapture = () => undefined;
+
+        // 副指（isPrimary: false）按下不启动拖拽
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 20, button: 0, isPrimary: false, clientX: 960, clientY: 700}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 20, button: 0, isPrimary: false, clientX: 200, clientY: 300}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("false");
+
+        // 主指开始拖拽：选字被临时阻止
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 21, button: 0, isPrimary: true, clientX: 960, clientY: 700}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 21, button: 0, isPrimary: true, clientX: 400, clientY: 320}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("true");
+        const blockedSelect = new Event("selectstart", {cancelable: true});
+        document.dispatchEvent(blockedSelect);
+        expect(blockedSelect.defaultPrevented).toBe(true);
+
+        // 拖拽中窗口失焦（如 Alt+Tab / 切入禅模式）：立刻清理拖拽态、不保存半空坐标、恢复全局选字
+        window.dispatchEvent(new Event("blur"));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("false");
+        expect(orbWrap().dataset.orbSide).toBe("right");
+        expect(orbWrap().style.transform).toBe("translate3d(0px, 0px, 0)");
+        expect(storage.map.has(ORB_STORAGE_KEY)).toBe(false);
+        const restoredSelect = new Event("selectstart", {cancelable: true});
+        document.dispatchEvent(restoredSelect);
+        expect(restoredSelect.defaultPrevented).toBe(false);
+
+        // 再次拖拽并触发 lostpointercapture（匹配 pointerId）也干净收尾
+        btn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 22, button: 0, isPrimary: true, clientX: 960, clientY: 700}));
+        window.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 22, button: 0, isPrimary: true, clientX: 300, clientY: 280}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("true");
+        btn.dispatchEvent(new PointerEvent("lostpointercapture", {bubbles: true, pointerId: 22, isPrimary: true}));
+        await flushPromises();
+        expect(orbWrap().dataset.orbDragging).toBe("false");
+        expect(orbWrap().style.transform).toBe("translate3d(0px, 0px, 0)");
     });
 });

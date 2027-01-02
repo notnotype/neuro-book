@@ -430,12 +430,17 @@ const orbTransformStyle = computed(() => {
 let orbDragCleanup: (() => void) | null = null;
 let suppressOrbClick = false;
 let suppressOrbClickFrame = 0;
+let suppressOrbClickTimer: ReturnType<typeof setTimeout> | null = null;
 
 function clearOrbClickSuppression(): void {
     suppressOrbClick = false;
     if (suppressOrbClickFrame !== 0) {
         cancelAnimationFrame(suppressOrbClickFrame);
         suppressOrbClickFrame = 0;
+    }
+    if (suppressOrbClickTimer !== null) {
+        clearTimeout(suppressOrbClickTimer);
+        suppressOrbClickTimer = null;
     }
 }
 
@@ -445,7 +450,7 @@ function cancelOrbDrag(): void {
 }
 
 function onOrbPointerDown(event: PointerEvent): void {
-    if (event.button !== 0 || props.mode !== "collapsed") return;
+    if (event.button !== 0 || !event.isPrimary || props.mode !== "collapsed") return;
     cancelOrbDrag();
     clearOrbClickSuppression();
 
@@ -480,16 +485,24 @@ function onOrbPointerDown(event: PointerEvent): void {
         orbDragPoint.value = clampOrbPoint(startX + dx, startY + dy, orbBounds.value);
     };
 
+    const onLostCapture = (lostEvent: PointerEvent): void => {
+        if (lostEvent.pointerId !== pointerId) return;
+        cleanup();
+    };
+
     const cleanup = (): void => {
+        // 先摘 lostpointercapture 再放捕获，避免主动 releasePointerCapture 重入 cleanup。
+        target?.removeEventListener("lostpointercapture", onLostCapture);
+        window.removeEventListener("blur", cleanup);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+        document.removeEventListener("selectstart", onSelectStart);
         try {
             if (target?.hasPointerCapture?.(pointerId)) target.releasePointerCapture(pointerId);
         } catch {
             // 已释放。
         }
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onCancel);
-        document.removeEventListener("selectstart", onSelectStart);
         orbDragging.value = false;
         orbDragPoint.value = null;
         orbDragCleanup = null;
@@ -510,6 +523,11 @@ function onOrbPointerDown(event: PointerEvent): void {
                     suppressOrbClickFrame = 0;
                     suppressOrbClick = false;
                 });
+            } else {
+                suppressOrbClickTimer = setTimeout(() => {
+                    suppressOrbClickTimer = null;
+                    suppressOrbClick = false;
+                }, 0);
             }
         }
     };
@@ -522,6 +540,8 @@ function onOrbPointerDown(event: PointerEvent): void {
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", cleanup);
+    target?.addEventListener("lostpointercapture", onLostCapture);
     document.addEventListener("selectstart", onSelectStart);
     orbDragCleanup = cleanup;
 }

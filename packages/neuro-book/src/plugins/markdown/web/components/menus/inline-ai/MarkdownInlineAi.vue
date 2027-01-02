@@ -434,81 +434,6 @@ watch([() => props.scroller, () => props.editor, dockVisible], ([scroller, edito
 }, {immediate: true, flush: "post"});
 onBeforeUnmount(() => dockObserver?.disconnect());
 
-/** 向跨插件避让区注册表发布轻舱或收起底条的视口矩形，供星璃悬浮球自动让位（不产生跨插件依赖）。 */
-const avoidId = `inline-ai:${useId()}`;
-const dockTrackEl = useTemplateRef<HTMLElement>("dockTrackEl");
-function publishAvoidZone(): void {
-    const scroller = props.scroller;
-    if (scroller === null || !scroller.isConnected) {
-        setAvoidZone(avoidId, null);
-        return;
-    }
-    const scrollerRect = scroller.getBoundingClientRect();
-    if (scrollerRect.width <= 0 || scrollerRect.height <= 0) {
-        setAvoidZone(avoidId, null);
-        return;
-    }
-    if (dockOpen.value && dockBox.value !== null && dockBox.value.width > 0 && dockBox.value.height > 0) {
-        setAvoidZone(avoidId, {
-            left: scrollerRect.left + dockBox.value.left,
-            top: scrollerRect.top + dockBox.value.top,
-            width: dockBox.value.width,
-            height: dockBox.value.height,
-        });
-        return;
-    }
-    if (active.value && !minimized.value && !docked.value && !away.value) {
-        const el = float.value?.element() ?? null;
-        if (el !== null) {
-            const rect = el.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) {
-                setAvoidZone(avoidId, {left: rect.left, top: rect.top, width: rect.width, height: rect.height});
-                return;
-            }
-        }
-    }
-    if (dockVisible.value) {
-        const track = dockTrackEl.value;
-        const width = track?.offsetWidth ?? 0;
-        const height = track?.offsetHeight ?? 0;
-        if (width > 0 && height > 0) {
-            const center = dockArea.value.center > 0 ? dockArea.value.center : scrollerRect.width / 2;
-            setAvoidZone(avoidId, {
-                left: scrollerRect.left + center - width / 2,
-                top: scrollerRect.top + scrollerRect.height - 14 - height,
-                width,
-                height,
-            });
-            return;
-        }
-        if (track !== null) {
-            const rect = track.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) {
-                setAvoidZone(avoidId, {left: rect.left, top: rect.top, width: rect.width, height: rect.height});
-                return;
-            }
-        }
-    }
-    setAvoidZone(avoidId, null);
-}
-const avoidObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => publishAvoidZone()) : null;
-watch(
-    [() => props.scroller, dockTrackEl, dockOpen, dockBox, dockVisible, dockArea, active, minimized, docked, away],
-    ([scroller, track]) => {
-        avoidObserver?.disconnect();
-        if (scroller !== null) avoidObserver?.observe(scroller);
-        if (track !== null) avoidObserver?.observe(track);
-        publishAvoidZone();
-    },
-    {immediate: true, flush: "post"},
-);
-if (typeof window !== "undefined") window.addEventListener("resize", publishAvoidZone);
-onBeforeUnmount(() => {
-    avoidObserver?.disconnect();
-    if (typeof window !== "undefined") window.removeEventListener("resize", publishAvoidZone);
-    setAvoidZone(avoidId, null);
-});
-
 const dockClipStyle = computed(() => {
     const area = dockArea.value;
     return area.width > 0
@@ -612,6 +537,122 @@ function switchToComments(): void {
 const target = computed(() => (view.value === null ? null : {id: view.value.id, from: view.value.from, to: view.value.to}));
 const waiting = computed(() => said.value.filter((item) => item.state === "queued" || item.state === "held").length);
 const face = computed(() => [phase.value, presetsOpen.value, activeDrawer.value, expanded.value, failure.value, version.value, versions.value, spots.value.length, waiting.value, lost.value !== null, props.service?.picker?.needsModel.value === true].join());
+
+/** 向跨插件避让区注册表发布轻舱、单处选区浮条或收起底条的视口矩形，供星璃悬浮球自动让位（不产生跨插件依赖）。 */
+const avoidId = `inline-ai:${useId()}`;
+const dockTrackEl = useTemplateRef<HTMLElement>("dockTrackEl");
+const floatingCardActive = computed(() => active.value && !minimized.value && !docked.value && !away.value);
+
+function publishAvoidZone(): void {
+    const scroller = props.scroller;
+    if (scroller === null || !scroller.isConnected) {
+        setAvoidZone(avoidId, null);
+        return;
+    }
+    const scrollerRect = scroller.getBoundingClientRect();
+    if (scrollerRect.width <= 0 || scrollerRect.height <= 0) {
+        setAvoidZone(avoidId, null);
+        return;
+    }
+    if (dockOpen.value) {
+        // 底条升起轻舱瞬间若子组件尚未回报 dockBox，先保留上一帧避让区，避免 1 tick 清零引起悬浮球抖动。
+        if (dockBox.value === null) return;
+        if (dockBox.value.width > 0 && dockBox.value.height > 0) {
+            setAvoidZone(avoidId, {
+                left: scrollerRect.left + dockBox.value.left,
+                top: scrollerRect.top + dockBox.value.top,
+                width: dockBox.value.width,
+                height: dockBox.value.height,
+            });
+            return;
+        }
+    }
+    if (floatingCardActive.value) {
+        const el = float.value?.element() ?? null;
+        if (el !== null) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                setAvoidZone(avoidId, {left: rect.left, top: rect.top, width: rect.width, height: rect.height});
+                return;
+            }
+        }
+    }
+    if (dockVisible.value) {
+        const track = dockTrackEl.value;
+        const width = track?.offsetWidth ?? 0;
+        const height = track?.offsetHeight ?? 0;
+        if (width > 0 && height > 0) {
+            const center = dockArea.value.center > 0 ? dockArea.value.center : scrollerRect.width / 2;
+            setAvoidZone(avoidId, {
+                left: scrollerRect.left + center - width / 2,
+                top: scrollerRect.top + scrollerRect.height - 14 - height,
+                width,
+                height,
+            });
+            return;
+        }
+        if (track !== null) {
+            const rect = track.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                setAvoidZone(avoidId, {left: rect.left, top: rect.top, width: rect.width, height: rect.height});
+                return;
+            }
+        }
+    }
+    setAvoidZone(avoidId, null);
+}
+
+let avoidScrollFrame = 0;
+function scheduleAvoidZonePublish(): void {
+    if (typeof requestAnimationFrame !== "function") {
+        publishAvoidZone();
+        return;
+    }
+    if (avoidScrollFrame !== 0) return;
+    avoidScrollFrame = requestAnimationFrame(() => {
+        avoidScrollFrame = 0;
+        publishAvoidZone();
+    });
+}
+function cancelAvoidScrollFrame(): void {
+    if (avoidScrollFrame !== 0) {
+        cancelAnimationFrame(avoidScrollFrame);
+        avoidScrollFrame = 0;
+    }
+}
+
+const avoidObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => publishAvoidZone()) : null;
+watch(
+    [() => props.scroller, dockTrackEl, dockOpen, dockBox, dockVisible, dockArea, active, minimized, docked, away, face, opened],
+    ([scroller, track]) => {
+        avoidObserver?.disconnect();
+        if (scroller !== null) avoidObserver?.observe(scroller);
+        if (track !== null) avoidObserver?.observe(track);
+        const floatEl = floatingCardActive.value ? (float.value?.element() ?? null) : null;
+        if (floatEl !== null) avoidObserver?.observe(floatEl);
+        publishAvoidZone();
+    },
+    {immediate: true, flush: "post"},
+);
+watch(
+    [() => props.scroller, floatingCardActive],
+    ([scroller, floating], _before, onCleanup) => {
+        if (!floating || scroller === null) return;
+        scroller.addEventListener("scroll", scheduleAvoidZonePublish, {passive: true});
+        onCleanup(() => {
+            scroller.removeEventListener("scroll", scheduleAvoidZonePublish);
+            cancelAvoidScrollFrame();
+        });
+    },
+    {immediate: true, flush: "post"},
+);
+if (typeof window !== "undefined") window.addEventListener("resize", publishAvoidZone);
+onBeforeUnmount(() => {
+    avoidObserver?.disconnect();
+    cancelAvoidScrollFrame();
+    if (typeof window !== "undefined") window.removeEventListener("resize", publishAvoidZone);
+    setAvoidZone(avoidId, null);
+});
 
 function focusBody(): void {
     props.editor?.view.focus();
