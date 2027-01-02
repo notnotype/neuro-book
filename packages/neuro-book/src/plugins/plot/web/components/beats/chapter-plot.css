@@ -19,9 +19,14 @@
     --cp-note: color-mix(in srgb, var(--status-warning) 4%, color-mix(in srgb, var(--bg-subtle) 18%, var(--bg-panel)));
     --cp-note-hover: color-mix(in srgb, var(--status-warning) 7%, color-mix(in srgb, var(--bg-subtle) 24%, var(--bg-panel)));
     --cp-note-line: color-mix(in srgb, var(--status-warning) 12%, color-mix(in srgb, var(--border-color) 72%, var(--bg-panel)));
-    /* 手稿清读纸页轻盈投影与暖边（零字面色）。 */
-    --cp-sheet-border: color-mix(in srgb, var(--border-color) 75%, transparent);
-    --cp-sheet-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent), 0 14px 34px -16px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    /* 手稿清读纸页：温润宣纸底色、轻暖边与空气感投影（零字面色）。 */
+    --cp-paper-script: color-mix(in srgb, var(--bg-panel) 92%, var(--bg-sidebar));
+    --cp-sheet-border: color-mix(in srgb, var(--border-color) 76%, transparent);
+    --cp-sheet-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent), 0 12px 30px -14px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+    /* 卷首「不能说破」暖杏/赤陶锚点卡（oklch 融合保暖度，零字面色）。 */
+    --cp-guard-ink: color-mix(in oklch, var(--status-warning) 68%, var(--status-danger));
+    --cp-guard-bg: color-mix(in srgb, var(--cp-guard-ink) 9%, var(--cp-paper-script));
+    --cp-guard-bg-hover: color-mix(in srgb, var(--cp-guard-ink) 12.5%, var(--cp-paper-script));
     --cp-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
     /* 没有视角色的人物各取一档（`tintsOf`）；最后一档是中性的，给名册里找不到的人。 */
     --cp-tint-0: #2b5f7e;
@@ -41,7 +46,12 @@
     --cp-note: color-mix(in srgb, var(--status-warning) 8%, var(--bg-panel));
     --cp-note-hover: color-mix(in srgb, var(--status-warning) 12%, var(--bg-panel));
     --cp-note-line: color-mix(in srgb, var(--status-warning) 26%, var(--border-color));
+    --cp-paper-script: color-mix(in srgb, var(--bg-panel) 60%, var(--bg-subtle));
+    --cp-sheet-border: color-mix(in srgb, var(--border-color) 90%, transparent);
     --cp-sheet-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 45%, transparent), 0 18px 42px -16px color-mix(in srgb, var(--shadow-color) 56%, transparent);
+    --cp-guard-ink: color-mix(in oklch, var(--status-warning) 70%, var(--status-danger));
+    --cp-guard-bg: color-mix(in srgb, var(--cp-guard-ink) 12%, var(--cp-paper-script));
+    --cp-guard-bg-hover: color-mix(in srgb, var(--cp-guard-ink) 16%, var(--cp-paper-script));
     --cp-tint-0: #76b0d1;
     --cp-tint-1: #df9b8d;
     --cp-tint-2: #7ec2b4;
@@ -277,10 +287,11 @@
     min-width: 0;
     flex: 0 1 auto;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     overflow: hidden;
     padding: 4px 2px;
-    color: var(--text-muted);
+    color: var(--cp-faint);
+    font-size: 11.5px;
     font-variant-numeric: tabular-nums;
 }
 
@@ -292,17 +303,18 @@
 }
 
 .cp-dock__state i {
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     flex: none;
     border-radius: 50%;
     background: var(--border-strong);
+    opacity: 0.72;
     transition: background-color var(--motion-base);
 }
 
 /* 点后面那一格里换字，旧的从点右边原处淡出。 */
 .cp-dock__state > .cp-fade-leave-active {
-    left: 14px;
+    left: 12px;
     white-space: nowrap;
 }
 
@@ -315,7 +327,7 @@
 }
 
 .cp-dock__state[data-tone="warn"] {
-    color: var(--status-warning);
+    color: color-mix(in srgb, var(--status-warning) 76%, var(--text-muted));
 }
 
 .cp-dock__state[data-tone="warn"] i {
@@ -348,7 +360,7 @@
     left: auto;
 }
 
-/* 这一页真正要做的那件事：克制 28px 主按钮，旁边的小箭头紧贴在主按钮右侧组成贴合式动作区。 */
+/* 这一页真正要做的那件事：克制 28px 完整圆角主按钮独立置右，次要方式按钮退为安静透明幽灵钮，不割裂主按钮。 */
 .cp-dock__write {
     display: inline-flex;
     flex: none;
@@ -361,34 +373,29 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 1px;
+    gap: 4px;
 }
 
 /* 交代的浮层开着时主按钮在那里，这一枚退成普通的，宽窄不变。 */
 .cp-dock__go--icon {
     gap: 5px;
     margin-inline-start: 0;
-    padding: 0 11px 0 10px;
+    padding: 0 12px;
     font-weight: 500;
 }
 
 .cp-dock__go--main {
     gap: 5px;
     margin-inline-start: 0;
-    padding: 0 11px 0 10px;
+    padding: 0 12px;
     background: var(--accent-main);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 12%, transparent);
     color: var(--text-inverse);
     font-weight: 500;
 }
 
 .cp-dock__go--main:hover:not(:disabled) {
     background: color-mix(in srgb, var(--accent-main) 88%, var(--text-main));
-}
-
-.cp-dock:not([data-said="used"]) .cp-dock__split[data-has-ways] .cp-dock__go {
-    border-start-end-radius: var(--radius-inline);
-    border-end-end-radius: var(--radius-inline);
 }
 
 .cp-dock__go--main > span,
@@ -431,7 +438,7 @@
 
 .cp-dock__ways {
     display: grid;
-    width: 24px;
+    width: 26px;
     height: 28px;
     border-radius: var(--radius-button-sm);
     background: transparent;
@@ -442,16 +449,6 @@
 
 .cp-dock__ways:is(:hover:not(:disabled), [data-state="open"]) {
     background: var(--cp-wash);
-    color: var(--text-main);
-}
-
-.cp-dock__split .cp-dock__ways {
-    border-radius: var(--radius-inline) var(--radius-button-sm) var(--radius-button-sm) var(--radius-inline);
-    background: color-mix(in srgb, var(--text-main) 5%, var(--bg-panel));
-}
-
-.cp-dock__split .cp-dock__ways:is(:hover:not(:disabled), [data-state="open"]) {
-    background: color-mix(in srgb, var(--text-main) 9%, var(--bg-panel));
     color: var(--text-main);
 }
 

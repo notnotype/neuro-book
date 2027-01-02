@@ -281,14 +281,13 @@ describe("ChapterOutlinePane 手稿清读纸页", () => {
         expect(wrapper.get('[data-cheat-outline-beat="b1"] .cop-beat__text').element.closest("button")).toBeNull();
         // 重点拍显示星标 ✦
         expect(wrapper.get('[data-cheat-outline-beat="b2"]').text()).toContain("✦");
-        // 全章去重守密收束在全部场次之后、整章旁批之前，且只渲染一次
+        // 全章去重守密与「不能说破」统一收拢在卷首暖杏卡片（场次之前），且只渲染一次
         expect(wrapper.findAll("[data-cheat-guarded]")).toHaveLength(1);
         const groupsEl = wrapper.get(".cop-groups").element;
         const secretsEl = wrapper.get("[data-cheat-secrets]").element;
-        const footEl = wrapper.get("[data-cheat-outline-foot]").element;
-        expect(groupsEl.compareDocumentPosition(secretsEl)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-        expect(secretsEl.compareDocumentPosition(footEl)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-        expect(wrapper.get("[data-cheat-guarded]").text()).toContain("1 个秘密");
+        expect(secretsEl.compareDocumentPosition(groupsEl)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(wrapper.get("[data-cheat-guarded]").text()).toContain("不能说破");
+        expect(wrapper.get("[data-cheat-guarded]").text()).toContain("父母没有死");
         await wrapper.get("[data-cheat-guarded]").trigger("click");
         expect(wrapper.get("[data-cheat-guarded-list]").text()).toContain("父母没有死");
 
@@ -340,6 +339,6 @@ describe("ChapterOutlinePane 手稿清读纸页", () => {
 
         expect(wrapper.find(".cop-head__tag").exists()).toBe(false);
         expect(wrapper.get('[data-cheat-outline-beat="c34"] .cop-beat__time').text()).toBe("预叙");
-        expect(wrapper.get(".cop-head__continued").text()).toContain("续 · 第 1 章早餐");
+        expect(wrapper.get(".cop-head__continued").text()).toBe("第 1 章早餐");
     });
 });

@@ -350,8 +350,8 @@ test("细纲页：出场的人、逐条节拍、秘密与还要守住的、变�
     const sheet = panel(page).locator("[data-cheat-outline-sheet]");
     await expect(sheet.locator("[data-cheat-outline-beat]")).toHaveCount(rows);
     await expect(sheet.locator("[data-cheat-outline-group]").first()).toContainText("星瑕");
-    // 场尾收拢全章待守秘密，展开可见“哥哥就是星瑕”。
-    await expect(sheet.locator("[data-cheat-guarded]").first()).toHaveText(/本章还需守住 \d+ 个秘密/u);
+    // 卷首暖杏卡片收拢「不能说破」与全章待守秘密，展开可见“哥哥就是星瑕”。
+    await expect(sheet.locator("[data-cheat-guarded]").first()).toContainText("不能说破");
     await sheet.locator("[data-cheat-guarded]").first().click();
     await expect(sheet.locator("[data-cheat-secrets]").first()).toContainText("哥哥就是星瑕");
     // 场底“本场记账”默认收拢为一行微注，展开后揭示与变化明细都在。

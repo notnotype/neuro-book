@@ -154,8 +154,32 @@ const props = withDefaults(defineProps<{
     left: 0;
 }
 
-.csh[data-variant="script"] .cp-grip {
-    color: var(--cp-faint);
+.csh[data-variant="script"] .csh-actions :deep(button) {
+    color: var(--text-muted);
+}
+
+.csh[data-variant="script"] .csh-actions :deep(button:hover:not(:disabled)) {
+    color: var(--text-main);
+}
+
+:where(.csh[data-variant="script"]) .cp-grip {
+    color: var(--text-muted);
+    opacity: 0.48;
+}
+
+.csh[data-variant="script"][data-scene-detach]:hover .cp-grip {
+    opacity: 0.78;
+}
+
+@media (hover: none) {
+    .csh[data-variant="script"][data-scene-detach] .cp-grip {
+        opacity: 0.78;
+    }
+}
+
+.csh[data-variant="script"][data-scene-detach]:active .cp-grip {
+    color: var(--accent-text);
+    opacity: 1;
 }
 
 @container chapter-plot (max-width: 280px) {
