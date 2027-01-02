@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-palette-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "底部行内写作 Agent · 四套书房器物配色直比（R1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "52408cd8e29d32678161b565f457d516b5c64923d38d56133378655297f05afb",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-ia-palette-pick",
+            "type": "single",
+            "label": "底部行内写作 Agent · 四套书房器物配色直比（R1）",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：暖砚松烟（深褐古墨底条+古铜暖金印章）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：暖陶宣纸（温润亚麻纸镇+赤陶朱批印章）"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：青瓷书匣（烟青微透纸匣+青黛釉色印章）"
+                },
+                {
+                    "value": "d",
+                    "label": "丁：深青墨镇（深藏青黛墨底条+月白星辉印章）"
+                },
+                {
+                    "value": "mix",
+                    "label": "底条和轻舱混搭（附言写挑哪两套）"
+                },
+                {
+                    "value": "other",
+                    "label": "都不满意（附言写你想要的色感）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-02T04:15:22.095Z"
+}
