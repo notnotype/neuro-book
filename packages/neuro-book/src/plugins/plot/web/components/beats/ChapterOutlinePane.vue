@@ -147,9 +147,7 @@ const sections = computed<readonly Section[]>(() => {
             sceneIndex = formatSceneOrdinal(sceneNum);
         } else if (!isLoose && group.continued) {
             variant = "continued";
-            continuedTitle = group.title
-                ? text("cheat.outline.sceneContinued", {title: group.title})
-                : text("cheat.outline.sceneContinuedPlain", {index: sceneNum});
+            continuedTitle = text("cheat.outline.sceneContinued", {title: group.title || formatSceneOrdinal(sceneNum)});
         } else if (!hasWritten && chapterHasWrittenOrScene.value) {
             variant = "loose-draft";
             looseBadge = text("cheat.outline.looseDraft");

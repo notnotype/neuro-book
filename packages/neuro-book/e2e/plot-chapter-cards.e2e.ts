@@ -350,7 +350,7 @@ test("细纲页：出场的人、逐条节拍、秘密与还要守住的、变�
     const sheet = panel(page).locator("[data-cheat-outline-sheet]");
     await expect(sheet.locator("[data-cheat-outline-beat]")).toHaveCount(rows);
     await expect(sheet.locator("[data-cheat-outline-group]").first()).toContainText("星瑕");
-    // 卷首收拢全章待守秘密，展开可见“哥哥就是星瑕”。
+    // 场尾收拢全章待守秘密，展开可见“哥哥就是星瑕”。
     await expect(sheet.locator("[data-cheat-guarded]").first()).toHaveText(/本章还需守住 \d+ 个秘密/u);
     await sheet.locator("[data-cheat-guarded]").first().click();
     await expect(sheet.locator("[data-cheat-secrets]").first()).toContainText("哥哥就是星瑕");

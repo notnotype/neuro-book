@@ -25,7 +25,13 @@ type Props = {
     /** `script` 为手稿清读纸页头。 */
     variant?: "default" | "script";
 };
+type Slots = {
+    /** 右端附加快捷动作（如细纲卡头「记整章旁批」按钮），内部由 `data-no-drag` 包裹，不触发拖出浮窗。 */
+    actions?: () => unknown;
+};
 ```
+
+根节点 `<header>` 透传 `$attrs`（工作台拖拽标记 `data-scene-detach` / `data-window-drag` 经此落位），无额外 `defineExpose`。
 
 ## 隐藏通道理由
 

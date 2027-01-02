@@ -1037,7 +1037,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                                         <template #sheet="{attrs}">
                                             <ChapterSheetHead v-bind="attrs" variant="script" :heading="text('cheat.tabOutline')" :chapter="nameOn(outlineView.chapter)" :count="outlineCount" :drag-hint="attrs['data-scene-detach'] === undefined ? null : text('cheat.dragOut')">
                                                 <template #actions>
-                                                    <IconButton size="xs" icon-class="i-lucide-pen-line" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('cheat.note.onChapterOutline')" :aria-label="text('cheat.note.onChapterOutline')" data-cheat-outline-head-note @click.stop="notes.write({kind: 'chapter'}, 'outline')" />
+                                                    <IconButton size="xs" icon-class="i-lucide-pen-line" :disabled="readonlyReason !== null" :title="readonlyReason ?? text('cheat.note.onChapterOutline')" :aria-label="text('cheat.note.onChapterOutline')" data-no-drag data-cheat-outline-head-note @click.stop="notes.write({kind: 'chapter'}, 'outline')" />
                                                 </template>
                                             </ChapterSheetHead>
                                         </template>
@@ -1151,7 +1151,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                                 <span class="cp-dock__split" :data-has-ways="writeWays.length > 0 ? '' : undefined">
                                     <button type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cp-dock__go--main': !prewriteOpen, 'cp-dock__go--icon': prewriteOpen}" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
                                     <DropdownMenu v-if="writeWays.length > 0" :items="writeWays" align="end" @select="(way: string) => startWrite(way as WriteAction)">
-                                        <button type="button" class="cp-dock__ways nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
+                                        <button type="button" class="cp-dock__ways cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
                                     </DropdownMenu>
                                 </span>
                             </span>

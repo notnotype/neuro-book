@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
             </span>
         </div>
         <div v-if="$slots.actions !== undefined || props.dragHint !== null" class="csh-end">
-            <slot name="actions" />
+            <span v-if="$slots.actions !== undefined" class="csh-actions" data-no-drag><slot name="actions" /></span>
             <span v-if="props.dragHint !== null" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" />
         </div>
     </header>
@@ -104,11 +104,22 @@ const props = withDefaults(defineProps<{
     margin-inline-start: auto;
 }
 
-/* 手稿清读纸页头：保持 44px 跨页同高同基线，16px 衬线主标题与淡墨计数紧邻左排，左右各缩进 18px 的极淡底线与正文左缘齐平。 */
+.csh-actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+}
+
+/* 手稿清读纸页头：保持 44px 跨页同高同基线，16px 衬线主标题与淡墨计数紧邻左排，左右各缩进 18px 的极淡底线与正文左缘齐平；浮窗态保留 [data-window-drag] 右端窗口按钮位。 */
 .csh[data-variant="script"] {
     height: 44px;
     align-items: center;
-    padding: 0 18px;
+    padding-inline-start: 18px;
+}
+
+.csh[data-variant="script"]:not([data-window-drag]) {
+    padding-inline-end: 18px;
 }
 
 .csh[data-variant="script"]::after {
@@ -131,11 +142,16 @@ const props = withDefaults(defineProps<{
 }
 
 .csh[data-variant="script"] .csh-chapter {
-    flex: 0 1 auto;
+    flex: 0 4 auto;
 }
 
 .csh[data-variant="script"] .csh-count {
     color: var(--cp-faint);
+}
+
+.csh[data-variant="script"] .csh-count > .cp-fade-leave-active {
+    right: auto;
+    left: 0;
 }
 
 .csh[data-variant="script"] .cp-grip {
@@ -149,7 +165,11 @@ const props = withDefaults(defineProps<{
     }
 
     .csh[data-variant="script"] {
-        padding: 0 11px;
+        padding-inline-start: 11px;
+    }
+
+    .csh[data-variant="script"]:not([data-window-drag]) {
+        padding-inline-end: 11px;
     }
 
     .csh[data-variant="script"]::after {
@@ -160,6 +180,11 @@ const props = withDefaults(defineProps<{
     .csh-count {
         flex: none;
         font-size: 11px;
+    }
+
+    .csh[data-variant="script"] .csh-count {
+        min-width: 0;
+        flex: 0 1 auto;
     }
 }
 </style>

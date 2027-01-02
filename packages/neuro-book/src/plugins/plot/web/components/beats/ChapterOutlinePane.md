@@ -42,5 +42,5 @@ type Emits = {"open-beat": [beat: string]};
 
 ## 隐藏通道理由
 
-- `state:local`：上一次画的是哪几组、卷首守密清单展开态与各场本场记账展开态。
+- `state:local`：上一次画的是哪几组、场尾守密清单展开态与各场本场记账展开态。
 - `state:inject`：经 `usePlotText()` 取翻译端口。
