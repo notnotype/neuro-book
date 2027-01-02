@@ -498,6 +498,10 @@ watch(showLiveThinking, (visible) => {
     if (visible) {
         liveThinkAutoFollow = true;
         shownLiveThinking.value = thinkingBody.value;
+        void nextTick(() => {
+            const el = liveThinkScrollRef.value;
+            if (el !== null) el.scrollTop = el.scrollHeight;
+        });
     }
 }, {immediate: true, flush: "sync"});
 
@@ -1437,7 +1441,7 @@ function spotStatusLabel(spot: InlineSpot): string {
         </header>
 
         <!-- ==================== 生成中默认可见的实时滚动思考预览带（思考结束吐出正文/回复后平滑自动收折） ==================== -->
-        <Transition name="nb-ui-expand" @after-leave="onLiveThinkAfterLeave">
+        <Transition name="nb-ui-expand" @before-enter="onDrawerBeforeEnter" @before-leave="onDrawerBeforeLeave" @after-leave="onLiveThinkAfterLeave">
             <div v-if="showLiveThinking" class="nb-ui-expand markdown-ai-box__live-think-shell" data-inline-ai-live-thinking>
                 <div class="markdown-ai-box__live-think">
                     <div

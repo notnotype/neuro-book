@@ -13,7 +13,7 @@ import type {Node as PMNode} from "@tiptap/pm/model";
 import {EditorState} from "@tiptap/pm/state";
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
-import {markRaw, nextTick, ref, shallowRef} from "vue";
+import {effectScope, markRaw, nextTick, ref, shallowRef} from "vue";
 
 import type {EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 import {keyEventMatches} from "nbook/plugins/editor/web/key-event";
@@ -28,6 +28,7 @@ import {markdownInlineAiKey} from "../../../parts/inline-ai";
 import {markdownReferencesKey} from "../../../parts/references";
 import type {MarkdownReferencesHost} from "../../../parts/references";
 import MarkdownMenus from "../MarkdownMenus.vue";
+import {createInlineAiSession} from "./session";
 
 const BASE = "project://manuscripts.binder/00002-用钱说话.md";
 const language = defaultMarkdownLanguage();
@@ -2972,12 +2973,14 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         const liveThink = find("[data-inline-ai-live-thinking]");
         expect(liveThink.textContent).toContain("先通读本章正文");
 
-        // 点击预览带可展开完整思考抽屉，关掉抽屉后回到默认预览带
+        // 点击预览带可展开完整思考抽屉，关掉抽屉后回到默认预览带并自动滚到底部
         await click("[data-inline-ai-live-thinking-expand]");
         expect(document.querySelector("[data-inline-ai-thinking]")).not.toBeNull();
         expect(document.querySelector("[data-inline-ai-live-thinking]")).toBeNull();
         await click("[data-inline-ai-drawer-thinking]");
-        expect(document.querySelector("[data-inline-ai-live-thinking]")).not.toBeNull();
+        await flushPromises();
+        const reExpandedViewport = find<HTMLElement>("[data-inline-ai-live-thinking] .markdown-ai-box__live-think-viewport");
+        expect(reExpandedViewport.scrollTop).toBe(reExpandedViewport.scrollHeight);
 
         // 3) 纯回复首字到达：思考预览带自动收折，回复区自动在轻舱展开实时流式展示
         generations[0]!.reply("这一章主要写了星瑕办卡订蛋糕想给妹妹零花钱，");
@@ -3009,5 +3012,68 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         await flushPromises();
         expect(document.querySelector('[data-inline-ai-review="ready"]')).not.toBeNull();
         expect(added(editor)).toEqual(["客厅里只剩空调低低的嗡鸣，蛋糕盒上的红丝带微微滑落。"]);
+    });
+
+    it("session.stop() 遇已完成纯 reply 竞态时走 advance 放行：不调用 talk.stop、不退回原指令、保留纯回复", async () => {
+        const element = document.createElement("div");
+        document.body.append(element);
+        const editor = new Editor({element, extensions: createMarkdownEditorExtensions({language, placeholder: "", host: {base: () => BASE, assets: null, chips: {targets: schemeTargets, fileIcon: () => null as never}}, commentMarkerLabel: null})});
+        const {doc} = codecFor(editor.schema, language).read("星瑕推开了门。\n");
+        editor.view.updateState(EditorState.create({doc, plugins: editor.state.plugins}));
+        cleanups.push(() => {
+            editor.destroy();
+            element.remove();
+        });
+
+        const talks = memoryTalk();
+        const baseTalk = talks.window("stop-reply-race");
+        let stopCalls = 0;
+        const talk: InlineTalk = {
+            ...baseTalk,
+            stop: async () => {
+                stopCalls += 1;
+                await baseTalk.stop();
+            },
+        };
+        const service: InlineAiService = {
+            assist: ref("light"),
+            chapterSource: shallowRef(CHAPTER),
+            registerChapterSource: () => () => undefined,
+            chapterDraft: () => shallowRef(null),
+            registerChapterDrafts: () => () => undefined,
+            history: shallowRef(null),
+            registerHistory: () => () => undefined,
+            talk,
+        };
+        let editorAvailable = true;
+        const scope = effectScope();
+        const session = scope.run(() => createInlineAiSession({
+            editor: () => (editorAvailable ? editor : null),
+            service,
+            chapter: shallowRef(null),
+            address: () => BASE,
+            labels: () => ({source: "原文", draft: "新稿", accept: "保留", reject: "退回"}),
+            onBlocked: () => undefined,
+        }))!;
+        cleanups.push(() => scope.stop());
+
+        expect(session.open({task: "continue", docked: true})).toBe(true);
+        session.instruction.value = "这一章写了什么？";
+        expect(session.send()).toBe(true);
+        expect(talks.generations).toHaveLength(1);
+
+        // 模拟竞态：纯 reply 刚到达并写入 run.result = {outcome: "reply"} 的瞬间 editor 暂不可用，advance() 尚未执行
+        editorAvailable = false;
+        talks.generations[0]!.finish({outcome: "text", texts: [null], reply: "这一章写了星瑕推门进屋后的对峙。"});
+        editorAvailable = true;
+
+        // 此时触发 stop()：应放行 advance() 正常收口纯回复，不得调用 talk.stop()，也不得把原指令退回输入框
+        session.stop();
+        await flushPromises();
+        expect(stopCalls).toBe(0);
+        expect(session.phase.value).toBe("prompt");
+        expect(session.instruction.value).toBe("");
+        expect(session.activeChat.value?.reply).toBe("这一章写了星瑕推门进屋后的对峙。");
+        expect(body(editor)).toBe("星瑕推开了门。");
     });
 });

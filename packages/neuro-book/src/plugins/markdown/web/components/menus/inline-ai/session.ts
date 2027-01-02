@@ -1260,6 +1260,10 @@ export function createInlineAiSession(options: {
             rush();
             return;
         }
+        if (run.result?.outcome === "reply") {
+            advance();
+            return;
+        }
         void talk?.stop();
         if (frame !== null) cancelAnimationFrame(frame);
         frame = null;

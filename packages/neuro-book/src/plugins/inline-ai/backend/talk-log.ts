@@ -11,7 +11,7 @@ import {Value} from "typebox/value";
 
 import {InlinePayloadSchema} from "../shared/contracts";
 import type {InlineFailure, InlinePayload, InlineSaid} from "../shared/contracts";
-import {extractReply, extractSummary, readPlaces} from "./prompt";
+import {extractReply, extractSummary, readPlaces, stripHalfTag} from "./prompt";
 
 /** 往回最多看这么多句；更早的还在会话日志里，只是不再交给窗口。 */
 const KEPT = 40;
@@ -224,7 +224,7 @@ export class TalkLog {
                 for (const id of this.#answering) {
                     const item = this.#said.get(id);
                     if (item === undefined || item.state !== "writing") continue;
-                    const clearReply = isChatLike(item) && item.reply !== null;
+                    const clearReply = item.reply !== null;
                     const clearPlaces = !isChatLike(item) && [...item.places.values()].some((place) => place.text !== null);
                     if (item.thinking !== null || item.thinkingMs !== null || clearReply || clearPlaces) {
                         const places = clearPlaces
@@ -264,7 +264,7 @@ export class TalkLog {
                         continue;
                     }
                     const nextPlaces = new Map([...item.places].map(([key, place]) => [key, {...place, text: found.get(place.key)?.closed === true ? found.get(place.key)!.text : null}]));
-                    const reply = afterReply.hasReplyTag ? afterReply.reply : item.reply;
+                    const reply = afterReply.hasReplyTag ? afterReply.reply : null;
                     this.#said.set(id, {...item, places: nextPlaces, reply, thinking, thinkingMs, endedAt});
                 }
                 return true;
@@ -278,7 +278,7 @@ export class TalkLog {
                 const thinking = thought.trim() === "" ? null : thought;
                 const thinkingMs = thinking === null ? null : this.#computeThinkingMs(at);
                 const afterReply = extractReply(rawText);
-                const {cleaned, summary} = extractSummary(afterReply.cleaned);
+                const {summary} = extractSummary(afterReply.cleaned);
                 const editKeys = this.#editKeys();
                 const found = editKeys.length === 0 ? new Map() : readPlaces(rawText, editKeys);
                 const endedAt = typeof at === "number" && at >= 0 ? Math.floor(at) : 0;
@@ -303,7 +303,7 @@ export class TalkLog {
                         const text = hit?.text ?? "";
                         return [key, {...place, text: text.trim() === "" ? null : text, cut: text.trim() !== "" && stopReason === "length" && hit?.closed !== true}];
                     }));
-                    const reply = afterReply.reply ?? summary ?? (cleaned.trim() === "" ? null : null);
+                    const reply = afterReply.reply ?? summary;
                     this.#said.set(id, {
                         ...item,
                         places: nextPlaces,
@@ -361,7 +361,8 @@ export class TalkLog {
         for (const id of chatIds) {
             const item = this.#said.get(id)!;
             const before = item.reply ?? "";
-            const nextReply = afterReply.hasReplyTag ? (afterReply.reply ?? "") : this.#raw;
+            // 未看到完整 `<reply>` 前先裁掉末尾半截标签并去前导空白，避免跨 chunk `<rep` + `ly>` 泄露原标签或锁死前缀增量。
+            const nextReply = afterReply.hasReplyTag ? (afterReply.reply ?? "") : stripHalfTag(this.#raw).trimStart();
             if (nextReply.length > before.length && nextReply.startsWith(before)) {
                 const diff = nextReply.slice(before.length);
                 this.#said.set(id, {...item, reply: nextReply});

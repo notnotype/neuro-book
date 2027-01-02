@@ -216,13 +216,16 @@ export interface PlaceText {
 const OPEN = /<edit id=["']?([A-Za-z0-9]+)["']?\s*>/gu;
 const CLOSE = "</edit>";
 /** 末尾可能是标签的一半：等看得出来再给。注意不误伤正文里带空格的 `< `。 */
-const HALF_TAG = /<(?:\/?e?d?i?t?|edit [^<>]*|\/?(?:s|su|sum|summ|summa|summar|summary)|summary\s*[^<>]*|\/?(?:r|re|rep|repl|reply)|reply\s*[^<>]*)$/iu;
+const HALF_TAG = /<(?:\/?e?d?i?t?|\/?edit [^<>]*|\/?(?:s|su|sum|summ|summa|summar|summary)|\/?summary\s*[^<>]*|\/?(?:r|re|rep|repl|reply)|\/?reply\s*[^<>]*)$/iu;
 const SUMMARY_COMPLETE = /<summary\s*>([\s\S]*?)<\/summary\s*>/giu;
 /** 未闭合 `<summary>` 在 `<edit` 前截停，防止漏写闭合标签时吞掉后续全部正文改稿。 */
 const SUMMARY_UNCLOSED = /<summary\s*>([\s\S]*?)(?=<edit\b|$)/iu;
 const REPLY_COMPLETE = /<reply\s*>([\s\S]*?)<\/reply\s*>/giu;
 /** 未闭合 `<reply>` 在 `<edit` 前截停，支持流式边吐字边呈现，同时避免误吞后续 `<edit>`。 */
 const REPLY_UNCLOSED = /<reply\s*>([\s\S]*?)(?=<edit\b|$)/iu;
+
+/** 裁掉流式输出末尾尚未闭合的半截协议标签（如 `<rep`、`</reply `），避免泄露原标签或打断前缀增量。 */
+export const stripHalfTag = (raw: string): string => raw.replace(HALF_TAG, "");
 
 /**
  * 提取并剥离 `<reply>…</reply>` 纯回复块（支持完整块与流式未闭合块，流式时自动裁掉末尾半截闭合标签）。
@@ -240,8 +243,9 @@ export function extractReply(raw: string): {readonly cleaned: string; readonly r
     cleaned = cleaned.replace(REPLY_UNCLOSED, (match, inner: string, offset: number, whole: string) => {
         hasReplyTag = true;
         const after = whole.slice(offset + match.length);
-        const stripped = after.startsWith("<edit") ? inner.trim() : inner.replace(HALF_TAG, "").trimStart();
-        if (stripped.trim() !== "") parts.push(after.startsWith("<edit") ? stripped : stripped.trimEnd());
+        const hasEditAfter = /^<edit\b/iu.test(after);
+        const stripped = hasEditAfter ? inner.trim() : inner.replace(HALF_TAG, "").trimStart();
+        if (stripped.trim() !== "") parts.push(hasEditAfter ? stripped : stripped.trimEnd());
         return "";
     });
     return {cleaned, reply: parts.length === 0 ? null : parts.join("\n\n"), hasReplyTag};
@@ -260,7 +264,7 @@ export function extractSummary(raw: string): {readonly cleaned: string; readonly
     });
     cleaned = cleaned.replace(SUMMARY_UNCLOSED, (match, inner: string, offset: number, whole: string) => {
         const after = whole.slice(offset + match.length);
-        if (after.startsWith("<edit")) {
+        if (/^<edit\b/iu.test(after)) {
             const trimmed = inner.trim();
             if (trimmed !== "") notes.push(trimmed);
         }
