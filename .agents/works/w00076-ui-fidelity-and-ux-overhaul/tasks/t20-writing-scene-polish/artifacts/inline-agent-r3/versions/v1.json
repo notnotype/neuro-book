@@ -1,0 +1,71 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r3",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "行内编辑器第三轮",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6d51c2034757523242a363e46d9dbd51b035a0a9895340b890587a78076bf8cc",
+    "files": [
+        "app/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-inline-agent-3",
+            "type": "single",
+            "label": "行内编辑器，照这个做吗？",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "可以，照这个做进真机"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体可以，附言里的几处改了再做"
+                },
+                {
+                    "value": "no",
+                    "label": "还不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-inline-agent-3-bar",
+            "type": "single",
+            "label": "字旁的收退小条，用哪种？",
+            "options": [
+                {
+                    "value": "main",
+                    "label": "带字的（推荐）"
+                },
+                {
+                    "value": "slim",
+                    "label": "更窄的，不常用的收进“⋯”"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "main"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T10:51:56.423Z"
+}

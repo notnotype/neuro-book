@@ -30,7 +30,7 @@ import {projectStatsRemoteContract} from "../shared/contracts";
 import type {ProjectStatsSnapshot} from "../shared/contracts";
 import {PROJECT_STATS_RECORD} from "../shared/stats-record";
 import {WORD_METRICS} from "../shared/word-metrics";
-import {createStatsTracker} from "./stats-tracker";
+import {createStatsTracker, isCurrentWordRulesScope} from "./stats-tracker";
 import type {ClosedDay} from "./stats-tracker";
 import {createStatsWriter} from "./stats-writer";
 
@@ -91,8 +91,8 @@ export const projectsProjectPlugin: PluginDefinition = {
             // 先读记录再开始：首扫完成前对外给的是记录里的快照，今天的基线与最近编辑也从它接着算。读不出就从空开始。
             const initial = await writer.load();
             // 记录里的那一天不是今天：上次关闭时交的那一批可能没送到（进程崩溃、送数失败、隔天才重开），按记录补交那一天。
-            // 同一天留最后一次，重复交无害。
-            if (initial !== null && initial.today.date !== localDate(clock.now())) report(dayOf(initial));
+            // 同一天留最后一次，重复交无害。旧口径（全目录扫描，含参考资料等非正文文件）留下的记录不再补交。
+            if (initial !== null && isCurrentWordRulesScope(initial.wordRules) && initial.today.date !== localDate(clock.now())) report(dayOf(initial));
             const tracker = createStatsTracker({
                 root: project.root,
                 clock,

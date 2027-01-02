@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "entry-edit-r1",
+    "ackId": "20270101T081942003Z-f744690f",
+    "answers": [
+        "20270101T081817562Z-254dd5cf"
+    ],
+    "through": "20270101T081817562Z-254dd5cf",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t22-canon-causal-arrange-scenes/README.md"
+    ],
+    "ackedAt": "2027-01-01T08:19:42.003Z"
+}

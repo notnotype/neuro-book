@@ -1,0 +1,102 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "plot-first-r3",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "本章剧情第三轮",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "76ef2a523501b3f91212a1e8d3c1f40782bd51a0ee2bf9a7f8cc2b4012743444",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-pf3-layout",
+            "type": "single",
+            "label": "粗纲、节拍、细纲，怎么摆？",
+            "options": [
+                {
+                    "value": "b",
+                    "label": "甲：三张卡排一列，各自能收起（推荐）"
+                },
+                {
+                    "value": "a",
+                    "label": "乙：粗纲和节拍叠着，细纲单独一页"
+                },
+                {
+                    "value": "no",
+                    "label": "都要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-pf3-tray",
+            "type": "single",
+            "label": "拿出来的卡片放哪？正文都不动",
+            "options": [
+                {
+                    "value": "b",
+                    "label": "甲：放进左边那栏，盖住目录，点一下回目录（推荐）"
+                },
+                {
+                    "value": "a",
+                    "label": "乙：贴在左边浮着，目录还露一点"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-pf3-drag",
+            "type": "single",
+            "label": "拖的手感对了吗？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "对，全站照这个做"
+                },
+                {
+                    "value": "no",
+                    "label": "还要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "yes"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T15:08:02.263Z"
+}

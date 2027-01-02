@@ -1,8 +1,11 @@
 /**
- * 项目实例里的作品统计（docs/specs/runtime/projects.md 输出第 16 条）：扫描项目目录，按 `nbook.files/project` 的变更
- * 增量结算，维护字数、篇数、读不出的文件数、今天的基线与最近编辑。写进 Storage 归 `stats-writer.ts`，这里只把内存里的
- * 状态算对。
+ * 项目实例里的作品统计（docs/specs/runtime/projects.md 输出第 16 条）：只按 `manuscripts.binder/binder.xml` 列出的正文章节
+ * 扫描 `manuscripts.binder/`，按 `nbook.files/project` 的变更增量结算，维护正文字数、章节篇数、读不出的文件数、今天的基线
+ * 与最近编辑。写进 Storage 归 `stats-writer.ts`，这里只把内存里的状态算对。
  *
+ * - 只计入活页夹清单里的正文章节：与章节目录底栏（`nbook.canon`）、导出（`nbook.export`）及正文检索（`nbook.search`）保持
+ *   同一口径；项目根下的 `reference/`、`lorebook.content/`、大纲、笔记，以及 `manuscripts.binder/` 内未列入 `binder.xml` 的
+ *   草稿与参考资料都不计入，也不更新最近编辑。
  * - 改状态的工作串行：同一时间只有一次整轮扫描或一个事件的结算在跑。扫描期间到达的消息排在队里，扫完按到达顺序结算；
  *   要重扫只立一个标记，所以至多一次扫描在跑、另外至多排一次。
  * - 直接读项目目录，不经 Files 的 `read`：那要把整段正文编码进远程结果，统计只要字数与最后一段。每个文件读完只留字数，
@@ -20,19 +23,36 @@ import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RemoteResult, RemoteSubscribeOptions, RemoteSubscription} from "@notnotype/nb-runtime/remote";
 
+import {BINDER_DIR, binderPathVisible, chapterFileName, chapterOfFile} from "nbook/plugins/canon/shared/contracts";
 import {encodedTextBytes, parseResource, TEXT_BUDGET_BYTES} from "nbook/plugins/files/shared/contracts";
 import type {ChangesMessage, FileChange} from "nbook/plugins/files/shared/contracts";
 import {BUILTIN_DIALECT_TABLE, countWords} from "nbook/plugins/markdown/shared/contracts";
 import type {DialectTable} from "nbook/plugins/markdown/shared/contracts";
 import {localDate} from "nbook/shared/local-date";
 
-/**
- * 记录里没有口径指纹（这个字段之前写的记录）时它是按哪份声明表计的：那时字数只认内置方言的标签，与只有内置方言的声明表相同。
- * 按它比较，升级后第一次打开不会把今天已写的字当作口径差额清掉。
- */
-const UNRECORDED_WORD_RULES = BUILTIN_DIALECT_TABLE.fingerprint;
 import {SHELF_EXCERPT_MAX_LENGTH} from "../shared/contracts";
 import type {ProjectStatsSnapshot, ShelfLastEdit} from "../shared/contracts";
+import {BINDER_MANIFEST_PATH, BINDER_PREFIX, binderRelativePath, listedBinderChapterId, readBinderChapterIds} from "./binder-chapters";
+
+/**
+ * 统计范围前缀：写进快照的 `wordRules`（形如 `binder:<方言指纹>`）。
+ * 旧版本按全目录 `.md` 统计的快照没有这个前缀（只有方言指纹或未记录），升级后首次打开会自动判为口径变更：重扫正文并把
+ * 新总字数设为今天的基线，不把去掉参考资料后的差额算成巨额负净增，也不会把旧口径记录里的参考资料当作最近编辑。
+ */
+export const WORD_RULES_SCOPE = "binder";
+
+/** 当前统计口径（范围 + 方言声明表）的指纹。 */
+export function wordRulesFingerprint(dialects: DialectTable): string {
+    return `${WORD_RULES_SCOPE}:${dialects.fingerprint}`;
+}
+
+/** 快照里的 `wordRules` 是否属于当前活页夹正文口径（不含全目录旧快照）。 */
+export function isCurrentWordRulesScope(wordRules: string | undefined): boolean {
+    return typeof wordRules === "string" && wordRules.startsWith(`${WORD_RULES_SCOPE}:`);
+}
+
+/** 记录里没有 `wordRules` 时的等效旧值（用于说明它不等于当前 `binder:*` 指纹）。 */
+const UNRECORDED_WORD_RULES = BUILTIN_DIALECT_TABLE.fingerprint;
 
 /** 扫描时并发读的文件数上限；每读完一批让出一次执行权，扫描不独占项目实例的事件循环。 */
 export const SCAN_CONCURRENCY = 4;
@@ -108,19 +128,24 @@ type Pending = FileChange | {readonly type: "resync"};
 
 export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
     const {root, clock, initial, record, dialects} = options;
+    const rules = wordRulesFingerprint(dialects);
 
-    /** 计入的可读文件 → 字数。 */
+    /** 计入的可读正文章节文件 → 字数（路径相对作品根目录，位于 `manuscripts.binder/` 内）。 */
     let words = new Map<string, number>();
-    /** 读不出的文件：计入 `unreadable`，不计字数。与 `words` 合起来是“已知文件”。 */
+    /** 读不出的正文章节文件：计入 `unreadable`，不计字数。与 `words` 合起来是“已知文件”。 */
     let unreadable = new Map<string, string>();
+    /** 最近一次成功解析的 `manuscripts.binder/binder.xml` 列出的章 id 集合。 */
+    let listedChapters = new Set<string>();
+    /** 已计入的章 id → 当前跟踪的相对路径，用来防止同一章重复文件在增量事件里双重计数。 */
+    let chapterPaths = new Map<string, string>();
     let total = 0;
     /** 已知文件的每一级上级目录 → 其下已知文件数：判定事件路径是不是已知文件的上级目录。 */
     let ancestors = new Map<string, number>();
     /** 首扫完成过：之后的数字都是完整的。 */
     let complete = false;
-    // 记录是按别的口径算的（指纹不同，或旧记录没有指纹）：今天的基线不接着用，首扫完成时按新口径的总字数重定，口径带来的
-    // 差额不算今天写的字（runtime.projects 输出 16）。
-    let today = openingToday((initial?.wordRules ?? UNRECORDED_WORD_RULES) === dialects.fingerprint ? initial : null, clock.now());
+    // 记录是按别的口径算的（范围前缀或方言指纹不同，或旧记录没有指纹）：今天的基线不接着用，首扫完成时按新口径的总字数重定，
+    // 口径带来的差额不算今天写的字（runtime.projects 输出 16）。
+    let today = openingToday((initial?.wordRules ?? UNRECORDED_WORD_RULES) === rules ? initial : null, clock.now());
     let last: ShelfLastEdit | null = initial?.last ?? null;
     let computedAt = clock.now();
 
@@ -158,7 +183,7 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
         // 首扫完成时一定定下了今天（没有记录时取首扫的总数）。
         today: today as NonNullable<typeof today>,
         last,
-        wordRules: dialects.fingerprint,
+        wordRules: rules,
     });
 
     const touch = (): void => {
@@ -212,7 +237,7 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
     };
 
     /** 换掉一个文件的计数：`outcome` 为 null 表示它不再计入。 */
-    const setFile = (path: string, outcome: {readonly words: number} | {readonly unreadable: string} | null): void => {
+    const setFile = (path: string, outcome: {readonly words: number} | {readonly unreadable: string} | null, chapterId?: string): void => {
         const before = known(path);
         const counted = words.get(path);
         if (counted !== undefined) {
@@ -227,8 +252,20 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
             unreadable.set(path, outcome.unreadable);
         }
         const after = known(path);
-        if (!before && after) adjustAncestors(path, 1);
-        if (before && !after) adjustAncestors(path, -1);
+        if (!before && after) {
+            adjustAncestors(path, 1);
+            const id = chapterId ?? listedBinderChapterId(path, listedChapters);
+            if (id !== null) chapterPaths.set(id, path);
+        }
+        if (before && !after) {
+            adjustAncestors(path, -1);
+            for (const [id, tracked] of chapterPaths) {
+                if (tracked === path) {
+                    chapterPaths.delete(id);
+                    break;
+                }
+            }
+        }
     };
 
     const editedAt = (path: string, excerpt: string): void => {
@@ -288,7 +325,12 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
     };
 
     const modified = async (path: string, edit: boolean): Promise<void> => {
-        if (isHidden(path)) return;
+        if (path === BINDER_DIR || path === BINDER_MANIFEST_PATH) {
+            rescan = true;
+            return;
+        }
+        const relative = binderRelativePath(path);
+        if (relative === null || !binderPathVisible(relative)) return;
         if (known(path)) {
             await reread(path, edit);
             return;
@@ -298,11 +340,31 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
             return;
         }
         const kind = await entryKind(path);
-        if (kind === "directory") rescan = true;
-        else if (kind === "file" && isMarkdown(path)) await reread(path, edit);
+        if (kind === "directory") {
+            rescan = true;
+            return;
+        }
+        if (kind !== "file") return;
+        const chapterId = listedBinderChapterId(path, listedChapters);
+        if (chapterId === null) return;
+        // 该章已有跟踪文件（例如同编号文件一平铺一嵌套）：重扫按 `chapterFileName` 优先级裁定，不重复计数。
+        if (chapterPaths.has(chapterId)) {
+            rescan = true;
+            return;
+        }
+        await reread(path, edit);
     };
 
     const deleted = (path: string): void => {
+        if (path === BINDER_DIR || path === BINDER_MANIFEST_PATH) {
+            rescan = true;
+            const current = lastPath();
+            if (path === BINDER_DIR && current !== null && current.startsWith(BINDER_PREFIX)) {
+                last = null;
+                touch();
+            }
+            return;
+        }
         if (known(path)) {
             setFile(path, null);
             if (lastPath() === path) last = null;
@@ -318,28 +380,48 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
     };
 
     const renamed = async (from: string, to: string): Promise<void> => {
+        if (from === BINDER_DIR || to === BINDER_DIR || from === BINDER_MANIFEST_PATH || to === BINDER_MANIFEST_PATH) {
+            rescan = true;
+            const current = lastPath();
+            if (from === BINDER_DIR && current !== null && current.startsWith(BINDER_PREFIX)) {
+                last = null;
+                touch();
+            }
+            return;
+        }
         if (known(from)) {
             const wasLast = lastPath() === from;
             setFile(from, null);
-            if (!isHidden(to) && isMarkdown(to)) await reread(to, false);
-            if (frozen) return;
-            if (wasLast) followLast(to);
+            const toChapter = listedBinderChapterId(to, listedChapters);
+            if (toChapter !== null && !chapterPaths.has(toChapter)) {
+                await reread(to, false);
+                if (frozen) return;
+                if (wasLast) followLast(to);
+            } else {
+                if (toChapter !== null) rescan = true;
+                if (wasLast) last = null;
+            }
             touch();
             return;
         }
         const current = lastPath();
         const lastInside = current !== null && current.startsWith(`${from}/`);
         if (ancestors.has(from) || lastInside) {
-            // 目录改名：重扫得出新数字；最近编辑先跟到新地址，重扫后核对它还计入。
+            // 活页夹内子目录改名或移出：重扫得出新数字；仍在活页夹内时最近编辑先跟到新地址，重扫后核对它还计入。
             rescan = true;
             if (lastInside && last !== null) {
-                const address = `project://${to}${(current as string).slice(from.length)}`;
-                last = parseResource(address).ok ? {...last, address} : null;
+                const toRelative = binderRelativePath(to);
+                if (toRelative !== null && binderPathVisible(toRelative)) {
+                    const address = `project://${to}${(current as string).slice(from.length)}`;
+                    last = parseResource(address).ok ? {...last, address} : null;
+                } else {
+                    last = null;
+                }
                 touch();
             }
             return;
         }
-        // 源不是已知的（例如从隐藏名改成普通名）：按目标现在是什么判定。
+        // 源不是已知的（例如从外部移入活页夹、或从隐藏名改回章节名）：按目标现在是什么判定。
         await modified(to, false);
     };
 
@@ -364,52 +446,88 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
         }
     };
 
-    /** 一次整轮扫描；被取消（停止、订阅结束、又排了新的取消）时返回 null。 */
-    const scanTree = async (round: number): Promise<{readonly words: Map<string, number>; readonly unreadable: Map<string, string>; readonly total: number} | null> => {
-        const found = {words: new Map<string, number>(), unreadable: new Map<string, string>(), total: 0};
-        const directories = [""];
-        const files: string[] = [];
+    /** 一次整轮扫描：只读 `manuscripts.binder/binder.xml` 列出的正文章节；被取消或清单不合法时返回 null。 */
+    const scanTree = async (round: number): Promise<{readonly words: Map<string, number>; readonly unreadable: Map<string, string>; readonly listedChapters: Set<string>; readonly chapterPaths: Map<string, string>; readonly total: number} | null> => {
         const cancelled = (): boolean => round !== scanRound;
-        const readBatch = async (): Promise<void> => {
-            const batch = files.splice(0, SCAN_CONCURRENCY);
-            const outcomes = await Promise.all(batch.map((path) => readMarkdown(join(root, path))));
-            batch.forEach((path, index) => {
-                const outcome = outcomes[index] as ReadOutcome;
-                if (outcome.kind === "text") {
-                    const count = countWords(outcome.text, dialects);
-                    found.words.set(path, count);
-                    found.total += count;
-                } else if (outcome.kind === "unreadable") {
-                    found.unreadable.set(path, outcome.reason);
-                }
-                // 其余（列出之后被删掉、换成目录或链接）这一轮不计：那次变化的事件随后会结算它。
-            });
-            await yieldTurn();
-        };
+        // 根目录不在或读不出：整轮作废，Files 随后会以 root-gone 结束订阅，不把缺失根目录误判成“0 字作品”。
+        await lstat(root);
+        if (cancelled()) return null;
+        const binder = await readBinderChapterIds(root);
+        if (cancelled()) return null;
+        if (binder.status === "invalid") {
+            record({level: "warn", event: "projects.stats.binder-invalid", message: "活页夹清单无法读取或格式不合法，保留上次统计直到修好", data: {detail: binder.detail}});
+            return null;
+        }
+        const found = {words: new Map<string, number>(), unreadable: new Map<string, string>(), listedChapters: new Set(binder.chapters), chapterPaths: new Map<string, string>(), total: 0};
+        if (binder.chapters.length === 0) return found;
+
+        // 列出 `manuscripts.binder/` 内所有可见普通 `.md` 文件，再按清单与 `chapterFileName`（平铺优先于子目录）配对。
+        const binderFiles: string[] = [];
+        const directories = [""];
         while (directories.length > 0) {
             const directory = directories.shift() as string;
             let entries;
             try {
-                entries = await readdir(join(root, directory), {withFileTypes: true});
+                entries = await readdir(join(root, BINDER_DIR, directory), {withFileTypes: true});
             } catch (error) {
-                // 根目录读不出：整轮作废，Files 随后会以 root-gone 结束订阅。子目录读不出：跳过它，记诊断。
+                const code = errnoOf(error);
+                if (directory === "" && (code === "ENOENT" || code === "ENOTDIR")) {
+                    found.listedChapters.clear();
+                    return found;
+                }
                 if (directory === "") throw error;
-                record({level: "warn", event: "projects.stats.directory-unreadable", message: "统计时读不出子目录，其中的文件不计入", data: {path: directory, code: errnoOf(error)}});
+                record({level: "warn", event: "projects.stats.directory-unreadable", message: "统计时读不出子目录，其中的文件不计入", data: {path: `${BINDER_PREFIX}${directory}`, code}});
                 continue;
             }
             if (cancelled()) return null;
             for (const entry of entries) {
                 if (entry.name.startsWith(".")) continue;
-                const path = directory === "" ? entry.name : `${directory}/${entry.name}`;
-                if (entry.isDirectory()) directories.push(path);
-                else if (entry.isFile() && isMarkdown(entry.name)) files.push(path);
-            }
-            while (files.length >= SCAN_CONCURRENCY) {
-                await readBatch();
-                if (cancelled()) return null;
+                const relative = directory === "" ? entry.name : `${directory}/${entry.name}`;
+                if (entry.isDirectory()) {
+                    // 名字本身占着章节文件格式的目录不递归进入，与 `canon`/`export`/`search` 保持一致。
+                    if (chapterOfFile(entry.name) === null) directories.push(relative);
+                } else if (entry.isFile() && entry.name.endsWith(".md")) {
+                    binderFiles.push(relative);
+                }
             }
         }
-        while (files.length > 0) {
+
+        // 先按章 id 单次归组，再用 `chapterFileName` 选出每章的规范文件（平铺优先于子目录），避免千章大书 O(N²) 遍历。
+        const filesByChapter = new Map<string, string[]>();
+        for (const relative of binderFiles) {
+            const id = chapterOfFile(relative);
+            if (id === null) continue;
+            const list = filesByChapter.get(id);
+            if (list === undefined) filesByChapter.set(id, [relative]);
+            else list.push(relative);
+        }
+        const targets: Array<{readonly chapterId: string; readonly path: string}> = [];
+        for (const chapterId of binder.chapters) {
+            const candidates = filesByChapter.get(chapterId);
+            const relative = candidates === undefined ? undefined : chapterFileName(candidates, chapterId);
+            if (relative !== undefined) targets.push({chapterId, path: `${BINDER_PREFIX}${relative}`});
+        }
+
+        const readBatch = async (): Promise<void> => {
+            const batch = targets.splice(0, SCAN_CONCURRENCY);
+            const outcomes = await Promise.all(batch.map((item) => readMarkdown(join(root, item.path))));
+            batch.forEach((item, index) => {
+                const outcome = outcomes[index] as ReadOutcome;
+                if (outcome.kind === "text") {
+                    const count = countWords(outcome.text, dialects);
+                    found.words.set(item.path, count);
+                    found.chapterPaths.set(item.chapterId, item.path);
+                    found.total += count;
+                } else if (outcome.kind === "unreadable") {
+                    found.unreadable.set(item.path, outcome.reason);
+                    found.chapterPaths.set(item.chapterId, item.path);
+                }
+                // 其余（列出之后被删掉、换成目录或链接）这一轮不计：那次变化的事件随后会结算它。
+            });
+            await yieldTurn();
+        };
+
+        while (targets.length > 0) {
             await readBatch();
             if (cancelled()) return null;
         }
@@ -425,6 +543,8 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
             if (found === null || round !== scanRound || frozen) return;
             words = found.words;
             unreadable = found.unreadable;
+            listedChapters = found.listedChapters;
+            chapterPaths = found.chapterPaths;
             total = found.total;
             ancestors = new Map();
             for (const path of [...words.keys(), ...unreadable.keys()]) adjustAncestors(path, 1);
@@ -611,14 +731,6 @@ async function settleWithin(promise: Promise<void>, clock: RuntimeClock, ms: num
 /** 让出一次执行权（一个宏任务）：扫描每批之后让 RPC 与文件事件先跑。 */
 function yieldTurn(): Promise<void> {
     return new Promise((resolve) => setImmediate(resolve));
-}
-
-function isHidden(path: string): boolean {
-    return path.split("/").some((segment) => segment.startsWith("."));
-}
-
-function isMarkdown(path: string): boolean {
-    return path.toLowerCase().endsWith(".md");
 }
 
 /** 片段名：文件名去掉扩展名。 */

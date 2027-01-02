@@ -1,0 +1,3354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>本章剧情 · 第三轮 · 布局与实时卡片拖拽</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --font-ui:-apple-system,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+  --font-serif:"Noto Serif CJK SC","Source Han Serif SC","Noto Serif SC","Songti SC",serif;
+  --font-emphasis:KaiTi,STKaiti,"楷体","Kaiti SC","Noto Serif SC",serif;
+
+  --bg-main:#edeae2;
+  --bg-sidebar:#f5f2eb;
+  --bg-panel:#fdfbf7;
+  --bg-folded:#faf7f0;
+  --bg-subtle:#f1ede4;
+  --bg-input:#ffffff;
+  --bg-hover:#e6e1d7;
+
+  --text-main:#1f1d1a;
+  --text-secondary:#4d4942;
+  --text-muted:#605b52;
+  --text-inverse:#fdfbf7;
+
+  --border-color:#dcd6ca;
+  --border-strong:#c3bcb0;
+  --accent-main:#2b5f7e;
+  --accent-bg:rgba(43,95,126,.11);
+  --accent-text:#235370;
+  --selection-bg:rgba(154,106,20,.18);
+
+  --ok:#256d3d;
+  --warn:#a84e10;
+  --danger:#b4372d;
+  --shadow-color:#352f27;
+
+  --wash:color-mix(in srgb,var(--text-main) 6%,transparent);
+  --wash2:color-mix(in srgb,var(--text-main) 10%,transparent);
+  --hover:color-mix(in srgb,var(--bg-hover) 56%,transparent);
+  --press:color-mix(in srgb,var(--bg-hover) 92%,transparent);
+  --line:color-mix(in srgb,var(--text-main) 6.5%,transparent);
+
+  --island:0 0 0 1px var(--border-color),0 1px 3px color-mix(in srgb,var(--shadow-color) 11%,transparent);
+  --card:0 0 0 1px color-mix(in srgb,var(--text-main) 7%,transparent),0 1px 2px color-mix(in srgb,var(--shadow-color) 5%,transparent);
+  --lift:0 0 0 1px color-mix(in srgb,var(--text-main) 10%,transparent),0 1px 3px color-mix(in srgb,var(--shadow-color) 13%,transparent);
+  --paper-lift:0 0 0 1px color-mix(in srgb,var(--shadow-color) 7%,transparent),0 1px 2px color-mix(in srgb,var(--shadow-color) 9%,transparent),0 10px 22px -12px color-mix(in srgb,var(--shadow-color) 26%,transparent);
+  --drag-lift:0 0 0 1px color-mix(in srgb,var(--accent-main) 28%,transparent),0 14px 30px -8px color-mix(in srgb,var(--shadow-color) 24%,transparent),0 28px 54px -16px color-mix(in srgb,var(--shadow-color) 26%,transparent);
+  --pop:0 0 0 1px color-mix(in srgb,var(--text-main) 9%,transparent),0 2px 6px -1px color-mix(in srgb,var(--shadow-color) 8%,transparent),0 14px 30px -8px color-mix(in srgb,var(--shadow-color) 24%,transparent);
+  --focus:0 0 0 2px color-mix(in srgb,var(--accent-main) 75%,transparent);
+
+  --ease:cubic-bezier(.2,.8,.3,1);
+  --ease-paper:cubic-bezier(.22,1,.36,1);
+  --fast:90ms;--base:140ms;--move:210ms;
+
+  --p-xia:#2b5f7e;--p-jin:#96496b;--p-hui:#8b6d3c;--p-elf:#7b5e96;--p-other:#6d665c;
+
+  /* 正文标注暖色系（严禁蓝色） */
+  --prose-ent-bg:rgba(130,115,96,.12);
+  --prose-place-bg:rgba(92,118,100,.13);
+  --prose-seed-ink:#4e6b5e;
+  --prose-seed-line:rgba(78,107,94,.52);
+  --prose-sec-ink:#9a5418;
+  --prose-sec-line:rgba(154,84,24,.56);
+
+  --side:268px;
+  --pw:364px;
+  color-scheme:light;
+}
+:root[data-dark]{
+  --bg-main:#181614;
+  --bg-sidebar:#1f1c19;
+  --bg-panel:#26231f;
+  --bg-folded:#23201c;
+  --bg-subtle:#2b2723;
+  --bg-input:#302c27;
+  --bg-hover:#332f2a;
+
+  --text-main:#ede7dc;
+  --text-secondary:#c2bab0;
+  --text-muted:#9f978c;
+  --text-inverse:#181614;
+
+  --border-color:#35302a;
+  --border-strong:#4b453e;
+  --accent-main:#6da4c4;
+  --accent-bg:rgba(109,164,196,.16);
+  --accent-text:#85bad9;
+  --selection-bg:rgba(212,166,90,.24);
+
+  --ok:#52bd77;
+  --warn:#e3a247;
+  --danger:#ed877c;
+  --shadow-color:#000000;
+  --line:rgba(255,255,255,.065);
+
+  --paper-lift:0 0 0 1px rgba(255,255,255,.08),0 2px 4px rgba(0,0,0,.45),0 14px 26px -12px rgba(0,0,0,.78);
+  --drag-lift:0 0 0 1px rgba(109,164,196,.38),0 18px 36px -8px rgba(0,0,0,.64),0 34px 66px -16px rgba(0,0,0,.76);
+  --pop:0 0 0 1px rgba(255,255,255,.12),0 14px 32px -8px rgba(0,0,0,.68);
+
+  --p-xia:#76b0d1;--p-jin:#d68aa9;--p-hui:#cfa968;--p-elf:#ba9ed6;--p-other:#a8a094;
+  --prose-ent-bg:rgba(186,168,144,.14);
+  --prose-place-bg:rgba(126,166,142,.15);
+  --prose-seed-ink:#8eb8a3;
+  --prose-seed-line:rgba(142,184,163,.55);
+  --prose-sec-ink:#e3a247;
+  --prose-sec-line:rgba(227,162,71,.58);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{display:flex;flex-direction:column;background:var(--bg-main);color:var(--text-main);font:14px/1.5 var(--font-ui);-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+h1,h2,h3,h4,p{margin:0}
+i,em{font-style:normal}
+svg.ic{width:1em;height:1em;flex:none;fill:none;display:block}
+:focus{outline:0}
+:is(button,input,textarea,[tabindex]):focus-visible{box-shadow:var(--focus)}
+[hidden]{display:none!important}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* ===== 顶部深色演示条（产品之外） ===== */
+#demo{
+  height:36px;flex:none;background:#23201d;color:#d6d0c6;
+  display:flex;align-items:center;gap:12px;padding:0 12px;
+  font-size:12px;white-space:nowrap;overflow-x:auto;scrollbar-width:none;
+  border-bottom:1px solid rgba(255,255,255,.06);z-index:260;
+}
+#demo::-webkit-scrollbar{display:none}
+#demo .dg{display:flex;align-items:center;gap:3px}
+#demo .dl{color:#91897d;margin-right:3px;font-size:11.5px}
+#demo button{
+  height:24px;padding:0 8px;border-radius:6px;color:#d6d0c6;font-size:12px;
+  display:inline-flex;align-items:center;gap:5px;transition:background-color var(--fast),color var(--fast);
+}
+#demo button:hover{background:#38332e;color:#fff}
+#demo button[aria-pressed=true]{background:#f3efe6;color:#1f1d1a;font-weight:600}
+#demo button.d-act{background:rgba(109,164,196,.2);color:#9fd0ec}
+#demo button.d-act:hover{background:rgba(109,164,196,.32);color:#fff}
+#demo .d-sep{width:1px;height:14px;background:rgba(255,255,255,.12);flex:none}
+#demo .d-end{margin-left:auto}
+#demo .d-stat{color:#8eb8a3;font-size:11px;font-variant-numeric:tabular-nums;padding:0 4px}
+
+/* ===== 舞台容器（支持原生满屏或 1920/1440/1280 模拟） ===== */
+#stage-outer{
+  flex:1;min-height:0;position:relative;overflow:hidden;
+  display:flex;justify-content:center;background:color-mix(in srgb,var(--bg-main) 86%,#000 14%);
+}
+#app{
+  width:100%;height:100%;display:flex;flex-direction:column;position:relative;
+  background:var(--bg-main);transform-origin:top center;
+}
+#stage-outer.sim #app{
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--text-main) 10%,transparent),0 18px 48px rgba(0,0,0,.2);
+}
+
+/* 顶栏 */
+#top{
+  height:44px;flex:none;padding:0 10px;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;
+}
+.tg{display:flex;align-items:center;gap:4px;min-width:0}
+.tg.r{justify-content:flex-end}
+.tb{
+  height:28px;border-radius:8px;padding:0 9px;display:inline-flex;align-items:center;gap:6px;
+  font-size:12.5px;font-weight:500;color:var(--text-secondary);white-space:nowrap;flex:none;
+  transition:background-color var(--fast),color var(--fast),box-shadow var(--fast);
+}
+.tb:hover{background:var(--wash);color:var(--text-main)}
+.tb.ic{width:28px;padding:0;justify-content:center}
+.tb svg.ic{font-size:14px}
+.tb.on{background:var(--accent-bg);color:var(--accent-text)}
+.book-btn{color:var(--text-main);font-weight:600;font-size:13.5px;padding:0 8px 0 6px;gap:7px}
+.book-mini{
+  width:13px;height:18px;border-radius:2px 3px 3px 2px;background:#264b77;position:relative;flex:none;
+  box-shadow:inset 2px 0 0 rgba(0,0,0,.22),0 1px 2px rgba(0,0,0,.22);
+}
+.book-mini:after{content:"";position:absolute;inset:3px 2px 3px 4px;border:1px solid #d9b978;border-radius:1px;opacity:.85}
+.vswitch{display:inline-flex;align-items:center;gap:2px}
+.vswitch .tb{font-size:12.5px;padding:0 9px;gap:5px}
+.vswitch .tb[aria-checked=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:var(--lift);text-shadow:.25px 0 0 currentColor}
+.vswitch .tb[aria-checked=true] svg.ic{color:var(--accent-main)}
+
+/* ===== 三栏工作区（正文版心铁律：任何拿卡/放卡 0px 位移、0px 缩窄） ===== */
+#ws{flex:1;min-height:0;padding:0 6px 6px;display:flex;position:relative}
+.isl{background:var(--bg-sidebar);border-radius:12px;box-shadow:var(--island);min-width:0;min-height:0;overflow:hidden;position:relative}
+.sash{width:6px;flex:none;cursor:col-resize;position:relative;z-index:6;touch-action:none}
+.sash:before{content:"";position:absolute;inset:0 -3px}
+.sash:after{content:"";position:absolute;inset:18px 2px;border-radius:2px;background:var(--accent-main);opacity:0;transition:opacity var(--fast)}
+.sash:hover:after,.sash.on:after{opacity:.72}
+body.sash-dragging *{transition:none!important;user-select:none}
+body.card-dragging{user-select:none;cursor:grabbing}
+
+/* ===== 左侧岛：默认「目录」，1440/1280 拿出卡片时无缝化身「左卡槽」（零像素影响正文！） ===== */
+#dir{width:var(--side);flex:none;display:flex;flex-direction:column;transition:box-shadow var(--base)}
+#dir.drop-hot{box-shadow:0 0 0 2px var(--accent-main),0 6px 20px -8px color-mix(in srgb,var(--accent-main) 30%,transparent)}
+.dir-h{height:48px;flex:none;display:flex;align-items:center;gap:4px;padding:0 8px 0 12px}
+.dir-h b{font:600 15px/1 var(--font-serif);margin-right:4px}
+.dir-h .cnt{font-size:12px;color:var(--text-muted);display:inline-flex;align-items:center;gap:3px;padding:3px 5px;border-radius:6px;margin-right:auto}
+.dir-h .cnt:hover{background:var(--wash)}
+.ib{width:27px;height:27px;border-radius:8px;display:inline-grid;place-items:center;color:var(--text-secondary);font-size:14.5px;flex:none;transition:background-color var(--fast),color var(--fast)}
+.ib:hover,.ib[aria-expanded=true]{background:var(--press);color:var(--text-main)}
+
+/* 左卡槽顶头（无横线，与右栏顶头等高 48px 对齐） */
+.tray-h{height:48px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 0 10px}
+.tray-back{
+  height:30px;padding:0 9px 0 7px;border-radius:8px;font-size:12.5px;font-weight:500;
+  color:var(--text-secondary);display:inline-flex;align-items:center;gap:5px;
+  transition:background-color var(--fast),color var(--fast);
+}
+.tray-back:hover{background:var(--hover);color:var(--text-main)}
+.tray-title{font-size:12.5px;font-weight:600;color:var(--text-main);margin-left:2px}
+.tray-recall{
+  margin-left:auto;height:26px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;
+  color:var(--accent-text);background:var(--accent-bg);white-space:nowrap;
+}
+.tray-recall:hover{background:color-mix(in srgb,var(--accent-main) 18%,transparent)}
+#left-tray-body{
+  flex:1;min-height:0;overflow-y:auto;padding:12px 9px 18px;
+  display:flex;flex-direction:column;gap:10px;
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text-main) 14%,transparent) transparent;
+}
+.dir-tray-pill{
+  margin:0 8px 8px;height:32px;padding:0 10px;border-radius:9px;
+  background:var(--accent-bg);color:var(--accent-text);font-size:12px;font-weight:500;
+  display:flex;align-items:center;gap:6px;flex:none;
+}
+.dir-tray-pill:hover{background:color-mix(in srgb,var(--accent-main) 18%,transparent)}
+.dir-tray-pill span{margin-left:auto;font-size:11px;opacity:.8}
+
+#dir-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 14px;scrollbar-width:none}
+#dir-list::-webkit-scrollbar{display:none}
+.vol-h{display:flex;align-items:center;gap:6px;padding:8px 8px 5px;font-size:12px;color:var(--text-secondary)}
+.vol-h b{font:600 13px/1.3 var(--font-serif);color:var(--text-main)}
+.vol-h span{margin-left:auto;color:var(--text-muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.ch-card{
+  position:relative;border-radius:10px;padding:7px 10px;margin-bottom:3px;
+  cursor:pointer;transition:background-color var(--fast),box-shadow var(--base);
+}
+.ch-card:hover{background:var(--hover)}
+.ch-card.cur{background:var(--bg-panel);box-shadow:var(--paper-lift);margin:3px 0 8px;padding:9px 10px 8px}
+.ch-top{display:flex;align-items:center;gap:6px}
+.ch-top .no{width:20px;font:500 12px/1 var(--font-serif);color:var(--text-muted);flex:none;font-variant-numeric:tabular-nums}
+.ch-top .tt{flex:1;font-size:13.5px;font-weight:500;color:var(--text-main)}
+.ch-card.cur .ch-top .tt{font-weight:700}
+.ch-sub{display:flex;align-items:center;gap:8px;padding-left:26px;margin-top:3px;font-size:11.5px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.ch-ring{display:inline-flex;align-items:center;gap:4px}
+.ch-ring svg{width:12px;height:12px;transform:rotate(-90deg)}
+.ch-ring circle.tr{fill:none;stroke:color-mix(in srgb,var(--text-main) 14%,transparent);stroke-width:2.3}
+.ch-ring circle.pr{fill:none;stroke:var(--accent-main);stroke-width:2.3;stroke-linecap:round}
+.ch-ring.done circle.pr{stroke:var(--ok)}
+.ch-beats{margin:7px 0 0;padding:6px 0 0;list-style:none;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.ch-beats li{display:flex;align-items:center;gap:7px;padding:2.5px 4px;border-radius:6px;font-size:11.5px;line-height:1.45;color:var(--text-secondary)}
+.ch-beats li i{width:5.5px;height:5.5px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1.2px var(--text-muted)}
+.ch-beats li.wr i{background:var(--accent-main);box-shadow:none}
+.dir-f{flex:none;padding:8px 12px 9px;display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+
+/* ===== 中间正文稿纸（铁律：不改宽、不左移、零蓝字；1920 宽屏左右留白自然承接卡片列） ===== */
+#main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg-panel);position:relative}
+.strip{
+  height:42px;flex:none;background:var(--bg-sidebar);
+  display:flex;align-items:flex-end;padding:0 8px 0 10px;gap:3px;z-index:2;
+}
+.doc-tab{
+  height:34px;border-radius:10px 10px 0 0;padding:0 10px 0 12px;
+  display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text-secondary);
+  max-width:200px;position:relative;
+}
+.doc-tab.on{background:var(--bg-panel);color:var(--text-main);box-shadow:0 0 0 1px color-mix(in srgb,var(--text-main) 5%,transparent)}
+.doc-tab.on:after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:4px;background:var(--bg-panel)}
+.doc-tab .md-ic{
+  font-size:10px;font-weight:700;padding:1px 3px;border-radius:4px;
+  background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok);line-height:1.2;
+}
+.strip-r{margin-left:auto;height:42px;display:flex;align-items:center;gap:2px;color:var(--text-secondary)}
+
+#paper-stage{flex:1;min-height:0;position:relative;display:flex;overflow:hidden}
+#paper{
+  flex:1;min-height:0;overflow-y:auto;position:relative;background:var(--bg-panel);
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text-main) 15%,transparent) transparent;
+}
+/* 正文版心永远居中 560px，任何卡片拿出前后 0.0px 变化！ */
+#prose-wrap{
+  width:min(560px,calc(100% - 72px));margin:0 auto;padding:48px 0 120px;
+  font-family:var(--font-serif);font-size:17px;line-height:2.0;color:var(--text-main);
+  position:relative;
+}
+#prose-wrap p{margin:0 0 .68em;position:relative;overflow-wrap:anywhere}
+.p-ent{background:var(--prose-ent-bg);border-radius:4px;padding:1px 3px;margin:0 -1px}
+.p-place{background:var(--prose-place-bg);border-radius:4px;padding:1px 3px;margin:0 -1px}
+.p-ruby-w{position:relative;display:inline}
+.p-py{
+  position:absolute;left:50%;bottom:calc(100% + 1px);transform:translateX(-50%);
+  font:400 10px/1 var(--font-ui);color:var(--text-muted);letter-spacing:.03em;white-space:nowrap;pointer-events:none;
+}
+.p-seed{position:relative;display:inline-block;line-height:1.35;border-bottom:1.5px solid var(--prose-seed-line)}
+.p-seed::after{
+  content:attr(data-note);position:absolute;left:0;top:calc(100% + 1px);
+  font:500 9.5px/1.15 var(--font-ui);color:var(--prose-seed-ink);white-space:nowrap;pointer-events:none;
+}
+.p-sec{position:relative;display:inline-block;line-height:1.35;border-bottom:1.5px dashed var(--prose-sec-line)}
+.p-sec::after{
+  content:attr(data-note);position:absolute;left:0;top:calc(100% + 1px);
+  font:500 9.5px/1.15 var(--font-ui);color:var(--prose-sec-ink);white-space:nowrap;pointer-events:none;
+}
+.p-has-note{margin-bottom:1.05em!important;line-height:2.14!important}
+.prose-editable{outline:0;caret-color:var(--text-main);min-height:240px}
+.prose-editable:empty:before{content:attr(data-ph);color:var(--text-muted);opacity:.68}
+#prose-wrap p.prose-flash{animation:proseLit 1.3s var(--ease)}
+@keyframes proseLit{0%{background:color-mix(in srgb,var(--warn) 16%,transparent);border-radius:5px}100%{background:transparent}}
+
+/* 1920 宽屏专属：落在稿纸左右空白带里的透明卡槽（完全不碰正文一个字！） */
+.margin-rail{
+  position:absolute;top:14px;bottom:14px;width:312px;
+  display:flex;flex-direction:column;gap:10px;
+  overflow-y:auto;padding:2px 4px 16px;
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text-main) 14%,transparent) transparent;
+  z-index:12;pointer-events:none;
+  border-radius:14px;transition:background-color 140ms,box-shadow 140ms;
+}
+.margin-rail.has-cards{pointer-events:auto}
+.margin-rail.rail-right{right:14px}
+.margin-rail.rail-left{left:14px}
+.margin-rail.drop-ready{
+  pointer-events:auto;
+  background:color-mix(in srgb,var(--accent-main) 5%,transparent);
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent-main) 30%,transparent);
+}
+.margin-rail.drop-hot{
+  pointer-events:auto;
+  background:color-mix(in srgb,var(--accent-main) 9%,transparent);
+  box-shadow:inset 0 0 0 2px var(--accent-main);
+}
+.rail-empty-hint{
+  margin:auto;padding:7px 13px;border-radius:99px;
+  background:var(--bg-panel);color:var(--accent-text);font-size:12px;font-weight:500;
+  box-shadow:var(--card);pointer-events:none;opacity:0;transition:opacity 120ms;
+}
+.margin-rail.drop-ready .rail-empty-hint,.margin-rail.drop-hot .rail-empty-hint{opacity:1}
+
+.helper-orb{
+  position:absolute;right:18px;bottom:16px;width:40px;height:40px;border-radius:50%;
+  background:var(--bg-panel);box-shadow:var(--pop);display:grid;place-items:center;
+  z-index:8;transition:transform var(--fast),opacity var(--base);
+}
+.helper-orb:hover{transform:translateY(-2px)}
+#main.has-right-rail .helper-orb{right:340px}
+
+/* ===== 右侧面板：本章剧情（锁住：无横线顶头 + 12px 暖空 + 3 个大度页签） ===== */
+#panel{
+  width:var(--pw);flex:none;display:flex;flex-direction:column;
+  background:var(--bg-sidebar);container:pan/inline-size;
+  transition:box-shadow var(--base);
+}
+#panel.drop-hot{box-shadow:0 0 0 2px var(--accent-main),0 6px 20px -8px color-mix(in srgb,var(--accent-main) 30%,transparent)}
+
+.p-hdr{
+  height:48px;flex:none;padding:0 8px 0 10px;
+  display:flex;align-items:center;gap:2px;border-bottom:0!important;
+}
+.p-tabs{display:inline-flex;align-items:center;gap:3px;min-width:0}
+.p-tab{
+  height:32px;padding:0 12px;border-radius:9px;
+  font-size:13px;line-height:1;color:var(--text-secondary);
+  display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex:none;
+  transition:background-color var(--fast),color var(--fast),box-shadow var(--fast);
+}
+.p-tab:hover{background:var(--hover);color:var(--text-main)}
+.p-tab[aria-selected=true]{
+  background:var(--bg-panel);color:var(--text-main);box-shadow:var(--lift);
+  text-shadow:.3px 0 0 currentColor;
+}
+.p-tab .tdot{width:5px;height:5px;border-radius:50%;background:var(--warn);flex:none}
+.p-tab .tdot.busy{background:var(--accent-main);animation:pulseDot 1.1s infinite}
+.p-hdr-r{margin-left:auto;display:inline-flex;align-items:center;gap:2px;flex:none}
+.recall-pill{
+  height:24px;padding:0 8px;border-radius:99px;font-size:11.5px;font-weight:500;
+  background:var(--accent-bg);color:var(--accent-text);
+  display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+  animation:fadeSlideUp 150ms var(--ease);
+}
+.recall-pill:hover{background:color-mix(in srgb,var(--accent-main) 19%,transparent)}
+
+/* 滚动体（12px 暖空，内部卡片自由竖排） */
+.p-body{
+  flex:1;min-height:0;overflow-y:auto;padding:12px 10px 22px;
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text-main) 14%,transparent) transparent;
+}
+.card-stack{display:flex;flex-direction:column;gap:10px}
+.p-pane{animation:paneIn 150ms var(--ease)}
+@keyframes paneIn{from{opacity:.01;transform:translateX(5px)}to{opacity:1;transform:none}}
+@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.76)}}
+@keyframes fadeSlideUp{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+/* ===== 章节小标行（只在写这章顶部安静标明当前章节与选章入口，不压卡片） ===== */
+.ch-bar{
+  display:flex;align-items:center;gap:6px;padding:0 2px 2px;margin-bottom:2px;
+}
+.ch-pick{
+  display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 7px 0 6px;margin-left:-4px;
+  border-radius:8px;min-width:0;flex:0 1 auto;color:var(--text-main);
+  transition:background-color var(--fast);
+}
+.ch-pick:hover,.ch-pick[aria-expanded=true]{background:var(--press)}
+.ch-h2{display:inline-flex;align-items:baseline;gap:6px;min-width:0;font:600 16.5px/1.15 var(--font-serif);color:var(--text-main)}
+.ch-no{font:500 12.5px/1 var(--font-serif);color:var(--text-secondary);font-variant-numeric:tabular-nums;flex:none}
+.ch-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-pick>svg.ic{font-size:12.5px;color:var(--text-muted);flex:none}
+.ch-bar-meta{margin-left:auto;font-size:11.5px;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* ===== 统一纸卡（粗纲 / 节拍 / 细纲 / 人物关系 / 谁知道什么 / 在场人物 / 伏笔） ===== */
+.ol-sheet{
+  position:relative;border-radius:12px;background:var(--bg-panel);box-shadow:var(--paper-lift);
+  overflow:visible;transition:box-shadow var(--base),background-color var(--fast);
+}
+.ol-sheet.is-folded{
+  background:var(--bg-folded);box-shadow:var(--card);
+}
+.ol-sheet.is-folded:hover{
+  background:var(--bg-panel);box-shadow:var(--paper-lift);
+}
+.ol-sheet.just-landed{animation:cardLand 220ms var(--ease-paper)}
+@keyframes cardLand{0%{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent-main) 45%,transparent),var(--paper-lift)}100%{box-shadow:var(--paper-lift)}}
+
+/* 卡头（42px，点击折叠/展开，按住拖动即拿起真卡片！） */
+.card-hd{
+  height:42px;padding:0 10px 0 12px;
+  display:flex;align-items:center;gap:7px;flex-wrap:nowrap;
+  cursor:grab;touch-action:none;user-select:none;
+  border-bottom:1px solid var(--line);border-radius:12px 12px 0 0;
+  transition:background-color var(--fast);
+}
+.ol-sheet.is-folded .card-hd{border-bottom-color:transparent;border-radius:12px}
+.card-hd:active{cursor:grabbing}
+.card-hd .chd-ic{font-size:13px;color:var(--text-muted);flex:none}
+.card-hd .chd-title{font-size:13px;font-weight:600;color:var(--text-main);white-space:nowrap;flex:none}
+.card-hd .chd-prev{
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:11.5px;color:var(--text-muted);font-variant-numeric:tabular-nums;
+}
+.card-hd .chd-badge{
+  display:inline-flex;align-items:center;gap:4px;flex:none;
+  font-size:11px;font-weight:500;padding:1.5px 6px;border-radius:99px;white-space:nowrap;
+}
+.chd-badge.warn{background:color-mix(in srgb,var(--warn) 13%,transparent);color:var(--warn)}
+.chd-badge.warn i{width:5px;height:5px;border-radius:50%;background:var(--warn)}
+.chd-badge.busy{background:var(--accent-bg);color:var(--accent-text)}
+.chd-badge.busy i{width:5px;height:5px;border-radius:50%;background:var(--accent-main);animation:pulseDot 1.1s infinite}
+.card-hd .chd-meta{
+  margin-left:auto;font-size:11.5px;color:var(--text-muted);white-space:nowrap;flex:none;
+  font-variant-numeric:tabular-nums;
+}
+.chd-chev{
+  width:22px;height:22px;border-radius:6px;display:inline-grid;place-items:center;
+  color:var(--text-muted);flex:none;transition:transform 180ms var(--ease),background-color var(--fast),color var(--fast);
+}
+.chd-chev:hover{background:var(--wash2);color:var(--text-main)}
+.ol-sheet.is-folded .chd-chev svg.ic{transform:rotate(-90deg)}
+
+/* 悬停轻现拿卡/收回按钮（静止 0 噪音，不挤占布局） */
+.popout-btn{
+  width:0;min-width:0;height:24px;padding:0;margin-left:0;overflow:hidden;
+  border-radius:6px;display:inline-grid;place-items:center;
+  color:var(--text-muted);font-size:13px;flex:none;opacity:0;
+  transition:width 150ms var(--ease),opacity 150ms var(--ease),margin 150ms var(--ease),background-color var(--fast),color var(--fast);
+}
+.card-hd:hover .popout-btn,.popout-btn:focus-visible{width:24px;margin-left:2px;opacity:1}
+.popout-btn:hover{background:var(--wash2);color:var(--accent-text)}
+/* 外置槽里的卡片：收回按钮始终轻显，方便随时一键放回 */
+.in-out-rail .card-hd .popout-btn{width:24px;margin-left:2px;opacity:.75}
+.in-out-rail .card-hd:hover .popout-btn{opacity:1}
+
+/* 卡片内容平滑折叠 */
+.card-body-wrap{
+  display:grid;grid-template-rows:1fr;
+  transition:grid-template-rows 210ms var(--ease-paper),opacity 160ms var(--ease);
+}
+.ol-sheet.is-folded .card-body-wrap{grid-template-rows:0fr;opacity:0;pointer-events:none}
+.card-body-wrap>div{overflow:hidden;min-height:0}
+
+/* 被拿到外面后的极轻 34px 归位槽（提示去向，点收回立刻归位） */
+.ghost-slot{
+  height:36px;padding:0 11px;border-radius:10px;
+  border:1px dashed color-mix(in srgb,var(--text-main) 15%,transparent);
+  background:color-mix(in srgb,var(--bg-panel) 46%,transparent);
+  display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-muted);
+  transition:border-color var(--fast),background-color var(--fast);
+}
+.ghost-slot:hover{border-color:var(--accent-main);background:var(--accent-bg)}
+.ghost-slot b{font-weight:500;color:var(--text-secondary)}
+.ghost-slot .gs-where{font-size:11px;color:var(--text-muted)}
+.ghost-slot button{
+  margin-left:auto;height:22px;padding:0 8px;border-radius:6px;font-size:11.5px;font-weight:500;
+  color:var(--accent-text);background:var(--bg-panel);box-shadow:var(--card);flex:none;
+}
+.ghost-slot button:hover{background:var(--wash)}
+
+/* ===== 实时真卡片拖拽系统（手里拿的就是完整真卡片 + 温和内凹落位槽） ===== */
+.drag-placeholder{
+  border-radius:12px;
+  background:color-mix(in srgb,var(--accent-main) 5%,var(--bg-subtle));
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent-main) 24%,transparent);
+  flex:none;pointer-events:none;
+  transition:height 140ms var(--ease);
+}
+.drag-row-placeholder{
+  border-radius:8px;
+  background:color-mix(in srgb,var(--accent-main) 7%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-main) 26%,transparent);
+  margin:2px 6px;pointer-events:none;
+}
+.real-dragging-card{
+  position:fixed!important;z-index:240!important;margin:0!important;
+  pointer-events:none!important;
+  box-shadow:var(--drag-lift)!important;
+  transform-origin:center center;
+  will-change:transform;
+}
+.real-dragging-card.is-tall::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:44px;
+  background:linear-gradient(to bottom,transparent,var(--bg-panel) 92%);
+  pointer-events:none;border-radius:0 0 12px 12px;
+}
+.real-dragging-row{
+  position:fixed!important;z-index:240!important;margin:0!important;
+  pointer-events:none!important;
+  background:var(--bg-panel)!important;
+  border-radius:10px!important;
+  box-shadow:var(--drag-lift)!important;
+  will-change:transform;
+}
+#drag-pill{
+  position:fixed;z-index:245;pointer-events:none;
+  padding:5px 12px;border-radius:99px;
+  font-size:11.5px;font-weight:500;white-space:nowrap;
+  background:var(--text-main);color:var(--text-inverse);
+  box-shadow:var(--pop);opacity:0;transform:translate(-50%,4px);
+  transition:opacity 120ms var(--ease),transform 120ms var(--ease),background-color 120ms;
+}
+#drag-pill.on{opacity:1;transform:translate(-50%,0)}
+#drag-pill.ok{background:var(--accent-main);color:var(--text-inverse)}
+.ol-sheet.hl-pulse{box-shadow:0 0 0 2px var(--accent-main),var(--paper-lift)!important}
+
+/* ===== 第 1 层：粗纲书写面（锁住） ===== */
+.ol-ta-stack{position:relative;display:grid}
+.ol-ta-bg,.ol-ta{
+  grid-area:1/1;width:100%;min-height:176px;padding:13px 14px 12px;
+  font:14px/1.75 var(--font-ui);word-break:break-word;white-space:pre-wrap;overflow-wrap:break-word;
+}
+.ol-ta-bg{color:transparent;pointer-events:none;user-select:none;z-index:1}
+.ol-ta-bg mark.src-hl{background:color-mix(in srgb,var(--warn) 24%,transparent);color:transparent;border-radius:3px;padding:1px 0}
+.ol-ta{position:relative;z-index:2;border:0;background:transparent;resize:none;color:var(--text-main);caret-color:var(--accent-main);display:block;overflow:hidden;box-shadow:none!important}
+.ol-ta::selection{background:var(--selection-bg)}
+.ol-ta::placeholder{color:var(--text-muted);opacity:.78}
+.ol-local-bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;
+  padding:8px 14px 10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--text-muted);
+}
+.loc-chip{
+  display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:99px;
+  background:var(--bg-subtle);color:var(--text-secondary);font-size:11.5px;line-height:1;
+}
+.loc-chip:hover{background:var(--wash2);color:var(--text-main)}
+.loc-chip i{width:6px;height:6px;border-radius:50%;background:var(--pc,var(--accent-main));flex:none}
+.loc-chip.warn{background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warn)}
+
+/* ===== 墨韵渗开进度条 & 异常条 ===== */
+.ai-prep{
+  position:relative;padding:9px 14px 8px;display:flex;align-items:center;gap:8px;
+  font-size:12px;line-height:1.45;color:var(--text-secondary);
+  border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;
+}
+.ai-prep::before{
+  content:"";position:absolute;left:14px;right:14px;top:0;height:1.5px;
+  background:radial-gradient(55% 100% at 50% 50%,color-mix(in srgb,var(--accent-main) 75%,transparent),transparent 100%);
+  animation:inkVeil 2.4s ease-in-out infinite;
+}
+.prep-mark{width:7px;height:7px;border-radius:50%;background:var(--accent-main);flex:none;animation:inkDrop 2s ease-in-out infinite}
+.prep-tx{flex:1;min-width:0}
+.prep-sec{color:var(--text-muted);font-size:11.5px;flex:none}
+@keyframes inkVeil{0%,100%{opacity:.22;transform:scaleX(.62)}50%{opacity:.9;transform:scaleX(1)}}
+@keyframes inkDrop{0%,100%{opacity:.45;box-shadow:0 0 0 0 color-mix(in srgb,var(--accent-main) 38%,transparent)}50%{opacity:1;box-shadow:0 0 0 5px color-mix(in srgb,var(--accent-main) 0%,transparent)}}
+
+.ink-ghost{padding:10px 14px 12px 38px;display:flex;flex-direction:column;gap:6px;position:relative}
+.ink-ghost i{position:absolute;left:22px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--accent-main);animation:inkDrop 1.8s infinite}
+.ink-bar{height:9px;border-radius:4px;background:color-mix(in srgb,var(--text-main) 8%,transparent);width:84%;animation:ghostBreath 1.6s ease-in-out infinite}
+.ink-bar.s{width:48%;height:7px;background:color-mix(in srgb,var(--text-main) 5%,transparent);animation-delay:160ms}
+@keyframes ghostBreath{0%,100%{opacity:.45}50%{opacity:1}}
+
+.state-strip{
+  padding:10px 14px;border-bottom:1px solid var(--line);
+  display:flex;flex-direction:column;gap:8px;font-size:12.5px;line-height:1.5;
+}
+.state-strip.is-err{background:color-mix(in srgb,var(--danger) 7%,transparent)}
+.state-strip.is-nomodel{background:color-mix(in srgb,var(--bg-subtle) 78%,transparent)}
+.state-strip.is-stale{background:color-mix(in srgb,var(--warn) 7%,transparent);flex-direction:row;align-items:center;padding:8px 14px}
+.st-top{display:flex;align-items:flex-start;gap:8px}
+.st-top svg.ic{font-size:15px;margin-top:2px;flex:none}
+.state-strip.is-err .st-top svg.ic{color:var(--danger)}
+.state-strip.is-nomodel .st-top svg.ic{color:var(--accent-main)}
+.st-msg{flex:1;min-width:0}
+.st-msg b{display:block;font-weight:600;color:var(--text-main);font-size:12.5px}
+.st-msg span{display:block;color:var(--text-secondary);font-size:12px;margin-top:1px}
+.st-acts{display:flex;align-items:center;gap:6px;padding-left:23px;flex-wrap:wrap}
+.st-btn{
+  height:26px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:500;
+  background:var(--bg-panel);color:var(--text-main);box-shadow:var(--card);
+  display:inline-flex;align-items:center;gap:5px;
+}
+.st-btn:hover{background:var(--wash)}
+.st-btn.pri{background:var(--accent-main);color:var(--text-inverse);box-shadow:none}
+
+/* 元信息条 */
+.ol-meta-strip{
+  padding:7px 12px 7px 14px;border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--bg-subtle) 38%,transparent);
+  display:flex;flex-direction:column;gap:5px;
+}
+.ms-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px;min-height:22px}
+.ms-rule{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warn);font-size:11.5px}
+.ms-k{font-size:11px;color:var(--text-muted);flex:none}
+.ms-chip{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;background:var(--accent-bg);color:var(--accent-text);font-size:11px}
+
+/* ===== 锁住：第 2 层节拍列表 ===== */
+.ol-list{position:relative;padding:4px 0}
+.ol-svg{position:absolute;left:0;top:0;width:38px;height:100%;pointer-events:none;overflow:visible;z-index:2}
+.ol-svg path{fill:none;stroke:color-mix(in srgb,var(--text-main) 24%,transparent);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;transition:stroke var(--fast),opacity var(--fast)}
+.ol-svg path.hi{stroke:var(--accent-main);stroke-width:1.8}
+.ol-svg path.dim{opacity:.22}
+.ol-svg polygon{fill:color-mix(in srgb,var(--text-main) 34%,transparent);transition:fill var(--fast),opacity var(--fast)}
+.ol-svg polygon.hi{fill:var(--accent-main)}
+.ol-svg polygon.dim{opacity:.22}
+
+.ol-row{position:relative;padding:7px 9px 7px 6px;transition:background-color var(--fast),opacity var(--base)}
+.ol-row+.ol-row:before{content:"";position:absolute;left:38px;right:12px;top:0;height:1px;background:var(--line)}
+.ol-row:hover{background:color-mix(in srgb,var(--text-main) 3%,transparent)}
+.ol-row.is-exp{background:color-mix(in srgb,var(--accent-main) 4.5%,transparent)}
+.ol-row.dimmed{opacity:.36}
+.ol-row.just-org{animation:beatDrop 250ms var(--ease-paper) both}
+.ol-row.just-revised{animation:rowFlash 1.3s var(--ease)}
+@keyframes beatDrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes rowFlash{0%{background:color-mix(in srgb,var(--accent-main) 18%,transparent)}100%{background:transparent}}
+
+.ol-head{display:flex;align-items:flex-start;gap:4px}
+.ol-rail{
+  width:32px;flex:none;display:flex;align-items:center;justify-content:flex-end;
+  padding-right:5px;height:21px;margin-top:1px;position:relative;z-index:3;
+  cursor:grab;touch-action:none;
+}
+.ol-rail:active{cursor:grabbing}
+.ol-node{width:7.5px;height:7.5px;border-radius:50%;background:var(--bg-panel);box-shadow:inset 0 0 0 1.7px var(--accent-main);transition:transform var(--move) var(--ease)}
+.ol-node.wr{background:var(--ok);box-shadow:none}
+.ol-node.hub{width:9px;height:9px;background:var(--accent-main);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-main) 16%,transparent)}
+.ol-node.hub.wr{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}
+.ol-node.is-sec{background:var(--bg-panel);box-shadow:inset 0 0 0 1.9px var(--warn),0 0 0 2.5px color-mix(in srgb,var(--warn) 14%,transparent)}
+.ol-txt-wrap{flex:1;min-width:0;padding:0 2px}
+.ol-txt{font-size:13.5px;line-height:1.55;color:var(--text-main);word-break:break-word;cursor:pointer}
+.ol-row.hub-row .ol-txt{font-weight:600}
+.ol-edit{
+  width:100%;display:block;border:0;background:var(--bg-input);color:var(--text-main);
+  font:13.5px/1.6 var(--font-ui);padding:5px 8px;margin:-4px -6px;border-radius:7px;
+  box-shadow:0 0 0 1.5px var(--accent-main);resize:none;overflow:hidden;
+}
+.ent-dot{border-bottom:1.4px dotted color-mix(in srgb,var(--text-main) 34%,transparent);border-radius:2px}
+.ol-act{display:flex;align-items:center;gap:2px;flex:none}
+.ol-act .ib{width:22px;height:22px;border-radius:6px;font-size:13px;color:var(--text-muted)}
+.edited-tag{font-size:10px;padding:1px 5px;border-radius:5px;background:var(--bg-subtle);color:var(--text-muted);white-space:nowrap}
+
+.vis-strip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 4px;padding:4px 2px 1px 36px}
+.av-tok{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px 0 2px;border-radius:99px;background:color-mix(in srgb,var(--pc) 11%,transparent);color:var(--text-main);font-size:11.5px;line-height:1}
+.av-tok:hover{background:color-mix(in srgb,var(--pc) 19%,transparent)}
+.av-tok .av-c{width:16px;height:16px;border-radius:50%;background:var(--pc);color:#fff;font-size:10px;font-weight:600;display:inline-grid;place-items:center;flex:none}
+.delta-tok{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:6px;background:var(--bg-subtle);font-size:11px;color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.delta-tok .spark{display:inline-flex;align-items:flex-end;gap:1.5px;height:9px;width:10px}
+.delta-tok .spark b{display:block;width:3.5px;border-radius:1px;background:var(--border-strong)}
+.delta-tok .spark b.dn{background:var(--warn)}
+.delta-tok.warn{background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warn);font-weight:500}
+.mk-tok{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 5px;border-radius:6px;font-size:11px;line-height:1;white-space:nowrap}
+.mk-tok.seed{background:color-mix(in srgb,var(--accent-main) 10%,transparent);color:var(--accent-text)}
+.mk-tok.seed-done{background:color-mix(in srgb,var(--ok) 11%,transparent);color:var(--ok)}
+.mk-tok.sec{background:color-mix(in srgb,var(--warn) 11%,transparent);color:var(--warn)}
+.mk-tok svg.ic{font-size:11px}
+.xc-tok{display:inline-flex;align-items:center;height:20px;padding:0 5px;border-radius:5px;font-size:10.5px;color:var(--text-muted);background:var(--wash);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.det-wrap{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows 190ms var(--ease),opacity 140ms}
+.ol-row.is-exp .det-wrap{grid-template-rows:1fr;opacity:1}
+.det-wrap>div{overflow:hidden;min-height:0}
+.det-in{margin:7px 4px 2px 36px;padding-top:6px;border-top:1px dashed color-mix(in srgb,var(--text-main) 10%,transparent);display:flex;flex-direction:column;gap:6px}
+.src-quote{display:flex;align-items:flex-start;gap:6px;padding:5px 8px;border-radius:7px;background:color-mix(in srgb,var(--bg-subtle) 80%,transparent);font-size:12px;line-height:1.5;color:var(--text-secondary);text-align:left;width:100%}
+.src-quote:hover{background:var(--accent-bg);color:var(--text-main)}
+.src-quote b{font-weight:500;color:var(--text-muted);flex:none}
+.src-quote .sq-t{flex:1;min-width:0}
+.src-quote .sq-go{color:var(--accent-text);font-size:11px;flex:none;white-space:nowrap}
+.det-acts{display:flex;flex-wrap:wrap;gap:4px}
+.det-acts button{height:24px;padding:0 8px;border-radius:6px;font-size:11.5px;color:var(--text-secondary);background:var(--bg-subtle);display:inline-flex;align-items:center;gap:4px}
+.det-acts button:hover{background:var(--wash2);color:var(--text-main)}
+.det-acts button.dgr:hover{color:var(--danger)}
+
+.add-beat-row{border-top:1px solid var(--line);padding:4px 10px 6px 14px}
+.add-beat-btn{width:100%;height:30px;border-radius:7px;padding:0 6px;display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-muted)}
+.add-beat-btn:hover{background:var(--wash);color:var(--text-main)}
+.add-beat-form{display:flex;align-items:center;gap:6px;padding:4px 0}
+.add-beat-form input{flex:1;min-width:0;height:28px;border:0;border-radius:7px;padding:0 9px;background:var(--bg-input);box-shadow:0 0 0 1.5px var(--accent-main);font-size:12.5px}
+.add-beat-form button{height:28px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:500;background:var(--accent-main);color:var(--text-inverse);flex:none}
+
+/* ===== 锁住：第 3 层细纲（分场写稿蓝图） ===== */
+.fg-bridge{
+  padding:8px 14px;border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--bg-subtle) 42%,transparent);
+  display:flex;align-items:baseline;gap:7px;font-size:12px;line-height:1.5;
+}
+.fg-bridge .lb{font-size:11px;color:var(--text-muted);white-space:nowrap;flex:none}
+.fg-bridge .qt{font-family:var(--font-emphasis);color:var(--text-secondary);font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fg-scenes{display:flex;flex-direction:column}
+.fg-scene{position:relative;padding:11px 14px;transition:background-color var(--fast)}
+.fg-scene+.fg-scene::before{content:"";position:absolute;left:14px;right:14px;top:0;height:1px;background:var(--line)}
+.fg-scene:hover{background:color-mix(in srgb,var(--text-main) 2.2%,transparent)}
+.fg-scene.just-org{animation:beatDrop 280ms var(--ease-paper) both}
+.fg-scene.just-revised{animation:rowFlash 1.4s var(--ease)}
+.fgs-hd{display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.fgs-num{
+  width:20px;height:20px;border-radius:6px;background:var(--bg-subtle);
+  font:600 12px/1 var(--font-serif);color:var(--text-secondary);
+  display:inline-grid;place-items:center;flex:none;
+}
+.fgs-title{font-size:13.5px;font-weight:600;color:var(--text-main);flex:1;min-width:0}
+.fgs-cast{display:inline-flex;align-items:center;gap:3px;flex:none}
+.fgs-seal{width:17px;height:17px;border-radius:50%;background:var(--pc);color:#fff;font-size:10px;font-weight:600;display:inline-grid;place-items:center}
+.fgs-edit-btn{height:22px;padding:0 7px;border-radius:6px;font-size:11px;color:var(--text-muted);opacity:0;transition:opacity var(--fast)}
+.fg-scene:hover .fgs-edit-btn,.fgs-edit-btn:focus-visible{opacity:1}
+.fgs-edit-btn:hover{background:var(--wash2);color:var(--text-main)}
+.fgs-body{font-size:13px;line-height:1.72;color:var(--text-main);padding-left:27px;cursor:text;word-break:break-word}
+.fgs-notes{padding-left:27px;margin-top:6px;display:flex;flex-direction:column;gap:3.5px}
+.fgs-note{display:flex;align-items:flex-start;gap:6px;font-size:11.5px;line-height:1.5;color:var(--text-muted)}
+.fgs-note svg.ic{font-size:12px;margin-top:2.5px;flex:none;opacity:.78}
+.fgs-note.guard{color:var(--warn)}
+.fgs-note.guard svg.ic{color:var(--warn);opacity:1}
+.fg-ending{
+  padding:9px 14px 10px;border-top:1px solid var(--line);
+  background:color-mix(in srgb,var(--bg-subtle) 38%,transparent);
+  font-size:12px;line-height:1.55;color:var(--text-secondary);display:flex;align-items:baseline;gap:7px;
+}
+.fg-ending b{font-size:11px;font-weight:600;color:var(--text-muted);flex:none;white-space:nowrap}
+
+/* 第 4 层：发给写手的内容（内嵌在细纲纸底端，平时折叠为 1 行轻条） */
+.brief-fold{border-top:1px solid var(--line)}
+.brief-toggle{
+  width:100%;height:36px;padding:0 12px 0 14px;display:flex;align-items:center;gap:7px;
+  text-align:left;font-size:12px;color:var(--text-secondary);transition:background-color var(--fast);
+  border-radius:0 0 12px 12px;
+}
+.brief-toggle:hover{background:var(--wash)}
+.brief-toggle b{font-weight:600;color:var(--text-main);font-size:12px}
+.brief-toggle .b-meta{flex:1;min-width:0;color:var(--text-muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brief-toggle .b-chev{font-size:12px;color:var(--text-muted);transition:transform 180ms var(--ease)}
+.brief-fold.open .brief-toggle .b-chev{transform:rotate(180deg)}
+.brief-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows 200ms var(--ease)}
+.brief-fold.open .brief-body{grid-template-rows:1fr}
+.brief-body>div{overflow:hidden;min-height:0}
+.brief-in{border-top:1px dashed var(--line);padding:10px 14px 12px;display:flex;flex-direction:column;gap:8px;font-size:12px;background:color-mix(in srgb,var(--bg-subtle) 35%,transparent);border-radius:0 0 12px 12px}
+.br-bar{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-muted)}
+.br-copy{margin-left:auto;height:24px;padding:0 9px;border-radius:6px;font-size:11.5px;font-weight:500;background:var(--bg-panel);box-shadow:var(--card);color:var(--accent-text);display:inline-flex;align-items:center;gap:4px;flex:none}
+.br-copy:hover{background:var(--accent-bg)}
+.br-sec{display:flex;flex-direction:column;gap:2.5px}
+.br-sec h4{font-size:11px;font-weight:600;color:var(--text-muted)}
+.br-sec p{font-size:12px;line-height:1.55;color:var(--text-secondary)}
+.br-sec p.warn{color:var(--warn)}
+
+/* ===== 锁住：唯一贴底操作栏（单行 46px） ===== */
+.p-dock{
+  flex:none;background:var(--bg-sidebar);border-top:1px solid var(--line);
+  padding:0 12px;height:46px;display:flex;align-items:center;gap:8px;position:relative;z-index:5;
+}
+.dock-left{flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden}
+.dock-st{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);min-width:0;font-variant-numeric:tabular-nums}
+.dock-st i{width:6px;height:6px;border-radius:50%;flex:none;background:var(--border-strong)}
+.dock-st.ok i{background:var(--ok)}
+.dock-st.warn i{background:var(--warn)}.dock-st.warn{color:var(--warn)}
+.dock-st.err i{background:var(--danger)}.dock-st.err{color:var(--danger)}
+.dock-st.busy i{background:var(--accent-main);animation:pulseDot 1s infinite}
+.dock-st span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock-undo{height:24px;padding:0 8px;border-radius:6px;font-size:11.5px;font-weight:500;background:var(--bg-panel);color:var(--text-main);box-shadow:var(--card);flex:none;white-space:nowrap}
+.dock-undo:hover{background:var(--wash)}
+.dock-pri{
+  height:30px;padding:0 12px;border-radius:8px;
+  background:var(--accent-main);color:var(--text-inverse);
+  font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:5px;
+  white-space:nowrap;flex:none;transition:background-color var(--fast),transform var(--fast);
+}
+.dock-pri:hover:not(:disabled){background:color-mix(in srgb,var(--accent-main) 88%,var(--text-main))}
+.dock-pri:active:not(:disabled){transform:scale(.98)}
+.dock-pri:disabled{background:var(--wash);color:var(--text-muted);cursor:default}
+.dock-pri.sub{background:var(--bg-panel);color:var(--text-main);box-shadow:var(--card)}
+.dock-pri.sub:hover{background:var(--wash)}
+
+/* ===== 人物页 & 伏笔页（全部使用同款可拖纸卡） ===== */
+.rel-svg{width:100%;height:auto;display:block}
+.smat{width:100%;border-collapse:collapse;font-size:12px}
+.smat th{font-size:11px;font-weight:500;color:var(--text-muted);padding:7px 4px 6px;text-align:center}
+.smat th:first-child,.smat td:first-child{text-align:left;padding-left:12px}
+.smat td{padding:7px 4px;text-align:center;border-top:1px solid var(--line)}
+.smat-leg{display:flex;flex-wrap:wrap;gap:6px 12px;padding:7px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--text-muted)}
+.smat-leg span{display:inline-flex;align-items:center;gap:4px}
+
+.pcard-inner{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.pcard-sub{display:flex;flex-direction:column;gap:6px}
+.pcard-sub+.pcard-sub{padding-top:9px;border-top:1px solid var(--line)}
+.pcard-h{display:flex;align-items:center;gap:8px}
+.pcard-h .pav{width:22px;height:22px;border-radius:50%;background:var(--pc);color:#fff;font:600 11px/1 var(--font-serif);display:grid;place-items:center;flex:none}
+.pcard-h b{font:600 14.5px/1.2 var(--font-serif)}
+.pcard-h .go{margin-left:auto;font-size:11.5px;color:var(--accent-text);padding:2px 6px;border-radius:6px}
+.pcard-h .go:hover{background:var(--accent-bg)}
+.g-pill{display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:8px;background:var(--bg-subtle);font-size:12px}
+.g-pill.blk{background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.g-pill.done{opacity:.65}
+.g-pill i{width:6px;height:6px;border-radius:50%;background:var(--accent-main);flex:none}
+.g-pill.blk i{background:var(--warn)}.g-pill.done i{background:var(--ok)}
+.g-pill .gt{margin-left:auto;font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--bg-panel);color:var(--text-muted)}
+.g-pill.blk .gt{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.pcard-foot{font-size:11.5px;color:var(--accent-text);text-align:left;padding:2px 0;width:max-content}
+.pcard-foot:hover{text-decoration:underline;text-underline-offset:3px}
+
+.f-row{padding:9px 12px;display:flex;flex-direction:column;gap:5px;position:relative}
+.f-row+.f-row:before{content:"";position:absolute;left:12px;right:12px;top:0;height:1px;background:var(--line)}
+.f-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
+.f-badge{font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--bg-subtle);color:var(--text-secondary)}
+.f-badge.ok{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+.f-badge.warn{background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn)}
+.f-badge.due{background:var(--accent-bg);color:var(--accent-text)}
+.f-track{display:grid;grid-template-columns:auto 1fr auto 1fr auto;align-items:center;gap:4px;font-size:11px;color:var(--text-muted)}
+.f-step{display:inline-flex;align-items:center;gap:4px}
+.f-step i{width:7px;height:7px;border-radius:50%;box-shadow:inset 0 0 0 1.4px var(--border-strong)}
+.f-step.done i{background:var(--ok);box-shadow:none}
+.f-step.plan{color:var(--accent-text);font-weight:500}
+.f-step.plan i{background:var(--accent-main);box-shadow:0 0 0 2.5px var(--accent-bg)}
+.f-line{height:1.5px;background:var(--border-color)}
+.f-line.done{background:color-mix(in srgb,var(--ok) 55%,transparent)}
+.empty-pane{padding:24px 14px;font-size:12.5px;line-height:1.7;color:var(--text-muted);text-align:center}
+
+/* 菜单与 Toast */
+.menu{
+  position:fixed;z-index:250;min-width:196px;padding:5px;border-radius:11px;
+  background:var(--bg-panel);box-shadow:var(--pop);animation:mnIn 120ms var(--ease);
+}
+@keyframes mnIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.menu button{width:100%;height:30px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:8px;font-size:12.5px;text-align:left;color:var(--text-main)}
+.menu button:hover{background:var(--wash2)}
+.menu button .r{margin-left:auto;font-size:11px;color:var(--text-muted)}
+.menu .m-sep{height:1px;background:var(--line);margin:4px 6px}
+
+#toast{
+  position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);
+  background:var(--text-main);color:var(--text-inverse);
+  font-size:12.5px;padding:8px 15px;border-radius:9px;z-index:270;
+  opacity:0;pointer-events:none;transition:opacity 160ms,transform 160ms;
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+@container pan (max-width:330px){
+  .p-tab{padding:0 9px;font-size:12.5px}
+  .vis-strip{padding-left:32px}
+  .det-in{margin-left:28px}
+  .fgs-body,.fgs-notes{padding-left:24px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-feather" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5zM16 8 2 22M17.5 15H9"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 22V4m0 0h13l-2.5 4.5L17 13H4"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.7 2.7M6.6 6.6C4.4 8 2 12 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3 9.8 9.8 3 12l6.8 2.2L12 21l2.2-6.8L21 12l-6.8-2.2Z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 8v4.5M12 16.2h.01"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8Z"/></symbol>
+  <symbol id="i-float" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8"/><rect x="11" y="10" width="8" height="6" rx="1.5" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-popout" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-dockin" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3.5" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M3 20c0-3.2 2.7-5.5 6-5.5s6 2.3 6 5.5"/><circle cx="17" cy="9" r="2.5" stroke="currentColor" stroke-width="1.7"/><path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M17 14.5c2.2 0 4 1.4 4 3.5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16l-6 7.5V19l-4-2v-4.5Z"/></symbol>
+  <symbol id="i-zen" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+  <symbol id="i-arrow-r" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+</svg>
+
+<!-- 顶部深色演示条（产品之外） -->
+<div id="demo" role="toolbar" aria-label="第三轮演示条">
+  <div class="dg">
+    <span class="dl">时候</span>
+    <button type="button" data-sc="first-empty" aria-pressed="false">① 首次全空</button>
+    <button type="button" data-sc="paste-ch3" aria-pressed="false">② 带大纲来（第3章）</button>
+    <button type="button" data-sc="full-ch2" aria-pressed="true">③ 四层齐全（第2章）</button>
+    <button type="button" data-sc="combo-ch2" aria-pressed="false">④ 自由组合</button>
+  </div>
+  <div class="d-sep"></div>
+  <div class="dg">
+    <span class="dl">异常</span>
+    <button type="button" data-sc="err-state">AI 出错</button>
+    <button type="button" data-sc="no-model">没接模型</button>
+  </div>
+  <div class="d-sep"></div>
+  <div class="dg">
+    <button type="button" id="btn-fill-sample" class="d-act">填入示例粗纲</button>
+    <button type="button" id="btn-reset">重置</button>
+  </div>
+  <div class="dg d-end">
+    <span class="dl">窗宽</span>
+    <button type="button" data-vw="auto" aria-pressed="true">随窗口</button>
+    <button type="button" data-vw="1920">1920</button>
+    <button type="button" data-vw="1440">1440</button>
+    <button type="button" data-vw="1280">1280</button>
+    <div class="d-sep" style="margin:0 4px"></div>
+    <button type="button" id="btn-theme">暗色</button>
+  </div>
+</div>
+
+<div id="stage-outer">
+<div id="app">
+  <header id="top">
+    <div class="tg">
+      <button type="button" class="tb ic" title="菜单"><svg class="ic"><use href="#i-menu"/></svg></button>
+      <button type="button" class="tb book-btn"><span class="book-mini"></span><span>星瑕</span></button>
+    </div>
+    <div class="vswitch" role="radiogroup" aria-label="场景">
+      <button type="button" class="tb" aria-checked="true"><svg class="ic"><use href="#i-pen"/></svg>写作</button>
+      <button type="button" class="tb" aria-checked="false"><svg class="ic"><use href="#i-book"/></svg>设定</button>
+      <button type="button" class="tb" aria-checked="false"><svg class="ic"><use href="#i-list"/></svg>因果</button>
+      <button type="button" class="tb" aria-checked="false"><svg class="ic"><use href="#i-float"/></svg>编排</button>
+      <button type="button" class="tb" aria-checked="false"><svg class="ic"><use href="#i-spark"/></svg>Agent</button>
+    </div>
+    <div class="tg r">
+      <button type="button" class="tb on" aria-pressed="true"><svg class="ic"><use href="#i-book"/></svg>本章剧情</button>
+      <button type="button" class="tb"><svg class="ic"><use href="#i-zen"/></svg>禅模式</button>
+      <button type="button" class="tb ic" id="top-theme-btn" title="切换明暗"><svg class="ic"><use href="#i-moon"/></svg></button>
+      <button type="button" class="tb ic" title="设置"><svg class="ic"><use href="#i-gear"/></svg></button>
+      <div class="vswitch" style="margin-left:2px">
+        <button type="button" class="tb" aria-checked="true" style="padding:0 8px">场景</button>
+        <button type="button" class="tb" aria-checked="false" style="padding:0 8px">IDE</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="ws">
+    <!-- 左栏：默认目录；1440/1280 拿出卡片时零抢位承接为「左卡槽」 -->
+    <aside id="dir" class="isl" aria-label="目录与左卡槽"></aside>
+
+    <div class="sash" id="lsash" title="拖宽左栏"></div>
+
+    <!-- 中栏：稿纸正文（宽度与左右位置铁律不变） -->
+    <main id="main" class="isl">
+      <div class="strip">
+        <div class="doc-tab" style="opacity:.78"><svg class="ic" style="font-size:13px"><use href="#i-book"/></svg><span>欢迎</span></div>
+        <div class="doc-tab on"><span class="md-ic">M↓</span><span id="doc-tab-title" class="ell">用钱说话</span><svg class="ic" style="font-size:12px;color:var(--text-muted);margin-left:2px"><use href="#i-x"/></svg></div>
+        <div class="strip-r">
+          <button type="button" class="ib" title="排版"><span style="font-family:var(--font-serif);font-size:13px">A</span></button>
+          <button type="button" class="ib" title="更多"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+      <div id="paper-stage">
+        <!-- 1920 宽屏左右留白透明卡槽（完全落在正文文字外侧，0px 覆盖） -->
+        <div class="margin-rail rail-left in-out-rail" id="rail-left" data-drop-zone="margin-left"></div>
+        <div id="paper">
+          <article id="prose-wrap"></article>
+        </div>
+        <div class="margin-rail rail-right in-out-rail" id="rail-right" data-drop-zone="margin-right"></div>
+      </div>
+      <button type="button" class="helper-orb" title="写作助手" onclick="toast('写作助手已就绪')">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="11" fill="#e9e1d3"/>
+          <circle cx="12" cy="10" r="4.5" fill="#4f463d"/>
+          <path d="M5.5 20.5c1.3-3.6 3.7-5.2 6.5-5.2s5.2 1.6 6.5 5.2" fill="#96496b" opacity=".82"/>
+          <circle cx="10.5" cy="9.7" r=".7" fill="#fdfbf7"/><circle cx="13.5" cy="9.7" r=".7" fill="#fdfbf7"/>
+        </svg>
+      </button>
+    </main>
+
+    <div class="sash" id="psash" title="拖宽本章剧情面板（300–420px）"></div>
+
+    <!-- 右栏：本章剧情（3 个清朗页签：写这章 | 人物 | 伏笔） -->
+    <aside id="panel" class="isl" aria-label="本章剧情" data-drop-zone="right-panel">
+      <header class="p-hdr">
+        <div class="p-tabs" role="tablist" aria-label="本章剧情页签">
+          <button type="button" class="p-tab" role="tab" data-pane="write" aria-selected="true">写这章<i class="tdot" id="write-dot" hidden></i></button>
+          <button type="button" class="p-tab" role="tab" data-pane="people" aria-selected="false">人物</button>
+          <button type="button" class="p-tab" role="tab" data-pane="seeds" aria-selected="false">伏笔<i class="tdot" id="seeds-dot" hidden></i></button>
+        </div>
+        <div class="p-hdr-r">
+          <button type="button" class="recall-pill" id="btn-recall-all" hidden title="一键把外置卡片全部放回右栏"></button>
+          <button type="button" class="ib" id="btn-panel-more" title="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+          <button type="button" class="ib" title="关闭面板" onclick="toast('演示页保持面板常开')"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
+      </header>
+      <div class="p-body" id="p-body"></div>
+      <footer class="p-dock" id="p-dock"></footer>
+    </aside>
+  </div>
+</div>
+</div>
+
+<div id="menu-layer"></div>
+<div id="drag-pill" aria-hidden="true"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const PEOPLE = {
+    xia: { id:'xia', name:'星瑕', seal:'瑕', colorVar:'--p-xia', goals:[
+      { text:'做个好哥哥', status:'active', tag:'进行中' },
+      { text:'不让星瑾知道那几年的事', status:'conflict', tag:'与星瑾相撞' },
+      { text:'把星瑾接回家', status:'done', tag:'已达成' },
+    ]},
+    jin: { id:'jin', name:'星瑾', seal:'瑾', colorVar:'--p-jin', goals:[
+      { text:'弄清哥哥那几年去了哪', status:'conflict', tag:'受挫' },
+    ]},
+    hui: { id:'hui', name:'彗', seal:'彗', colorVar:'--p-hui', goals:[
+      { text:'替星瑕遮掩当年失踪的痕迹', status:'active', tag:'进行中' },
+    ]},
+  };
+
+  const KNOWN_ENTITIES = [
+    { word:'星瑕', kind:'person', id:'xia' },
+    { word:'星瑾', kind:'person', id:'jin' },
+    { word:'彗', kind:'person', id:'hui' },
+    { word:'那张卡', kind:'seed', label:'伏笔 · 那张卡' },
+    { word:'两万', kind:'seed', label:'设定 · 存款变化' },
+    { word:'魔偶', kind:'seed', label:'伏笔 · 彗做的魔偶' },
+    { word:'淡金色', kind:'seed', label:'伏笔 · 淡金色的头发' },
+    { word:'煎蛋', kind:'seed', label:'伏笔 · 星瑾不吃煎蛋' },
+    { word:'草莓蛋糕', kind:'seed', label:'物件 · 草莓蛋糕' },
+    { word:'父母', kind:'secret', label:'秘密 · 父母的下落' },
+    { word:'软禁', kind:'secret', label:'秘密 · 那几年哥哥是被软禁' },
+    { word:'别让星瑾知道', kind:'avoid', label:'忌讳 · 别让星瑾知道' },
+    { word:'别说破', kind:'avoid', label:'忌讳 · 本章别说破' },
+  ];
+
+  const PROSE_CH1 = [
+    { html:'锅里的蛋煎得有点焦。<span class="p-ent p-ruby-w">星瑕<span class="p-py">xīng xiá</span></span>把边上那圈黑的切掉，装进<span class="p-ent">星瑾</span>的盘子，又倒了一杯热牛奶放在旁边。' },
+    { html:'“吃完再走，今天降温。”' },
+    { html:'<span class="p-ent">星瑾</span>坐下来，看了一眼盘子，没动筷子。“<span class="p-seed" data-note="埋下：星瑾不吃煎蛋">我说过不吃煎蛋。</span>”', hasNote:true },
+    { html:'“上周你还说想吃。”' },
+    { html:'“上周是上周。”她把牛奶喝了一半，拎起书包往门口走，“晚上不用等我。”' },
+    { html:'等楼道里的脚步声走远，<span class="p-ent">星瑕</span>回到自己房间，反锁上门，松开了维持一早上的认知滤镜。银白的长发垂到腰际，魔力又少了一点。' },
+    { html:'手机震了一下，是银行的月度提醒：账户余额 41,800 联邦币。<span class="p-sec" data-note="揭示：星瑕做过魔法少女">做魔法少女那几年</span>赚的钱，大半砸进了研究，剩下这些，过日子够用。', hasNote:true },
+    { html:'她点开和<span class="p-ent">彗</span>的对话框问怎么做一个好姐姐。屏幕上跳出五条建议，她盯着第五条划掉了。剩下四条，看着都不难。' },
+  ];
+
+  const PROSE_CH2 = [
+    { html:'<span class="p-ent p-ruby-w">星瑕<span class="p-py">xīng xiá</span></span>决定从第二条开始。用钱说话，这条最简单。' },
+    { html:'下午她出了一趟门。先去银行办了一张卡，存进两万联邦币，又绕到街角那家<span class="p-place">蛋糕店</span>。那是<span class="p-ent">星瑾</span>小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给星瑾”。' },
+    { html:'回家前，她在楼道的镜子里把<span class="p-seed" data-note="埋下：淡金色的头发">淡金色的长发</span>拢进帽子，重新罩上滤镜。哥哥的样子回来了。', hasNote:true },
+    { html:'晚上七点，<span class="p-ent">星瑾</span>进门，看见桌上的蛋糕，和压在蛋糕旁边的<span class="p-seed" data-note="埋下，第 3 章回收">那张卡</span>。', hasNote:true },
+    { html:'“这是什么？”' },
+    { html:'“零花钱。”<span class="p-ent">星瑕</span>说，“以后想买什么就买，不够再跟我说。”' },
+    { html:'<span class="p-seed" data-note="提到，第 3 章回收"><span class="p-ent">星瑾</span>没去碰那张卡</span>。她看着蛋糕上的字，看了很久。', hasNote:true },
+    { html:'“你以为钱能买到什么？”' },
+    { html:'“我不是——”' },
+    { html:'“<span class="p-sec" data-note="误信：以为哥哥不想回家">你走的那几年</span>，一个电话都没有。”她的声音很平，“现在回来了，给我两万块，就当什么都没发生过？”', hasNote:true },
+    { html:'她回了房间，门又关上了。蛋糕在桌上放到半夜，奶油塌了一角。' },
+    { html:'<span class="p-ent">星瑕</span>坐在餐桌边，手机亮了一下，是消费提醒：余额 19,800。' },
+    { html:'她这才想起来，<span class="p-place">蛋糕店</span>的价目表，她根本没看。' },
+    { html:'<span class="p-seed" data-note="回收第 1 章五条建议">第二条，好像也不太对。</span>', hasNote:true },
+  ];
+
+  function makeOutlineCh2() {
+    return {
+      targetWords: 3000,
+      prevBridge: '接第 1 章末：“剩下四条，看着都不难。”',
+      ending: '半夜手机亮起消费提醒余额 19,800，星瑕才想起没看蛋糕店价目表——“第二条，好像也不太对。”（回收第 1 章五条建议）',
+      scenes: [
+        {
+          id:'s2_1', num:'一', title:'下午出门办卡、订草莓蛋糕', cast:['xia'],
+          body:'开篇直切第二条“用钱说话”。星瑕出门先去银行办卡存进两万给星瑾当零花钱，再绕到街角星瑾小时候最喜欢的蛋糕店订草莓蛋糕；橱窗换了招牌没换，店员问写什么字，她犹豫半天只写了“给星瑾”。回家前在楼道镜子里把淡金色长发拢进帽子、重新罩回认知滤镜变回哥哥。',
+          tone:'星瑕全程笨拙认真，想用实打实的补偿修补关系，却没意识到妹妹缺的不是钱。',
+          guard:'埋下「淡金色的头发」；存款依次由 4.18 万 → 1.18 万 → 1.15 万，别漏掉买蛋糕花钱的铺垫。',
+          editedByUser:false,
+        },
+        {
+          id:'s2_2', num:'二', title:'晚上七点餐桌对峙，星瑾没碰卡', cast:['jin','xia'],
+          body:'晚上七点星瑾推门，看见桌上的蛋糕和压在旁边的那张卡。星瑕装作平常说是零花钱，星瑾手都没抬，只盯着蛋糕上的字看了很久，冷声反问钱能买到什么；不等星瑕辩解，她平平丢出一句“你走的那几年，一个电话都没有”，转身回房关门。',
+          tone:'星瑾仍叫「哥哥」但情绪很冷，压着委屈不吵闹；星瑕想解释却一句也接不上。',
+          guard:'绝不说破「那几年哥哥是被软禁」，让星瑾顺理成章误信哥哥只是不想回家；埋下「那张卡」（第 3 章回收）。',
+          editedByUser:false,
+        },
+        {
+          id:'s2_3', num:'三', title:'奶油塌角与余额提醒的冷收尾', cast:['xia'],
+          body:'门关上后屋里彻底安静。蛋糕在桌上放到半夜，奶油塌了一角；星瑕独自坐在餐桌边，手机亮起消费提醒“余额 19,800”，这才后知后觉没看蛋糕店价目表，苦笑觉得第二条也不对。',
+          tone:'节奏放缓、克制收束，把沉重的失落用“忘了看价目表”这一笔轻微生活感轻轻托住。',
+          guard:'星瑾目标「弄清哥哥那几年去了哪」在此受挫；回收第 1 章「彗的五条建议」。',
+          editedByUser:false,
+        },
+      ],
+    };
+  }
+
+  function makeOutlineCh3() {
+    return {
+      targetWords: 3000,
+      prevBridge: '接第 2 章末：“第二条，好像也不太对。”',
+      ending: '星瑾攥着衣柜里翻出的旧魔偶没出声，盯着它的眼睛看了很久，门外传来哥哥回家的钥匙声。',
+      scenes: [
+        {
+          id:'s3_1', num:'一', title:'清晨桌角推回那张卡', cast:['jin','xia'],
+          body:'早上没有正面吵架。星瑾出门上学前，把昨晚压在蛋糕旁边的那张两万块银行卡原封不动推回餐桌角，一言不发拎起书包就走，只留星瑕看着桌角的卡发怔。',
+          tone:'比第 2 章更冷淡——星瑾目标已受挫，懒得再追问，维持「哥哥」的称呼却把距离推远。',
+          guard:'回收第 2 章埋下的「那张卡」；为第 4 章家长会冷战埋势。',
+          editedByUser:false,
+        },
+        {
+          id:'s3_2', num:'二', title:'独处收拾旧物，揭开父母并未遇难', cast:['xia'],
+          body:'星瑾走后，星瑕独自收拾屋子时翻出旧合影，思绪落回父母失踪的那场变故：父母其实没有死，而是当年被对策委员会暗中转移。她把相框重新扣好收进抽屉，决定先一个人查清下落。',
+          tone:'只在星瑕视角内部克制回忆，不煽情、不展开委员会全貌，点到即止。',
+          guard:'「父母没有死」本章只向读者明说，绝不让星瑾知道，不写进任何兄妹对话。',
+          editedByUser:false,
+        },
+        {
+          id:'s3_3', num:'三', title:'傍晚星瑾在房内翻出旧魔偶', cast:['jin','hui'],
+          body:'傍晚星瑾提前回到自己房间翻找换季物件，在衣柜深处意外摸出一只做工奇异的旧魔偶——那是当年彗帮星瑕从软禁处逃脱时留下的替代品。星瑾看不出魔法痕迹，却觉得这玩意透着陌生寒意，盯着它久久没放下。',
+          tone:'转入星瑾视线里的细微悬疑感：她明明觉得不对劲，却拼不出真相。',
+          guard:'埋下「彗做的魔偶」（第 5 章回收）；切记星瑾此刻既不知「哥哥就是星瑕」，也仍误信哥哥当年不想回家。',
+          editedByUser:false,
+        },
+      ],
+    };
+  }
+
+  function makeRealChapters() {
+    const d1 = '早上星瑕煎了蛋给星瑾，星瑾还在生气说不吃煎蛋，喝了半杯牛奶就出门上学。等她走了，星瑕回房反锁门松开认知滤镜变回银白长发原身，魔力掉了一点。在阳台翻《如何做个好哥哥》，银行提醒余额 41800。找彗问怎么做个好姐姐，彗给了五条建议，星瑕划掉了第五条。';
+    const d2 = '星瑕决定按第二条“用钱说话”试一次。下午出门先去银行办了张卡存两万给星瑾当零花钱，又绕去街角星瑾小时候最喜欢的蛋糕店订草莓蛋糕，写了“给星瑾”。回家前在楼道把淡金色长发拢进帽子、重新罩上滤镜变回哥哥。晚上七点星瑾进门看见蛋糕和那张卡，没碰卡，说“你走的那几年一个电话都没有”，气得回了房间。星瑕半夜看见消费提醒余额 19800，才想起没看蛋糕店价目表，觉得第二条也不对。';
+    return [
+      {
+        id:'1', order:1, volume:'第一卷 · 伪装日常', title:'好哥哥真难当', words:505,
+        prose:PROSE_CH1, draft:d1, lastBeatDraft:d1, avoid:[], roles:['铺垫'],
+        beats:[
+          { id:'c18', text:'早餐，星瑾还在生气，不吃煎蛋，出门上学', written:true, hub:false, cast:['jin','xia'], delta:{ text:'态度 · 生气', warn:true }, marks:[{ kind:'seed', text:'埋·星瑾不吃煎蛋' }], xc:[], quote:'早上星瑕煎了蛋给星瑾，星瑾还在生气说不吃煎蛋，喝了半杯牛奶就出门上学。', causes:[] },
+          { id:'c19', text:'回房松开认知滤镜，变回银白长发原身', written:true, hub:true, cast:['xia'], delta:{ text:'魔力 3200 ↘ 3110', dn:true }, marks:[{ kind:'sec', text:'哥哥就是星瑕' }], xc:[], quote:'等她走了，星瑕回房反锁门松开认知滤镜变回银白长发原身，魔力掉了一点。', causes:['c18'] },
+          { id:'c20', text:'在阳台读《如何做个好哥哥》，银行提醒余额 41,800', written:true, hub:false, cast:['xia'], marks:[{ kind:'sec', text:'星瑕做过魔法少女' }], xc:[], quote:'在阳台翻《如何做个好哥哥》，银行提醒余额 41800。', causes:['c19'] },
+          { id:'c21', text:'问彗怎么做一个好姐姐，得到五条建议，划掉了第五条', written:true, hub:false, cast:['xia','hui'], marks:[{ kind:'seed', text:'埋·彗的五条建议' }], xc:['→ 第2章'], quote:'找彗问怎么做个好姐姐，彗给了五条建议，星瑕划掉了第五条。', causes:['c20'] },
+        ],
+        outline:null, outlineSig:'', beatsVersion:1,
+      },
+      {
+        id:'2', order:2, volume:'第一卷 · 伪装日常', title:'用钱说话', words:335,
+        prose:PROSE_CH2, draft:d2, lastBeatDraft:d2, avoid:[], roles:[],
+        beats:[
+          { id:'c22', text:'用钱说话：给星瑾一万零花钱、订她小时候最喜欢的蛋糕；星瑾不领情，把卡推回来', written:false, hub:false, cast:[], delta:{ text:'存款 4.18万 ↘ 3.18万', dn:true }, marks:[], xc:[], quote:'星瑕决定按第二条“用钱说话”试一次。', causes:[] },
+          { id:'c23', text:'办了一张卡，存进两万给星瑾当零花钱', written:true, hub:false, cast:['xia'], delta:{ text:'存款 3.18万 ↘ 1.18万', dn:true }, marks:[], xc:['← 第1章'], quote:'下午出门先去银行办了张卡存两万给星瑾当零花钱', causes:['c22'] },
+          { id:'c24', text:'订了星瑾小时候最喜欢的那家店的草莓蛋糕，写了“给星瑾”', written:true, hub:false, cast:['xia'], delta:{ text:'存款 1.18万 ↘ 1.15万', dn:true }, marks:[], xc:['← 第1章'], quote:'又绕去街角星瑾小时候最喜欢的蛋糕店订草莓蛋糕，写了“给星瑾”。', causes:['c23'] },
+          { id:'c25', text:'回家前变回哥哥的样子', written:true, hub:false, cast:['xia'], delta:{ text:'原身 ▸ 哥哥' }, marks:[], xc:[], quote:'回家前在楼道把淡金色长发拢进帽子、重新罩上滤镜变回哥哥。', causes:['c24'] },
+          { id:'c27', text:'星瑾没碰那张卡，说“你走的那几年，一个电话都没有”，回了房间', written:true, hub:true, cast:['jin','xia'], delta:{ text:'态度变了', warn:true }, marks:[], xc:['← 暗线','→ 第3章'], quote:'晚上七点星瑾进门看见蛋糕和那张卡，没碰卡，说“你走的那几年一个电话都没有”，气得回了房间。', causes:['c23','c24','c25'] },
+          { id:'c35', text:'那张卡与淡金色的头发', written:true, hub:false, cast:[], marks:[{ kind:'seed', text:'埋·那张卡' },{ kind:'seed', text:'埋·淡金色的头发' },{ kind:'seed-done', text:'收·彗的五条建议' }], xc:[], quote:'回家前在楼道把淡金色长发拢进帽子', causes:['c25'] },
+          { id:'c32', text:'星瑾以为哥哥那几年是不想回家', written:true, hub:false, cast:['jin','xia'], delta:{ text:'知情 · 误信', warn:true }, marks:[{ kind:'sec', text:'那几年哥哥是被软禁' }], xc:[], quote:'说“你走的那几年一个电话都没有”，气得回了房间。', causes:['c27'] },
+          { id:'c37', text:'星瑾问不出来，回了房间', written:true, hub:false, cast:['jin'], delta:{ text:'目标 · 受挫', warn:true }, marks:[], xc:[], quote:'星瑕半夜看见消费提醒余额 19800，才想起没看蛋糕店价目表，觉得第二条也不对。', causes:['c27'] },
+        ],
+        outline:makeOutlineCh2(), outlineSig:'v1', beatsVersion:1,
+      },
+      {
+        id:'3', order:3, volume:'第一卷 · 伪装日常', title:'第 3 章', words:0,
+        prose:[], draft:'这章先写星瑾把那张卡推回来，不领情。星瑕收拾屋子想起父母没死，但先别让星瑾知道。傍晚星瑾在房间衣柜里翻出彗当年做的旧魔偶。', lastBeatDraft:'这章先写星瑾把那张卡推回来，不领情。星瑕收拾屋子想起父母没死，但先别让星瑾知道。傍晚星瑾在房间衣柜里翻出彗当年做的旧魔偶。',
+        avoid:['父母的事先别让星瑾知道'], roles:['铺垫','推进'],
+        beats:[
+          { id:'c33', text:'揭开父母的下落', written:false, hub:false, isSec:true, cast:['xia'], marks:[{ kind:'sec', text:'父母没有死' }], xc:['← 暗线'], quote:'星瑕收拾屋子想起父母没死', causes:[] },
+          { id:'c28', text:'星瑾把卡推回来', written:false, hub:false, cast:['jin'], marks:[{ kind:'seed-done', text:'收·那张卡' }], xc:['← 第2章','→ 第4章'], quote:'这章先写星瑾把那张卡推回来', causes:[] },
+          { id:'c36', text:'星瑾在自己房间发现那只魔偶', written:false, hub:true, cast:['jin'], marks:[{ kind:'seed', text:'埋·彗做的魔偶' }], xc:['← 第1章','→ 第5章'], quote:'傍晚星瑾在房间衣柜里翻出彗当年做的旧魔偶', causes:['c28'] },
+        ],
+        outline:makeOutlineCh3(), outlineSig:'v1', beatsVersion:1,
+      },
+      {
+        id:'4', order:4, volume:'第二卷 · 穹顶之下', title:'家长会与旧账', words:0,
+        prose:[], draft:'', lastBeatDraft:'', avoid:[], roles:[],
+        beats:[
+          { id:'c40', text:'学校通知开家长会，星瑾没打算告诉星瑕', written:false, hub:false, cast:['jin','xia'], marks:[], xc:['← 第3章'], quote:'', causes:[] },
+          { id:'c41', text:'彗在街角拦住星瑕，提醒对策委员会在查魔偶下落', written:false, hub:true, cast:['hui','xia'], marks:[{ kind:'seed', text:'提·彗做的魔偶' }], xc:['→ 第5章'], quote:'', causes:['c40'] },
+        ],
+        outline:null, outlineSig:'', beatsVersion:1,
+      },
+      {
+        id:'5', order:5, volume:'第二卷 · 穹顶之下', title:'暗流初动', words:0,
+        prose:[], draft:'', lastBeatDraft:'', avoid:[], roles:[],
+        beats:[
+          { id:'c42', text:'星瑾拿着魔偶在客厅等哥哥回来，第一次主动问起那几年', written:false, hub:true, cast:['jin','xia'], marks:[{ kind:'seed-done', text:'收·彗做的魔偶' }], xc:['← 第3章'], quote:'', causes:[] },
+        ],
+        outline:null, outlineSig:'', beatsVersion:1,
+      },
+    ];
+  }
+
+  const PASTED_CH3 = `第3章大纲（从幕布粘过来）
+1. 早上出门前，星瑾把昨晚压在蛋糕旁边的那张卡推回桌角，一句话没说就拎包走了。
+2. 星瑕收拾屋子时翻出旧合影，想起来父母并没有死，只是当年被委员会转移了——注意：父母的事这里别让星瑾知道，先别说破。
+3. 傍晚星瑾回屋找东西，在衣柜顶上意外翻出彗当年帮星瑕做的那只旧魔偶（埋线，第5章回收），盯着看了很久。`;
+
+  const SAMPLE_DRAFT_CH1 = `早上星瑕给星瑾煎了蛋，星瑾还在生那几年失联的气，说不吃煎蛋、喝了半杯牛奶就背书包出门。屋里静下来后，星瑕反锁房门松开认知滤镜变回银白长发原身，魔力少了一点。她回阳台翻《如何做个好哥哥》，又发消息问彗怎么做个好姐姐，彗给了五条建议，她盯着第五条划掉了。`;
+
+  /* 卡片定义（所有可独立折叠、可同屏重排、可拿去外置卡槽的真卡片） */
+  const CARD_DEFS = {
+    rough:   { id:'rough',   pane:'write',  title:'粗纲',     icon:'#i-feather' },
+    beats:   { id:'beats',   pane:'write',  title:'节拍',     icon:'#i-list' },
+    outline: { id:'outline', pane:'write',  title:'细纲',     icon:'#i-file' },
+    rel:     { id:'rel',     pane:'people', title:'人物关系', icon:'#i-users' },
+    secrets: { id:'secrets', pane:'people', title:'谁知道什么',icon:'#i-eye-off' },
+    people:  { id:'people',  pane:'people', title:'在场人物', icon:'#i-users' },
+    seeds:   { id:'seeds',   pane:'seeds',  title:'本章伏笔', icon:'#i-flag' },
+  };
+
+  /* ===== 全局状态 ===== */
+  const S = {
+    scenario: 'full-ch2',
+    simVw: 'auto', // 'auto' | 1920 | 1440 | 1280
+    dark: false,
+    pw: 364,
+    sideW: 268,
+    pane: 'write', // 'write' | 'people' | 'seeds'
+    hasWrittenBefore: true,
+    modelConnected: true,
+    forceError: false,
+    chapters: [],
+    curId: '2',
+
+    // 卡片在各自页签里的排列顺序（支持真卡片实时拖拽重排！）
+    paneOrder: {
+      write: ['rough', 'beats', 'outline'],
+      people: ['rel', 'secrets', 'people'],
+      seeds: ['seeds'],
+    },
+    // 每张卡的折叠状态（在「写这章」里，上游卡默认折成 42px 轻卡，点一下即展开同屏对照）
+    folded: { rough: true, beats: false, outline: false, rel: false, secrets: false, people: false, seeds: false },
+
+    // 自由组合外置卡片：slot 为 'margin-right' | 'margin-left'（1920宽屏）或 'left-tray'（1440/1280零抢位左卡槽）
+    // 每一项：{ id, slot }
+    detached: [],
+    leftView: 'dir', // 'dir' | 'tray'（当 left-tray 有卡时自动切 'tray'，随时一键回 'dir'）
+
+    expandedBeatId: null,
+    editingBeatId: null,
+    editingSceneId: null,
+    addingBeat: false,
+    briefOpen: false,
+    spotlightPerson: null,
+    highlightQuote: null,
+    nomodelOpen: false,
+    readersWant: '星瑾会不会发现哥哥那几年其实是被人软禁了，而不是丢下她不管？',
+    editingWant: false,
+    job: null,
+    errorByCh: {},
+    undoByCh: {},
+    menuOpen: null,
+    landedCardId: null,
+  };
+
+  /* ===== 几何计算：判断当前宽度下稿纸左右留白是否放得下 312px 外置卡列 ===== */
+  function effectiveAppWidth() {
+    if (S.simVw !== 'auto') return Number(S.simVw);
+    return window.innerWidth;
+  }
+  function hasWideMargins() {
+    // 计算 #main 宽度与居中 560px 正文单侧留白：单侧留白 >= 336px（约 1840px+ 宽屏，1920 实测约 355px）才能在稿纸旁放卡而不盖正文一像素！
+    const appW = effectiveAppWidth();
+    const mainW = appW - S.sideW - S.pw - 24;
+    const oneSideMargin = (mainW - 560) / 2;
+    return oneSideMargin >= 336;
+  }
+  function preferredOutSlot() {
+    if (!hasWideMargins()) return 'left-tray';
+    const rightCnt = S.detached.filter(d => d.slot === 'margin-right').length;
+    const leftCnt = S.detached.filter(d => d.slot === 'margin-left').length;
+    return rightCnt >= 2 && leftCnt < 2 ? 'margin-left' : 'margin-right';
+  }
+  function reconcileDetachedForWidth() {
+    const wide = hasWideMargins();
+    let changed = false;
+    if (!wide) {
+      for (const d of S.detached) {
+        if (d.slot === 'margin-right' || d.slot === 'margin-left') {
+          d.slot = 'left-tray';
+          changed = true;
+        }
+      }
+      if (S.detached.some(d => d.slot === 'left-tray')) S.leftView = 'tray';
+    } else {
+      for (const d of S.detached) {
+        if (d.slot === 'left-tray') {
+          d.slot = 'margin-right';
+          changed = true;
+        }
+      }
+      if (!S.detached.some(d => d.slot === 'left-tray')) S.leftView = 'dir';
+    }
+    return changed;
+  }
+
+  function applyStageWidth() {
+    const outer = document.getElementById('stage-outer');
+    const app = document.getElementById('app');
+    if (S.simVw === 'auto') {
+      outer.classList.remove('sim');
+      app.style.width = '100%';
+      app.style.height = '100%';
+      app.style.transform = '';
+      // 1280 以下微调左栏与右栏默认宽，保证正文 560px 永远舒展
+      const w = window.innerWidth;
+      S.sideW = w <= 1320 ? 256 : 268;
+      S.pw = w <= 1320 ? 344 : 364;
+    } else {
+      const targetW = Number(S.simVw);
+      const availW = outer.clientWidth;
+      const availH = outer.clientHeight;
+      S.sideW = targetW <= 1320 ? 256 : 268;
+      S.pw = targetW <= 1320 ? 344 : 364;
+      outer.classList.add('sim');
+      const scale = Math.min(1, availW / targetW);
+      app.style.width = targetW + 'px';
+      app.style.height = (availH / scale) + 'px';
+      app.style.transform = scale < 1 ? `scale(${scale.toFixed(4)})` : '';
+    }
+    document.documentElement.style.setProperty('--side', S.sideW + 'px');
+    document.documentElement.style.setProperty('--pw', S.pw + 'px');
+    reconcileDetachedForWidth();
+  }
+
+  function curCh() { return S.chapters.find(c => c.id === S.curId) || S.chapters[0]; }
+  function isDraftDirty(ch) { return ch.beats.length > 0 && ch.draft.trim() !== '' && ch.draft.trim() !== (ch.lastBeatDraft || '').trim(); }
+  function isOutlineStale(ch) { return Boolean(ch.outline) && (ch.outlineSig !== `v${ch.beatsVersion}` || isDraftDirty(ch)); }
+  function getDetached(id) { return S.detached.find(d => d.id === id) || null; }
+  function countWords(t) { return (t || '').replace(/\s+/g, '').length; }
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function prefersReducedMotion() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+  function resetScrollPositions() {
+    ['p-body','paper','dir-list','left-tray-body','rail-right','rail-left'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.scrollTop = 0;
+    });
+  }
+
+  /* ===== 场景加载 ===== */
+  function loadScenario(sc) {
+    cancelActiveDrag();
+    stopJob(false);
+    closeMenu();
+    S.scenario = sc;
+    S.pane = 'write';
+    S.paneOrder = { write:['rough','beats','outline'], people:['rel','secrets','people'], seeds:['seeds'] };
+    S.detached = [];
+    S.leftView = 'dir';
+    S.expandedBeatId = null;
+    S.editingBeatId = null;
+    S.editingSceneId = null;
+    S.addingBeat = false;
+    S.briefOpen = false;
+    S.spotlightPerson = null;
+    S.highlightQuote = null;
+    S.nomodelOpen = false;
+    S.errorByCh = {};
+    S.undoByCh = {};
+    S.forceError = false;
+    S.modelConnected = true;
+
+    if (sc === 'first-empty') {
+      S.hasWrittenBefore = false;
+      S.chapters = [{
+        id:'1', order:1, volume:'第一卷 · 伪装日常', title:'第 1 章', words:0,
+        prose:[], draft:'', lastBeatDraft:'', avoid:[], roles:[],
+        beats:[], outline:null, outlineSig:'', beatsVersion:0,
+      }];
+      S.curId = '1';
+      S.folded = { rough:false, beats:false, outline:false, rel:false, secrets:false, people:false, seeds:false };
+    } else if (sc === 'paste-ch3') {
+      S.hasWrittenBefore = true;
+      const real = makeRealChapters();
+      real[2].draft = PASTED_CH3;
+      real[2].lastBeatDraft = '';
+      real[2].beats = [];
+      real[2].outline = null;
+      real[2].outlineSig = '';
+      real[2].beatsVersion = 0;
+      real[2].avoid = [];
+      real[2].roles = [];
+      S.chapters = real;
+      S.curId = '3';
+      S.folded = { rough:false, beats:false, outline:false, rel:false, secrets:false, people:false, seeds:false };
+    } else if (sc === 'full-ch2') {
+      S.hasWrittenBefore = true;
+      S.chapters = makeRealChapters();
+      S.curId = '2';
+      // 写正文前的黄金默认态：粗纲折成 42px 轻卡，节拍折成 42px 轻卡，细纲展平在前；点一下节拍/粗纲立刻同屏展开对照！
+      S.folded = { rough:true, beats:true, outline:false, rel:false, secrets:false, people:false, seeds:false };
+    } else if (sc === 'combo-ch2') {
+      S.hasWrittenBefore = true;
+      S.chapters = makeRealChapters();
+      S.curId = '2';
+      S.folded = { rough:true, beats:false, outline:false, rel:false, secrets:false, people:false, seeds:false };
+      if (hasWideMargins()) {
+        S.detached = [
+          { id:'secrets', slot:'margin-left' },
+          { id:'outline', slot:'margin-right' },
+        ];
+      } else {
+        S.detached = [
+          { id:'secrets', slot:'left-tray' },
+          { id:'outline', slot:'left-tray' },
+        ];
+        S.leftView = 'tray';
+      }
+    } else if (sc === 'err-state') {
+      S.hasWrittenBefore = true;
+      S.forceError = true;
+      const real = makeRealChapters();
+      real[2].outline = null;
+      real[2].outlineSig = '';
+      S.chapters = real;
+      S.curId = '3';
+      S.folded = { rough:true, beats:false, outline:false, rel:false, secrets:false, people:false, seeds:false };
+      S.errorByCh['3'] = { kind:'outline', title:'细纲生成中断：模型连接超时', detail:'粗纲与 3 条节拍完好无损，稍后可直接重试。' };
+    } else if (sc === 'no-model') {
+      S.hasWrittenBefore = true;
+      S.modelConnected = false;
+      const real = makeRealChapters();
+      real[2].draft = '星瑾早上把两万块的卡推回桌角，一言不发出了门。星瑕收拾房间想起父母其实没死，但现在还不能让星瑾知道。晚上星瑾在衣柜顶上翻出了彗当年做的旧魔偶。';
+      real[2].lastBeatDraft = '';
+      real[2].beats = [];
+      real[2].outline = null;
+      S.chapters = real;
+      S.curId = '3';
+      S.nomodelOpen = true;
+      S.folded = { rough:false, beats:false, outline:false, rel:false, secrets:false, people:false, seeds:false };
+    }
+
+    applyStageWidth();
+    renderAll();
+    resetScrollPositions();
+  }
+
+  /* ===== 本地认词与模拟 AI ===== */
+  function detectEntities(text) {
+    if (!text || !text.trim()) return [];
+    const found = [], seen = new Set();
+    for (const item of KNOWN_ENTITIES) {
+      if (text.includes(item.word)) {
+        const key = item.kind === 'person' ? 'p:' + item.id : item.label;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        found.push(item);
+      }
+    }
+    return found.slice(0, 6);
+  }
+
+  function splitClauses(raw) {
+    return raw.replace(/\r/g, '').split(/\n+|(?<=[。！？；])/)
+      .map(s => s.replace(/^\s*(?:第?\d+章.*|(?:\d+[.、)）]|[-•*])\s*)/, '').trim())
+      .filter(s => s.length >= 6 && !/^(?:注意|禁忌|不要|别让|别说破)[:：]?$/.test(s))
+      .slice(0, 6);
+  }
+  function extractAvoid(raw, old = []) {
+    const res = [...old];
+    if ((raw.includes('别让星瑾知道') || raw.includes('别说破')) && !res.some(x => x.includes('父母'))) {
+      res.push('父母的事先别让星瑾知道');
+    }
+    return res;
+  }
+  function buildBeat(seg, prevId, isHub) {
+    const cast = [];
+    if (seg.includes('星瑕')) cast.push('xia');
+    if (seg.includes('星瑾')) cast.push('jin');
+    if (seg.includes('彗')) cast.push('hui');
+    const marks = [];
+    if (seg.includes('魔偶')) marks.push({ kind:'seed', text:'埋·彗做的魔偶' });
+    if (seg.includes('煎蛋')) marks.push({ kind:'seed', text:'埋·星瑾不吃煎蛋' });
+    if (seg.includes('五条建议')) marks.push({ kind:'seed', text:'埋·彗的五条建议' });
+    if (seg.includes('那张卡')) marks.push({ kind:'seed-done', text:'收·那张卡' });
+    if (seg.includes('父母')) marks.push({ kind:'sec', text:'父母没有死' });
+    if (seg.includes('认知滤镜') || seg.includes('原身')) marks.push({ kind:'sec', text:'哥哥就是星瑕' });
+    let delta = null;
+    if (seg.includes('魔力')) delta = { text:'魔力 3200 ↘ 3110', dn:true };
+    else if (seg.includes('两万')) delta = { text:'存款 -2万', dn:true };
+    return {
+      id:'b_' + Math.random().toString(36).slice(2, 7),
+      text: seg.replace(/[。；]$/, '').slice(0, 64),
+      written:false, hub:isHub, isSec:marks.some(m => m.kind === 'sec'),
+      cast, delta, marks, xc:[], quote:seg, causes: prevId ? [prevId] : [], isNew:true,
+    };
+  }
+
+  function parseDraftToBeats(ch, rawText, isUpdate) {
+    const clean = rawText.trim();
+    if (clean.includes('魔偶') && clean.includes('推回') && !isUpdate) {
+      return {
+        avoid: extractAvoid(clean, []),
+        roles: ['铺垫','推进'],
+        beats: [
+          { id:'g_c28', text:'早上出门前，星瑾把那张卡推回桌角，一言不发离开', written:false, hub:false, cast:['jin'], marks:[{ kind:'seed-done', text:'收·那张卡' }], xc:['← 第2章'], quote:'早上出门前，星瑾把昨晚压在蛋糕旁边的那张卡推回桌角，一句话没说就拎包走了。', causes:[] },
+          { id:'g_c33', text:'星瑕翻出旧合影，想起父母并未遇难而是被委员会转移', written:false, hub:false, isSec:true, cast:['xia'], marks:[{ kind:'sec', text:'父母没有死' }], xc:['← 暗线'], quote:'星瑕收拾屋子时翻出旧合影，想起来父母并没有死，只是当年被委员会转移了', causes:['g_c28'] },
+          { id:'g_c36', text:'傍晚星瑾在衣柜顶上翻出彗当年做的那只旧魔偶', written:false, hub:true, cast:['jin','hui'], marks:[{ kind:'seed', text:'埋·彗做的魔偶' }], xc:['← 第1章','→ 第5章'], quote:'傍晚星瑾回屋找东西，在衣柜顶上意外翻出彗当年帮星瑕做的那只旧魔偶', causes:['g_c28'] },
+        ],
+        preservedCount: 0,
+      };
+    }
+    if (isUpdate && ch.beats.length > 0) {
+      const prevDraft = (ch.lastBeatDraft || '').trim();
+      const kept = ch.beats.filter(b => b.editedByUser || b.written || (b.quote && clean.includes(b.quote.slice(0, 8)))).map(b => ({ ...b, isNew:false }));
+      const addedLines = splitClauses(clean).filter(seg => {
+        if (prevDraft && prevDraft.includes(seg.slice(0, Math.min(10, seg.length)))) return false;
+        if (kept.some(b => (b.quote && b.quote.includes(seg.slice(0, 8))) || b.text.includes(seg.slice(0, 8)))) return false;
+        return true;
+      });
+      const added = addedLines.map((seg, i) => buildBeat(seg, kept[kept.length - 1]?.id || null, i === addedLines.length - 1));
+      return { avoid:extractAvoid(clean, ch.avoid), roles:ch.roles, beats:[...kept, ...added], preservedCount:kept.filter(b => b.editedByUser).length };
+    }
+    const segs = splitClauses(clean);
+    const out = [];
+    segs.forEach((seg, i) => out.push(buildBeat(seg, i > 0 ? out[i - 1].id : null, i === segs.length - 1 && segs.length >= 2)));
+    if (!out.length) out.push(buildBeat(clean, null, true));
+    return { avoid:extractAvoid(clean, []), roles:['铺垫'], beats:out, preservedCount:0 };
+  }
+
+  function buildOutlineFromBeats(ch, isUpdate) {
+    if (ch.id === '3' && !isUpdate) return { outline: makeOutlineCh3(), preserved: 0 };
+    if (ch.id === '2' && !isUpdate) return { outline: makeOutlineCh2(), preserved: 0 };
+    const nums = ['一','二','三','四','五'];
+    const oldScenes = ch.outline?.scenes || [];
+    const preservedScenes = isUpdate ? oldScenes.filter(s => s.editedByUser) : [];
+    const scenes = [];
+    const beats = ch.beats.length ? ch.beats : splitClauses(ch.draft).map((s, i) => buildBeat(s, null, i === 0));
+    const chunkSize = beats.length > 4 ? 2 : 1;
+    let si = 0;
+    for (let i = 0; i < beats.length && si < 4; i += chunkSize) {
+      const existing = preservedScenes[si];
+      if (existing) { scenes.push({ ...existing, num: nums[si] }); si++; continue; }
+      const group = beats.slice(i, i + chunkSize);
+      const cast = [...new Set(group.flatMap(b => b.cast || []))];
+      const title = group[0].text.slice(0, 16);
+      scenes.push({
+        id: 'sc_' + ch.id + '_' + si + '_' + Date.now().toString(36).slice(-3),
+        num: nums[si], title, cast,
+        body: group.map(b => b.text + '。').join('') + ' 用克制的动作与对话把情绪落下来，不直白说教。',
+        tone: cast.includes('jin') ? '星瑾仍叫「哥哥」，但语气带着疏离与试探；星瑕保持克制。' : '紧贴星瑕视角推进，用生活细节托出心理落差。',
+        guard: ch.avoid.length ? `红线：${ch.avoid.join('；')}。` : '维持信息差，别提前向星瑾泄露认知滤镜与那几年的真相。',
+        editedByUser: false, isNew: isUpdate,
+      });
+      si++;
+    }
+    return {
+      outline: {
+        targetWords: 3000,
+        prevBridge: ch.order === 1 ? '全书开篇：先用一顿微凉的早餐立住兄妹隔阂。' : `接第 ${ch.order - 1} 章末自然承转。`,
+        ending: '在余味处收住，留一个轻而具体的悬念钩子牵向下一章。',
+        scenes,
+      },
+      preserved: preservedScenes.length,
+    };
+  }
+
+  function startBeatsJob() {
+    const ch = curCh();
+    if (!ch.draft.trim()) return;
+    if (!S.modelConnected) { S.nomodelOpen = true; renderPanel(); return; }
+    stopJob(false);
+    delete S.errorByCh[ch.id];
+    S.nomodelOpen = false;
+    S.pane = 'write';
+
+    const isUpdate = ch.beats.length > 0;
+    const prevSnapshot = {
+      beats: JSON.parse(JSON.stringify(ch.beats)), avoid:[...ch.avoid], roles:[...ch.roles],
+      lastBeatDraft: ch.lastBeatDraft, beatsVersion: ch.beatsVersion,
+    };
+    const parsed = parseDraftToBeats(ch, ch.draft, isUpdate);
+    const incoming = isUpdate ? parsed.beats.filter(b => b.isNew) : parsed.beats;
+    if (!isUpdate) ch.beats = [];
+    else ch.beats = parsed.beats.filter(b => !b.isNew);
+
+    // 拆出节拍时：粗纲自动轻轻折成 42px 轻卡，节拍卡立即展开落纸！
+    S.folded.rough = true;
+    S.folded.beats = false;
+
+    const job = {
+      kind:'beats', chId:ch.id, isUpdate, prevSnapshot, parsed,
+      doneCount:0, totalCount:Math.max(1, incoming.length), elapsed:0.1,
+      phase: isUpdate ? '正在对照新粗纲更新节拍…' : '正在读粗纲、认出人物与伏笔…',
+      timers:[], secTimer:null,
+    };
+    S.job = job;
+    renderAll();
+
+    job.secTimer = setInterval(() => {
+      if (S.job !== job) return;
+      job.elapsed = +(job.elapsed + 0.1).toFixed(1);
+      const el = document.getElementById('ai-sec');
+      if (el) el.textContent = job.elapsed.toFixed(1) + 's';
+    }, 100);
+
+    if (S.forceError) {
+      job.timers.push(setTimeout(() => {
+        if (S.job !== job) return;
+        clearInterval(job.secTimer); S.job = null;
+        ch.beats = prevSnapshot.beats;
+        S.errorByCh[ch.id] = { kind:'beats', title:'节拍拆分中断：模型连接超时', detail:'粗纲原文完好无损，稍后可直接重试。' };
+        renderAll();
+      }, 1050));
+      return;
+    }
+
+    if (incoming.length === 0) {
+      job.timers.push(setTimeout(() => finishBeatsJob(job), 450));
+      return;
+    }
+    incoming.forEach((ev, idx) => {
+      job.timers.push(setTimeout(() => {
+        if (S.job !== job) return;
+        ch.beats.push({ ...ev, justOrg:true });
+        job.doneCount = idx + 1;
+        job.phase = isUpdate
+          ? (parsed.preservedCount ? `保留手改 ${parsed.preservedCount} 条，补入 ${job.doneCount}/${incoming.length} 条…` : `正在补入新节拍 ${job.doneCount}/${incoming.length}…`)
+          : `已拆出 ${job.doneCount}/${incoming.length} 条节拍…`;
+        renderAll();
+      }, 480 + idx * 320));
+    });
+    job.timers.push(setTimeout(() => finishBeatsJob(job), 480 + incoming.length * 320 + 220));
+  }
+
+  function finishBeatsJob(job) {
+    if (S.job !== job) return;
+    clearInterval(job.secTimer);
+    const ch = S.chapters.find(c => c.id === job.chId);
+    S.job = null;
+    if (!ch) return;
+    ch.avoid = job.parsed.avoid;
+    ch.roles = job.parsed.roles;
+    ch.lastBeatDraft = ch.draft;
+    ch.beatsVersion++;
+    ch.beats.forEach(e => { if (e.isNew && job.isUpdate) e.justRevised = true; e.justOrg = false; e.isNew = false; });
+    S.hasWrittenBefore = true;
+    S.undoByCh[ch.id] = {
+      kind:'beats',
+      label: job.isUpdate ? (job.parsed.preservedCount ? `节拍已更新（保留手改 ${job.parsed.preservedCount} 条）` : '节拍已同步新粗纲') : `已拆出 ${ch.beats.length} 条节拍`,
+      snapshot: job.prevSnapshot,
+    };
+    renderAll();
+    setTimeout(() => ch.beats.forEach(e => { e.justRevised = false; }), 1400);
+  }
+
+  function startOutlineJob() {
+    const ch = curCh();
+    if (ch.beats.length === 0 && !ch.draft.trim()) return;
+    if (!S.modelConnected) { S.nomodelOpen = true; renderPanel(); return; }
+    stopJob(false);
+    delete S.errorByCh[ch.id];
+    S.nomodelOpen = false;
+    S.pane = 'write';
+
+    const isUpdate = Boolean(ch.outline);
+    const prevSnapshot = { outline: ch.outline ? JSON.parse(JSON.stringify(ch.outline)) : null, outlineSig: ch.outlineSig };
+    const { outline: targetOutline, preserved } = buildOutlineFromBeats(ch, isUpdate);
+
+    // 生成细纲时：粗纲与节拍轻轻折成 42px 轻卡，细纲卡立即展开落纸（随时点节拍卡头即可展开对照）！
+    S.folded.rough = true;
+    S.folded.beats = true;
+    S.folded.outline = false;
+    ch.outline = { targetWords: targetOutline.targetWords, prevBridge: targetOutline.prevBridge, ending:'', scenes:[] };
+
+    const job = {
+      kind:'outline', chId:ch.id, isUpdate, prevSnapshot, targetOutline, preserved,
+      doneCount:0, totalCount:targetOutline.scenes.length, elapsed:0.1,
+      phase: isUpdate
+        ? (preserved ? `保留手改 ${preserved} 场，结合人物与伏笔更新细纲…` : '正在结合最新节拍与人物知情更新细纲…')
+        : `正在结合 ${ch.beats.length || '粗纲'} 条节拍、人物态度与伏笔生成细纲…`,
+      timers:[], secTimer:null,
+    };
+    S.job = job;
+    renderAll();
+
+    job.secTimer = setInterval(() => {
+      if (S.job !== job) return;
+      job.elapsed = +(job.elapsed + 0.1).toFixed(1);
+      const el = document.getElementById('ai-sec');
+      if (el) el.textContent = job.elapsed.toFixed(1) + 's';
+    }, 100);
+
+    if (S.forceError) {
+      job.timers.push(setTimeout(() => {
+        if (S.job !== job) return;
+        clearInterval(job.secTimer); S.job = null;
+        ch.outline = prevSnapshot.outline;
+        S.errorByCh[ch.id] = { kind:'outline', title:'细纲生成中断：模型连接超时', detail:'粗纲与节拍完好无损，稍后可直接重试。' };
+        renderAll();
+      }, 1100));
+      return;
+    }
+
+    targetOutline.scenes.forEach((sc, idx) => {
+      job.timers.push(setTimeout(() => {
+        if (S.job !== job) return;
+        ch.outline.scenes.push({ ...sc, justOrg:true });
+        job.doneCount = idx + 1;
+        job.phase = `正在展开第 ${idx + 1}/${targetOutline.scenes.length} 场写法与信息差…`;
+        renderAll();
+      }, 500 + idx * 380));
+    });
+
+    job.timers.push(setTimeout(() => {
+      if (S.job !== job) return;
+      clearInterval(job.secTimer); S.job = null;
+      ch.outline.ending = targetOutline.ending;
+      ch.outline.scenes.forEach(s => { s.justOrg = false; if (s.isNew) s.justRevised = true; s.isNew = false; });
+      if (ch.beatsVersion === 0) ch.beatsVersion = 1;
+      ch.outlineSig = `v${ch.beatsVersion}`;
+      S.undoByCh[ch.id] = {
+        kind:'outline',
+        label: isUpdate ? (preserved ? `细纲已更新（保留手改 ${preserved} 场）` : '细纲已同步最新节拍') : `细纲已生成（${ch.outline.scenes.length} 场）`,
+        snapshot: prevSnapshot,
+      };
+      renderAll();
+      setTimeout(() => ch.outline?.scenes.forEach(s => { s.justRevised = false; }), 1400);
+    }, 500 + targetOutline.scenes.length * 380 + 240));
+  }
+
+  function stopJob(restore = true) {
+    const job = S.job;
+    if (!job) return;
+    job.timers.forEach(clearTimeout);
+    clearInterval(job.secTimer);
+    S.job = null;
+    const ch = S.chapters.find(c => c.id === job.chId);
+    if (ch && restore) {
+      if (job.kind === 'beats') {
+        ch.beats = job.prevSnapshot.beats;
+        if (!ch.beats.length) S.folded.rough = false;
+      } else {
+        ch.outline = job.prevSnapshot.outline;
+        ch.outlineSig = job.prevSnapshot.outlineSig;
+      }
+      toast('已停下，原有内容完好保留');
+    }
+    renderAll();
+  }
+
+  function composeBriefData(ch) {
+    const prevCh = S.chapters.find(c => c.order === ch.order - 1);
+    const prevTail = prevCh?.id === '1'
+      ? '“她盯着第五条看了很久，把它划掉了。剩下四条，看着都不难。”'
+      : (prevCh?.id === '2' ? '“她这才想起来，蛋糕店的价目表，她根本没看。第二条，好像也不太对。”' : '无（全书第一章）');
+    const isCh3 = ch.id === '3';
+    const hints = isCh3
+      ? ['缺少显式场景光线/时间条件，写手按细纲补足', '「父母没有死」仅给读者明说，绝不让星瑾知道']
+      : ['「那几年哥哥是被软禁」不向星瑾透露，只写她误信哥哥不想回家'];
+    const secrets = isCh3
+      ? ['父母没有死（保密 · 只能写给读者）：星瑕知道；星瑾不知道；不写进兄妹对话。', '哥哥就是星瑕（保密）：写手知道；星瑕知道；星瑾不知道。']
+      : ['那几年哥哥是被软禁（保密）：写手知道；星瑕知道；星瑾误信（以为哥哥不想回家）。', '哥哥就是星瑕（保密）：写手知道；星瑕知道；星瑾不知道。'];
+    const cast = isCh3
+      ? '星瑕（视角）：做个好哥哥、瞒住那几年的事；星瑾：目标已受挫，态度更冷。'
+      : '星瑕（视角）：做个好哥哥、想补偿星瑾；星瑾：仍在生哥哥失联的气，想弄清那几年去了哪。';
+    const calls = '哥哥 = 星瑕 · 星瑾 = 星瑾 · 彗 = 彗（叙述一律用左边称呼）';
+    const seeds = isCh3
+      ? '回收「那张卡」；埋下「彗做的魔偶」；久未提：「星瑾不吃煎蛋」。'
+      : '埋下「那张卡」（第 3 章回收）；埋下「淡金色的头发」；回收「彗的五条建议」。';
+    const plain = [
+      `【目标字数】约 ${ch.outline?.targetWords || 3000} 字`,
+      `【本章细纲】\n${(ch.outline?.scenes || []).map(s => `${s.num}、${s.title}：${s.body}`).join('\n')}`,
+      `【这一场的秘密】\n${secrets.join('\n')}`,
+      `【在场的人】${cast}`, `【称谓表】${calls}`, `【伏笔】${seeds}`, `【上一章末尾】${prevTail}`,
+    ].join('\n\n');
+    return { hints, secrets, cast, calls, seeds, prevTail, plain };
+  }
+
+  /* ===== 外置自由组合操作（零抢正文！） ===== */
+  function popoutCard(cardId, targetSlot = null, insertIdx = null) {
+    const wide = hasWideMargins();
+    let slot = targetSlot || preferredOutSlot();
+    // 铁律兜底：提交落位时按当前真实宽窄二次校正槽位，杜绝缩窗后残留在 margin-right
+    if (!wide && (slot === 'margin-right' || slot === 'margin-left')) slot = 'left-tray';
+    if (wide && slot === 'left-tray') slot = preferredOutSlot();
+    const existing = getDetached(cardId);
+    if (existing) {
+      existing.slot = slot;
+      if (insertIdx !== null) {
+        S.detached = S.detached.filter(d => d.id !== cardId);
+        const sameSlot = S.detached.filter(d => d.slot === slot);
+        const others = S.detached.filter(d => d.slot !== slot);
+        sameSlot.splice(clamp(insertIdx, 0, sameSlot.length), 0, existing);
+        S.detached = [...others, ...sameSlot];
+      }
+    } else {
+      const entry = { id: cardId, slot };
+      if (insertIdx !== null) {
+        const sameSlot = S.detached.filter(d => d.slot === slot);
+        const others = S.detached.filter(d => d.slot !== slot);
+        sameSlot.splice(clamp(insertIdx, 0, sameSlot.length), 0, entry);
+        S.detached = [...others, ...sameSlot];
+      } else {
+        S.detached.push(entry);
+      }
+    }
+    S.folded[cardId] = false;
+    if (slot === 'left-tray') S.leftView = 'tray';
+    S.landedCardId = cardId;
+    renderAll();
+    setTimeout(() => { S.landedCardId = null; }, 260);
+  }
+
+  function dockCard(cardId, insertIdx = null) {
+    const idx = S.detached.findIndex(d => d.id === cardId);
+    if (idx < 0) return;
+    S.detached.splice(idx, 1);
+    if (!S.detached.some(d => d.slot === 'left-tray')) S.leftView = 'dir';
+    const def = CARD_DEFS[cardId];
+    if (def && insertIdx !== null) {
+      const arr = S.paneOrder[def.pane].filter(x => x !== cardId);
+      arr.splice(clamp(insertIdx, 0, arr.length), 0, cardId);
+      S.paneOrder[def.pane] = arr;
+    }
+    S.landedCardId = cardId;
+    renderAll();
+    setTimeout(() => { S.landedCardId = null; }, 260);
+  }
+
+  function recallAllDetached() {
+    if (!S.detached.length) return;
+    const n = S.detached.length;
+    S.detached = [];
+    S.leftView = 'dir';
+    renderAll();
+    toast(`已把 ${n} 张外置卡片全部收回右栏`);
+  }
+
+  /* ===== 渲染总控 ===== */
+  function renderAll() {
+    renderLeftIsland();
+    renderProse();
+    renderMarginRails();
+    renderPanel();
+    syncDemoBar();
+    requestAnimationFrame(() => {
+      document.querySelectorAll('[data-rough-ta]').forEach(autoResizeTaEl);
+      drawAllCausalSpines();
+    });
+  }
+
+  function renderLeftIsland() {
+    const el = document.getElementById('dir');
+    const trayCards = S.detached.filter(d => d.slot === 'left-tray');
+    if (trayCards.length > 0 && S.leftView === 'tray') {
+      el.innerHTML = `
+        <div class="tray-h">
+          <button type="button" class="tray-back" data-act="left-to-dir" title="切回章节目录">
+            <svg class="ic" style="font-size:13px"><use href="#i-chev-l"/></svg>目录
+          </button>
+          <span class="tray-title">自由组合 · ${trayCards.length} 张</span>
+          <button type="button" class="tray-recall" data-act="recall-all">全部收回</button>
+        </div>
+        <div id="left-tray-body" class="in-out-rail" data-drop-zone="left-tray">
+          ${trayCards.map(d => renderCardShell(d.id, curCh(), 'left-tray')).join('')}
+        </div>`;
+      return;
+    }
+
+    const totalWords = S.chapters.reduce((a, c) => a + c.words, 0);
+    const vols = [];
+    for (const ch of S.chapters) {
+      let v = vols.find(x => x.name === ch.volume);
+      if (!v) { v = { name: ch.volume, items: [] }; vols.push(v); }
+      v.items.push(ch);
+    }
+    let listHtml = '';
+    for (const v of vols) {
+      const vw = v.items.reduce((a, c) => a + c.words, 0);
+      listHtml += `<div class="vol-h"><b>${esc(v.name)}</b><span>${v.items.length} 章 · ${vw} 字</span></div>`;
+      for (const ch of v.items) {
+        const isCur = ch.id === S.curId;
+        const total = ch.beats.length;
+        const wr = ch.beats.filter(b => b.written).length;
+        const left = Math.max(0, total - wr);
+        const circ = 2 * Math.PI * 4.6;
+        const dash = `${(circ * (total ? wr / total : 0)).toFixed(1)} ${circ.toFixed(1)}`;
+        const noStr = String(ch.order).padStart(2, '0');
+        const subLeft = ch.words > 0 ? `${ch.words} 字` : (ch.outline ? '有细纲' : (total > 0 ? '有节拍' : (ch.draft.trim() ? '有粗纲' : '空白')));
+        const ringHtml = total > 0
+          ? `<span class="ch-ring ${left===0?'done':''}"><svg viewBox="0 0 12 12"><circle class="tr" cx="6" cy="6" r="4.6"/><circle class="pr" cx="6" cy="6" r="4.6" stroke-dasharray="${dash}"/></svg>${left === 0 ? '已完成' : `还差 ${left} 拍`}</span>`
+          : '';
+        listHtml += `<div class="ch-card ${isCur ? 'cur' : ''}" data-go-ch="${ch.id}">
+          <div class="ch-top"><span class="no">${noStr}</span><span class="tt ell">${esc(ch.title)}</span></div>
+          <div class="ch-sub"><span>${subLeft}</span>${ringHtml}</div>
+          ${isCur && total > 0 ? `<ul class="ch-beats">${ch.beats.slice(0, 7).map(b => `<li class="${b.written ? 'wr' : ''}"><i></i><span class="ell">${esc(b.text)}</span></li>`).join('')}</ul>` : ''}
+        </div>`;
+      }
+    }
+
+    el.innerHTML = `
+      <div class="dir-h">
+        <b>目录</b>
+        <button type="button" class="cnt">${S.chapters.length} 章 <svg class="ic" style="font-size:11px"><use href="#i-chev-d"/></svg></button>
+        <button type="button" class="ib" title="筛选"><svg class="ic"><use href="#i-filter"/></svg></button>
+        <button type="button" class="ib" title="全书查找"><svg class="ic"><use href="#i-search"/></svg></button>
+        <button type="button" class="ib" id="btn-new-ch" title="新建一章"><svg class="ic"><use href="#i-plus"/></svg></button>
+      </div>
+      ${trayCards.length > 0 ? `<button type="button" class="dir-tray-pill" data-act="left-to-tray"><svg class="ic" style="font-size:13px"><use href="#i-float"/></svg>左卡槽有 ${trayCards.length} 张卡<span>切换去看 →</span></button>` : ''}
+      <div id="dir-list">${listHtml}</div>
+      <div class="dir-f"><span>全书 ${totalWords} 字  今日 ${totalWords > 0 ? 4 : 0} 字</span></div>`;
+  }
+
+  function renderProse() {
+    const ch = curCh();
+    document.getElementById('doc-tab-title').textContent = ch.title;
+    const wrap = document.getElementById('prose-wrap');
+    if (ch.prose && ch.prose.length > 0) {
+      wrap.innerHTML = ch.prose.map((p, idx) => `<p class="${p.hasNote ? 'p-has-note' : ''}" data-pidx="${idx}">${p.html}</p>`).join('');
+    } else {
+      const ph = ch.outline ? '细纲已就绪，从这里开始写正文' : '从这里开始写正文，或先在右侧「写这章」记下本章粗纲';
+      wrap.innerHTML = `<div class="prose-editable" id="prose-ed" contenteditable="true" data-ph="${esc(ph)}"></div>`;
+    }
+  }
+
+  function renderMarginRails() {
+    const wide = hasWideMargins();
+    const ch = curCh();
+    const rightEl = document.getElementById('rail-right');
+    const leftEl = document.getElementById('rail-left');
+    const mainEl = document.getElementById('main');
+
+    if (!wide) {
+      rightEl.innerHTML = ''; leftEl.innerHTML = '';
+      rightEl.classList.remove('has-cards'); leftEl.classList.remove('has-cards');
+      mainEl.classList.remove('has-right-rail');
+      return;
+    }
+
+    const rCards = S.detached.filter(d => d.slot === 'margin-right');
+    const lCards = S.detached.filter(d => d.slot === 'margin-left');
+    rightEl.classList.toggle('has-cards', rCards.length > 0);
+    leftEl.classList.toggle('has-cards', lCards.length > 0);
+    mainEl.classList.toggle('has-right-rail', rCards.length > 0);
+
+    rightEl.innerHTML = rCards.length
+      ? rCards.map(d => renderCardShell(d.id, ch, 'margin-right')).join('')
+      : `<div class="rail-empty-hint">松手放在稿纸右留白</div>`;
+    leftEl.innerHTML = lCards.length
+      ? lCards.map(d => renderCardShell(d.id, ch, 'margin-left')).join('')
+      : `<div class="rail-empty-hint">松手放在稿纸左留白</div>`;
+  }
+
+  function renderPanel() {
+    const ch = curCh();
+    document.querySelectorAll('.p-tab').forEach(btn => btn.setAttribute('aria-selected', String(btn.dataset.pane === S.pane)));
+
+    const writeDot = document.getElementById('write-dot');
+    const activeJob = S.job && S.job.chId === ch.id;
+    writeDot.className = 'tdot' + (activeJob ? ' busy' : '');
+    writeDot.hidden = !(activeJob || (S.pane !== 'write' && (isDraftDirty(ch) || isOutlineStale(ch))));
+
+    const seedsDot = document.getElementById('seeds-dot');
+    seedsDot.hidden = !(S.hasWrittenBefore && S.pane !== 'seeds' && (ch.id === '3' || ch.id === '2'));
+
+    const recallBtn = document.getElementById('btn-recall-all');
+    if (S.detached.length > 0) {
+      recallBtn.hidden = false;
+      recallBtn.textContent = S.detached.length === 1 ? '收回 1 张' : `收回 ${S.detached.length} 张`;
+    } else {
+      recallBtn.hidden = true;
+    }
+
+    const body = document.getElementById('p-body');
+    const dock = document.getElementById('p-dock');
+
+    if (S.pane === 'write') {
+      const noStr = String(ch.order).padStart(2, '0');
+      const named = ch.title && ch.title !== `第 ${ch.order} 章`;
+      const visibleWriteCards = S.paneOrder.write.filter(cid => shouldShowCardInWrite(cid, ch));
+
+      const chBar = `<div class="ch-bar">
+        <button type="button" class="ch-pick" id="btn-ch-pick" aria-expanded="false">
+          <h2 class="ch-h2">${named ? `<span class="ch-no">${noStr}</span>` : ''}<span class="ch-name">${esc(ch.title)}</span></h2>
+          <svg class="ic"><use href="#i-chev-d"/></svg>
+        </button>
+        <span class="ch-bar-meta">${ch.words > 0 ? `${ch.words} 字` : (ch.outline ? '细纲就绪' : (ch.beats.length ? `${ch.beats.length} 拍` : '空白章'))}</span>
+      </div>`;
+
+      const stackHtml = visibleWriteCards.map(cid => {
+        const det = getDetached(cid);
+        return det ? renderGhostSlot(cid, det.slot) : renderCardShell(cid, ch, 'right-panel');
+      }).join('');
+
+      body.innerHTML = `<div class="p-pane">${chBar}<div class="card-stack" data-card-list="write">${stackHtml}</div></div>`;
+      dock.hidden = false;
+      dock.innerHTML = renderWriteDock(ch);
+    } else if (S.pane === 'people') {
+      if (!S.hasWrittenBefore && ch.beats.length === 0) {
+        body.innerHTML = `<div class="p-pane"><div class="empty-pane">这一章还没拆出节拍。写完粗纲并拆出节拍后，出场人物、关系与秘密知情会列在这里。</div></div>`;
+      } else {
+        const stackHtml = S.paneOrder.people.map(cid => {
+          const det = getDetached(cid);
+          return det ? renderGhostSlot(cid, det.slot) : renderCardShell(cid, ch, 'right-panel');
+        }).join('');
+        body.innerHTML = `<div class="p-pane"><div class="card-stack" data-card-list="people">${stackHtml}</div></div>`;
+      }
+      dock.hidden = true;
+    } else {
+      if (!S.hasWrittenBefore && ch.beats.length === 0) {
+        body.innerHTML = `<div class="p-pane"><div class="empty-pane">全书还没有埋下伏笔。写完粗纲并拆出节拍后，伏笔与读者惦记会汇总到这里。</div></div>`;
+      } else {
+        const det = getDetached('seeds');
+        body.innerHTML = `<div class="p-pane"><div class="card-stack" data-card-list="seeds">
+          <section class="ol-sheet" data-static-card="want">
+            <div class="card-hd" style="cursor:default">
+              <svg class="ic chd-ic"><use href="#i-spark"/></svg>
+              <span class="chd-title">读者惦记</span>
+              <button type="button" style="margin-left:auto;font-size:11.5px;color:var(--accent-text);padding:2px 6px;border-radius:6px" data-act="edit-want">${S.editingWant ? '完成' : '改一句'}</button>
+            </div>
+            <div class="f-row">
+              ${S.editingWant
+                ? `<textarea id="want-ed" class="ol-edit" rows="2">${esc(S.readersWant)}</textarea>`
+                : `<div style="font-size:13px;line-height:1.55;color:var(--text-main)">${esc(S.readersWant)}</div>`}
+            </div>
+          </section>
+          ${det ? renderGhostSlot('seeds', det.slot) : renderCardShell('seeds', ch, 'right-panel')}
+        </div></div>`;
+      }
+      dock.hidden = true;
+    }
+  }
+
+  function shouldShowCardInWrite(cid, ch) {
+    if (cid === 'rough') return true;
+    if (cid === 'beats') {
+      return ch.beats.length > 0
+        || (S.job && S.job.chId === ch.id && S.job.kind === 'beats')
+        || S.errorByCh[ch.id]?.kind === 'beats'
+        || S.addingBeat
+        || Boolean(getDetached('beats'));
+    }
+    if (cid === 'outline') {
+      return Boolean(ch.outline)
+        || (S.job && S.job.chId === ch.id && S.job.kind === 'outline')
+        || S.errorByCh[ch.id]?.kind === 'outline'
+        || Boolean(getDetached('outline'));
+    }
+    return false;
+  }
+
+  function renderGhostSlot(cardId, slotName) {
+    const def = CARD_DEFS[cardId];
+    const where = slotName === 'margin-right' ? '稿纸右留白' : (slotName === 'margin-left' ? '稿纸左留白' : '左卡槽');
+    return `<div class="ghost-slot" data-hover-out="${cardId}">
+      <svg class="ic" style="font-size:13px"><use href="${def.icon}"/></svg>
+      <span><b>${esc(def.title)}</b></span>
+      <span class="gs-where">在${where}</span>
+      <button type="button" data-dock-card="${cardId}">收回</button>
+    </div>`;
+  }
+
+  /* ===== 统一渲染每一张真卡片（在右栏、左卡槽、稿纸留白槽完全同款材质！） ===== */
+  function renderCardShell(cardId, ch, zone) {
+    const def = CARD_DEFS[cardId];
+    const isOut = zone !== 'right-panel';
+    const folded = isOut ? false : Boolean(S.folded[cardId]);
+    const landed = S.landedCardId === cardId ? 'just-landed' : '';
+
+    let prev = '', badge = '', meta = '', body = '';
+
+    if (cardId === 'rough') {
+      const wc = countWords(ch.draft);
+      prev = folded ? (ch.draft.trim().replace(/\s+/g, ' ') || '未写 · 点此补记粗纲') : '';
+      meta = wc > 0 ? `${wc} 字` : '';
+      if (isDraftDirty(ch)) badge = `<span class="chd-badge warn"><i></i>已改</span>`;
+      body = renderRoughBody(ch, isOut);
+    } else if (cardId === 'beats') {
+      const job = S.job && S.job.chId === ch.id && S.job.kind === 'beats' ? S.job : null;
+      const err = S.errorByCh[ch.id]?.kind === 'beats' ? S.errorByCh[ch.id] : null;
+      const wr = ch.beats.filter(b => b.written).length;
+      if (job) badge = `<span class="chd-badge busy"><i></i>拆分中</span>`;
+      else if (isDraftDirty(ch)) badge = `<span class="chd-badge warn"><i></i>待更新</span>`;
+      prev = folded ? (wr > 0 ? `正文已有 ${wr}/${ch.beats.length} 条` : (ch.beats[0]?.text || '')) : '';
+      meta = `${ch.beats.length} 条`;
+      body = renderBeatsBody(ch, job, err, isOut);
+    } else if (cardId === 'outline') {
+      const job = S.job && S.job.chId === ch.id && S.job.kind === 'outline' ? S.job : null;
+      const err = S.errorByCh[ch.id]?.kind === 'outline' ? S.errorByCh[ch.id] : null;
+      if (job) badge = `<span class="chd-badge busy"><i></i>生成中</span>`;
+      else if (isOutlineStale(ch)) badge = `<span class="chd-badge warn"><i></i>待更新</span>`;
+      prev = folded && ch.outline ? `${ch.outline.scenes[0]?.title || ''}…` : '';
+      meta = ch.outline ? `${ch.outline.scenes.length} 场` : '';
+      body = renderOutlineBody(ch, job, err, isOut);
+    } else if (cardId === 'rel') {
+      meta = '3 人';
+      body = `<div style="padding:4px 0">${renderRelationSvg()}</div>`;
+    } else if (cardId === 'secrets') {
+      meta = '4 条';
+      body = renderSecretsTable();
+    } else if (cardId === 'people') {
+      meta = '2 人';
+      body = renderPeopleInner(ch);
+    } else if (cardId === 'seeds') {
+      meta = '4 条';
+      body = renderSeedsInner();
+    }
+
+    const actionBtn = isOut
+      ? `<button type="button" class="popout-btn" data-dock-card="${cardId}" title="放回右栏"><svg class="ic"><use href="#i-dockin"/></svg></button>`
+      : `<button type="button" class="popout-btn" data-popout="${cardId}" title="拿到${hasWideMargins() ? '稿纸留白旁' : '左卡槽'}对照"><svg class="ic"><use href="#i-popout"/></svg></button>`;
+
+    const chevBtn = !isOut && def.pane === 'write'
+      ? `<button type="button" class="chd-chev" data-fold-card="${cardId}" title="${folded ? '展开' : '折叠成一条'}"><svg class="ic" style="font-size:12px"><use href="#i-chev-d"/></svg></button>`
+      : '';
+
+    return `<section class="ol-sheet ${folded ? 'is-folded' : ''} ${landed}" data-card="${cardId}" data-zone="${zone}">
+      <header class="card-hd" data-drag-card="${cardId}" title="按住拖动换位或拿出对照${!isOut && def.pane === 'write' ? ' · 点击展开/折叠' : ''}">
+        <svg class="ic chd-ic"><use href="${def.icon}"/></svg>
+        <span class="chd-title">${esc(def.title)}</span>
+        ${prev ? `<span class="chd-prev">${esc(prev)}</span>` : ''}
+        ${badge}
+        ${meta ? `<span class="chd-meta">${esc(meta)}</span>` : ''}
+        ${actionBtn}
+        ${chevBtn}
+      </header>
+      <div class="card-body-wrap"><div>${body}</div></div>
+    </section>`;
+  }
+
+  function renderRoughBody(ch, isOut) {
+    let html = '';
+    if (!isOut && !S.modelConnected && S.nomodelOpen) {
+      html += `<div class="state-strip is-nomodel">
+        <div class="st-top"><svg class="ic"><use href="#i-plug"/></svg>
+          <div class="st-msg"><b>还没接模型</b><span>接上模型就能拆节拍和写细纲；现在照常可写粗纲或手动记节拍。</span></div>
+        </div>
+        <div class="st-acts">
+          <button type="button" class="st-btn pri" data-act="connect-model">接入示例模型</button>
+          <button type="button" class="st-btn" data-act="manual-beats">先手动记节拍</button>
+        </div>
+      </div>`;
+    }
+    const ph = !S.hasWrittenBefore
+      ? '把这一章想写的事随手写下来，人物、对话、转折混在一起就行……'
+      : '写这一章的粗纲……';
+    const detected = detectEntities(ch.draft);
+    const bgHtml = renderHighlightBg(ch.draft, S.highlightQuote);
+    html += `
+      <div class="ol-ta-stack">
+        <div class="ol-ta-bg" aria-hidden="true">${bgHtml}</div>
+        <textarea class="ol-ta" data-rough-ta placeholder="${esc(ph)}" aria-label="本章粗纲">${esc(ch.draft)}</textarea>
+      </div>
+      ${detected.length ? `<div class="ol-local-bar"><span>认出</span>${detected.map(e => {
+        if (e.kind === 'person') {
+          const p = PEOPLE[e.id];
+          return `<button type="button" class="loc-chip" style="--pc:var(${p.colorVar})" data-open-person="${p.id}"><i></i>${esc(p.name)}</button>`;
+        }
+        return `<span class="loc-chip ${e.kind==='secret'||e.kind==='avoid'?'warn':''}">${esc(e.label)}</span>`;
+      }).join('')}</div>` : ''}`;
+    return html;
+  }
+
+  function renderHighlightBg(text, quote) {
+    if (!quote || !text.includes(quote)) return esc(text) + '\n';
+    const i = text.indexOf(quote);
+    return esc(text.slice(0, i)) + `<mark class="src-hl">${esc(quote)}</mark>` + esc(text.slice(i + quote.length)) + '\n';
+  }
+
+  function renderBeatsBody(ch, job, err, isOut) {
+    let html = '';
+    if (job) {
+      html += `<div class="ai-prep" role="status"><span class="prep-mark"></span><span class="prep-tx">${esc(job.phase)}</span><span class="prep-sec" id="ai-sec">${job.elapsed.toFixed(1)}s</span></div>`;
+    }
+    if (err && !job) {
+      html += `<div class="state-strip is-err" role="alert">
+        <div class="st-top"><svg class="ic"><use href="#i-alert"/></svg><div class="st-msg"><b>${esc(err.title)}</b><span>${esc(err.detail)}</span></div></div>
+      </div>`;
+    }
+    if (ch.avoid.length > 0 || ch.roles.length > 0) {
+      html += `<div class="ol-meta-strip"><div class="ms-row">
+        ${ch.avoid.map(r => `<span class="ms-rule"><svg class="ic" style="font-size:11px"><use href="#i-eye-off"/></svg>${esc(r)}</span>`).join('')}
+        ${ch.roles.length ? `<span class="ms-k">作用</span>${ch.roles.map(r => `<span class="ms-chip">${esc(r)}</span>`).join('')}` : ''}
+      </div></div>`;
+    }
+    html += `<div class="ol-list" data-beats-list>
+      <svg class="ol-svg" data-beats-svg aria-hidden="true"></svg>
+      ${ch.beats.map((b, i) => renderBeatRow(b, i, ch)).join('')}
+      ${job ? `<div class="ink-ghost"><i></i><div class="ink-bar"></div><div class="ink-bar s"></div></div>` : ''}
+    </div>`;
+    if (!job && !isOut) {
+      html += `<div class="add-beat-row">${
+        S.addingBeat
+          ? `<div class="add-beat-form"><input id="add-beat-in" type="text" placeholder="补记一条节拍，回车确认" /><button type="button" data-act="commit-add-beat">加入</button><button type="button" class="ib" style="width:26px;height:26px" data-act="cancel-add-beat"><svg class="ic"><use href="#i-x"/></svg></button></div>`
+          : `<button type="button" class="add-beat-btn" data-act="open-add-beat"><svg class="ic" style="font-size:13px"><use href="#i-plus"/></svg>记一条</button>`
+      }</div>`;
+    }
+    return html;
+  }
+
+  function renderBeatRow(b, idx, ch) {
+    const isExp = S.expandedBeatId === b.id;
+    const isEdit = S.editingBeatId === b.id;
+    const dimmed = S.spotlightPerson && !(b.cast || []).includes(S.spotlightPerson);
+    const nodeCls = ['ol-node', b.written ? 'wr' : '', b.hub ? 'hub' : '', b.isSec ? 'is-sec' : ''].filter(Boolean).join(' ');
+    const rowCls = ['ol-row', b.hub ? 'hub-row' : '', isExp ? 'is-exp' : '', dimmed ? 'dimmed' : '', b.justOrg ? 'just-org' : '', b.justRevised ? 'just-revised' : ''].filter(Boolean).join(' ');
+
+    const tokens = [];
+    (b.cast || []).forEach(pid => {
+      const p = PEOPLE[pid];
+      if (p) tokens.push(`<button type="button" class="av-tok" style="--pc:var(${p.colorVar})" data-open-person="${p.id}"><span class="av-c">${p.seal}</span>${esc(p.name)}</button>`);
+    });
+    if (b.delta) {
+      const spark = b.delta.dn ? `<span class="spark"><b style="height:8px"></b><b class="dn" style="height:5px"></b></span>` : '';
+      tokens.push(`<span class="delta-tok ${b.delta.warn ? 'warn' : ''}">${spark}${esc(b.delta.text)}</span>`);
+    }
+    (b.marks || []).forEach(m => {
+      const cls = m.kind === 'sec' ? 'sec' : (m.kind === 'seed-done' ? 'seed-done' : 'seed');
+      const ic = m.kind === 'sec' ? '#i-eye-off' : '#i-flag';
+      tokens.push(`<button type="button" class="mk-tok ${cls}" data-open-mark="${m.kind}"><svg class="ic"><use href="${ic}"/></svg>${esc(m.text)}</button>`);
+    });
+    (b.xc || []).forEach(x => tokens.push(`<span class="xc-tok">${esc(x)}</span>`));
+
+    const hasQuote = b.quote && ch.draft.includes(b.quote.slice(0, Math.min(8, b.quote.length)));
+    const detHtml = `<div class="det-wrap"><div><div class="det-in">
+      ${hasQuote ? `<button type="button" class="src-quote" data-jump-quote="${esc(b.quote)}"><b>原话</b><span class="sq-t ell">${esc(b.quote)}</span><span class="sq-go">展开粗纲 →</span></button>` : ''}
+      <div class="det-acts">
+        <button type="button" data-ev-act="edit" data-bid="${b.id}"><svg class="ic" style="font-size:11px"><use href="#i-pen"/></svg>改这句</button>
+        <button type="button" data-ev-act="hub" data-bid="${b.id}"><svg class="ic" style="font-size:11px"><use href="#i-star"/></svg>${b.hub ? '取消重点' : '标重点'}</button>
+        <button type="button" data-ev-act="prose" data-bid="${b.id}"><svg class="ic" style="font-size:11px"><use href="#i-arrow-r"/></svg>${b.written ? '定位正文' : '标为已写'}</button>
+        <button type="button" class="dgr" data-ev-act="del" data-bid="${b.id}"><svg class="ic" style="font-size:11px"><use href="#i-trash"/></svg>收起</button>
+      </div>
+    </div></div></div>`;
+
+    return `<div class="${rowCls}" data-bid="${b.id}" data-idx="${idx}">
+      <div class="ol-head">
+        <div class="ol-rail" title="按住拖动真卡片换次序" data-drag-bid="${b.id}"><span class="${nodeCls}"></span></div>
+        <div class="ol-txt-wrap">
+          ${isEdit
+            ? `<textarea class="ol-edit" id="ol-ed" rows="2" data-edit-bid="${b.id}">${esc(b.text)}</textarea>`
+            : `<div class="ol-txt" data-toggle-bid="${b.id}">${highlightEntities(b.text)}</div>`}
+        </div>
+        <div class="ol-act">
+          ${b.editedByUser ? `<span class="edited-tag">已改</span>` : ''}
+          <button type="button" class="ib" data-toggle-bid="${b.id}" title="展开详情"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+      ${tokens.length ? `<div class="vis-strip">${tokens.join('')}</div>` : ''}
+      ${detHtml}
+    </div>`;
+  }
+
+  function highlightEntities(text) {
+    let out = esc(text);
+    for (const w of ['星瑕','星瑾','彗','那张卡','草莓蛋糕','魔偶','认知滤镜','淡金色的头发']) {
+      if (out.includes(w)) out = out.replace(w, `<span class="ent-dot">${w}</span>`);
+    }
+    return out;
+  }
+
+  function renderOutlineBody(ch, job, err, isOut) {
+    let html = '';
+    if (job) {
+      html += `<div class="ai-prep" role="status"><span class="prep-mark"></span><span class="prep-tx">${esc(job.phase)}</span><span class="prep-sec" id="ai-sec">${job.elapsed.toFixed(1)}s</span></div>`;
+    }
+    if (err && !job) {
+      html += `<div class="state-strip is-err" role="alert">
+        <div class="st-top"><svg class="ic"><use href="#i-alert"/></svg><div class="st-msg"><b>${esc(err.title)}</b><span>${esc(err.detail)}</span></div></div>
+      </div>`;
+    }
+    if (ch.outline && !job && !err && isOutlineStale(ch)) {
+      html += `<div class="state-strip is-stale"><span style="color:var(--warn);font-size:12px">${isDraftDirty(ch) ? '粗纲有新改动，细纲尚未同步' : '节拍有改动，细纲落后于最新节拍'}</span></div>`;
+    }
+    if (!ch.outline) return html;
+
+    const out = ch.outline;
+    if (out.prevBridge) html += `<div class="fg-bridge"><span class="lb">承接上文</span><span class="qt">${esc(out.prevBridge)}</span></div>`;
+    html += `<div class="fg-scenes">${out.scenes.map(sc => {
+      const isEdit = S.editingSceneId === sc.id;
+      return `<div class="fg-scene ${sc.justOrg ? 'just-org' : ''} ${sc.justRevised ? 'just-revised' : ''}">
+        <div class="fgs-hd">
+          <span class="fgs-num">${esc(sc.num)}</span>
+          <span class="fgs-title ell">${esc(sc.title)}</span>
+          ${sc.editedByUser ? `<span class="edited-tag">已手改</span>` : ''}
+          <span class="fgs-cast">${(sc.cast || []).map(pid => PEOPLE[pid] ? `<span class="fgs-seal" style="--pc:var(${PEOPLE[pid].colorVar})" title="${PEOPLE[pid].name}">${PEOPLE[pid].seal}</span>` : '').join('')}</span>
+          ${!isOut ? `<button type="button" class="fgs-edit-btn" data-edit-sc="${sc.id}">改这场</button>` : ''}
+        </div>
+        ${isEdit
+          ? `<div style="padding-left:27px"><textarea id="sc-ed" class="ol-edit" rows="4" data-save-sc="${sc.id}">${esc(sc.body)}</textarea></div>`
+          : `<div class="fgs-body" data-edit-sc="${sc.id}" title="点此微调写法">${esc(sc.body)}</div>`}
+        <div class="fgs-notes">
+          ${sc.tone ? `<div class="fgs-note"><svg class="ic"><use href="#i-users"/></svg><span>${esc(sc.tone)}</span></div>` : ''}
+          ${sc.guard ? `<div class="fgs-note guard"><svg class="ic"><use href="#i-eye-off"/></svg><span>${esc(sc.guard)}</span></div>` : ''}
+        </div>
+      </div>`;
+    }).join('')}${job ? `<div class="ink-ghost"><i></i><div class="ink-bar"></div><div class="ink-bar s"></div></div>` : ''}</div>`;
+    if (out.ending) html += `<div class="fg-ending"><b>收尾落点</b><span>${esc(out.ending)}</span></div>`;
+
+    // 第 4 层「发给写手的内容」折叠条留在细纲卡最底端（不单独浮出）
+    if (!job && !isOut) {
+      const b = composeBriefData(ch);
+      html += `<div class="brief-fold ${S.briefOpen ? 'open' : ''}">
+        <button type="button" class="brief-toggle" data-act="toggle-brief" aria-expanded="${S.briefOpen}">
+          <svg class="ic" style="font-size:13px;color:var(--text-muted)"><use href="#i-file"/></svg>
+          <b>发给写手的内容</b>
+          <span class="b-meta">程序已拼齐 · 保密关卡与称谓表</span>
+          <svg class="ic b-chev"><use href="#i-chev-d"/></svg>
+        </button>
+        <div class="brief-body"><div><div class="brief-in">
+          <div class="br-bar"><span>写前简报（按规则实时拼装）</span><button type="button" class="br-copy" data-act="copy-brief"><svg class="ic" style="font-size:11px"><use href="#i-copy"/></svg>复制全文</button></div>
+          <div class="br-sec"><h4>要留意的</h4>${b.hints.map(h => `<p class="warn">· ${esc(h)}</p>`).join('')}</div>
+          <div class="br-sec"><h4>这一场的秘密</h4>${b.secrets.map(s => `<p>${esc(s)}</p>`).join('')}</div>
+          <div class="br-sec"><h4>在场人物与称谓</h4><p>${esc(b.cast)}</p><p style="color:var(--text-muted)">${esc(b.calls)}</p></div>
+          <div class="br-sec"><h4>伏笔与上一章末尾</h4><p>${esc(b.seeds)}</p><p style="font-family:var(--font-emphasis)">${esc(b.prevTail)}</p></div>
+        </div></div></div>
+      </div>`;
+    }
+    return html;
+  }
+
+  function renderWriteDock(ch) {
+    const job = S.job && S.job.chId === ch.id ? S.job : null;
+    const err = S.errorByCh[ch.id];
+    const undo = S.undoByCh[ch.id];
+    const hasDraft = ch.draft.trim().length > 0;
+    const hasBeats = ch.beats.length > 0;
+    const dirty = isDraftDirty(ch);
+    const staleOut = isOutlineStale(ch);
+
+    if (job) {
+      return `<div class="dock-left"><span class="dock-st busy"><i></i><span>${job.kind === 'beats' ? '正在拆出节拍…' : '正在生成细纲…'}</span></span></div>
+        <button type="button" class="dock-pri sub" data-act="stop-job"><svg class="ic" style="font-size:11px"><use href="#i-stop"/></svg>停下</button>`;
+    }
+    if (err) {
+      return `<div class="dock-left"><span class="dock-st err"><i></i><span>${err.kind === 'beats' ? '拆分中断 · 粗纲未丢' : '生成中断 · 节拍未丢'}</span></span></div>
+        <button type="button" class="dock-pri" data-act="${err.kind === 'beats' ? 'retry-beats' : 'retry-outline'}">重试</button>`;
+    }
+    if (!S.modelConnected) {
+      return `<div class="dock-left"><span class="dock-st ${hasDraft ? 'ok' : ''}"><i></i><span>${hasDraft ? '粗纲已存 · 未接模型' : '未接模型'}</span></span></div>
+        <button type="button" class="dock-pri" data-act="toggle-nomodel">${S.nomodelOpen ? '收起提示' : '接模型'}</button>`;
+    }
+    if (!hasBeats && !ch.outline) {
+      const st = hasDraft ? `已存 ${countWords(ch.draft)} 字` : (!S.hasWrittenBefore ? '写完点右侧拆出节拍' : `第 ${ch.order} 章 · 空白`);
+      return `<div class="dock-left"><span class="dock-st ${hasDraft ? 'ok' : ''}"><i></i><span>${esc(st)}</span></span></div>
+        <button type="button" class="dock-pri" data-act="gen-beats" ${hasDraft ? '' : 'disabled'}>拆出节拍</button>`;
+    }
+    if (dirty) {
+      return `<div class="dock-left"><span class="dock-st warn"><i></i><span>粗纲有新改动</span></span></div>
+        <button type="button" class="dock-pri" data-act="gen-beats">更新节拍</button>`;
+    }
+    if (!ch.outline) {
+      const left = undo ? `<span class="dock-st ok"><i></i><span>${esc(undo.label)}</span></span><button type="button" class="dock-undo" data-act="do-undo">撤回</button>`
+        : `<span class="dock-st ok"><i></i><span>${ch.beats.length} 条节拍 · 待生细纲</span></span>`;
+      return `<div class="dock-left">${left}</div><button type="button" class="dock-pri" data-act="gen-outline">生成细纲</button>`;
+    }
+    if (staleOut) {
+      return `<div class="dock-left"><span class="dock-st warn"><i></i><span>节拍已改 · 细纲待更新</span></span></div>
+        <button type="button" class="dock-pri" data-act="gen-outline">更新细纲</button>`;
+    }
+    const left = undo ? `<span class="dock-st ok"><i></i><span>${esc(undo.label)}</span></span><button type="button" class="dock-undo" data-act="do-undo">撤回</button>`
+      : `<span class="dock-st ok"><i></i><span>细纲与简报已就绪 · 约 ${ch.outline.targetWords} 字</span></span>`;
+    return `<div class="dock-left">${left}</div>
+      <button type="button" class="dock-pri" data-act="write-prose">${ch.words > 0 ? '继续写正文' : '写正文'}</button>`;
+  }
+
+  function renderRelationSvg() {
+    return `<svg class="rel-svg" viewBox="0 0 320 170" aria-label="本章人物关系图">
+      <defs>
+        <marker id="arr-b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5 7 4 1 6.5" fill="none" stroke="var(--accent-main)" stroke-width="1.4"/></marker>
+        <marker id="arr-w" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5 7 4 1 6.5" fill="none" stroke="var(--warn)" stroke-width="1.4"/></marker>
+      </defs>
+      <path d="M68 120 Q94 72 140 46" fill="none" stroke="var(--accent-main)" stroke-width="1.5" marker-end="url(#arr-b)"/>
+      <g transform="translate(86,82)"><rect x="-46" y="-10" width="92" height="20" rx="6" fill="var(--bg-panel)" stroke="var(--border-color)"/><text text-anchor="middle" y="3.5" font-size="10" fill="var(--text-secondary)">叫「瑕」· 嘴上看热闹</text></g>
+      <path d="M254 118 Q256 62 184 42" fill="none" stroke="var(--warn)" stroke-width="1.5" marker-end="url(#arr-w)"/>
+      <g transform="translate(242,64)"><rect x="-48" y="-10" width="96" height="20" rx="6" fill="var(--bg-panel)" stroke="color-mix(in srgb,var(--warn) 42%,transparent)"/><text text-anchor="middle" y="3.5" font-size="10" fill="var(--warn)">叫「哥哥」· 还在生气</text></g>
+      <path d="M174 56 Q194 102 238 126" fill="none" stroke="var(--accent-main)" stroke-width="1.5" marker-end="url(#arr-b)"/>
+      <g transform="translate(186,108)"><rect x="-48" y="-10" width="96" height="20" rx="6" fill="var(--bg-panel)" stroke="var(--border-color)"/><text text-anchor="middle" y="3.5" font-size="10" fill="var(--text-secondary)">叫「星瑾」· 想补偿她</text></g>
+      <g transform="translate(160,38)"><circle r="20" fill="none" stroke="var(--p-xia)" stroke-width="1.7" opacity=".45"/><circle r="16" fill="var(--p-xia)"/><text text-anchor="middle" y="4.5" font-size="12.5" font-weight="600" fill="#fff">瑕</text><text text-anchor="middle" y="-23" font-size="10.5" fill="var(--text-main)">星瑕</text></g>
+      <g transform="translate(58,136)"><circle r="15" fill="var(--p-hui)"/><text text-anchor="middle" y="4.5" font-size="12" font-weight="600" fill="#fff">彗</text><text text-anchor="middle" y="27" font-size="10.5" fill="var(--text-main)">彗</text></g>
+      <g transform="translate(262,136)"><circle r="15" fill="var(--p-jin)"/><text text-anchor="middle" y="4.5" font-size="12" font-weight="600" fill="#fff">瑾</text><text text-anchor="middle" y="27" font-size="10.5" fill="var(--text-main)">星瑾</text></g>
+    </svg>`;
+  }
+
+  function knowDot(kind) {
+    if (kind === 'ok') return `<svg width="13" height="13" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="var(--ok)"/></svg>`;
+    if (kind === 'sus') return `<svg width="13" height="13" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--accent-main)" stroke-width="1.5"/><path d="M7 2a5 5 0 0 0 0 10Z" fill="var(--accent-main)"/></svg>`;
+    if (kind === 'mis') return `<svg width="13" height="13" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--warn)" stroke-width="1.5"/><path d="M4.5 4.5 9.5 9.5M9.5 4.5 4.5 9.5" stroke="var(--warn)" stroke-width="1.4"/></svg>`;
+    return `<svg width="13" height="13" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--border-strong)" stroke-width="1.4"/></svg>`;
+  }
+
+  function renderSecretsTable() {
+    return `<table class="smat">
+      <thead><tr><th>秘密</th><th>读者</th><th>瑕</th><th>瑾</th></tr></thead>
+      <tbody>
+        <tr><td>哥哥就是星瑕</td><td>${knowDot('ok')}</td><td>${knowDot('ok')}</td><td>${knowDot('no')}</td></tr>
+        <tr><td>星瑕做过魔法少女</td><td>${knowDot('ok')}</td><td>${knowDot('ok')}</td><td>${knowDot('no')}</td></tr>
+        <tr><td>那几年哥哥是被软禁</td><td>${knowDot('sus')}</td><td>${knowDot('ok')}</td><td>${knowDot('mis')}</td></tr>
+        <tr><td>父母没有死</td><td>${knowDot('no')}</td><td>${knowDot('ok')}</td><td>${knowDot('no')}</td></tr>
+      </tbody>
+    </table>
+    <div class="smat-leg"><span>${knowDot('ok')}知道</span><span>${knowDot('sus')}怀疑</span><span>${knowDot('no')}不知</span><span>${knowDot('mis')}误信</span></div>`;
+  }
+
+  function renderPeopleInner(ch) {
+    const ids = [...new Set(ch.beats.flatMap(b => b.cast || []))];
+    const list = ids.length ? ids : ['xia','jin'];
+    return `<div class="pcard-inner">${list.map(pid => {
+      const p = PEOPLE[pid]; if (!p) return '';
+      const cnt = ch.beats.filter(b => (b.cast || []).includes(pid)).length;
+      return `<div class="pcard-sub">
+        <div class="pcard-h"><span class="pav" style="--pc:var(${p.colorVar})">${p.seal}</span><b>${esc(p.name)}</b><button type="button" class="go" onclick="toast('打开「${p.name}」设定页')">设定页</button></div>
+        ${p.goals.map(g => `<div class="g-pill ${g.status==='conflict'?'blk':(g.status==='done'?'done':'')}"><i></i><span>${esc(g.text)}</span><span class="gt">${esc(g.tag)}</span></div>`).join('')}
+        ${cnt > 0 ? `<button type="button" class="pcard-foot" data-spot-person="${pid}">本章有 ${cnt} 条节拍 →</button>` : ''}
+      </div>`;
+    }).join('')}</div>`;
+  }
+
+  function renderSeedsInner() {
+    return `
+      <div class="f-row"><div class="f-top"><b>那张卡</b><span class="f-badge due">第 3 章回收</span></div>
+        <div class="f-track"><span class="f-step done"><i></i>第2章埋</span><span class="f-line done"></span><span class="f-step done"><i></i>第2章提</span><span class="f-line"></span><span class="f-step plan"><i></i>第3章收</span></div>
+      </div>
+      <div class="f-row"><div class="f-top"><b>淡金色的头发</b><span class="f-badge">已埋下</span></div>
+        <div class="f-track"><span class="f-step done"><i></i>第2章埋</span><span class="f-line"></span><span class="f-step"><i></i>呼应</span><span class="f-line"></span><span class="f-step"><i></i>未定</span></div>
+      </div>
+      <div class="f-row"><div class="f-top"><b>彗的五条建议</b><span class="f-badge ok">已回收</span></div>
+        <div class="f-track"><span class="f-step done"><i></i>第1章埋</span><span class="f-line done"></span><span class="f-step done"><i></i>第2章用</span><span class="f-line done"></span><span class="f-step done"><i></i>第2章收</span></div>
+      </div>
+      <div class="f-row"><div class="f-top"><b>星瑾不吃煎蛋</b><span class="f-badge warn">已隔 2 章</span></div>
+        <div style="font-size:11.5px;color:var(--text-muted)">上次提起：第 1 章《好哥哥真难当》</div>
+      </div>`;
+  }
+
+  function drawAllCausalSpines() {
+    document.querySelectorAll('[data-beats-list]').forEach(list => {
+      const svg = list.querySelector('[data-beats-svg]');
+      if (!svg) return;
+      const ch = curCh();
+      const listRect = list.getBoundingClientRect();
+      const pos = new Map();
+      list.querySelectorAll('.ol-row[data-bid]').forEach(row => {
+        const node = row.querySelector('.ol-node');
+        if (!node) return;
+        const r = node.getBoundingClientRect();
+        pos.set(row.dataset.bid, { x: r.left - listRect.left + r.width / 2, y: r.top - listRect.top + r.height / 2 });
+      });
+      svg.setAttribute('height', String(list.scrollHeight));
+      const paths = [];
+      let lane = 0;
+      ch.beats.forEach((b, idx) => {
+        const dst = pos.get(b.id);
+        if (!dst || !b.causes?.length) return;
+        b.causes.forEach(cid => {
+          const src = pos.get(cid);
+          if (!src) return;
+          const srcIdx = ch.beats.findIndex(x => x.id === cid);
+          const hi = S.expandedBeatId === b.id || S.expandedBeatId === cid;
+          const dim = S.expandedBeatId && !hi;
+          const cls = hi ? 'hi' : (dim ? 'dim' : '');
+          if (idx - srcIdx === 1) {
+            if (dst.y - 6 > src.y + 6) paths.push(`<path class="${cls}" d="M${src.x.toFixed(1)} ${(src.y+6).toFixed(1)} V${(dst.y-6).toFixed(1)}"/>`);
+          } else if (srcIdx >= 0 && srcIdx < idx) {
+            const bx = Math.max(7, src.x - 12 - (lane++ % 2) * 5);
+            const r = 5, xEnd = dst.x - 7;
+            paths.push(`<path class="${cls}" d="M${(src.x-6).toFixed(1)} ${src.y.toFixed(1)} H${(bx+r).toFixed(1)} Q${bx} ${src.y.toFixed(1)} ${bx} ${(src.y+r).toFixed(1)} V${(dst.y-r).toFixed(1)} Q${bx} ${dst.y.toFixed(1)} ${(bx+r).toFixed(1)} ${dst.y.toFixed(1)} H${xEnd.toFixed(1)}"/>`);
+            paths.push(`<polygon class="${cls}" points="${xEnd.toFixed(1)},${(dst.y-2.6).toFixed(1)} ${(xEnd+4).toFixed(1)},${dst.y.toFixed(1)} ${xEnd.toFixed(1)},${(dst.y+2.6).toFixed(1)}"/>`);
+          }
+        });
+      });
+      svg.innerHTML = paths.join('');
+    });
+  }
+
+  function autoResizeTaEl(ta) {
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(176, ta.scrollHeight) + 'px';
+  }
+
+  function syncDemoBar() {
+    document.querySelectorAll('#demo [data-sc]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sc === S.scenario)));
+    document.querySelectorAll('#demo [data-vw]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vw === String(S.simVw))));
+    const ch = curCh();
+    document.getElementById('btn-fill-sample').hidden = !(S.pane === 'write' && !ch.draft.trim());
+    document.getElementById('btn-theme').textContent = S.dark ? '亮色' : '暗色';
+    document.getElementById('top-theme-btn').innerHTML = `<svg class="ic"><use href="${S.dark ? '#i-sun' : '#i-moon'}"/></svg>`;
+  }
+
+  /* =====================================================================
+     统一实时真卡片拖拽引擎
+     支持：1) 节拍行实时换序；2) 同栏卡片实时换序；3) 拖出到左卡槽/稿纸留白；4) 拖回右栏；5) 拖到正文区松手自动弹回原处；6) Esc / 窗口变化 / 连着快拖 / 减少动态
+     ===================================================================== */
+  let ACTIVE_DRAG = null;
+  let PENDING_SETTLE = null;
+  let SUPPRESS_CLICK_UNTIL = 0;
+
+  function flushPendingSettle() {
+    if (PENDING_SETTLE) {
+      const fn = PENDING_SETTLE;
+      PENDING_SETTLE = null;
+      fn();
+    }
+  }
+
+  function cancelActiveDrag() {
+    flushPendingSettle();
+    if (ACTIVE_DRAG) ACTIVE_DRAG.abort(true);
+  }
+
+  /* FLIP：实时让周围兄弟卡片平滑让位 */
+  function flipMovePlaceholder(container, placeholder, beforeNode) {
+    const siblings = [...container.children].filter(el => el !== placeholder && !el.classList.contains('real-dragging-card') && !el.classList.contains('real-dragging-row'));
+    const reduced = prefersReducedMotion();
+    const firstRects = reduced ? null : new Map(siblings.map(el => [el, el.getBoundingClientRect().top]));
+
+    if (beforeNode) container.insertBefore(placeholder, beforeNode);
+    else container.appendChild(placeholder);
+
+    if (reduced) return;
+    siblings.forEach(el => {
+      const dy = firstRects.get(el) - el.getBoundingClientRect().top;
+      if (Math.abs(dy) > 0.5) {
+        el.style.transition = 'none';
+        el.style.transform = `translate3d(0,${dy.toFixed(1)}px,0)`;
+      }
+    });
+    // 强制排版后播放平滑让位
+    container.offsetHeight;
+    siblings.forEach(el => {
+      if (el.style.transform) {
+        el.style.transition = 'transform 200ms cubic-bezier(.22,1,.36,1)';
+        el.style.transform = '';
+        el.addEventListener('transitionend', () => { el.style.transition = ''; }, { once:true });
+      }
+    });
+  }
+
+  function findInsertBefore(container, placeholder, pointerY, selector) {
+    const items = [...container.children].filter(el => el !== placeholder && el.matches(selector));
+    for (const item of items) {
+      const r = item.getBoundingClientRect();
+      if (pointerY < r.top + r.height / 2) return item;
+    }
+    return null;
+  }
+
+  function computeIndexOfPlaceholder(container, placeholder, selector) {
+    let idx = 0;
+    for (const child of container.children) {
+      if (child === placeholder) return idx;
+      if (child.matches(selector)) idx++;
+    }
+    return idx;
+  }
+
+  function showDragPill(text, x, y, tone = 'warn') {
+    const pill = document.getElementById('drag-pill');
+    if (!pill) return;
+    if (!text) { pill.classList.remove('on', 'ok'); return; }
+    pill.textContent = text;
+    pill.style.left = clamp(x, 110, window.innerWidth - 110).toFixed(1) + 'px';
+    pill.style.top = clamp(y, 44, window.innerHeight - 36).toFixed(1) + 'px';
+    pill.classList.toggle('ok', tone === 'ok');
+    pill.classList.add('on');
+  }
+
+  /* 1. 卡片真身拖拽（同栏换序 + 拖去左卡槽 / 1920 稿纸留白 + 拖回右栏 + 无效区弹回） */
+  function beginCardDrag(e, cardEl, cardId) {
+    flushPendingSettle();
+    const startX = e.clientX, startY = e.clientY;
+    const origZone = cardEl.dataset.zone; // 'right-panel' | 'left-tray' | 'margin-right' | 'margin-left'
+    const origParent = cardEl.parentElement;
+    const origNextSibling = cardEl.nextElementSibling;
+    const def = CARD_DEFS[cardId];
+
+    let started = false;
+    let placeholder = null;
+    let grabX = 0, grabY = 0;
+    let origRect = null;
+    let targetZone = origZone;
+    let targetContainer = origParent;
+    let isInvalid = false;
+    let shownH = 0;
+
+    const getDropTargets = () => {
+      const wide = hasWideMargins();
+      const targets = [];
+      const panelRect = document.getElementById('panel').getBoundingClientRect();
+      const rightList = document.querySelector('#p-body .card-stack');
+      if (rightList && (S.pane === def.pane || origZone !== 'right-panel')) {
+        targets.push({ zone:'right-panel', rect:panelRect, container:rightList, el:document.getElementById('panel') });
+      }
+      if (wide) {
+        const rr = document.getElementById('rail-right');
+        const rl = document.getElementById('rail-left');
+        targets.push({ zone:'margin-right', rect:rr.getBoundingClientRect(), container:rr, el:rr });
+        targets.push({ zone:'margin-left', rect:rl.getBoundingClientRect(), container:rl, el:rl });
+      } else {
+        const dirEl = document.getElementById('dir');
+        const trayBody = document.getElementById('left-tray-body');
+        targets.push({ zone:'left-tray', rect:dirEl.getBoundingClientRect(), container:trayBody, el:dirEl });
+      }
+      return targets;
+    };
+
+    const setZoneHighlights = (activeZone) => {
+      const wide = hasWideMargins();
+      const rr = document.getElementById('rail-right');
+      const rl = document.getElementById('rail-left');
+      const dirEl = document.getElementById('dir');
+      const panEl = document.getElementById('panel');
+      if (wide) {
+        rr.classList.toggle('drop-ready', started && activeZone !== 'margin-right');
+        rr.classList.toggle('drop-hot', started && activeZone === 'margin-right');
+        rl.classList.toggle('drop-ready', started && activeZone !== 'margin-left');
+        rl.classList.toggle('drop-hot', started && activeZone === 'margin-left');
+      } else {
+        rr.classList.remove('drop-ready','drop-hot');
+        rl.classList.remove('drop-ready','drop-hot');
+        dirEl.classList.toggle('drop-hot', started && activeZone === 'left-tray');
+      }
+      panEl.classList.toggle('drop-hot', started && activeZone === 'right-panel' && origZone !== 'right-panel');
+    };
+
+    const onMove = ev => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+        started = true;
+        SUPPRESS_CLICK_UNTIL = Date.now() + 260;
+        origRect = cardEl.getBoundingClientRect();
+        grabX = startX - origRect.left;
+        grabY = startY - origRect.top;
+
+        placeholder = document.createElement('div');
+        placeholder.className = 'drag-placeholder';
+        placeholder.style.height = Math.min(origRect.height, 260) + 'px';
+        origParent.insertBefore(placeholder, cardEl);
+
+        // 把真卡片完整抬起成 fixed，保留全部真实内容；超高卡片底部柔化渐隐不硬裁字
+        shownH = Math.min(origRect.height, 440);
+        cardEl.style.left = origRect.left + 'px';
+        cardEl.style.top = origRect.top + 'px';
+        cardEl.style.width = origRect.width + 'px';
+        cardEl.style.maxHeight = shownH + 'px';
+        cardEl.style.overflow = 'hidden';
+        cardEl.classList.add('real-dragging-card');
+        if (origRect.height > 446) cardEl.classList.add('is-tall');
+        document.body.appendChild(cardEl);
+        document.body.classList.add('card-dragging');
+        if (!prefersReducedMotion()) {
+          cardEl.style.transition = 'transform 140ms cubic-bezier(.22,1,.36,1), box-shadow 140ms ease';
+          requestAnimationFrame(() => {
+            if (ACTIVE_DRAG) cardEl.style.transition = '';
+          });
+        }
+      }
+
+      const rawLeft = ev.clientX - grabX;
+      const clampedLeft = clamp(rawLeft, 10, window.innerWidth - origRect.width - 10);
+      const clampedTop = clamp(ev.clientY - grabY, 40, window.innerHeight - 56);
+      const dx = clampedLeft - origRect.left;
+      const dy = clampedTop - origRect.top;
+      const scale = prefersReducedMotion() ? 1 : 1.018;
+      cardEl.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0) scale(${scale})`;
+
+      // 判定落点区域（铁律：正文文本正上方禁止落卡！）
+      const targets = getDropTargets();
+      let hit = null;
+      for (const t of targets) {
+        if (ev.clientX >= t.rect.left - 8 && ev.clientX <= t.rect.right + 8 && ev.clientY >= t.rect.top - 10 && ev.clientY <= t.rect.bottom + 10) {
+          hit = t;
+          break;
+        }
+      }
+
+      const pillX = clampedLeft + origRect.width / 2;
+      const pillY = clampedTop + shownH + 10;
+
+      if (hit) {
+        isInvalid = false;
+        targetZone = hit.zone;
+        targetContainer = hit.container;
+        cardEl.classList.remove('invalid-over');
+        if (hit.zone === 'left-tray' && origZone !== 'left-tray') {
+          showDragPill('松手放入左卡槽 · 正文不动', pillX, pillY, 'ok');
+        } else if (hit.zone === 'margin-right' && origZone !== 'margin-right') {
+          showDragPill('松手放在稿纸右留白 · 正文不动', pillX, pillY, 'ok');
+        } else if (hit.zone === 'margin-left' && origZone !== 'margin-left') {
+          showDragPill('松手放在稿纸左留白 · 正文不动', pillX, pillY, 'ok');
+        } else if (hit.zone === 'right-panel' && origZone !== 'right-panel') {
+          showDragPill('松手放回右栏', pillX, pillY, 'ok');
+        } else {
+          showDragPill(null);
+        }
+        if (hit.container) {
+          const before = findInsertBefore(hit.container, placeholder, ev.clientY, '[data-card], .ghost-slot');
+          if (placeholder.parentElement !== hit.container || placeholder.nextElementSibling !== before) {
+            flipMovePlaceholder(hit.container, placeholder, before);
+          }
+        }
+      } else {
+        // 拖在正文文字上方等不合适区域：placeholder 回到原位待命，松手时自动弹回！
+        isInvalid = true;
+        targetZone = null;
+        cardEl.classList.add('invalid-over');
+        showDragPill('正文区不放卡片 · 松手回原处', pillX, pillY, 'warn');
+        if (placeholder.parentElement !== origParent) {
+          if (origNextSibling && origNextSibling.parentElement === origParent) origParent.insertBefore(placeholder, origNextSibling);
+          else origParent.appendChild(placeholder);
+        }
+      }
+      setZoneHighlights(targetZone);
+    };
+
+    const cleanupListeners = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onEsc);
+      window.removeEventListener('blur', onCancel);
+      window.removeEventListener('resize', onResize);
+      showDragPill(null);
+      ACTIVE_DRAG = null;
+    };
+
+    const finalize = (cancelled) => {
+      cleanupListeners();
+      if (!started) return;
+      SUPPRESS_CLICK_UNTIL = Date.now() + 260;
+      document.body.classList.remove('card-dragging');
+      cardEl.classList.remove('invalid-over');
+      setZoneHighlights(null);
+
+      const willCancel = cancelled || isInvalid || !targetZone;
+      let destRect;
+      if (willCancel) {
+        if (placeholder.parentElement !== origParent) {
+          if (origNextSibling && origNextSibling.parentElement === origParent) origParent.insertBefore(placeholder, origNextSibling);
+          else origParent.appendChild(placeholder);
+        }
+        destRect = placeholder.getBoundingClientRect();
+      } else if (targetZone === 'left-tray' && !targetContainer) {
+        // 左栏当前还在看目录，落点动画飞向左栏顶部
+        const dirRect = document.getElementById('dir').getBoundingClientRect();
+        destRect = { left: dirRect.left + 10, top: dirRect.top + 60, width: dirRect.width - 20 };
+      } else {
+        destRect = placeholder.getBoundingClientRect();
+      }
+
+      const commitDom = () => {
+        cardEl.remove();
+        placeholder?.remove();
+        if (willCancel) {
+          renderAll();
+          return;
+        }
+        const insertIdx = targetContainer ? computeIndexOfPlaceholder(targetContainer, placeholder, '[data-card], .ghost-slot') : 0;
+        if (targetZone === 'right-panel') {
+          if (origZone === 'right-panel') {
+            // 同栏实时换位
+            const arr = S.paneOrder[def.pane].filter(x => x !== cardId);
+            // 映射回同页签内真实索引
+            const visibleIds = [...targetContainer.children]
+              .map(c => c.dataset?.card || c.dataset?.hoverOut)
+              .filter(id => id && id !== cardId && CARD_DEFS[id]?.pane === def.pane);
+            visibleIds.splice(clamp(insertIdx, 0, visibleIds.length), 0, cardId);
+            const hiddenIds = S.paneOrder[def.pane].filter(id => !visibleIds.includes(id));
+            S.paneOrder[def.pane] = [...visibleIds, ...hiddenIds];
+            S.landedCardId = cardId;
+            renderAll();
+            setTimeout(() => { S.landedCardId = null; }, 260);
+          } else {
+            // 外置卡拖回右栏
+            S.pane = def.pane;
+            dockCard(cardId, insertIdx);
+          }
+        } else {
+          // 拖到左卡槽 / 稿纸左右留白槽（零抢正文！）
+          popoutCard(cardId, targetZone, insertIdx);
+        }
+      };
+
+      if (prefersReducedMotion()) {
+        commitDom();
+        return;
+      }
+
+      // 真卡片顺滑落进目标槽位（或平滑弹回原处）
+      const fx = destRect.left - origRect.left;
+      const fy = destRect.top - origRect.top;
+      cardEl.style.transition = 'transform 210ms cubic-bezier(.22,1,.36,1), width 210ms cubic-bezier(.22,1,.36,1), box-shadow 210ms ease';
+      cardEl.style.transform = `translate3d(${fx.toFixed(1)}px,${fy.toFixed(1)}px,0) scale(1)`;
+      if (destRect.width) cardEl.style.width = destRect.width + 'px';
+
+      let done = false;
+      const finishSettle = () => {
+        if (done) return;
+        done = true;
+        PENDING_SETTLE = null;
+        commitDom();
+      };
+      PENDING_SETTLE = finishSettle;
+      setTimeout(finishSettle, 225);
+    };
+
+    const onUp = () => finalize(false);
+    const onCancel = () => finalize(true);
+    const onEsc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); finalize(true); } };
+    const onResize = () => {
+      // 拖到一半窗口变了：立即重算舞台尺寸并安全取消回原位，零残影零卡死！
+      applyStageWidth();
+      finalize(true);
+    };
+
+    ACTIVE_DRAG = { abort: finalize };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onEsc);
+    window.addEventListener('blur', onCancel);
+    window.addEventListener('resize', onResize);
+  }
+
+  /* 2. 节拍行真身拖拽（与卡片拖拽完全同一种手感：拿起真实整行 + 周围节拍实时 FLIP 让位 + 落位重画因果线） */
+  function beginBeatRowDrag(e, rowEl, bid) {
+    flushPendingSettle();
+    const listEl = rowEl.closest('[data-beats-list]');
+    if (!listEl) return;
+    const startX = e.clientX, startY = e.clientY;
+    const origNext = rowEl.nextElementSibling;
+    let started = false, placeholder = null, origRect = null, grabX = 0, grabY = 0;
+
+    const onMove = ev => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+        started = true;
+        SUPPRESS_CLICK_UNTIL = Date.now() + 260;
+        origRect = rowEl.getBoundingClientRect();
+        grabX = startX - origRect.left;
+        grabY = startY - origRect.top;
+
+        placeholder = document.createElement('div');
+        placeholder.className = 'drag-row-placeholder';
+        placeholder.style.height = (origRect.height - 4) + 'px';
+        listEl.insertBefore(placeholder, rowEl);
+
+        rowEl.style.left = origRect.left + 'px';
+        rowEl.style.top = origRect.top + 'px';
+        rowEl.style.width = origRect.width + 'px';
+        rowEl.classList.add('real-dragging-row');
+        document.body.appendChild(rowEl);
+        document.body.classList.add('card-dragging');
+      }
+      const dx = (ev.clientX - grabX) - origRect.left;
+      const dy = (ev.clientY - grabY) - origRect.top;
+      const scale = prefersReducedMotion() ? 1 : 1.015;
+      rowEl.style.transform = `translate3d(${(dx * 0.25).toFixed(1)}px,${dy.toFixed(1)}px,0) scale(${scale})`;
+
+      const before = findInsertBefore(listEl, placeholder, ev.clientY, '.ol-row[data-bid]');
+      if (placeholder.nextElementSibling !== before) {
+        flipMovePlaceholder(listEl, placeholder, before);
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onEsc);
+      window.removeEventListener('blur', onCancel);
+      window.removeEventListener('resize', onCancel);
+      ACTIVE_DRAG = null;
+    };
+
+    const finalize = (cancelled) => {
+      cleanup();
+      if (!started) return;
+      SUPPRESS_CLICK_UNTIL = Date.now() + 260;
+      document.body.classList.remove('card-dragging');
+      if (cancelled && placeholder) {
+        if (origNext && origNext.parentElement === listEl) listEl.insertBefore(placeholder, origNext);
+        else listEl.appendChild(placeholder);
+      }
+      const destRect = placeholder.getBoundingClientRect();
+
+      const commit = () => {
+        const newIdx = computeIndexOfPlaceholder(listEl, placeholder, '.ol-row[data-bid]');
+        rowEl.remove();
+        placeholder?.remove();
+        if (!cancelled) {
+          const ch = curCh();
+          const oldIdx = ch.beats.findIndex(x => x.id === bid);
+          if (oldIdx >= 0 && oldIdx !== newIdx) {
+            const [item] = ch.beats.splice(oldIdx, 1);
+            ch.beats.splice(clamp(newIdx, 0, ch.beats.length), 0, item);
+            ch.beatsVersion++;
+          }
+        }
+        renderAll();
+      };
+
+      if (prefersReducedMotion()) { commit(); return; }
+      const fy = destRect.top - origRect.top;
+      rowEl.style.transition = 'transform 190ms cubic-bezier(.22,1,.36,1), box-shadow 190ms ease';
+      rowEl.style.transform = `translate3d(0,${fy.toFixed(1)}px,0) scale(1)`;
+      let done = false;
+      const finishSettle = () => { if (done) return; done = true; PENDING_SETTLE = null; commit(); };
+      PENDING_SETTLE = finishSettle;
+      setTimeout(finishSettle, 205);
+    };
+
+    const onUp = () => finalize(false);
+    const onCancel = () => finalize(true);
+    const onEsc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); finalize(true); } };
+
+    ACTIVE_DRAG = { abort: finalize };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onEsc);
+    window.addEventListener('blur', onCancel);
+    window.addEventListener('resize', onCancel);
+  }
+
+  /* 暴露测试钩子，供自动化脚本精确度量正文版心与拖拽状态 */
+  window.__B3 = {
+    getState: () => S,
+    measureProse: () => {
+      const r = document.getElementById('prose-wrap').getBoundingClientRect();
+      return { left: +r.left.toFixed(2), right: +r.right.toFixed(2), width: +r.width.toFixed(2) };
+    },
+    hasWideMargins,
+    popoutCard,
+    dockCard,
+  };
+
+  /* ===== 菜单与 Toast ===== */
+  function openMenu(anchor, items) {
+    closeMenu();
+    const r = anchor.getBoundingClientRect();
+    const menu = document.createElement('div');
+    menu.className = 'menu';
+    menu.innerHTML = items.map(it => it.sep ? '<div class="m-sep"></div>' : `<button type="button" data-menu-id="${esc(it.id)}"><span>${esc(it.label)}</span>${it.r ? `<span class="r">${esc(it.r)}</span>` : ''}</button>`).join('');
+    document.getElementById('menu-layer').appendChild(menu);
+    menu.style.left = Math.min(window.innerWidth - menu.offsetWidth - 10, Math.max(8, r.right - menu.offsetWidth)) + 'px';
+    menu.style.top = Math.min(window.innerHeight - menu.offsetHeight - 10, r.bottom + 5) + 'px';
+    S.menuOpen = { anchor, onSelect: id => { const f = items.find(x => x.id === id); closeMenu(); f?.run?.(); } };
+    anchor.setAttribute('aria-expanded', 'true');
+  }
+  function closeMenu() {
+    if (!S.menuOpen) return;
+    S.menuOpen.anchor?.setAttribute('aria-expanded', 'false');
+    document.getElementById('menu-layer').innerHTML = '';
+    S.menuOpen = null;
+  }
+  let toastTimer = null;
+  window.toast = function(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('on'), 2200);
+  };
+
+  /* ===== 悬停归位槽高亮外置对应真卡 ===== */
+  document.addEventListener('mouseover', e => {
+    const slot = e.target.closest('[data-hover-out]');
+    if (!slot) return;
+    document.querySelector(`.in-out-rail [data-card="${slot.dataset.hoverOut}"]`)?.classList.add('hl-pulse');
+  });
+  document.addEventListener('mouseout', e => {
+    const slot = e.target.closest('[data-hover-out]');
+    if (!slot) return;
+    document.querySelector(`.in-out-rail [data-card="${slot.dataset.hoverOut}"]`)?.classList.remove('hl-pulse');
+  });
+
+  /* ===== Pointerdown 入口：卡片真身拖拽 / 节拍行真身拖拽 / 拖宽 Sash ===== */
+  document.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const beatRail = e.target.closest('[data-drag-bid]');
+    if (beatRail) {
+      const row = beatRail.closest('.ol-row');
+      if (row) { e.preventDefault(); beginBeatRowDrag(e, row, beatRail.dataset.dragBid); }
+      return;
+    }
+    const cardHd = e.target.closest('[data-drag-card]');
+    if (cardHd && !e.target.closest('button') && !e.target.closest('textarea') && !e.target.closest('input')) {
+      const cardEl = cardHd.closest('[data-card]');
+      if (cardEl) beginCardDrag(e, cardEl, cardHd.dataset.dragCard);
+      return;
+    }
+  });
+
+  /* ===== 全局点击分发 ===== */
+  document.addEventListener('click', e => {
+    if (Date.now() < SUPPRESS_CLICK_UNTIL) return;
+
+    const mBtn = e.target.closest('[data-menu-id]');
+    if (mBtn && S.menuOpen) { S.menuOpen.onSelect(mBtn.dataset.menuId); return; }
+    if (S.menuOpen && !e.target.closest('.menu') && !e.target.closest('#btn-ch-pick') && !e.target.closest('#btn-panel-more')) closeMenu();
+
+    if (S.spotlightPerson && !e.target.closest('[data-spot-person]')) { S.spotlightPerson = null; renderPanel(); }
+
+    const scBtn = e.target.closest('#demo [data-sc]');
+    if (scBtn) { loadScenario(scBtn.dataset.sc); return; }
+
+    const vwBtn = e.target.closest('#demo [data-vw]');
+    if (vwBtn) {
+      S.simVw = vwBtn.dataset.vw === 'auto' ? 'auto' : Number(vwBtn.dataset.vw);
+      applyStageWidth();
+      renderAll();
+      return;
+    }
+
+    if (e.target.closest('#btn-theme') || e.target.closest('#top-theme-btn')) {
+      S.dark = !S.dark;
+      document.documentElement.toggleAttribute('data-dark', S.dark);
+      syncDemoBar();
+      return;
+    }
+    if (e.target.closest('#btn-fill-sample')) {
+      const ch = curCh();
+      ch.draft = ch.order === 1 ? SAMPLE_DRAFT_CH1 : PASTED_CH3;
+      S.folded.rough = false;
+      renderAll();
+      toast('已填入示例粗纲，点「拆出节拍」继续');
+      return;
+    }
+    if (e.target.closest('#btn-reset')) { loadScenario(S.scenario); return; }
+    if (e.target.closest('#btn-recall-all')) { recallAllDetached(); return; }
+
+    if (e.target.closest('#btn-new-ch')) {
+      const nextOrder = S.chapters.length + 1;
+      S.chapters.push({
+        id:String(nextOrder), order:nextOrder, volume:S.chapters[S.chapters.length - 1]?.volume || '第一卷 · 伪装日常',
+        title:`第 ${nextOrder} 章`, words:0, prose:[], draft:'', lastBeatDraft:'', avoid:[], roles:[],
+        beats:[], outline:null, outlineSig:'', beatsVersion:0,
+      });
+      S.curId = String(nextOrder);
+      S.pane = 'write';
+      S.folded.rough = false;
+      renderAll();
+      return;
+    }
+
+    const goCh = e.target.closest('[data-go-ch]');
+    if (goCh) {
+      if (S.curId !== goCh.dataset.goCh) {
+        S.curId = goCh.dataset.goCh;
+        S.expandedBeatId = null; S.editingBeatId = null; S.editingSceneId = null; S.highlightQuote = null;
+        const ch = curCh();
+        S.folded.rough = ch.beats.length > 0 || Boolean(ch.outline);
+        S.folded.beats = Boolean(ch.outline);
+        S.folded.outline = false;
+        renderAll();
+        resetScrollPositions();
+      }
+      return;
+    }
+
+    const tab = e.target.closest('.p-tab');
+    if (tab) { S.pane = tab.dataset.pane; renderPanel(); syncDemoBar(); requestAnimationFrame(() => { document.querySelectorAll('[data-rough-ta]').forEach(autoResizeTaEl); drawAllCausalSpines(); }); return; }
+
+    const popout = e.target.closest('[data-popout]');
+    if (popout) { popoutCard(popout.dataset.popout); return; }
+
+    const dockBtn = e.target.closest('[data-dock-card]');
+    if (dockBtn) { dockCard(dockBtn.dataset.dockCard); return; }
+
+    // 点击「写这章」里卡片头部或折叠箭头：展开/折叠该卡片（粗纲与节拍可随时同屏展开对照！）
+    const foldBtn = e.target.closest('[data-fold-card]');
+    if (foldBtn) {
+      const cid = foldBtn.dataset.foldCard;
+      S.folded[cid] = !S.folded[cid];
+      renderPanel();
+      requestAnimationFrame(() => { document.querySelectorAll('[data-rough-ta]').forEach(autoResizeTaEl); drawAllCausalSpines(); });
+      return;
+    }
+    const hdClick = e.target.closest('[data-zone="right-panel"] .card-hd[data-drag-card]');
+    if (hdClick && !e.target.closest('button')) {
+      const cid = hdClick.dataset.dragCard;
+      if (CARD_DEFS[cid]?.pane === 'write') {
+        S.folded[cid] = !S.folded[cid];
+        renderPanel();
+        requestAnimationFrame(() => { document.querySelectorAll('[data-rough-ta]').forEach(autoResizeTaEl); drawAllCausalSpines(); });
+        return;
+      }
+    }
+
+    const pickBtn = e.target.closest('#btn-ch-pick');
+    if (pickBtn) {
+      if (S.menuOpen?.anchor === pickBtn) { closeMenu(); return; }
+      openMenu(pickBtn, S.chapters.map(c => ({
+        id:'ch:' + c.id, label:`${String(c.order).padStart(2,'0')} ${c.title}`,
+        r: c.id === S.curId ? '当前' : (c.outline ? '有细纲' : (c.beats.length ? `${c.beats.length} 拍` : '空白')),
+        run: () => {
+          S.curId = c.id; S.expandedBeatId = null;
+          S.folded.rough = c.beats.length > 0 || Boolean(c.outline);
+          S.folded.beats = Boolean(c.outline);
+          S.folded.outline = false;
+          renderAll();
+          resetScrollPositions();
+        },
+      })));
+      return;
+    }
+
+    const moreBtn = e.target.closest('#btn-panel-more');
+    if (moreBtn) {
+      if (S.menuOpen?.anchor === moreBtn) { closeMenu(); return; }
+      const ch = curCh();
+      const items = [
+        { id:'skip-to-out', label:'跳过节拍，直接按粗纲生成细纲', run: () => { if (!ch.draft.trim()) { toast('先写几句粗纲'); return; } startOutlineJob(); } },
+        { id:'manual-b', label:'直接手动记节拍', run: () => { S.pane = 'write'; S.folded.beats = false; S.addingBeat = true; renderPanel(); requestAnimationFrame(() => document.getElementById('add-beat-in')?.focus()); } },
+        { id:'expand-all', label:'在「写这章」同时展开粗纲与节拍', run: () => { S.pane = 'write'; S.folded.rough = false; S.folded.beats = false; renderPanel(); requestAnimationFrame(() => { document.querySelectorAll('[data-rough-ta]').forEach(autoResizeTaEl); drawAllCausalSpines(); }); } },
+      ];
+      if (S.detached.length) items.push({ sep:true }, { id:'recall', label:`收回全部外置卡片（${S.detached.length} 张）`, run: recallAllDetached });
+      openMenu(moreBtn, items);
+      return;
+    }
+
+    const actEl = e.target.closest('[data-act]');
+    if (actEl) {
+      const act = actEl.dataset.act;
+      const ch = curCh();
+      if (act === 'gen-beats') startBeatsJob();
+      else if (act === 'retry-beats') { S.forceError = false; startBeatsJob(); }
+      else if (act === 'gen-outline') startOutlineJob();
+      else if (act === 'retry-outline') { S.forceError = false; startOutlineJob(); }
+      else if (act === 'stop-job') stopJob(true);
+      else if (act === 'left-to-dir') { S.leftView = 'dir'; renderLeftIsland(); }
+      else if (act === 'left-to-tray') { S.leftView = 'tray'; renderLeftIsland(); requestAnimationFrame(drawAllCausalSpines); }
+      else if (act === 'recall-all') recallAllDetached();
+      else if (act === 'do-undo') {
+        const u = S.undoByCh[ch.id];
+        if (u) {
+          if (u.kind === 'beats') {
+            ch.beats = u.snapshot.beats; ch.avoid = u.snapshot.avoid; ch.roles = u.snapshot.roles;
+            ch.lastBeatDraft = u.snapshot.lastBeatDraft; ch.beatsVersion = u.snapshot.beatsVersion;
+          } else {
+            ch.outline = u.snapshot.outline; ch.outlineSig = u.snapshot.outlineSig;
+          }
+          delete S.undoByCh[ch.id];
+          renderAll();
+          toast('已撤回到上一步');
+        }
+      }
+      else if (act === 'write-prose') toast('已将细纲与发给写手的内容交出，准备起草正文');
+      else if (act === 'toggle-brief') { S.briefOpen = !S.briefOpen; renderPanel(); }
+      else if (act === 'copy-brief') { navigator.clipboard?.writeText(composeBriefData(ch).plain).catch(() => {}); toast('已复制发给写手的完整内容'); }
+      else if (act === 'toggle-nomodel') { S.nomodelOpen = !S.nomodelOpen; S.folded.rough = false; renderPanel(); }
+      else if (act === 'connect-model') { S.modelConnected = true; S.nomodelOpen = false; renderPanel(); toast('已接入示例模型'); }
+      else if (act === 'manual-beats') { S.nomodelOpen = false; S.folded.beats = false; S.addingBeat = true; renderPanel(); requestAnimationFrame(() => document.getElementById('add-beat-in')?.focus()); }
+      else if (act === 'open-add-beat') { S.addingBeat = true; renderPanel(); requestAnimationFrame(() => document.getElementById('add-beat-in')?.focus()); }
+      else if (act === 'cancel-add-beat') { S.addingBeat = false; renderPanel(); }
+      else if (act === 'commit-add-beat') commitAddBeat();
+      else if (act === 'edit-want') {
+        if (S.editingWant) { const ed = document.getElementById('want-ed'); if (ed?.value.trim()) S.readersWant = ed.value.trim(); }
+        S.editingWant = !S.editingWant; renderPanel();
+      }
+      return;
+    }
+
+    const editSc = e.target.closest('[data-edit-sc]');
+    if (editSc && !e.target.closest('textarea')) {
+      S.editingSceneId = editSc.dataset.editSc;
+      renderAll();
+      requestAnimationFrame(() => { const ed = document.getElementById('sc-ed'); if (ed) { ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length); } });
+      return;
+    }
+
+    const togBeat = e.target.closest('[data-toggle-bid]');
+    if (togBeat) {
+      if (window.getSelection?.().toString().length > 0) return;
+      S.expandedBeatId = S.expandedBeatId === togBeat.dataset.toggleBid ? null : togBeat.dataset.toggleBid;
+      renderAll();
+      return;
+    }
+
+    const jq = e.target.closest('[data-jump-quote]');
+    if (jq) {
+      S.pane = 'write'; S.folded.rough = false; S.highlightQuote = jq.dataset.jumpQuote;
+      renderAll();
+      return;
+    }
+
+    const eva = e.target.closest('[data-ev-act]');
+    if (eva) {
+      const ch = curCh();
+      const b = ch.beats.find(x => x.id === eva.dataset.bid);
+      if (!b) return;
+      const act = eva.dataset.evAct;
+      if (act === 'edit') {
+        S.editingBeatId = b.id; renderAll();
+        requestAnimationFrame(() => { const ed = document.getElementById('ol-ed'); if (ed) { ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length); } });
+      } else if (act === 'hub') { b.hub = !b.hub; b.editedByUser = true; ch.beatsVersion++; renderAll(); }
+      else if (act === 'prose') {
+        if (b.written && ch.prose.length) {
+          const p = document.querySelector('#prose-wrap p:nth-child(4)') || document.querySelector('#prose-wrap p');
+          if (p) { p.scrollIntoView({ behavior:'smooth', block:'center' }); p.classList.remove('prose-flash'); void p.offsetWidth; p.classList.add('prose-flash'); }
+        } else { b.written = !b.written; renderAll(); }
+      } else if (act === 'del') {
+        const snap = { beats: JSON.parse(JSON.stringify(ch.beats)), avoid:[...ch.avoid], roles:[...ch.roles], lastBeatDraft:ch.lastBeatDraft, beatsVersion:ch.beatsVersion };
+        ch.beats = ch.beats.filter(x => x.id !== b.id);
+        ch.beatsVersion++; S.expandedBeatId = null;
+        S.undoByCh[ch.id] = { kind:'beats', label:'已收起 1 条节拍', snapshot:snap };
+        renderAll();
+      }
+      return;
+    }
+
+    const op = e.target.closest('[data-open-person]');
+    if (op) { S.pane = 'people'; renderPanel(); return; }
+    const om = e.target.closest('[data-open-mark]');
+    if (om) { S.pane = om.dataset.openMark === 'sec' ? 'people' : 'seeds'; renderPanel(); return; }
+    const sp = e.target.closest('[data-spot-person]');
+    if (sp) { S.pane = 'write'; S.folded.beats = false; S.spotlightPerson = sp.dataset.spotPerson; renderPanel(); requestAnimationFrame(drawAllCausalSpines); return; }
+  });
+
+  document.addEventListener('input', e => {
+    if (e.target.matches('[data-rough-ta]')) {
+      const ch = curCh();
+      ch.draft = e.target.value;
+      S.highlightQuote = null;
+      const bg = e.target.parentElement.querySelector('.ol-ta-bg');
+      if (bg) bg.innerHTML = esc(ch.draft) + '\n';
+      autoResizeTaEl(e.target);
+      if (S.pane === 'write') document.getElementById('p-dock').innerHTML = renderWriteDock(ch);
+      syncDemoBar();
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('[data-rough-ta]') && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      if (curCh().draft.trim()) startBeatsJob();
+      return;
+    }
+    if (e.target.id === 'ol-ed') {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitBeatEdit(e.target.dataset.editBid, e.target.value); }
+      else if (e.key === 'Escape') { S.editingBeatId = null; renderAll(); }
+      return;
+    }
+    if (e.target.id === 'sc-ed') {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitSceneEdit(e.target.dataset.saveSc, e.target.value); }
+      else if (e.key === 'Escape') { S.editingSceneId = null; renderAll(); }
+      return;
+    }
+    if (e.target.id === 'add-beat-in') {
+      if (e.key === 'Enter') { e.preventDefault(); commitAddBeat(); }
+      else if (e.key === 'Escape') { S.addingBeat = false; renderPanel(); }
+      return;
+    }
+    if (e.key === 'Escape' && S.menuOpen) closeMenu();
+  });
+
+  document.addEventListener('focusout', e => {
+    if (e.target.id === 'ol-ed') {
+      const bid = e.target.dataset.editBid, val = e.target.value;
+      setTimeout(() => { if (S.editingBeatId === bid) commitBeatEdit(bid, val); }, 0);
+    } else if (e.target.id === 'sc-ed') {
+      const scid = e.target.dataset.saveSc, val = e.target.value;
+      setTimeout(() => { if (S.editingSceneId === scid) commitSceneEdit(scid, val); }, 0);
+    }
+  });
+
+  function commitBeatEdit(bid, val) {
+    const ch = curCh();
+    const b = ch.beats.find(x => x.id === bid);
+    const next = val.trim();
+    if (b && next && next !== b.text) {
+      b.text = next; b.editedByUser = true; b.justRevised = true; ch.beatsVersion++;
+      toast(ch.outline ? '已改好节拍，细纲已标出待更新' : '已改好这条节拍');
+    }
+    S.editingBeatId = null;
+    renderAll();
+  }
+
+  function commitSceneEdit(scid, val) {
+    const ch = curCh();
+    const sc = ch.outline?.scenes.find(x => x.id === scid);
+    const next = val.trim();
+    if (sc && next && next !== sc.body) {
+      sc.body = next; sc.editedByUser = true; sc.justRevised = true;
+      toast('已保存对这场细纲的修改（更新时将保留）');
+    }
+    S.editingSceneId = null;
+    renderAll();
+  }
+
+  function commitAddBeat() {
+    const input = document.getElementById('add-beat-in');
+    const val = input?.value.trim();
+    if (!val) { S.addingBeat = false; renderPanel(); return; }
+    const ch = curCh();
+    const ev = buildBeat(val, ch.beats[ch.beats.length - 1]?.id || null, false);
+    ev.editedByUser = true; ev.isNew = false;
+    ch.beats.push(ev); ch.beatsVersion++;
+    S.addingBeat = false;
+    renderAll();
+  }
+
+  /* ===== 拖宽右面板（300–420px） ===== */
+  const psash = document.getElementById('psash');
+  psash.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    psash.setPointerCapture(e.pointerId);
+    psash.classList.add('on');
+    document.body.classList.add('sash-dragging');
+    const startX = e.clientX, startW = S.pw;
+    const onMove = ev => {
+      S.pw = clamp(Math.round(startW + (startX - ev.clientX)), 300, 420);
+      document.documentElement.style.setProperty('--pw', S.pw + 'px');
+      reconcileDetachedForWidth();
+      renderLeftIsland();
+      renderMarginRails();
+      drawAllCausalSpines();
+    };
+    const onUp = () => {
+      psash.classList.remove('on');
+      document.body.classList.remove('sash-dragging');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      renderAll();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  });
+
+  window.addEventListener('resize', () => {
+    flushPendingSettle();
+    if (!ACTIVE_DRAG) {
+      applyStageWidth();
+      renderAll();
+    }
+  });
+
+  /* 启动默认场景：③ 四层齐全（第2章） */
+  loadScenario('full-ch2');
+})();
+</script>
+</body>
+</html>

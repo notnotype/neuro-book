@@ -38,7 +38,9 @@ test.beforeAll(async () => {
     const id = randomUUID();
     const files: Record<string, string> = {
         ".nbook/project.json": JSON.stringify({schema: 1, id, title: "长夜行"}),
-        "notes/a.md": "第一章\n\n他把灯放低一些。\n",
+        "manuscripts.binder/binder.xml": "<binder nextId=\"2\"><chapter id=\"1\" title=\"第一章\"/></binder>\n",
+        "manuscripts.binder/00001-第一章.md": "第一章\n\n他把灯放低一些。\n",
+        "reference/参考资料.md": "字".repeat(50_000),
     };
     for (const [path, text] of Object.entries(files)) {
         await mkdir(dirname(join(bookDir, path)), {recursive: true});
@@ -91,9 +93,9 @@ test("作品开着时打开统计：今天的格子、关键数、状态栏的�
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
     await expect(root(page)).toHaveAttribute("data-rpc-state", "online");
-    const notes = page.locator('[data-explorer-row="project://notes"]');
-    if (await notes.getAttribute("aria-expanded") !== "true") await notes.click();
-    await page.locator('[data-explorer-row="project://notes/a.md"]').dblclick();
+    const binder = page.locator('[data-explorer-row="project://manuscripts.binder"]');
+    if (await binder.getAttribute("aria-expanded") !== "true") await binder.click();
+    await page.locator('[data-explorer-row="project://manuscripts.binder/00001-第一章.md"]').dblclick();
     await expect(prose(page)).toContainText("他把灯放低一些");
     await prose(page).click();
     await page.keyboard.press("Control+End");

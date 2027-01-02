@@ -9,7 +9,7 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import {mkdir, rm, writeFile} from "node:fs/promises";
-import {join} from "node:path";
+import {dirname, join} from "node:path";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
 import type {Application} from "@notnotype/nb-runtime/application";
@@ -49,10 +49,10 @@ import {localDate} from "nbook/shared/local-date";
 import {currentProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "./plugin";
-import {projectsProjectPlugin} from "./project/plugin";
+import {projectsProjectPlugin, REPORT_INTERVAL_MS} from "./project/plugin";
+import {wordRulesFingerprint} from "./project/stats-tracker";
 import {projectStatsRemoteContract} from "./shared/contracts";
 import type {ProjectStatsSnapshot} from "./shared/contracts";
-import {REPORT_INTERVAL_MS} from "./project/plugin";
 import {PROJECT_STATS_RECORD} from "./shared/stats-record";
 import {WORD_METRICS, wordMetricContributions} from "./shared/word-metrics";
 
@@ -78,9 +78,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const at = (year: number, month: number, day: number, hour = 0, minute = 0): number => new Date(year, month - 1, day, hour, minute).getTime();
 const hanzi = (count: number): string => "字".repeat(count);
 
-/** 记录里的一份快照，按产品的口径（内置方言的声明表）记的。 */
-function recorded(fields: {readonly words: number; readonly date: string; readonly baseline: number}): ProjectStatsSnapshot {
-    return {computedAt: "2026-10-09T08:30:00.000Z", words: fields.words, files: 1, unreadable: 0, today: {date: fields.date, baseline: fields.baseline}, last: null, wordRules: BUILTIN_DIALECT_TABLE.fingerprint};
+const CURRENT_WORD_RULES = wordRulesFingerprint(BUILTIN_DIALECT_TABLE);
+const BINDER_ONE = "<binder nextId=\"2\"><chapter id=\"1\" title=\"第一章\"/></binder>\n";
+const CHAPTER_ONE = "manuscripts.binder/00001-第一章.md";
+
+/** 记录里的一份快照，按产品当前口径（`binder:<内置方言指纹>`）记的。 */
+function recorded(fields: {readonly words: number; readonly date: string; readonly baseline: number; readonly wordRules?: string | null}): ProjectStatsSnapshot {
+    const wordRules = fields.wordRules === undefined ? CURRENT_WORD_RULES : fields.wordRules;
+    return {computedAt: "2026-10-09T08:30:00.000Z", words: fields.words, files: 1, unreadable: 0, today: {date: fields.date, baseline: fields.baseline}, last: null, ...(wordRules === null ? {} : {wordRules})};
 }
 
 /** 服务端实例起来之前，以 `nbook.projects` 的身份直接往 user 分区写项目 `id` 的统计记录。 */
@@ -165,7 +170,11 @@ async function world(options: {readonly files: Readonly<Record<string, string>>;
     counter += 1;
     const root = join(tmp, `case-${String(counter)}`);
     await mkdir(join(root, "Book"), {recursive: true});
-    for (const [path, text] of Object.entries(options.files)) await writeFile(join(root, "Book", path), text);
+    for (const [path, text] of Object.entries(options.files)) {
+        const target = join(root, "Book", path);
+        await mkdir(dirname(target), {recursive: true});
+        await writeFile(target, text);
+    }
     if (options.record !== undefined) await seedRecord(join(root, "state"), ID, options.record);
     const withStats = options.withStats ?? true;
     const sink: Sink = {};
@@ -262,8 +271,12 @@ const day = (offset: number): string => localDate(D + offset * DAY_MS);
 
 describe("Spec stats.local 输出 8、验收 3：项目入口交出字数（进程内）", () => {
     it("打开时补交记录里那一天（净增可以为负）；关闭时交当天到此刻的值；中间没打开的那天缺测，前后的数不受影响", async () => {
-        // 上次在两天前打开：那天从 150 字删到 120 字，关闭时那一批没送出。今天目录里有 200 字（离线期间写的算今天）。
-        const w = await world({files: {"a.md": hanzi(200)}, record: recorded({words: 120, date: day(-2), baseline: 150}), now: D});
+        // 上次在两天前打开：那天从 150 字删到 120 字，关闭时那一批没送出。今天目录里有 200 字正文与 5 万字 reference（reference 不计入）。
+        const w = await world({
+            files: {"manuscripts.binder/binder.xml": BINDER_ONE, [CHAPTER_ONE]: hanzi(200), "reference/参考资料.md": hanzi(50_000)},
+            record: recorded({words: 120, date: day(-2), baseline: 150}),
+            now: D,
+        });
         const first = await w.open(1);
         await first.stop();
         const once = await words((ms) => w.clock.advance(ms), w.sink.reader!, day(-3), day(0));
@@ -282,9 +295,22 @@ describe("Spec stats.local 输出 8、验收 3：项目入口交出字数（进�
         });
     }, 30_000);
 
+    it("从旧版全目录统计快照升级打开：不补交旧口径里含参考资料的跨日记录，今天按新口径净增为 0 且总字数只含正文", async () => {
+        const w = await world({
+            files: {"manuscripts.binder/binder.xml": BINDER_ONE, [CHAPTER_ONE]: hanzi(200), "reference/参考资料.md": hanzi(100_000)},
+            record: recorded({words: 100_200, date: day(-2), baseline: 100_000, wordRules: BUILTIN_DIALECT_TABLE.fingerprint}),
+            now: D,
+        });
+        const opened = await w.open(1);
+        await opened.stop();
+        expect(await words((ms) => w.clock.advance(ms), w.sink.reader!, day(-3), day(0))).toEqual({
+            [day(0)]: {added: {[ID]: 0}, total: {[ID]: 200}},
+        });
+    }, 30_000);
+
     it("运行中跨过两个午夜：交出前一天与中间那天（净增为零、总数是换日时的），关闭时再交当天", async () => {
         const evening = at(2026, 11, 20, 23, 30);
-        const w = await world({files: {"a.md": hanzi(200)}, record: recorded({words: 200, date: localDate(evening), baseline: 190}), now: evening});
+        const w = await world({files: {"manuscripts.binder/binder.xml": BINDER_ONE, [CHAPTER_ONE]: hanzi(200)}, record: recorded({words: 200, date: localDate(evening), baseline: 190}), now: evening});
         const opened = await w.open(1);
         w.clock.advance(at(2026, 11, 22, 1) - w.clock.now());
         await opened.stop();
@@ -295,10 +321,15 @@ describe("Spec stats.local 输出 8、验收 3：项目入口交出字数（进�
         });
     }, 30_000);
 
-    it("项目开着时：写了字之后立即交出当天到此刻的值，不等关闭，也不等统计记录的写入间隔", async () => {
-        const w = await world({files: {"a.md": hanzi(200)}, record: recorded({words: 200, date: day(0), baseline: 190}), now: D});
+    it("项目开着时：写正文之后立即交出当天到此刻的值，改 reference/ 不触发字数上报", async () => {
+        const w = await world({
+            files: {"manuscripts.binder/binder.xml": BINDER_ONE, [CHAPTER_ONE]: hanzi(200), "reference/参考资料.md": hanzi(50_000)},
+            record: recorded({words: 200, date: day(0), baseline: 190}),
+            now: D,
+        });
         const opened = await w.open(1);
-        await writeFile(join(w.root, "Book", "a.md"), hanzi(260));
+        await writeFile(join(w.root, "Book", "reference", "参考资料.md"), hanzi(90_000));
+        await writeFile(join(w.root, "Book", CHAPTER_ONE), hanzi(260));
         // 一步步推过文件变化的合并、交数的间隔与每日数值的短攒批，直到读到今天的新值；项目一直开着。总共推过的时间要远小于记录的
         // 写入间隔（30 秒）与普通记数的攒批（5 秒）。
         const began = w.clock.now();
@@ -315,7 +346,7 @@ describe("Spec stats.local 输出 8、验收 3：项目入口交出字数（进�
     it("验收 4：统计的存储不可写时，项目照常打开、关闭并写下自己的统计记录，统计的状态为降级", async () => {
         const faults = noFaults();
         faults.writes = "all";
-        const w = await world({files: {"a.md": hanzi(42)}, now: D, storage: faultyStorage(faults)});
+        const w = await world({files: {"manuscripts.binder/binder.xml": BINDER_ONE, [CHAPTER_ONE]: hanzi(42)}, now: D, storage: faultyStorage(faults)});
         const opened = await w.open(1);
         await opened.stop();
         // 推过一次写入、等它排完：统计写不进去，关闭时交的字数丢弃。
@@ -328,7 +359,7 @@ describe("Spec stats.local 输出 8、验收 3：项目入口交出字数（进�
     }, 30_000);
 
     it("统计插件不在：项目入口照常激活、统计、关闭时写下记录", async () => {
-        const w = await world({files: {"a.md": hanzi(42)}, now: D, withStats: false});
+        const w = await world({files: {"manuscripts.binder/binder.xml": BINDER_ONE, [CHAPTER_ONE]: hanzi(42)}, now: D, withStats: false});
         const opened = await w.open(1);
         await opened.stop();
         await w.close();
@@ -353,7 +384,11 @@ describe("Spec stats.local 输出 8：真实项目子进程", () => {
                 projectsOnServer(sink, true),
             ],
             prepare: async (paths) => {
-                await writeFile(join(paths.root, "Book", "a.md"), hanzi(200));
+                await mkdir(join(paths.root, "Book", "manuscripts.binder"), {recursive: true});
+                await writeFile(join(paths.root, "Book", "manuscripts.binder", "binder.xml"), BINDER_ONE);
+                await writeFile(join(paths.root, "Book", CHAPTER_ONE), hanzi(200));
+                await mkdir(join(paths.root, "Book", "reference"), {recursive: true});
+                await writeFile(join(paths.root, "Book", "reference", "参考资料.md"), hanzi(50_000));
                 await seedRecord(paths.stateRoot, paths.project.id, recorded({words: 120, date: earlier, baseline: 150}));
             },
         });

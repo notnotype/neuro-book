@@ -1,0 +1,1898 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-appearance="light" data-placement="plan-b" data-desktop="win" data-sidebar="open" data-mode="scene" data-scene="writing" data-auth="signed-in">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook · 头像与设置位置方案对照稿</title>
+<style>
+/* ─── 1. 真实 nbook 米黄亮/暗令牌（与 home-themes.ts / tokens.css 一致）─── */
+:root {
+  --font-ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-prose: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", Georgia, serif;
+  --font-emphasis: "Kaiti SC", "STKaiti", "KaiTi", "FangSong", serif;
+
+  --bg-main: #e6e1d5;
+  --bg-panel: #fffdf7;
+  --bg-sidebar: #f5f2ea;
+  --bg-subtle: #ece7dc;
+  --bg-hover: #e8e5dd;
+  --text-main: #1f1c17;
+  --text-secondary: #423f39;
+  --text-muted: #595650;
+  --text-inverse: #ffffff;
+  --border-color: #dbd6cb;
+  --border-strong: #bcb4a5;
+  --accent-main: #32577d;
+  --accent-bg: rgba(50, 87, 125, 0.11);
+  --accent-text: #32577d;
+  --status-warning: #85500f;
+  --status-danger: #a8352b;
+  --status-info: #1d637d;
+  --status-success: #27693c;
+  --divider: color-mix(in srgb, var(--text-main) 8%, transparent);
+  --control-surface: color-mix(in srgb, var(--bg-panel) 84%, var(--bg-main));
+  --control-outline: color-mix(in srgb, var(--text-main) 14%, transparent);
+  --wash-hover: color-mix(in srgb, var(--text-main) 6%, transparent);
+  --wash-selected: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --wash-pressed: color-mix(in srgb, var(--text-main) 16%, transparent);
+  --shadow-color: #4a3a1c;
+  --island-border: color-mix(in srgb, var(--text-main) 8%, transparent);
+  --island-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 7%, transparent), 0 4px 14px color-mix(in srgb, var(--shadow-color) 5%, transparent);
+  --plate-bg: #fffdf7;
+  --plate-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent), 0 0 0 1px color-mix(in srgb, var(--text-main) 8%, transparent);
+  --popover-bg: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+  --popover-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 8%, transparent), 0 8px 24px -4px color-mix(in srgb, var(--shadow-color) 18%, transparent), 0 24px 56px -8px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  --radius-control: 6px;
+  --radius-btn: 8px;
+  --radius-island: 12px;
+  --radius-popover: 12px;
+  --motion-fast: 120ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+
+  --win-controls-w: 120px;
+  --mac-controls-w: 0px;
+}
+
+html[data-appearance="dark"] {
+  --bg-main: #0e0e0c;
+  --bg-panel: #23221d;
+  --bg-sidebar: #191815;
+  --bg-subtle: #1e1d19;
+  --bg-hover: #312f2a;
+  --text-main: #e6e2d8;
+  --text-secondary: #cdc9c0;
+  --text-muted: #aba79f;
+  --text-inverse: #13120f;
+  --border-color: #2e2c25;
+  --border-strong: #524e41;
+  --accent-main: #93b5da;
+  --accent-bg: rgba(147, 181, 218, 0.16);
+  --accent-text: #93b5da;
+  --status-warning: #dfa552;
+  --status-danger: #ee8f84;
+  --status-info: #6bc4d8;
+  --status-success: #74c48e;
+  --divider: color-mix(in srgb, var(--text-main) 7%, transparent);
+  --control-surface: color-mix(in srgb, var(--bg-panel) 88%, var(--bg-main));
+  --control-outline: color-mix(in srgb, var(--text-main) 16%, transparent);
+  --wash-hover: color-mix(in srgb, var(--text-main) 7%, transparent);
+  --wash-selected: color-mix(in srgb, var(--text-main) 12%, transparent);
+  --wash-pressed: color-mix(in srgb, var(--text-main) 18%, transparent);
+  --shadow-color: #000000;
+  --island-border: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --island-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.28);
+  --plate-bg: #2e2c26;
+  --plate-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent);
+  --popover-bg: color-mix(in srgb, #262520 95%, transparent);
+  --popover-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent), 0 10px 28px rgba(0, 0, 0, 0.52);
+}
+
+html[data-desktop="none"] {
+  --win-controls-w: 0px;
+  --mac-controls-w: 0px;
+}
+html[data-desktop="mac"] {
+  --win-controls-w: 0px;
+  --mac-controls-w: 80px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+button:focus-visible {
+  outline: 2px solid var(--accent-main);
+  outline-offset: 2px;
+}
+
+.ico {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ico-sm { width: 13px; height: 13px; }
+.ico-lg { width: 17px; height: 17px; }
+
+/* ─── 2. 顶部原型评审切换条（截图模式可一键隐藏，不干扰真机观感）─── */
+.proto-dock {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--popover-bg);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--popover-shadow);
+  font-size: 12px;
+  max-width: calc(100vw - 24px);
+  flex-wrap: wrap;
+}
+html[data-clean="1"] .proto-dock { display: none; }
+
+.proto-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.proto-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+  opacity: 0.45;
+  margin-inline: 2px;
+}
+.proto-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.proto-btn:hover { background: var(--wash-hover); color: var(--text-main); }
+.proto-btn.is-active {
+  background: var(--plate-bg);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: var(--plate-shadow);
+}
+.proto-note {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
+/* ─── 3. 应用外壳总骨架 ─── */
+.app-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-main);
+}
+
+/* ─── 4. 桌面窗口按钮（1:1 复刻 DesktopFrame.vue）─── */
+.win-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 500;
+  display: flex;
+  align-items: stretch;
+  height: 44px;
+}
+html:not([data-desktop="win"]) .win-controls { display: none; }
+
+.win-controls__divider {
+  align-self: center;
+  width: 18px;
+  height: 16px;
+  border-inline: 8.5px solid transparent;
+  background: var(--divider);
+  background-clip: content-box;
+}
+.win-controls__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 44px;
+  color: var(--text-secondary);
+}
+.win-controls__chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.win-controls__btn:hover .win-controls__chip { background: color-mix(in srgb, var(--text-main) 14%, transparent); color: var(--text-main); }
+.win-controls__btn--close:hover .win-controls__chip { background: #c42b1c; color: #fff; }
+
+.mac-lights {
+  position: fixed;
+  top: 16px;
+  left: 15px;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+html:not([data-desktop="mac"]) .mac-lights { display: none; }
+.mac-light {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);
+}
+.mac-light--red { background: #ff5f57; }
+.mac-light--yellow { background: #febc2e; }
+.mac-light--green { background: #28c840; }
+
+/* ─── 5. 标题栏（44px）─── */
+.titlebar {
+  display: grid;
+  align-items: center;
+  height: 44px;
+  padding-inline: 8px;
+  gap: 8px;
+  flex: none;
+  position: relative;
+}
+.titlebar--scene {
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+}
+.titlebar--ide {
+  grid-template-columns: minmax(max-content, 1fr) minmax(120px, 360px) minmax(max-content, 1fr);
+}
+html[data-mode="ide"] .titlebar--scene { display: none; }
+html[data-mode="scene"] .titlebar--ide { display: none; }
+
+.tb-start, .tb-end, .tb-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tb-start { padding-inline-start: var(--mac-controls-w); }
+.tb-end { justify-content: flex-end; padding-inline-end: var(--win-controls-w); }
+.tb-center { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; }
+
+.tb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-btn);
+  color: var(--text-secondary);
+  flex: none;
+  transition: background var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.tb-icon-btn:hover { background: var(--wash-hover); color: var(--text-main); }
+.tb-icon-btn[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); }
+
+.tb-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+  opacity: 0.55;
+  margin-inline: 4px;
+  flex: none;
+}
+
+/* 书名按钮（1:1 TitlebarBookButton）*/
+.book-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 11px 0 8px;
+  border-radius: var(--radius-btn);
+  color: var(--text-main);
+  font: 600 15px var(--font-prose);
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-layout);
+}
+.book-btn:hover { background: var(--wash-hover); }
+.book-cover {
+  position: relative;
+  width: 15px;
+  height: 21px;
+  border-radius: 2px 3px 3px 2px;
+  background: color-mix(in srgb, #2e4a8c 60%, #1c2233);
+  box-shadow: inset 2px 0 0 rgba(0,0,0,0.18), inset 0 0 0 1px rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.25);
+  flex: none;
+}
+.book-cover::after {
+  content: "";
+  position: absolute;
+  inset: 3px 2px 3px 4px;
+  border: 1px solid #d9b978;
+  border-radius: 1px;
+  opacity: 0.9;
+}
+
+/* 无底槽浮纸 ViewSwitch（场景条 & 模式切换）*/
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.vs-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-btn);
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.vs-item:hover { background: var(--wash-hover); color: var(--text-main); }
+.vs-item.is-selected {
+  background: var(--plate-bg);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: var(--plate-shadow);
+}
+.vs-item.is-selected .ico { color: var(--accent-main); }
+
+/* 场景动作 */
+.scene-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-btn);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.scene-act:hover { background: var(--wash-hover); color: var(--text-main); }
+.scene-act.is-hidden { display: none; }
+
+/* 工具组（日夜、齿轮、头像） */
+.util-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  --avatar-cutout: var(--bg-main);
+}
+.util-cluster--vertical {
+  flex-direction: column;
+  gap: 6px;
+}
+.util-cluster--tight-avatar .avatar-wrap { margin-inline-start: 4px; }
+.util-cluster--left-avatar .avatar-wrap { margin-inline-end: 4px; }
+.util-cluster--top-left { margin-inline-start: 2px; gap: 3px; }
+.util-cluster--top-left .avatar-wrap { margin-inline-end: 3px; }
+.util-cluster--vertical .avatar-wrap { margin: 0; }
+
+/* 账号头像按钮（1:1 AccountAvatar.vue）*/
+.avatar-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--control-outline);
+  background: var(--control-surface);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  flex: none;
+  transition: background var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.avatar-btn:hover, .avatar-btn.is-open {
+  border-color: color-mix(in srgb, var(--text-main) 24%, transparent);
+  background: var(--wash-hover);
+  color: var(--text-main);
+}
+.avatar-btn.is-signed-in {
+  border-color: transparent;
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-weight: 600;
+}
+.avatar-btn.is-signed-in:hover, .avatar-btn.is-signed-in.is-open {
+  background: color-mix(in srgb, var(--accent-main) 86%, var(--text-main));
+  color: var(--text-inverse);
+}
+.avatar-btn.is-expired { font-weight: 600; }
+.avatar-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 2px solid var(--avatar-cutout, var(--bg-main));
+  background: var(--status-warning);
+  display: none;
+}
+.avatar-btn.is-expired .avatar-dot { display: block; }
+
+/* ─── 6. 四种放法的显隐路由（纯 CSS 瞬时切换，零重挂抖动！）─── */
+/* 基准：维持右上角 */
+.slot-top-right, .slot-top-left, .slot-left-rail, .slot-bottom-bar { display: none; }
+html[data-mode="scene"][data-placement="baseline"] .slot-top-right { display: inline-flex; }
+html[data-mode="scene"][data-placement="plan-a"] .slot-top-left { display: inline-flex; }
+html[data-mode="scene"][data-placement="plan-b"] .slot-left-rail { display: flex; }
+html[data-mode="scene"][data-placement="plan-c"] .slot-bottom-bar { display: flex; }
+
+/* 放法 B 时：侧栏收起钮统一挪到左缘窄轨顶端，目录头不再重复画收起钮，主区左上也不再浮出展开钮 */
+html[data-mode="scene"][data-placement="plan-b"] .sidebar-head-collapse { display: none; }
+html[data-mode="scene"][data-placement="plan-b"] .tab-expand-btn { display: none; }
+/* 非放法 B 且侧栏展开时，主区左上不画展开钮 */
+html[data-sidebar="open"] .tab-expand-btn { display: none; }
+/* 无左栏的场景（因果、Agent），收起/展开钮不显示 */
+html[data-scene="causal"] .sidebar-toggle-any,
+html[data-scene="agent"] .sidebar-toggle-any { display: none !important; }
+
+/* ─── 7. 主体区域（三座岛 / 左缘窄轨 / 底栏）─── */
+.body-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  padding: 0 5px 5px 5px;
+  gap: 5px;
+  position: relative;
+}
+html[data-mode="scene"][data-placement="plan-b"] .body-row {
+  padding-inline-start: 0;
+  gap: 5px;
+}
+html[data-mode="scene"][data-placement="plan-c"] .body-row {
+  padding-bottom: 0;
+}
+html[data-mode="ide"] .body-row {
+  padding-bottom: 0;
+}
+
+/* 放法 B：左缘 44px 静默窄轨（无框无卡片，直接落窗体底，中心 x=22px 与标题栏 ☰ 严格对齐）*/
+.left-rail {
+  width: 44px;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  background: transparent;
+}
+.left-rail__top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.left-rail__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.left-rail__btn:hover { background: var(--wash-hover); color: var(--text-main); }
+.left-rail__btn[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); }
+
+/* Agent 场景自带左轨时，放法 B 把底部入口融合进 Agent 自己的左轨，绝不并排两条窄轨！ */
+html[data-mode="scene"][data-scene="agent"][data-placement="plan-b"] .slot-left-rail { display: none; }
+.agent-rail__bottom-slot { display: none; }
+html[data-mode="scene"][data-scene="agent"][data-placement="plan-b"] .agent-rail__bottom-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  --avatar-cutout: var(--bg-sidebar);
+}
+
+/* 放法 C：底部 32px 静默微栏（无框无线，直接落窗体底，左下角横排，头像中心 x=22px 对齐 ☰）*/
+.bottom-bar {
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: var(--bg-main);
+}
+.bottom-bar__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bottom-bar .avatar-btn {
+  width: 24px;
+  height: 24px;
+  font-size: 11.5px;
+}
+.bottom-bar .tb-icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+/* ─── 8. 三座岛内容（真实星瑕界面）─── */
+.island {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--radius-island);
+  border: 1px solid var(--island-border);
+  box-shadow: var(--island-shadow);
+  overflow: hidden;
+}
+.island--sidebar {
+  width: 272px;
+  flex: none;
+  background: var(--bg-sidebar);
+}
+.island--paper {
+  flex: 1 1 auto;
+  background: var(--bg-panel);
+}
+.island--aux {
+  width: 340px;
+  flex: none;
+  background: var(--bg-sidebar);
+}
+
+/* 场景模式侧栏显隐 */
+html[data-mode="scene"][data-sidebar="collapsed"] .scene-sidebar { display: none; }
+html[data-mode="scene"][data-scene="causal"] .scene-sidebar,
+html[data-mode="scene"][data-scene="agent"] .scene-sidebar { display: none; }
+html[data-mode="ide"] .scene-workspace { display: none; }
+html[data-mode="scene"] .ide-workspace { display: none; }
+
+.scene-workspace, .ide-workspace {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 5px;
+}
+
+/* 写作目录岛 */
+.sb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 12px 0 16px;
+  flex: none;
+}
+.sb-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.sb-title small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.sb-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.sb-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 10px 12px;
+}
+.vol-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 6px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.vol-head span:last-child { font-size: 11.5px; font-weight: 400; color: var(--text-muted); }
+
+.ch-card {
+  padding: 8px 10px;
+  border-radius: 9px;
+  margin-bottom: 2px;
+}
+.ch-card--active {
+  background: var(--plate-bg);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 0 0 1px color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+.ch-row-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-main);
+}
+.ch-num { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ch-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  padding-left: 22px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.beat-list {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.beat-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.beat-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.beat-dot { width: 5px; height: 5px; border-radius: 999px; flex: none; border: 1px solid var(--text-muted); }
+.beat-dot--done { background: var(--accent-main); border-color: var(--accent-main); }
+
+.sb-foot {
+  height: 40px;
+  padding: 0 12px 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+  flex: none;
+}
+.sb-foot__nums { display: inline-flex; gap: 10px; font-variant-numeric: tabular-nums; }
+
+/* 编辑区标签条与宣纸稿面 */
+.editor-tabs {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 44px;
+  padding: 6px 12px 0 10px;
+  background: var(--bg-sidebar);
+  flex: none;
+}
+.editor-tabs__left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ed-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px 10px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.ed-tab--active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: 0 -1px 0 var(--island-border), 1px 0 0 var(--island-border), -1px 0 0 var(--island-border);
+}
+.ed-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 6px;
+  color: var(--text-muted);
+}
+
+.prose-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 44px 48px 80px;
+  display: flex;
+  justify-content: center;
+}
+.prose-col {
+  width: 100%;
+  max-width: 640px;
+  font-family: var(--font-prose);
+  font-size: 16.5px;
+  line-height: 1.95;
+  color: var(--text-main);
+  user-select: text;
+}
+.prose-col p {
+  text-indent: 2em;
+  margin-bottom: 1.05em;
+}
+.hl-char { color: #b5452e; }
+html[data-appearance="dark"] .hl-char { color: #e2826c; }
+.hl-quote {
+  background: color-mix(in srgb, #c89d64 16%, transparent);
+  border-radius: 3px;
+  padding: 1px 3px;
+}
+.prose-note {
+  display: block;
+  text-indent: 0;
+  margin: -10px 0 14px 2em;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* 其它场景的主画布 */
+.scene-pane { display: none; flex: 1 1 auto; min-width: 0; min-height: 0; }
+html[data-scene="writing"] .scene-pane--writing { display: flex; flex-direction: column; }
+html[data-scene="canon"] .scene-pane--canon { display: flex; flex-direction: column; }
+html[data-scene="causal"] .scene-pane--causal { display: flex; flex-direction: column; }
+html[data-scene="arrange"] .scene-pane--arrange { display: flex; flex-direction: column; }
+html[data-scene="agent"] .scene-pane--agent { display: flex; }
+html[data-scene="roleplay"] .scene-pane--roleplay { display: flex; flex-direction: column; }
+
+.scene-sb-pane { display: none; flex-direction: column; height: 100%; }
+html[data-scene="writing"] .scene-sb-pane--writing { display: flex; }
+html[data-scene="canon"] .scene-sb-pane--entries,
+html[data-scene="arrange"] .scene-sb-pane--entries { display: flex; }
+html[data-scene="roleplay"] .scene-sb-pane--roleplay { display: flex; }
+
+/* 设定 / 编排 / 因果 / Agent / 扮演 简化真实内容 */
+.gallery-grid {
+  padding: 28px 36px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px;
+}
+.entry-card {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--island-border);
+}
+.entry-card h3 { font-family: var(--font-prose); font-size: 16px; margin-bottom: 4px; }
+.entry-card p { font-size: 12.5px; color: var(--text-muted); line-height: 1.55; }
+
+.causal-stage {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 32px;
+  gap: 18px;
+}
+.causal-tabs { display: flex; gap: 6px; }
+.causal-canvas {
+  flex: 1 1 auto;
+  border-radius: 12px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--text-main) 9%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 44px;
+  padding: 24px;
+}
+.beat-node {
+  width: 210px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--island-border);
+  box-shadow: var(--island-shadow);
+}
+.beat-node h4 { font-size: 13.5px; font-weight: 600; margin-bottom: 4px; }
+.beat-node p { font-size: 12px; color: var(--text-muted); }
+
+.arrange-cols {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 24px 28px;
+}
+.arrange-col {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--island-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.arrange-col h4 { font-size: 13.5px; font-weight: 600; }
+
+/* Agent 场景左轨 + 对话舞台 */
+.agent-rail {
+  width: 48px;
+  flex: none;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+}
+.agent-rail__bots { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.bot-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  border: 1.5px solid transparent;
+}
+.bot-dot--active { border-color: var(--accent-main); background: var(--accent-bg); color: var(--accent-text); }
+.agent-chat {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px;
+  text-align: center;
+}
+.agent-chat h3 { font-family: var(--font-prose); font-size: 20px; }
+.agent-chat p { font-size: 13.5px; color: var(--text-muted); max-width: 380px; }
+
+/* 右下角写作搭子胶囊（真实存在） */
+.companion-capsule {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 120;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  border: 1px solid var(--island-border);
+  box-shadow: var(--popover-shadow);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b5452e;
+}
+html[data-mode="scene"][data-placement="plan-c"] .companion-capsule { bottom: 44px; }
+html[data-mode="ide"] .companion-capsule,
+html[data-scene="agent"] .companion-capsule { display: none; }
+
+/* ─── 9. IDE 模式三座岛 + 活动栏 + 状态栏 ─── */
+.ide-left-island {
+  display: flex;
+  flex-direction: row;
+  width: 316px;
+  flex: none;
+  background: var(--bg-sidebar);
+}
+html[data-mode="ide"][data-sidebar="collapsed"] .ide-explorer { display: none; }
+html[data-mode="ide"][data-sidebar="collapsed"] .ide-left-island { width: 48px; }
+
+.ide-activitybar {
+  width: 48px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0 10px;
+  border-right: 1px solid var(--divider);
+  --avatar-cutout: var(--bg-sidebar);
+}
+.ide-ab-top, .ide-ab-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.ide-ab-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+.ide-ab-btn:hover { background: var(--wash-hover); color: var(--text-main); }
+.ide-ab-btn.is-active { background: var(--wash-selected); color: var(--text-main); }
+
+.ide-explorer {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 6px;
+  font-size: 13px;
+}
+.ide-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+}
+.ide-tree-row--active { background: var(--wash-selected); color: var(--text-main); font-weight: 500; }
+
+.ide-statusbar {
+  height: 28px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+html[data-mode="scene"] .ide-statusbar { display: none; }
+
+.ide-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-btn);
+  background: var(--wash-hover);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.ide-search kbd { margin-left: auto; font-size: 11px; font-family: inherit; }
+
+/* IDE 模式下，放法 B/C 把设置也统一留在活动栏左下，基准和放法 A 展示对应策略 */
+.ide-ab-gear { display: none; }
+html[data-placement="plan-a"] .ide-ab-gear,
+html[data-placement="plan-b"] .ide-ab-gear,
+html[data-placement="plan-c"] .ide-ab-gear { display: grid; }
+html[data-placement="plan-a"] .ide-tb-gear,
+html[data-placement="plan-b"] .ide-tb-gear,
+html[data-placement="plan-c"] .ide-tb-gear { display: none; }
+
+/* ─── 10. 真实 AccountPanel 浮层（1:1 复刻对称 16px 留白）─── */
+.popover {
+  position: fixed;
+  z-index: 800;
+  width: 288px;
+  padding: 16px;
+  border-radius: var(--radius-popover);
+  background: var(--popover-bg);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--popover-shadow);
+  display: none;
+}
+.popover.is-open { display: block; }
+.ap-col { display: flex; flex-direction: column; gap: 6px; }
+.ap-id { display: flex; align-items: center; gap: 12px; }
+.ap-big-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: 17px;
+  font-weight: 600;
+  flex: none;
+}
+.ap-big-avatar.is-expired {
+  background: color-mix(in srgb, var(--text-main) 14%, transparent);
+  color: var(--text-muted);
+}
+.ap-title { font-size: 15px; font-weight: 600; line-height: 1.35; }
+.ap-sub { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+.ap-actions { display: flex; gap: 8px; margin-top: 6px; }
+.ui-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ui-btn--primary { background: var(--accent-main); color: var(--text-inverse); }
+.ui-btn--secondary { background: var(--wash-selected); color: var(--text-main); }
+.ui-btn--ghost { color: var(--text-secondary); }
+.ui-btn--ghost:hover { background: var(--wash-hover); color: var(--text-main); }
+
+/* 菜单浮层（☰） */
+.menu-pop {
+  position: fixed;
+  z-index: 800;
+  width: 200px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--popover-bg);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--popover-shadow);
+  display: none;
+}
+.menu-pop.is-open { display: flex; flex-direction: column; gap: 2px; }
+.menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-main);
+}
+.menu-row:hover { background: var(--wash-hover); }
+.menu-sep { height: 1px; background: var(--divider); margin: 4px 6px; }
+
+/* 设置浮动窗口预览 */
+.settings-win {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 850;
+  width: min(680px, 92vw);
+  height: 430px;
+  border-radius: 14px;
+  background: var(--bg-panel);
+  box-shadow: var(--popover-shadow);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.settings-win.is-open { display: flex; }
+.settings-win__head {
+  height: 44px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--divider);
+  font-weight: 600;
+}
+.settings-win__body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+.settings-win__nav {
+  width: 170px;
+  background: var(--bg-sidebar);
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.settings-win__nav-item {
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+}
+.settings-win__nav-item.is-active { background: var(--plate-bg); color: var(--text-main); font-weight: 600; box-shadow: var(--plate-shadow); }
+.settings-win__content {
+  flex: 1 1 auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bg-sidebar);
+  font-size: 13px;
+}
+
+/* 书籍信息窗口预览 */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 840;
+  background: rgba(20, 16, 10, 0.24);
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.modal-mask.is-open { display: flex; }
+.book-modal {
+  width: min(520px, 90vw);
+  padding: 22px 24px;
+  border-radius: 14px;
+  background: var(--bg-panel);
+  box-shadow: var(--popover-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- 桌面版 Windows 窗口按钮（1:1 DesktopFrame.vue，120px） -->
+  <div class="win-controls" aria-label="窗口控制">
+    <span class="win-controls__divider"></span>
+    <button class="win-controls__btn" type="button" title="最小化"><span class="win-controls__chip"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span></button>
+    <button class="win-controls__btn" type="button" title="最大化"><span class="win-controls__chip"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg></span></button>
+    <button class="win-controls__btn win-controls__btn--close" type="button" title="关闭"><span class="win-controls__chip"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span></button>
+  </div>
+  <!-- macOS 红绿灯 -->
+  <div class="mac-lights" aria-hidden="true">
+    <span class="mac-light mac-light--red"></span>
+    <span class="mac-light mac-light--yellow"></span>
+    <span class="mac-light mac-light--green"></span>
+  </div>
+
+  <!-- ═══ 场景模式标题栏 ═══ -->
+  <header class="titlebar titlebar--scene" data-scene-titlebar>
+    <div class="tb-start">
+      <div class="tb-group">
+        <button type="button" class="tb-icon-btn" data-trigger-menu aria-label="菜单" title="应用菜单">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+
+        <!-- 放法 A：标题栏左翼固定区（头像 · 齿轮 · 日夜 ｜ 书名） -->
+        <span class="slot-top-left util-cluster util-cluster--top-left" data-slot="plan-a">
+          <span class="avatar-wrap"><button type="button" class="avatar-btn is-signed-in" data-avatar-trigger="bottom-start" aria-label="账号：小夏" title="账号：小夏"><span class="avatar-glyph">小</span><span class="avatar-dot"></span></button></span>
+          <button type="button" class="tb-icon-btn" data-toggle-settings aria-label="软件设置" title="软件设置 (Ctrl+,)" aria-pressed="false"></button>
+          <button type="button" class="tb-icon-btn" data-toggle-theme aria-label="切换明暗" title="切换明暗"></button>
+          <span class="tb-divider"></span>
+        </span>
+
+        <button type="button" class="book-btn" data-trigger-book title="书籍信息：星瑕">
+          <span class="book-cover"></span>
+          <span>星瑕</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="tb-center">
+      <div class="view-switch" role="radiogroup" aria-label="场景">
+        <button type="button" class="vs-item is-selected" data-scene-btn="writing"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg>写作</button>
+        <button type="button" class="vs-item" data-scene-btn="canon"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>设定</button>
+        <button type="button" class="vs-item" data-scene-btn="causal"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/></svg>因果</button>
+        <button type="button" class="vs-item" data-scene-btn="arrange"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 3v18"/></svg>编排</button>
+        <button type="button" class="vs-item" data-scene-btn="agent"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>Agent</button>
+        <button type="button" class="vs-item" data-scene-btn="roleplay"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M2 10s3-3 3-8"/><path d="M22 10s-3-3-3-8"/><path d="M10 2c0 4.4-3.6 8-8 8"/><path d="M14 2c0 4.4 3.6 8 8 8"/><path d="M2 10s2 2 2 5"/><path d="M22 10s-2 2-2 5"/><path d="M8 15h8"/><path d="M2 22v-1a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1"/><path d="M14 22v-1a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1"/></svg>扮演</button>
+      </div>
+    </div>
+
+    <div class="tb-end">
+      <div class="tb-group">
+        <!-- 场景动作 -->
+        <button type="button" class="scene-act" data-act-for="writing arrange"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/></svg>本章剧情</button>
+        <button type="button" class="scene-act" data-act-for="writing"><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>禅模式</button>
+        <button type="button" class="scene-act is-hidden" data-act-for="canon"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>待处理 2</button>
+        <button type="button" class="scene-act is-hidden" data-act-for="causal arrange"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg>双视图</button>
+        <button type="button" class="scene-act is-hidden" data-act-for="agent"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg>对照文档</button>
+        <button type="button" class="scene-act is-hidden" data-act-for="roleplay"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>设定雷达</button>
+
+        <span class="tb-divider"></span>
+        <div class="view-switch" role="radiogroup" aria-label="工作模式">
+          <button type="button" class="vs-item is-selected" data-mode-btn="scene">场景</button>
+          <button type="button" class="vs-item" data-mode-btn="ide">IDE</button>
+        </div>
+
+        <!-- 基准对照：维持右上角 -->
+        <span class="slot-top-right util-cluster util-cluster--tight-avatar" data-slot="baseline">
+          <span class="tb-divider"></span>
+          <button type="button" class="tb-icon-btn" data-toggle-theme aria-label="切换明暗" title="切换明暗"></button>
+          <button type="button" class="tb-icon-btn" data-toggle-settings aria-label="软件设置" title="软件设置 (Ctrl+,)" aria-pressed="false"></button>
+          <span class="avatar-wrap"><button type="button" class="avatar-btn is-signed-in" data-avatar-trigger="bottom-end" aria-label="账号：小夏" title="账号：小夏"><span class="avatar-glyph">小</span><span class="avatar-dot"></span></button></span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══ IDE 模式标题栏 ═══ -->
+  <header class="titlebar titlebar--ide">
+    <div class="tb-start">
+      <div class="tb-group">
+        <span style="font-weight:700;font-size:14px;padding:0 6px;letter-spacing:-0.01em">NeuroBook</span>
+        <button type="button" class="book-btn" data-trigger-book><span class="book-cover"></span><span>星瑕</span></button>
+        <span class="tb-divider"></span>
+        <button type="button" class="scene-act" data-trigger-menu>文件</button>
+        <button type="button" class="scene-act" data-trigger-menu>编辑</button>
+        <button type="button" class="scene-act" data-trigger-menu>视图</button>
+        <button type="button" class="scene-act" data-trigger-menu>帮助</button>
+      </div>
+    </div>
+    <div class="tb-center">
+      <button type="button" class="ide-search"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>搜索命令</span><kbd>Ctrl+Shift+P</kbd></button>
+    </div>
+    <div class="tb-end">
+      <div class="tb-group">
+        <button type="button" class="tb-icon-btn" data-toggle-sidebar title="切换侧栏"><svg class="ico" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
+        <button type="button" class="tb-icon-btn" title="切换面板"><svg class="ico" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/></svg></button>
+        <button type="button" class="tb-icon-btn" title="切换右栏"><svg class="ico" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
+        <span class="tb-divider"></span>
+        <div class="view-switch" role="radiogroup" aria-label="工作模式">
+          <button type="button" class="vs-item" data-mode-btn="scene">场景</button>
+          <button type="button" class="vs-item is-selected" data-mode-btn="ide">IDE</button>
+        </div>
+        <span class="tb-divider"></span>
+        <span class="util-cluster">
+          <button type="button" class="tb-icon-btn" data-toggle-theme aria-label="切换明暗" title="切换明暗"></button>
+          <button type="button" class="tb-icon-btn ide-tb-gear" data-toggle-settings aria-label="软件设置" title="软件设置 (Ctrl+,)" aria-pressed="false"></button>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══ 主体工作区 ═══ -->
+  <div class="body-row">
+    <!-- 放法 B：左缘 44px 静默窄轨（无框落窗体底） -->
+    <aside class="left-rail slot-left-rail" aria-label="工作台快捷栏" data-slot="plan-b">
+      <div class="left-rail__top">
+        <button type="button" class="left-rail__btn sidebar-toggle-any" data-toggle-sidebar title="收起/展开侧栏" aria-label="收起/展开侧栏">
+          <svg class="ico" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+        </button>
+      </div>
+      <div class="util-cluster util-cluster--vertical">
+        <button type="button" class="left-rail__btn" data-toggle-theme aria-label="切换明暗" title="切换明暗"></button>
+        <button type="button" class="left-rail__btn" data-toggle-settings aria-label="软件设置" title="软件设置 (Ctrl+,)" aria-pressed="false"></button>
+        <span class="avatar-wrap"><button type="button" class="avatar-btn is-signed-in" data-avatar-trigger="right-end" aria-label="账号：小夏" title="账号：小夏"><span class="avatar-glyph">小</span><span class="avatar-dot"></span></button></span>
+      </div>
+    </aside>
+
+    <!-- ═══ 场景模式工作区 ═══ -->
+    <div class="scene-workspace">
+      <!-- 左侧岛（写作/设定/编排/扮演有；因果/Agent 无） -->
+      <aside class="island island--sidebar scene-sidebar">
+        <!-- 写作景目录 -->
+        <div class="scene-sb-pane scene-sb-pane--writing">
+          <div class="sb-head">
+            <span class="sb-title">目录 <small>5 章</small></span>
+            <div class="sb-head-actions">
+              <button type="button" class="tb-icon-btn" title="筛选"><svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></button>
+              <button type="button" class="tb-icon-btn" title="查找"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+              <button type="button" class="tb-icon-btn" title="新建章节"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+              <button type="button" class="tb-icon-btn sidebar-head-collapse sidebar-toggle-any" data-toggle-sidebar title="收起侧栏"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 9l-3 3 3 3"/></svg></button>
+            </div>
+          </div>
+          <div class="sb-scroll">
+            <div class="vol-head"><span>第一卷 · 伪装日常</span><span>3 章 · 836 字</span></div>
+            <div class="ch-card ch-card--active">
+              <div class="ch-row-top"><span class="ch-num">01</span><span>好哥哥真难当</span></div>
+              <div class="ch-meta"><span>501 字</span><span>还差 4 拍</span></div>
+              <div class="beat-list">
+                <div class="beat-item"><span class="beat-dot beat-dot--done"></span><span class="beat-text">星瑾说过不吃煎蛋</span></div>
+                <div class="beat-item"><span class="beat-dot"></span><span class="beat-text">被软禁，靠彗做的魔偶逃脱</span></div>
+                <div class="beat-item"><span class="beat-dot"></span><span class="beat-text">早餐，星瑾还在生气，出门上学</span></div>
+                <div class="beat-item"><span class="beat-dot"></span><span class="beat-text">回房关掉滤镜，在阳台读《如何做个好哥哥》</span></div>
+                <div class="beat-item"><span class="beat-dot"></span><span class="beat-text">银行月度提醒提到做魔法少女那笔账</span></div>
+              </div>
+            </div>
+            <div class="ch-card">
+              <div class="ch-row-top"><span class="ch-num">02</span><span>用钱说话</span></div>
+              <div class="ch-meta"><span>335 字</span><span>还差 1 拍</span></div>
+            </div>
+            <div class="ch-card">
+              <div class="ch-row-top"><span class="ch-num">03</span><span>第 3 章</span></div>
+              <div class="ch-meta"><span>细纲</span><span>还差 3 拍</span></div>
+            </div>
+            <div class="vol-head" style="margin-top:8px"><span>第二卷 · 穹顶之下</span><span>2 章 · 0 字</span></div>
+            <div class="ch-card">
+              <div class="ch-row-top"><span class="ch-num">04</span><span>家长会与旧账</span></div>
+              <div class="ch-meta"><span>细纲</span><span>还差 2 拍</span></div>
+            </div>
+            <div class="ch-card">
+              <div class="ch-row-top"><span class="ch-num">05</span><span>暗流初动</span></div>
+              <div class="ch-meta"><span>细纲</span><span>还差 1 拍</span></div>
+            </div>
+          </div>
+          <footer class="sb-foot">
+            <span class="sb-foot__nums"><span>全书 836 字</span><span>今日 0 字</span></span>
+            <span style="display:inline-flex;gap:2px">
+              <button type="button" class="tb-icon-btn" style="width:24px;height:24px" title="显示密度"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg></button>
+              <button type="button" class="tb-icon-btn" style="width:24px;height:24px" title="定位当前章"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/></svg></button>
+            </span>
+          </footer>
+        </div>
+
+        <!-- 设定/编排景左栏 -->
+        <div class="scene-sb-pane scene-sb-pane--entries">
+          <div class="sb-head">
+            <span class="sb-title">设定 <small>目录树</small></span>
+            <div class="sb-head-actions">
+              <button type="button" class="tb-icon-btn" title="搜索"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+              <button type="button" class="tb-icon-btn sidebar-head-collapse sidebar-toggle-any" data-toggle-sidebar title="收起侧栏"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 9l-3 3 3 3"/></svg></button>
+            </div>
+          </div>
+          <div class="sb-scroll">
+            <div class="ch-card ch-card--active" style="margin-bottom:10px">
+              <div class="ch-row-top"><span>图鉴墙</span></div>
+              <div class="ch-meta" style="padding-left:0">12 条设定</div>
+            </div>
+            <div class="vol-head"><span>人物</span><span>4</span></div>
+            <div class="ide-tree-row">星瑕 · 伪装成哥哥的魔法少女</div>
+            <div class="ide-tree-row">星瑾 · 嘴硬心软的妹妹</div>
+            <div class="ide-tree-row">彗 · 魔法契约搭档</div>
+            <div class="vol-head" style="margin-top:8px"><span>器物与能力</span><span>3</span></div>
+            <div class="ide-tree-row">认知滤镜</div>
+            <div class="ide-tree-row">代身魔偶</div>
+          </div>
+        </div>
+
+        <!-- 扮演景左栏 -->
+        <div class="scene-sb-pane scene-sb-pane--roleplay">
+          <div class="sb-head">
+            <span class="sb-title">卡库 <small>2 张</small></span>
+            <div class="sb-head-actions">
+              <button type="button" class="tb-icon-btn sidebar-head-collapse sidebar-toggle-any" data-toggle-sidebar title="收起侧栏"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 9l-3 3 3 3"/></svg></button>
+            </div>
+          </div>
+          <div class="sb-scroll">
+            <div class="ch-card ch-card--active">
+              <div class="ch-row-top"><span>星瑾 · 早餐冷战</span></div>
+              <div class="ch-meta" style="padding-left:0">第 1 局 · 6 轮</div>
+            </div>
+            <div class="ch-card">
+              <div class="ch-row-top"><span>彗 · 阳台夜谈</span></div>
+              <div class="ch-meta" style="padding-left:0">未开局</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 主画布岛 -->
+      <main class="island island--paper">
+        <!-- 写作主画布 -->
+        <div class="scene-pane scene-pane--writing">
+          <div class="editor-tabs">
+            <div class="editor-tabs__left">
+              <button type="button" class="tb-icon-btn tab-expand-btn sidebar-toggle-any" data-toggle-sidebar title="展开侧栏" style="margin-bottom:4px"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M14 9l3 3-3 3"/></svg></button>
+              <div class="ed-tab">欢迎</div>
+              <div class="ed-tab ed-tab--active">好哥哥真难当 <span style="opacity:.45;font-weight:400">×</span></div>
+            </div>
+            <div class="ed-tools">
+              <button type="button" class="tb-icon-btn" title="排版"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 20h16M6 16l6-12 6 12M8 12h8"/></svg></button>
+              <button type="button" class="tb-icon-btn" title="分屏"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg></button>
+              <button type="button" class="tb-icon-btn" title="批注"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
+            </div>
+          </div>
+          <div class="prose-scroll">
+            <article class="prose-col">
+              <p>锅里的蛋煎得有点焦。<span class="hl-char">星瑕</span>把边上那圈黑的切掉，装进<span class="hl-char">星瑾</span>的盘子，又倒了一杯热牛奶放在旁边。</p>
+              <p><span class="hl-quote">“吃完再走，今天降温。”</span></p>
+              <p><span class="hl-char">星瑾</span>坐下来，看了一眼盘子，没动筷子。<span class="hl-quote">“我说过不吃煎蛋。”</span></p>
+              <span class="prose-note">埋下：星瑾不吃煎蛋</span>
+              <p><span class="hl-quote">“上周你还说想吃。”</span></p>
+              <p><span class="hl-quote">“上周是上周。”</span>她把牛奶喝了一半，拎起书包往门口走，<span class="hl-quote">“晚上不用等我。”</span></p>
+              <p>门关得不重，屋里却一下子静了。<span class="hl-char">星瑕</span>站在桌边，看着那只没动过的煎蛋。</p>
+              <p>哥哥真难当啊。</p>
+              <p>等楼道里的脚步声走远，<span class="hl-char">星瑕</span>回到自己房间，反锁上门，松开了维持一早上的认知滤镜。镜子里那个瘦高的少年像水面一样晃了晃，散开了。银白的长发垂到腰际，肩膀窄了一圈，睡衣的袖子长出一截。</p>
+              <span class="prose-note">星瑾还不知道哥哥就是星瑕</span>
+              <p>维持哥哥的样子不难，难在一刻也不能松。一早上下来，魔力又少了一点。</p>
+              <p>书桌上放着一本《如何做个好哥哥》，书脊还是新的。<span class="hl-char">星瑕</span>拿着书走到阳台，在藤椅上坐下。风把几缕银白的头发吹到书页上，她拨开头发，翻到折角的那一页：</p>
+              <p><span class="hl-quote">“第三条：不要和青春期的妹妹讲道理。”</span></p>
+            </article>
+          </div>
+        </div>
+
+        <!-- 设定主画布 -->
+        <div class="scene-pane scene-pane--canon">
+          <div class="editor-tabs">
+            <div class="editor-tabs__left">
+              <button type="button" class="tb-icon-btn tab-expand-btn sidebar-toggle-any" data-toggle-sidebar title="展开侧栏" style="margin-bottom:4px"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M14 9l3 3-3 3"/></svg></button>
+              <div class="ed-tab ed-tab--active">图鉴墙</div>
+            </div>
+          </div>
+          <div class="gallery-grid">
+            <div class="entry-card"><h3>星瑕</h3><p>灾变之后瞒着妹妹做了魔法少女，靠认知滤镜扮回从前的哥哥。</p></div>
+            <div class="entry-card"><h3>星瑾</h3><p>察觉哥哥变了却说不清哪里不对，冷战与试探背后是不安。</p></div>
+            <div class="entry-card"><h3>彗</h3><p>负责善后的搭档，擅长魔偶与魔力账本核算。</p></div>
+            <div class="entry-card"><h3>认知滤镜</h3><p>持续消耗魔力的拟态术式，情绪波动或疲惫时边缘会晃动。</p></div>
+          </div>
+        </div>
+
+        <!-- 因果主画布（无左栏） -->
+        <div class="scene-pane scene-pane--causal">
+          <div class="causal-stage">
+            <div class="causal-tabs">
+              <span class="vs-item is-selected">因果网</span>
+              <span class="vs-item">伏笔账本</span>
+              <span class="vs-item">知情矩阵</span>
+              <span class="vs-item">时间轴</span>
+            </div>
+            <div class="causal-canvas">
+              <div class="beat-node"><h4>01 · 早餐煎蛋试探</h4><p>星瑾不吃煎蛋，哥哥却记错习惯</p></div>
+              <span style="color:var(--text-muted)">──▶</span>
+              <div class="beat-node"><h4>01 · 阳台松开滤镜</h4><p>揭示主角真实形态与魔力损耗</p></div>
+              <span style="color:var(--text-muted)">──▶</span>
+              <div class="beat-node"><h4>02 · 银行月度账单</h4><p>高额补贴倒逼接下高危委托</p></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 编排主画布 -->
+        <div class="scene-pane scene-pane--arrange">
+          <div class="arrange-cols">
+            <div class="arrange-col">
+              <h4>01 好哥哥真难当</h4>
+              <div class="beat-node" style="width:auto"><h4>早餐冷战</h4><p>建立伪装日常的裂痕</p></div>
+              <div class="beat-node" style="width:auto"><h4>阳台松开滤镜</h4><p>单人独处揭示身份与代价</p></div>
+            </div>
+            <div class="arrange-col">
+              <h4>02 用钱说话</h4>
+              <div class="beat-node" style="width:auto"><h4>联邦币月度提醒</h4><p>把日常压力推向主线任务</p></div>
+            </div>
+            <div class="arrange-col">
+              <h4>03 第 3 章</h4>
+              <div class="beat-node" style="width:auto"><h4>夜间巡逻遇袭</h4><p>待写细纲</p></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Agent 主舞台（自带左轨，无目录侧栏） -->
+        <div class="scene-pane scene-pane--agent">
+          <div class="agent-rail">
+            <div class="agent-rail__bots">
+              <span class="bot-dot bot-dot--active" title="星璃">璃</span>
+              <span class="bot-dot" title="墨衡">衡</span>
+              <span class="bot-dot" title="知微">微</span>
+            </div>
+            <!-- 放法 B 下，Agent 景直接复用自己左轨底部，绝不画两条左轨 -->
+            <div class="agent-rail__bottom-slot">
+              <button type="button" class="left-rail__btn" data-toggle-theme aria-label="切换明暗" title="切换明暗"></button>
+              <button type="button" class="left-rail__btn" data-toggle-settings aria-label="软件设置" title="软件设置 (Ctrl+,)" aria-pressed="false"></button>
+              <span class="avatar-wrap"><button type="button" class="avatar-btn is-signed-in" data-avatar-trigger="right-end" aria-label="账号：小夏" title="账号：小夏"><span class="avatar-glyph">小</span><span class="avatar-dot"></span></button></span>
+            </div>
+          </div>
+          <div class="agent-chat">
+            <h3>星璃 · 剧情与改稿搭档</h3>
+            <p>当前聚焦《星瑕》第一章「好哥哥真难当」。你可以让我核对人物口吻、推演下一拍冲突，或从右上角打开对照文档。</p>
+          </div>
+        </div>
+
+        <!-- 扮演主舞台 -->
+        <div class="scene-pane scene-pane--roleplay">
+          <div class="agent-chat">
+            <h3>角色扮演 · 星瑾（早餐冷战）</h3>
+            <p>左栏保留卡库与局次，画布居中呈现对戏正文；头像与设置在每个场景都处于同一固定锚点。</p>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- ═══ IDE 模式三座岛 ═══ -->
+    <div class="ide-workspace">
+      <div class="island ide-left-island">
+        <nav class="ide-activitybar" aria-label="活动栏">
+          <div class="ide-ab-top">
+            <button type="button" class="ide-ab-btn is-active" data-toggle-sidebar title="项目"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg></button>
+            <button type="button" class="ide-ab-btn" title="故事"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg></button>
+            <button type="button" class="ide-ab-btn" title="大纲"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg></button>
+            <button type="button" class="ide-ab-btn" title="全局搜索"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+          </div>
+          <div class="ide-ab-bottom">
+            <button type="button" class="ide-ab-btn" title="写作统计"><svg class="ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg></button>
+            <button type="button" class="ide-ab-btn ide-ab-gear" data-toggle-settings aria-label="软件设置" title="软件设置 (Ctrl+,)" aria-pressed="false"></button>
+            <span class="avatar-wrap"><button type="button" class="avatar-btn is-signed-in" data-avatar-trigger="right-end" aria-label="账号：小夏" title="账号：小夏"><span class="avatar-glyph">小</span><span class="avatar-dot"></span></button></span>
+          </div>
+        </nav>
+        <div class="ide-explorer">
+          <div style="font-size:12px;font-weight:600;color:var(--text-muted);padding:4px 8px">文件 · 星瑕</div>
+          <div class="ide-tree-row">manuscripts.binder</div>
+          <div class="ide-tree-row ide-tree-row--active" style="padding-left:20px">00001-好哥哥真难当.md</div>
+          <div class="ide-tree-row" style="padding-left:20px">00002-用钱说话.md</div>
+          <div class="ide-tree-row">cover.jpg</div>
+          <div class="ide-tree-row">用户资产</div>
+        </div>
+      </div>
+
+      <main class="island island--paper">
+        <div class="editor-tabs">
+          <div class="editor-tabs__left">
+            <div class="ed-tab">欢迎</div>
+            <div class="ed-tab ed-tab--active">好哥哥真难当 ×</div>
+            <div class="ed-tab">图鉴墙</div>
+            <div class="ed-tab">因果网</div>
+          </div>
+        </div>
+        <div class="prose-scroll">
+          <article class="prose-col">
+            <p>锅里的蛋煎得有点焦。<span class="hl-char">星瑕</span>把边上那圈黑的切掉，装进<span class="hl-char">星瑾</span>的盘子，又倒了一杯热牛奶放在旁边。</p>
+            <p><span class="hl-quote">“吃完再走，今天降温。”</span></p>
+            <p><span class="hl-char">星瑾</span>坐下来，看了一眼盘子，没动筷子。<span class="hl-quote">“我说过不吃煎蛋。”</span></p>
+          </article>
+        </div>
+      </main>
+
+      <aside class="island island--aux">
+        <div class="sb-head"><span class="sb-title" style="font-size:14px">新对话 · 星璃</span></div>
+        <div class="agent-chat" style="padding:24px"><p>IDE 模式右栏。在放法 A/B/C 下，IDE 活动栏左下角收拢「统计 · 设置 · 头像」，与场景模式避免重复入口。</p></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 放法 C：底部 34px 静默微栏（无框无线，仅左下角） -->
+  <footer class="bottom-bar slot-bottom-bar" aria-label="账号与偏好" data-slot="plan-c">
+    <div class="bottom-bar__left util-cluster util-cluster--left-avatar">
+      <span class="avatar-wrap"><button type="button" class="avatar-btn is-signed-in" data-avatar-trigger="top-start" aria-label="账号：小夏" title="账号：小夏"><span class="avatar-glyph">小</span><span class="avatar-dot"></span></button></span>
+      <button type="button" class="tb-icon-btn" data-toggle-settings aria-label="软件设置" title="软件设置 (Ctrl+,)" aria-pressed="false"></button>
+      <button type="button" class="tb-icon-btn" data-toggle-theme aria-label="切换明暗" title="切换明暗"></button>
+    </div>
+    <div></div>
+  </footer>
+
+  <!-- IDE 底部状态栏 -->
+  <footer class="ide-statusbar">
+    <span>星瑕 · 待处理 2</span>
+    <span>今日 0 字 · 故事线：跟着当前章 · 显示面板</span>
+  </footer>
+
+  <!-- 右下角写作搭子胶囊 -->
+  <div class="companion-capsule" title="写作助手 · 星璃">璃</div>
+</div>
+
+<!-- ═══ 真实 AccountPanel 浮层 ═══ -->
+<div class="popover" id="account-popover" role="dialog" aria-label="账号">
+  <div class="ap-col" id="account-panel-body"></div>
+</div>
+
+<!-- ═══ ☰ 应用菜单浮层 ═══ -->
+<div class="menu-pop" id="app-menu" role="menu">
+  <button type="button" class="menu-row"><span>文件</span><span style="opacity:.5">›</span></button>
+  <button type="button" class="menu-row"><span>编辑</span><span style="opacity:.5">›</span></button>
+  <button type="button" class="menu-row"><span>视图</span><span style="opacity:.5">›</span></button>
+  <button type="button" class="menu-row"><span>帮助</span><span style="opacity:.5">›</span></button>
+  <div class="menu-sep"></div>
+  <button type="button" class="menu-row" data-menu-settings><span>软件设置</span><span style="opacity:.5;font-size:11.5px">Ctrl+,</span></button>
+</div>
+
+<!-- ═══ 设置窗口预览 ═══ -->
+<div class="settings-win" id="settings-win" role="dialog" aria-label="软件设置">
+  <div class="settings-win__head">
+    <span>软件设置</span>
+    <button type="button" class="tb-icon-btn" id="close-settings" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  </div>
+  <div class="settings-win__body">
+    <div class="settings-win__nav">
+      <div class="settings-win__nav-item is-active">外观与主题</div>
+      <div class="settings-win__nav-item">写作与编辑</div>
+      <div class="settings-win__nav-item">作品与目录</div>
+      <div class="settings-win__nav-item">模型与服务</div>
+      <div class="settings-win__nav-item">账号</div>
+    </div>
+    <div class="settings-win__content">
+      <div class="settings-row"><span>主题配色</span><span style="color:var(--text-muted)">米黄（默认）</span></div>
+      <div class="settings-row"><span>外观明暗</span><button type="button" class="ui-btn ui-btn--secondary" data-toggle-theme-text>切换亮/暗</button></div>
+      <div class="settings-row"><span>场景切换动画</span><span style="color:var(--text-muted)">纯净交叉淡化</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 书籍信息窗口预览 ═══ -->
+<div class="modal-mask" id="book-modal">
+  <div class="book-modal" role="dialog" aria-label="书籍信息">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <strong style="font-family:var(--font-prose);font-size:18px">星瑕 · 书籍信息</strong>
+      <button type="button" class="tb-icon-btn" id="close-book" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <p style="font-size:13px;color:var(--text-muted)">这里是「这本书」的封面、简介、单书设置、导出与回到书架（不含用户账号与软件设置）。</p>
+  </div>
+</div>
+
+<!-- ═══ 原型底部交互控制条（点按即时切换，不重挂）─── -->
+<div class="proto-dock" id="proto-dock" aria-label="方案切换控制条">
+  <div class="proto-group" role="radiogroup" aria-label="放法">
+    <button type="button" class="proto-btn" data-set-placement="baseline">还是右上角</button>
+    <button type="button" class="proto-btn" data-set-placement="plan-a">左上角</button>
+    <button type="button" class="proto-btn is-active" data-set-placement="plan-b">左下角</button>
+    <button type="button" class="proto-btn" data-set-placement="plan-c">最底下细栏</button>
+  </div>
+  <span class="proto-sep"></span>
+  <div class="proto-group">
+    <button type="button" class="proto-btn is-active" data-set-mode="scene">场景</button>
+    <button type="button" class="proto-btn" data-set-mode="ide">IDE</button>
+  </div>
+  <span class="proto-sep"></span>
+  <div class="proto-group">
+    <button type="button" class="proto-btn is-active" data-set-sidebar="open">侧栏展开</button>
+    <button type="button" class="proto-btn" data-set-sidebar="collapsed">侧栏收起</button>
+  </div>
+  <span class="proto-sep"></span>
+  <div class="proto-group">
+    <button type="button" class="proto-btn is-active" data-set-desktop="win">Win 窗口按钮</button>
+    <button type="button" class="proto-btn" data-set-desktop="mac">macOS 红绿灯</button>
+    <button type="button" class="proto-btn" data-set-desktop="none">无窗口按钮</button>
+  </div>
+  <span class="proto-sep"></span>
+  <div class="proto-group">
+    <button type="button" class="proto-btn is-active" data-set-appearance="light">亮</button>
+    <button type="button" class="proto-btn" data-set-appearance="dark">暗</button>
+  </div>
+  <span class="proto-sep"></span>
+  <div class="proto-group">
+    <button type="button" class="proto-btn is-active" data-set-auth="signed-in">已登录</button>
+    <button type="button" class="proto-btn" data-set-auth="signed-out">未登录</button>
+    <button type="button" class="proto-btn" data-set-auth="expired">过期</button>
+  </div>
+</div>
+
+<script>
+const root = document.documentElement;
+const MOON_SVG = '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+const SUN_SVG = '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+const GEAR_SVG = '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
+const USER_SVG = '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>';
+
+// 初始化 URL 参数支持（便于 2 倍截图自动化）
+const params = new URLSearchParams(location.search);
+for (const key of ["placement", "appearance", "desktop", "sidebar", "mode", "scene", "auth", "clean"]) {
+  const val = params.get(key);
+  if (val) root.setAttribute(`data-${key}`, val);
+}
+
+const popover = document.getElementById("account-popover");
+const panelBody = document.getElementById("account-panel-body");
+const appMenu = document.getElementById("app-menu");
+const settingsWin = document.getElementById("settings-win");
+const bookModal = document.getElementById("book-modal");
+let openAvatarAnchor = null;
+
+let lastDark = null;
+let lastAuth = null;
+document.querySelectorAll("[data-toggle-settings]").forEach((btn) => { btn.innerHTML = GEAR_SVG; });
+
+function syncIconsAndUI() {
+  const dark = root.getAttribute("data-appearance") === "dark";
+  if (dark !== lastDark) {
+    lastDark = dark;
+    document.querySelectorAll("[data-toggle-theme]").forEach((btn) => { btn.innerHTML = dark ? SUN_SVG : MOON_SVG; });
+  }
+  document.querySelectorAll("[data-toggle-settings]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", settingsWin.classList.contains("is-open") ? "true" : "false");
+  });
+
+  const auth = root.getAttribute("data-auth") || "signed-in";
+  if (auth !== lastAuth) {
+    lastAuth = auth;
+    document.querySelectorAll(".avatar-btn").forEach((btn) => {
+      btn.classList.toggle("is-signed-in", auth === "signed-in");
+      btn.classList.toggle("is-expired", auth === "expired");
+      const glyph = btn.querySelector(".avatar-glyph");
+      if (auth === "signed-out") {
+        glyph.innerHTML = USER_SVG;
+        btn.setAttribute("aria-label", "登录 NeuroBook");
+        btn.title = "登录 NeuroBook";
+      } else if (auth === "expired") {
+        glyph.textContent = "小";
+        btn.setAttribute("aria-label", "登录已过期");
+        btn.title = "登录已过期";
+      } else {
+        glyph.textContent = "小";
+        btn.setAttribute("aria-label", "账号：小夏");
+        btn.title = "账号：小夏";
+      }
+    });
+    renderAccountPanel();
+  }
+
+  // 同步场景动作
+  const scene = root.getAttribute("data-scene") || "writing";
+  document.querySelectorAll("[data-scene-btn]").forEach((btn) => btn.classList.toggle("is-selected", btn.dataset.sceneBtn === scene));
+  document.querySelectorAll("[data-act-for]").forEach((btn) => {
+    btn.classList.toggle("is-hidden", !btn.dataset.actFor.split(" ").includes(scene));
+  });
+
+  // 同步底部控制条高亮
+  for (const attr of ["placement", "mode", "sidebar", "desktop", "appearance", "auth"]) {
+    const val = root.getAttribute(`data-${attr}`);
+    document.querySelectorAll(`[data-set-${attr}]`).forEach((b) => b.classList.toggle("is-active", b.getAttribute(`data-set-${attr}`) === val));
+  }
+}
+
+function renderAccountPanel() {
+  const auth = root.getAttribute("data-auth") || "signed-in";
+  if (auth === "signed-in") {
+    panelBody.innerHTML = `
+      <div class="ap-id">
+        <span class="ap-big-avatar">小</span>
+        <div><p class="ap-title">小夏</p><p class="ap-sub">@xiaoxia</p></div>
+      </div>
+      <div class="ap-actions"><button type="button" class="ui-btn ui-btn--secondary" data-ap-action="signed-out">退出登录</button></div>`;
+  } else if (auth === "expired") {
+    panelBody.innerHTML = `
+      <div class="ap-id">
+        <span class="ap-big-avatar is-expired">小</span>
+        <div><p class="ap-title">登录已过期</p><p class="ap-sub">小夏，请重新登录。</p></div>
+      </div>
+      <div class="ap-actions">
+        <button type="button" class="ui-btn ui-btn--primary" data-ap-action="signed-in">重新登录</button>
+        <button type="button" class="ui-btn ui-btn--ghost" data-ap-action="signed-out">退出登录</button>
+      </div>`;
+  } else {
+    panelBody.innerHTML = `
+      <p class="ap-title">登录 NeuroBook</p>
+      <p class="ap-sub">不登录也能使用全部本地功能。官方免费额度开放后，会关联到你的账号。</p>
+      <div class="ap-actions"><button type="button" class="ui-btn ui-btn--primary" data-ap-action="signed-in">登录</button></div>`;
+  }
+}
+
+function closePopovers() {
+  popover.classList.remove("is-open");
+  appMenu.classList.remove("is-open");
+  if (openAvatarAnchor) { openAvatarAnchor.classList.remove("is-open"); openAvatarAnchor = null; }
+}
+
+function openAccountPopover(anchor) {
+  const same = openAvatarAnchor === anchor && popover.classList.contains("is-open");
+  closePopovers();
+  if (same) return;
+  openAvatarAnchor = anchor;
+  anchor.classList.add("is-open");
+  popover.classList.add("is-open");
+  const rect = anchor.getBoundingClientRect();
+  const pw = popover.offsetWidth;
+  const ph = popover.offsetHeight;
+  const dir = anchor.dataset.avatarTrigger;
+  let left = rect.left;
+  let top = rect.bottom + 8;
+  if (dir === "bottom-end") { left = rect.right - pw; top = rect.bottom + 8; }
+  else if (dir === "bottom-start") { left = rect.left; top = rect.bottom + 8; }
+  else if (dir === "right-end") { left = rect.right + 10; top = rect.bottom - ph; }
+  else if (dir === "top-start") { left = rect.left; top = rect.top - ph - 8; }
+  left = Math.max(8, Math.min(window.innerWidth - pw - 8, left));
+  top = Math.max(8, Math.min(window.innerHeight - ph - 8, top));
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  const avatarBtn = t.closest("[data-avatar-trigger]");
+  if (avatarBtn) { e.stopPropagation(); openAccountPopover(avatarBtn); return; }
+
+  const apAct = t.closest("[data-ap-action]");
+  if (apAct) {
+    root.setAttribute("data-auth", apAct.dataset.apAction);
+    syncIconsAndUI();
+    if (openAvatarAnchor) {
+      const a = openAvatarAnchor;
+      closePopovers();
+      openAccountPopover(a);
+    }
+    return;
+  }
+
+  const menuBtn = t.closest("[data-trigger-menu]");
+  if (menuBtn) {
+    e.stopPropagation();
+    const open = appMenu.classList.contains("is-open");
+    closePopovers();
+    if (!open) {
+      const r = menuBtn.getBoundingClientRect();
+      appMenu.style.left = `${Math.max(8, r.left)}px`;
+      appMenu.style.top = `${r.bottom + 6}px`;
+      appMenu.classList.add("is-open");
+    }
+    return;
+  }
+
+  if (t.closest("[data-toggle-settings]") || t.closest("[data-menu-settings]")) {
+    closePopovers();
+    settingsWin.classList.toggle("is-open");
+    syncIconsAndUI();
+    return;
+  }
+  if (t.closest("#close-settings")) { settingsWin.classList.remove("is-open"); syncIconsAndUI(); return; }
+  if (t.closest("[data-trigger-book]")) { closePopovers(); bookModal.classList.add("is-open"); return; }
+  if (t.closest("#close-book") || t === bookModal) { bookModal.classList.remove("is-open"); return; }
+
+  if (t.closest("[data-toggle-theme]") || t.closest("[data-toggle-theme-text]")) {
+    root.setAttribute("data-appearance", root.getAttribute("data-appearance") === "dark" ? "light" : "dark");
+    syncIconsAndUI();
+    return;
+  }
+  if (t.closest("[data-toggle-sidebar]")) {
+    root.setAttribute("data-sidebar", root.getAttribute("data-sidebar") === "open" ? "collapsed" : "open");
+    syncIconsAndUI();
+    return;
+  }
+
+  const sceneBtn = t.closest("[data-scene-btn]");
+  if (sceneBtn) {
+    closePopovers();
+    root.setAttribute("data-mode", "scene");
+    root.setAttribute("data-scene", sceneBtn.dataset.sceneBtn);
+    syncIconsAndUI();
+    return;
+  }
+  const modeBtn = t.closest("[data-mode-btn]");
+  if (modeBtn) {
+    closePopovers();
+    root.setAttribute("data-mode", modeBtn.dataset.modeBtn);
+    syncIconsAndUI();
+    return;
+  }
+
+  for (const attr of ["placement", "mode", "sidebar", "desktop", "appearance", "auth"]) {
+    const b = t.closest(`[data-set-${attr}]`);
+    if (b) {
+      closePopovers();
+      root.setAttribute(`data-${attr}`, b.getAttribute(`data-set-${attr}`));
+      syncIconsAndUI();
+      return;
+    }
+  }
+
+  if (!t.closest("#account-popover") && !t.closest("#app-menu")) closePopovers();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closePopovers();
+    settingsWin.classList.remove("is-open");
+    bookModal.classList.remove("is-open");
+    syncIconsAndUI();
+  }
+});
+
+syncIconsAndUI();
+</script>
+</body>
+</html>

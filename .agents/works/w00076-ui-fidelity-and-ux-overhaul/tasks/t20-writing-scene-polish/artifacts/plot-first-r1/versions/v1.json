@@ -1,0 +1,78 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "plot-first-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第一次用本章剧情",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1ce87a78dff895301ce367bb26bc1ca7441b634e556229cbe02056fe226db089",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-pf1-look",
+            "type": "single",
+            "label": "先从空章点一遍：哪稿一看就会用，也更好看？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙"
+                },
+                {
+                    "value": "mix",
+                    "label": "各取一部分，附言里写"
+                },
+                {
+                    "value": "no",
+                    "label": "都不行，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-pf1-save",
+            "type": "single",
+            "label": "整理完的细纲，要不要再点一次“存进剧情”？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "不用，直接生效，不对就撤回（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "要，我先看过再存"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T14:17:55.407Z"
+}

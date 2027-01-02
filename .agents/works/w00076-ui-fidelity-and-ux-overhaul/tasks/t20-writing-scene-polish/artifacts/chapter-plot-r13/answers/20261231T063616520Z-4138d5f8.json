@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r13",
+    "answerId": "20261231T063616520Z-4138d5f8",
+    "artifactVersion": 1,
+    "contentHash": "f1038447047339f9b20e4d5a057a6682bee8578ca5aa9b54b520fb5f418728b7",
+    "submittedAt": "2026-12-31T06:36:13.038Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-plot-panel-13": "a"
+    },
+    "comments": {
+        "t20-plot-panel-13": "用甲吧。甲这种我觉得挺不错的，但是你要注意一点，优化一下：它更应该允许我们这一个来拖拽。\n\n把交互方面再优化一下。目前我看到还是有一些交互bug的。\n\n还有乙的话，这个其实也挺不错的，看能不能融合一下。\n\n还有，我们这个整体布局不是用 nb-layout 来进行布局的吗？你说用户有没有这种需求？\n\n单独把这一个卡片，比如写这张、这个草稿，或者这两个融合的状态浮动起来。作者写作的时候就可以拿这个卡片看。"
+    },
+    "note": null
+}

@@ -1,0 +1,56 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r11",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "本章剧情 · 写一段，AI 分条",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "78c264b357b5cf99349c2aeb6acf100f2f2794a74f61b03cfff8501f7918caf3",
+    "files": [
+        "flow/index.html",
+        "flow/notes.md",
+        "index.html",
+        "v1/index.html",
+        "v1/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-11",
+            "type": "single",
+            "label": "写一整块文字，AI 整理成条目：条目用哪种样子？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：像书页上的编排，事情那句是大字，人物和变化退到下面（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：一条一张小卡，带序号和人物头像"
+                },
+                {
+                    "value": "tweak",
+                    "label": "方向对了，还有地方要改，附言里写"
+                },
+                {
+                    "value": "no",
+                    "label": "方向不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T05:46:42.184Z"
+}

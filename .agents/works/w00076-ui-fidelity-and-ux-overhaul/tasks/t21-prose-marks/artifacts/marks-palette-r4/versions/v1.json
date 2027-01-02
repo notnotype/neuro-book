@@ -1,0 +1,87 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-palette-r4",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "正文配色第四轮（挑小样）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "dd065985463dab081cca5290c01c41e13d9dd560c3c90564ae1c2f22a49b7bfb",
+    "files": [
+        "app/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t21-palette4-like",
+            "type": "multi",
+            "label": "哪几张看着舒服？（可多选）",
+            "options": [
+                {
+                    "value": "s01",
+                    "label": "01 浅赭"
+                },
+                {
+                    "value": "s02",
+                    "label": "02 浓赭"
+                },
+                {
+                    "value": "s03",
+                    "label": "03 朱批"
+                },
+                {
+                    "value": "s04",
+                    "label": "04 栗茶"
+                },
+                {
+                    "value": "s05",
+                    "label": "05 琥珀"
+                },
+                {
+                    "value": "s06",
+                    "label": "06 苔绿"
+                },
+                {
+                    "value": "s07",
+                    "label": "07 苍绿"
+                },
+                {
+                    "value": "s08",
+                    "label": "08 松绿"
+                },
+                {
+                    "value": "s09",
+                    "label": "09 浅藤"
+                },
+                {
+                    "value": "s10",
+                    "label": "10 浓藤"
+                },
+                {
+                    "value": "s11",
+                    "label": "11 黛紫"
+                },
+                {
+                    "value": "s12",
+                    "label": "12 绛梅"
+                },
+                {
+                    "value": "none",
+                    "label": "都不喜欢，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T08:38:11.118Z"
+}

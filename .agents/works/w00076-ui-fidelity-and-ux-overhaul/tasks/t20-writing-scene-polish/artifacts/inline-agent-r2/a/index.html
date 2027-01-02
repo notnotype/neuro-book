@@ -1,0 +1,4269 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>行内编辑器 · 一个东西，两个位置（纸条稿）</title>
+<link rel="icon" href="data:,">
+<style>
+/* ===== NeuroBook nbook 令牌 + 朱批（03）正文标色 ===== */
+:root,
+:root[data-nb-theme="nbook"] {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
+  --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "LXGW WenKai", "Noto Serif SC", serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+  --bg-main: #edeae2;
+  --bg-panel: #fdfbf7;
+  --bg-sidebar: #f5f2eb;
+  --bg-subtle: #f1ede4;
+  --bg-input: #ffffff;
+  --bg-hover: #e6e1d7;
+
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #605b52;
+  --text-inverse: #fdfbf7;
+
+  --border-color: #dcd6ca;
+  --border-strong: #c3bcb0;
+  --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+
+  /* 界面强调色（仅用于界面控件，正文内零蓝色） */
+  --accent-main: #2b5f7e;
+  --accent-bg: color-mix(in srgb, var(--accent-main) 11%, transparent);
+  --accent-bg-soft: color-mix(in srgb, var(--accent-main) 6.5%, transparent);
+  --accent-text: #235370;
+
+  --status-success: #256d3d;
+  --status-warning: #a84e10;
+  --status-danger: #b4372d;
+  --sky-text: #7d5518;
+  --sky-gold: #a8762f;
+  --sky-hot: #c98632;
+
+  /* 朱批（03）：设定名词朱红字色、对话暖赭浅底、静灰行下小字（正文零蓝色） */
+  --zp-noun: #a63829;
+  --zp-dlg-bg: rgba(189, 146, 118, 0.19);
+  --zp-dlg-quote: #8a6c57;
+  --zp-note: #6b645c;
+  --prose-sel: rgba(126, 113, 95, 0.2);
+
+  /* 校对层三色（与朱红字色、暖赭对话底、静灰小字严格分离，零蓝色）：
+     1. 边读边圈记号 = 藤黄铅笔轻底 + 金褐纤细底线
+     2. 删去的字 = 淡墨灰退色 + 纤细灰划除线（不用红，绝不与朱红混）
+     3. 新写的字 = 竹青松绿浅底 + 柔和下线 */
+  --pin-bg: rgba(184, 146, 56, 0.13);
+  --pin-bg-hover: rgba(184, 146, 56, 0.24);
+  --pin-line: rgba(154, 116, 30, 0.54);
+  --pin-ink: #7d5c14;
+
+  --del-bg: rgba(96, 91, 82, 0.08);
+  --del-ink: #847e73;
+  --del-strike: rgba(96, 91, 82, 0.58);
+
+  --add-bg: rgba(42, 116, 80, 0.14);
+  --add-bg-strong: rgba(42, 116, 80, 0.22);
+  --add-ink: #173e2b;
+  --add-line: rgba(42, 116, 80, 0.42);
+  --settle-glow: rgba(42, 116, 80, 0.24);
+
+  /* 纸条与便签质感 */
+  --slip-paper: #fcfaf4;
+  --slip-note-bg: #f6f1e4;
+  --slip-note-hover: #efe7d4;
+
+  --shadow-color: #352f27;
+  color-scheme: light;
+
+  --wash: color-mix(in srgb, var(--text-main) 5.5%, transparent);
+  --wash-strong: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 8.5%, transparent);
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  --overlay-blur: blur(10px) saturate(130%);
+
+  --radius-control: 7px;
+  --radius-button-sm: 7px;
+  --radius-menu: 10px;
+  --radius-panel: 12px;
+  --radius-dialog: 14px;
+  --radius-pill: 999px;
+
+  --shell-island-shadow:
+    0 0 0 1px var(--border-color),
+    0 1px 3px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+  --paper-lift:
+    0 0 0 1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+    0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 24%, transparent);
+  --lift:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+    0 1px 3px color-mix(in srgb, var(--shadow-color) 13%, transparent);
+  --elevation-menu:
+    inset 0 1px 0 rgb(255 255 255 / 0.88),
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 17%, transparent),
+    0 2px 6px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+    0 10px 28px -6px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  --elevation-float:
+    0 0 0 1px color-mix(in srgb, var(--border-strong) 78%, transparent),
+    0 4px 14px -2px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+    0 16px 36px -8px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+  --elevation-float-focus:
+    0 0 0 1px color-mix(in srgb, var(--accent-main) 44%, var(--border-strong)),
+    0 4px 16px -2px color-mix(in srgb, var(--shadow-color) 12%, transparent),
+    0 18px 40px -8px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent-main) 78%, transparent);
+
+  --motion-fast: 110ms;
+  --motion-base: 170ms;
+  --motion-move: 220ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-loop: cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+:root[data-nb-theme="nbook"][data-nb-appearance="dark"] {
+  --bg-main: #181614;
+  --bg-panel: #26231f;
+  --bg-sidebar: #201d1a;
+  --bg-subtle: #221f1c;
+  --bg-input: #302c27;
+  --bg-hover: #332f2a;
+
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #a49c91;
+  --text-inverse: #181614;
+
+  --border-color: #38332d;
+  --border-strong: #4b453e;
+  --divider: color-mix(in srgb, var(--text-main) 10%, transparent);
+
+  --accent-main: #6da4c4;
+  --accent-bg: color-mix(in srgb, var(--accent-main) 16%, transparent);
+  --accent-bg-soft: color-mix(in srgb, var(--accent-main) 10%, transparent);
+  --accent-text: #86bad8;
+
+  --status-success: #52bd77;
+  --status-warning: #e3a247;
+  --status-danger: #ed877c;
+  --sky-text: #e6bd93;
+  --sky-gold: #e1b285;
+  --sky-hot: #f2c896;
+
+  /* 朱批（03）暗色 */
+  --zp-noun: #eb8a76;
+  --zp-dlg-bg: rgba(212, 163, 140, 0.14);
+  --zp-dlg-quote: #cca48f;
+  --zp-note: #968f84;
+  --prose-sel: rgba(196, 184, 166, 0.24);
+
+  /* 校对层三色暗色 */
+  --pin-bg: rgba(216, 178, 86, 0.16);
+  --pin-bg-hover: rgba(216, 178, 86, 0.26);
+  --pin-line: rgba(224, 188, 102, 0.56);
+  --pin-ink: #e5c372;
+
+  --del-bg: rgba(186, 176, 162, 0.1);
+  --del-ink: #9c9489;
+  --del-strike: rgba(186, 176, 162, 0.56);
+
+  --add-bg: rgba(82, 189, 119, 0.16);
+  --add-bg-strong: rgba(82, 189, 119, 0.25);
+  --add-ink: #d4f2de;
+  --add-line: rgba(82, 189, 119, 0.46);
+  --settle-glow: rgba(82, 189, 119, 0.28);
+
+  --slip-paper: #2a2722;
+  --slip-note-bg: #322e28;
+  --slip-note-hover: #3b362f;
+
+  --shadow-color: #000000;
+  color-scheme: dark;
+
+  --wash: color-mix(in srgb, var(--text-main) 7%, transparent);
+  --wash-strong: color-mix(in srgb, var(--text-main) 12%, transparent);
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 11%, transparent);
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+
+  --shell-island-shadow:
+    0 0 0 1px var(--border-color),
+    0 1px 3px rgb(0 0 0 / 0.42);
+  --paper-lift:
+    0 0 0 1px rgb(255 255 255 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 12px 22px -12px rgb(0 0 0 / 0.72);
+  --lift:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent),
+    0 1px 3px rgb(0 0 0 / 0.36);
+  --elevation-menu:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
+    0 6px 16px -2px rgb(0 0 0 / 0.36),
+    0 20px 44px -6px rgb(0 0 0 / 0.56);
+  --elevation-float:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 15%, transparent),
+    0 10px 26px -4px rgb(0 0 0 / 0.48),
+    0 28px 56px -10px rgb(0 0 0 / 0.64);
+  --elevation-float-focus:
+    0 0 0 1px color-mix(in srgb, var(--accent-main) 50%, var(--border-strong)),
+    0 10px 28px -4px rgb(0 0 0 / 0.5),
+    0 30px 60px -10px rgb(0 0 0 / 0.68);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* ===== 基础重置 ===== */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font: 14px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+body.sim-1024 {
+  background: color-mix(in srgb, var(--bg-main) 80%, #000 20%);
+  align-items: center;
+}
+body.sim-1024 #demo { width: 100%; }
+body.sim-1024 #app {
+  width: 1024px;
+  max-width: 100vw;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 12%, transparent), 0 18px 48px rgb(0 0 0 / 0.22);
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+h1, h2, h3, h4, p { margin: 0; }
+svg.i { width: 1em; height: 1em; flex: none; fill: none; display: block; }
+:focus { outline: 0; }
+:is(button, input, textarea, [tabindex]):focus-visible { box-shadow: var(--focus-ring); }
+[hidden] { display: none !important; }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ===== 原型演示条（产品之外，一键到达全部 9 条场景 + 语速控制） ===== */
+#demo {
+  height: 32px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  color: #d9d4ca;
+  background: #272421;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  z-index: 120;
+}
+#demo .dg { display: flex; align-items: center; gap: 2px; }
+#demo .dsep { width: 1px; height: 12px; background: rgb(255 255 255 / 0.14); margin: 0 3px; flex: none; }
+#demo button {
+  height: 22px;
+  padding: 0 6.5px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  line-height: 22px;
+  color: #d9d4ca;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+#demo button:hover { background: #3e3a35; color: #fff; }
+#demo button[aria-pressed="true"] { background: #f2ede3; color: #201d1a; font-weight: 500; }
+#demo .end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+
+/* ===== 应用壳（沿用 inline-agent-r1/b 锁住的真机写作景 & IDE 外壳） ===== */
+#app {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--bg-main);
+  overflow: hidden;
+}
+
+/* 顶栏（无“写作提醒”） */
+#top {
+  height: 44px;
+  flex: none;
+  padding: 0 8px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 50;
+}
+.g { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.g.e { justify-content: flex-end; }
+.tb {
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.tb:hover { background: var(--wash); color: var(--text-main); }
+.tb[aria-pressed="true"] { background: var(--bg-panel); box-shadow: var(--lift); color: var(--text-main); }
+.tb svg { font-size: 14px; }
+.tb.ic { width: 28px; padding: 0; justify-content: center; }
+.bookbtn {
+  height: 30px;
+  padding: 0 10px 0 7px;
+  gap: 8px;
+  border-radius: 8px;
+  font: 600 14.5px var(--font-display);
+  color: var(--text-main);
+}
+.mini {
+  width: 14px;
+  height: 20px;
+  border-radius: 2px 3px 3px 2px;
+  background: linear-gradient(145deg, #325e84, #1e3d59);
+  box-shadow: inset 2px 0 0 rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,255,255,.12), 0 1px 2px rgba(0,0,0,.22);
+  position: relative;
+  flex: none;
+}
+.mini::after { content: ""; position: absolute; inset: 3px 2px 3px 4px; border: 1px solid #d9b978; border-radius: 1px; opacity: .88; }
+.vs { display: inline-flex; gap: 2px; align-items: center; }
+.vs .tb { font-size: 13px; gap: 5px; padding: 0 10px; }
+.vs .tb[aria-checked="true"] {
+  background: var(--bg-panel);
+  box-shadow: var(--lift);
+  color: var(--text-main);
+  text-shadow: 0.25px 0 0 currentColor;
+}
+.vs .tb[aria-checked="true"] svg { color: var(--accent-main); }
+.mode-vs .tb { padding: 0 9px; font-size: 12.5px; height: 26px; }
+.top-search {
+  width: clamp(160px, 24vw, 300px);
+  height: 28px;
+  border-radius: 8px;
+  background: var(--wash);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+}
+.top-search span { display: inline-flex; align-items: center; gap: 6px; }
+.top-search kbd { font: 11px var(--font-ui); opacity: .8; }
+.menubar { display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; }
+.menubar button { height: 26px; padding: 0 7px; border-radius: 6px; font-size: 12.5px; color: var(--text-secondary); }
+.menubar button:hover { background: var(--wash); color: var(--text-main); }
+.brand-mark { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; font-size: 13.5px; padding: 0 4px; }
+.gapx { width: 4px; flex: none; }
+
+body.sim-1024 #top .scene-extra span { display: none; }
+body.sim-1024 #top .scene-extra { width: 28px; padding: 0; justify-content: center; }
+body.sim-1024 .menubar, body.sim-1024 .brand-mark span { display: none; }
+body.sim-1024 .vs .tb { padding: 0 7px; font-size: 12.5px; }
+
+/* 主体 */
+#body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 5px 5px;
+  display: flex;
+  gap: 5px;
+  position: relative;
+}
+.isl {
+  background: var(--bg-sidebar);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shell-island-shadow);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* IDE 活动栏 */
+#actbar {
+  width: 40px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+}
+#actbar .ib { width: 32px; height: 32px; font-size: 17px; position: relative; }
+#actbar .ib[aria-current="true"] { background: var(--bg-panel); box-shadow: var(--lift); color: var(--text-main); }
+#actbar .sp { margin-top: auto; }
+#actbar .badge {
+  position: absolute; top: 2px; right: 2px; min-width: 14px; height: 14px; padding: 0 3px;
+  border-radius: 99px; background: var(--accent-main); color: var(--text-inverse);
+  font-size: 10px; font-weight: 600; line-height: 14px; text-align: center;
+}
+
+/* 左侧目录 / 文件树 */
+#dir {
+  width: 256px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  transition: width var(--motion-move) var(--ease-layout), margin-left var(--motion-move) var(--ease-layout), opacity var(--motion-base);
+}
+body.sim-1024 #dir { width: 218px; }
+#app.noside #dir { width: 0; margin-left: -5px; opacity: 0; pointer-events: none; }
+
+.ph { height: 46px; flex: none; display: flex; align-items: center; gap: 1px; padding: 0 8px 0 14px; }
+.ph h2 { font: 600 16px/1 var(--font-display); margin-right: 6px; white-space: nowrap; }
+.ph .cnt { font-size: 12px; color: var(--text-muted); margin-right: auto; white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+.ib {
+  width: 26px; height: 26px; border-radius: 7px; display: inline-grid; place-items: center;
+  color: var(--text-secondary); font-size: 14.5px; flex: none;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.ib:hover { background: var(--wash-strong); color: var(--text-main); }
+.ib[aria-pressed="true"], .ib[aria-expanded="true"] { background: var(--accent-bg); color: var(--accent-text); }
+
+#dsc { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 8px 14px; scrollbar-width: thin; }
+.vh { display: flex; align-items: baseline; gap: 6px; padding: 8px 6px 5px; }
+.vh b { font: 600 13.5px/20px var(--font-display); }
+.vh span { margin-left: auto; font-size: 11.5px; color: var(--text-muted); }
+.cc {
+  position: relative; padding: 7px 10px; border-radius: 10px; margin-bottom: 3px; cursor: pointer;
+  transition: background-color var(--motion-fast);
+}
+.cc:hover { background: var(--wash); }
+.cc.cur { background: var(--bg-panel); box-shadow: var(--paper-lift); }
+.ct { display: flex; align-items: center; gap: 4px; height: 20px; }
+.ct .no { width: 22px; flex: none; font: 500 12px var(--font-prose); color: var(--text-muted); }
+.ct .tt { flex: 1; font-size: 13.5px; font-weight: 500; }
+.cc.cur .tt { font-weight: 650; }
+.nd { display: flex; align-items: center; gap: 7px; padding-left: 26px; margin-top: 2px; font-size: 11.5px; color: var(--text-muted); }
+.nd-ring { display: inline-flex; align-items: center; gap: 4px; }
+.nd-ring svg.ring { width: 12px; height: 12px; transform: rotate(-90deg); flex: none; }
+.nd-ring circle.tr { fill: none; stroke: color-mix(in srgb, var(--text-main) 14%, transparent); stroke-width: 2.3; }
+.nd-ring circle.pr { fill: none; stroke: var(--accent-main); stroke-width: 2.3; stroke-linecap: round; }
+.ch-mark-tag { margin-left: auto; font-size: 11px; color: var(--pin-ink); }
+.ftree { padding: 4px 6px; font-size: 13px; }
+.ftree-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 28px;
+  padding: 0 8px 0 calc(8px + var(--d, 0) * 14px); border-radius: 7px; color: var(--text-secondary); text-align: left;
+}
+.ftree-row:hover { background: var(--wash); color: var(--text-main); }
+.ftree-row[aria-current="true"] { background: var(--accent-bg); color: var(--accent-text); font-weight: 500; }
+.ftree-row svg { font-size: 14px; color: var(--text-muted); }
+.ft0 { margin-top: auto; padding: 6px 8px 8px 14px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+.ft0 .ft-acts { margin-left: auto; display: inline-flex; gap: 2px; }
+
+/* ===== 中央稿面 ===== */
+#main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  position: relative;
+}
+.strip {
+  height: 42px; flex: none; background: var(--bg-sidebar);
+  display: flex; align-items: flex-end; padding: 0 8px; gap: 2px; position: relative; z-index: 4;
+}
+.strip .opn { align-self: center; margin-right: 4px; }
+#app:not(.noside) .strip .opn { display: none; }
+.strip .tab {
+  height: 34px; border-radius: 9px 9px 0 0; padding: 0 10px 0 11px; font-size: 13px;
+  display: inline-flex; align-items: center; gap: 7px; color: var(--text-secondary); cursor: pointer;
+  max-width: 210px; position: relative; transition: background-color var(--motion-fast);
+}
+.strip .tab:hover:not([aria-selected="true"]) { background: var(--wash); color: var(--text-main); }
+.strip .tab[aria-selected="true"] {
+  background: var(--bg-panel); color: var(--text-main); font-weight: 500;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+.strip .tab[aria-selected="true"]::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 4px; background: var(--bg-panel);
+}
+.md-badge {
+  display: inline-grid; place-items: center; width: 16px; height: 13px; border-radius: 3px;
+  border: 1.2px solid #2b8f9c; color: #2b8f9c; font: 700 8px/1 var(--font-ui); flex: none;
+}
+.strip .tab .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--status-warning); flex: none; }
+.strip .rt0 { margin-left: auto; display: flex; align-items: center; height: 42px; gap: 3px; }
+.strip .rt0 .cm-btn { width: auto; padding: 0 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.strip .rt0 .mark-a { font: 500 13px/1 var(--font-prose); position: relative; padding-bottom: 1px; }
+.strip .rt0 .mark-a::after {
+  content: ""; position: absolute; left: 5px; right: 5px; bottom: 5px; height: 2px; border-radius: 1px;
+  background: linear-gradient(90deg, #bd9276 0 55%, var(--zp-noun) 55% 100%);
+}
+
+/* 稿纸滚动区 */
+#paper {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+  background: var(--bg-panel);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) 15%, transparent) transparent;
+}
+#sheetp {
+  position: relative;
+  min-height: 100%;
+  padding: 44px 32px 46vh;
+  transition: padding-right var(--motion-move) var(--ease-layout), padding-left var(--motion-move) var(--ease-layout);
+}
+#app.comp-open:not(.mode-ide):not(.plot-open) #sheetp { padding-right: 382px; }
+body.sim-1024 #app.comp-open:not(.mode-ide):not(.plot-open) #sheetp { padding-right: 336px; padding-left: 18px; }
+#prose-wrap { width: min(584px, 100%); margin: 0 auto; position: relative; }
+#prose {
+  font-family: var(--font-prose);
+  font-size: 17px;
+  line-height: 2.04;
+  color: var(--text-main);
+  caret-color: var(--text-main);
+  outline: none;
+}
+#prose p {
+  position: relative;
+  margin: 0 0 0.78em;
+  text-indent: 2em;
+  overflow-wrap: anywhere;
+  border-radius: 5px;
+  transition: background-color 180ms var(--ease-layout);
+}
+#prose p.dlg-line { text-indent: 1.5em; }
+#prose p.no-indent { text-indent: 0; padding-left: 2em; }
+#prose ::selection { background: var(--prose-sel); }
+#prose em { font-style: normal; font-family: var(--font-emphasis); }
+
+/* 朱批（03）正文标记：朱红设定名词 + 暖赭对话底 + 静灰行下小字 */
+.zp-noun { color: var(--zp-noun); }
+.zp-dlg {
+  background: var(--zp-dlg-bg);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.zp-q { color: var(--zp-dlg-quote); }
+.zp-under {
+  position: relative;
+  border-bottom: 1px solid color-mix(in srgb, var(--zp-note) 42%, transparent);
+  padding-bottom: 1px;
+}
+.zp-sub {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 1px);
+  font: 500 10.5px/1.2 var(--font-ui);
+  color: var(--zp-note);
+  white-space: nowrap;
+  text-indent: 0;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.85;
+}
+
+/* 边读边圈的记号：藤黄铅笔轻底 + 金褐细底线，严格 0px 盒模型占位（不加 padding/margin/border） */
+.pin-mark {
+  background: var(--pin-bg);
+  box-shadow: inset 0 -1.5px 0 var(--pin-line);
+  border-radius: 2px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.pin-mark:hover,
+.pin-mark.active {
+  background: var(--pin-bg-hover);
+}
+/* 圈画落在朱批对话上时：暖赭对话底完整保留，藤黄铅笔底与金褐细线叠在上面，两样都看得清 */
+.zp-dlg.pin-mark {
+  background: linear-gradient(var(--pin-bg), var(--pin-bg)), var(--zp-dlg-bg);
+  box-shadow: inset 0 -1.5px 0 var(--pin-line);
+}
+.zp-dlg.pin-mark:hover,
+.zp-dlg.pin-mark.active {
+  background: linear-gradient(var(--pin-bg-hover), var(--pin-bg-hover)), var(--zp-dlg-bg);
+}
+
+/* 不占正文位置的编号浮标层：落在该行文字上方的行间空白里，0px 零推挤、绝不压字 */
+#pin-badges-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.pin-float-badge {
+  position: absolute;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 13px;
+  padding: 0 3.5px;
+  border-radius: 99px;
+  background: var(--bg-panel);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--pin-line) 78%, transparent),
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+  font: 600 9.5px/1 var(--font-ui);
+  color: var(--pin-ink);
+  user-select: none;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), transform var(--motion-fast);
+}
+.pin-float-badge:hover,
+.pin-float-badge.active {
+  background: var(--slip-note-hover);
+  transform: translateY(-1px);
+}
+.pin-float-badge.has-note::after {
+  content: "";
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: var(--pin-ink);
+  margin-left: 2px;
+}
+
+/* 选区临时保持底色（打开单处改写框时保留视觉锚点，零蓝色，对话底色照旧保留） */
+.hold-sel {
+  background: var(--prose-sel);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.zp-dlg.hold-sel {
+  background: linear-gradient(var(--prose-sel), var(--prose-sel)), var(--zp-dlg-bg);
+}
+
+/* ===== 正文原处删改与打字机动画 ===== */
+/* 删去的字：淡墨灰退色 + 纤细灰划除线（零红色，绝不和朱红名词混） */
+.diff-del {
+  background: var(--del-bg);
+  color: var(--del-ink);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--del-strike);
+  border-radius: 2px;
+  padding: 0 1px;
+  cursor: pointer;
+  transition: opacity var(--motion-base) var(--ease-layout), background-color var(--motion-fast);
+}
+.diff-del.in-dlg,
+.diff-del .zp-dlg {
+  background: linear-gradient(var(--del-bg), var(--del-bg)), var(--zp-dlg-bg);
+}
+/* 新写的字：竹青松绿轻底，逐字柔和显出 */
+.diff-ins {
+  background: var(--add-bg);
+  color: var(--add-ink);
+  box-shadow: inset 0 -1.5px 0 var(--add-line);
+  border-radius: 2px;
+  padding: 0 1px;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color var(--motion-base) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+}
+.diff-ins.in-dlg,
+.diff-ins .zp-dlg {
+  background: linear-gradient(var(--add-bg), var(--add-bg)), var(--zp-dlg-bg);
+}
+.diff-ins.is-typing { cursor: pointer; }
+/* 单个新落下的字：柔和显出，不弹跳 */
+.tw-ch {
+  display: inline;
+  animation: twFade 170ms var(--ease-layout) both;
+}
+@keyframes twFade {
+  from { opacity: 0.08; }
+  to { opacity: 1; }
+}
+/* 正在落笔的极轻光标针（打字结束后立刻消失） */
+.tw-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.05em;
+  margin-left: 1px;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background: var(--status-success);
+  opacity: 0.72;
+  animation: twBlink 900ms var(--ease-loop) infinite;
+}
+@keyframes twBlink { 0%, 100% { opacity: 0.78; } 50% { opacity: 0.22; } }
+
+/* 整段多小块拆分（走查第 5 处：可单独点某一小块“保留原文 / 用新写”） */
+.diff-chunk {
+  border-radius: 2px;
+  transition: opacity var(--motion-fast);
+}
+.diff-chunk.kept-orig .diff-del {
+  background: transparent;
+  color: var(--text-main);
+  text-decoration: none;
+  padding: 0;
+}
+.diff-chunk.kept-orig .diff-ins { display: none; }
+.diff-chunk:hover .diff-del,
+.diff-chunk:hover .diff-ins {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-success) 32%, transparent);
+}
+
+/* 多处逐处收时的主次分层：当前这一处清晰突出，其余待审处退淡（点一下可切焦点） */
+#prose p.hunk-current,
+#prose .rewrite-block.hunk-current {
+  background: color-mix(in srgb, var(--status-success) 6.5%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--status-success) 6.5%, transparent);
+  border-radius: 6px;
+}
+#prose .hunk-current .diff-ins {
+  background: var(--add-bg-strong);
+  box-shadow: inset 0 -2px 0 var(--status-success);
+}
+#prose .hunk-current .diff-ins.in-dlg,
+#prose .hunk-current .diff-ins .zp-dlg {
+  background: linear-gradient(var(--add-bg-strong), var(--add-bg-strong)), var(--zp-dlg-bg);
+}
+#prose p.hunk-muted,
+#prose .rewrite-block.hunk-muted {
+  cursor: pointer;
+}
+#prose .hunk-muted .diff-ins {
+  opacity: 0.44;
+  background: color-mix(in srgb, var(--add-bg) 52%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--add-line) 42%, transparent);
+}
+#prose .hunk-muted .diff-ins.in-dlg {
+  background: linear-gradient(color-mix(in srgb, var(--add-bg) 45%, transparent), color-mix(in srgb, var(--add-bg) 45%, transparent)), var(--zp-dlg-bg);
+  opacity: 0.52;
+}
+#prose .hunk-muted .diff-del {
+  opacity: 0.34;
+}
+#prose .hunk-muted .orig-peek-bar {
+  opacity: 0.48;
+}
+#prose .hunk-muted:hover .diff-ins { opacity: 0.78; }
+#prose .hunk-muted:hover .diff-del { opacity: 0.62; }
+#prose .hunk-muted:hover .orig-peek-bar { opacity: 0.85; }
+
+/* 整段换掉时：新文先顺着读，旧文收淡折起，指一下浮看或点一下展开对照与局部保留 */
+.rewrite-block {
+  position: relative;
+  margin: 0 0 0.78em;
+  transition: background-color 180ms var(--ease-layout);
+}
+.rewrite-block > p {
+  margin: 0 !important;
+}
+.orig-peek-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+  font: 11.5px/1.4 var(--font-ui);
+  color: var(--text-muted);
+  position: relative;
+  transition: opacity var(--motion-fast);
+}
+.orig-peek-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.orig-peek-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font: 500 11.5px/1 var(--font-ui);
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.orig-peek-btn:hover,
+.orig-peek-btn[aria-expanded="true"] {
+  background: var(--wash-strong);
+  color: var(--text-main);
+}
+.orig-peek-btn svg { font-size: 11px; }
+/* 指一下即可扫一眼旧文（未固定展开时生效） */
+.orig-hover-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 32;
+  width: min(540px, 84vw);
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--slip-paper);
+  box-shadow: var(--elevation-menu);
+  font: 14px/1.75 var(--font-prose);
+  color: var(--del-ink);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(3px);
+  visibility: hidden;
+  transition: opacity 150ms var(--ease-layout), transform 150ms var(--ease-layout), visibility 150ms;
+}
+.orig-hover-pop small {
+  display: block;
+  font: 500 11px/1.3 var(--font-ui);
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+.orig-peek-wrap:not(.expanded):hover .orig-hover-pop {
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+}
+/* 点一下展开的静淡原文对照条（多意群段可单点某句留回原文） */
+.orig-drawer {
+  margin: 4px 0 7px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-main) 3.8%, var(--bg-panel));
+  box-shadow: inset 0 0 0 1px var(--divider);
+  font: 14.5px/1.8 var(--font-prose);
+  color: var(--del-ink);
+  animation: fadeSlide 150ms var(--ease-layout);
+}
+.orig-drawer-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 11px/1.3 var(--font-ui);
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.orig-chunk-btn {
+  display: inline;
+  text-align: left;
+  font: inherit;
+  color: var(--del-ink);
+  border-radius: 4px;
+  padding: 1px 2px;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.orig-chunk-btn:hover {
+  background: var(--wash-strong);
+  color: var(--text-main);
+}
+.orig-chunk-btn.kept {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 10%, transparent);
+}
+.orig-chunk-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font: 500 10.5px/1.55 var(--font-ui);
+  color: var(--text-secondary);
+  background: var(--wash);
+  vertical-align: 1px;
+}
+.orig-chunk-btn.kept .orig-chunk-tag {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 14%, transparent);
+}
+.kept-inline {
+  border-bottom: 1px dashed color-mix(in srgb, var(--pin-line) 70%, transparent);
+}
+
+/* 收下后轻轻亮一下，不再打一遍 */
+.settled-flash {
+  animation: settleGlow 680ms var(--ease-layout) forwards;
+  border-radius: 3px;
+}
+@keyframes settleGlow {
+  0% { background: var(--settle-glow); }
+  100% { background: transparent; }
+}
+
+/* 漏写一条：段落之间的“补到这里”落点槽 */
+.ins-slot {
+  height: 14px;
+  margin: -6px 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity var(--motion-fast), height var(--motion-fast);
+}
+.ins-slot:hover,
+.ins-slot.suggested {
+  height: 26px;
+  opacity: 1;
+}
+.ins-slot::before,
+.ins-slot::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--pin-line);
+}
+.ins-slot span {
+  font: 500 11.5px/1 var(--font-ui);
+  color: var(--pin-ink);
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: var(--slip-note-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pin-line) 50%, transparent);
+  white-space: nowrap;
+}
+.ins-slot:hover span {
+  background: var(--pin-bg-hover);
+}
+.ins-banner {
+  position: sticky;
+  top: 10px;
+  z-index: 25;
+  width: fit-content;
+  margin: 0 auto 14px;
+  padding: 6px 10px 6px 13px;
+  border-radius: 99px;
+  background: var(--slip-paper);
+  box-shadow: var(--elevation-menu);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 12.5px var(--font-ui);
+  color: var(--text-main);
+}
+.ins-banner b { font-weight: 600; color: var(--pin-ink); }
+.ins-banner button {
+  height: 22px; padding: 0 8px; border-radius: 99px; font-size: 12px; color: var(--text-secondary);
+}
+.ins-banner button:hover { background: var(--wash-strong); color: var(--text-main); }
+
+/* ===== 选区菜单（锁住真机 selection-menu-r3 单行 36px 样式，不重画） ===== */
+#sel-menu {
+  position: absolute;
+  z-index: 36;
+  height: 36px;
+  padding: 3px 4px;
+  border-radius: var(--radius-menu);
+  background: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-menu);
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  opacity: 0;
+  transform: scale(0.97) translateY(3px);
+  visibility: hidden;
+  transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout), visibility var(--motion-fast);
+}
+#sel-menu.open { opacity: 1; transform: scale(1) translateY(0); visibility: visible; }
+.ai-split { display: inline-flex; align-items: center; border-radius: 6px; }
+.ai-split:hover { background: var(--accent-bg-soft); }
+.ai-main {
+  height: 30px; padding: 0 6px 0 8px; border-radius: 6px 3px 3px 6px;
+  display: inline-flex; align-items: center; gap: 5px;
+  color: var(--accent-text); font-size: 13px; font-weight: 600;
+}
+.ai-main:hover { background: var(--accent-bg); }
+.ai-main svg { font-size: 14px; color: var(--accent-main); }
+.ai-caret {
+  width: 19px; height: 30px; border-radius: 3px 6px 6px 3px;
+  display: inline-grid; place-items: center; color: var(--accent-text);
+}
+.ai-caret:hover { background: var(--accent-bg); }
+.ai-caret svg { font-size: 11px; }
+.sm-pin {
+  height: 30px; padding: 0 8px; margin-left: 2px; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 4px;
+  color: var(--text-main); font-size: 12.5px; font-weight: 500;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.sm-pin svg { font-size: 13px; color: var(--pin-ink); }
+.sm-pin:hover { background: var(--pin-bg); color: var(--pin-ink); }
+.sm-sep { width: 1px; height: 14px; margin: 0 5px; background: var(--divider); flex: none; }
+.sm-btn {
+  height: 30px; min-width: 28px; padding: 0 6px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  color: var(--text-secondary); font-size: 13px;
+}
+.sm-btn:hover { background: var(--overlay-item-active); color: var(--text-main); }
+.sm-btn svg { font-size: 14px; }
+
+/* ===== 位置 1：字旁边的改写框（锁住真机改写框 + pair-light/dark 三列预设清单） ===== */
+#inline-card {
+  position: absolute;
+  z-index: 35;
+  width: min(564px, calc(100% - 24px));
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-float);
+  opacity: 0;
+  transform: translateY(4px);
+  visibility: hidden;
+  transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout), visibility var(--motion-base), box-shadow var(--motion-base);
+}
+#inline-card.open { opacity: 1; transform: translateY(0); visibility: visible; }
+#inline-card:focus-within { box-shadow: var(--elevation-float-focus); }
+
+.ic-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 8px 6px 13px;
+}
+.ic-lead { color: var(--accent-main); font-size: 15px; display: inline-grid; place-items: center; flex: none; }
+.ic-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  line-height: 22px;
+  padding: 4px 0;
+  color: var(--text-main);
+  box-shadow: none !important;
+}
+.ic-input::placeholder { color: var(--text-muted); }
+
+.ic-pill-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-button-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+  white-space: nowrap;
+  flex: none;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.ic-pill-btn:hover,
+.ic-pill-btn[aria-expanded="true"] {
+  background: var(--overlay-item-active);
+  color: var(--text-main);
+}
+.ic-pill-btn svg { font-size: 13px; }
+.ic-add-more {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-button-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex: none;
+}
+.ic-add-more:hover { background: var(--pin-bg); color: var(--pin-ink); }
+.ic-add-more svg { font-size: 12.5px; }
+
+.btn-pri {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-button-sm);
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color var(--motion-fast), opacity var(--motion-fast);
+}
+.btn-pri:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-main) 88%, var(--text-main)); }
+.btn-pri:disabled { opacity: 0.4; cursor: default; }
+
+.btn-ghost {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-button-sm);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex: none;
+}
+.btn-ghost:hover { background: var(--overlay-item-active); color: var(--text-main); }
+
+/* 锁住的三列预设清单（严格对齐 /tmp/w76-item246-r2/pair-light.png & pair-dark.png 改后）：图标 | 加粗名字 | 说明 */
+.preset-list {
+  border-top: 1px solid var(--divider);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: color-mix(in srgb, var(--bg-subtle) 42%, var(--bg-panel));
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+}
+.preset-row {
+  display: grid;
+  grid-template-columns: 18px 54px 1fr;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  text-align: left;
+  transition: background-color var(--motion-fast);
+}
+.preset-row:hover { background: var(--overlay-item-active); }
+.preset-row svg { font-size: 14px; color: var(--text-secondary); }
+.preset-row b { font-size: 13px; font-weight: 600; color: var(--text-main); white-space: nowrap; }
+.preset-row span { font-size: 12.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 单处审阅微条（紧贴改动下方，极简：收下 / 退回 / 换一版 / 挑写法） */
+.ic-review-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 12px;
+  min-height: 40px;
+}
+.ic-review-bar .meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ic-review-bar .meta .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--status-success); }
+.ic-review-bar .meta .dot.typing { background: var(--pin-ink); animation: twBlink 900ms infinite; }
+
+/* 并排挑写法（走查第 8 处：几版排在一起一眼对比） */
+.compare-grid {
+  padding: 10px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.compare-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.compare-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+body.sim-1024 .compare-cards { grid-template-columns: 1fr; }
+.cmp-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 9px;
+  background: var(--slip-paper);
+  box-shadow: inset 0 0 0 1px var(--border-color);
+  text-align: left;
+  transition: box-shadow var(--motion-fast), background-color var(--motion-fast);
+}
+.cmp-opt:hover {
+  background: var(--bg-panel);
+  box-shadow: inset 0 0 0 1.5px var(--accent-main);
+}
+.cmp-opt small { font-size: 11.5px; color: var(--text-muted); font-weight: 500; }
+.cmp-opt p { font: 14.5px/1.75 var(--font-prose); color: var(--text-main); }
+.cmp-opt .pick-lbl {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent-text);
+}
+
+/* 边读边圈：点开某处圈画记号的极轻 1 行备忘微卡 */
+#pin-note-pop {
+  position: absolute;
+  z-index: 38;
+  width: 280px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--slip-paper);
+  box-shadow: var(--elevation-menu);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  animation: fadeSlide 150ms var(--ease-layout);
+}
+#pin-note-pop input {
+  flex: 1; min-width: 0; border: 0; background: none; font-size: 12.5px; color: var(--text-main); box-shadow: none !important;
+}
+#pin-note-pop input::placeholder { color: var(--text-muted); }
+
+/* ===== 位置 2：贴着稿纸底部的“一张纸条”（安静、窄、夹便签） ===== */
+#slip-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--fade-h, 52px);
+  pointer-events: none;
+  z-index: 26;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--bg-panel) 0%, transparent) 0px,
+    color-mix(in srgb, var(--bg-panel) 62%, transparent) 24px,
+    color-mix(in srgb, var(--bg-panel) 95%, transparent) 40px,
+    var(--bg-panel) 50px,
+    var(--bg-panel) 100%
+  );
+  transition: height var(--motion-base) var(--ease-layout);
+}
+
+#slip-stage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px;
+  transition: padding-right var(--motion-move) var(--ease-layout), padding-left var(--motion-move) var(--ease-layout);
+}
+/* 避开写作景右下角圆头像（窄窗）与右侧展开的写作助手 */
+body.sim-1024 #app:not(.mode-ide):not(.comp-open):not(.plot-open) #slip-stage { padding-right: 78px; }
+#app.comp-open:not(.mode-ide):not(.plot-open) #slip-stage { padding-right: 386px; }
+body.sim-1024 #app.comp-open:not(.mode-ide):not(.plot-open) #slip-stage { padding-right: 336px; padding-left: 12px; }
+
+/* 2a. 收起态：极轻贴底纸缘小舌（无口号文字，不抢正文） */
+#slip-tab {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 48px;
+  height: 21px;
+  padding: 0 12px;
+  border-radius: 9px 9px 0 0;
+  border: 1px solid color-mix(in srgb, var(--border-color) 92%, transparent);
+  border-bottom: 0;
+  background: var(--slip-paper);
+  color: var(--text-muted);
+  font-size: 12px;
+  box-shadow: 0 -2px 10px -4px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+  transition: height var(--motion-fast) var(--ease-layout), color var(--motion-fast), border-color var(--motion-fast);
+}
+#slip-tab:hover { height: 24px; color: var(--text-main); border-color: var(--border-strong); }
+#slip-tab svg { font-size: 12.5px; }
+#slip-tab .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--pin-ink); flex: none; }
+#slip-tab .dot.ok { background: var(--status-success); }
+#slip-tab .dot.warn { background: var(--status-warning); }
+
+/* 2b. 边读边圈 / 滚走未处理：极窄的一条纸条（贴底 12px，安静不挡读） */
+#slip-ribbon {
+  pointer-events: auto;
+  width: min(584px, 100%);
+  margin-bottom: 12px;
+  min-height: 38px;
+  padding: 5px 7px 5px 12px;
+  border-radius: 11px;
+  background: var(--slip-paper);
+  box-shadow: var(--elevation-float);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: fadeSlide 180ms var(--ease-layout);
+}
+@keyframes fadeSlide {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rib-tags {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.rib-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  max-width: 148px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--slip-note-bg);
+  font-size: 12px;
+  color: var(--text-main);
+  flex: none;
+  transition: background-color var(--motion-fast);
+}
+.rib-tag:hover { background: var(--slip-note-hover); }
+.rib-tag i { font-style: normal; font-weight: 600; color: var(--pin-ink); font-size: 11px; }
+.rib-msg { font-size: 12.5px; color: var(--text-main); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rib-msg small { color: var(--text-muted); margin-left: 6px; }
+
+/* 2c. 展开态：“一张纸条”（窄、贴着稿纸、圈出来的几处像夹在纸条顶缘的便签） */
+#slip-wrap {
+  pointer-events: auto;
+  position: relative;
+  width: min(584px, 100%);
+  margin-bottom: 14px;
+  animation: slipGlide 210ms var(--ease-layout);
+}
+@keyframes slipGlide {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 纸条顶缘收起小耳 */
+#slip-fold {
+  position: absolute;
+  left: 50%;
+  top: 1px;
+  z-index: 3;
+  transform: translate(-50%, -100%);
+  width: 42px;
+  height: 16px;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid color-mix(in srgb, var(--border-color) 90%, transparent);
+  border-bottom: 0;
+  background: var(--slip-paper);
+  color: var(--text-muted);
+  display: inline-grid;
+  place-items: center;
+  transition: height var(--motion-fast), color var(--motion-fast);
+}
+#slip-fold:hover { height: 19px; color: var(--text-main); }
+#slip-fold svg { font-size: 12px; }
+
+/* 夹在纸条上方的便签条（仅在有圈画时出现，像一排轻便签夹在纸条顶边） */
+#slip-notes {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px 6px;
+}
+.slip-notes-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+body.sim-1024 .pin-slip { max-width: 196px; }
+.pin-slip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  max-width: 268px;
+  padding: 0 4px 0 8px;
+  border-radius: 8px;
+  background: var(--slip-note-bg);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--pin-line) 36%, transparent);
+  font-size: 12px;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background-color var(--motion-fast), transform var(--motion-fast);
+}
+.pin-slip:hover { background: var(--slip-note-hover); transform: translateY(-1px); }
+.pin-slip .idx { font-weight: 600; color: var(--pin-ink); font-size: 11px; flex: none; }
+.pin-slip .ex { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-main); }
+.pin-slip .nt {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 110px;
+  padding-left: 4px;
+  border-left: 1px solid var(--divider);
+}
+.pin-slip .rm {
+  width: 18px; height: 18px; border-radius: 5px; display: inline-grid; place-items: center;
+  color: var(--text-muted); flex: none;
+}
+.pin-slip .rm:hover { background: color-mix(in srgb, var(--status-danger) 14%, transparent); color: var(--status-danger); }
+.pin-slip .rm svg { font-size: 11px; }
+
+/* 纸条主体：纯净实底、少层级、留白足 */
+#slip-card {
+  border-radius: var(--radius-panel);
+  background: var(--slip-paper);
+  box-shadow: var(--elevation-float);
+  position: relative;
+  transition: box-shadow var(--motion-base) var(--ease-layout);
+}
+#slip-card:focus-within { box-shadow: var(--elevation-float-focus); }
+
+/* 纸条顶部轻状态条（仅在审阅多处 / 正在写 / 跨章确认 / 出错 / 未接模型时出现，平时不占位） */
+#slip-status {
+  padding: 8px 10px 8px 13px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+#slip-status.solo {
+  border-bottom: 0;
+  border-radius: var(--radius-panel);
+  padding: 8px 10px 8px 13px;
+}
+#slip-status[data-tone="warn"] { background: color-mix(in srgb, var(--status-warning) 7%, var(--slip-paper)); }
+#slip-status[data-tone="danger"] { background: color-mix(in srgb, var(--status-danger) 7%, var(--slip-paper)); }
+.st-row { display: flex; align-items: center; gap: 7px; min-height: 24px; }
+.st-main { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; color: var(--text-main); }
+.st-main .ell { font-weight: 500; }
+.st-acts { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.st-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--status-success); }
+.st-dot.warn { background: var(--status-warning); }
+.st-dot.err { background: var(--status-danger); }
+.st-dot.run { background: var(--pin-ink); animation: twBlink 900ms infinite; }
+
+/* 逐处审阅进度点（如 1/4 · 键盘可走） */
+.hunk-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.hunk-nav button { width: 22px; height: 22px; border-radius: 5px; display: inline-grid; place-items: center; }
+.hunk-nav button:hover { background: var(--wash-strong); color: var(--text-main); }
+
+.cross-preview {
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: var(--bg-panel);
+  font: 13.5px/1.65 var(--font-prose);
+  color: var(--text-main);
+}
+
+/* 纸条输入区：干净安静 */
+.slip-in-wrap { padding: 10px 13px 4px; }
+#slip-ta {
+  width: 100%;
+  min-height: 32px;
+  max-height: 152px;
+  border: 0;
+  background: none;
+  resize: none;
+  font-size: 14px;
+  line-height: 1.58;
+  color: var(--text-main);
+  display: block;
+  overflow-y: auto;
+  box-shadow: none !important;
+}
+#slip-ta::placeholder { color: var(--text-muted); opacity: 0.85; }
+
+/* 纸条底栏：只放当下用得到的两三样，零拥挤 */
+.slip-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 8px 10px;
+  min-height: 36px;
+}
+.slip-foot-l { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.slip-foot-r { display: flex; align-items: center; gap: 5px; flex: none; }
+.s-btn {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex: none;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.s-btn:hover, .s-btn[aria-expanded="true"] { background: var(--overlay-item-active); color: var(--text-main); }
+.s-btn svg { font-size: 13px; color: var(--text-muted); }
+.s-btn.active { background: var(--pin-bg); color: var(--pin-ink); }
+.s-btn.active svg { color: var(--pin-ink); }
+
+/* 轻范围字样（无勾选框、无 token 进度） */
+.s-scope {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 全站模型触发器（收在底栏右侧，安静克制） */
+.model-trigger {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.model-trigger:hover, .model-trigger[aria-expanded="true"] {
+  background: var(--overlay-item-active);
+  color: var(--text-main);
+}
+.model-trigger[data-fault="true"] { color: var(--status-warning); }
+.model-trigger .sep { width: 1px; height: 10px; background: var(--divider); }
+.model-trigger .star { color: var(--sky-text); display: inline-flex; align-items: center; gap: 2px; }
+
+#slip-send {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+  transition: background-color var(--motion-fast), opacity var(--motion-fast);
+}
+#slip-send:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-main) 88%, var(--text-main)); }
+#slip-send:disabled { opacity: 0.36; cursor: default; }
+#slip-send[data-running="true"] {
+  background: color-mix(in srgb, var(--status-danger) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-danger) 35%, transparent);
+  color: var(--status-danger);
+}
+
+/* 纸条向上弹层：三列预设清单 & 模型浮层 */
+#slip-preset-pop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 44;
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-float);
+  overflow: hidden;
+  animation: fadeSlide 140ms var(--ease-layout);
+}
+#slip-preset-pop .preset-list { border-top: 0; border-radius: var(--radius-panel); }
+
+#slip-model-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 45;
+  width: min(336px, 100%);
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-float);
+  padding: 6px;
+  animation: fadeSlide 140ms var(--ease-layout);
+}
+.mp-row {
+  width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 7px; text-align: left;
+}
+.mp-row:hover { background: var(--wash); }
+.mp-row[aria-current="true"] { background: var(--accent-bg); }
+.mp-row b { font-size: 13px; font-weight: 500; }
+.mp-row small { display: block; font-size: 11.5px; color: var(--text-muted); }
+.mp-row .prov { margin-left: auto; font-size: 11.5px; color: var(--text-muted); }
+.mp-think {
+  margin-top: 6px; padding: 8px 10px 4px; border-top: 1px solid var(--divider);
+  display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-secondary);
+}
+.mp-stops { display: inline-flex; gap: 4px; }
+.mp-stops button { height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; color: var(--text-muted); }
+.mp-stops button:hover { background: var(--wash); color: var(--text-main); }
+.mp-stops button[aria-checked="true"] { background: var(--bg-sidebar); box-shadow: var(--lift); color: var(--sky-text); font-weight: 500; }
+
+/* ===== 右侧「本章剧情」面板（对齐 chapter-plot-r13/a 风格，支撑第 6 项“补到这里”） ===== */
+#plot-panel {
+  width: 344px;
+  flex: none;
+  display: none;
+  flex-direction: column;
+  background: var(--bg-sidebar);
+}
+#app.plot-open #plot-panel { display: flex; }
+body.sim-1024 #plot-panel { width: 288px; }
+.pl-hd {
+  height: 46px; flex: none; padding: 0 10px 0 14px; display: flex; align-items: center; gap: 6px;
+}
+.pl-hd h3 { font: 600 15px var(--font-display); margin-right: auto; }
+.pl-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 16px; }
+.pl-sheet {
+  background: var(--bg-panel);
+  border-radius: 12px;
+  box-shadow: var(--paper-lift);
+  padding: 12px 12px 10px;
+}
+.pl-ch-hd {
+  display: flex; align-items: baseline; gap: 7px; padding-bottom: 10px;
+  border-bottom: 1px solid var(--divider); margin-bottom: 6px;
+}
+.pl-ch-hd small { font: 500 12.5px var(--font-prose); color: var(--text-muted); }
+.pl-ch-hd b { font: 600 16px var(--font-display); }
+.pl-beat {
+  display: flex; align-items: flex-start; gap: 9px; padding: 8px 6px; border-radius: 8px;
+  transition: background-color var(--motion-fast);
+}
+.pl-beat:hover { background: var(--wash); }
+.pl-dot {
+  width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex: none;
+  background: var(--accent-main);
+}
+.pl-beat.missing .pl-dot {
+  background: none; box-shadow: inset 0 0 0 1.5px var(--status-warning);
+}
+.pl-beat-txt { flex: 1; min-width: 0; }
+.pl-beat-txt p { font-size: 13px; line-height: 1.55; color: var(--text-main); }
+.pl-beat-txt small { display: block; font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+.pl-beat.missing .pl-beat-txt small { color: var(--status-warning); }
+.pl-add-btn {
+  margin-top: 6px;
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pl-add-btn:hover { background: var(--accent-main); color: var(--text-inverse); }
+
+/* ===== 右下角写作助手圆头像 & 展开面板（写作景浮窗 / IDE 右栏） ===== */
+#wc-capsule {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 34;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  padding: 5px;
+  background: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-float);
+  display: inline-grid;
+  place-items: center;
+  transition: transform var(--motion-base) var(--ease-layout);
+}
+#wc-capsule:hover { transform: scale(1.06); }
+#wc-capsule img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; display: block; }
+#app.mode-ide #wc-capsule,
+#app.comp-open #wc-capsule,
+#app.plot-open #wc-capsule { display: none; }
+
+#wc-panel {
+  position: absolute;
+  right: 12px;
+  top: 54px;
+  bottom: 12px;
+  width: 362px;
+  z-index: 35;
+  border-radius: 15px;
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-float);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+#app.comp-open:not(.mode-ide):not(.plot-open) #wc-panel { display: flex; }
+body.sim-1024 #app.comp-open:not(.mode-ide):not(.plot-open) #wc-panel { width: 316px; right: 10px; }
+#app.mode-ide #wc-panel {
+  position: relative; inset: auto; width: 316px; flex: none;
+  border-radius: var(--radius-panel); box-shadow: var(--shell-island-shadow); display: flex;
+}
+#app.mode-ide.plot-open #wc-panel { display: none; }
+body.sim-1024 #app.mode-ide #wc-panel { width: 268px; }
+.wc-hd { height: 44px; flex: none; padding: 0 10px 0 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--divider); }
+.wc-chip { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 2px 10px 2px 3px; border-radius: 99px; background: var(--bg-subtle); font-size: 13px; font-weight: 500; }
+.wc-chip img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+.wc-msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.wc-bub { border-radius: 11px; padding: 9px 12px; font-size: 13px; line-height: 1.65; background: var(--bg-subtle); }
+.wc-bub.user { background: var(--accent-bg); align-self: flex-end; max-width: 90%; }
+.wc-bub small { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
+.wc-comp { margin: 8px 12px 12px; border-radius: 11px; box-shadow: 0 0 0 1px var(--border-color); background: var(--bg-input); padding: 9px 11px; font-size: 12.5px; color: var(--text-muted); }
+
+/* IDE 状态栏 */
+#statusbar {
+  height: 24px; flex: none; display: none; align-items: center; gap: 14px; padding: 0 12px;
+  font-size: 11.5px; color: var(--text-muted); border-top: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+}
+#app.mode-ide #statusbar { display: flex; }
+#statusbar .sp { margin-right: auto; }
+
+/* Toast */
+#toast {
+  position: fixed; left: 50%; top: 44px; transform: translate(-50%, -6px);
+  background: var(--text-main); color: var(--text-inverse); font-size: 12.5px;
+  padding: 7px 14px; border-radius: 9px; z-index: 200; opacity: 0; pointer-events: none;
+  transition: opacity var(--motion-base), transform var(--motion-base);
+}
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<!-- 离线 Lucide 图标集 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-feather" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1zM16 8L2 22m15.5-7H9"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 2v8l3-3 3 3V2"/><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></g></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="6" height="6" x="16" y="16" rx="1"/><rect width="6" height="6" x="2" y="16" rx="1"/><rect width="6" height="6" x="9" y="2" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3m-7-4V8"/></g></symbol>
+  <symbol id="i-columns" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18m6-18v18"/></g></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4m2-2h-4"/></g></symbol>
+  <symbol id="i-drama" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 11h.01M14 6h.01M22 5c0 9-4 12-6 12s-6-3-6-12q0-3 6-3c6 0 6 1 6 3"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1"/></g></symbol>
+  <symbol id="i-panel-left" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></g></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2 5h20M6 12h12m-9 7h6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-ellipsis" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></g></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chev-up" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="i-chev-left" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></g></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></g></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></g></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-bold" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></symbol>
+  <symbol id="i-italic" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 4h-9m4 16H5M15 4 9 20"/></symbol>
+  <symbol id="i-baseline" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 20h16M6 16l6-12 6 12M8 12h8"/></symbol>
+  <symbol id="i-highlighter" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></g></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v6m-3-3h6"/></symbol>
+  <symbol id="i-columns2" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></g></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14"/></symbol>
+  <symbol id="i-locate" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M2 12h3m14 0h3M12 2v3m0 14v3"/><circle cx="12" cy="12" r="7"/></g></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20V10m6 10V4M6 20v-4"/></symbol>
+  <!-- 预设清单图标（严格对齐 pair-light.png / pair-dark.png） -->
+  <symbol id="i-expand-v" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M4 12h16M12 3v6m0 6v6m-3-15 3-3 3 3m-6 12 3 3 3-3"/></symbol>
+  <symbol id="i-shrink-v" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M4 12h16M12 3v5m0 8v5m-3-11 3 3 3-3m-6 8 3-3 3 3"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21M22 21H7M5 11l9 9"/></symbol>
+  <symbol id="i-thermo" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></symbol>
+  <symbol id="i-waves" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M2 12v1m4-5v9m4-12v15m4-12v9m4-5v5m4-3v1"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><rect width="7" height="14" x="3" y="5" rx="1.5"/><rect width="7" height="14" x="14" y="5" rx="1.5"/></g></symbol>
+</svg>
+
+<!-- 顶部演示条（覆盖 9 条场景 + 语速 + 视图/明暗） -->
+<div id="demo" role="region" aria-label="原型演示状态">
+  <div class="dg" id="demo-sc">
+    <button data-sc="idle" aria-pressed="true">常态</button>
+    <button data-sc="one" aria-pressed="false">1 圈一处</button>
+    <button data-sc="two" aria-pressed="false">2 再圈一处</button>
+    <button data-sc="read-circle" aria-pressed="false">3 边读边圈</button>
+    <button data-sc="review-multi" aria-pressed="false">4 逐处收/留部分</button>
+    <button data-sc="compare" aria-pressed="false">5 挑写法</button>
+    <button data-sc="missing-beat" aria-pressed="false">6 补漏写</button>
+    <button data-sc="no-sel" aria-pressed="false">7 没选字开</button>
+    <button data-sc="scrolled" aria-pressed="false">8 滚走小条</button>
+    <span class="dsep"></span>
+    <button data-sc="cross" aria-pressed="false">跨章</button>
+    <button data-sc="error" aria-pressed="false">出错</button>
+    <button data-sc="nomodel" aria-pressed="false">未接模型</button>
+  </div>
+  <div class="end">
+    <button id="btn-speed" data-tg="speed" title="切换逐字出速度">打字：正常</button>
+    <button id="btn-comp" data-tg="comp" aria-pressed="false">助手</button>
+    <button id="btn-1024" data-tg="1024" aria-pressed="false">1024</button>
+    <button id="btn-ide" data-tg="ide" aria-pressed="false">IDE</button>
+    <button id="btn-dark" data-tg="dark" aria-pressed="false">暗色</button>
+    <button data-tg="reset">复位</button>
+  </div>
+</div>
+
+<!-- NeuroBook 壳 -->
+<div id="app">
+  <header id="top"></header>
+
+  <div id="body">
+    <nav id="actbar" aria-label="活动栏" hidden>
+      <button class="ib" aria-current="true" title="文件" data-toast="文件资源管理器"><svg class="i"><use href="#i-folder"/></svg></button>
+      <button class="ib" title="设定" data-toast="世界设定"><svg class="i"><use href="#i-book"/></svg><span class="badge">9</span></button>
+      <button class="ib" title="大纲" data-toast="章节大纲"><svg class="i"><use href="#i-filter"/></svg></button>
+      <button class="ib" title="字数" data-toast="字数统计"><svg class="i"><use href="#i-chart"/></svg></button>
+      <span class="sp"></span>
+      <button class="ib" title="设置" data-toast="软件设置"><svg class="i"><use href="#i-settings"/></svg></button>
+    </nav>
+
+    <aside class="isl" id="dir" aria-label="目录"></aside>
+
+    <main class="isl" id="main">
+      <div class="strip" id="strip" role="tablist"></div>
+
+      <div id="paper">
+        <div id="sheetp">
+          <div id="prose-wrap">
+            <!-- 补漏写的一条时顶部的极轻落点引导条 -->
+            <div id="ins-banner" class="ins-banner" hidden></div>
+            <!-- 稿纸正文 -->
+            <div id="prose" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="正文"></div>
+            <!-- 0px 不占位圈画编号浮标层 -->
+            <div id="pin-badges-layer" aria-hidden="true"></div>
+          </div>
+          <!-- 选区菜单（锁住真机样式） -->
+          <div id="sel-menu" role="toolbar" aria-label="选区操作"></div>
+          <!-- 位置 1：字旁边的改写框（锁住真机改写框样式） -->
+          <div id="inline-card" role="dialog" aria-label="行内改写"></div>
+          <!-- 圈画记号单行备忘微卡 -->
+          <div id="pin-note-pop" hidden></div>
+        </div>
+      </div>
+
+      <!-- 底部全宽纸面自然淡出层（0px 不推正文，不露半截字） -->
+      <div id="slip-fade" aria-hidden="true"></div>
+
+      <!-- 位置 2：贴着稿纸底部的“一张纸条” -->
+      <div id="slip-stage">
+        <!-- 2a. 收起态小舌 -->
+        <button id="slip-tab" type="button" title="展开底部纸条 (Ctrl+J / Ctrl+L)">
+          <svg class="i"><use href="#i-sparkles"/></svg>
+        </button>
+
+        <!-- 2b. 边读边圈 / 滚走未处理时的极窄一条 -->
+        <div id="slip-ribbon" hidden></div>
+
+        <!-- 2c. 展开的“一张纸条” -->
+        <div id="slip-wrap" hidden>
+          <!-- 夹在纸条顶缘的便签们 -->
+          <div id="slip-notes" hidden></div>
+
+          <div id="slip-card" role="region" aria-label="底部行内编辑纸条">
+            <button id="slip-fold" type="button" aria-label="收起纸条" title="收起 (Esc)">
+              <svg class="i"><use href="#i-chev-down"/></svg>
+            </button>
+            <div id="slip-status" hidden></div>
+            <div class="slip-in-wrap">
+              <textarea id="slip-ta" rows="1" placeholder="交代这一章要改什么，或在光标处接一句…"></textarea>
+            </div>
+            <div class="slip-foot">
+              <div class="slip-foot-l">
+                <button id="slip-preset-btn" class="s-btn" type="button" aria-expanded="false">
+                  <svg class="i"><use href="#i-bookmark"/></svg><span>预设</span>
+                </button>
+                <button id="slip-circle-mode" class="s-btn" type="button" title="开启后选中文字直接圈起来，不弹框打断阅读">
+                  <svg class="i"><use href="#i-pen"/></svg><span>连圈</span>
+                </button>
+                <span id="slip-scope" class="s-scope"></span>
+                <button id="slip-new-topic" class="s-btn" type="button" hidden>换个话题</button>
+              </div>
+              <div class="slip-foot-r">
+                <button id="slip-model-btn" class="model-trigger" type="button" aria-expanded="false"></button>
+                <button id="slip-send" type="button">生成</button>
+              </div>
+            </div>
+            <div id="slip-preset-pop" hidden></div>
+            <div id="slip-model-pop" hidden></div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 右侧「本章剧情」面板（用于走查第 7 处“漏写的一条 → 补到这里”） -->
+    <aside class="isl" id="plot-panel" aria-label="本章剧情"></aside>
+
+    <!-- 写作助手（写作景浮窗 / IDE 右岛） -->
+    <aside id="wc-panel" aria-label="写作助手"></aside>
+  </div>
+
+  <!-- 写作景右下角：写作助手圆头像胶囊 -->
+  <button id="wc-capsule" type="button" aria-label="展开写作助手 · 星璃" title="展开写作助手 · 星璃">
+    <img id="wc-avatar-img" src="" alt="星璃">
+  </button>
+
+  <footer id="statusbar">
+    <span>星璃 · 待处理 2</span>
+    <span class="sp"></span>
+    <span class="num" id="st-words">今日 0 字 · 550 字</span>
+    <span>故事线：跟着当前章</span>
+    <span>6 个服务运行中</span>
+  </footer>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const LYRA_AVATAR = "data:image/webp;base64,UklGRvIQAABXRUJQVlA4IOYQAADQPQCdASqAAIAAPmEoj0UkIqEXS5YoQAYEsgBfIxisX04zZ8sfujFPl/Pv+jPbdeY79nvVj9Kv9v9IDqZfQp6XL+5edvg7XGr9h4S+JX2Vna41+x7Ua+Y/eD+D5od8fy11CPaO8LgB+vXflapXhv2AP1i9Mv+R4WvpnsB/qH0ddBz1/7CX67dbhltoo11HhJ0FWV9bcj0Gw/P8WAadRZAde84l/ZdtD/b7dol/0yJz5YQ8tqx6OrQAG3+yCvawZZiQ22L78Jga1N7AfKg6drEJVieTRGCyPziK5jH3fbXeFgkHAmnhHUAfk2HMiJ9JxUxHnf1XOzAlLlWYcyIWsON3xDN5GdYOiDlrt246EVhUkX/nTu0ja7gbatnXkE/Z5E+dnHQhwCJxZ81hnLYRbqdr0iAuen0dorl/6dv8SKDltm4xIfyuc5P1f0sQPvAe/qbA0SXBWTB5lUo9u6bVxWDNEcQRsWm75YD3DcH6eVr5uGPSD5g+3znzZ50njJg/iqFOoTkG2HMsvX9u9vCeeZIj0haaAVXttBs+5EVJPwI5nNy1NtFxcg/IA2Hgq7T8TpjVmL+20j/rnPuW39a0PKpIMTTyHpZ8N+G6bTMXh2GxgYDhWG9Q2cj8urClDm0HY5F7K4Pcc8RkehKNkRU6MZR3nqorFytzAAD+/+44ZPYlG+By2md5CyrIRMPny46ySt+9yEunMk7opT5auy9RbnAF8bErblEitExdArRy12x/Bm8gxlqnfkQe+miyFtfJHIadpY0trNs6hvzUuKVTQG6733nP2Ck0ub2jO9GnwsA6pgf6faAHiIvybaos6qvD91M+sMi7rU+NfDvPr3iJhrgT79YG/acAGmXZvXYMirySdtvumcvBL9VdmzMsWdH4vnOJAgwYlOLkb61enzrnJ0j/brOTDrYao6oCiQ9UoGmUmm2ec/R3Gfdg5BFVsSa4I+StNWbX3MTAah7cNpDOLY2H0iru9Kn4/1s7euFz/z4igD2qZn9mqQXcWiOEHN6hrkPkCEsvaPoMFAsFz5Dvj1H1I+Az5WAITBxcoSIF6FhdakobnoHINVZ44kjZbOy4sxLRd5Lu0AhR+HH3DI4s7zozUMsOni+dmfmb1VX9tUTWnfmZcZ4Pqo3brlv/VhA7//2I4NheW3EcnlpifqN+ZTBJ5mxUcBKTlchEnPT+7YOrvM/XWnsqbG6MmdOK4ecRn/e0dbfmf0yL/0706GrjU6bqcycIRYoC8ZI7p6pvQvY2fvt88u/9fWTfidSADwjczcSctl3LzSVL2mxLxnACdCH7cMyKC4Nv2+NGjufwhYC/hIA0D6sdLarif8dCIvrIa4+nAziX25ogjVe53s6RSc61R1Qo/QhZLVcU/OMX7WTuNij0+Np/f6W6pdTUx+DkwtJ3Ey38KHOeC8M9I9Rqho1nIESKwHI6Ph/8b0xyxk01sq+VjJn/Fuu1SiLQ6LBcP4BmciddLk5iHdQsfF/GmlN5MgoxFP4UEdOtWeNmPbzzI+vKJ+rxypqm+UHPcup3fm/o6CZCF3s8fd9iWmMT34geScr67TcT80V0rCABHH9WRC8LTzapXV36gDgdthfzcraxHnXFAilRt1MSF1aAQYwQ3MxOL7MLNJWwWnwszDXDe/3wctFK6bgsOELKm3XHYs1+Wxu23uh6P91aOkYr1qix1Fa5dy4tIfVEMsQLzhtt5UqtIXe8GxVlmpU/hLrFqwYqUlZkLAe3PiAos1UQYnyAS23OlFRuGlUKgPJlwUe4t4obwveobs0E90iLRE0IKFOvXn5kWX//duee2w3nBjsO5UO9/u/8s3DbHBGRomSgHAXYoaiUhaH2i8ZhBY6Zh9e1kQeAgJ6JW4n0CtEpGvobvZBSDY6noPWd7zqkqQD/GLsY+HL8VFniMQplAk648ces6G6z80KhgodPHMLFAppcYmyUe+7TQ4jJGZwWSA+AtceJYAUbtaXzR95aH9JDiWW8kWPJzSQ0FzkSNs8/q5an3oX+/zNXqiQ8/vPZdtH0wQnAn1GEuGDoXpqSLuCn7xjB9TH04cFxsHSDporJqXWb4JU6hOIAtYcOeqPrImmo0Qs2dwk7f8KhmHyT9r4Ru2LzrrLJ0PpMIcmTWovilGwSv1+b99x4FX/jPCYm5hw/sWrtk+3vkmAUMg0ldJUlIMrp4SuOc8obMXwGN/t/cij01HxuKsMt9Yb3D/MIQdIfuO9kGbcXziu2IKbEk5m3OfO8d7QlqgIKQ023hpKwPnDFzhGDRDl18/88InMqWpOet2rkqxUvHLwhPZlthGyJuHOVuUUeXWx0H33/uBnNjJi4lJMU0KfosRFwhtZXBqgZQ6FlzMiAiZiQR45+UUHqEl09XVEb8uiv+P0BvMJTWgnLepTIrFZe8h9PzoDwV08jttfvFZLf9ZPWAAp85kKCZVutGfX11zBmDz/90hEplDH3WQQdfenmBiCefyPXVDP1eWQlivOK4zKkKg5GwnvMAv8hiEEjbLOINQCv0NWFDia+7G+sQf1kk1bt5EtR/nbd3+ZeAheWNJWq1zKl/3h7G9hPWYAmiTD5VE3hxsDaVounqpxBixtht6vtWmWI90fot4xGT7Pp6qSUYCg6gcu1+JHlz7Ao8OZL+JhASuBRL4Wd879qvhLvDPkAwcWgJNOdFkqrIyK5JoUYp5uj6kkwCz92nbuFxTiZV1DzTqd6hi8MmZ1YzkMlKrhQgahEc0HywelykAnOI6UKKFZ4Dp2NHL3lboiJZhlWCBDSWglw71c74OiJtP888tIfUYUQXtwhfP/yYsbgzXeA/2bpxD9KgJIxow0o6k6SswawmhQIzVmtDLkqfhTvaEclTm88KqEdK6iaHifCMRG/Y9kh8upWoYyfZ4ki7Zb9uaXnTO2mrAbGq5OZ0l0e64kAhG29mEsx6HOFBFsolblSDXo1CCW+w76C1GtGwQkvKvDfmYOaZL2pi3rksWGhZQ2T7nU60MP1/ub4IukJR06XBl5E8K5HSNgLRSs+JKH2erPyvkYxIW0BgrY2mB9XHJkXKz5qf3s4JOPb0gUJX2JeSjZHuSIlq8/HLtfWpf6H2DSsCg+gMTD1dMgo/Qj4jyrZq17zF9Weuox4Jqbp3d0xmGhYybuuX69YKsotWOyOE6ci30bx5WHcIj89QkALzHNgH6OCqtOKd/cCPOsfxxBubTUZIKVqodCoaJa8gFkqsFWU0/9ggBHkYT2cT/KVjkdSd9gREL72wBDGNjx2rlXdqGzOWgW4AubAtZcMAlDDOkZ11hr47kIqxXC4LUnMyzCM9MbAdry/UWEuu4BlUwvNIGIiHYxq2cElotyMdibXoO07Uriy6h3E0wFZoa4TXWSfWMu3HoxR3kSYKrTTss5qZ6VVj+ugUHG4ENILb6ZBdnTPzveOXx2eQ/K2FR4/IaX3uZueAwaniuMlBv9JaLQUprc61DOYb2wcsyXbNQ2WRzpVSKJpRtQT0JE8pjHMcaaNEe57G/9SZ0lDaFnU7OR9MePWhvZCJgawGUF4+W6ojiPQ2Ipd0G/qpPuYwwzFPFQVM0rBbT11b3vhMkMpAbZaV3ef9gPo811KJVSUTCSyHYe4fhyPmds2pJQiuhGCRoTFjpwimTPeCYJwPANpS/KPBOaSw2SOUA15O5otqe37jWiY4Vs1YXj3CRmokW8AMBRvL/6jLbd/1D+9/CmdKcdNEk49LJfNfFR88KET2zS8ANuo/aRJtuLtpSP/enibO5yj2PPHRTm5eOE6PjdBsuwJD0hB3IC3+8GxEYFPi7mgVgK46iInFkg0wPLNe+gpne7Y3FZNCldEFJxaanh70LsebNThExPGhGhzlXR8bK0NTiPuw2GS0G7q1pa2kY5jBZMfsLaXxfbFwTEmsEXstnRPIwMLaSFv9lMLQsnfnLoWNWQLwWM2H887mY7Q49dv2aTK5x7enakOLUee5wEjg5gFlGOtLLFxZPfyETUe6U8cYZAyNVMWDDt5SP3UTfKs83N/uCrejyxsUNN/mHFFhAbmz7NPqhqxLetwvjiW+DUgfhuqgYg0wQuO+9+faaaMmXIxCF6r923eV/d0izkMypvHhuufbWn0fCEVrjUjQ6J5hiupOuXvy8pH3/2RpwirkNUnvxHpRjPXSkJHmE/GhHQ8zUFjpLENWJW110ylQsn47p/3Q2Pyz4kP5jT5SYbllEmtjoUMBPf6P0TiO1xQTznYkRpt7BzOmX1vQWBSUKIRJaVZXlHNkzWXHtHQxeyvZs5AHNHbT56VptiSU5l4+4r3qNoT7wlpF6JEMGjY2Cf5xiZUw9prdBQ1YYc6L+osC6/10BILHVTHNoqfuoh+FHkDkYpyI2SzukE4bu9lZ40aQ89xrXNeNg2qrEi3Gcp9muxg/ODCYrNYsSjppQAfWPgvTTHIWbAnGTyYdVUlb2wzpx25H9RLevrufOYf3Z6/oTVlhIIX7FiQchrbX/eZqMPxVLKtgJ1jqkbqRBIxErLX1DD3WYDJ+kcXTOf9EcLb+cHiSou/JdosGsj8IbrWyQu80EwnSiWiA5rsgzqV2OLT0ZTOA2+Ni6w0ltBgK7ZKildhvyMTXnS3H6z/lXFXX8I+8vI3GqrZqnvz82lEOyulqfGfZMVUzVwHTqyOOSnlKkxNawoik6pZVNYY02kkLhqz8vkG0wdgIgQZncrlF8DDT7qeoFJYKdkzV9b/zndBugybVX1zUp7izFN49HECmjwum0Rp8sgoGQld3Br6b26Vop5Bqdj3widefZCBv1u0wlGywJ/ByVxDAmj3UjJrmkjjq0CoNltAEqimaqVlF0wVb31CNUdx3+9qWuSPcUhKA0gOOWbrKGRrBEp6x4xEVFvh2nKk/RYo8EBXoKQGs7IoIIPwMsLh1lZ6M+m3JintaMvmRztbIcAbz42MeJxSy7A2LymJIwXQVTKiDi/AgkvV0A5nMHhW4O0UVyi+wjiv4p6Pya3C3hLkhLeMyhmS9AYvpMHAwPVkqm1blDV7FEM6HE/KceMdTJSCYeAmLGFT/FS1lFPJNrjg2zaHAtwYror1lVBFKQ0d4pkp0H3xDFiNYGG43N8eHEv+Cl4u7zid5EpYOC5cXroGxYFuhvOG8o3ZhtSGavGeXHMLEScnpZZtV/Ff6WKZn/mhBbYn/Nklj1UiL3BReZiZSSJeu6bwQpU544uJkwrAlOafQC1pJcPtoAqCxRvQdrAFByctLXYOPx4g/LM2TKi15I+D1LIc2SAf70vM1ph5eC1OZzcmjxCy9EdIJZ/kxLPEF2U+rE5mR6FZp1z7OSVeq8+d9L949VBF7hsyyNWWHGQwDmkj4ZKT1kqZg11bVe0ZZBOOCNYbj89vw6/3hsu86rZR1KPMzX22ptbzp1Xkv4B1Mqn3BKtRqiaFFsxQeGACU4af99cBHFE2HTvJWVDCTmrwXfR3fNpJ/1J5o46/elOFeYQ/22IcC3sqLpOwWQzfVg2TPkgQi4cwNb3kWHWddpwAbcXCvPVYvDu0MTWNIRXVzHmnYFXnIwl0tFREkstqn+EO6nJzxeswCXZlsc4UhUAA/HzLlwa06wEm52TW6kRFVA4eGEGTFXhr/lhNcIyft5TOchSlK3Xj2FpwnFIRW7cRd6G6A3RqeiNFusHV/XXC3PMe/IwBp9H52RWWsz/SY3uTjhzH95X17U24xcQ4m75P0W/88arz71XFzZzNYthweaCgtlACG2HDOzyxmVtziOiN+lCvFkb4VT7i1LJAjicB9qspeaCduJqCWiDbjJUQ4qsQAAA=";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const ic = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function starSvg(level) {
+    const r = level === "high" ? 6 : level === "medium" ? 5.5 : 4.8;
+    const k = r * 0.22;
+    const d = `M8 ${8-r}L${8+k} ${8-k}L${8+r} 8L${8+k} ${8+k}L8 ${8+r}L${8-k} ${8+k}L${8-r} 8L${8-k} ${8-k}Z`;
+    return `<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="var(--sky-gold)"/>${level !== "low" ? `<circle cx="13" cy="3.2" r="1.1" fill="var(--sky-hot)"/>` : ""}</svg>`;
+  }
+
+  /* ===== 锁住的 5 条预设（严格对齐 pair-light/dark.png：图标 + 加粗名字 + 说明，点选只填字） ===== */
+  const PRESETS = [
+    { id: "expand", icon: "expand-v", name: "扩写", desc: "写得更展开，补上动作、神态与感官，情节不变", fill: "写得更展开，补上动作、神态与感官，情节不变" },
+    { id: "short", icon: "shrink-v", name: "短一点", desc: "删掉多余修饰与解释，句子收短，节奏更紧", fill: "删掉多余修饰与解释，句子收短，节奏更紧" },
+    { id: "deai", icon: "eraser", name: "去 AI 味", desc: "去掉书面腔、排比和总结句，换成具体动作与日常口吻", fill: "去掉书面腔、排比和总结句，换成具体动作与日常口吻" },
+    { id: "cool", icon: "thermo", name: "冷一点", desc: "压低情绪温度，克制留白，不直接点破心理", fill: "压低情绪温度，克制留白，不直接点破心理" },
+    { id: "tone", icon: "waves", name: "换语气", desc: "换一种语气：", fill: "换一种语气：" }
+  ];
+
+  const MODELS = [
+    { id: "role:main", name: "主力", bound: "Claude Sonnet 4", desc: "日常改稿与润色" },
+    { id: "role:fast", name: "快模型", bound: "Gemini 2.5 Flash", desc: "短句微调，响应更快" },
+    { id: "role:deep", name: "长考", bound: "Claude Opus 4", desc: "多处对照与跨章一致" }
+  ];
+  const THINK_LEVELS = [
+    { id: "low", label: "低" },
+    { id: "medium", label: "中" },
+    { id: "high", label: "高" }
+  ];
+
+  /* ===== 真实《星瑕》章节（正常目录顺序：01 → 02 → 06，默认打开第 6 章《雨檐》） ===== */
+  const INITIAL_CHAPTERS = [
+    {
+      id: 1, no: "01", file: "00001-好哥哥真难当.md", title: "好哥哥真难当", vol: "第一卷 · 伪装日常",
+      beats: [
+        { id: "c1b1", text: "早餐煎蛋，星瑾还在生气出门", done: true, para: 2 },
+        { id: "c1b2", text: "回房松开认知滤镜，在阳台翻书", done: true, para: 7 }
+      ],
+      paras: [
+        "锅里的蛋煎得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，又倒了一杯热牛奶放在旁边。",
+        "“吃完再走，今天降温。”",
+        "星瑾坐下来，看了一眼盘子，没动筷子。“我说过不吃煎蛋。”",
+        "“上周你还说想吃。”",
+        "“上周是上周。”她把牛奶喝了一半，拎起书包往门口走，“晚上不用等我。”",
+        "门关得不重，屋里却一下子静了。星瑕站在桌边，看着那只没动过的煎蛋。",
+        "哥哥真难当啊。",
+        "书桌上放着一本《如何做个好哥哥》，书脊还是新的。星瑕把它抱到阳台，在藤椅上坐下。"
+      ]
+    },
+    {
+      id: 2, no: "02", file: "00002-用钱说话.md", title: "用钱说话", vol: "第一卷 · 伪装日常",
+      beats: [
+        { id: "c2b1", text: "银行办卡，去街角蛋糕店订草莓蛋糕", done: true, para: 1 },
+        { id: "c2b2", text: "星瑾拒绝零花钱，气回房间", done: true, para: 4 }
+      ],
+      paras: [
+        "星瑕决定从第二条开始。用钱说话，这条最简单。",
+        "下午她出了一趟门。先去银行办了一张卡，存进两万联邦币，又绕到街角蛋糕店。那是星瑾小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给星瑾”。",
+        "晚上七点，星瑾进门，看见桌上的蛋糕，和压在蛋糕旁边的那张卡。",
+        "“这是什么？”",
+        "“零花钱。”星瑕说，“以后想买什么就买，不够再跟我说。”"
+      ]
+    },
+    {
+      id: 6, no: "06", file: "00006-雨檐.md", title: "雨檐", vol: "第一卷 · 伪装日常",
+      beats: [
+        { id: "b1", text: "放学下雨，星瑕在校门口撑伞等星瑾", done: true, para: 1 },
+        { id: "b2", text: "两人合打一把伞往回走，一路别扭", done: true, para: 4 },
+        { id: "b3", text: "路过街角蛋糕店，星瑾多看了一眼橱窗", done: false, para: null },
+        { id: "b4", text: "小区门口起风，星瑾口硬心软", done: true, para: 5 },
+        { id: "b5", text: "进楼道换鞋上楼，彗发消息问到家没", done: true, para: 8 }
+      ],
+      paras: [
+        "窗外的雨从下午四点一直下到傍晚，细密的雨丝斜斜织成一片灰蒙蒙的帘子，打在教学楼的玻璃上发出沙沙的响声，屋檐下的水洼一圈一圈漾开涟漪，空气里弥漫着潮湿的泥土气味，连远处的路灯都在雾气里晕开了一团朦胧的黄光。",
+        "放学铃响过十分钟，星瑕在校门口等到了星瑾。他快步迎上去，把那一只拿在手里的伞往妹妹那一边进行了一定程度的倾斜，好挡住斜飘过来的雨点。",
+        "“老哥，你怎么又站在门口等。”星瑾低头理了理书包带子。",
+        "“下这么大雨，我只带了一把伞，走吧。”星瑕说，顺手替她拎过湿了一角的画袋。",
+        "两人并肩沿着人行道往回走。先过了学校南门的路口，又经过街边亮着暖白灯光的便利店，在第二个十字路口等了一个漫长的红灯，直到绿灯亮起才继续迈步。星瑾故意踩进路边浅浅的水洼里，溅起一点水花，眼睛却一直盯着地面。",
+        "走到小区铁门前，风突然吹歪了伞沿。星瑾抬头看了他一眼，轻声说：“我真的好担心你呀，淋湿了会感冒的。”",
+        "进了楼道，星瑾抖落肩上的水珠，顺手收起自己的伞，靠在墙边换鞋。",
+        "她什么也没说，先上了楼。",
+        "星瑕把伞立在门廊下，手机在兜里震了一声。彗发来一条消息：“您今天到家了吗？明天的事我已经替您记下了。”"
+      ]
+    }
+  ];
+
+  /* 朱批（03）设定名词表 */
+  const NOUNS = ["星瑕", "星瑾", "彗", "街角蛋糕店", "青檐蛋糕店", "《如何做个好哥哥》", "认知滤镜"];
+  const NOUN_RE = new RegExp(`(${NOUNS.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
+
+  /* ===== 应用状态 ===== */
+  const state = {
+    dark: false,
+    ideMode: false,
+    narrow: false,
+    sideHidden: false,
+    compOpen: false,
+    plotOpen: false,
+    chId: 6,
+    chapters: structuredClone(INITIAL_CHAPTERS),
+
+    /* 打字速度：normal (28ms/字) | slow (90ms/字) */
+    speed: "normal",
+
+    /* 一个行内编辑器，两个位置：
+       mode: "idle" | "inline" (字旁边，选 1 处) | "slip" (底部纸条，选 ≥2 处或没选字) | "ribbon" (边读边圈或滚走小条) */
+    mode: "idle",
+    circleMode: false, // 连圈模式：拖选直接圈起来，不弹大框
+    pins: [], // [{ id, chId, paraIdx, start, end, text, note }]
+    activePinPopId: null, // 点击圈画记号打开的单行备忘微卡
+
+    /* 单处选中态（Position 1） */
+    inlineSel: null, // { chId, paraIdx, start, end, text }
+    inlineInput: "",
+    inlinePresetOpen: false,
+
+    /* 底部纸条态（Position 2） */
+    slipInput: "",
+    slipFollowUpOpen: false,
+    slipPresetOpen: false,
+    slipModelOpen: false,
+    modelKey: "role:main",
+    thinking: "medium",
+    noModel: false,
+    errorMsg: "",
+    turns: 0,
+    scopeMode: "chapter", // "chapter" | "cursor"
+    cursorParaIdx: 4,
+
+    /* 漏写一条：正等待在正文指位置 */
+    insertingBeat: null, // { beatId, text }
+
+    /* 正在改 / 待审阅的改动（画在正文原处，收下以前不算进正文）
+       hunks: [{ id, chId, paraIdx, kind: "replace"|"insert", chunks: [{ orig, next, keptOrig }],
+                 typedLen, totalLen, typing, status: "typing"|"pending"|"accepted"|"rejected",
+                 alts: [ { label, text } ], altIdx, compareOpen }] */
+    hunks: [],
+    activeHunkIdx: 0,
+    lastRoundSnapshot: null, // 整轮撤回快照
+    settledParas: new Set(), // 刚收下轻轻亮一下的段落
+    crossPending: null, // { chId, chTitle, paraIdx, loc, before, after, reason, applied }
+
+    /* 滚走未处理检测 */
+    scrolledAway: false,
+    hoveredPinId: null,
+    selDraft: null, // 当前浏览器拖选（用于选区菜单）
+    twTimer: null
+  };
+
+  const chapById = (id) => state.chapters.find((c) => c.id === id) || state.chapters[0];
+  const curChap = () => chapById(state.chId);
+  const wordCount = (ch) => ch.paras.join("").replace(/\s+/g, "").length;
+  const totalWords = () => state.chapters.reduce((s, c) => s + wordCount(c), 0);
+  const pendingHunks = () => state.hunks.filter((h) => h.status === "pending" || h.status === "typing");
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("on"), 2000);
+  }
+
+  /* ===== 朱批（03）纯文本着色（支持传入初始对话状态，保证拆段/打字机里对话底不断裂） ===== */
+  function paintInlineText(text, startInDlg = false) {
+    let html = "";
+    let inDlg = startInDlg;
+    let buf = "";
+    const flush = () => {
+      if (!buf) return;
+      const marked = esc(buf).replace(NOUN_RE, `<span class="zp-noun">$1</span>`);
+      html += inDlg ? `<span class="zp-dlg">${marked}</span>` : marked;
+      buf = "";
+    };
+    for (const ch of text) {
+      if (ch === "“") {
+        flush();
+        inDlg = true;
+        html += `<span class="zp-dlg zp-q">“</span>`;
+      } else if (ch === "”") {
+        flush();
+        html += `<span class="zp-dlg zp-q">”</span>`;
+        inDlg = false;
+      } else {
+        buf += ch;
+      }
+    }
+    flush();
+    return { html, endInDlg: inDlg };
+  }
+
+  function paintZhuPi(text, withUnderNote = null) {
+    let html = paintInlineText(text, false).html;
+    if (withUnderNote && html.includes(withUnderNote.anchor)) {
+      html = html.replace(
+        withUnderNote.anchor,
+        `<span class="zp-under">${withUnderNote.anchor}<span class="zp-sub">${esc(withUnderNote.label)}</span></span>`
+      );
+    }
+    return html;
+  }
+
+  /* 基于完整段落的区间叠加渲染：朱批对话底 + 设定名词 + 圈画/选区 同时保留，零拆裂、零占位 */
+  function renderAnnotatedParagraph(fullText, overlays = [], underNote = null) {
+    const len = fullText.length;
+    const cuts = new Set([0, len]);
+
+    /* 1. 扫描完整段落的对话区间与引号位置 */
+    const dlgRanges = [];
+    const quoteIdx = new Set();
+    for (const m of fullText.matchAll(/“[^”]*”/g)) {
+      const s = m.index;
+      const e = s + m[0].length;
+      dlgRanges.push([s, e]);
+      quoteIdx.add(s);
+      quoteIdx.add(e - 1);
+      cuts.add(s);
+      cuts.add(s + 1);
+      cuts.add(e - 1);
+      cuts.add(e);
+    }
+
+    /* 2. 扫描设定名词区间 */
+    const nounRanges = [];
+    NOUN_RE.lastIndex = 0;
+    for (const m of fullText.matchAll(NOUN_RE)) {
+      const s = m.index;
+      const e = s + m[0].length;
+      nounRanges.push([s, e]);
+      cuts.add(s);
+      cuts.add(e);
+    }
+
+    /* 3. 扫描圈画 / 保持选区区间 */
+    const cleanOverlays = overlays
+      .map((o) => ({ ...o, start: Math.max(0, Math.min(len, o.start)), end: Math.max(0, Math.min(len, o.end)) }))
+      .filter((o) => o.end > o.start);
+    cleanOverlays.forEach((o) => { cuts.add(o.start); cuts.add(o.end); });
+
+    /* 4. 行下小字区间（被圈画覆盖时不叠重复底线） */
+    let underRange = null;
+    if (underNote) {
+      const us = fullText.indexOf(underNote.anchor);
+      if (us >= 0) {
+        const ue = us + underNote.anchor.length;
+        const hitsPin = cleanOverlays.some((o) => o.start < ue && o.end > us);
+        if (!hitsPin) {
+          underRange = [us, ue];
+          cuts.add(us);
+          cuts.add(ue);
+        }
+      }
+    }
+
+    const pts = [...cuts].sort((a, b) => a - b);
+    let out = "";
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      if (a >= b) continue;
+      const seg = fullText.slice(a, b);
+      const inDlg = dlgRanges.some(([s, e]) => a >= s && b <= e);
+      const isQ = (b - a === 1) && quoteIdx.has(a);
+      const isNoun = nounRanges.some(([s, e]) => a >= s && b <= e);
+      const ov = cleanOverlays.find((o) => a >= o.start && b <= o.end) || null;
+      const isUnderStart = underRange && a === underRange[0];
+      const inUnder = underRange && a >= underRange[0] && b <= underRange[1];
+
+      const cls = [];
+      if (inDlg) cls.push("zp-dlg");
+      if (isQ) cls.push("zp-q");
+      if (isNoun) cls.push("zp-noun");
+      if (inUnder) cls.push("zp-under");
+
+      let attrs = "";
+      if (ov && ov.type === "pin") {
+        cls.push("pin-mark");
+        if (ov.active) cls.push("active");
+        attrs = ` data-pin-click="${ov.id}" title="${esc(ov.note || "点一下可添一句备忘")}"`;
+      } else if (ov && ov.type === "hold") {
+        cls.push("hold-sel");
+      }
+
+      const sub = isUnderStart ? `<span class="zp-sub">${esc(underNote.label)}</span>` : "";
+      if (cls.length || attrs || sub) {
+        out += `<span class="${cls.join(" ")}"${attrs}>${esc(seg)}${sub}</span>`;
+      } else {
+        out += esc(seg);
+      }
+    }
+    return out;
+  }
+
+  /* 将所有圈画编号浮标放在该行文字上方的行间空白里，0px 零占位、不压字 */
+  function positionPinBadges() {
+    const layer = $("#pin-badges-layer");
+    const wrap = $("#prose-wrap");
+    if (!layer || !wrap) return;
+    layer.innerHTML = "";
+    const ch = curChap();
+    const chPins = state.pins.filter((p) => p.chId === ch.id);
+    if (!chPins.length) return;
+
+    const wr = wrap.getBoundingClientRect();
+    const placed = [];
+
+    chPins.forEach((pin) => {
+      const spans = $$(`#prose [data-pin-click="${pin.id}"]`);
+      if (!spans.length) return;
+      const rects = spans[0].getClientRects();
+      const firstRect = rects.length ? rects[0] : spans[0].getBoundingClientRect();
+      if (!firstRect || (!firstRect.width && !firstRect.height)) return;
+
+      const globalIdx = state.pins.findIndex((x) => x.id === pin.id) + 1;
+      const isActive = state.hoveredPinId === pin.id || state.activePinPopId === pin.id;
+      let left = Math.round(firstRect.left - wr.left);
+      const top = Math.round(firstRect.top - wr.top - 12);
+
+      /* 若与同一行附近已有编号靠近，水平微让避免互叠 */
+      for (const prev of placed) {
+        if (Math.abs(prev.top - top) < 13 && Math.abs(prev.left - left) < 22) {
+          left = prev.left + 22;
+        }
+      }
+      left = Math.max(0, Math.min(Math.round(wr.width - 20), left));
+      placed.push({ left, top });
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `pin-float-badge${pin.note ? " has-note" : ""}${isActive ? " active" : ""}`;
+      btn.dataset.pinBadge = pin.id;
+      btn.dataset.pinHover = pin.id;
+      btn.title = pin.note ? `${pin.note}（点一下修改备忘）` : "点一下可添一句备忘";
+      btn.style.left = `${left}px`;
+      btn.style.top = `${top}px`;
+      btn.textContent = String(globalIdx);
+      layer.appendChild(btn);
+    });
+  }
+
+  /* ===== 渲染顶栏 ===== */
+  function renderTop() {
+    const top = $("#top");
+    if (state.ideMode) {
+      top.innerHTML = `
+        <div class="g">
+          <span class="brand-mark">${ic("feather")}<span>NeuroBook</span></span>
+          <button class="tb bookbtn" data-toast="作品：星瑕"><i class="mini"></i><span>星瑕</span></button>
+          <div class="menubar">
+            <button data-toast="文件菜单">文件</button>
+            <button data-toast="编辑菜单">编辑</button>
+            <button data-toast="视图菜单">视图</button>
+          </div>
+        </div>
+        <button class="top-search" data-toast="命令面板 Ctrl+Shift+P">
+          <span>${ic("search")}搜索命令</span><kbd>Ctrl+Shift+P</kbd>
+        </button>
+        <div class="g e">
+          <button class="tb ic" data-act="toggle-side" title="切换侧栏">${ic("panel-left")}</button>
+          <button class="tb scene-extra" data-act="toggle-plot" aria-pressed="${state.plotOpen}">${ic("book")}<span>本章剧情</span></button>
+          <button class="tb ic" data-act="toggle-dark" title="切换明暗">${ic(state.dark ? "sun" : "moon")}</button>
+          <div class="vs mode-vs" role="radiogroup">
+            <button class="tb" role="radio" aria-checked="false" data-act="set-ide" data-v="0">场景</button>
+            <button class="tb" role="radio" aria-checked="true" data-act="set-ide" data-v="1">IDE</button>
+          </div>
+        </div>`;
+    } else {
+      top.innerHTML = `
+        <div class="g">
+          <button class="tb ic" data-toast="应用菜单">${ic("menu")}</button>
+          <button class="tb bookbtn" data-toast="作品：星瑕"><i class="mini"></i><span>星瑕</span></button>
+        </div>
+        <div class="vs" role="radiogroup" aria-label="工作场景">
+          <button class="tb" role="radio" aria-checked="true">${ic("feather")}写作</button>
+          <button class="tb" role="radio" aria-checked="false" data-toast="设定">${ic("book")}设定</button>
+          <button class="tb" role="radio" aria-checked="false" data-toast="因果">${ic("network")}因果</button>
+          <button class="tb" role="radio" aria-checked="false" data-toast="编排">${ic("columns")}编排</button>
+          <button class="tb" role="radio" aria-checked="false" data-toast="Agent">${ic("sparkles")}Agent</button>
+          <button class="tb" role="radio" aria-checked="false" data-toast="扮演">${ic("drama")}扮演</button>
+        </div>
+        <div class="g e">
+          <button class="tb scene-extra" data-act="toggle-plot" aria-pressed="${state.plotOpen}">${ic("book")}<span>本章剧情</span></button>
+          <button class="tb scene-extra" data-toast="禅模式">${ic("maximize")}<span>禅模式</span></button>
+          <span class="gapx"></span>
+          <button class="tb ic" data-act="toggle-dark" title="切换明暗">${ic(state.dark ? "sun" : "moon")}</button>
+          <button class="tb ic" data-toast="软件设置" title="软件设置">${ic("settings")}</button>
+          <span class="gapx"></span>
+          <div class="vs mode-vs" role="radiogroup">
+            <button class="tb" role="radio" aria-checked="true" data-act="set-ide" data-v="0">场景</button>
+            <button class="tb" role="radio" aria-checked="false" data-act="set-ide" data-v="1">IDE</button>
+          </div>
+        </div>`;
+    }
+  }
+
+  /* ===== 渲染左侧目录 / 文件树 ===== */
+  function renderDir() {
+    $("#actbar").hidden = !state.ideMode;
+    const dir = $("#dir");
+    if (state.ideMode) {
+      dir.innerHTML = `
+        <div class="ph"><h2>文件</h2><span class="cnt">星瑕</span><button class="ib" data-act="toggle-side">${ic("panel-left")}</button></div>
+        <div class="ftree">
+          <div class="ftree-row" style="--d:0">${ic("folder")}<span>manuscripts</span></div>
+          ${state.chapters.map((c) => `
+            <button class="ftree-row" style="--d:1" data-act="open-ch" data-v="${c.id}" aria-current="${c.id === state.chId}">
+              ${ic("file")}<span class="ell">${esc(c.file)}</span>
+            </button>`).join("")}
+        </div>`;
+      return;
+    }
+
+    const ch = curChap();
+    dir.innerHTML = `
+      <div class="ph">
+        <h2>目录</h2>
+        <span class="cnt num">${state.chapters.length} 章</span>
+        <button class="ib" data-toast="筛选" title="筛选">${ic("filter")}</button>
+        <button class="ib" data-toast="新建章" title="新建章">${ic("plus")}</button>
+        <button class="ib" data-act="toggle-side" title="收起目录">${ic("panel-left")}</button>
+      </div>
+      <div id="dsc">
+        <div class="vh"><b>第一卷 · 伪装日常</b><span class="num">${state.chapters.length} 章 · ${totalWords()} 字</span></div>
+        ${state.chapters.map((c) => {
+          const cur = c.id === ch.id;
+          const done = c.beats.filter((b) => b.done).length;
+          const rem = c.beats.length - done;
+          const pct = Math.round((done / Math.max(1, c.beats.length)) * 28.3);
+          const chPins = state.pins.filter((p) => p.chId === c.id).length;
+          return `<div class="cc ${cur ? "cur" : ""}" data-act="open-ch" data-v="${c.id}">
+            <div class="ct"><span class="no">${c.no}</span><span class="tt ell">${esc(c.title)}</span><span class="num" style="font-size:11.5px;color:var(--text-muted)">${wordCount(c)} 字</span></div>
+            <div class="nd">
+              <span class="nd-ring">
+                <svg class="ring" viewBox="0 0 12 12"><circle class="tr" cx="6" cy="6" r="4.5"/><circle class="pr" cx="6" cy="6" r="4.5" stroke-dasharray="${pct} 30"/></svg>
+                <span>${rem === 0 ? "已写齐" : `还差 ${rem} 拍`}</span>
+              </span>
+              ${chPins > 0 ? `<span class="ch-mark-tag">圈 ${chPins}</span>` : ""}
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
+      <div class="ft0">
+        <span class="num">全书 ${totalWords()} 字</span>
+        <span class="ft-acts"><button class="ib" data-toast="已定位当前章">${ic("locate")}</button></span>
+      </div>`;
+  }
+
+  /* ===== 渲染编辑区标签栏 ===== */
+  function renderStrip() {
+    const ch = curChap();
+    $("#strip").innerHTML = `
+      <button class="ib opn" data-act="toggle-side" title="展开目录">${ic("panel-left")}</button>
+      <div class="tab" data-toast="欢迎页">${ic("book")}<span>欢迎</span></div>
+      ${state.chapters.map((c) => `
+        <div class="tab" role="tab" aria-selected="${c.id === ch.id}" data-act="open-ch" data-v="${c.id}">
+          <span class="md-badge">M↓</span>
+          <span class="ell">${esc(c.title)}</span>
+          ${state.crossPending && !state.crossPending.applied && state.crossPending.chId === c.id ? `<span class="tab-dot"></span>` : ""}
+        </div>`).join("")}
+      <div class="rt0">
+        <button class="ib mark-a" data-toast="正文标色：朱批（03）" title="正文标色：朱批">A</button>
+        <button class="ib" data-toast="分屏">${ic("columns2")}</button>
+        <button class="ib cm-btn" data-toast="圈画与批注共用一份记录">${ic("comment")}<span class="num">${state.pins.length}</span></button>
+        <button class="ib" data-toast="更多">${ic("ellipsis")}</button>
+      </div>`;
+    $("#st-words").textContent = `今日 0 字 · ${wordCount(ch)} 字`;
+  }
+
+  /* ===== 判断是否属于“整段换掉”（旧文长且无保留不变的前后文）：先顺读新文，旧文收淡折起 ===== */
+  function isWholeRewrite(h) {
+    if (h.kind !== "replace") return false;
+    if (h.chunks.some((c) => c.same)) return false;
+    const origLen = h.chunks.reduce((s, c) => s + c.orig.length, 0);
+    return origLen >= 26;
+  }
+
+  /* ===== 渲染一段文字里的逐字打字机 + 保留朱批对话暖底 ===== */
+  function renderTypedText(fullText, visibleCount, isTyping, startInDlg = false) {
+    const shown = fullText.slice(0, visibleCount);
+    if (!isTyping) return paintInlineText(shown, startInDlg).html;
+    /* 已落稳的前段正常渲染，最后 4 个新字带柔和淡入，不跳不闪 */
+    const stableEnd = Math.max(0, shown.length - 4);
+    const st = paintInlineText(shown.slice(0, stableEnd), startInDlg);
+    let dlg = st.endInDlg;
+    const fresh = [...shown.slice(stableEnd)].map((ch) => {
+      if (ch === "“") { dlg = true; return `<span class="tw-ch zp-dlg zp-q">“</span>`; }
+      if (ch === "”") { dlg = false; return `<span class="tw-ch zp-dlg zp-q">”</span>`; }
+      return `<span class="tw-ch${dlg ? " zp-dlg" : ""}">${esc(ch)}</span>`;
+    }).join("");
+    return `${st.html}${fresh}<span class="tw-caret" aria-hidden="true"></span>`;
+  }
+
+  /* 仅渲染段落内部 HTML（逐字打字机只刷新 <p> 内部，不动外层按钮与抽屉） */
+  function renderHunkInnerHtml(h) {
+    const whole = isWholeRewrite(h);
+    const total = h.chunks.reduce((s, c) => s + (c.same ? 0 : c.next.length), 0);
+    let rem = h.typing ? h.typedLen : total;
+    let inDlg = false;
+    const firstActiveIdx = h.chunks.findIndex((x) => !x.same && x.next.length > 0);
+
+    return h.chunks.map((ck, ci) => {
+      if (ck.same) {
+        const painted = paintInlineText(ck.orig, inDlg);
+        inDlg = painted.endInDlg;
+        return painted.html;
+      }
+
+      const take = Math.max(0, Math.min(ck.next.length, rem));
+      rem -= take;
+      const chunkTyping = h.typing && take > 0 && take < ck.next.length;
+
+      /* 整段重写：正文段内不再塞满划横线的旧文，让作者先一口气顺读新文；已留回原文的意群流畅显示原文 */
+      if (whole) {
+        if (ck.keptOrig && !h.typing) {
+          const painted = paintInlineText(ck.orig, inDlg);
+          inDlg = painted.endInDlg;
+          return `<span class="kept-inline" data-chunk-toggle="${h.id}:${ci}" title="已改留原文，点一下恢复新写">${painted.html}</span>`;
+        }
+        const insHtml = take > 0
+          ? `<span class="diff-ins ${inDlg ? "in-dlg" : ""} ${h.typing ? "is-typing" : ""}" data-chunk-toggle="${h.id}:${ci}" title="${h.typing ? "点一下直接出完" : (h.chunks.length > 1 ? "点一下切换保留原文或用新写" : "新写正文")}">${renderTypedText(ck.next, take, chunkTyping, inDlg)}</span>`
+          : (h.typing && ci === firstActiveIdx ? `<span class="tw-caret"></span>` : "");
+        inDlg = paintInlineText(ck.next, inDlg).endInDlg;
+        return insHtml;
+      }
+
+      /* 局部词级/整句替换：删旧紧邻新写，并精准保持对话引号内部的暖赭底色 */
+      const chunkInDlg = inDlg;
+      const delInner = chunkInDlg ? esc(ck.orig) : paintInlineText(ck.orig, false).html;
+      const delHtml = ck.orig
+        ? `<span class="diff-del ${chunkInDlg ? "in-dlg" : ""}" data-chunk-toggle="${h.id}:${ci}" title="点一下保留原文或恢复新写">${delInner}</span>`
+        : "";
+      const insHtml = take > 0
+        ? `<span class="diff-ins ${chunkInDlg ? "in-dlg" : ""} ${h.typing ? "is-typing" : ""}" data-chunk-toggle="${h.id}:${ci}" title="${h.typing ? "点一下直接出完" : "点一下切换保留/退回这一部分"}">${renderTypedText(ck.next, take, chunkTyping, chunkInDlg)}</span>`
+        : (h.typing && rem === 0 && take === 0 && ci === firstActiveIdx ? `<span class="tw-caret"></span>` : "");
+      inDlg = paintInlineText(ck.next, chunkInDlg).endInDlg;
+      return `<span class="diff-chunk ${ck.keptOrig ? "kept-orig" : ""}">${delHtml}${insHtml}</span>`;
+    }).join("");
+  }
+
+  function renderHunkParagraph(h, isCurrent, pendingCount = 1) {
+    const isMuted = pendingCount > 1 && !isCurrent;
+    const body = renderHunkInnerHtml(h);
+    const whole = isWholeRewrite(h);
+    const firstStr = h.chunks[0]?.same ? h.chunks[0].orig : (h.chunks[0]?.keptOrig ? h.chunks[0].orig : h.chunks[0]?.next || "");
+    const isDlgLine = firstStr.startsWith("“");
+
+    if (whole) {
+      const multiParts = h.chunks.length > 1;
+      const origFull = h.chunks.map((c) => c.orig).join("");
+      const keptCount = h.chunks.filter((c) => c.keptOrig).length;
+      const drawerHtml = h.showOrig ? `
+        <div class="orig-drawer">
+          <div class="orig-drawer-hd">
+            <span>原文${multiParts ? " · 点某一句可留回原文" : ""}</span>
+          </div>
+          <div>${h.chunks.map((ck, ci) => multiParts
+            ? `<button type="button" class="orig-chunk-btn ${ck.keptOrig ? "kept" : ""}" data-chunk-toggle="${h.id}:${ci}">${esc(ck.orig)}<span class="orig-chunk-tag">${ck.keptOrig ? "已留原文" : "留回这句"}</span></button>`
+            : `<span>${esc(ck.orig)}</span>`
+          ).join("")}</div>
+        </div>` : "";
+      const blockCls = [
+        "rewrite-block",
+        isCurrent && pendingCount > 1 ? "hunk-current" : (isCurrent ? "hunk-current" : ""),
+        isMuted ? "hunk-muted" : ""
+      ].filter(Boolean).join(" ");
+      return `
+        <div class="${blockCls}" data-hunk-focus="${h.id}">
+          <div class="orig-peek-bar">
+            <div class="orig-peek-wrap ${h.showOrig ? "expanded" : ""}">
+              <button type="button" class="orig-peek-btn" data-orig-toggle="${h.id}" aria-expanded="${Boolean(h.showOrig)}">
+                <span>${h.showOrig ? "收起原文" : (multiParts ? "对照原文 · 可留部分" : "对照原文")}</span>${ic(h.showOrig ? "chev-up" : "chev-down")}
+              </button>
+              <div class="orig-hover-pop"><small>原文（点一下固定对照${multiParts ? "，可单句留回" : ""}）</small>${esc(origFull)}</div>
+            </div>
+            ${keptCount > 0 ? `<span>已留回 ${keptCount} 句原文</span>` : ""}
+          </div>
+          ${drawerHtml}
+          <p data-pi="${h.paraIdx}" data-hunk="${h.id}" class="${isDlgLine ? "dlg-line" : ""}">${body}</p>
+        </div>`;
+    }
+
+    const cls = [
+      isDlgLine ? "dlg-line" : "",
+      isCurrent ? "hunk-current" : "",
+      isMuted ? "hunk-muted" : "",
+      h.kind === "insert" ? "hunk-inserted" : ""
+    ].filter(Boolean).join(" ");
+    return `<p data-pi="${h.paraIdx}" data-hunk="${h.id}" data-hunk-focus="${h.id}" class="${cls}">${body}</p>`;
+  }
+
+  /* ===== 渲染正文（朱批 03 + 0px 不占位圈画记号 + 原位删改打字机 + 补漏写插入槽） ===== */
+  function renderProse() {
+    const ch = curChap();
+    const pr = $("#prose");
+    const ban = $("#ins-banner");
+    if (state.insertingBeat) {
+      ban.hidden = false;
+      ban.innerHTML = `<span>点正文两段之间，补进「<b>${esc(state.insertingBeat.text)}</b>」</span><button data-act="cancel-insert">取消</button>`;
+    } else {
+      ban.hidden = true;
+    }
+
+    const activePending = pendingHunks();
+    const curHunk = activePending[Math.min(state.activeHunkIdx, Math.max(0, activePending.length - 1))] || activePending[0] || null;
+    const htmlParts = [];
+
+    ch.paras.forEach((raw, idx) => {
+      /* 1. 如果本段正有待审阅/打字中的替换改动，画在原处 */
+      const repHunk = activePending.find((h) => h.chId === ch.id && h.kind === "replace" && h.paraIdx === idx);
+      if (repHunk) {
+        htmlParts.push(renderHunkParagraph(repHunk, Boolean(curHunk && curHunk.id === repHunk.id), activePending.length));
+      } else {
+        /* 2. 普通段：区间叠加渲染朱批（03）+ 圈画记号 + 单处选区保持（零占位、不丢失对话暖底） */
+        const chPins = state.pins.filter((p) => p.chId === ch.id && p.paraIdx === idx);
+        const underNote = (ch.id === 6 && idx === 3) ? { anchor: "我只带了一把伞", label: "前文交代：只有一把伞" } : null;
+        const overlays = [];
+
+        if (state.mode === "inline" && state.inlineSel && state.inlineSel.chId === ch.id && state.inlineSel.paraIdx === idx) {
+          overlays.push({ type: "hold", start: state.inlineSel.start, end: state.inlineSel.end });
+        } else if (chPins.length > 0) {
+          chPins.forEach((pin) => {
+            overlays.push({
+              type: "pin",
+              id: pin.id,
+              start: pin.start,
+              end: pin.end,
+              note: pin.note,
+              active: state.hoveredPinId === pin.id || state.activePinPopId === pin.id
+            });
+          });
+        }
+
+        const inner = renderAnnotatedParagraph(raw, overlays, underNote);
+        const isDlgLine = raw.startsWith("“");
+        const flashCls = state.settledParas.has(`${ch.id}:${idx}`) ? "settled-flash" : "";
+        htmlParts.push(`<p data-pi="${idx}" class="${isDlgLine ? "dlg-line" : ""} ${flashCls}">${inner}</p>`);
+      }
+
+      /* 3. 如果本段后面紧跟着一条“补漏写 / 光标处插入”的待审阅段落 */
+      const insHunk = activePending.find((h) => h.chId === ch.id && h.kind === "insert" && h.paraIdx === idx);
+      if (insHunk) {
+        htmlParts.push(renderHunkParagraph(insHunk, Boolean(curHunk && curHunk.id === insHunk.id), activePending.length));
+      }
+
+      /* 4. 如果正处于“从本章剧情补到这里”的指位置状态，在段间画出轻插入槽 */
+      if (state.insertingBeat && idx >= 1 && idx <= ch.paras.length - 1) {
+        const sug = idx === 4;
+        htmlParts.push(`<div class="ins-slot ${sug ? "suggested" : ""}" data-insert-after="${idx}"><span>${sug ? "补在这里 · 走路之后（推荐）" : "补在这里"}</span></div>`);
+      }
+    });
+
+    pr.innerHTML = htmlParts.join("");
+    positionPinBadges();
+  }
+
+  /* ===== 渲染选区菜单（锁住真机样子） ===== */
+  function renderSelMenu() {
+    $("#sel-menu").innerHTML = `
+      <div class="ai-split">
+        <button class="ai-main" data-sm="rewrite" title="就地改写这一处 (Ctrl+J)">${ic("sparkles")}<span>改写</span></button>
+        <button class="ai-caret" data-sm="rewrite-preset" title="展开预设">${ic("chev-down")}</button>
+      </div>
+      <button class="sm-pin" data-sm="circle" title="圈起来，边读边标不打断">${ic("pen")}<span>圈起来</span></button>
+      <span class="sm-sep"></span>
+      <button class="sm-btn" data-sm="fmt"><span>正文</span>${ic("chev-down")}</button>
+      <button class="sm-btn" data-sm="fmt">${ic("bold")}</button>
+      <button class="sm-btn" data-sm="fmt">${ic("italic")}</button>
+      <button class="sm-btn" data-sm="fmt">${ic("baseline")}</button>
+      <button class="sm-btn" data-sm="fmt">${ic("highlighter")}</button>
+      <button class="sm-btn" data-sm="fmt">${ic("comment")}</button>
+      <button class="sm-btn" data-sm="fmt">${ic("ellipsis")}</button>`;
+  }
+
+  function showSelMenu(rect) {
+    const sm = $("#sel-menu");
+    const sr = $("#sheetp").getBoundingClientRect();
+    sm.classList.add("open");
+    const w = sm.offsetWidth || 420;
+    const h = sm.offsetHeight || 36;
+    const left = Math.max(12, Math.min(sr.width - w - 12, (rect.left + rect.right) / 2 - sr.left - w / 2));
+    const top = Math.max(10, rect.top - sr.top - h - 10);
+    sm.style.left = `${Math.round(left)}px`;
+    sm.style.top = `${Math.round(top)}px`;
+  }
+  function hideSelMenu() { $("#sel-menu").classList.remove("open"); }
+
+  /* ===== 位置 1：字旁边的改写框（锁住真机改写框 + 三列预设清单 + 挑写法） ===== */
+  function renderInlineCard() {
+    const card = $("#inline-card");
+    const pend = pendingHunks();
+    const isSingleHunk = pend.length === 1 && state.mode === "inline";
+    const show = state.mode === "inline" && (state.inlineSel || isSingleHunk) && !state.scrolledAway;
+
+    if (!show) {
+      card.classList.remove("open");
+      card.innerHTML = "";
+      return;
+    }
+
+    if (isSingleHunk) {
+      const h = pend[0];
+      if (h.compareOpen && h.alts && h.alts.length > 1) {
+        /* 走查第 8 处：几版排在一起挑写法 */
+        card.innerHTML = `
+          <div class="compare-grid">
+            <div class="compare-hd">
+              <span>并排比一比，点一版直接落进正文</span>
+              <button class="btn-ghost" style="height:24px;padding:0 7px" data-ic="reject-one" data-v="${h.id}">都不要</button>
+            </div>
+            <div class="compare-cards">
+              ${h.alts.map((alt, i) => `
+                <button class="cmp-opt" data-ic="pick-alt" data-v="${h.id}:${i}" data-alt-hover="${h.id}:${i}">
+                  <small>${esc(alt.label)}</small>
+                  <p>${esc(alt.text)}</p>
+                  <span class="pick-lbl">选这一版</span>
+                </button>`).join("")}
+            </div>
+          </div>`;
+      } else if (h.typing) {
+        card.innerHTML = `
+          <div class="ic-review-bar">
+            <span class="meta"><span class="dot typing"></span>正在改写这一处…</span>
+            <button class="btn-ghost" data-ic="finish-typing">直接出完</button>
+            <button class="btn-ghost" data-ic="stop-typing">停下</button>
+          </div>`;
+      } else {
+        const hasMultiChunks = h.chunks.filter((c) => !c.same).length > 1;
+        card.innerHTML = `
+          <div class="ic-review-bar">
+            <span class="meta">
+              <span class="dot"></span>
+              <span>${hasMultiChunks ? "可点正文单段词块只留一部分" : (h.alts && h.alts.length > 1 ? `第 ${h.altIdx + 1}/${h.alts.length} 版` : "改好了，收下才写入正文")}</span>
+            </span>
+            ${h.alts && h.alts.length > 1 ? `<button class="btn-ghost" data-ic="open-compare" data-v="${h.id}">${ic("split")}并排挑</button>` : ""}
+            <button class="btn-ghost" data-ic="regen-one" data-v="${h.id}">${ic("refresh")}换一版</button>
+            <button class="btn-ghost" data-ic="reject-one" data-v="${h.id}">退回</button>
+            <button class="btn-pri" data-ic="accept-one" data-v="${h.id}">收下</button>
+          </div>`;
+      }
+    } else {
+      /* 正在输入要求（精确对齐 pair-light.png / pair-dark.png 改后） */
+      const presetRows = PRESETS.map((p) => `
+        <button class="preset-row" data-ic="fill-preset" data-v="${p.id}">
+          ${ic(p.icon)}
+          <b>${esc(p.name)}</b>
+          <span>${esc(p.desc)}</span>
+        </button>`).join("");
+      card.innerHTML = `
+        <div class="ic-row">
+          <span class="ic-lead">${ic("sparkles")}</span>
+          <input id="ic-in" class="ic-input" type="text" placeholder="想怎么改这一段，回车生成" value="${esc(state.inlineInput)}">
+          <button class="ic-add-more" data-ic="promote-to-slip" title="把这处圈起来，再圈别的处一起改">${ic("plus")}<span>再圈一处</span></button>
+          <button class="ic-pill-btn" data-ic="toggle-preset" aria-expanded="${state.inlinePresetOpen}">
+            ${ic("bookmark")}<span>预设</span>${ic(state.inlinePresetOpen ? "chev-up" : "chev-down")}
+          </button>
+          <button class="btn-pri" data-ic="send-inline" ${state.noModel ? "disabled" : ""}>生成</button>
+          <button class="ib" data-ic="close-inline" title="关闭 (Esc)">${ic("x")}</button>
+        </div>
+        ${state.inlinePresetOpen ? `<div class="preset-list">${presetRows}</div>` : ""}`;
+    }
+
+    card.classList.add("open");
+    positionInlineCard();
+  }
+
+  function positionInlineCard() {
+    const card = $("#inline-card");
+    if (!card.classList.contains("open")) return;
+    const pend = pendingHunks();
+    const targetPara = pend.length === 1 && state.mode === "inline"
+      ? pend[0].paraIdx
+      : (state.inlineSel ? state.inlineSel.paraIdx : 0);
+    const pEl = $(`#prose p[data-pi="${targetPara}"]`);
+    if (!pEl) return;
+
+    const pRect = pEl.getBoundingClientRect();
+    const sRect = $("#sheetp").getBoundingClientRect();
+    const pwRect = $("#prose-wrap").getBoundingClientRect();
+    const left = Math.max(12, Math.min(sRect.width - card.offsetWidth - 12, pwRect.left - sRect.left));
+    const top = pRect.bottom - sRect.top + 8;
+    card.style.left = `${Math.round(left)}px`;
+    card.style.top = `${Math.round(top)}px`;
+  }
+
+  /* ===== 位置 2：贴着稿纸底部的“一张纸条” ===== */
+  function syncFadeHeight() {
+    const fade = $("#slip-fade");
+    if (!fade) return;
+    const wrap = $("#slip-wrap");
+    const rib = $("#slip-ribbon");
+    if (!wrap.hidden) {
+      fade.style.setProperty("--fade-h", `${Math.round(wrap.offsetHeight + 62)}px`);
+    } else if (!rib.hidden) {
+      fade.style.setProperty("--fade-h", `${Math.round(rib.offsetHeight + 52)}px`);
+    } else {
+      fade.style.setProperty("--fade-h", "50px");
+    }
+  }
+
+  function renderSlip() {
+    const tab = $("#slip-tab");
+    const rib = $("#slip-ribbon");
+    const wrap = $("#slip-wrap");
+    const notesEl = $("#slip-notes");
+    const statusEl = $("#slip-status");
+    const ta = $("#slip-ta");
+    const scopeEl = $("#slip-scope");
+    const newTopicBtn = $("#slip-new-topic");
+    const modelBtn = $("#slip-model-btn");
+    const sendBtn = $("#slip-send");
+    const circleBtn = $("#slip-circle-mode");
+
+    const pend = pendingHunks();
+    const isTyping = pend.some((h) => h.typing);
+    const ch = curChap();
+
+    /* 决策：此刻底部该呈现什么？
+       1. 滚走未处理 → 极窄提醒小条（打字不吞、点了跳回）
+       2. 边读边圈中（mode === "ribbon" 且有圈画）→ 极窄一条，夹着已圈便签 + “一起改”
+       3. 底部纸条展开（mode === "slip"）→ 完整“一张纸条”
+       4. 其余（idle 或 inline 在字旁边）→ 极轻贴底小舌（单处 inline 在字旁时不抢风头） */
+    const showScrollRibbon = state.scrolledAway && (pend.length > 0 || state.mode === "inline");
+    const showPinRibbon = !showScrollRibbon && state.mode === "ribbon" && state.pins.length > 0;
+    const showExpandedSlip = !showScrollRibbon && state.mode === "slip";
+
+    tab.hidden = showScrollRibbon || showPinRibbon || showExpandedSlip;
+    rib.hidden = !(showScrollRibbon || showPinRibbon);
+    wrap.hidden = !showExpandedSlip;
+
+    /* 2a. 收起小舌 */
+    if (!tab.hidden) {
+      const hasUnsent = Boolean(state.slipInput.trim() || state.pins.length > 0);
+      if (state.crossPending && !state.crossPending.applied) {
+        tab.innerHTML = `<span class="dot warn"></span><span>待确认跨章</span>`;
+      } else if (state.lastRoundSnapshot && pend.length === 0) {
+        tab.innerHTML = `<span class="dot ok"></span><span>刚才已收下</span>`;
+      } else if (hasUnsent) {
+        tab.innerHTML = `${ic("sparkles")}<span class="dot"></span><span>${state.pins.length ? `纸条 · ${state.pins.length} 处` : "未发出"}</span>`;
+      } else {
+        tab.innerHTML = `${ic("sparkles")}`;
+      }
+      requestAnimationFrame(syncFadeHeight);
+      return;
+    }
+
+    /* 2b. 极窄一条：滚走提醒 / 边读边圈 */
+    if (showScrollRibbon) {
+      const count = pend.length || 1;
+      const loc = pend[0] ? `第 ${pend[0].paraIdx + 1} 段` : (state.inlineSel ? `第 ${state.inlineSel.paraIdx + 1} 段` : "");
+      rib.innerHTML = `
+        <span class="st-dot ${isTyping ? "run" : "warn"}"></span>
+        <span class="rib-msg">还有 ${count} 处改稿未处理<small>${esc(loc)} · 此刻照常打字进正文</small></span>
+        <button class="btn-ghost" data-sl="jump-back">跳回去</button>
+        ${pend.length > 0 && !isTyping ? `<button class="btn-pri" data-sl="accept-all">全部收下</button>` : ""}
+        <button class="ib" data-sl="discard-all" title="放弃改稿">${ic("x")}</button>`;
+      requestAnimationFrame(syncFadeHeight);
+      return;
+    }
+    if (showPinRibbon) {
+      rib.innerHTML = `
+        <div class="rib-tags">
+          ${state.pins.map((p, i) => `
+            <button class="rib-tag" data-pin-hover="${p.id}" data-pin-jump="${p.id}" title="${esc(p.note || p.text)}">
+              <i>${i + 1}</i><span class="ell">${esc(p.note || p.text.slice(0, 9))}</span>
+            </button>`).join("")}
+        </div>
+        <button class="btn-ghost" data-sl="unfold-slip">交代一句</button>
+        <button class="btn-pri" data-sl="run-pins">一起改 (${state.pins.length})</button>`;
+      requestAnimationFrame(syncFadeHeight);
+      return;
+    }
+
+    /* 2c. 展开的“一张纸条” */
+    /* 夹在纸条顶缘的便签们（有便签时把收起小钮融入便签行尾，避免悬空小耳） */
+    const foldBtn = $("#slip-fold");
+    if (state.pins.length > 0) {
+      notesEl.hidden = false;
+      foldBtn.hidden = true;
+      notesEl.innerHTML = `<div class="slip-notes-list">${state.pins.map((p, i) => `
+        <span class="pin-slip" data-pin-hover="${p.id}" data-pin-jump="${p.id}" title="${esc(p.text)}">
+          <span class="idx">${i + 1}</span>
+          <span class="ex">${esc(p.text.slice(0, 12))}${p.text.length > 12 ? "…" : ""}</span>
+          ${p.note ? `<span class="nt" data-pin-edit="${p.id}">${esc(p.note)}</span>` : ""}
+          <button class="rm" type="button" data-sl="rm-pin" data-v="${p.id}" aria-label="去掉这一处">${ic("x")}</button>
+        </span>`).join("")}</div><button class="ib" style="width:24px;height:24px;align-self:flex-end" data-sl="fold-slip" title="收起纸条 (Esc)">${ic("chev-down")}</button>`;
+    } else {
+      notesEl.hidden = true;
+      notesEl.innerHTML = "";
+      foldBtn.hidden = false;
+    }
+
+    const inWrapEl = $(".slip-in-wrap");
+    const footEl = $(".slip-foot");
+    const reviewOnly = pend.length > 0 && !state.slipFollowUpOpen;
+
+    /* 顶部轻状态条（仅在需要时出现；逐处审阅时只露这一行，点「接着说」才展开输入框） */
+    let showStatus = false;
+    statusEl.dataset.tone = "";
+    statusEl.classList.toggle("solo", reviewOnly);
+    if (isTyping) {
+      showStatus = true;
+      const curIdx = Math.max(1, pend.findIndex((h) => h.typing) + 1);
+      statusEl.innerHTML = `
+        <div class="st-row">
+          <div class="st-main"><span class="st-dot run"></span><span class="ell">正在原处落字 · 第 ${curIdx}/${pend.length} 处</span></div>
+          <div class="st-acts">
+            <button class="s-btn" data-ic="finish-typing">直接出完</button>
+            <button class="s-btn" data-ic="stop-typing">停下</button>
+          </div>
+        </div>`;
+    } else if (pend.length > 0) {
+      showStatus = true;
+      const cur = pend[Math.min(state.activeHunkIdx, pend.length - 1)];
+      const curNo = Math.min(state.activeHunkIdx, pend.length - 1) + 1;
+      const hasAlts = cur.alts && cur.alts.length > 1;
+      statusEl.innerHTML = `
+        <div class="st-row">
+          <div class="st-main">
+            <span class="st-dot"></span>
+            <span class="ell">第 ${cur.paraIdx + 1} 段</span>
+            ${pend.length > 1 ? `
+              <span class="hunk-nav num">
+                <button data-sl="prev-hunk" title="上一处 (Shift+Tab)">${ic("chev-left")}</button>
+                <span>${curNo}/${pend.length}</span>
+                <button data-sl="next-hunk" title="下一处 (Tab)">${ic("chev-right")}</button>
+              </span>` : ""}
+          </div>
+          <div class="st-acts">
+            ${hasAlts ? `<button class="s-btn" data-ic="regen-one" data-v="${cur.id}">${ic("refresh")}换一版</button>` : ""}
+            <button class="s-btn" data-ic="reject-one" data-v="${cur.id}">退这处</button>
+            <button class="btn-pri" style="height:25px;padding:0 10px;font-size:12px" data-ic="accept-one" data-v="${cur.id}">收下${pend.length > 1 ? "这处" : ""}</button>
+            ${pend.length > 1 ? `<button class="s-btn" data-sl="accept-all">全收</button>` : ""}
+            <button class="s-btn" data-sl="toggle-followup" aria-expanded="${state.slipFollowUpOpen}">${state.slipFollowUpOpen ? "收起" : "接着说"}</button>
+          </div>
+        </div>`;
+    } else if (state.crossPending) {
+      showStatus = true;
+      const cr = state.crossPending;
+      statusEl.dataset.tone = cr.applied ? "" : "warn";
+      statusEl.innerHTML = cr.applied
+        ? `<div class="st-row">
+            <div class="st-main"><span class="st-dot"></span><span class="ell">已同步改好第 ${cr.chId} 章《${esc(cr.chTitle)}》</span></div>
+            <div class="st-acts">
+              <button class="s-btn" data-sl="undo-cross">退回该章</button>
+              <button class="s-btn" data-sl="view-cross">去看</button>
+            </div>
+          </div>`
+        : `<div class="st-row">
+            <div class="st-main"><span class="st-dot warn"></span><span class="ell">要改到第 ${cr.chId} 章《${esc(cr.chTitle)}》· ${esc(cr.loc)}</span></div>
+            <div class="st-acts">
+              <button class="s-btn" data-sl="view-cross">去看</button>
+              <button class="s-btn" data-sl="skip-cross">跳过</button>
+              <button class="btn-pri" style="height:24px;padding:0 10px;font-size:12px" data-sl="approve-cross">允许写入</button>
+            </div>
+          </div>
+          <div class="cross-preview">${esc(cr.reason)}<br>……存进两万联邦币，又绕到<span class="diff-del">街角蛋糕店</span><span class="diff-ins">青檐蛋糕店</span>。</div>`;
+    } else if (state.errorMsg) {
+      showStatus = true;
+      statusEl.dataset.tone = "danger";
+      statusEl.innerHTML = `
+        <div class="st-row">
+          <div class="st-main"><span class="st-dot err"></span><span class="ell">${esc(state.errorMsg)}</span></div>
+          <div class="st-acts">
+            <button class="s-btn" data-sl="retry">重试</button>
+            <button class="ib" data-sl="clear-err">${ic("x")}</button>
+          </div>
+        </div>`;
+    } else if (state.noModel) {
+      showStatus = true;
+      statusEl.dataset.tone = "warn";
+      statusEl.innerHTML = `
+        <div class="st-row">
+          <div class="st-main"><span class="st-dot warn"></span><span class="ell">还没接入可用模型，接上后即可直接改稿</span></div>
+          <div class="st-acts"><button class="btn-pri" style="height:24px;padding:0 10px;font-size:12px" data-sl="connect-model">一键接入</button></div>
+        </div>`;
+    } else if (state.lastRoundSnapshot) {
+      showStatus = true;
+      statusEl.innerHTML = `
+        <div class="st-row">
+          <div class="st-main"><span class="st-dot"></span><span class="ell">本轮已收下，正文已更新</span></div>
+          <div class="st-acts">
+            <button class="s-btn" data-sl="undo-round">${ic("undo")}整轮退回</button>
+            <button class="ib" data-sl="dismiss-done">${ic("x")}</button>
+          </div>
+        </div>`;
+    }
+    statusEl.hidden = !showStatus;
+    inWrapEl.hidden = reviewOnly;
+    footEl.hidden = reviewOnly;
+    if (reviewOnly) {
+      $("#slip-preset-pop").hidden = true;
+      $("#slip-model-pop").hidden = true;
+      requestAnimationFrame(syncFadeHeight);
+      return;
+    }
+
+    /* 输入框 */
+    if (ta.value !== state.slipInput) ta.value = state.slipInput;
+    ta.placeholder = state.pins.length > 0
+      ? "说说怎么一起改这几处，回车生成…"
+      : state.scopeMode === "cursor"
+        ? `在第 ${state.cursorParaIdx + 1} 段后接写一句，回车生成…`
+        : `交代《${ch.title}》这一章要改什么，回车生成…`;
+    ta.style.height = "0px";
+    ta.style.height = `${Math.max(32, Math.min(152, ta.scrollHeight))}px`;
+
+    /* 底栏左侧 */
+    circleBtn.classList.toggle("active", state.circleMode);
+    if (state.turns > 0) {
+      scopeEl.hidden = true;
+      newTopicBtn.hidden = false;
+    } else {
+      newTopicBtn.hidden = true;
+      scopeEl.hidden = false;
+      scopeEl.innerHTML = state.pins.length > 0
+        ? `已圈 ${state.pins.length} 处`
+        : `<button class="s-btn" style="padding:0 5px;height:22px" data-sl="toggle-scope" title="点一下切换管整章或光标处续写">${state.scopeMode === "cursor" ? `光标处 · 第 ${state.cursorParaIdx + 1} 段后` : `本章 · ${esc(ch.title)}`}</button>`;
+    }
+
+    /* 底栏右侧：模型 & 主按钮 */
+    const m = MODELS.find((x) => x.id === state.modelKey) || MODELS[0];
+    const tLbl = THINK_LEVELS.find((x) => x.id === state.thinking)?.label || "中";
+    modelBtn.dataset.fault = String(state.noModel);
+    modelBtn.setAttribute("aria-expanded", String(state.slipModelOpen));
+    modelBtn.innerHTML = state.noModel
+      ? `<span>未接模型</span>${ic("chev-down")}`
+      : `<span>${esc(m.name)}</span><span class="sep"></span><span class="star">${starSvg(state.thinking)}${tLbl}</span>${ic("chev-down")}`;
+
+    sendBtn.dataset.running = String(isTyping);
+    sendBtn.disabled = !isTyping && (state.noModel || (!state.slipInput.trim() && state.pins.length === 0));
+    sendBtn.textContent = isTyping ? "停下" : (state.pins.length > 1 ? "一起改" : "生成");
+
+    /* 向上弹出的三列预设清单 */
+    const pp = $("#slip-preset-pop");
+    $("#slip-preset-btn").setAttribute("aria-expanded", String(state.slipPresetOpen));
+    pp.hidden = !state.slipPresetOpen;
+    if (state.slipPresetOpen) {
+      pp.innerHTML = `<div class="preset-list">${PRESETS.map((p) => `
+        <button class="preset-row" data-sl="fill-preset" data-v="${p.id}">
+          ${ic(p.icon)}<b>${esc(p.name)}</b><span>${esc(p.desc)}</span>
+        </button>`).join("")}</div>`;
+    }
+
+    /* 向上弹出的模型菜单 */
+    const mp = $("#slip-model-pop");
+    mp.hidden = !state.slipModelOpen;
+    if (state.slipModelOpen) {
+      mp.innerHTML = `
+        ${MODELS.map((item) => `
+          <button class="mp-row" data-sl="pick-model" data-v="${item.id}" aria-current="${state.modelKey === item.id}">
+            <div><b>${esc(item.name)}</b><small>${esc(item.desc)}</small></div>
+            <span class="prov">${esc(item.bound)}</span>
+          </button>`).join("")}
+        <div class="mp-think">
+          <span>思考档位</span>
+          <div class="mp-stops">
+            ${THINK_LEVELS.map((lv) => `<button data-sl="pick-think" data-v="${lv.id}" aria-checked="${state.thinking === lv.id}">${lv.label}</button>`).join("")}
+          </div>
+        </div>`;
+    }
+
+    requestAnimationFrame(syncFadeHeight);
+  }
+
+  /* ===== 渲染右侧「本章剧情」面板 ===== */
+  function renderPlotPanel() {
+    const el = $("#plot-panel");
+    const ch = curChap();
+    el.innerHTML = `
+      <div class="pl-hd">
+        <h3>本章剧情</h3>
+        <button class="ib" data-act="toggle-plot" title="收起本章剧情">${ic("x")}</button>
+      </div>
+      <div class="pl-body">
+        <div class="pl-sheet">
+          <div class="pl-ch-hd"><small>第 ${ch.no} 章</small><b>${esc(ch.title)}</b></div>
+          ${ch.beats.map((b) => `
+            <div class="pl-beat ${b.done ? "" : "missing"}">
+              <span class="pl-dot"></span>
+              <div class="pl-beat-txt">
+                <p>${esc(b.text)}</p>
+                <small>${b.done ? `正文第 ${(b.para ?? 0) + 1} 段` : "尚未写进正文"}</small>
+                ${!b.done ? `<button class="pl-add-btn" data-plot="insert-beat" data-v="${b.id}">${ic("plus")}补到这里</button>` : ""}
+              </div>
+            </div>`).join("")}
+        </div>
+      </div>`;
+  }
+
+  /* ===== 渲染写作助手 ===== */
+  function renderCompanion() {
+    $("#wc-panel").innerHTML = `
+      <div class="wc-hd">
+        <span class="wc-chip"><img src="${LYRA_AVATAR}" alt=""><span>星璃</span></span>
+        <span style="margin-left:auto"></span>
+        ${!state.ideMode ? `<button class="ib" data-act="close-comp" title="收起">${ic("minus")}</button>` : ""}
+      </div>
+      <div class="wc-msgs">
+        <div class="wc-bub"><small>星璃 · 写作助手</small>大纲、人物设定和跨章大改都找我；本章校对直接在稿纸上圈出来改，不用切过来。</div>
+        <div class="wc-bub user"><small>你</small>第 6 章的雨檐写得有点拖，我想把开头和走路那段收一收。</div>
+        <div class="wc-bub"><small>星璃</small>好呀，直接在正文里圈出那几句，或者把漏写的蛋糕店从“本章剧情”补进走路后面就行。</div>
+      </div>
+      <div class="wc-comp">输入消息，回车发送</div>`;
+  }
+
+  function syncShell() {
+    const app = $("#app");
+    app.classList.toggle("mode-ide", state.ideMode);
+    app.classList.toggle("noside", state.sideHidden);
+    app.classList.toggle("comp-open", state.compOpen);
+    app.classList.toggle("plot-open", state.plotOpen);
+    document.body.classList.toggle("sim-1024", state.narrow);
+    document.documentElement.setAttribute("data-nb-appearance", state.dark ? "dark" : "light");
+
+    $("#btn-comp").setAttribute("aria-pressed", String(state.compOpen));
+    $("#btn-1024").setAttribute("aria-pressed", String(state.narrow));
+    $("#btn-ide").setAttribute("aria-pressed", String(state.ideMode));
+    $("#btn-dark").setAttribute("aria-pressed", String(state.dark));
+    $("#btn-dark").textContent = state.dark ? "亮色" : "暗色";
+    $("#btn-speed").textContent = state.speed === "slow" ? "打字：慢速" : "打字：正常";
+  }
+
+  function renderAll() {
+    syncShell();
+    renderTop();
+    renderDir();
+    renderStrip();
+    renderProse();
+    renderInlineCard();
+    renderSlip();
+    renderPlotPanel();
+    renderCompanion();
+  }
+
+  /* ===== 智能词级/段级 Diff 构建（覆盖全部八处走查 + 任意自由输入） ===== */
+  function buildHunkForTarget(chId, paraIdx, instruction, kind = "replace", beatText = "") {
+    const ch = state.chapters.find((c) => c.id === chId) || curChap();
+    const orig = ch.paras[paraIdx] || "";
+    const req = (instruction || "").trim();
+    const id = `hk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+
+    /* 情况 A：从本章剧情补漏写的一条（走查第 7 处） */
+    if (kind === "insert") {
+      const alt1 = beatText.includes("蛋糕店")
+        ? "路过街角蛋糕店时，星瑾的脚步慢了半拍。玻璃橱窗里亮着暖黄的灯，摆着几只刚裱好奶油的草莓蛋糕。她只看了一眼，很快移开视线，扶了扶书包带继续往前走。"
+        : "星瑕在门廊站了几秒，听见楼上的门轻轻合上，才低头把伞面的水珠甩干。";
+      const alt2 = beatText.includes("蛋糕店")
+        ? "经过街角蛋糕店门口，暖黄的灯光从玻璃窗里漫到湿漉漉的砖地上。星瑾往里瞥了一眼，没停步，只把衣领往上拢了拢。"
+        : "楼上传来一声轻响，星瑕靠着门框吐出一口气，把伞靠进墙角。";
+      return {
+        id, chId, paraIdx, kind: "insert",
+        chunks: [{ same: false, orig: "", next: alt1, keptOrig: false }],
+        typedLen: 0, typing: true, status: "typing",
+        alts: [{ label: "版一 · 带停顿", text: alt1 }, { label: "版二 · 更克制", text: alt2 }],
+        altIdx: 0, compareOpen: false, showOrig: false
+      };
+    }
+
+    /* 走查 #1：伞的别扭句（只换中间别扭的半句，前后未改字一动不动） */
+    if (chId === 6 && paraIdx === 1) {
+      const prefix = "放学铃响过十分钟，星瑕在校门口等到了星瑾。他快步迎上去，";
+      const midOrig = "把那一只拿在手里的伞往妹妹那一边进行了一定程度的倾斜";
+      const midNew1 = "把伞往星瑾那边偏了偏";
+      const midNew2 = "把伞朝妹妹那边斜过半寸";
+      const suffix = "，好挡住斜飘过来的雨点。";
+      return {
+        id, chId, paraIdx, kind: "replace",
+        chunks: [
+          { same: true, orig: prefix, next: prefix },
+          { same: false, orig: midOrig, next: midNew1, keptOrig: false },
+          { same: true, orig: suffix, next: suffix }
+        ],
+        typedLen: 0, typing: true, status: "typing",
+        alts: [
+          { label: "版一 · 直白利落", text: midNew1 },
+          { label: "版二 · 带动作感", text: midNew2 }
+        ],
+        altIdx: 0, compareOpen: false, showOrig: false
+      };
+    }
+
+    /* 走查 #2：开头写雨太水（整段压缩重写，默认顺读新文，旧文折起可指/点看） */
+    if (chId === 6 && paraIdx === 0) {
+      const v1 = "雨从下午四点一直下到傍晚，屋檐下的水洼一圈一圈漾开，远处的路灯在雨雾里只剩一团昏黄。";
+      const v2 = "傍晚的雨越下越密，水声顺着教学楼的屋檐连成一线，远处的路灯在雨雾里晕成一团昏黄。";
+      return {
+        id, chId, paraIdx, kind: "replace",
+        chunks: [{ same: false, orig, next: v1, keptOrig: false }],
+        typedLen: 0, typing: true, status: "typing",
+        alts: [{ label: "版一 · 留水洼与路灯", text: v1 }, { label: "版二 · 更短", text: v2 }],
+        altIdx: 0, compareOpen: false, showOrig: false
+      };
+    }
+
+    /* 走查 #3a：称呼不对 · 星瑾叫“老哥” → 仅改称呼两字，整句对话暖赭底色保持连续 */
+    if (chId === 6 && paraIdx === 2) {
+      return {
+        id, chId, paraIdx, kind: "replace",
+        chunks: [
+          { same: true, orig: "“", next: "“" },
+          { same: false, orig: "老哥", next: "哥哥", keptOrig: false },
+          { same: true, orig: "，你怎么又站在门口等。”星瑾低头理了理书包带子。", next: "，你怎么又站在门口等。”星瑾低头理了理书包带子。" }
+        ],
+        typedLen: 0, typing: true, status: "typing",
+        alts: [{ label: "称呼一致", text: "哥哥" }],
+        altIdx: 0, compareOpen: false, showOrig: false
+      };
+    }
+
+    /* 走查 #3b：称呼与口气不对 · 彗不会用“您” → 整句换口气，整句划掉、整句新写，绝不单字拆碎 */
+    if (chId === 6 && paraIdx === 8) {
+      const m1 = "“到家了吗？明天的事我都记好了。”";
+      const m2 = "“你到家了吗？明天要办的事我已经记下了。”";
+      return {
+        id, chId, paraIdx, kind: "replace",
+        chunks: [
+          { same: true, orig: "星瑕把伞立在门廊下，手机在兜里震了一声。彗发来一条消息：", next: "星瑕把伞立在门廊下，手机在兜里震了一声。彗发来一条消息：" },
+          { same: false, orig: "“您今天到家了吗？明天的事我已经替您记下了。”", next: m1, keptOrig: false }
+        ],
+        typedLen: 0, typing: true, status: "typing",
+        alts: [{ label: "日常熟稔", text: m1 }, { label: "稍稳重", text: m2 }],
+        altIdx: 0, compareOpen: false, showOrig: false
+      };
+    }
+
+    /* 走查 #4：前面只有一把伞，这里写“顺手收起自己的伞” → 按完整分句替换，衔接后文“星瑕把伞立在门廊下” */
+    if (chId === 6 && paraIdx === 6) {
+      const u1 = "把合打的伞递还给星瑕";
+      const u2 = "等星瑕把伞收起来";
+      return {
+        id, chId, paraIdx, kind: "replace",
+        chunks: [
+          { same: true, orig: "进了楼道，星瑾抖落肩上的水珠，", next: "进了楼道，星瑾抖落肩上的水珠，" },
+          { same: false, orig: "顺手收起自己的伞", next: u1, keptOrig: false },
+          { same: true, orig: "，靠在墙边换鞋。", next: "，靠在墙边换鞋。" }
+        ],
+        typedLen: 0, typing: true, status: "typing",
+        alts: [{ label: "递还给星瑕", text: u1 }, { label: "等星瑕收伞", text: u2 }],
+        altIdx: 0, compareOpen: false, showOrig: false
+      };
+    }
+
+    /* 走查 #5：走路太拖（整段换掉，按两个完整句子切分，先顺读新文；点开「对照原文 · 可留部分」可单留“踩水洼”原句） */
+    if (chId === 6 && paraIdx === 4) {
+      return {
+        id, chId, paraIdx, kind: "replace",
+        chunks: [
+          { same: false, orig: "两人并肩沿着人行道往回走。先过了学校南门的路口，又经过街边亮着暖白灯光的便利店，在第二个十字路口等了一个漫长的红灯，直到绿灯亮起才继续迈步。", next: "两人一路没说话，隔着半步走过两个路口。", keptOrig: false },
+          { same: false, orig: "星瑾故意踩进路边浅浅的水洼里，溅起一点水花，眼睛却一直盯着地面。", next: "星瑾低着头，鞋尖蹭过路边积水，踢起一点水花。", keptOrig: false }
+        ],
+        typedLen: 0, typing: true, status: "typing",
+        alts: [{ label: "收短节奏", text: "两人一路没说话，隔着半步走过两个路口。" }],
+        altIdx: 0, compareOpen: false, showOrig: false
+      };
+    }
+
+    /* 走查 #6：星瑾说软话 → 整句换口气（连说话神态与整句对话一起整句划掉、整句新写） */
+    if (chId === 6 && paraIdx === 5) {
+      const a1 = "别开脸说：“伞举歪了，淋病了没人做晚饭。”";
+      const a2 = "皱着眉说：“自己半边肩膀都湿了，装什么稳重。”";
+      return {
+        id, chId, paraIdx, kind: "replace",
+        chunks: [
+          { same: true, orig: "走到小区铁门前，风突然吹歪了伞沿。星瑾抬头看了他一眼，", next: "走到小区铁门前，风突然吹歪了伞沿。星瑾抬头看了他一眼，" },
+          { same: false, orig: "轻声说：“我真的好担心你呀，淋湿了会感冒的。”", next: a1, keptOrig: false }
+        ],
+        typedLen: 0, typing: true, status: "typing",
+        alts: [
+          { label: "版一 · 嘴硬关心", text: a1 },
+          { label: "版二 · 更冲一点", text: a2 }
+        ],
+        altIdx: 0, compareOpen: false, showOrig: false
+      };
+    }
+
+    /* 走查 #8：“她什么也没说，先上了楼。” → 三版并排挑写法（书包归属与前文一致，无歧义） */
+    if (chId === 6 && paraIdx === 7) {
+      const alts = [
+        { label: "版一 · 克制动作", text: "她垂眼看了看台阶，没接话，拎着书包先上了楼。" },
+        { label: "版二 · 留白停顿", text: "她在楼梯口停了一瞬，还是什么也没说，转身先上了楼。" },
+        { label: "版三 · 带点别扭", text: "她把书包往肩上一甩，头也不回地先上了楼。" }
+      ];
+      return {
+        id, chId, paraIdx, kind: "replace",
+        chunks: [{ same: false, orig, next: alts[0].text, keptOrig: false }],
+        typedLen: 0, typing: true, status: "typing",
+        alts,
+        altIdx: 0,
+        compareOpen: true,
+        showOrig: false
+      };
+    }
+
+    /* 任意自由输入兜底：整句重写、保持通顺不拆碎 */
+    let rewritten = orig;
+    if (req.includes("短")) {
+      const firstSent = orig.split("。")[0];
+      rewritten = firstSent && firstSent.length < orig.length - 4 ? `${firstSent}。` : orig.replace(/，[^，。]{4,12}/, "");
+    } else if (orig.endsWith("”")) {
+      rewritten = orig.replace(/。”$/, "。”屋里静了半拍。");
+    } else {
+      rewritten = `${orig.replace(/。$/, "")}，脚步顿了半拍。`;
+    }
+    return {
+      id, chId, paraIdx, kind: "replace",
+      chunks: [{ same: false, orig, next: rewritten, keptOrig: false }],
+      typedLen: 0, typing: true, status: "typing",
+      alts: [{ label: "版一", text: rewritten }, { label: "版二", text: orig.replace(/。$/, "，一时没人接话。") }],
+      altIdx: 0, compareOpen: /几|种|挑|比/.test(req), showOrig: false
+    };
+  }
+
+  /* ===== 匀速柔和逐字打字机引擎（不跳正文、不抢滚、点一下出完、减少动态直接出） ===== */
+  function stopTypewriter() {
+    if (state.twTimer) { clearTimeout(state.twTimer); state.twTimer = null; }
+  }
+
+  function startTypewriter() {
+    stopTypewriter();
+    const list = state.hunks.filter((h) => h.typing);
+    if (!list.length) return;
+
+    if (reducedMotion()) {
+      finishAllTyping();
+      return;
+    }
+
+    const stepMs = state.speed === "slow" ? 88 : 28;
+    const tick = () => {
+      const active = state.hunks.find((h) => h.typing);
+      if (!active) {
+        state.twTimer = null;
+        renderProse();
+        renderInlineCard();
+        renderSlip();
+        return;
+      }
+      const total = active.chunks.reduce((s, c) => s + (c.same ? 0 : c.next.length), 0);
+      active.typedLen = Math.min(total, active.typedLen + 1);
+      const finishedOne = active.typedLen >= total;
+      if (finishedOne) {
+        active.typing = false;
+        active.status = "pending";
+      }
+      /* 逐字阶段只更新正文内该段 <p> 内部 HTML，绝不重刷外框按钮与对照抽屉 */
+      const targetEl = $(`#prose p[data-hunk="${active.id}"]`);
+      if (targetEl) {
+        targetEl.innerHTML = renderHunkInnerHtml(active);
+      } else {
+        renderProse();
+      }
+      if (finishedOne) {
+        renderInlineCard();
+        renderSlip();
+      }
+      if (state.hunks.some((h) => h.typing)) {
+        state.twTimer = setTimeout(tick, stepMs);
+      } else {
+        state.twTimer = null;
+      }
+    };
+    state.twTimer = setTimeout(tick, stepMs);
+  }
+
+  function finishAllTyping() {
+    stopTypewriter();
+    state.hunks.forEach((h) => {
+      if (h.typing) {
+        h.typedLen = h.chunks.reduce((s, c) => s + (c.same ? 0 : c.next.length), 0);
+        h.typing = false;
+        h.status = "pending";
+      }
+    });
+    renderProse();
+    renderInlineCard();
+    renderSlip();
+  }
+
+  /* ===== 发起改写（位置 1 或位置 2 统一走同一套引擎） ===== */
+  function triggerRun(from) {
+    if (state.noModel) { toast("请先接入模型"); return; }
+    stopTypewriter();
+    state.errorMsg = "";
+    state.inlinePresetOpen = false;
+    state.slipFollowUpOpen = false;
+    state.slipPresetOpen = false;
+    state.slipModelOpen = false;
+
+    const reqText = from === "inline" ? state.inlineInput.trim() : state.slipInput.trim();
+
+    /* 跨章统一称呼（不碰任何伏笔与知情设定：街角蛋糕店 → 青檐蛋糕店） */
+    if (/跨章|青檐|全书|两章.*蛋糕店/.test(reqText)) {
+      state.mode = "slip";
+      state.turns += 1;
+      state.slipInput = "";
+      state.crossPending = {
+        chId: 2,
+        chTitle: "用钱说话",
+        paraIdx: 1,
+        loc: "第 2 段",
+        before: state.chapters.find((c) => c.id === 2).paras[1],
+        after: state.chapters.find((c) => c.id === 2).paras[1].replace("街角蛋糕店", "青檐蛋糕店"),
+        reason: "第 6 章的细纲与正文已准备改称「青檐蛋糕店」；检测到第 2 章第 2 段也有 1 处「街角蛋糕店」，跨章写入前请先确认。",
+        applied: false
+      };
+      renderAll();
+      return;
+    }
+
+    if (from === "inline" && state.inlineSel) {
+      const h = buildHunkForTarget(state.inlineSel.chId, state.inlineSel.paraIdx, reqText, "replace");
+      state.hunks = [h];
+      state.activeHunkIdx = 0;
+      state.inlineInput = "";
+      state.turns += 1;
+      renderAll();
+      startTypewriter();
+      return;
+    }
+
+    /* 位置 2（底部纸条）：有多个圈画就逐处建 hunk；没选字就按整章或光标处 */
+    state.mode = "slip";
+    state.turns += 1;
+    if (state.pins.length > 0) {
+      const targets = [];
+      const seen = new Set();
+      state.pins.forEach((p) => {
+        /* 走查第 4 处：如果圈了第 4 段（只带了一把伞）和第 7 段（收起自己的伞），只改矛盾的第 7 段，保留第 4 段作参照 */
+        if (state.pins.some((x) => x.paraIdx === 3) && state.pins.some((x) => x.paraIdx === 6) && p.paraIdx === 3) return;
+        const key = `${p.chId}:${p.paraIdx}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          targets.push(buildHunkForTarget(p.chId, p.paraIdx, p.note || reqText, "replace"));
+        }
+      });
+      state.hunks = targets;
+      state.pins = [];
+    } else if (state.scopeMode === "cursor") {
+      state.hunks = [buildHunkForTarget(state.chId, state.cursorParaIdx, reqText, "insert", reqText)];
+    } else {
+      /* 没选字管本章：默认精修第 1、2 段 */
+      state.hunks = [
+        buildHunkForTarget(state.chId, 0, reqText, "replace"),
+        buildHunkForTarget(state.chId, 1, reqText, "replace")
+      ];
+    }
+    state.activeHunkIdx = 0;
+    state.slipInput = "";
+    renderAll();
+    startTypewriter();
+  }
+
+  /* ===== 收下 / 退回 / 整轮退回 ===== */
+  function commitHunk(hunkId, accept) {
+    const h = state.hunks.find((x) => x.id === hunkId);
+    if (!h) return;
+    const ch = state.chapters.find((c) => c.id === h.chId);
+    if (!ch) return;
+
+    if (accept) {
+      if (!state.lastRoundSnapshot) {
+        state.lastRoundSnapshot = { chId: ch.id, paras: [...ch.paras] };
+      }
+      const finalStr = h.chunks.map((c) => (c.same || c.keptOrig) ? c.orig : c.next).join("");
+      if (h.kind === "insert") {
+        ch.paras.splice(h.paraIdx + 1, 0, finalStr);
+        const beat = ch.beats.find((b) => !b.done);
+        if (beat) { beat.done = true; beat.para = h.paraIdx + 1; }
+        state.settledParas.add(`${ch.id}:${h.paraIdx + 1}`);
+        setTimeout(() => { state.settledParas.delete(`${ch.id}:${h.paraIdx + 1}`); renderProse(); }, 760);
+      } else {
+        ch.paras[h.paraIdx] = finalStr;
+        state.settledParas.add(`${ch.id}:${h.paraIdx}`);
+        setTimeout(() => { state.settledParas.delete(`${ch.id}:${h.paraIdx}`); renderProse(); }, 760);
+      }
+      h.status = "accepted";
+    } else {
+      h.status = "rejected";
+    }
+
+    const left = pendingHunks();
+    if (left.length === 0) {
+      const anyAccepted = state.hunks.some((x) => x.status === "accepted");
+      state.hunks = [];
+      state.inlineSel = null;
+      state.slipFollowUpOpen = false;
+      state.mode = "idle";
+      state.scrolledAway = false;
+      toast(anyAccepted ? "本轮改稿已收下，点底边小舌可整轮退回" : "已全部退回，正文未改动");
+    } else {
+      /* 收完一处自动平滑到下一处 */
+      state.activeHunkIdx = Math.min(state.activeHunkIdx, left.length - 1);
+      const nextH = left[state.activeHunkIdx];
+      const nextP = $(`#prose p[data-pi="${nextH.paraIdx}"]`);
+      if (nextP) nextP.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    renderAll();
+  }
+
+  function undoRound() {
+    if (!state.lastRoundSnapshot) return;
+    const ch = state.chapters.find((c) => c.id === state.lastRoundSnapshot.chId);
+    if (ch) ch.paras = [...state.lastRoundSnapshot.paras];
+    state.lastRoundSnapshot = null;
+    toast("已整轮退回，正文恢复原样");
+    renderAll();
+  }
+
+  /* ===== 圈起来（边读边圈，不打断读；或从位置 1 升级到位置 2 底部纸条） ===== */
+  function addPin(chId, paraIdx, start, end, text, note = "", promoteToSlip = false) {
+    if (state.pins.some((p) => p.chId === chId && p.paraIdx === paraIdx && p.start === start && p.end === end)) return;
+    state.pins.push({
+      id: `pin_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      chId, paraIdx, start, end, text, note
+    });
+    if (promoteToSlip || state.pins.length >= 2 && state.mode === "inline") {
+      state.mode = "slip";
+      state.inlineSel = null;
+    } else if (state.mode !== "slip") {
+      /* 边读边圈：落成极窄底部纸条，绝不弹大框打断阅读！ */
+      state.mode = "ribbon";
+    }
+    hideSelMenu();
+    renderAll();
+  }
+
+  /* ===== 检测“没处理完就滚走” ===== */
+  function checkScrolledAway() {
+    const pend = pendingHunks();
+    const anchorPara = pend.length > 0
+      ? pend[Math.min(state.activeHunkIdx, pend.length - 1)].paraIdx
+      : (state.mode === "inline" && state.inlineSel ? state.inlineSel.paraIdx : null);
+    if (anchorPara === null) {
+      if (state.scrolledAway) { state.scrolledAway = false; renderInlineCard(); renderSlip(); }
+      return;
+    }
+    const pEl = $(`#prose p[data-pi="${anchorPara}"]`);
+    const paper = $("#paper");
+    if (!pEl || !paper) return;
+    const pr = pEl.getBoundingClientRect();
+    const vp = paper.getBoundingClientRect();
+    const out = pr.bottom < vp.top + 12 || pr.top > vp.bottom - 40;
+    if (out !== state.scrolledAway) {
+      state.scrolledAway = out;
+      renderInlineCard();
+      renderSlip();
+    }
+  }
+
+  /* ===== 一键演示场景（对应 9 条要求与走查 8 处） ===== */
+  function resetState() {
+    stopTypewriter();
+    state.chapters = structuredClone(INITIAL_CHAPTERS);
+    state.chId = 6;
+    state.mode = "idle";
+    state.circleMode = false;
+    state.pins = [];
+    state.activePinPopId = null;
+    state.inlineSel = null;
+    state.inlineInput = "";
+    state.inlinePresetOpen = false;
+    state.slipInput = "";
+    state.slipFollowUpOpen = false;
+    state.slipPresetOpen = false;
+    state.slipModelOpen = false;
+    state.noModel = false;
+    state.errorMsg = "";
+    state.turns = 0;
+    state.scopeMode = "chapter";
+    state.insertingBeat = null;
+    state.hunks = [];
+    state.activeHunkIdx = 0;
+    state.lastRoundSnapshot = null;
+    state.crossPending = null;
+    state.scrolledAway = false;
+    state.plotOpen = false;
+    hideSelMenu();
+    $("#pin-note-pop").hidden = true;
+    $("#toast").classList.remove("on");
+    $("#paper").scrollTop = 0;
+  }
+
+  function applyScenario(sc) {
+    $$("#demo-sc button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sc === sc)));
+    resetState();
+
+    if (sc === "idle") {
+      /* 干净的稿纸 + 贴底极轻小舌 */
+    } else if (sc === "one") {
+      /* 1. 圈一处：走查第 1 处（伞的别扭句），单处改写框贴在字旁，预设清单收起待点 */
+      const ch6 = chapById(6);
+      const txt = "把那一只拿在手里的伞往妹妹那一边进行了一定程度的倾斜";
+      const start = ch6.paras[1].indexOf(txt);
+      state.mode = "inline";
+      state.inlineSel = { chId: 6, paraIdx: 1, start, end: start + txt.length, text: txt };
+      state.inlineInput = "说人话，短一点";
+      state.inlinePresetOpen = true;
+    } else if (sc === "two") {
+      /* 2. 再圈一处：走查第 3 处（星瑾叫老哥 + 彗说您），自动落到底部一张纸条 */
+      const ch6 = chapById(6);
+      const p8 = ch6.paras[8];
+      const msgPhrase = "“您今天到家了吗？明天的事我已经替您记下了。”";
+      const msgStart = Math.max(0, p8.indexOf(msgPhrase));
+      state.mode = "slip";
+      state.pins = [
+        { id: "p1", chId: 6, paraIdx: 2, start: 1, end: 3, text: "老哥", note: "她只叫他哥哥" },
+        { id: "p2", chId: 6, paraIdx: 8, start: msgStart, end: msgStart + msgPhrase.length, text: msgPhrase, note: "彗不会说您" }
+      ];
+      state.slipInput = "把这两处的称呼和口气按人物习惯一起改顺";
+    } else if (sc === "read-circle") {
+      /* 3. 边读边圈：连圈 4 处，有的写备忘有的不写，底部仅极窄纸条，不弹大框不打断读 */
+      state.mode = "ribbon";
+      state.circleMode = true;
+      const ps = chapById(6).paras;
+      const pinOf = (id, pi, phrase, note) => {
+        const s = Math.max(0, ps[pi].indexOf(phrase));
+        return { id, chId: 6, paraIdx: pi, start: s, end: s + phrase.length, text: phrase, note };
+      };
+      state.pins = [
+        pinOf("rc1", 0, "窗外的雨从下午四点一直下到傍晚，细密的雨丝斜斜织成一片灰蒙蒙的帘子", "太水，短一点"),
+        pinOf("rc2", 1, "把那一只拿在手里的伞往妹妹那一边进行了一定程度的倾斜", ""),
+        pinOf("rc3", 2, "老哥", "只叫哥哥"),
+        pinOf("rc4", 6, "顺手收起自己的伞", "前面只有一把伞")
+      ];
+    } else if (sc === "review-multi") {
+      /* 4. 逐处收 + 留一部分（走查第 3a 处 + 第 5 处走路整段重写 + 第 4 处一把伞） */
+      state.mode = "slip";
+      state.slipFollowUpOpen = false;
+      const h1 = buildHunkForTarget(6, 2, "只叫哥哥", "replace");
+      const h2 = buildHunkForTarget(6, 4, "压成两句，留踩水洼", "replace");
+      const h3 = buildHunkForTarget(6, 6, "只有一把伞", "replace");
+      [h1, h2, h3].forEach((h) => {
+        h.typing = false;
+        h.status = "pending";
+        h.typedLen = h.chunks.reduce((s, c) => s + (c.same ? 0 : c.next.length), 0);
+      });
+      state.hunks = [h1, h2, h3];
+      state.activeHunkIdx = 1; // 焦点落在第 5 段走路整段重写，其余两处自动退淡
+    } else if (sc === "compare") {
+      /* 5. 挑写法：走查第 8 处，三版排在一起直接比 */
+      state.mode = "inline";
+      const h = buildHunkForTarget(6, 7, "给我三种写法挑一挑", "replace");
+      h.typing = false;
+      h.status = "pending";
+      h.compareOpen = true;
+      h.typedLen = h.chunks[0].next.length;
+      state.hunks = [h];
+      state.activeHunkIdx = 0;
+    } else if (sc === "missing-beat") {
+      /* 6. 漏写的一条：打开右侧本章剧情 + 进入“补到这里”指位置状态 */
+      state.plotOpen = true;
+      state.insertingBeat = { beatId: "b3", text: "路过街角蛋糕店，星瑾多看了一眼橱窗" };
+    } else if (sc === "no-sel") {
+      /* 7. 没选字就打开：管本章或光标处续写 */
+      state.mode = "slip";
+      state.scopeMode = "chapter";
+    } else if (sc === "scrolled") {
+      /* 8. 没处理完就滚走：第 1 段有未处理改稿，滚到末尾，底部出现小条且正文照常可打字 */
+      state.mode = "inline";
+      const h = buildHunkForTarget(6, 1, "说人话", "replace");
+      h.typing = false;
+      h.status = "pending";
+      h.typedLen = h.chunks.reduce((s, c) => s + (c.same ? 0 : c.next.length), 0);
+      state.hunks = [h];
+      state.scrolledAway = true;
+    } else if (sc === "cross") {
+      const ch2 = chapById(2);
+      state.mode = "slip";
+      state.crossPending = {
+        chId: 2,
+        chTitle: "用钱说话",
+        paraIdx: 1,
+        loc: "第 2 段",
+        before: ch2.paras[1],
+        after: ch2.paras[1].replace("街角蛋糕店", "青檐蛋糕店"),
+        reason: "按你的要求把「街角蛋糕店」统一改叫「青檐蛋糕店」；第 2 章第 2 段也有 1 处，写入前请先确认。",
+        applied: false
+      };
+    } else if (sc === "error") {
+      state.mode = "slip";
+      state.errorMsg = "连接模型超时，正文未改动。";
+      state.slipInput = "把第 5 段走路压成两句，保留踩水洼的动作。";
+    } else if (sc === "nomodel") {
+      state.mode = "slip";
+      state.noModel = true;
+      state.slipInput = "把这一章开头写雨那段压短一点。";
+    }
+
+    renderAll();
+    if (sc === "compare") {
+      const p = $(`#prose p[data-pi="7"]`);
+      if (p) p.scrollIntoView({ behavior: "auto", block: "center" });
+      requestAnimationFrame(positionInlineCard);
+    } else if (sc === "scrolled") {
+      $("#paper").scrollTop = 420;
+      checkScrolledAway();
+    } else if (sc === "one") {
+      requestAnimationFrame(positionInlineCard);
+    }
+  }
+
+  /* ===== 全局事件委托 ===== */
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+
+    const toastEl = t.closest("[data-toast]");
+    if (toastEl) { toast(toastEl.dataset.toast); return; }
+
+    /* 演示条 */
+    const scBtn = t.closest("#demo-sc button[data-sc]");
+    if (scBtn) { applyScenario(scBtn.dataset.sc); return; }
+    const tgBtn = t.closest("#demo [data-tg]");
+    if (tgBtn) {
+      const k = tgBtn.dataset.tg;
+      if (k === "speed") state.speed = state.speed === "normal" ? "slow" : "normal";
+      if (k === "comp") { state.compOpen = !state.compOpen; if (state.compOpen) state.plotOpen = false; }
+      if (k === "1024") state.narrow = !state.narrow;
+      if (k === "ide") state.ideMode = !state.ideMode;
+      if (k === "dark") state.dark = !state.dark;
+      if (k === "reset") {
+        state.dark = false; state.ideMode = false; state.narrow = false; state.compOpen = false; state.speed = "normal";
+        applyScenario("idle");
+        return;
+      }
+      renderAll();
+      return;
+    }
+
+    /* 壳动作 */
+    const actBtn = t.closest("[data-act]");
+    if (actBtn) {
+      const a = actBtn.dataset.act;
+      if (a === "toggle-dark") state.dark = !state.dark;
+      if (a === "toggle-side") state.sideHidden = !state.sideHidden;
+      if (a === "set-ide") state.ideMode = actBtn.dataset.v === "1";
+      if (a === "toggle-plot") { state.plotOpen = !state.plotOpen; if (state.plotOpen) state.compOpen = false; }
+      if (a === "close-comp") state.compOpen = false;
+      if (a === "open-ch") { state.chId = Number(actBtn.dataset.v); hideSelMenu(); }
+      if (a === "cancel-insert") { state.insertingBeat = null; }
+      renderAll();
+      return;
+    }
+
+    /* 右下角写作助手圆头像 */
+    if (t.closest("#wc-capsule")) { state.compOpen = true; state.plotOpen = false; renderAll(); return; }
+
+    /* 本章剧情：点“补到这里” */
+    const plBtn = t.closest("[data-plot='insert-beat']");
+    if (plBtn) {
+      const b = curChap().beats.find((x) => x.id === plBtn.dataset.v);
+      if (b) {
+        state.insertingBeat = { beatId: b.id, text: b.text };
+        state.mode = "idle";
+        renderAll();
+      }
+      return;
+    }
+
+    /* 点段间插入槽 → 原地逐字补出漏写的一段 */
+    const slotEl = t.closest("[data-insert-after]");
+    if (slotEl && state.insertingBeat) {
+      const afterIdx = Number(slotEl.dataset.insertAfter);
+      const h = buildHunkForTarget(state.chId, afterIdx, state.insertingBeat.text, "insert", state.insertingBeat.text);
+      state.insertingBeat = null;
+      state.mode = "inline";
+      state.hunks = [h];
+      state.activeHunkIdx = 0;
+      renderAll();
+      startTypewriter();
+      return;
+    }
+
+    /* 整段重写：展开/收起「对照原文」 */
+    const origBtn = t.closest("[data-orig-toggle]");
+    if (origBtn) {
+      const h = state.hunks.find((x) => x.id === origBtn.dataset.origToggle);
+      if (h) {
+        h.showOrig = !h.showOrig;
+        const pend = pendingHunks();
+        const idx = pend.findIndex((x) => x.id === h.id);
+        if (idx >= 0) state.activeHunkIdx = idx;
+        renderProse();
+        renderSlip();
+      }
+      return;
+    }
+
+    /* 点正文里正在打字的词块 → 立刻出完；点审阅中的词块 / 原文抽屉中的单句 → 只留/退这一部分 */
+    const ckEl = t.closest("[data-chunk-toggle]");
+    if (ckEl) {
+      const [hid, ciStr] = ckEl.dataset.chunkToggle.split(":");
+      const h = state.hunks.find((x) => x.id === hid);
+      if (h) {
+        const pend = pendingHunks();
+        const idx = pend.findIndex((x) => x.id === h.id);
+        if (idx >= 0 && pend.length > 1 && idx !== state.activeHunkIdx && !ckEl.classList.contains("orig-chunk-btn")) {
+          /* 多处审阅里点到退淡的别处改动时，优先切过去当焦点 */
+          state.activeHunkIdx = idx;
+          renderProse();
+          renderSlip();
+          return;
+        }
+        if (h.typing) {
+          finishAllTyping();
+        } else {
+          const ck = h.chunks[Number(ciStr)];
+          if (ck && !ck.same) {
+            ck.keptOrig = !ck.keptOrig;
+            renderProse();
+            toast(ck.keptOrig ? "这一句已改留原文" : "这一句已恢复新写");
+          }
+        }
+      }
+      return;
+    }
+
+    /* 多处审阅时，点退淡的另一处段落空白区 → 把焦点切到那一处 */
+    const focusEl = t.closest("[data-hunk-focus]");
+    if (focusEl) {
+      const pend = pendingHunks();
+      const idx = pend.findIndex((x) => x.id === focusEl.dataset.hunkFocus);
+      if (idx >= 0 && idx !== state.activeHunkIdx) {
+        state.activeHunkIdx = idx;
+        renderProse();
+        renderSlip();
+        return;
+      }
+    }
+
+    /* 点正文里已圈的记号 或 浮层编号小圆点 → 弹 1 行备忘微卡 */
+    const pinClick = t.closest("[data-pin-click], [data-pin-badge]");
+    if (pinClick) {
+      const pid = pinClick.dataset.pinClick || pinClick.dataset.pinBadge;
+      const pin = state.pins.find((p) => p.id === pid);
+      if (pin) {
+        state.activePinPopId = pid;
+        const pop = $("#pin-note-pop");
+        const anchor = $(`#prose [data-pin-click="${pid}"]`) || pinClick;
+        const r = anchor.getBoundingClientRect();
+        const sr = $("#sheetp").getBoundingClientRect();
+        pop.hidden = false;
+        pop.innerHTML = `<input id="pin-note-in" type="text" placeholder="留一句备忘，回车保存（可留空）" value="${esc(pin.note)}"><button class="btn-ghost" style="height:24px;padding:0 7px" data-sl="rm-pin" data-v="${pin.id}">删</button>`;
+        pop.style.left = `${Math.max(12, Math.min(sr.width - 292, r.left - sr.left))}px`;
+        pop.style.top = `${Math.round(r.bottom - sr.top + 6)}px`;
+        renderProse();
+        requestAnimationFrame(() => $("#pin-note-in")?.focus());
+      }
+      return;
+    }
+
+    /* 选区菜单按钮 */
+    const smBtn = t.closest("#sel-menu [data-sm]");
+    if (smBtn && state.selDraft) {
+      const cmd = smBtn.dataset.sm;
+      const d = state.selDraft;
+      if (cmd === "rewrite" || cmd === "rewrite-preset") {
+        hideSelMenu();
+        /* 如果底部纸条已经有圈画，自动追加并落底；否则在字旁开改写框 */
+        if (state.pins.length > 0 || state.mode === "slip") {
+          addPin(d.chId, d.paraIdx, d.start, d.end, d.text, "", true);
+          requestAnimationFrame(() => $("#slip-ta").focus());
+        } else {
+          state.mode = "inline";
+          state.inlineSel = { ...d };
+          state.inlinePresetOpen = cmd === "rewrite-preset";
+          renderAll();
+          requestAnimationFrame(() => $("#ic-in")?.focus());
+        }
+        window.getSelection()?.removeAllRanges();
+      } else if (cmd === "circle") {
+        addPin(d.chId, d.paraIdx, d.start, d.end, d.text, "", false);
+        window.getSelection()?.removeAllRanges();
+      } else {
+        hideSelMenu();
+        toast("格式操作沿用既有选区菜单");
+      }
+      return;
+    }
+
+    /* 位置 1（字旁改写框）动作 */
+    const icBtn = t.closest("[data-ic]");
+    if (icBtn) {
+      const cmd = icBtn.dataset.ic;
+      const val = icBtn.dataset.v;
+      if (cmd === "toggle-preset") {
+        state.inlinePresetOpen = !state.inlinePresetOpen;
+        renderInlineCard();
+      } else if (cmd === "fill-preset") {
+        /* 预设点了只填字，绝不直接发送 */
+        const p = PRESETS.find((x) => x.id === val);
+        if (p) {
+          state.inlineInput = p.fill;
+          state.inlinePresetOpen = false;
+          renderInlineCard();
+          requestAnimationFrame(() => {
+            const inp = $("#ic-in");
+            if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+          });
+        }
+      } else if (cmd === "promote-to-slip") {
+        /* 再圈一处：把当前选区变成第 1 张便签，平滑落到底部纸条，等待选第二处 */
+        if (state.inlineSel) {
+          const s = state.inlineSel;
+          state.slipInput = state.inlineInput;
+          state.inlineInput = "";
+          addPin(s.chId, s.paraIdx, s.start, s.end, s.text, "", true);
+          toast("已落到底部纸条，继续在正文选第二处即可");
+        }
+      } else if (cmd === "send-inline") {
+        triggerRun("inline");
+      } else if (cmd === "close-inline") {
+        state.mode = "idle";
+        state.inlineSel = null;
+        state.inlinePresetOpen = false;
+        renderAll();
+      } else if (cmd === "finish-typing") {
+        finishAllTyping();
+      } else if (cmd === "stop-typing") {
+        stopTypewriter();
+        state.hunks = [];
+        renderAll();
+        toast("已停下，正文未改动");
+      } else if (cmd === "accept-one") {
+        commitHunk(val, true);
+      } else if (cmd === "reject-one") {
+        commitHunk(val, false);
+      } else if (cmd === "regen-one") {
+        const h = state.hunks.find((x) => x.id === val);
+        if (h && h.alts && h.alts.length > 1) {
+          h.altIdx = (h.altIdx + 1) % h.alts.length;
+          const nextAlt = h.alts[h.altIdx].text;
+          const targetCk = h.chunks.find((c) => !c.same);
+          if (targetCk) targetCk.next = nextAlt;
+          h.typedLen = 0;
+          h.typing = true;
+          h.status = "typing";
+          renderAll();
+          startTypewriter();
+        } else {
+          toast("已按原要求换了一版");
+        }
+      } else if (cmd === "open-compare") {
+        const h = state.hunks.find((x) => x.id === val);
+        if (h) { h.compareOpen = true; renderInlineCard(); }
+      } else if (cmd === "pick-alt") {
+        const [hid, ai] = val.split(":");
+        const h = state.hunks.find((x) => x.id === hid);
+        if (h && h.alts[Number(ai)]) {
+          const targetCk = h.chunks.find((c) => !c.same);
+          if (targetCk) targetCk.next = h.alts[Number(ai)].text;
+          commitHunk(hid, true);
+        }
+      }
+      return;
+    }
+
+    /* 位置 2（底部纸条）动作 */
+    if (t.closest("#slip-tab")) {
+      state.mode = "slip";
+      renderAll();
+      requestAnimationFrame(() => $("#slip-ta").focus());
+      return;
+    }
+    if (t.closest("#slip-fold")) {
+      state.mode = state.pins.length > 0 && pendingHunks().length === 0 ? "ribbon" : "idle";
+      state.slipPresetOpen = false;
+      state.slipModelOpen = false;
+      renderAll();
+      return;
+    }
+    if (t.closest("#slip-preset-btn")) {
+      state.slipPresetOpen = !state.slipPresetOpen;
+      state.slipModelOpen = false;
+      renderSlip();
+      return;
+    }
+    if (t.closest("#slip-model-btn")) {
+      state.slipModelOpen = !state.slipModelOpen;
+      state.slipPresetOpen = false;
+      renderSlip();
+      return;
+    }
+    if (t.closest("#slip-circle-mode")) {
+      state.circleMode = !state.circleMode;
+      toast(state.circleMode ? "已开启连圈：在正文拖选即标出，不弹框" : "已关闭连圈模式");
+      renderSlip();
+      return;
+    }
+    if (t.closest("#slip-new-topic")) {
+      state.turns = 0;
+      state.lastRoundSnapshot = null;
+      state.crossPending = null;
+      renderSlip();
+      toast("已开启新话题");
+      return;
+    }
+    if (t.closest("#slip-send")) {
+      if (pendingHunks().some((h) => h.typing)) {
+        stopTypewriter();
+        state.hunks = [];
+        renderAll();
+      } else {
+        triggerRun("slip");
+      }
+      return;
+    }
+
+    const slBtn = t.closest("[data-sl]");
+    if (slBtn) {
+      const cmd = slBtn.dataset.sl;
+      const val = slBtn.dataset.v;
+      if (cmd === "unfold-slip") {
+        state.mode = "slip";
+        renderAll();
+        requestAnimationFrame(() => $("#slip-ta").focus());
+      } else if (cmd === "fold-slip") {
+        state.mode = state.pins.length > 0 && pendingHunks().length === 0 ? "ribbon" : "idle";
+        state.slipPresetOpen = false;
+        state.slipModelOpen = false;
+        renderAll();
+      } else if (cmd === "run-pins") {
+        triggerRun("slip");
+      } else if (cmd === "rm-pin") {
+        state.pins = state.pins.filter((p) => p.id !== val);
+        if (state.activePinPopId === val) { state.activePinPopId = null; $("#pin-note-pop").hidden = true; }
+        if (state.pins.length === 0 && state.mode === "ribbon") state.mode = "idle";
+        renderAll();
+      } else if (cmd === "fill-preset") {
+        const p = PRESETS.find((x) => x.id === val);
+        if (p) {
+          state.slipInput = state.slipInput.trim() ? `${state.slipInput.trim()}；${p.fill}` : p.fill;
+          state.slipPresetOpen = false;
+          renderSlip();
+          requestAnimationFrame(() => {
+            const ta = $("#slip-ta");
+            ta.focus();
+            ta.setSelectionRange(ta.value.length, ta.value.length);
+          });
+        }
+      } else if (cmd === "pick-model") {
+        state.modelKey = val; state.slipModelOpen = false; renderSlip();
+      } else if (cmd === "pick-think") {
+        state.thinking = val; renderSlip();
+      } else if (cmd === "toggle-scope") {
+        state.scopeMode = state.scopeMode === "chapter" ? "cursor" : "chapter";
+        renderSlip();
+      } else if (cmd === "toggle-followup") {
+        state.slipFollowUpOpen = !state.slipFollowUpOpen;
+        renderSlip();
+        if (state.slipFollowUpOpen) requestAnimationFrame(() => $("#slip-ta")?.focus());
+      } else if (cmd === "prev-hunk" || cmd === "next-hunk") {
+        const pend = pendingHunks();
+        if (pend.length > 1) {
+          state.activeHunkIdx = (state.activeHunkIdx + (cmd === "next-hunk" ? 1 : pend.length - 1)) % pend.length;
+          const p = $(`#prose p[data-pi="${pend[state.activeHunkIdx].paraIdx}"]`);
+          if (p) p.scrollIntoView({ behavior: "smooth", block: "center" });
+          renderProse();
+          renderSlip();
+        }
+      } else if (cmd === "accept-all") {
+        pendingHunks().forEach((h) => commitHunk(h.id, true));
+      } else if (cmd === "discard-all") {
+        stopTypewriter();
+        state.hunks = [];
+        state.inlineSel = null;
+        state.scrolledAway = false;
+        state.mode = "idle";
+        renderAll();
+      } else if (cmd === "jump-back") {
+        const pend = pendingHunks();
+        const pi = pend[0] ? pend[0].paraIdx : (state.inlineSel ? state.inlineSel.paraIdx : 0);
+        const p = $(`#prose p[data-pi="${pi}"]`);
+        if (p) p.scrollIntoView({ behavior: "smooth", block: "center" });
+        state.scrolledAway = false;
+        renderInlineCard();
+        renderSlip();
+      } else if (cmd === "undo-round") {
+        undoRound();
+      } else if (cmd === "dismiss-done") {
+        state.lastRoundSnapshot = null;
+        renderSlip();
+      } else if (cmd === "retry") {
+        state.errorMsg = "";
+        triggerRun("slip");
+      } else if (cmd === "clear-err") {
+        state.errorMsg = "";
+        renderSlip();
+      } else if (cmd === "connect-model") {
+        state.noModel = false;
+        toast("已接入示例模型");
+        renderAll();
+      } else if (cmd === "approve-cross" && state.crossPending) {
+        const c2 = state.chapters.find((c) => c.id === state.crossPending.chId);
+        if (c2) c2.paras[state.crossPending.paraIdx] = state.crossPending.after;
+        state.crossPending.applied = true;
+        renderAll();
+        toast("已同步写入第 2 章");
+      } else if (cmd === "undo-cross" && state.crossPending) {
+        const c2 = state.chapters.find((c) => c.id === state.crossPending.chId);
+        if (c2) c2.paras[state.crossPending.paraIdx] = state.crossPending.before;
+        state.crossPending.applied = false;
+        renderAll();
+      } else if (cmd === "skip-cross") {
+        state.crossPending = null;
+        renderAll();
+        toast("已跳过第 2 章");
+      } else if (cmd === "view-cross" && state.crossPending) {
+        state.chId = state.crossPending.chId;
+        renderAll();
+      }
+      return;
+    }
+
+    /* 点底部便签跳转 */
+    const pj = t.closest("[data-pin-jump]");
+    if (pj && !t.closest(".rm")) {
+      const p = state.pins.find((x) => x.id === pj.dataset.pinJump);
+      if (p) {
+        if (state.chId !== p.chId) { state.chId = p.chId; renderAll(); }
+        const el = $(`#prose p[data-pi="${p.paraIdx}"]`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+
+    /* 点外部收起小弹层 */
+    if (!t.closest("#pin-note-pop") && !t.closest("[data-pin-click]") && !t.closest("[data-pin-badge]") && state.activePinPopId) {
+      state.activePinPopId = null;
+      $("#pin-note-pop").hidden = true;
+      renderProse();
+    }
+    if (!t.closest("#slip-preset-pop") && !t.closest("#slip-preset-btn") && state.slipPresetOpen) {
+      state.slipPresetOpen = false;
+      renderSlip();
+    }
+    if (!t.closest("#slip-model-pop") && !t.closest("#slip-model-btn") && state.slipModelOpen) {
+      state.slipModelOpen = false;
+      renderSlip();
+    }
+  });
+
+  /* 悬停便签或浮层编号 → 正文里对应圈画与浮标联动高亮（0px 不动正文） */
+  document.addEventListener("mouseover", (e) => {
+    const ph = e.target.closest("[data-pin-hover]");
+    if (ph) {
+      state.hoveredPinId = ph.dataset.pinHover;
+      $$(`.pin-mark[data-pin-click="${state.hoveredPinId}"], .pin-float-badge[data-pin-badge="${state.hoveredPinId}"]`).forEach((el) => el.classList.add("active"));
+    }
+  });
+  document.addEventListener("mouseout", (e) => {
+    const ph = e.target.closest("[data-pin-hover]");
+    if (ph && !ph.contains(e.relatedTarget)) {
+      state.hoveredPinId = null;
+      $$(".pin-mark.active, .pin-float-badge.active").forEach((el) => {
+        if (el.dataset.pinClick !== state.activePinPopId && el.dataset.pinBadge !== state.activePinPopId) {
+          el.classList.remove("active");
+        }
+      });
+    }
+  });
+
+  /* 正文拖选监听（连圈模式直接圈起来不弹框；常规模式弹真机选区菜单） */
+  $("#prose").addEventListener("mouseup", () => {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const node = sel.anchorNode;
+    const pEl = (node && node.nodeType === 3 ? node.parentElement : node)?.closest("p[data-pi]");
+    if (pEl) state.cursorParaIdx = Number(pEl.dataset.pi);
+
+    const str = sel.toString().trim();
+    if (str.length >= 2 && pEl) {
+      const pi = Number(pEl.dataset.pi);
+      const raw = curChap().paras[pi] || "";
+      const start = Math.max(0, raw.indexOf(str));
+      const end = start + str.length;
+      state.selDraft = { chId: state.chId, paraIdx: pi, start, end, text: str };
+
+      if (state.circleMode) {
+        addPin(state.chId, pi, start, end, str, "", false);
+        sel.removeAllRanges();
+      } else {
+        showSelMenu(sel.getRangeAt(0).getBoundingClientRect());
+      }
+    } else {
+      hideSelMenu();
+    }
+  });
+
+  /* 输入框实时同步与回车发送 */
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "ic-in") {
+      state.inlineInput = e.target.value;
+    } else if (e.target.id === "slip-ta") {
+      state.slipInput = e.target.value;
+      renderSlip();
+    } else if (e.target.id === "pin-note-in" && state.activePinPopId) {
+      const p = state.pins.find((x) => x.id === state.activePinPopId);
+      if (p) { p.note = e.target.value; renderSlip(); }
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    /* 1. 输入框内回车 */
+    if (e.target.id === "ic-in" && e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      triggerRun("inline");
+      return;
+    }
+    if (e.target.id === "slip-ta" && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      triggerRun("slip");
+      return;
+    }
+    if (e.target.id === "pin-note-in" && (e.key === "Enter" || e.key === "Escape")) {
+      e.preventDefault();
+      state.activePinPopId = null;
+      $("#pin-note-pop").hidden = true;
+      renderProse();
+      renderSlip();
+      return;
+    }
+
+    /* 2. Ctrl+J / Ctrl+L：有选区开位置 1，没选区或已有圈画开位置 2 底部纸条 */
+    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "j" || e.key.toLowerCase() === "l")) {
+      e.preventDefault();
+      const sel = window.getSelection();
+      const str = sel ? sel.toString().trim() : "";
+      if (str.length >= 2 && state.selDraft && state.pins.length === 0 && e.key.toLowerCase() === "j") {
+        state.mode = "inline";
+        state.inlineSel = { ...state.selDraft };
+        renderAll();
+        requestAnimationFrame(() => $("#ic-in")?.focus());
+      } else {
+        state.mode = "slip";
+        state.scrolledAway = false;
+        renderAll();
+        requestAnimationFrame(() => $("#slip-ta").focus());
+      }
+      return;
+    }
+
+    /* 3. 逐处审阅键盘捷径（不在打字输入框且未滚走时）：Enter 收下、Tab 下一处 */
+    const inInput = ["INPUT", "TEXTAREA"].includes(e.target.tagName) || e.target.isContentEditable;
+    const pend = pendingHunks();
+    if (!inInput && pend.length > 0 && !state.scrolledAway && !pend.some((h) => h.typing)) {
+      const cur = pend[Math.min(state.activeHunkIdx, pend.length - 1)];
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commitHunk(cur.id, true);
+        return;
+      }
+      if (e.key === "Tab" && pend.length > 1) {
+        e.preventDefault();
+        state.activeHunkIdx = (state.activeHunkIdx + (e.shiftKey ? pend.length - 1 : 1)) % pend.length;
+        renderProse();
+        renderSlip();
+        return;
+      }
+    }
+
+    /* 4. Esc 分层收起（保留没发的字与已圈便签） */
+    if (e.key === "Escape") {
+      if (state.insertingBeat) { state.insertingBeat = null; renderAll(); }
+      else if (state.inlinePresetOpen) { state.inlinePresetOpen = false; renderInlineCard(); }
+      else if (state.slipPresetOpen) { state.slipPresetOpen = false; renderSlip(); }
+      else if (state.slipModelOpen) { state.slipModelOpen = false; renderSlip(); }
+      else if (state.mode === "inline" && pend.length === 0) { state.mode = "idle"; state.inlineSel = null; renderAll(); }
+      else if (state.mode === "slip") { state.mode = state.pins.length > 0 && pend.length === 0 ? "ribbon" : "idle"; renderAll(); }
+      else hideSelMenu();
+    }
+  });
+
+  $("#paper").addEventListener("scroll", () => {
+    checkScrolledAway();
+    positionInlineCard();
+  }, { passive: true });
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => { syncFadeHeight(); positionInlineCard(); positionPinBadges(); });
+    ro.observe($("#slip-stage"));
+    ro.observe($("#prose-wrap"));
+  }
+
+  /* 初始化 */
+  $("#wc-avatar-img").src = LYRA_AVATAR;
+  renderSelMenu();
+  applyScenario("idle");
+
+  /* 调试与自动化逐帧录制钩子 */
+  window.__IE2__ = {
+    applyScenario,
+    triggerRun,
+    setState(patch) { Object.assign(state, patch); renderAll(); },
+    startTypewriterDemo(paraIdx = 1, speed = "slow") {
+      resetState();
+      state.speed = speed;
+      state.mode = "inline";
+      const h = buildHunkForTarget(6, paraIdx, "说人话", "replace");
+      state.hunks = [h];
+      state.activeHunkIdx = 0;
+      renderAll();
+      startTypewriter();
+    },
+    setTypewriterFrame(paraIdx, charCount) {
+      stopTypewriter();
+      resetState();
+      state.mode = "inline";
+      const h = buildHunkForTarget(6, paraIdx, "说人话", "replace");
+      h.typedLen = charCount;
+      const total = h.chunks.reduce((s, c) => s + (c.same ? 0 : c.next.length), 0);
+      h.typing = charCount < total;
+      h.status = h.typing ? "typing" : "pending";
+      state.hunks = [h];
+      state.activeHunkIdx = 0;
+      renderAll();
+      requestAnimationFrame(positionInlineCard);
+    }
+  };
+})();
+</script>
+</body>
+</html>

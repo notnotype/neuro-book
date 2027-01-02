@@ -1,0 +1,50 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r14",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "本章剧情 · 能拖的卡",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "b5c1fc7726bf9cb9edacfc0508164aef6084939c4e032ee482f281c235613cc5",
+    "files": [
+        "index.html",
+        "v1/index.html",
+        "v1/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-14",
+            "type": "single",
+            "label": "两张能拖的卡：“本章剧情”就照这份做吗？",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "就照这份做真机（推荐）"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体可以，还有几处要改，附言里写"
+                },
+                {
+                    "value": "no",
+                    "label": "不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T07:34:50.503Z"
+}

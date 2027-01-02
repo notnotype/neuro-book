@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-final",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "本章剧情还原稿",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f1a18f3338d353d50f084f0c54d7b3977a1ff1a63e934fc02f3cc133a17ff524",
+    "files": [
+        "index.html"
+    ],
+    "questions": [],
+    "publishedAt": "2026-12-31T15:40:16.871Z"
+}

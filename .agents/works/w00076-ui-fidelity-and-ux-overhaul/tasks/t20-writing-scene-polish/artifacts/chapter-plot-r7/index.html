@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情 · 交互理顺</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-7" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:就照这份做真机（推荐）|tweak:大体可以，有几处要改，附言里写|no:还是别扭，附言里写" data-nbdev-recommend="ok">
+<h2>交互理顺以后，“本章剧情”就照这份做吗？</h2><p data-nbdev-desc>请从头走一遍：点深色条最左边的“1空”，在右侧打几行字，之后只管点右下角那个主按钮：整理 → 存进剧情。中间试三件事：点左下“处要你定”，看 AI 怎么问你；在底下说一句“不对，卡是第二天推回来的”；再点“原话”看那句话记在哪、按钮还抢不抢位置。旁边的“流程图”一页看完整条线。人物页和伏笔页没有动。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">新稿</button><button type="button" class="tab" role="tab" aria-selected="false">流程图</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="v1/index.html" data-height="900" data-title="新稿"></div></div><div class="pane" data-on="false"><div data-nbdev-embed="flow/index.html" data-height="900" data-title="流程图"></div></div></div></section>
+<details data-nbdev-archive><summary>附：上一版哪里怪，这一版怎么改</summary><table><tr><td>“整理”抢了“原话”的位置</td><td>顶上只留“组件、原话”，位置不变；做事的按钮都到右下角，一次只有一个。</td></tr><tr><td>一行里叠两张卡片</td><td>AI 问你写在那一行下面，一次一件；AI 回你写在底下你说话的地方，带“撤回”。</td></tr><tr><td>要点“同步改原话”</td><td>去掉。你说的那句话自动记在那一行原话下面，原来的字不动。</td></tr><tr><td>为此挪走的</td><td>“并排开编排”“因果网”收进顶头的“…”，在这一页多点一步；人物页、伏笔页还在底下。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-palette-r4",
+    "ackId": "20261231T084740232Z-b97094d2",
+    "answers": [
+        "20261231T084709993Z-8a92a6cf"
+    ],
+    "through": "20261231T084709993Z-8a92a6cf",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t21-prose-marks/README.md"
+    ],
+    "ackedAt": "2026-12-31T08:47:40.232Z"
+}

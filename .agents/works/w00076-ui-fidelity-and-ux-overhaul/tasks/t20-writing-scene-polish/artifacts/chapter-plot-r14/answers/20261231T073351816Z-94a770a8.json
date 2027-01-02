@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r14",
+    "answerId": "20261231T073351816Z-94a770a8",
+    "artifactVersion": 1,
+    "contentHash": "b5c1fc7726bf9cb9edacfc0508164aef6084939c4e032ee482f281c235613cc5",
+    "submittedAt": "2026-12-31T07:33:50.173Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-plot-panel-14": "no"
+    },
+    "comments": {
+        "t20-plot-panel-14": "我感觉这个能拖的卡，这里不太自然呐。就是我怎么知道他这里能拖呢？感觉这里的交互就比较怪。而且，你这里是不是有hack呀？NB layout不是有一套相对规矩的布局吗？我看你这里挺随意的，直接就把它拖出来了，是不是又重新写了一段冗余的逻辑呀？我们可以拉远看一点。我想知道这一个，顺便看一下这个场景模式，它是怎样布局的？因为我看场景模式这里有一些东西，好像也能拖拽。我建议这两张能拖的卡，可以等实机装上去的时候再调。不然的话，感觉这里调了之后，你实机那边又要调一轮。"
+    },
+    "note": null
+}

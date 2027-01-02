@@ -1,0 +1,4496 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook · 呼吸式 Agent 轻舱（R7 甲席精修定稿）</title>
+<style>
+/* ==========================================================================
+   L1 语义令牌：严格承袭 packages/nb-ui/themes/nbook/colorways.ts & tokens.css
+   ========================================================================== */
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", serif;
+  --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", var(--font-ui);
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
+
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+
+  --leading-tight: 1.3;
+  --leading-ui: 1.5;
+  --leading-reading: 1.88;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  --radius-inline: 3px;
+  --radius-tooltip: 6px;
+  --radius-control: 7px;
+  --radius-button-sm: 7px;
+  --radius-button-md: 8px;
+  --radius-button-lg: 10px;
+  --radius-menu: 10px;
+  --radius-panel: 12px;
+  --radius-dialog: 14px;
+  --radius-pill: 999px;
+
+  --motion-fast: 100ms;
+  --motion-base: 160ms;
+  --motion-move: 220ms;
+  --ease-layout: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --shell-gap: 8px;
+  --shell-card-radius: 12px;
+
+  /* 昼（宣纸白）nbook-light */
+  --color-scheme: light;
+  --bg-main: #edeae2;
+  --bg-panel: #fdfbf7;
+  --bg-sidebar: #f5f2eb;
+  --bg-subtle: #f1ede4;
+  --bg-input: #ffffff;
+  --bg-hover: #e6e1d7;
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #605b52;
+  --text-inverse: #fdfbf7;
+  --border-color: #dcd6ca;
+  --border-strong: #c3bcb0;
+  --border-accent: color-mix(in srgb, #2b5f7e 46%, #dcd6ca);
+  --accent-main: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.11);
+  --accent-text: #235370;
+  --selection-bg: rgba(43, 95, 126, 0.22);
+  --status-info: #1d637d;
+  --status-info-bg: rgba(29, 99, 125, 0.11);
+  --status-info-border: rgba(29, 99, 125, 0.26);
+  --status-success: #256d3d;
+  --status-success-bg: rgba(37, 109, 61, 0.11);
+  --status-success-border: rgba(37, 109, 61, 0.26);
+  --status-warning: #a84e10;
+  --status-warning-accent: #cf631c;
+  --status-warning-bg: rgba(168, 78, 16, 0.11);
+  --status-warning-border: rgba(168, 78, 16, 0.28);
+  --status-danger: #b4372d;
+  --status-danger-bg: rgba(180, 55, 45, 0.10);
+  --status-danger-border: rgba(180, 55, 45, 0.26);
+  --shadow-color: #352f27;
+
+  /* 派生角色 */
+  --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --panel-outline: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --control-outline: color-mix(in srgb, var(--text-main) 14%, transparent);
+  --control-outline-hover: color-mix(in srgb, var(--text-main) 26%, transparent);
+  --surface-elevated: #ffffff;
+  --surface-subtle-on-paper: color-mix(in srgb, var(--bg-subtle) 74%, var(--bg-panel));
+
+  --glass-bg: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  --glass-blur: blur(18px) saturate(1.26);
+  --glass-border: color-mix(in srgb, var(--text-main) 11%, transparent);
+  --glass-rim: inset 0 1px 0 rgb(255 255 255 / 0.94), inset 0 0 0 1px rgb(255 255 255 / 0.44);
+  --shadow-float:
+    0 1px 3px -1px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+    0 12px 28px -6px color-mix(in srgb, var(--shadow-color) 12%, transparent),
+    0 28px 56px -14px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+  --elevation-popover:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+    0 4px 12px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+    0 14px 32px -6px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+  --shell-island-shadow:
+    0 0 0 1px var(--border-color),
+    0 1px 3px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+
+  --diff-del-bg: color-mix(in srgb, var(--status-danger) 9%, transparent);
+  --diff-add-bg: color-mix(in srgb, var(--status-success) 9%, transparent);
+  --highlight-sync: color-mix(in srgb, var(--accent-main) 12%, transparent);
+  --highlight-sync-ring: color-mix(in srgb, var(--accent-main) 34%, transparent);
+
+  /* 松烟墨收起条 · 昼态（深松烟墨漆器 + 1px 顶部微高光倒角 + 柔和三层投影） */
+  --dock-ink-bg: color-mix(in srgb, var(--text-main) 93%, var(--accent-main) 7%);
+  --dock-ink-fg: var(--text-inverse);
+  --dock-ink-muted: color-mix(in srgb, var(--text-inverse) 68%, transparent);
+  --dock-ink-divider: color-mix(in srgb, var(--text-inverse) 16%, transparent);
+  --dock-signet-bg: linear-gradient(155deg, color-mix(in srgb, var(--accent-main) 78%, #fff 22%), var(--accent-main));
+  --dock-signet-fg: var(--text-inverse);
+  --dock-keycap-bg: color-mix(in srgb, var(--text-inverse) 10%, transparent);
+  --dock-keycap-fg: color-mix(in srgb, var(--text-inverse) 80%, transparent);
+  --dock-keycap-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 14%, transparent), inset 0 -1px 0 rgb(0 0 0 / 0.30);
+  --dock-chip-diff-bg: color-mix(in srgb, var(--status-success) 28%, transparent);
+  --dock-chip-diff-fg: #b4f0ca;
+  --dock-chip-annot-bg: color-mix(in srgb, var(--status-warning-accent) 30%, transparent);
+  --dock-chip-annot-fg: #ffd7a6;
+  --dock-chip-run-bg: color-mix(in srgb, #6bc4d8 24%, transparent);
+  --dock-chip-run-fg: #b6ecf7;
+  --dock-stop-bg: color-mix(in srgb, var(--status-danger) 28%, transparent);
+  --dock-stop-fg: #ffc6c0;
+  --dock-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 26%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.20),
+    inset 0 -1px 0 rgb(0 0 0 / 0.36),
+    0 6px 16px -3px color-mix(in srgb, var(--shadow-color) 24%, transparent),
+    0 18px 38px -8px color-mix(in srgb, var(--shadow-color) 28%, transparent);
+  --dock-shadow-hover:
+    0 0 0 1px color-mix(in srgb, var(--accent-main) 68%, var(--text-main)),
+    inset 0 1px 0 rgb(255 255 255 / 0.26),
+    inset 0 -1px 0 rgb(0 0 0 / 0.36),
+    0 8px 20px -3px color-mix(in srgb, var(--accent-main) 28%, color-mix(in srgb, var(--shadow-color) 24%, transparent)),
+    0 22px 44px -8px color-mix(in srgb, var(--shadow-color) 32%, transparent);
+}
+
+:root[data-nb-appearance="dark"] {
+  --color-scheme: dark;
+  --bg-main: #181614;
+  --bg-panel: #26231f;
+  --bg-sidebar: #201d1a;
+  --bg-subtle: #221f1c;
+  --bg-input: #302c27;
+  --bg-hover: #332f2a;
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #a49c91;
+  --text-inverse: #181614;
+  --border-color: #38332d;
+  --border-strong: #4b453e;
+  --border-accent: color-mix(in srgb, #6da4c4 46%, #38332d);
+  --accent-main: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --accent-text: #7eb5d6;
+  --selection-bg: rgba(109, 164, 196, 0.30);
+  --status-info: #6bc4d8;
+  --status-info-bg: rgba(107, 196, 216, 0.14);
+  --status-info-border: rgba(107, 196, 216, 0.30);
+  --status-success: #52bd77;
+  --status-success-bg: rgba(82, 189, 119, 0.14);
+  --status-success-border: rgba(82, 189, 119, 0.30);
+  --status-warning: #e3a247;
+  --status-warning-accent: #e3a247;
+  --status-warning-bg: rgba(227, 162, 71, 0.14);
+  --status-warning-border: rgba(227, 162, 71, 0.30);
+  --status-danger: #ed877c;
+  --status-danger-bg: rgba(237, 135, 124, 0.14);
+  --status-danger-border: rgba(237, 135, 124, 0.30);
+  --shadow-color: #000000;
+
+  --divider: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --panel-outline: color-mix(in srgb, var(--text-main) 12%, transparent);
+  --control-outline: color-mix(in srgb, var(--text-main) 16%, transparent);
+  --control-outline-hover: color-mix(in srgb, var(--text-main) 30%, transparent);
+  --surface-elevated: color-mix(in srgb, var(--bg-hover) 62%, var(--bg-panel));
+  --surface-subtle-on-paper: color-mix(in srgb, var(--bg-hover) 36%, var(--bg-panel));
+
+  --glass-bg: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  --glass-blur: blur(20px) saturate(1.28) brightness(0.95);
+  --glass-border: color-mix(in srgb, var(--text-main) 14%, transparent);
+  --glass-rim: inset 0 1px 0 rgb(255 250 240 / 0.14), inset 0 0 0 1px rgb(255 250 240 / 0.05);
+  --shadow-float:
+    0 3px 10px -2px rgb(0 0 0 / 0.50),
+    0 18px 36px -8px rgb(0 0 0 / 0.58),
+    0 36px 70px -16px rgb(0 0 0 / 0.66);
+  --elevation-popover:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent),
+    0 8px 22px -2px rgb(0 0 0 / 0.42),
+    0 24px 48px -6px rgb(0 0 0 / 0.54);
+  --shell-island-shadow:
+    0 0 0 1px var(--border-color),
+    0 1px 3px rgb(0 0 0 / 0.42);
+
+  --diff-del-bg: color-mix(in srgb, var(--status-danger) 12%, transparent);
+  --diff-add-bg: color-mix(in srgb, var(--status-success) 12%, transparent);
+  --highlight-sync: color-mix(in srgb, var(--accent-main) 18%, transparent);
+  --highlight-sync-ring: color-mix(in srgb, var(--accent-main) 44%, transparent);
+
+  /* 松烟墨收起条 · 暗色精雕（微抬温润深石墨底 + 淡金暖灰微边，绝不沉没融进暗背景） */
+  --dock-ink-bg: linear-gradient(180deg, #39342e 0%, #312c27 100%);
+  --dock-ink-fg: #f3ede2;
+  --dock-ink-muted: #bfb6a9;
+  --dock-ink-divider: color-mix(in srgb, #f0dfc4 18%, transparent);
+  --dock-signet-bg: linear-gradient(155deg, color-mix(in srgb, var(--accent-main) 92%, #fff 8%), color-mix(in srgb, var(--accent-main) 82%, #000 18%));
+  --dock-signet-fg: #181614;
+  --dock-keycap-bg: color-mix(in srgb, #181614 54%, #312c27);
+  --dock-keycap-fg: #dfd6c8;
+  --dock-keycap-shadow: inset 0 1px 0 rgb(255 245 228 / 0.12), inset 0 -1px 0 rgb(0 0 0 / 0.44);
+  --dock-chip-diff-bg: rgba(82, 189, 119, 0.18);
+  --dock-chip-diff-fg: #7de0a0;
+  --dock-chip-annot-bg: rgba(227, 162, 71, 0.18);
+  --dock-chip-annot-fg: #f2be72;
+  --dock-chip-run-bg: rgba(107, 196, 216, 0.18);
+  --dock-chip-run-fg: #8dd6e7;
+  --dock-stop-bg: rgba(237, 135, 124, 0.18);
+  --dock-stop-fg: #f5a89f;
+  --dock-shadow:
+    0 0 0 1px color-mix(in srgb, #e6d4b5 26%, #4b453e),
+    inset 0 1px 0 rgb(255 245 228 / 0.22),
+    inset 0 -1px 0 rgb(0 0 0 / 0.48),
+    0 8px 22px -4px rgb(0 0 0 / 0.56),
+    0 20px 44px -10px rgb(0 0 0 / 0.66);
+  --dock-shadow-hover:
+    0 0 0 1px color-mix(in srgb, var(--accent-main) 64%, #e6d4b5),
+    inset 0 1px 0 rgb(255 248 235 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.48),
+    0 10px 26px -4px color-mix(in srgb, var(--accent-main) 24%, rgb(0 0 0 / 0.58)),
+    0 24px 48px -10px rgb(0 0 0 / 0.70);
+}
+
+/* ==========================================================================
+   基础重置与三档视口舞台（1440 / 900 / 520）
+   ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--text-main);
+  background: var(--bg-main);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button, input, textarea { font: inherit; color: inherit; }
+button { background: none; border: none; padding: 0; cursor: pointer; }
+button:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-main) 82%, transparent);
+  outline-offset: 1px;
+}
+
+.stage-backdrop {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  background: var(--bg-main);
+  overflow: hidden;
+}
+
+.app-frame {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-main);
+  position: relative;
+  transition: width var(--motion-move) var(--ease-layout), box-shadow var(--motion-move) var(--ease-layout);
+  overflow: hidden;
+}
+
+.app-frame[data-width="900"] {
+  width: 900px;
+  max-width: 100%;
+  box-shadow: 0 0 0 1px var(--border-color), 0 24px 64px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+}
+
+.app-frame[data-width="520"] {
+  width: 520px;
+  max-width: 100%;
+  box-shadow: 0 0 0 1px var(--border-color), 0 24px 64px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+}
+
+/* ==========================================================================
+   顶栏（场景 / IDE 无底槽 ViewSwitch + 书名 + 右侧宽度/昼夜/设置/头像）
+   ========================================================================== */
+.topbar {
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  user-select: none;
+  z-index: 20;
+}
+
+.topbar-left, .topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-right { gap: 4px; flex-shrink: 0; }
+
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.view-switch-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-button-sm);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.view-switch-btn:hover {
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+
+.view-switch-btn.active {
+  color: var(--text-main);
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--border-color), 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+}
+
+.book-crumb {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.width-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-right: 4px;
+}
+
+.width-btn {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.width-btn:hover { color: var(--text-main); background: color-mix(in srgb, var(--text-main) 5%, transparent); }
+.width-btn.active { color: var(--accent-text); background: var(--accent-bg); font-weight: var(--weight-medium); }
+
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-button-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.icon-btn:hover { background: color-mix(in srgb, var(--text-main) 7%, transparent); color: var(--text-main); }
+
+.user-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent-main) 18%, var(--bg-panel));
+  border: 1px solid color-mix(in srgb, var(--accent-main) 28%, var(--border-color));
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: var(--weight-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+}
+
+/* ==========================================================================
+   主体工作台岛（左目录 + 中间宣纸稿面 + 右侧承接聊天/剧情面板）
+   ========================================================================== */
+.workbench {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--shell-gap);
+  padding: 0 var(--shell-gap);
+  position: relative;
+  overflow: hidden;
+}
+
+.sidebar-island {
+  width: 232px;
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-radius: var(--shell-card-radius);
+  box-shadow: var(--shell-island-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width var(--motion-move) var(--ease-layout);
+}
+
+.app-frame[data-width="900"] .sidebar-island { width: 192px; }
+.app-frame[data-width="520"] .sidebar-island { display: none; }
+
+.sidebar-header {
+  padding: 14px 14px 8px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sidebar-title { font-size: var(--text-xs); font-weight: var(--weight-strong); color: var(--text-muted); }
+.sidebar-meta { font-size: var(--text-2xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+.chapter-list {
+  padding: 4px 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.chapter-item {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background var(--motion-fast);
+  gap: 2px;
+}
+
+.chapter-item:hover { background: color-mix(in srgb, var(--text-main) 5%, transparent); }
+.chapter-item.active {
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--border-color), 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+}
+
+.chapter-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.chapter-name { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chapter-item.active .chapter-name { color: var(--accent-text); font-weight: var(--weight-strong); }
+.chapter-num, .chapter-sub { font-size: var(--text-2xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sidebar-section-div { height: 1px; margin: 8px 14px; background: var(--divider); }
+
+.world-mini-list { padding: 4px 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.world-mini-item { display: flex; align-items: center; justify-content: space-between; font-size: var(--text-xs); color: var(--text-secondary); padding: 3px 4px; }
+.world-mini-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 7px; vertical-align: middle; }
+
+/* ==========================================================================
+   宣纸编辑岛
+   ========================================================================== */
+.editor-island {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-panel);
+  border-radius: var(--shell-card-radius);
+  box-shadow: var(--shell-island-shadow);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 稿纸顶/底缘柔雾遮罩：文字自然隐入上下边缘，绝不与顶部悬浮条或底舱硬切 */
+.editor-island::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 38px;
+  height: 44px;
+  background: linear-gradient(to bottom, var(--bg-panel) 28%, color-mix(in srgb, var(--bg-panel) 65%, transparent) 66%, transparent 100%);
+  pointer-events: none;
+  z-index: 22;
+}
+
+.editor-island::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 58px;
+  background: linear-gradient(to top, var(--bg-panel) 32%, color-mix(in srgb, var(--bg-panel) 68%, transparent) 68%, transparent 100%);
+  pointer-events: none;
+  z-index: 22;
+}
+
+.editor-tabbar {
+  height: 38px;
+  flex-shrink: 0;
+  padding: 0 12px 0 10px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+
+.editor-tabs-left { display: flex; align-items: flex-end; gap: 4px; min-width: 0; }
+
+.editor-tab {
+  height: 31px;
+  padding: 0 12px;
+  border-radius: 8px 8px 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.editor-tab:hover { color: var(--text-main); background: color-mix(in srgb, var(--bg-panel) 45%, transparent); }
+.editor-tab.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+  box-shadow: 0 -1px 0 0 var(--divider), 1px 0 0 0 var(--divider), -1px 0 0 0 var(--divider);
+  position: relative;
+  bottom: -1px;
+  height: 32px;
+}
+
+.chapter-plot-btn {
+  height: 26px;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  border-radius: var(--radius-button-sm);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.chapter-plot-btn:hover { background: color-mix(in srgb, var(--text-main) 6%, transparent); color: var(--text-main); }
+.chapter-plot-btn.active { background: var(--accent-bg); color: var(--accent-text); }
+
+/* ==========================================================================
+   安静悬浮演示态切换条（8 主入口 + 收起态下显现的 4 活态子条）
+   ========================================================================== */
+.demo-switcher-wrap {
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  max-width: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.demo-switcher {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg-sidebar) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--text-main) 9%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.demo-switcher::-webkit-scrollbar { display: none; }
+
+.demo-sub-switcher {
+  pointer-events: auto;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+  animation: float-in 160ms var(--ease-spring);
+}
+
+.demo-sub-switcher.visible { display: inline-flex; }
+
+.demo-pill {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.demo-pill:hover { color: var(--text-main); background: color-mix(in srgb, var(--text-main) 5%, transparent); }
+.demo-pill.active {
+  color: var(--text-main);
+  background: var(--bg-panel);
+  font-weight: var(--weight-medium);
+  box-shadow: 0 0 0 1px var(--border-color), 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+}
+
+/* ==========================================================================
+   正文稿纸滚动区（动态底留白 + 0px 裁切）
+   ========================================================================== */
+.manuscript-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 48px 36px var(--manuscript-pad-bottom, 260px);
+  scroll-behavior: smooth;
+  position: relative;
+}
+
+.app-frame[data-width="520"] .manuscript-scroll {
+  padding: 46px 18px var(--manuscript-pad-bottom, 260px);
+}
+
+.manuscript-column {
+  max-width: 620px;
+  margin: 0 auto;
+  position: relative;
+}
+
+.chapter-heading-wrap {
+  margin-bottom: 22px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-main) 10%, transparent);
+}
+
+.chapter-kicker { font-size: var(--text-xs); color: var(--text-muted); margin-bottom: 4px; }
+.chapter-heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: var(--weight-strong);
+  line-height: 1.35;
+  color: var(--text-main);
+}
+
+.prose-body {
+  font-family: var(--font-prose);
+  font-size: 16.5px;
+  line-height: var(--leading-reading);
+  color: var(--text-main);
+}
+
+.app-frame[data-width="520"] .prose-body { font-size: 15.5px; }
+
+.prose-p {
+  margin: 0 0 16px;
+  padding: 4px 8px;
+  margin-left: -8px;
+  margin-right: -8px;
+  border-radius: 7px;
+  position: relative;
+  transition: background var(--motion-base), box-shadow var(--motion-base);
+}
+
+.prose-p.sync-highlight {
+  background: var(--highlight-sync);
+  box-shadow: 0 0 0 1px var(--highlight-sync-ring);
+}
+
+.prose-p.active-target {
+  background: color-mix(in srgb, var(--accent-main) 6.5%, transparent);
+}
+
+.cite-span {
+  background: color-mix(in srgb, var(--accent-main) 13%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--accent-main) 45%, transparent);
+  border-radius: 2px;
+  padding: 0 1px;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+
+.cite-span:hover, .cite-span.hover-active {
+  background: color-mix(in srgb, var(--accent-main) 22%, transparent);
+}
+
+.cite-span.annot-style {
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+  border-bottom: 1.5px dashed color-mix(in srgb, var(--status-warning) 58%, transparent);
+}
+
+.sup-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  vertical-align: super;
+  margin-left: 2px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: var(--accent-text);
+  background: var(--accent-bg);
+  cursor: pointer;
+  user-select: none;
+  transition: transform var(--motion-fast), background var(--motion-fast), color var(--motion-fast);
+}
+
+.sup-index.state-writing {
+  color: var(--status-info);
+  background: var(--status-info-bg);
+  animation: gentle-pulse 1.6s ease-in-out infinite;
+}
+
+.sup-index.state-diff { color: var(--status-success); background: var(--status-success-bg); }
+.sup-index.state-annot { color: var(--status-warning); background: var(--status-warning-bg); }
+.sup-index.hover-active { transform: translateY(-1px) scale(1.1); box-shadow: 0 0 0 1.5px var(--accent-main); }
+
+/* 原位绿笔对照 + 收下融入宣纸/退回丝滑过渡 */
+.diff-hunk {
+  display: inline;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.diff-del {
+  background: var(--diff-del-bg);
+  color: var(--status-danger);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.25px;
+  padding: 0 2px;
+  border-radius: 3px;
+  margin-right: 3px;
+  transition: opacity 220ms var(--ease-layout), color 220ms var(--ease-layout);
+}
+
+.diff-add {
+  background: var(--diff-add-bg);
+  color: var(--status-success);
+  padding: 1px 3px;
+  border-radius: 3px;
+  border-bottom: 1.5px solid color-mix(in srgb, var(--status-success) 38%, transparent);
+  transition: opacity 220ms var(--ease-layout), background 260ms var(--ease-layout), color 260ms var(--ease-layout), border-color 260ms var(--ease-layout);
+}
+
+.diff-hunk.accepting .diff-del {
+  opacity: 0;
+}
+
+.diff-hunk.accepting .diff-add {
+  background: transparent;
+  color: var(--text-main);
+  border-bottom-color: transparent;
+}
+
+.diff-hunk.rejecting .diff-add {
+  opacity: 0;
+}
+
+.diff-hunk.rejecting .diff-del {
+  text-decoration: none;
+  background: transparent;
+  color: var(--text-main);
+}
+
+.diff-hunk.skipped .diff-del {
+  text-decoration: none;
+  background: transparent;
+  color: var(--text-main);
+}
+
+.diff-hunk.skipped .diff-add {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.prose-body.preview-clean .diff-del {
+  display: none;
+}
+
+.prose-body.preview-clean .diff-add {
+  background: transparent;
+  border-bottom-color: transparent;
+  color: var(--text-main);
+  padding: 0;
+}
+
+.accepted-flash {
+  animation: paper-settle 620ms var(--ease-layout);
+  border-radius: 3px;
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  background: var(--accent-main);
+  vertical-align: -0.16em;
+  margin-left: 2px;
+  border-radius: 1px;
+  animation: caret-blink 0.9s ease-in-out infinite;
+}
+
+.kai-quote { font-family: var(--font-emphasis); }
+
+/* ==========================================================================
+   单处选区轻浮条（140ms 微浮显，支持改写 / 存为批注 / 落底 / 历史 / 换话题）
+   ========================================================================== */
+.selection-float {
+  position: absolute;
+  left: 50%;
+  top: 238px;
+  width: min(516px, calc(100% - 16px));
+  z-index: 36;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--accent-main) 24%, var(--glass-border));
+  box-shadow: var(--glass-rim), var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 6px) scale(0.985);
+  transition: opacity 140ms var(--ease-spring), transform 140ms var(--ease-spring);
+}
+
+.selection-float.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.selection-float-head {
+  height: 33px;
+  padding: 0 8px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--text-xs);
+}
+
+.selection-float-cite {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.selection-float-snippet {
+  font-family: var(--font-emphasis);
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 200px;
+}
+
+.selection-float-body { padding: 8px 12px 6px; }
+
+.selection-float-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  resize: none;
+  min-height: 34px;
+  max-height: 92px;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-main);
+  outline: none;
+}
+
+.selection-float-input::placeholder { color: var(--text-muted); }
+
+.selection-float-foot {
+  padding: 6px 10px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--divider) 75%, transparent);
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   底部锚点舞台：收起松烟墨条 ↔ 展开轻舱（同场器物变形升落，0 闪烁）
+   ========================================================================== */
+.agent-anchor-stage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  z-index: 30;
+  padding: 0 76px 0 16px;
+}
+
+.app-frame[data-width="900"] .agent-anchor-stage {
+  padding: 0 70px 0 12px;
+}
+
+.app-frame[data-width="520"] .agent-anchor-stage {
+  padding: 0 56px 0 10px;
+  bottom: 10px;
+  align-items: flex-start;
+}
+
+.undo-banner {
+  pointer-events: none;
+  margin-bottom: 8px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border-radius: 9px;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--elevation-popover);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-xs);
+  color: var(--text-main);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 160ms var(--ease-spring), transform 160ms var(--ease-spring);
+  visibility: hidden;
+}
+
+.undo-banner.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.undo-progress { width: 36px; height: 2.5px; border-radius: 2px; background: var(--divider); overflow: hidden; }
+.undo-progress-fill { height: 100%; background: var(--status-success); width: 100%; transition: width 1s linear; }
+
+/* 器物变形层叠容器：收起墨条与展开轻舱共享底缘锚点，无生硬卸载 */
+.cabin-morph-shell {
+  width: min(676px, 100%);
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.app-frame[data-width="520"] .cabin-morph-shell {
+  justify-items: start;
+}
+
+.cabin-morph-shell > .agent-dock-collapsed,
+.cabin-morph-shell > .agent-cabin {
+  grid-area: 1 / 1;
+}
+
+/* ① 松烟墨收起唤起条（4 活态 + 暗色精雕倒角 + 生成中微型停下钮） */
+.agent-dock-collapsed {
+  height: 40px;
+  padding: 4px 7px 4px 5px;
+  border-radius: 11px;
+  background: var(--dock-ink-bg);
+  color: var(--dock-ink-fg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--dock-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  position: relative;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px) scale(0.96);
+  transition:
+    opacity 190ms var(--ease-spring),
+    transform 220ms var(--ease-spring),
+    box-shadow var(--motion-base) var(--ease-layout);
+}
+
+.agent-dock-collapsed.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.agent-dock-collapsed.visible:hover {
+  transform: translateY(-2px) scale(1);
+  box-shadow: var(--dock-shadow-hover);
+}
+
+.agent-dock-collapsed.visible:active {
+  transform: translateY(0) scale(0.992);
+}
+
+.dock-signet {
+  width: 29px;
+  height: 29px;
+  border-radius: 8px;
+  background: var(--dock-signet-bg);
+  color: var(--dock-signet-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex-shrink: 0;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.34),
+    0 2px 6px color-mix(in srgb, var(--accent-main) 34%, transparent);
+}
+
+.dock-signet::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--accent-main) 46%, transparent);
+  opacity: 0;
+  animation: signet-breathe 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.dock-signet.has-diff {
+  background: linear-gradient(155deg, #3da464, var(--status-success));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.34), 0 2px 6px color-mix(in srgb, var(--status-success) 38%, transparent);
+}
+.dock-signet.has-diff::after { border-color: color-mix(in srgb, var(--status-success) 54%, transparent); }
+
+.dock-signet.has-running {
+  background: linear-gradient(155deg, #4fb2c9, var(--status-info));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.36), 0 2px 8px color-mix(in srgb, var(--status-info) 44%, transparent);
+}
+.dock-signet.has-running::after {
+  border-color: color-mix(in srgb, #8dd6e7 72%, transparent);
+  animation: signet-breathe-fast 1.5s ease-in-out infinite;
+}
+
+.dock-signet.has-annot {
+  background: linear-gradient(155deg, #df8139, var(--status-warning));
+}
+.dock-signet.has-annot::after { border-color: color-mix(in srgb, var(--status-warning-accent) 52%, transparent); }
+
+.dock-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-right: 2px;
+  min-width: 0;
+}
+
+.dock-label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--dock-ink-fg);
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+}
+
+.dock-hint {
+  font-size: var(--text-xs);
+  color: var(--dock-ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-frame[data-width="520"] .dock-hint { display: none; }
+
+.dock-status-chip {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.dock-status-chip.diff { color: var(--dock-chip-diff-fg); background: var(--dock-chip-diff-bg); }
+.dock-status-chip.annot { color: var(--dock-chip-annot-fg); background: var(--dock-chip-annot-bg); }
+.dock-status-chip.running { color: var(--dock-chip-run-fg); background: var(--dock-chip-run-bg); }
+
+.dock-mini-stop {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  color: var(--dock-stop-fg);
+  background: var(--dock-stop-bg);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: filter var(--motion-fast), transform var(--motion-fast);
+}
+
+.dock-mini-stop:hover { filter: brightness(1.14); }
+.dock-mini-stop:active { transform: scale(0.96); }
+
+.dock-divider { width: 1px; height: 15px; background: var(--dock-ink-divider); flex-shrink: 0; }
+
+.dock-right-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 2px 0 1px;
+  color: var(--dock-ink-muted);
+}
+
+.dock-keycap {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--dock-keycap-bg);
+  border: 1px solid var(--dock-ink-divider);
+  box-shadow: var(--dock-keycap-shadow);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dock-keycap-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dock-unfold-chevron {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dock-ink-muted);
+  transition: transform var(--motion-fast) var(--ease-spring), color var(--motion-fast), background var(--motion-fast);
+}
+
+.agent-dock-collapsed:hover .dock-unfold-chevron {
+  transform: translateY(-1.5px);
+  color: var(--dock-ink-fg);
+  background: color-mix(in srgb, var(--dock-ink-fg) 12%, transparent);
+}
+
+/* ② 展开态：单层呼吸式 Agent 轻舱（平滑器物升落，零假拖拽杠） */
+.agent-cabin {
+  width: 100%;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--text-main) 12%, transparent);
+  box-shadow: var(--glass-rim), var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transform-origin: center bottom;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(14px) scale(0.97);
+  transition:
+    opacity 200ms var(--ease-spring),
+    transform 220ms var(--ease-spring),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-base);
+}
+
+.agent-cabin.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.agent-cabin:focus-within {
+  border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
+}
+
+.agent-cabin.is-streaming {
+  border-color: color-mix(in srgb, var(--status-info) 36%, var(--border-color));
+}
+
+/* Zone 1: 统一三区节律的顶部单行活态脉搏轨（~38px，全态稳 anchored） */
+.pulse-rail {
+  min-height: 38px;
+  padding: 5px 8px 5px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--divider);
+  position: relative;
+}
+
+.pulse-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pulse-right {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pulse-orb {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-main);
+  flex-shrink: 0;
+}
+
+.pulse-orb.streaming {
+  background: var(--status-info);
+  box-shadow: 0 0 0 3px var(--status-info-bg);
+  animation: orb-pulse 1.45s ease-in-out infinite;
+}
+
+.pulse-orb.diff { background: var(--status-success); box-shadow: 0 0 0 3px var(--status-success-bg); }
+.pulse-orb.annot { background: var(--status-warning); box-shadow: 0 0 0 3px var(--status-warning-bg); }
+.pulse-orb.error { background: var(--status-danger); box-shadow: 0 0 0 3px var(--status-danger-bg); }
+.pulse-orb.paused { background: var(--status-warning); }
+
+.rail-btn {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.rail-btn:hover { background: color-mix(in srgb, var(--text-main) 6%, transparent); color: var(--text-main); }
+.rail-btn.active { background: var(--accent-bg); color: var(--accent-text); font-weight: var(--weight-medium); }
+.rail-btn.status-info { color: var(--status-info); background: var(--status-info-bg); }
+.rail-btn.status-info:hover { background: color-mix(in srgb, var(--status-info) 20%, transparent); }
+.rail-btn.status-warning { color: var(--status-warning); background: var(--status-warning-bg); }
+.rail-btn.icon-only { width: 26px; padding: 0; justify-content: center; }
+
+.rail-btn .chevron-rot {
+  transition: transform 180ms var(--ease-spring);
+}
+.rail-btn.active .chevron-rot {
+  transform: rotate(180deg);
+}
+
+.rail-btn.queue-flash {
+  animation: badge-flash 460ms var(--ease-spring);
+}
+
+.rail-session-name {
+  max-width: 158px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+
+.app-frame[data-width="520"] .rail-session-name { max-width: 94px; }
+
+.bead-group { display: inline-flex; align-items: center; gap: 3px; }
+
+.place-bead {
+  height: 22px;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast);
+}
+
+.place-bead:hover { background: var(--accent-bg); color: var(--accent-text); transform: translateY(-0.5px); }
+.place-bead.writing {
+  color: var(--status-info);
+  background: var(--status-info-bg);
+  box-shadow: 0 0 0 1px var(--status-info-border);
+  animation: bead-breathe 1.6s ease-in-out infinite;
+}
+.place-bead.done, .place-bead.diff-ready { color: var(--status-success); background: var(--status-success-bg); }
+.place-bead.selected { box-shadow: 0 0 0 1.5px var(--accent-main); color: var(--accent-text); background: var(--accent-bg); }
+.place-bead.accepted { opacity: 0.52; color: var(--status-success); }
+.place-bead.rejected { opacity: 0.44; text-decoration: line-through; }
+
+.collapse-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background var(--motion-fast), color var(--motion-fast);
+  flex-shrink: 0;
+}
+
+.collapse-btn:hover { background: color-mix(in srgb, var(--text-main) 7%, transparent); color: var(--text-main); }
+
+/* ==========================================================================
+   互斥展开抽屉：grid-template-rows: 0fr → 1fr 丝滑高度展开与交叉淡换
+   ========================================================================== */
+.drawer-grid-shell {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 200ms var(--ease-spring), opacity 170ms ease;
+  background: var(--surface-subtle-on-paper);
+}
+
+.drawer-grid-shell.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  border-bottom: 1px solid var(--divider);
+}
+
+.drawer-grid-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.drawer-scroll-box {
+  max-height: 214px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-head {
+  padding: 7px 12px 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  position: sticky;
+  top: 0;
+  background: var(--surface-subtle-on-paper);
+  z-index: 2;
+}
+
+.drawer-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+.drawer-body {
+  padding: 2px 12px 10px;
+}
+
+.drawer-body.swap-enter {
+  animation: drawer-swap 180ms var(--ease-spring);
+}
+
+.thinking-text {
+  font-size: var(--text-xs);
+  line-height: 1.64;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.thinking-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  margin: 0 1px;
+}
+
+/* 多处总览 & 批注原地可编辑表（统一基线、虚线可编辑意见框、零白卡套白卡） */
+.place-row {
+  display: grid;
+  grid-template-columns: 20px minmax(112px, 0.92fr) minmax(140px, 1.25fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px;
+  border-radius: 6px;
+  min-height: 32px;
+  transition: background var(--motion-fast);
+}
+
+.app-frame[data-width="520"] .place-row { grid-template-columns: 20px 1fr auto; }
+.app-frame[data-width="520"] .place-note-wrap { grid-column: 2 / -1; }
+.place-row + .place-row { border-top: 1px solid color-mix(in srgb, var(--divider) 85%, transparent); }
+.place-row:hover { background: color-mix(in srgb, var(--text-main) 4.5%, transparent); }
+
+.place-row-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: var(--weight-strong);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.place-row-quote {
+  font-family: var(--font-emphasis);
+  font-size: var(--text-xs);
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.place-note-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: color-mix(in srgb, var(--bg-input) 88%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--text-main) 18%, transparent);
+  border-radius: 6px;
+  padding: 2.5px 7px;
+  transition: border-color var(--motion-fast), border-style var(--motion-fast), background var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.place-note-wrap:hover {
+  background: var(--bg-input);
+  border-color: var(--control-outline-hover);
+}
+
+.place-note-wrap:focus-within {
+  background: var(--bg-input);
+  border-style: solid;
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+
+.place-note-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-size: var(--text-xs);
+  color: var(--text-main);
+  outline: none;
+  min-width: 0;
+}
+
+.place-note-input::placeholder { color: var(--text-muted); }
+.place-note-icon { color: var(--text-muted); flex-shrink: 0; opacity: 0.72; }
+
+.place-status-tag { font-size: 11px; padding: 1px 6px; border-radius: 5px; white-space: nowrap; }
+.place-status-tag.writing { color: var(--status-info); background: var(--status-info-bg); }
+.place-status-tag.pending { color: var(--text-muted); background: color-mix(in srgb, var(--text-main) 6%, transparent); }
+.place-status-tag.done { color: var(--status-success); background: var(--status-success-bg); }
+
+/* 队列抽屉（入列闪烁 + 原地修改 + 上下调序 + 删除） */
+.queue-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 4px;
+  font-size: var(--text-xs);
+  border-radius: 6px;
+}
+
+.queue-row + .queue-row { border-top: 1px solid color-mix(in srgb, var(--divider) 85%, transparent); }
+.queue-row.fresh-in { animation: queue-enter 260ms var(--ease-spring); }
+
+.queue-badge {
+  font-size: 10.5px;
+  font-weight: var(--weight-medium);
+  padding: 1px 6px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.queue-badge.followup { color: var(--accent-text); background: var(--accent-bg); }
+.queue-badge.later { color: var(--status-warning); background: var(--status-warning-bg); }
+
+.queue-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-inline-edit {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-input);
+  border: 1px solid var(--accent-main);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: var(--text-xs);
+  outline: none;
+}
+
+/* 多行完整可读历史抽屉（绝不单行截断） */
+.history-row {
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.history-row + .history-row { border-top: 1px solid color-mix(in srgb, var(--divider) 85%, transparent); }
+.history-row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; font-size: var(--text-xs); }
+.history-prompt { font-weight: var(--weight-medium); color: var(--text-main); line-height: 1.5; }
+.history-result { font-size: var(--text-xs); color: var(--text-secondary); line-height: 1.58; }
+.history-excerpt {
+  font-family: var(--font-emphasis);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-panel) 74%, transparent);
+  line-height: 1.55;
+}
+
+.qa-reply-box { font-size: var(--text-xs); line-height: 1.66; color: var(--text-main); }
+.qa-reply-box p { margin: 0 0 6px; }
+.qa-reply-box p:last-child { margin-bottom: 0; }
+
+/* 没接模型报错主体 */
+.error-cabin-body {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.error-cabin-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.error-cabin-title { font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--text-main); }
+.error-cabin-desc { font-size: var(--text-xs); color: var(--text-secondary); }
+
+/* ==========================================================================
+   Zone 2: 简洁输入区 + @引用筹码 + 大框平滑拉高 + 空态单行引导
+   ========================================================================== */
+.composer-zone {
+  padding: 8px 12px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.context-chips-row { display: none; flex-wrap: wrap; align-items: center; gap: 5px; }
+.context-chips-row.has-chips { display: flex; }
+
+.ctx-chip {
+  height: 22px;
+  padding: 0 6px 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  transition: background var(--motion-fast);
+}
+.ctx-chip.skill { background: var(--status-info-bg); color: var(--status-info); }
+.ctx-chip.cross-file { background: var(--status-warning-bg); color: var(--status-warning); }
+.ctx-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-chip-x { width: 14px; height: 14px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; opacity: 0.72; }
+.ctx-chip-x:hover { opacity: 1; background: color-mix(in srgb, var(--text-main) 10%, transparent); }
+
+.input-row { display: flex; align-items: flex-start; gap: 8px; }
+
+.composer-textarea {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  resize: none;
+  height: 36px;
+  min-height: 36px;
+  max-height: 240px;
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--text-main);
+  outline: none;
+  padding: 2px 0;
+  transition: height 220ms var(--ease-spring), min-height 220ms var(--ease-spring);
+}
+
+.composer-textarea::placeholder { color: var(--text-muted); }
+
+.agent-cabin.expanded-editor .composer-textarea {
+  height: 210px;
+  min-height: 210px;
+}
+
+.expand-editor-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.expand-editor-btn:hover, .expand-editor-btn.active {
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+  color: var(--text-main);
+}
+
+.guide-strip {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+.guide-strip.visible { display: flex; }
+
+.guide-chip {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--bg-subtle) 85%, var(--bg-panel));
+  border: 1px solid color-mix(in srgb, var(--text-main) 8%, transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+.guide-chip:hover {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
+}
+.guide-chip-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--status-warning-accent); }
+
+/* ==========================================================================
+   Zone 3: 克制底工具栏（统一 28px 点击热区、14px 图标、0px 悬停挪位、唯一实底主钮）
+   ========================================================================== */
+.cabin-footer {
+  min-height: 40px;
+  padding: 5px 10px 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--divider) 70%, transparent);
+}
+
+.app-frame[data-width="520"] .cabin-footer {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.footer-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.footer-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.tool-btn {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border-radius: var(--radius-button-sm);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  border: 1px solid transparent; /* 预留描边宽，悬停/激活 0px 挪位 */
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.tool-btn:hover { background: color-mix(in srgb, var(--text-main) 6%, transparent); color: var(--text-main); }
+
+.tool-btn.outlined {
+  background: color-mix(in srgb, var(--bg-panel) 84%, var(--bg-subtle));
+  border-color: var(--control-outline);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+}
+
+.tool-btn.outlined:hover { border-color: var(--control-outline-hover); }
+.tool-btn.active { background: var(--accent-bg); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent-main) 24%, transparent); }
+.tool-btn.icon-sq { width: 28px; padding: 0; }
+
+.app-frame[data-width="900"] .hide-medium { display: none; }
+.app-frame[data-width="900"] .tool-btn { padding: 0 6px; }
+.app-frame[data-width="520"] .hide-narrow { display: none; }
+.app-frame[data-width="520"] .composer-textarea { height: 42px; min-height: 42px; font-size: var(--text-sm); }
+.app-frame[data-width="520"] .agent-cabin.expanded-editor .composer-textarea { height: 170px; min-height: 170px; }
+
+.key-whisper { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+
+/* 唯一实底主按钮 + 一体式收下批量拆分组 */
+.primary-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-button-md);
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 26%, transparent);
+  transition: filter var(--motion-fast), transform var(--motion-fast);
+}
+.primary-btn:hover { filter: brightness(1.06); }
+.primary-btn:active { transform: scale(0.98); }
+.primary-btn.stop-btn { background: var(--status-danger); color: #ffffff; box-shadow: 0 1px 2px color-mix(in srgb, var(--status-danger) 28%, transparent); }
+
+.split-primary {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--radius-button-md);
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 26%, transparent);
+}
+
+.split-primary-main {
+  height: 28px;
+  padding: 0 9px 0 10px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  border-radius: var(--radius-button-md) 0 0 var(--radius-button-md);
+  transition: background var(--motion-fast);
+}
+.split-primary-main:hover { background: rgb(255 255 255 / 0.08); }
+
+.split-primary-caret {
+  width: 22px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid color-mix(in srgb, var(--text-inverse) 22%, transparent);
+  border-radius: 0 var(--radius-button-md) var(--radius-button-md) 0;
+  transition: background var(--motion-fast);
+}
+.split-primary-caret:hover { background: rgb(255 255 255 / 0.12); }
+
+.secondary-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-button-md);
+  background: var(--bg-panel);
+  border: 1px solid var(--control-outline);
+  color: var(--text-main);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+.secondary-btn:hover { background: var(--bg-hover); border-color: var(--control-outline-hover); }
+
+/* ==========================================================================
+   弹出菜单（支持键盘 ↑↓Enter/Esc 导航 + 520/900 自动贴边防溢出）
+   ========================================================================== */
+.popover-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  min-width: 186px;
+  max-width: min(300px, calc(100vw - 32px));
+  padding: 5px;
+  border-radius: var(--radius-menu);
+  background: color-mix(in srgb, var(--bg-panel) 98%, transparent);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--elevation-popover);
+  display: none;
+  flex-direction: column;
+  gap: 1px;
+  z-index: 65;
+  animation: float-in 140ms var(--ease-spring);
+}
+
+.popover-menu.open { display: flex; }
+.popover-menu.top-drop { bottom: auto; top: calc(100% + 6px); }
+.popover-menu.align-right { left: auto; right: 0; }
+
+.menu-section-label { padding: 5px 8px 3px; font-size: 10.5px; font-weight: var(--weight-medium); color: var(--text-muted); }
+
+.menu-item {
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  transition: background var(--motion-fast);
+}
+.menu-item:hover, .menu-item.kbd-focus { background: color-mix(in srgb, var(--text-main) 8%, transparent); }
+.menu-item.selected { background: var(--accent-bg); color: var(--accent-text); font-weight: var(--weight-medium); }
+.menu-item-main { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.menu-item-sub { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.menu-divider { height: 1px; background: var(--divider); margin: 4px 6px; }
+
+.think-track-box { padding: 8px 10px 6px; }
+.think-track-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-bottom: 8px; }
+.think-track { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.think-track::before { content: ""; position: absolute; left: 10px; right: 10px; top: 7px; height: 2px; background: var(--border-color); border-radius: 2px; }
+.think-step { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--text-muted); }
+.think-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--bg-panel); border: 2px solid var(--border-strong); transition: border-color var(--motion-fast), background var(--motion-fast); }
+.think-step:hover .think-dot { border-color: var(--accent-main); }
+.think-step.active { color: var(--accent-text); font-weight: var(--weight-medium); }
+.think-step.active .think-dot { border-color: var(--accent-main); background: var(--accent-main); box-shadow: 0 0 0 3px var(--accent-bg); }
+
+/* ==========================================================================
+   右侧真实承接面板（打开到右栏 / 转交星璃搭子 / 本章剧情）
+   ========================================================================== */
+.right-panel-island {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--bg-sidebar);
+  border-radius: var(--shell-card-radius);
+  box-shadow: var(--shell-island-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width 220ms var(--ease-spring), opacity 180ms ease;
+}
+
+.right-panel-island.open { width: 312px; opacity: 1; pointer-events: auto; }
+
+.app-frame[data-width="520"] .right-panel-island.open {
+  position: absolute;
+  right: 8px;
+  top: 0;
+  bottom: 0;
+  width: calc(100% - 16px);
+  z-index: 50;
+}
+
+.right-panel-head {
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  flex-shrink: 0;
+}
+
+.right-panel-body {
+  flex: 1;
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.right-panel-foot {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.right-panel-input {
+  flex: 1;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--control-outline);
+  background: var(--bg-input);
+  font-size: var(--text-xs);
+  outline: none;
+}
+.right-panel-input:focus { border-color: var(--accent-main); }
+
+.chat-bubble {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+.chat-bubble.user { background: var(--accent-bg); border-color: color-mix(in srgb, var(--accent-main) 24%, transparent); }
+.chat-context-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--accent-text);
+  background: var(--accent-bg);
+  padding: 2px 7px;
+  border-radius: 5px;
+  margin-bottom: 5px;
+}
+
+/* ==========================================================================
+   右下角星璃写作搭子（0 遮挡保证）
+   ========================================================================== */
+.xingli-dock {
+  position: absolute;
+  right: 18px;
+  bottom: 38px;
+  z-index: 34;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.app-frame[data-width="520"] .xingli-dock { right: 12px; bottom: 42px; }
+.app-frame[data-width="520"] .xingli-avatar-btn { width: 36px; height: 36px; }
+
+.xingli-bubble {
+  pointer-events: auto;
+  width: 254px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--elevation-popover);
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-xs);
+  animation: float-in 180ms var(--ease-spring);
+}
+.xingli-bubble.open { display: flex; }
+
+.xingli-avatar-btn {
+  pointer-events: auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--bg-panel);
+  border: 1.5px solid color-mix(in srgb, var(--accent-main) 32%, var(--border-color));
+  box-shadow: var(--shadow-float);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: transform var(--motion-fast) var(--ease-spring);
+}
+.xingli-avatar-btn:hover { transform: translateY(-2px) scale(1.04); }
+.xingli-avatar-btn.ping { animation: xingli-ping 460ms var(--ease-spring); }
+
+.xingli-status-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--status-success);
+  border: 2px solid var(--bg-panel);
+}
+
+/* ==========================================================================
+   最底细栏
+   ========================================================================== */
+.statusbar {
+  height: 28px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.statusbar-left, .statusbar-right { display: flex; align-items: center; gap: 12px; }
+.status-mini-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 5px; border-radius: 5px; color: var(--text-muted); transition: background var(--motion-fast), color var(--motion-fast); }
+.status-mini-btn:hover { color: var(--text-main); background: color-mix(in srgb, var(--text-main) 6%, transparent); }
+
+/* ==========================================================================
+   微动效库（全 GPU 合成 + prefers-reduced-motion 完整尊重）
+   ========================================================================== */
+@keyframes signet-breathe {
+  0%, 100% { opacity: 0.16; transform: scale(1); }
+  50% { opacity: 0.62; transform: scale(1.06); }
+}
+@keyframes signet-breathe-fast {
+  0%, 100% { opacity: 0.25; transform: scale(1); }
+  50% { opacity: 0.88; transform: scale(1.09); }
+}
+@keyframes orb-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.50; transform: scale(0.84); }
+}
+@keyframes bead-breathe {
+  0%, 100% { box-shadow: 0 0 0 1px var(--status-info-border); }
+  50% { box-shadow: 0 0 0 3px var(--status-info-bg); }
+}
+@keyframes gentle-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.54; } }
+@keyframes caret-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.1; } }
+@keyframes float-in { from { opacity: 0; transform: translateY(4px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes drawer-swap { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes queue-enter { from { opacity: 0; transform: translateY(-6px); background: var(--accent-bg); } to { opacity: 1; transform: translateY(0); background: transparent; } }
+@keyframes badge-flash {
+  0% { transform: scale(1); background: var(--accent-bg); color: var(--accent-text); }
+  45% { transform: scale(1.09); background: color-mix(in srgb, var(--accent-main) 24%, transparent); color: var(--accent-text); }
+  100% { transform: scale(1); }
+}
+@keyframes paper-settle {
+  0% { background: var(--diff-add-bg); color: var(--status-success); }
+  100% { background: transparent; color: var(--text-main); }
+}
+@keyframes xingli-ping { 0% { transform: scale(1); } 42% { transform: scale(1.13) translateY(-3px); } 100% { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="stage-backdrop">
+  <div class="app-frame" id="appFrame" data-width="1440" data-cabin-collapsed="false">
+
+    <!-- ==================== 顶栏 ==================== -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="view-switch" role="tablist" aria-label="工作台视图">
+          <button class="view-switch-btn active" role="tab" aria-selected="true" id="tabScene">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            场景
+          </button>
+          <button class="view-switch-btn" role="tab" aria-selected="false" id="tabIde">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+            IDE
+          </button>
+        </div>
+        <span class="book-crumb">星瑕</span>
+      </div>
+
+      <div class="topbar-right">
+        <div class="width-switch" aria-label="视口宽度模拟">
+          <button class="width-btn active" data-w="1440">1440</button>
+          <button class="width-btn" data-w="900">900</button>
+          <button class="width-btn" data-w="520">520</button>
+        </div>
+        <button class="icon-btn" id="themeToggle" title="切换昼夜主题">
+          <svg id="themeIconSun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg id="themeIconMoon" style="display:none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" title="模型与工作台设置">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <div class="user-avatar" title="作者">瑕</div>
+      </div>
+    </header>
+
+    <!-- ==================== 主体工作区 ==================== -->
+    <main class="workbench">
+      <!-- 左侧目录岛 -->
+      <aside class="sidebar-island" aria-label="章节目录">
+        <div class="sidebar-header">
+          <span class="sidebar-title">正文目录</span>
+          <span class="sidebar-meta">4 章</span>
+        </div>
+        <div class="chapter-list">
+          <button class="chapter-item" data-chap="1">
+            <div class="chapter-item-top"><span class="chapter-name">好哥哥真难当</span><span class="chapter-num">01</span></div>
+            <div class="chapter-sub"><span>512 字</span></div>
+          </button>
+          <button class="chapter-item active" data-chap="2">
+            <div class="chapter-item-top"><span class="chapter-name">用钱说话</span><span class="chapter-num">02</span></div>
+            <div class="chapter-sub"><span id="chap2Badge">389 字 · 3 条批注</span></div>
+          </button>
+          <button class="chapter-item" data-chap="3">
+            <div class="chapter-item-top"><span class="chapter-name">未命名草稿</span><span class="chapter-num">03</span></div>
+            <div class="chapter-sub"><span>待动笔</span></div>
+          </button>
+          <button class="chapter-item" data-chap="4">
+            <div class="chapter-item-top"><span class="chapter-name">1</span><span class="chapter-num">04</span></div>
+            <div class="chapter-sub"><span>大纲片段</span></div>
+          </button>
+        </div>
+
+        <div class="sidebar-section-div"></div>
+        <div class="sidebar-header" style="padding-top:4px;">
+          <span class="sidebar-title">本章世界锚点</span>
+        </div>
+        <div class="world-mini-list">
+          <div class="world-mini-item">
+            <span><i class="world-mini-dot" style="background:var(--accent-main)"></i>星瑕 · 星瑾</span>
+            <span style="color:var(--text-muted)">在场</span>
+          </div>
+          <div class="world-mini-item">
+            <span><i class="world-mini-dot" style="background:var(--status-warning)"></i>秘密：哥哥即星瑕</span>
+            <span style="color:var(--text-muted)">未揭</span>
+          </div>
+          <div class="world-mini-item">
+            <span><i class="world-mini-dot" style="background:var(--status-success)"></i>两万联邦币银行卡</span>
+            <span style="color:var(--text-muted)">伏笔</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 主稿纸编辑岛 -->
+      <section class="editor-island" id="editorIsland">
+        <div class="editor-tabbar">
+          <div class="editor-tabs-left">
+            <div class="editor-tab active">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span>第 2 章 · 用钱说话</span>
+            </div>
+            <div class="editor-tab hide-narrow" title="第 1 章"><span>第 1 章 · 好哥哥真难当</span></div>
+          </div>
+          <button class="chapter-plot-btn" id="chapterPlotBtn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+            本章剧情
+          </button>
+        </div>
+
+        <!-- 极安静悬浮演示态切换条 + 收起 4 活态快捷子条 -->
+        <div class="demo-switcher-wrap">
+          <nav class="demo-switcher" id="demoSwitcher" aria-label="演示状态切换">
+            <button class="demo-pill" data-scene="collapsed">收起态</button>
+            <button class="demo-pill" data-scene="empty">空态引导</button>
+            <button class="demo-pill" data-scene="annotations">多处批注</button>
+            <button class="demo-pill" data-scene="generating">生成中+排队</button>
+            <button class="demo-pill active" data-scene="diff">对照态</button>
+            <button class="demo-pill" data-scene="dialogue">对话+@+大框</button>
+            <button class="demo-pill" data-scene="nomodel">没接模型</button>
+            <button class="demo-pill" data-scene="selection">单处选区浮框</button>
+          </nav>
+          <div class="demo-sub-switcher" id="collapsedSubSwitcher" aria-label="收起态 4 种活态预览">
+            <button class="demo-pill" data-collapsed-kind="idle">待命</button>
+            <button class="demo-pill" data-collapsed-kind="annotations">批注待改</button>
+            <button class="demo-pill" data-collapsed-kind="generating">生成中收起</button>
+            <button class="demo-pill active" data-collapsed-kind="diff">绿笔待收</button>
+          </div>
+        </div>
+
+        <!-- 正文稿纸区 -->
+        <div class="manuscript-scroll" id="manuscriptScroll">
+          <article class="manuscript-column">
+            <div class="chapter-heading-wrap">
+              <div class="chapter-kicker">第 2 章</div>
+              <h1 class="chapter-heading">用钱说话</h1>
+            </div>
+
+            <div class="prose-body" id="proseBody"></div>
+
+            <!-- 单处选区轻浮条 -->
+            <div class="selection-float" id="selectionFloat" role="dialog" aria-label="单处行内改写">
+              <div class="selection-float-head">
+                <div class="selection-float-cite">
+                  <span class="pulse-orb" style="width:6px;height:6px;"></span>
+                  <span class="selection-float-snippet" id="floatCiteText">“星瑾没去碰那张卡。”</span>
+                </div>
+                <div class="pulse-right">
+                  <button class="rail-btn" id="floatHistoryBtn" title="查看本话题前面说过的">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    记录 3
+                  </button>
+                  <button class="rail-btn" id="floatNewTopicBtn" title="换个话题">换话题</button>
+                  <button class="rail-btn" id="floatToBottomBtn" title="落到底部多处改">落底</button>
+                  <button class="collapse-btn" id="floatCloseBtn" title="关闭 Esc">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="drawer-grid-shell" id="floatHistoryShell">
+                <div class="drawer-grid-inner">
+                  <div class="drawer-scroll-box" style="max-height:146px;">
+                    <div class="drawer-head">
+                      <span class="drawer-head-left">前面说过的（同场隐藏对话）</span>
+                      <button class="rail-btn" id="floatCloseHistBtn">收起</button>
+                    </div>
+                    <div class="drawer-body" id="floatHistoryBody"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="selection-float-body">
+                <textarea class="selection-float-input" id="floatInput" rows="2" placeholder="说说这句想怎么改，或按 ↓ 挑一条常用预设…"></textarea>
+              </div>
+              <div class="selection-float-foot">
+                <div class="footer-left">
+                  <button class="tool-btn outlined" id="floatModeBtn">改写</button>
+                  <button class="tool-btn" id="floatSaveAnnotBtn" title="将此句存为待改批注并标亮正文">存为批注</button>
+                  <button class="tool-btn" id="floatPresetBtn">预设</button>
+                  <button class="tool-btn" id="floatHandoffBtn">转交搭子</button>
+                </div>
+                <div class="footer-right">
+                  <button class="primary-btn" id="floatSendBtn">改这句 ↵</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- ==================== 底部核心：呼吸式 Agent 轻舱 ==================== -->
+        <div class="agent-anchor-stage" id="agentAnchorStage">
+          <!-- 8 秒撤回条 / 找回改稿条 -->
+          <div class="undo-banner" id="undoBanner" role="status">
+            <span id="undoBannerText">已收下第 1 处改动</span>
+            <div class="undo-progress" id="undoProgressWrap"><div class="undo-progress-fill" id="undoProgressFill"></div></div>
+            <button class="rail-btn active" id="undoActionBtn">撤回 Ctrl+Z</button>
+            <button class="collapse-btn" id="undoDismissBtn" style="width:20px;height:20px;" title="关闭">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+
+          <div class="cabin-morph-shell">
+            <!-- ① 收起态：松烟墨器物感唤起条（4 活态：待命 / 批注 / 生成中 / 绿笔待收） -->
+            <div class="agent-dock-collapsed" id="agentDockCollapsed" role="button" tabindex="0" aria-label="展开写作助手轻舱">
+              <span class="dock-signet" id="dockSignet">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+              </span>
+              <span class="dock-copy">
+                <span class="dock-label" id="dockLabel">写作助手</span>
+                <span class="dock-hint" id="dockHint">随时交代</span>
+              </span>
+              <span class="dock-status-chip diff" id="dockStatusChip">
+                <span class="pulse-orb diff" id="dockStatusDot" style="width:5px;height:5px;box-shadow:none;"></span>
+                <span id="dockStatusText">3 处绿笔待收</span>
+              </span>
+              <button class="dock-mini-stop" id="dockMiniStopBtn" type="button" style="display:none;" title="停止生成并保留已写内容">
+                <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+                停下
+              </button>
+              <span class="dock-divider"></span>
+              <span class="dock-right-trigger">
+                <span class="dock-keycap" id="dockKeycap">Ctrl+J</span>
+                <span class="dock-unfold-chevron" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+                </span>
+              </span>
+            </div>
+
+            <!-- ② 展开态：单层呼吸式 Agent 轻舱 -->
+            <div class="agent-cabin visible" id="agentCabin" role="region" aria-label="行内写作 Agent 轻舱">
+              <!-- Zone 1: 统一三区节律的单行活态脉搏轨 -->
+              <div class="pulse-rail" id="pulseRail">
+                <div class="pulse-left" id="pulseLeft"></div>
+                <div class="pulse-right" id="pulseRight"></div>
+                <div class="popover-menu top-drop" id="sessionMenu" style="left:12px;width:256px;"></div>
+              </div>
+
+              <!-- 互斥展开抽屉（grid-template-rows 0fr → 1fr 丝滑过渡） -->
+              <div class="drawer-grid-shell" id="cabinDrawerShell">
+                <div class="drawer-grid-inner">
+                  <div class="drawer-scroll-box">
+                    <div class="drawer-head">
+                      <span class="drawer-head-left" id="drawerTitle"></span>
+                      <div class="pulse-right" id="drawerHeadActions"></div>
+                    </div>
+                    <div class="drawer-body" id="drawerBody"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 没接模型报错主体 -->
+              <div class="error-cabin-body" id="errorCabinBody" style="display:none;">
+                <div class="error-cabin-copy">
+                  <span class="error-cabin-title">还没有接入可用模型</span>
+                  <span class="error-cabin-desc">行内改写与对话至少需要启用一个模型。在设置里填入密钥即可直接开始，密钥仅存于本机。</span>
+                </div>
+                <div class="footer-right">
+                  <button class="secondary-btn" id="errorRetryBtn">重新检测</button>
+                  <button class="primary-btn" id="errorSetupBtn">去设置模型</button>
+                </div>
+              </div>
+
+              <!-- Zone 2: 主输入区 + @引用筹码 + 空态单行引导 -->
+              <div class="composer-zone" id="composerZone">
+                <div class="context-chips-row" id="contextChipsRow"></div>
+
+                <div class="input-row">
+                  <textarea class="composer-textarea" id="composerInput" rows="1" placeholder="交代写作 Agent 做什么，输入 @ 引用设定或 / 调技能…"></textarea>
+                  <button class="expand-editor-btn" id="expandEditorBtn" title="展开/收起大编辑区">
+                    <svg id="expandIconMax" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
+                    <svg id="expandIconMin" style="display:none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
+                  </button>
+                </div>
+
+                <div class="guide-strip" id="guideStrip">
+                  <button class="guide-chip" data-guide="ask">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    问这章
+                  </button>
+                  <button class="guide-chip" data-guide="audit">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    审改全章
+                  </button>
+                  <button class="guide-chip" data-guide="continue">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+                    光标处续写
+                  </button>
+                  <button class="guide-chip" data-guide="annotations">
+                    <span class="guide-chip-dot"></span>
+                    <span id="guideAnnotLabel">载入 3 条待改批注</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Zone 3: 统一 28px 热区的底工具栏与主动作 -->
+              <div class="cabin-footer" id="cabinFooter">
+                <div class="footer-left">
+                  <div style="position:relative;">
+                    <button class="tool-btn outlined" id="modeMenuBtn" aria-haspopup="menu">
+                      <span id="modeMenuIcon"></span>
+                      <span id="modeMenuLabel">改写</span>
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div class="popover-menu" id="modeMenu" role="menu"></div>
+                  </div>
+
+                  <div style="position:relative;">
+                    <button class="tool-btn" id="modelMenuBtn" title="切换模型与思考深度" aria-haspopup="menu">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+                      <span id="modelMenuLabel">Gemini Neon · 中</span>
+                    </button>
+                    <div class="popover-menu" id="modelMenu" role="menu" style="width:248px;"></div>
+                  </div>
+
+                  <div style="position:relative;">
+                    <button class="tool-btn icon-sq" id="mentionMenuBtn" title="输入 @ 引用设定、别章或调用 / 技能" aria-haspopup="menu">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>
+                    </button>
+                    <div class="popover-menu" id="mentionMenu" role="menu" style="width:260px;"></div>
+                  </div>
+
+                  <div style="position:relative;">
+                    <button class="tool-btn" id="presetMenuBtn" title="常用改写预设（只填字，不直接发送）" aria-haspopup="menu">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+                      <span class="hide-narrow hide-medium">预设</span>
+                    </button>
+                    <div class="popover-menu" id="presetMenu" role="menu" style="width:228px;"></div>
+                  </div>
+
+                  <button class="tool-btn icon-sq" id="handoffBtn" title="把选区与已写要求转交星璃写作搭子">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                  </button>
+                </div>
+
+                <div class="footer-right" id="footerRight"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右侧真实承接面板（打开到右栏 / 星璃转交 / 本章剧情） -->
+      <aside class="right-panel-island" id="rightPanel" aria-label="右侧辅助面板">
+        <div class="right-panel-head">
+          <span id="rightPanelTitle">右侧 Agent 对话</span>
+          <button class="collapse-btn" id="closeRightPanelBtn" title="关闭右侧面板">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+        <div class="right-panel-body" id="rightPanelBody"></div>
+        <div class="right-panel-foot" id="rightPanelFoot">
+          <input class="right-panel-input" id="rightPanelInput" type="text" placeholder="在右栏继续聊这一章…" />
+          <button class="primary-btn" id="rightPanelSendBtn" style="height:30px;">发送</button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ==================== 右下角星璃写作搭子 ==================== -->
+    <div class="xingli-dock" id="xingliDock">
+      <div class="xingli-bubble" id="xingliBubble">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <strong style="font-size:12px;">星璃 · 写作搭子</strong>
+          <button class="collapse-btn" id="closeXingliBtn" style="width:20px;height:20px;">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+        <div id="xingliMessage" style="color:var(--text-secondary);line-height:1.55;">
+          我在旁边看着第 2 章呢。要一起推演星瑾为什么不碰那张卡吗？
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button class="rail-btn active" id="openXingliDrawerBtn">在右栏继续聊 ↗</button>
+        </div>
+      </div>
+      <button class="xingli-avatar-btn" id="xingliBtn" title="写作搭子 · 星璃">
+        <svg width="24" height="24" viewBox="0 0 36 36" fill="none">
+          <circle cx="18" cy="18" r="16" fill="color-mix(in srgb, var(--accent-main) 14%, var(--bg-subtle))"/>
+          <path d="M11 23c1.5-5 4-7 7-7s5.5 2 7 7" stroke="var(--accent-main)" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="18" cy="13.5" r="4.3" fill="var(--bg-panel)" stroke="var(--accent-main)" stroke-width="1.7"/>
+          <path d="M15.2 12.2c.8-1.4 2.1-2 3.8-1.8 1.2.1 2 .8 2.4 1.8" stroke="var(--accent-main)" stroke-width="1.3" stroke-linecap="round"/>
+          <circle cx="24.5" cy="9.5" r="1.6" fill="var(--status-warning-accent)"/>
+        </svg>
+        <span class="xingli-status-dot"></span>
+      </button>
+    </div>
+
+    <!-- ==================== 最底细栏 ==================== -->
+    <footer class="statusbar">
+      <div class="statusbar-left">
+        <span>第 2 章 · 用钱说话</span>
+        <span id="statusAgentHint">3 处绿笔改稿等待确认</span>
+      </div>
+      <div class="statusbar-right">
+        <button class="status-mini-btn" id="zenBtn" title="禅模式">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          禅模式
+        </button>
+        <span style="font-variant-numeric:tabular-nums;">389 字</span>
+        <button class="status-mini-btn" id="panelToggleBtn" title="底部面板">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/></svg>
+          面板
+        </button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<script>
+(() => {
+  /* ========================================================================
+     《星瑕》第 2 章《用钱说话》真实数据
+     ======================================================================== */
+  const PARAGRAPHS = [
+    { id: "p0", text: "星瑕决定从第二条开始。用钱说话，这条最简单。" },
+    { id: "p1", text: "下午她出了一趟门。先去银行办了一张卡，存进两万联邦币，又绕到街角那家蛋糕店。那是星瑾小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给星瑾”。" },
+    { id: "p2", text: "回家前，她在楼道的镜子里把淡金色的长发拢进帽子，重新罩上滤镜。哥哥的样子回来了。" },
+    { id: "p3", text: "晚上七点，星瑾进门，看见桌上的蛋糕，和压在蛋糕旁边的那张卡。" },
+    { id: "p4", text: "“这是什么？”" },
+    { id: "p5", text: "“零花钱。”星瑕说，“以后想买什么就买，不够再跟我说。”" },
+    { id: "p6", text: "星瑾没去碰那张卡。她看着蛋糕上的字，看了很久。", spotIds: [1, 2] },
+    { id: "p7", text: "“你以为钱能买到什么？”" },
+    { id: "p8", text: "“我不是——”" },
+    { id: "p9", text: "“你走的那几年，一个电话都没有。”她的声音很平，“现在回来了，给我两万块，就当什么都没发生过？”" },
+    { id: "p10", text: "她回了房间，门又关上了。蛋糕在桌上放到半夜，奶油塌了一角。", spotIds: [3] },
+    { id: "p11", text: "星瑕坐在餐桌边，手机亮了一下，是消费提醒：余额 19,800。" },
+    { id: "p12", text: "她这才想起来，蛋糕店的价目表，她根本没看。" },
+    { id: "p13", text: "第二条，好像也不太对。" }
+  ];
+
+  const INITIAL_SPOTS = [
+    {
+      id: 1,
+      pid: "p6",
+      orig: "星瑾没去碰那张卡。",
+      note: "手上要有个克制的小动作，别只干巴巴说没碰",
+      versions: [
+        "星瑾的指尖在桌沿停了半寸，终究没去碰那张卡。",
+        "星瑾把书包带往肩上攥紧了些，视线从那张卡面上移开。"
+      ],
+      versionIdx: 0,
+      status: "done", // pending | writing | done | accepted | rejected
+      skipped: false
+    },
+    {
+      id: 2,
+      pid: "p6",
+      orig: "她看着蛋糕上的字，看了很久。",
+      note: "拉长注视的停顿感，但别替她喊出情绪",
+      versions: [
+        "她只盯着奶油上歪斜的那三个字，客厅里的挂钟走过了七八下，她也没移开眼。",
+        "她看着蛋糕盒里那三个字，看了很久，像在辨认一个生疏的笔迹。"
+      ],
+      versionIdx: 0,
+      status: "done",
+      skipped: false
+    },
+    {
+      id: 3,
+      pid: "p10",
+      orig: "蛋糕在桌上放到半夜，奶油塌了一角。",
+      note: "让塌掉的那一角正好落在“瑾”字上，呼应前文写字",
+      versions: [
+        "蛋糕在桌上放到半夜，奶油慢慢塌了一角，正好压住那个“瑾”字。",
+        "蛋糕在餐桌中央放到后半夜，边缘化开的奶油悄悄漫过了“瑾”字的最后一笔。"
+      ],
+      versionIdx: 0,
+      status: "done",
+      skipped: false
+    }
+  ];
+
+  const MODES = [
+    { id: "chat", label: "对话", desc: "只问答推演，不改正文", icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' },
+    { id: "rewrite", label: "改写", desc: "按要求原位重写选区", icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>' },
+    { id: "polish", label: "润色", desc: "保留原意，打磨文气节奏", icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>' },
+    { id: "expand", label: "扩写", desc: "补细动作、感官与留白", icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>' },
+    { id: "shorten", label: "缩写", desc: "去水分，压紧句式", icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg>' },
+    { id: "continue", label: "续写", desc: "从正文光标处往下接写", icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>' },
+    { id: "bridge", label: "承接", desc: "补出前后两段之间的过渡", icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>' }
+  ];
+
+  const MODELS = [
+    { id: "gemini-neon", name: "Gemini Neon", role: "主力写作" },
+    { id: "gemini-carbon", name: "Gemini Carbon", role: "快速改写" },
+    { id: "claude-opus", name: "Claude Opus", role: "长篇文风" },
+    { id: "deepseek-r1", name: "DeepSeek R1", role: "剧情推演" }
+  ];
+
+  const THINK_LEVELS = ["关", "低", "中", "高"];
+
+  const PRESETS = [
+    { label: "扩写细节", text: "补一点手部微动作与环境声响，不加心里直白剖析" },
+    { label: "短一点", text: "把句子压短三成，收尾利落，去掉多余解释" },
+    { label: "去 AI 味", text: "删掉书面总结腔和套路比喻，换成克制具体的日常动词" },
+    { label: "冷一点", text: "语气再收冷一档，让星瑾的距离感藏在停顿里" },
+    { label: "换种语气", text: "保持原意不变，换一种更平实、少修饰的叙述口吻" }
+  ];
+
+  const MENTIONS = [
+    { type: "ref", label: "@人物 · 星瑾", desc: "目标：弄清哥哥那几年去了哪" },
+    { type: "ref", label: "@人物 · 星瑕", desc: "迟钝认真，用认知滤镜扮哥哥" },
+    { type: "ref", label: "@秘密 · 哥哥就是星瑕", desc: "星瑾尚未察觉" },
+    { type: "ref", label: "@伏笔 · 两万块银行卡", desc: "消费提醒余额 19,800" },
+    { type: "cross-file", label: "@第1章 L14 认知滤镜", desc: "跨文件选区引用" },
+    { type: "skill", label: "/去AI味精修", desc: "技能：清理浮泛修辞" },
+    { type: "skill", label: "/核对人物知情边界", desc: "技能：检查秘密是否提前露馅" }
+  ];
+
+  const SESSIONS = [
+    {
+      id: "s1",
+      title: "第 2 章 · 三处精修",
+      time: "刚刚",
+      turns: [
+        {
+          id: "h1",
+          time: "14:52",
+          prompt: "把第 2 章开头办卡和订蛋糕的节奏收紧一点，不要写成流水账，但保留旧招牌那个记忆点。",
+          result: "已压缩过渡句并保留旧店细节，把星瑕“想了半天，写了给星瑾”的笨拙感留出来，供后文奶油塌角呼应。",
+          status: "已收下",
+          excerpt: "那是星瑾小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给星瑾”。"
+        },
+        {
+          id: "h2",
+          time: "14:58",
+          prompt: "星瑕回家前在楼道里开认知滤镜那句，别在这里解释魔法消耗，轻轻带过就行。",
+          result: "已删除魔力数值说明，改为用动作落地：拢发进帽、重罩滤镜，用短句“哥哥的样子回来了”收束。",
+          status: "已收下",
+          excerpt: "回家前，她在楼道的镜子里把淡金色的长发拢进帽子，重新罩上滤镜。哥哥的样子回来了。"
+        },
+        {
+          id: "h3",
+          time: "15:03",
+          prompt: "把星瑾质问两万块那句改激烈一点，加一点委屈哭腔试试。",
+          result: "生成了一版情绪外放对话，但复核 @星瑾 设定后偏离她克制冷静的习惯，作者已退回并保留“她的声音很平”。",
+          status: "已退回",
+          excerpt: "“你走的那几年，连个电话都没有——现在拿两万块回来，就想一笔勾销吗？”"
+        }
+      ]
+    },
+    {
+      id: "s2",
+      title: "第 2 章 · 蛋糕价格与余额核对",
+      time: "18 分钟前",
+      turns: [
+        {
+          id: "h4",
+          time: "14:36",
+          prompt: "核对一下第 1 章余额 41,800、本章办卡存 20,000、结尾余额 19,800 逻辑通不通。",
+          result: "逻辑自洽：星瑕从主账户取出 20,000 办给星瑾的新卡，又刷主卡/现金买了 200 联邦币的草莓蛋糕（或卡内消费 200），余额落到 19,800 刚好制造“没看价目表”的冷幽默。",
+          status: "已收下",
+          excerpt: "星瑕坐在餐桌边，手机亮了一下，是消费提醒：余额 19,800。"
+        }
+      ]
+    },
+    {
+      id: "s3",
+      title: "第 1 章 · 阳台认知滤镜描写",
+      time: "昨天",
+      turns: [
+        {
+          id: "h5",
+          time: "昨天 22:14",
+          prompt: "帮我润色镜子里滤镜散开那一小段，要有水面晃动但不要玄幻过头。",
+          result: "保留了“像水面一样晃了晃，散开了”的轻盈质感，并把银白长发统一核对为淡金色长发以衔接后续设定修订。",
+          status: "已收下",
+          excerpt: "镜子里那个瘦高的少年像水面一样晃了晃，散开了。"
+        }
+      ]
+    }
+  ];
+
+  /* ========================================================================
+     核心状态
+     ======================================================================== */
+  const state = {
+    scene: "diff", // collapsed | empty | annotations | generating | diff | dialogue | nomodel | selection
+    collapsedFrom: "diff", // idle | annotations | generating | diff
+    activeDrawer: null, // null | thinking | places | queue | history | reply
+    lastDrawerRendered: null,
+    mode: "rewrite",
+    modelId: "gemini-neon",
+    thinkIdx: 2,
+    sessionId: "s1",
+    expandedEditor: false,
+    previewClean: false,
+    activeSpotId: 1,
+    hoveredSpotId: null,
+    justAcceptedSpotId: null,
+    animatingHunk: null, // { id, kind: 'accepting' | 'rejecting' }
+    isPaused: false,
+    spots: structuredClone(INITIAL_SPOTS),
+    extraAnnotationCount: 0,
+    queue: [
+      { id: "q1", kind: "followup", text: "¹ ² 别加新道具，动作克制一点" },
+      { id: "q2", kind: "later", text: "³ 这一句尽量压短，保持收尾利落" }
+    ],
+    editingQueueId: null,
+    freshQueueId: null,
+    contextChips: [],
+    thinkingElapsed: 2.1,
+    thinkingText:
+      "正在核对 <span class='thinking-tag'>@星瑾</span> 人物性格（克制、不轻易外露委屈）与 <span class='thinking-tag'>@秘密：哥哥就是星瑕</span> 知情边界：本段不能漏出星瑕的真实身份。第 1 处用“指尖在桌沿停了半寸”承接原句；第 2 处借挂钟走动拉长沉默，避免替角色直白抒情；第 3 处让塌掉的奶油压住“瑾”字，与前文蛋糕店写字形成回声。",
+    replyText:
+      "<p>这一章里星瑾没有碰那张卡，并不是嫌少，而是戳中了她心里的核心追问——<strong>“哥哥那几年到底去了哪”</strong>（对应人物目标 <span class='thinking-tag'>@弄清哥哥那几年去了哪</span>）。</p><p>从知情边界看，星瑾还不知道 <span class='thinking-tag'>@哥哥就是星瑕</span>，更不知道星瑕在外面做了几年魔法少女、存款只剩 41,800。所以星瑕笨拙地照着彗教的“第二条：用钱说话”塞给她两万块，在星瑾眼里反而像急着拿钱买断这几年的空白。</p><p>建议保持结尾那句“余额 19,800”与“价目表根本没看”的冷幽默落差，不必再替星瑕辩解。</p>",
+    streamChars: 14,
+    streamTimer: null,
+    thinkTimer: null,
+    undoTimer: null,
+    lastRejectedBackup: null,
+    openMenuId: null,
+    menuFocusIdx: -1,
+    rightMessages: [
+      { role: "user", text: "把第 2 章里星瑾拒收银行卡那三处改克制一点，动作落实到手上。" },
+      { role: "assistant", text: "已承接行内会话（含第 2 章 3 处原文定位与当前要求）。你可以在右栏展开更长的剧情讨论，改动依然保留在左侧稿纸上。" }
+    ]
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const appFrame = $("appFrame");
+  const manuscriptScroll = $("manuscriptScroll");
+  const proseBody = $("proseBody");
+  const agentAnchorStage = $("agentAnchorStage");
+  const agentDockCollapsed = $("agentDockCollapsed");
+  const agentCabin = $("agentCabin");
+  const pulseLeft = $("pulseLeft");
+  const pulseRight = $("pulseRight");
+  const cabinDrawerShell = $("cabinDrawerShell");
+  const drawerTitle = $("drawerTitle");
+  const drawerHeadActions = $("drawerHeadActions");
+  const drawerBody = $("drawerBody");
+  const errorCabinBody = $("errorCabinBody");
+  const composerZone = $("composerZone");
+  const cabinFooter = $("cabinFooter");
+  const contextChipsRow = $("contextChipsRow");
+  const composerInput = $("composerInput");
+  const guideStrip = $("guideStrip");
+  const footerRight = $("footerRight");
+  const selectionFloat = $("selectionFloat");
+  const undoBanner = $("undoBanner");
+  const rightPanel = $("rightPanel");
+  const xingliBubble = $("xingliBubble");
+  const xingliBtn = $("xingliBtn");
+
+  function currentModel() { return MODELS.find((m) => m.id === state.modelId) || MODELS[0]; }
+  function currentMode() { return MODES.find((m) => m.id === state.mode) || MODES[1]; }
+  function currentSession() { return SESSIONS.find((s) => s.id === state.sessionId) || SESSIONS[0]; }
+  function supChar(n) { return ["", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"][n] || String(n); }
+  function attachSupNoWrap(textHtml, supHtml) {
+    if (!textHtml) return supHtml;
+    return `${textHtml.slice(0, -1)}<span style="white-space:nowrap;">${textHtml.slice(-1)}${supHtml}</span>`;
+  }
+
+  /* ========================================================================
+     核心排版保障：动态底留白 + 目标改稿处 0px 裁切智能滚动定位
+     ======================================================================== */
+  function syncManuscriptBottomPadding() {
+    const isCollapsed = state.scene === "collapsed";
+    const isSelection = state.scene === "selection";
+    const activeH = isCollapsed
+      ? agentDockCollapsed.offsetHeight || 40
+      : isSelection
+        ? 90
+        : agentCabin.offsetHeight || 140;
+    const padBottom = Math.max(220, activeH + 128);
+    manuscriptScroll.style.setProperty("--manuscript-pad-bottom", padBottom + "px");
+  }
+
+  function ensureSpotVisible(spotId, smooth = true) {
+    if (state.scene === "empty" || state.scene === "dialogue" || state.scene === "nomodel") return;
+    const spot = state.spots.find((s) => s.id === spotId);
+    if (!spot) return;
+
+    requestAnimationFrame(() => {
+      syncManuscriptBottomPadding();
+      const pEl = proseBody.querySelector(`[data-pid="${spot.pid}"]`);
+      if (!pEl) return;
+
+      const scRect = manuscriptScroll.getBoundingClientRect();
+      const pRect = pEl.getBoundingClientRect();
+      const cabinRect = state.scene === "collapsed"
+        ? agentDockCollapsed.getBoundingClientRect()
+        : state.scene === "selection"
+          ? { top: scRect.bottom - 40 }
+          : agentCabin.getBoundingClientRect();
+
+      // 安全可视区：顶栏下方 56px ~ 轻舱上缘上方 34px
+      const safeTop = scRect.top + 56;
+      const safeBottom = Math.min(scRect.bottom - 20, cabinRect.top - 34);
+      const safeH = Math.max(120, safeBottom - safeTop);
+
+      if (pRect.bottom > safeBottom || pRect.top < safeTop) {
+        // 把目标改稿段平滑定位到可视区居中偏上，绝不让末行被轻舱上缘裁切
+        const desiredTop = safeTop + Math.min(safeH * 0.42, Math.max(20, safeH - pRect.height - 28));
+        const delta = pRect.top - desiredTop;
+        manuscriptScroll.scrollTo({
+          top: Math.max(0, manuscriptScroll.scrollTop + delta),
+          behavior: smooth ? "smooth" : "auto"
+        });
+      }
+    });
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => {
+      syncManuscriptBottomPadding();
+      if (state.scene === "diff" || state.scene === "generating" || state.scene === "annotations") {
+        ensureSpotVisible(state.activeSpotId, false);
+      }
+    });
+    ro.observe(agentCabin);
+    ro.observe(agentDockCollapsed);
+  }
+
+  /* ========================================================================
+     8 秒撤回条 / 找回条
+     ======================================================================== */
+  function showUndoBanner(text, btnLabel, onAction, withCountdown = true) {
+    clearTimeout(state.undoTimer);
+    $("undoBannerText").textContent = text;
+    const btn = $("undoActionBtn");
+    btn.textContent = btnLabel;
+    btn.onclick = () => {
+      onAction();
+      undoBanner.classList.remove("visible");
+    };
+    const fill = $("undoProgressFill");
+    const wrap = $("undoProgressWrap");
+    if (withCountdown) {
+      wrap.style.display = "block";
+      fill.style.transition = "none";
+      fill.style.width = "100%";
+      requestAnimationFrame(() => {
+        fill.style.transition = "width 8s linear";
+        fill.style.width = "0%";
+      });
+      state.undoTimer = setTimeout(() => undoBanner.classList.remove("visible"), 8000);
+    } else {
+      wrap.style.display = "none";
+    }
+    undoBanner.classList.add("visible");
+  }
+
+  /* ========================================================================
+     流式引擎（支持展开态与生成中收起态同步呼吸推进）
+     ======================================================================== */
+  function stopStreamingTimers() {
+    if (state.streamTimer) { clearInterval(state.streamTimer); state.streamTimer = null; }
+    if (state.thinkTimer) { clearInterval(state.thinkTimer); state.thinkTimer = null; }
+  }
+
+  function isActivelyGenerating() {
+    return (state.scene === "generating" || (state.scene === "collapsed" && state.collapsedFrom === "generating")) && !state.isPaused;
+  }
+
+  function startStreamingSimulation(resetSpots = true) {
+    stopStreamingTimers();
+    state.isPaused = false;
+    if (resetSpots) {
+      state.spots.forEach((s, idx) => {
+        s.status = idx === 0 ? "writing" : "pending";
+        s.skipped = false;
+      });
+      state.activeSpotId = 1;
+      state.streamChars = 12;
+      state.thinkingElapsed = 2.1;
+    }
+
+    state.thinkTimer = setInterval(() => {
+      if (!isActivelyGenerating()) return;
+      state.thinkingElapsed = +(state.thinkingElapsed + 0.1).toFixed(1);
+      const timerEl = document.querySelector("[data-think-timer]");
+      if (timerEl) timerEl.textContent = `思考 ${state.thinkingElapsed.toFixed(1)}s`;
+    }, 100);
+
+    state.streamTimer = setInterval(() => {
+      if (!isActivelyGenerating()) return;
+      const writingSpot = state.spots.find((s) => s.status === "writing");
+      if (!writingSpot) { stopStreamingTimers(); return; }
+      const targetText = writingSpot.versions[writingSpot.versionIdx];
+      state.streamChars += 1;
+      if (state.streamChars >= targetText.length) {
+        writingSpot.status = "done";
+        const nextSpot = state.spots.find((s) => s.status === "pending");
+        if (nextSpot) {
+          nextSpot.status = "writing";
+          state.activeSpotId = nextSpot.id;
+          state.streamChars = 1;
+          ensureSpotVisible(nextSpot.id, true);
+        } else {
+          stopStreamingTimers();
+          if (state.scene === "collapsed") {
+            state.collapsedFrom = "diff";
+            renderAll();
+          } else {
+            setScene("diff");
+          }
+          return;
+        }
+      }
+      renderManuscript();
+      renderPulseRail();
+      if (state.scene === "collapsed") renderCollapsedDock();
+    }, 105);
+  }
+
+  function finishStreamingImmediately() {
+    stopStreamingTimers();
+    state.isPaused = false;
+    state.spots.forEach((s) => { s.status = "done"; });
+    state.activeSpotId = 1;
+    setScene("diff");
+  }
+
+  /* ========================================================================
+     渲染正文（真实《星瑕》第 2 章 + 绿笔对照/收下渐褪/流式打字）
+     ======================================================================== */
+  function renderManuscript() {
+    proseBody.classList.toggle("preview-clean", state.previewClean);
+    const showDiffLike = state.scene === "diff" || (state.scene === "collapsed" && state.collapsedFrom === "diff");
+    const showGenLike = state.scene === "generating" || (state.scene === "collapsed" && state.collapsedFrom === "generating");
+    const showAnnotLike = state.scene === "annotations" || (state.scene === "collapsed" && state.collapsedFrom === "annotations");
+
+    const html = PARAGRAPHS.map((p) => {
+      let inner = p.text;
+      let isHighlighted = false;
+
+      if (p.spotIds && state.scene !== "empty" && state.scene !== "dialogue" && state.scene !== "nomodel") {
+        p.spotIds.forEach((sid) => {
+          const spot = state.spots.find((s) => s.id === sid);
+          if (!spot) return;
+          if (state.hoveredSpotId === sid) isHighlighted = true;
+
+          if (state.scene === "selection") {
+            if (sid === 1) {
+              const sup = `<sup class="sup-index ${state.hoveredSpotId === 1 ? "hover-active" : ""}" data-spot-click="1">${supChar(1)}</sup>`;
+              inner = inner.replace(
+                spot.orig,
+                `<span class="cite-span ${state.hoveredSpotId === 1 ? "hover-active" : ""}" data-spot-click="1">${attachSupNoWrap(spot.orig, sup)}</span>`
+              );
+            }
+            return;
+          }
+
+          if (showAnnotLike) {
+            const sup = `<sup class="sup-index state-annot ${state.hoveredSpotId === sid ? "hover-active" : ""}" data-spot-click="${sid}">${supChar(sid)}</sup>`;
+            inner = inner.replace(
+              spot.orig,
+              `<span class="cite-span annot-style ${state.hoveredSpotId === sid ? "hover-active" : ""}" data-spot-click="${sid}">${attachSupNoWrap(spot.orig, sup)}</span>`
+            );
+          } else if (showGenLike) {
+            const newText = spot.versions[spot.versionIdx];
+            if (spot.status === "writing") {
+              const partial = newText.slice(0, Math.min(state.streamChars, newText.length));
+              const sup = `<sup class="sup-index state-writing ${state.hoveredSpotId === sid ? "hover-active" : ""}" data-spot-click="${sid}">${supChar(sid)}</sup>`;
+              inner = inner.replace(
+                spot.orig,
+                `<span class="diff-del">${spot.orig}</span><span class="diff-add">${partial}<span style="white-space:nowrap;"><span class="stream-caret"></span>${sup}</span></span>`
+              );
+            } else if (spot.status === "done") {
+              const sup = `<sup class="sup-index state-diff ${state.hoveredSpotId === sid ? "hover-active" : ""}" data-spot-click="${sid}">${supChar(sid)}</sup>`;
+              inner = inner.replace(
+                spot.orig,
+                `<span class="diff-del">${spot.orig}</span><span class="diff-add">${attachSupNoWrap(newText, sup)}</span>`
+              );
+            } else {
+              const sup = `<sup class="sup-index ${state.hoveredSpotId === sid ? "hover-active" : ""}" data-spot-click="${sid}">${supChar(sid)}</sup>`;
+              inner = inner.replace(
+                spot.orig,
+                `<span class="cite-span ${state.hoveredSpotId === sid ? "hover-active" : ""}" data-spot-click="${sid}">${attachSupNoWrap(spot.orig, sup)}</span>`
+              );
+            }
+          } else if (showDiffLike) {
+            const newText = spot.versions[spot.versionIdx];
+            if (spot.status === "accepted") {
+              const flashCls = state.justAcceptedSpotId === sid ? "accepted-flash" : "";
+              inner = inner.replace(spot.orig, `<span class="${flashCls}">${spot.skipped ? spot.orig : newText}</span>`);
+            } else if (spot.status === "rejected") {
+              inner = inner.replace(spot.orig, `<span>${spot.orig}</span>`);
+            } else {
+              const animCls = state.animatingHunk && state.animatingHunk.id === sid ? state.animatingHunk.kind : "";
+              const sup = `<sup class="sup-index state-diff ${state.hoveredSpotId === sid ? "hover-active" : ""}" data-spot-click="${sid}">${supChar(sid)}</sup>`;
+              inner = inner.replace(
+                spot.orig,
+                `<span class="diff-hunk ${spot.skipped ? "skipped" : ""} ${animCls}" data-toggle-hunk="${sid}" title="点击切换保留或放弃此处修改"><span class="diff-del">${spot.orig}</span><span class="diff-add">${attachSupNoWrap(newText, sup)}</span></span>`
+              );
+            }
+          }
+        });
+      }
+
+      const activeTarget = p.spotIds && p.spotIds.includes(state.activeSpotId) && (showDiffLike || showGenLike);
+      return `<p class="prose-p ${isHighlighted ? "sync-highlight" : ""} ${activeTarget ? "active-target" : ""}" data-pid="${p.id}">${inner}</p>`;
+    }).join("");
+
+    proseBody.innerHTML = html;
+
+    proseBody.querySelectorAll("[data-toggle-hunk]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const sid = Number(el.dataset.toggleHunk);
+        const spot = state.spots.find((s) => s.id === sid);
+        if (spot) {
+          spot.skipped = !spot.skipped;
+          state.activeSpotId = sid;
+          renderAll();
+        }
+      });
+    });
+
+    proseBody.querySelectorAll("[data-spot-click]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const sid = Number(el.dataset.spotClick);
+        state.activeSpotId = sid;
+        renderAll();
+        ensureSpotVisible(sid, true);
+      });
+    });
+  }
+
+  /* ========================================================================
+     渲染松烟墨收起条（完整 4 种活态 + 生成中微型停下按钮）
+     ======================================================================== */
+  function renderCollapsedDock() {
+    const isCollapsed = state.scene === "collapsed";
+    agentDockCollapsed.classList.toggle("visible", isCollapsed);
+    appFrame.dataset.cabinCollapsed = isCollapsed ? "true" : "false";
+    $("collapsedSubSwitcher").classList.toggle("visible", isCollapsed);
+
+    document.querySelectorAll("[data-collapsed-kind]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.collapsedKind === state.collapsedFrom);
+    });
+
+    const signet = $("dockSignet");
+    const label = $("dockLabel");
+    const hint = $("dockHint");
+    const chip = $("dockStatusChip");
+    const dot = $("dockStatusDot");
+    const statusText = $("dockStatusText");
+    const miniStop = $("dockMiniStopBtn");
+    const keycap = $("dockKeycap");
+
+    const pendingDiffs = state.spots.filter((s) => s.status !== "accepted" && s.status !== "rejected").length;
+    const annotTotal = state.spots.length + state.extraAnnotationCount;
+
+    if (state.collapsedFrom === "generating") {
+      const writingIdx = state.spots.findIndex((x) => x.status === "writing");
+      const activeNum = writingIdx >= 0 ? writingIdx + 1 : state.spots.length;
+      signet.className = "dock-signet has-running";
+      label.textContent = state.isPaused ? "写作助手" : `正在改第 ${activeNum}/${state.spots.length} 处…`;
+      hint.textContent = state.isPaused ? "生成已暂停，点开继续" : "专心看正文，随时点开";
+      chip.className = "dock-status-chip running";
+      chip.style.display = "inline-flex";
+      dot.className = "pulse-orb streaming";
+      statusText.textContent = state.isPaused ? "已暂停" : `队列 ${state.queue.length}`;
+      miniStop.style.display = state.isPaused ? "none" : "inline-flex";
+      keycap.style.display = "none";
+    } else if (state.collapsedFrom === "diff" && pendingDiffs > 0) {
+      signet.className = "dock-signet has-diff";
+      label.textContent = "写作助手";
+      hint.textContent = "回到绿笔对照或继续微调";
+      chip.className = "dock-status-chip diff";
+      chip.style.display = "inline-flex";
+      dot.className = "pulse-orb diff";
+      statusText.textContent = `${pendingDiffs} 处绿笔待收`;
+      miniStop.style.display = "none";
+      keycap.style.display = "inline-flex";
+    } else if (state.collapsedFrom === "annotations") {
+      signet.className = "dock-signet has-annot";
+      label.textContent = "写作助手";
+      hint.textContent = "载入先标后改";
+      chip.className = "dock-status-chip annot";
+      chip.style.display = "inline-flex";
+      dot.className = "pulse-orb annot";
+      statusText.textContent = `${annotTotal} 条批注待改`;
+      miniStop.style.display = "none";
+      keycap.style.display = "inline-flex";
+    } else {
+      signet.className = "dock-signet";
+      label.textContent = "写作助手";
+      hint.textContent = "随时交代 · 问这章、改一句或接着写";
+      chip.style.display = "none";
+      miniStop.style.display = "none";
+      keycap.style.display = "inline-flex";
+    }
+  }
+
+  /* ========================================================================
+     渲染 Zone 1: 统一三区节律单行脉搏轨（对照态极简透气！）
+     ======================================================================== */
+  function renderPulseRail() {
+    const sess = currentSession();
+    const s = state.scene;
+    const chevSvg = '<svg class="chevron-rot" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>';
+    const collapseBtnHtml = `
+      <button class="collapse-btn" id="collapseCabinBtn" title="收起为松烟墨底条 Esc" aria-label="收起轻舱">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>`;
+
+    if (s === "generating") {
+      const writingIdx = state.spots.findIndex((x) => x.status === "writing");
+      const activeNum = writingIdx >= 0 ? writingIdx + 1 : state.spots.length;
+      const beadsHtml = state.spots.map((sp) => {
+        const cls = sp.status === "writing" ? "writing" : sp.status === "done" ? "done" : "";
+        return `<button class="place-bead ${cls}" data-bead="${sp.id}" title="跳到第 ${sp.id} 处，悬停高亮正文">${sp.id}${sp.status === "done" ? "✓" : ""}</button>`;
+      }).join("");
+
+      pulseLeft.innerHTML = `
+        <span class="pulse-orb ${state.isPaused ? "paused" : "streaming"}"></span>
+        <span style="font-size:12px;font-weight:600;white-space:nowrap;">${state.isPaused ? "已暂停" : `正在改第 ${activeNum}/${state.spots.length} 处`}</span>
+        <div class="bead-group">${beadsHtml}</div>
+      `;
+
+      const queueBtnHtml = state.queue.length > 0 ? `
+        <button class="rail-btn ${state.activeDrawer === "queue" ? "active" : state.isPaused ? "status-warning" : ""}" id="queueRailBtn" data-toggle-drawer="queue" title="展开补充说明与稍后发送队列">
+          队列 ${state.queue.length} ${chevSvg}
+        </button>` : "";
+
+      pulseRight.innerHTML = `
+        <button class="rail-btn ${state.activeDrawer === "places" ? "active" : ""} hide-narrow" data-toggle-drawer="places">总览 ${chevSvg}</button>
+        <button class="rail-btn ${state.activeDrawer === "thinking" ? "active" : "status-info"}" data-toggle-drawer="thinking">
+          <span data-think-timer>思考 ${state.thinkingElapsed.toFixed(1)}s</span> ${chevSvg}
+        </button>
+        ${queueBtnHtml}
+        <button class="rail-btn hide-narrow" id="instantFinishBtn" title="跳过打字机直接出完">一键出完</button>
+        ${collapseBtnHtml}
+      `;
+    } else if (s === "diff") {
+      /* 重点精修 1：对照态顶栏极度清爽！与生成中/空态统一三区节律，不再塞 9 组控件 */
+      const pendingSpots = state.spots.filter((sp) => sp.status !== "accepted" && sp.status !== "rejected");
+      const activeSpot = state.spots.find((sp) => sp.id === state.activeSpotId) || pendingSpots[0] || state.spots[0];
+      const beadsHtml = state.spots.map((sp) => {
+        const cls = sp.status === "accepted"
+          ? "accepted"
+          : sp.status === "rejected"
+            ? "rejected"
+            : sp.id === activeSpot.id ? "selected" : "diff-ready";
+        return `<button class="place-bead ${cls}" data-bead="${sp.id}" title="跳到第 ${sp.id} 处，悬停高亮正文">${sp.id}${sp.status === "accepted" ? "✓" : ""}</button>`;
+      }).join("");
+
+      pulseLeft.innerHTML = `
+        <span class="pulse-orb diff"></span>
+        <span style="font-size:12px;font-weight:600;white-space:nowrap;">${pendingSpots.length} 处改稿待收</span>
+        <div class="bead-group">${beadsHtml}</div>
+      `;
+
+      pulseRight.innerHTML = `
+        <button class="rail-btn ${state.activeDrawer === "places" ? "active" : ""}" data-toggle-drawer="places">总览 ${chevSvg}</button>
+        <button class="rail-btn ${state.activeDrawer === "thinking" ? "active" : ""}" data-toggle-drawer="thinking">说明 ${chevSvg}</button>
+        <button class="rail-btn ${state.activeDrawer === "history" ? "active" : ""} hide-narrow" data-toggle-drawer="history" title="查看多行完整历史记录">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          记录 ${sess.turns.length}
+        </button>
+        ${collapseBtnHtml}
+      `;
+    } else if (s === "annotations") {
+      const beadsHtml = state.spots.map((sp) => `
+        <button class="place-bead ${state.activeSpotId === sp.id ? "selected" : ""}" data-bead="${sp.id}" title="悬停高亮第 ${sp.id} 处">${sp.id}</button>
+      `).join("");
+
+      pulseLeft.innerHTML = `
+        <span class="pulse-orb annot"></span>
+        <span style="font-size:12px;font-weight:600;white-space:nowrap;">已载入 ${state.spots.length} 条批注</span>
+        <div class="bead-group">${beadsHtml}</div>
+      `;
+
+      pulseRight.innerHTML = `
+        <button class="rail-btn ${state.activeDrawer === "places" ? "active" : ""}" data-toggle-drawer="places">微调意见 ${chevSvg}</button>
+        <button class="rail-btn" id="switchToContinueBtn" title="放弃批注选区，改为光标处续写">改为接着写</button>
+        <button class="rail-btn ${state.activeDrawer === "history" ? "active" : ""} hide-narrow" data-toggle-drawer="history">记录 ${sess.turns.length}</button>
+        ${collapseBtnHtml}
+      `;
+    } else if (s === "nomodel") {
+      pulseLeft.innerHTML = `
+        <span class="pulse-orb error"></span>
+        <span style="font-size:12px;font-weight:600;">写作助手尚未接通模型</span>
+      `;
+      pulseRight.innerHTML = `${collapseBtnHtml}`;
+    } else {
+      pulseLeft.innerHTML = `
+        <span class="pulse-orb"></span>
+        <button class="rail-btn" id="sessionMenuBtn" title="切换本书行内会话">
+          <span class="rail-session-name">${sess.title}</span>
+          ${chevSvg}
+        </button>
+        <button class="rail-btn icon-only" id="newSessionBtn" title="新建话题">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        </button>
+      `;
+
+      const replyToggleHtml = s === "dialogue" ? `
+        <button class="rail-btn ${state.activeDrawer === "reply" ? "active" : ""}" data-toggle-drawer="reply">Agent 回复 ${chevSvg}</button>` : "";
+
+      pulseRight.innerHTML = `
+        ${replyToggleHtml}
+        <button class="rail-btn ${state.activeDrawer === "history" ? "active" : ""}" data-toggle-drawer="history" title="查看多行完整历史对话">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          记录 ${sess.turns.length}
+        </button>
+        <button class="rail-btn hide-narrow" id="openRightPanelBtn" title="在右侧对话面板承接本会话">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/></svg>
+          打开到右栏
+        </button>
+        ${collapseBtnHtml}
+      `;
+    }
+
+    bindPulseRailEvents();
+  }
+
+  function bindPulseRailEvents() {
+    const collapseBtn = $("collapseCabinBtn");
+    if (collapseBtn) {
+      collapseBtn.onclick = () => collapseToDock();
+    }
+
+    pulseLeft.querySelectorAll("[data-bead]").forEach((btn) => {
+      const sid = Number(btn.dataset.bead);
+      btn.addEventListener("mouseenter", () => {
+        state.hoveredSpotId = sid;
+        renderManuscript();
+      });
+      btn.addEventListener("mouseleave", () => {
+        state.hoveredSpotId = null;
+        renderManuscript();
+      });
+      btn.addEventListener("click", () => {
+        state.activeSpotId = sid;
+        renderAll();
+        ensureSpotVisible(sid, true);
+      });
+    });
+
+    document.querySelectorAll("[data-toggle-drawer]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.toggleDrawer;
+        state.activeDrawer = state.activeDrawer === key ? null : key;
+        renderPulseRail();
+        renderDrawer();
+        setTimeout(() => {
+          syncManuscriptBottomPadding();
+          ensureSpotVisible(state.activeSpotId, true);
+        }, 210);
+      });
+    });
+
+    const instantBtn = $("instantFinishBtn");
+    if (instantBtn) instantBtn.onclick = finishStreamingImmediately;
+
+    const switchContinue = $("switchToContinueBtn");
+    if (switchContinue) {
+      switchContinue.onclick = () => {
+        state.mode = "continue";
+        setScene("empty");
+        composerInput.focus();
+      };
+    }
+
+    const sessBtn = $("sessionMenuBtn");
+    if (sessBtn) {
+      sessBtn.onclick = (e) => {
+        e.stopPropagation();
+        togglePopover("sessionMenu", renderSessionMenu, sessBtn);
+      };
+    }
+
+    const newSessBtn = $("newSessionBtn");
+    if (newSessBtn) newSessBtn.onclick = createNewSession;
+
+    const openRightBtn = $("openRightPanelBtn");
+    if (openRightBtn) openRightBtn.onclick = () => openRightPanel("chat");
+  }
+
+  function createNewSession() {
+    const id = "s" + (SESSIONS.length + 1);
+    SESSIONS.unshift({ id, title: "第 2 章 · 新对话", time: "刚刚", turns: [] });
+    state.sessionId = id;
+    state.activeDrawer = null;
+    composerInput.value = "";
+    renderAll();
+    showUndoBanner("已开启新行内会话，旧话题仍可在下拉中随时切回", "知道了", () => {}, true);
+  }
+
+  /* ========================================================================
+     渲染互斥展开抽屉（grid-template-rows 0fr → 1fr 平滑动画）
+     ======================================================================== */
+  function renderDrawer() {
+    const d = state.activeDrawer;
+    const shouldOpen = Boolean(d && state.scene !== "collapsed" && state.scene !== "nomodel" && state.scene !== "selection");
+    cabinDrawerShell.classList.toggle("open", shouldOpen);
+    if (!shouldOpen) {
+      state.lastDrawerRendered = null;
+      return;
+    }
+
+    const swapped = state.lastDrawerRendered && state.lastDrawerRendered !== d;
+    state.lastDrawerRendered = d;
+
+    drawerHeadActions.innerHTML = `<button class="rail-btn" id="closeDrawerBtn">收起</button>`;
+
+    if (d === "thinking") {
+      const m = currentModel();
+      drawerTitle.innerHTML = `<span class="pulse-orb ${state.scene === "generating" ? "streaming" : "diff"}" style="width:6px;height:6px;"></span> 思考与修改说明 · ${m.name}（思考：${THINK_LEVELS[state.thinkIdx]}）`;
+      drawerBody.innerHTML = `<p class="thinking-text">${state.thinkingText}</p>`;
+    } else if (d === "places") {
+      const isEditable = state.scene === "annotations";
+      drawerTitle.textContent = isEditable
+        ? "先标后改 · 原地微调各处意见（不动原文批注）"
+        : "多处执行总览 · 悬停高亮正文，点击直达对应段落";
+
+      drawerBody.innerHTML = state.spots.map((sp) => {
+        const statusLabel = state.scene === "generating"
+          ? (sp.status === "writing" ? "正在写…" : sp.status === "done" ? "已写完" : "排队中")
+          : state.scene === "diff"
+            ? (sp.status === "accepted" ? "已收下" : sp.status === "rejected" ? "已退回" : "待确认")
+            : "";
+        const statusCls = sp.status === "writing" ? "writing" : (sp.status === "done" || sp.status === "accepted") ? "done" : "pending";
+
+        return `
+          <div class="place-row" data-place-row="${sp.id}">
+            <span class="place-row-num" data-jump-spot="${sp.id}">${sp.id}</span>
+            <span class="place-row-quote" data-jump-spot="${sp.id}" title="${sp.orig}">${sp.orig}</span>
+            ${isEditable ? `
+              <label class="place-note-wrap" title="直接原地修改这一处的意见，不动原文批注">
+                <svg class="place-note-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                <input class="place-note-input" type="text" data-edit-note="${sp.id}" value="${sp.note}" placeholder="单独写这一处的要求…" />
+              </label>
+              <button class="collapse-btn" data-remove-spot="${sp.id}" title="移出本次范围" style="width:22px;height:22px;">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            ` : `
+              <span style="font-size:12px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${sp.note}</span>
+              <span class="place-status-tag ${statusCls}">${statusLabel}</span>
+            `}
+          </div>`;
+      }).join("");
+
+      drawerBody.querySelectorAll("[data-place-row]").forEach((row) => {
+        const sid = Number(row.dataset.placeRow);
+        row.addEventListener("mouseenter", () => { state.hoveredSpotId = sid; renderManuscript(); });
+        row.addEventListener("mouseleave", () => { state.hoveredSpotId = null; renderManuscript(); });
+      });
+
+      drawerBody.querySelectorAll("[data-jump-spot]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const sid = Number(el.dataset.jumpSpot);
+          state.activeSpotId = sid;
+          renderAll();
+          ensureSpotVisible(sid, true);
+        });
+      });
+
+      drawerBody.querySelectorAll("[data-edit-note]").forEach((input) => {
+        input.addEventListener("input", () => {
+          const sp = state.spots.find((x) => x.id === Number(input.dataset.editNote));
+          if (sp) sp.note = input.value;
+        });
+      });
+
+      drawerBody.querySelectorAll("[data-remove-spot]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.spots = state.spots.filter((x) => x.id !== Number(btn.dataset.removeSpot));
+          if (state.spots.length === 0) {
+            state.spots = structuredClone(INITIAL_SPOTS);
+            setScene("empty");
+          } else {
+            renderAll();
+          }
+        });
+      });
+    } else if (d === "queue") {
+      drawerTitle.textContent = state.isPaused
+        ? `待发队列（已暂停 · ${state.queue.length} 条）`
+        : `实时队列（${state.queue.length} 条）· 支持原地修改与上下调序`;
+
+      drawerHeadActions.innerHTML = `
+        <button class="rail-btn ${state.isPaused ? "active" : ""}" id="togglePauseQueueBtn">${state.isPaused ? "继续执行" : "暂停队列"}</button>
+        <button class="rail-btn" id="closeDrawerBtn">收起</button>
+      `;
+
+      drawerBody.innerHTML = state.queue.length === 0
+        ? `<div style="font-size:12px;color:var(--text-muted);padding:4px 0;">队列为空。生成中可直接输入并按回车补充说明，或 Ctrl+回车稍后发送。</div>`
+        : state.queue.map((q, idx) => `
+          <div class="queue-row ${state.freshQueueId === q.id ? "fresh-in" : ""}">
+            <span class="queue-badge ${q.kind}">${q.kind === "followup" ? "补充说明" : "稍后发送"}</span>
+            ${state.editingQueueId === q.id
+              ? `<input class="queue-inline-edit" data-save-queue="${q.id}" value="${q.text}" />`
+              : `<span class="queue-text" title="${q.text}">${q.text}</span>`
+            }
+            <button class="collapse-btn" data-move-q-up="${idx}" title="上移" style="width:20px;height:20px;opacity:${idx === 0 ? 0.3 : 1}" ${idx === 0 ? "disabled" : ""}>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg>
+            </button>
+            <button class="collapse-btn" data-move-q-down="${idx}" title="下移" style="width:20px;height:20px;opacity:${idx === state.queue.length - 1 ? 0.3 : 1}" ${idx === state.queue.length - 1 ? "disabled" : ""}>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <button class="collapse-btn" data-edit-queue="${q.id}" title="原地编辑这条指令" style="width:20px;height:20px;">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+            <button class="collapse-btn" data-del-queue="${q.id}" title="删除" style="width:20px;height:20px;">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>`).join("");
+
+      const pauseBtn = $("togglePauseQueueBtn");
+      if (pauseBtn) {
+        pauseBtn.onclick = () => {
+          state.isPaused = !state.isPaused;
+          if (state.isPaused) stopStreamingTimers();
+          else startStreamingSimulation(false);
+          renderAll();
+        };
+      }
+
+      drawerBody.querySelectorAll("[data-move-q-up]").forEach((btn) => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.moveQUp);
+          if (i > 0) {
+            [state.queue[i - 1], state.queue[i]] = [state.queue[i], state.queue[i - 1]];
+            renderDrawer();
+          }
+        };
+      });
+
+      drawerBody.querySelectorAll("[data-move-q-down]").forEach((btn) => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.moveQDown);
+          if (i < state.queue.length - 1) {
+            [state.queue[i + 1], state.queue[i]] = [state.queue[i], state.queue[i + 1]];
+            renderDrawer();
+          }
+        };
+      });
+
+      drawerBody.querySelectorAll("[data-edit-queue]").forEach((btn) => {
+        btn.onclick = () => {
+          state.editingQueueId = state.editingQueueId === btn.dataset.editQueue ? null : btn.dataset.editQueue;
+          renderDrawer();
+          const inp = drawerBody.querySelector(`[data-save-queue="${state.editingQueueId}"]`);
+          if (inp) { inp.focus(); inp.select(); }
+        };
+      });
+
+      drawerBody.querySelectorAll("[data-save-queue]").forEach((inp) => {
+        const commit = () => {
+          const q = state.queue.find((x) => x.id === inp.dataset.saveQueue);
+          if (q && inp.value.trim()) q.text = inp.value.trim();
+          state.editingQueueId = null;
+          renderDrawer();
+        };
+        inp.addEventListener("blur", commit);
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") { e.preventDefault(); commit(); }
+          if (e.key === "Escape") { e.stopPropagation(); state.editingQueueId = null; renderDrawer(); }
+        });
+      });
+
+      drawerBody.querySelectorAll("[data-del-queue]").forEach((btn) => {
+        btn.onclick = () => {
+          state.queue = state.queue.filter((q) => q.id !== btn.dataset.delQueue);
+          renderAll();
+        };
+      });
+    } else if (d === "history") {
+      const sess = currentSession();
+      drawerTitle.textContent = `历史对话（${sess.title}）`;
+      drawerHeadActions.innerHTML = `
+        <button class="rail-btn" id="histSwitchSessBtn">切会话</button>
+        <button class="rail-btn" id="histNewSessBtn">+ 新建</button>
+        <button class="rail-btn" id="closeDrawerBtn">收起</button>
+      `;
+
+      drawerBody.innerHTML = sess.turns.length === 0
+        ? `<div style="font-size:12px;color:var(--text-muted);padding:6px 0;">这个新会话还没有对话记录。</div>`
+        : sess.turns.map((h) => `
+          <div class="history-row">
+            <div class="history-row-top">
+              <span class="history-prompt">${h.prompt}</span>
+              <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+                <span style="font-size:10.5px;color:var(--text-muted);">${h.time}</span>
+                <span class="place-status-tag ${h.status === "已收下" ? "done" : "pending"}">${h.status}</span>
+                <button class="rail-btn" data-copy-hist="${h.id}" style="height:20px;padding:0 6px;">复制</button>
+              </div>
+            </div>
+            <div class="history-result">${h.result}</div>
+            <div class="history-excerpt">${h.excerpt}</div>
+          </div>`).join("");
+
+      $("histSwitchSessBtn").onclick = (e) => {
+        e.stopPropagation();
+        togglePopover("sessionMenu", renderSessionMenu, $("histSwitchSessBtn"));
+      };
+      $("histNewSessBtn").onclick = createNewSession;
+
+      drawerBody.querySelectorAll("[data-copy-hist]").forEach((btn) => {
+        btn.onclick = () => {
+          const item = sess.turns.find((x) => x.id === btn.dataset.copyHist);
+          if (item) {
+            navigator.clipboard?.writeText(item.excerpt).catch(() => {});
+            btn.textContent = "已复制";
+            setTimeout(() => { btn.textContent = "复制"; }, 1200);
+          }
+        };
+      });
+    } else if (d === "reply") {
+      drawerTitle.textContent = `写作 Agent 回复 · ${currentModel().name}`;
+      drawerHeadActions.innerHTML = `
+        <button class="rail-btn" id="copyReplyBtn">复制</button>
+        <button class="rail-btn" id="closeDrawerBtn">收起</button>
+      `;
+      drawerBody.innerHTML = `<div class="qa-reply-box">${state.replyText}</div>`;
+      $("copyReplyBtn").onclick = () => {
+        $("copyReplyBtn").textContent = "已复制";
+        setTimeout(() => { $("copyReplyBtn").textContent = "复制"; }, 1200);
+      };
+    }
+
+    if (swapped) {
+      drawerBody.classList.remove("swap-enter");
+      void drawerBody.offsetWidth;
+      drawerBody.classList.add("swap-enter");
+    }
+
+    const closeBtn = $("closeDrawerBtn");
+    if (closeBtn) {
+      closeBtn.onclick = () => {
+        state.activeDrawer = null;
+        renderPulseRail();
+        renderDrawer();
+      };
+    }
+  }
+
+  /* ========================================================================
+     渲染 Zone 2 & Zone 3（对照态专属操作清爽收拢在底行 + 一体式收下分拆钮）
+     ======================================================================== */
+  function renderComposerAndFooter() {
+    const isCollapsed = state.scene === "collapsed";
+    const isSelectionOnly = state.scene === "selection";
+    agentCabin.classList.toggle("visible", !isCollapsed && !isSelectionOnly);
+    agentCabin.classList.toggle("is-streaming", state.scene === "generating" && !state.isPaused);
+    agentCabin.classList.toggle("expanded-editor", state.expandedEditor);
+
+    $("expandIconMax").style.display = state.expandedEditor ? "none" : "block";
+    $("expandIconMin").style.display = state.expandedEditor ? "block" : "none";
+    $("expandEditorBtn").classList.toggle("active", state.expandedEditor);
+
+    const isNoModel = state.scene === "nomodel";
+    errorCabinBody.style.display = isNoModel ? "flex" : "none";
+    composerZone.style.display = isNoModel ? "none" : "flex";
+    cabinFooter.style.display = isNoModel ? "none" : "flex";
+
+    // 上下文筹码
+    contextChipsRow.classList.toggle("has-chips", state.contextChips.length > 0);
+    contextChipsRow.innerHTML = state.contextChips.map((chip, idx) => `
+      <span class="ctx-chip ${chip.type}">
+        <span class="ctx-chip-label">${chip.label}</span>
+        <button class="ctx-chip-x" data-remove-chip="${idx}" title="移除引用">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </span>
+    `).join("");
+
+    contextChipsRow.querySelectorAll("[data-remove-chip]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        state.contextChips.splice(Number(btn.dataset.removeChip), 1);
+        renderComposerAndFooter();
+      };
+    });
+
+    guideStrip.classList.toggle("visible", state.scene === "empty");
+    $("guideAnnotLabel").textContent = `载入 ${state.spots.length + state.extraAnnotationCount} 条待改批注`;
+
+    if (state.scene === "generating") {
+      composerInput.placeholder = state.isPaused
+        ? "已暂停：可修改要求，或点「继续执行」放行队列…"
+        : "写着也能交代：回车补充说明（紧接本轮），Ctrl+回车稍后发送…";
+    } else if (state.scene === "diff") {
+      composerInput.placeholder = `不满意就再说一句，或点下方「预设」微调第 ${state.activeSpotId} 处…`;
+    } else if (state.scene === "annotations") {
+      composerInput.placeholder = "可补一句全盘要求，留空则按各处批注直接改…";
+    } else if (state.scene === "dialogue") {
+      composerInput.placeholder = state.expandedEditor
+        ? "大编辑区：回车换行，Ctrl+回车发送。输入 @ 引用设定或 / 调技能…"
+        : "直接问这章的剧情、人物动机或伏笔，不会改动正文…";
+    } else {
+      composerInput.placeholder = state.mode === "continue"
+        ? "交代接下来怎么写，或在光标处直接续写下一段…"
+        : "问这章剧情、输入 @ 引用设定，或直接让写作助手动手…";
+    }
+
+    const modeObj = currentMode();
+    $("modeMenuIcon").innerHTML = modeObj.icon;
+    $("modeMenuLabel").textContent = modeObj.label;
+    const modObj = currentModel();
+    $("modelMenuLabel").textContent = `${modObj.name} · ${THINK_LEVELS[state.thinkIdx]}`;
+
+    if (state.scene === "generating") {
+      if (state.isPaused) {
+        footerRight.innerHTML = `<button class="primary-btn" id="resumeGenBtn">继续执行 ↵</button>`;
+        $("resumeGenBtn").onclick = () => { state.isPaused = false; startStreamingSimulation(false); renderAll(); };
+      } else {
+        footerRight.innerHTML = `
+          <span class="key-whisper hide-narrow">↵ 补充 · ⌃↵ 稍后</span>
+          <button class="primary-btn stop-btn" id="stopGenBtn">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+            停下
+          </button>`;
+        $("stopGenBtn").onclick = () => {
+          stopStreamingTimers();
+          state.isPaused = true;
+          state.activeDrawer = "queue";
+          renderAll();
+        };
+      }
+    } else if (state.scene === "diff") {
+      const pendingSpots = state.spots.filter((s) => s.status !== "accepted" && s.status !== "rejected");
+      const activeSpot = state.spots.find((s) => s.id === state.activeSpotId) || pendingSpots[0] || state.spots[0];
+      footerRight.innerHTML = `
+        <button class="tool-btn" id="verFlipBtn" title="翻看不同改写版本" style="font-variant-numeric:tabular-nums;">&lt; ${activeSpot.versionIdx + 1}/${activeSpot.versions.length} &gt;</button>
+        <button class="tool-btn ${state.previewClean ? "active" : ""}" id="cleanPreviewBtn" title="切换只看新稿纯净效果">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="hide-narrow hide-medium">新稿</span>
+        </button>
+        <button class="tool-btn icon-sq" id="regenSpotBtn" title="换一版">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+        </button>
+        <button class="secondary-btn" id="rejectSpotBtn">退回</button>
+        <div class="split-primary">
+          <button class="split-primary-main" id="acceptSpotBtn">收下第 ${activeSpot.id} 处 ↵</button>
+          <button class="split-primary-caret" id="batchMenuBtn" title="全部收下或全部退回" aria-haspopup="menu">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="popover-menu align-right" id="batchMenu" role="menu" style="min-width:168px;"></div>
+        </div>
+      `;
+
+      $("verFlipBtn").onclick = () => {
+        activeSpot.versionIdx = (activeSpot.versionIdx + 1) % activeSpot.versions.length;
+        renderAll();
+      };
+      $("cleanPreviewBtn").onclick = () => {
+        state.previewClean = !state.previewClean;
+        renderAll();
+      };
+      $("regenSpotBtn").onclick = () => {
+        activeSpot.versionIdx = (activeSpot.versionIdx + 1) % activeSpot.versions.length;
+        renderAll();
+      };
+      $("rejectSpotBtn").onclick = () => rejectSpotWithMotion(activeSpot.id);
+      $("acceptSpotBtn").onclick = () => acceptSpotWithMotion(activeSpot.id);
+      $("batchMenuBtn").onclick = (e) => {
+        e.stopPropagation();
+        togglePopover("batchMenu", renderBatchMenu, $("batchMenuBtn"));
+      };
+    } else if (state.scene === "annotations") {
+      footerRight.innerHTML = `<button class="primary-btn" id="startAnnotRewriteBtn">按 ${state.spots.length} 处批注改写 ↵</button>`;
+      $("startAnnotRewriteBtn").onclick = () => setScene("generating");
+    } else {
+      const btnText = state.mode === "chat" ? "提问 ↵" : state.mode === "continue" ? "续写 ↵" : "发送 ↵";
+      footerRight.innerHTML = `
+        ${state.expandedEditor ? '<span class="key-whisper hide-narrow">⌃↵ 发送</span>' : ""}
+        <button class="primary-btn" id="sendPromptBtn">${btnText}</button>
+      `;
+      $("sendPromptBtn").onclick = () => handleSendPrompt(false);
+    }
+  }
+
+  /* ========================================================================
+     绿笔收下渐褪宣纸 + 自动平滑滚进下一处 / 退回丝滑复原
+     ======================================================================== */
+  function acceptSpotWithMotion(spotId) {
+    const sp = state.spots.find((x) => x.id === spotId);
+    if (!sp || state.animatingHunk) return;
+    const prevStatus = sp.status;
+    state.animatingHunk = { id: spotId, kind: "accepting" };
+    renderManuscript();
+
+    setTimeout(() => {
+      state.animatingHunk = null;
+      sp.status = "accepted";
+      state.justAcceptedSpotId = spotId;
+      const next = state.spots.find((x) => x.status !== "accepted" && x.status !== "rejected");
+      if (next) {
+        state.activeSpotId = next.id;
+        renderAll();
+        ensureSpotVisible(next.id, true);
+        showUndoBanner(`已收下第 ${sp.id} 处改动`, "撤回 Ctrl+Z", () => {
+          sp.status = prevStatus;
+          state.activeSpotId = sp.id;
+          setScene("diff");
+        });
+      } else {
+        setScene("empty");
+        showUndoBanner("3 处改稿已全部收下，融入正文", "撤回 Ctrl+Z", () => {
+          state.spots.forEach((x) => { x.status = "done"; });
+          state.activeSpotId = 1;
+          setScene("diff");
+        });
+      }
+      setTimeout(() => { state.justAcceptedSpotId = null; }, 650);
+    }, 240);
+  }
+
+  function rejectSpotWithMotion(spotId) {
+    const sp = state.spots.find((x) => x.id === spotId);
+    if (!sp || state.animatingHunk) return;
+    const prevStatus = sp.status;
+    state.animatingHunk = { id: spotId, kind: "rejecting" };
+    renderManuscript();
+
+    setTimeout(() => {
+      state.animatingHunk = null;
+      sp.status = "rejected";
+      const next = state.spots.find((x) => x.status !== "accepted" && x.status !== "rejected");
+      if (next) {
+        state.activeSpotId = next.id;
+        renderAll();
+        ensureSpotVisible(next.id, true);
+      } else {
+        setScene("empty");
+      }
+      showUndoBanner(`已退回第 ${sp.id} 处改稿`, "恢复", () => {
+        sp.status = prevStatus;
+        state.activeSpotId = sp.id;
+        setScene("diff");
+      });
+    }, 210);
+  }
+
+  /* ========================================================================
+     单处选区浮框（紧贴选区正下方 + 支持存为批注）
+     ======================================================================== */
+  function renderSelectionFloat() {
+    const show = state.scene === "selection";
+    selectionFloat.classList.toggle("visible", show);
+    if (show) {
+      requestAnimationFrame(() => {
+        const citeEl = proseBody.querySelector('[data-spot-click="1"]');
+        const colEl = proseBody.parentElement;
+        if (citeEl && colEl) {
+          const cRect = citeEl.getBoundingClientRect();
+          const colRect = colEl.getBoundingClientRect();
+          selectionFloat.style.top = Math.round(cRect.bottom - colRect.top + 10) + "px";
+        }
+      });
+      const turns = currentSession().turns;
+      $("floatHistoryBody").innerHTML = turns.slice(0, 2).map((h) => `
+        <div class="history-row">
+          <div class="history-row-top">
+            <span class="history-prompt">${h.prompt}</span>
+            <span class="place-status-tag done">${h.status}</span>
+          </div>
+          <div class="history-result">${h.result}</div>
+        </div>`).join("");
+    }
+  }
+
+  /* ========================================================================
+     弹出菜单与键盘 ↑/↓/Enter/Esc 导航 + 520/900 自动贴边防溢出
+     ======================================================================== */
+  function closeAllMenus() {
+    document.querySelectorAll(".popover-menu.open").forEach((el) => {
+      el.classList.remove("open");
+      el.style.transform = "";
+    });
+    state.openMenuId = null;
+    state.menuFocusIdx = -1;
+  }
+
+  function clampPopoverToFrame(el) {
+    requestAnimationFrame(() => {
+      const fRect = appFrame.getBoundingClientRect();
+      const mRect = el.getBoundingClientRect();
+      let shiftX = 0;
+      if (mRect.right > fRect.right - 10) shiftX = (fRect.right - 10) - mRect.right;
+      if (mRect.left + shiftX < fRect.left + 10) shiftX = (fRect.left + 10) - mRect.left;
+      if (shiftX !== 0) el.style.transform = `translateX(${Math.round(shiftX)}px)`;
+    });
+  }
+
+  function togglePopover(menuId, builder) {
+    const el = $(menuId);
+    const wasOpen = el.classList.contains("open");
+    closeAllMenus();
+    if (!wasOpen) {
+      builder(el);
+      el.classList.add("open");
+      state.openMenuId = menuId;
+      state.menuFocusIdx = -1;
+      clampPopoverToFrame(el);
+    }
+  }
+
+  function moveMenuFocus(dir) {
+    if (!state.openMenuId) return;
+    const el = $(state.openMenuId);
+    if (!el) return;
+    const items = Array.from(el.querySelectorAll(".menu-item"));
+    if (!items.length) return;
+    items.forEach((it) => it.classList.remove("kbd-focus"));
+    state.menuFocusIdx = (state.menuFocusIdx + dir + items.length) % items.length;
+    items[state.menuFocusIdx].classList.add("kbd-focus");
+    items[state.menuFocusIdx].scrollIntoView({ block: "nearest" });
+  }
+
+  function triggerMenuFocusItem() {
+    if (!state.openMenuId) return false;
+    const el = $(state.openMenuId);
+    const items = el ? Array.from(el.querySelectorAll(".menu-item")) : [];
+    const target = items[state.menuFocusIdx] || items[0];
+    if (target) { target.click(); return true; }
+    return false;
+  }
+
+  function renderModeMenu(el) {
+    el.innerHTML = MODES.map((m) => `
+      <button class="menu-item ${state.mode === m.id ? "selected" : ""}" data-pick-mode="${m.id}" role="menuitem">
+        <span class="menu-item-main">${m.icon}<span>${m.label}</span></span>
+        <span class="menu-item-sub">${m.desc}</span>
+      </button>
+    `).join("");
+    el.querySelectorAll("[data-pick-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        state.mode = btn.dataset.pickMode;
+        closeAllMenus();
+        renderComposerAndFooter();
+      };
+    });
+  }
+
+  function renderModelMenu(el) {
+    el.innerHTML = `
+      <div class="menu-section-label">模型选择</div>
+      ${MODELS.map((m) => `
+        <button class="menu-item ${state.modelId === m.id ? "selected" : ""}" data-pick-model="${m.id}" role="menuitem">
+          <span class="menu-item-main"><span>${m.name}</span></span>
+          <span class="menu-item-sub">${m.role}</span>
+        </button>
+      `).join("")}
+      <div class="menu-divider"></div>
+      <div class="think-track-box">
+        <div class="think-track-head">
+          <span>思考深度</span>
+          <span style="color:var(--accent-text);font-weight:500;">${THINK_LEVELS[state.thinkIdx]}</span>
+        </div>
+        <div class="think-track">
+          ${THINK_LEVELS.map((lv, i) => `
+            <button class="think-step ${state.thinkIdx === i ? "active" : ""}" data-pick-think="${i}">
+              <span class="think-dot"></span>
+              <span>${lv}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+      <div class="menu-divider"></div>
+      <button class="menu-item" data-reset-model="1" role="menuitem">
+        <span class="menu-item-main" style="color:var(--text-muted);">恢复默认模型与思考档</span>
+      </button>
+    `;
+    el.querySelectorAll("[data-pick-model]").forEach((btn) => {
+      btn.onclick = () => { state.modelId = btn.dataset.pickModel; renderModelMenu(el); renderComposerAndFooter(); };
+    });
+    el.querySelectorAll("[data-pick-think]").forEach((btn) => {
+      btn.onclick = () => { state.thinkIdx = Number(btn.dataset.pickThink); renderModelMenu(el); renderComposerAndFooter(); };
+    });
+    el.querySelector("[data-reset-model]").onclick = () => {
+      state.modelId = "gemini-neon";
+      state.thinkIdx = 2;
+      closeAllMenus();
+      renderComposerAndFooter();
+    };
+  }
+
+  function renderPresetMenu(el) {
+    el.innerHTML = `
+      <div class="menu-section-label">改写预设（点选仅填字，不直接发）</div>
+      ${PRESETS.map((p, i) => `
+        <button class="menu-item" data-pick-preset="${i}" role="menuitem">
+          <span class="menu-item-main"><span>${p.label}</span></span>
+        </button>
+      `).join("")}
+    `;
+    el.querySelectorAll("[data-pick-preset]").forEach((btn) => {
+      btn.onclick = () => {
+        const p = PRESETS[Number(btn.dataset.pickPreset)];
+        composerInput.value = p.text;
+        composerInput.focus();
+        composerInput.setSelectionRange(p.text.length, p.text.length);
+        closeAllMenus();
+      };
+    });
+  }
+
+  function renderMentionMenu(el) {
+    el.innerHTML = `
+      <div class="menu-section-label">引用作品设定 / 跨文件 / 技能</div>
+      ${MENTIONS.map((m, i) => `
+        <button class="menu-item" data-pick-mention="${i}" role="menuitem">
+          <span class="menu-item-main"><span>${m.label}</span></span>
+          <span class="menu-item-sub">${m.desc}</span>
+        </button>
+      `).join("")}
+    `;
+    el.querySelectorAll("[data-pick-mention]").forEach((btn) => {
+      btn.onclick = () => {
+        const m = MENTIONS[Number(btn.dataset.pickMention)];
+        if (!state.contextChips.some((c) => c.label === m.label)) {
+          state.contextChips.push({ type: m.type, label: m.label });
+        }
+        closeAllMenus();
+        renderComposerAndFooter();
+        composerInput.focus();
+      };
+    });
+  }
+
+  function renderSessionMenu(el) {
+    el.innerHTML = `
+      <div class="menu-section-label">本书行内会话</div>
+      ${SESSIONS.map((s) => `
+        <button class="menu-item ${state.sessionId === s.id ? "selected" : ""}" data-pick-sess="${s.id}" role="menuitem">
+          <span class="menu-item-main"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:162px;">${s.title}</span></span>
+          <span class="menu-item-sub">${s.time}</span>
+        </button>
+      `).join("")}
+    `;
+    el.querySelectorAll("[data-pick-sess]").forEach((btn) => {
+      btn.onclick = () => { state.sessionId = btn.dataset.pickSess; closeAllMenus(); renderAll(); };
+    });
+  }
+
+  function renderBatchMenu(el) {
+    const pendingCount = state.spots.filter((s) => s.status !== "accepted" && s.status !== "rejected").length;
+    el.innerHTML = `
+      <button class="menu-item" id="menuAcceptAll" role="menuitem">
+        <span class="menu-item-main" style="color:var(--status-success);font-weight:500;">✓ 全部收下（${pendingCount} 处）</span>
+      </button>
+      <button class="menu-item" id="menuRejectAll" role="menuitem">
+        <span class="menu-item-main" style="color:var(--text-secondary);">↺ 全部退回（${pendingCount} 处）</span>
+      </button>
+    `;
+    $("menuAcceptAll").onclick = () => {
+      closeAllMenus();
+      const backup = structuredClone(state.spots);
+      state.spots.forEach((s) => { s.status = "accepted"; });
+      setScene("empty");
+      showUndoBanner(`已全部收下 ${pendingCount} 处改动，同步标为已处理批注`, "撤回 Ctrl+Z", () => {
+        state.spots = backup;
+        setScene("diff");
+      });
+    };
+    $("menuRejectAll").onclick = () => {
+      closeAllMenus();
+      state.lastRejectedBackup = structuredClone(state.spots);
+      state.spots.forEach((s) => { s.status = "rejected"; });
+      setScene("empty");
+      showUndoBanner(`已退回全部 ${pendingCount} 处改稿`, "找回改稿", () => {
+        if (state.lastRejectedBackup) { state.spots = state.lastRejectedBackup; setScene("diff"); }
+      }, false);
+    };
+  }
+
+  /* ========================================================================
+     右侧承接面板（打开到右栏 / 星璃搭子转交 / 本章剧情）
+     ======================================================================== */
+  function openRightPanel(kind, carriedPrompt) {
+    const isSame = rightPanel.classList.contains("open") && rightPanel.dataset.kind === kind && !carriedPrompt;
+    if (isSame) {
+      rightPanel.classList.remove("open");
+      $("chapterPlotBtn").classList.remove("active");
+      return;
+    }
+    rightPanel.dataset.kind = kind;
+    rightPanel.classList.add("open");
+    $("chapterPlotBtn").classList.toggle("active", kind === "plot");
+    $("rightPanelFoot").style.display = kind === "plot" ? "none" : "flex";
+
+    if (kind === "plot") {
+      $("rightPanelTitle").textContent = "本章剧情 · 第 2 章";
+      $("rightPanelBody").innerHTML = `
+        <div class="chat-bubble">
+          <strong>本章节拍</strong>
+          <div style="margin-top:4px;color:var(--text-secondary);">1. 星瑕照彗的守则办卡、买草莓蛋糕写“给星瑾”<br/>2. 回家前重罩滤镜变回哥哥<br/>3. 星瑾拒收银行卡并冷声质问消失的几年<br/>4. 奶油半夜塌角，星瑕发现余额 19,800</div>
+        </div>
+        <div class="chat-bubble">
+          <strong>人物知情边界</strong>
+          <div style="margin-top:4px;color:var(--text-secondary);">星瑾仍不知道「哥哥就是星瑕」，也不清楚她做魔法少女的过往。</div>
+        </div>
+      `;
+    } else if (kind === "xingli") {
+      $("rightPanelTitle").textContent = "星璃 · 写作搭子对话";
+      const req = carriedPrompt || composerInput.value.trim() || "帮我接着琢磨星瑾拒收两万块银行卡这一段的微动作";
+      $("rightPanelBody").innerHTML = `
+        <div class="chat-bubble user">
+          <div class="chat-context-tag">带入上下文 · 第 2 章 3 处选区</div>
+          <div>${req}</div>
+        </div>
+        <div class="chat-bubble">
+          我接过你的选区和要求啦！星瑾这一段最妙的是她<strong>没有推开卡</strong>，而是直接不碰——比大吵一架更有疏离感。要不要顺着这个方向，我帮你再试两句更冷的停顿？
+        </div>
+      `;
+    } else {
+      $("rightPanelTitle").textContent = `右侧聊天 · ${currentSession().title}`;
+      renderRightChatMessages();
+    }
+  }
+
+  function renderRightChatMessages() {
+    $("rightPanelBody").innerHTML = `
+      <div class="chat-context-tag" style="align-self:flex-start;">已同步行内隐藏对话 · ${currentSession().turns.length} 轮记录</div>
+      ${state.rightMessages.map((m) => `
+        <div class="chat-bubble ${m.role === "user" ? "user" : ""}">${m.text}</div>
+      `).join("")}
+    `;
+    $("rightPanelBody").scrollTop = $("rightPanelBody").scrollHeight;
+  }
+
+  /* ========================================================================
+     发送指令与生成中入列闪烁反馈
+     ======================================================================== */
+  function handleSendPrompt(isCtrlEnter = false) {
+    const val = composerInput.value.trim();
+
+    if (state.scene === "generating") {
+      if (!val) return;
+      const newId = "q" + Date.now();
+      state.queue.push({ id: newId, kind: isCtrlEnter ? "later" : "followup", text: val });
+      state.freshQueueId = newId;
+      composerInput.value = "";
+      renderPulseRail();
+      const qBtn = $("queueRailBtn");
+      if (qBtn) {
+        qBtn.classList.remove("queue-flash");
+        void qBtn.offsetWidth;
+        qBtn.classList.add("queue-flash");
+      }
+      if (state.activeDrawer === "queue") renderDrawer();
+      setTimeout(() => { state.freshQueueId = null; }, 500);
+      return;
+    }
+
+    if (state.mode === "chat") {
+      if (val) {
+        state.replyText = `<p>针对你的问题「${val}」：结合第 2 章当前上下文与 <span class='thinking-tag'>@星瑾</span> 设定，这里的冷场恰好构成兄妹关系的张力核心。若想直接改字，切回「改写」即可。</p>`;
+        currentSession().turns.unshift({
+          id: "h" + Date.now(),
+          time: "刚刚",
+          prompt: val,
+          result: "已在对话模式完成分析，未改动正文。",
+          status: "已收下",
+          excerpt: "星瑾没去碰那张卡。她看着蛋糕上的字，看了很久。"
+        });
+      }
+      composerInput.value = "";
+      state.scene = "dialogue";
+      state.activeDrawer = "reply";
+      renderAll();
+      return;
+    }
+
+    if (val) {
+      state.thinkingText = `收到要求「${val}」。正在结合第 2 章上下文与 <span class='thinking-tag'>@星瑾</span> 性格边界，逐处重写并保持文气克制。`;
+    }
+    composerInput.value = "";
+    setScene("generating");
+  }
+
+  /* ========================================================================
+     收起至松烟墨底条（保留当前活态：待命 / 批注 / 生成中 / 绿笔）
+     ======================================================================== */
+  function collapseToDock() {
+    if (state.scene === "generating") state.collapsedFrom = "generating";
+    else if (state.scene === "diff") state.collapsedFrom = "diff";
+    else if (state.scene === "annotations") state.collapsedFrom = "annotations";
+    else state.collapsedFrom = "idle";
+    setScene("collapsed");
+  }
+
+  function setCollapsedKind(kind) {
+    state.collapsedFrom = kind;
+    if (kind === "generating") {
+      state.spots = structuredClone(INITIAL_SPOTS);
+      state.scene = "collapsed";
+      startStreamingSimulation(true);
+    } else if (kind === "diff") {
+      stopStreamingTimers();
+      state.spots = structuredClone(INITIAL_SPOTS).map((sp) => ({ ...sp, status: "done" }));
+    } else if (kind === "annotations") {
+      stopStreamingTimers();
+      state.spots = structuredClone(INITIAL_SPOTS);
+    } else {
+      stopStreamingTimers();
+    }
+    state.scene = "collapsed";
+    renderAll();
+    if (kind === "generating" || kind === "diff") ensureSpotVisible(1, false);
+  }
+
+  /* ========================================================================
+     主场景切换（8 主态）
+     ======================================================================== */
+  function setScene(nextScene, keepUndo = false) {
+    if (nextScene !== "collapsed" || state.collapsedFrom !== "generating") {
+      stopStreamingTimers();
+    }
+    closeAllMenus();
+    if (!keepUndo) {
+      clearTimeout(state.undoTimer);
+      undoBanner.classList.remove("visible");
+    }
+    state.scene = nextScene;
+    if (nextScene !== "dialogue") composerInput.value = "";
+
+    document.querySelectorAll("#demoSwitcher .demo-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.scene === nextScene);
+    });
+
+    const statusHint = $("statusAgentHint");
+
+    if (nextScene === "collapsed") {
+      state.activeDrawer = null;
+      state.expandedEditor = false;
+      statusHint.textContent = state.collapsedFrom === "generating"
+        ? "后台流式改稿中 · Ctrl+J 展开"
+        : "写作助手已收起 · Ctrl+J 呼出";
+    } else if (nextScene === "empty") {
+      state.activeDrawer = null;
+      state.expandedEditor = false;
+      state.contextChips = [];
+      state.mode = "continue";
+      statusHint.textContent = "写作助手待命 · 未选正文";
+    } else if (nextScene === "annotations") {
+      state.spots = structuredClone(INITIAL_SPOTS);
+      state.activeSpotId = 1;
+      state.mode = "rewrite";
+      state.expandedEditor = false;
+      state.contextChips = [];
+      state.activeDrawer = "places";
+      statusHint.textContent = `已载入 ${state.spots.length} 条待改批注`;
+    } else if (nextScene === "generating") {
+      state.spots = structuredClone(INITIAL_SPOTS);
+      state.activeSpotId = 1;
+      state.mode = "rewrite";
+      state.expandedEditor = false;
+      state.contextChips = [];
+      state.activeDrawer = null;
+      state.queue = [
+        { id: "q1", kind: "followup", text: "¹ ² 别加新道具，动作克制一点" },
+        { id: "q2", kind: "later", text: "³ 这一句尽量压短，保持收尾利落" }
+      ];
+      statusHint.textContent = "写作 Agent 正在改写第 1/3 处";
+      startStreamingSimulation(true);
+    } else if (nextScene === "diff") {
+      state.spots = structuredClone(INITIAL_SPOTS).map((sp) => ({ ...sp, status: "done" }));
+      state.activeSpotId = 1;
+      state.mode = "rewrite";
+      state.expandedEditor = false;
+      state.contextChips = [];
+      state.previewClean = false;
+      state.activeDrawer = null;
+      statusHint.textContent = "3 处绿笔改稿等待确认";
+    } else if (nextScene === "dialogue") {
+      state.mode = "chat";
+      state.expandedEditor = true;
+      state.activeDrawer = "reply";
+      state.contextChips = [
+        { type: "ref", label: "@人物 · 星瑾" },
+        { type: "ref", label: "@秘密 · 哥哥就是星瑕" },
+        { type: "cross-file", label: "@第1章 L14 认知滤镜" },
+        { type: "skill", label: "/核对人物知情边界" }
+      ];
+      composerInput.value = "这里星瑾没有碰银行卡，是不是比直接把卡推回去更有压迫感？顺便帮我核对下余额 19,800 和第一章 41,800 有没有算错。";
+      statusHint.textContent = "对话模式 · 已展开大编辑区";
+    } else if (nextScene === "nomodel") {
+      state.activeDrawer = null;
+      state.expandedEditor = false;
+      statusHint.textContent = "未配置可用模型";
+    } else if (nextScene === "selection") {
+      state.activeDrawer = null;
+      state.expandedEditor = false;
+      $("floatHistoryShell").classList.remove("open");
+      statusHint.textContent = "单处选区行内改写";
+    }
+
+    renderAll();
+    syncManuscriptBottomPadding();
+    if (nextScene === "diff" || nextScene === "generating" || nextScene === "annotations") {
+      ensureSpotVisible(state.activeSpotId, false);
+    }
+  }
+
+  function renderAll() {
+    renderManuscript();
+    renderCollapsedDock();
+    renderPulseRail();
+    renderDrawer();
+    renderComposerAndFooter();
+    renderSelectionFloat();
+  }
+
+  /* ========================================================================
+     事件绑定
+     ======================================================================== */
+  $("demoSwitcher").querySelectorAll(".demo-pill").forEach((btn) => {
+    btn.addEventListener("click", () => setScene(btn.dataset.scene));
+  });
+
+  $("collapsedSubSwitcher").querySelectorAll("[data-collapsed-kind]").forEach((btn) => {
+    btn.addEventListener("click", () => setCollapsedKind(btn.dataset.collapsedKind));
+  });
+
+  agentDockCollapsed.addEventListener("click", () => {
+    const target = state.collapsedFrom === "idle" ? "empty" : state.collapsedFrom;
+    if (target === "generating") {
+      state.scene = "generating";
+      document.querySelectorAll("#demoSwitcher .demo-pill").forEach((b) => b.classList.toggle("active", b.dataset.scene === "generating"));
+      renderAll();
+      ensureSpotVisible(state.activeSpotId, true);
+    } else {
+      setScene(target || "empty");
+    }
+    setTimeout(() => composerInput.focus(), 80);
+  });
+
+  agentDockCollapsed.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); agentDockCollapsed.click(); }
+  });
+
+  $("dockMiniStopBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    stopStreamingTimers();
+    state.isPaused = true;
+    renderCollapsedDock();
+    showUndoBanner("已停下生成并保留已写内容，点底条可随时展开继续", "展开轻舱", () => {
+      state.scene = "generating";
+      state.activeDrawer = "queue";
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll(".width-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".width-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      appFrame.dataset.width = btn.dataset.w;
+      setTimeout(() => {
+        syncManuscriptBottomPadding();
+        ensureSpotVisible(state.activeSpotId, false);
+      }, 240);
+    });
+  });
+
+  $("themeToggle").addEventListener("click", () => {
+    const root = document.documentElement;
+    const isDark = root.dataset.nbAppearance === "dark";
+    root.dataset.nbAppearance = isDark ? "light" : "dark";
+    $("themeIconSun").style.display = isDark ? "block" : "none";
+    $("themeIconMoon").style.display = isDark ? "none" : "block";
+  });
+
+  $("tabScene").onclick = () => { $("tabScene").classList.add("active"); $("tabIde").classList.remove("active"); };
+  $("tabIde").onclick = () => { $("tabIde").classList.add("active"); $("tabScene").classList.remove("active"); };
+
+  $("modeMenuBtn").onclick = (e) => { e.stopPropagation(); togglePopover("modeMenu", renderModeMenu); };
+  $("modelMenuBtn").onclick = (e) => { e.stopPropagation(); togglePopover("modelMenu", renderModelMenu); };
+  $("presetMenuBtn").onclick = (e) => { e.stopPropagation(); togglePopover("presetMenu", renderPresetMenu); };
+  $("mentionMenuBtn").onclick = (e) => { e.stopPropagation(); togglePopover("mentionMenu", renderMentionMenu); };
+
+  $("expandEditorBtn").onclick = () => {
+    state.expandedEditor = !state.expandedEditor;
+    renderComposerAndFooter();
+    setTimeout(() => {
+      syncManuscriptBottomPadding();
+      ensureSpotVisible(state.activeSpotId, true);
+    }, 230);
+  };
+
+  guideStrip.querySelectorAll("[data-guide]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const g = btn.dataset.guide;
+      if (g === "ask") {
+        state.mode = "chat";
+        composerInput.value = "这一章里星瑾的态度转折自然吗？";
+        renderComposerAndFooter();
+        composerInput.focus();
+      } else if (g === "audit") {
+        state.mode = "rewrite";
+        composerInput.value = "通读第 2 章，找出节奏拖沓或情绪太直白的句子帮我局部精修";
+        renderComposerAndFooter();
+        composerInput.focus();
+      } else if (g === "continue") {
+        state.mode = "continue";
+        composerInput.value = "接着最后一句往下写：星瑕收拾桌上塌掉的蛋糕，决定明天换第三条办法";
+        renderComposerAndFooter();
+        composerInput.focus();
+      } else if (g === "annotations") {
+        setScene("annotations");
+      }
+    });
+  });
+
+  function handoffToXingli(extraText) {
+    const req = extraText || composerInput.value.trim() || "请帮我接着推演第 2 章星瑾拒收银行卡的心理细节";
+    $("xingliMessage").innerHTML = `收到你从轻舱转交来的 <strong>第 2 章选区</strong> 与要求：<br/><span class="kai-quote">“${req}”</span>`;
+    xingliBubble.classList.add("open");
+    xingliBtn.classList.remove("ping");
+    void xingliBtn.offsetWidth;
+    xingliBtn.classList.add("ping");
+    $("openXingliDrawerBtn").onclick = () => {
+      xingliBubble.classList.remove("open");
+      openRightPanel("xingli", req);
+    };
+  }
+
+  $("handoffBtn").onclick = () => handoffToXingli();
+  $("floatHandoffBtn").onclick = () => handoffToXingli($("floatInput").value.trim() || "围绕“星瑾没去碰那张卡。”帮我琢磨个更克制的细节");
+  xingliBtn.onclick = () => xingliBubble.classList.toggle("open");
+  $("closeXingliBtn").onclick = () => xingliBubble.classList.remove("open");
+  $("openXingliDrawerBtn").onclick = () => { xingliBubble.classList.remove("open"); openRightPanel("xingli"); };
+
+  $("chapterPlotBtn").onclick = () => openRightPanel("plot");
+  $("closeRightPanelBtn").onclick = () => { rightPanel.classList.remove("open"); $("chapterPlotBtn").classList.remove("active"); };
+
+  $("rightPanelSendBtn").onclick = () => {
+    const v = $("rightPanelInput").value.trim();
+    if (!v) return;
+    state.rightMessages.push({ role: "user", text: v });
+    state.rightMessages.push({ role: "assistant", text: `已收到「${v}」。结合第 2 章上下文，建议保持星瑾“声音很平”的冷感，让冲突藏在停顿里。` });
+    $("rightPanelInput").value = "";
+    renderRightChatMessages();
+  };
+  $("rightPanelInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); $("rightPanelSendBtn").click(); }
+  });
+
+  $("errorSetupBtn").onclick = () => {
+    showUndoBanner("已接通默认主力模型 Gemini Neon（示例演示）", "立即使用", () => setScene("empty"));
+    setTimeout(() => setScene("empty"), 800);
+  };
+  $("errorRetryBtn").onclick = () => {
+    showUndoBanner("仍未检测到可用密钥，请前往模型设置配置", "去设置", () => setScene("empty"));
+  };
+
+  /* 单处选区浮条事件（含「存为批注」） */
+  $("floatHistoryBtn").onclick = () => $("floatHistoryShell").classList.toggle("open");
+  $("floatCloseHistBtn").onclick = () => $("floatHistoryShell").classList.remove("open");
+  $("floatNewTopicBtn").onclick = () => showUndoBanner("已为单处选区开启新话题", "知道了", () => {});
+  $("floatToBottomBtn").onclick = () => setScene("annotations");
+  $("floatCloseBtn").onclick = () => { state.collapsedFrom = "idle"; setScene("collapsed"); };
+  $("floatPresetBtn").onclick = () => { $("floatInput").value = PRESETS[0].text; $("floatInput").focus(); };
+  $("floatSaveAnnotBtn").onclick = () => {
+    state.extraAnnotationCount += 1;
+    $("chap2Badge").textContent = `389 字 · ${3 + state.extraAnnotationCount} 条批注`;
+    setScene("annotations");
+    showUndoBanner("已将“星瑾没去碰那张卡。”存为待改批注并加入清单", "知道了", () => {});
+  };
+  $("floatSendBtn").onclick = () => setScene("generating");
+
+  /* 输入框键盘事件 */
+  composerInput.addEventListener("keydown", (e) => {
+    if (state.openMenuId && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter")) {
+      e.preventDefault();
+      if (e.key === "ArrowDown") moveMenuFocus(1);
+      else if (e.key === "ArrowUp") moveMenuFocus(-1);
+      else triggerMenuFocusItem();
+      return;
+    }
+    if (e.key === "ArrowDown" && !composerInput.value && (state.scene === "empty" || state.scene === "diff" || state.scene === "annotations")) {
+      e.preventDefault();
+      togglePopover("presetMenu", renderPresetMenu);
+      moveMenuFocus(1);
+      return;
+    }
+    if (e.key === "Enter") {
+      if (state.expandedEditor) {
+        if (e.ctrlKey || e.metaKey) { e.preventDefault(); handleSendPrompt(true); }
+      } else if (!e.shiftKey) {
+        e.preventDefault();
+        if (state.scene === "diff" && !composerInput.value.trim()) {
+          acceptSpotWithMotion(state.activeSpotId);
+        } else {
+          handleSendPrompt(e.ctrlKey || e.metaKey);
+        }
+      }
+    } else if (e.key === "@") {
+      setTimeout(() => togglePopover("mentionMenu", renderMentionMenu), 20);
+    } else if (e.key === "/" && composerInput.value === "") {
+      setTimeout(() => togglePopover("mentionMenu", renderMentionMenu), 20);
+    }
+  });
+
+  /* 全局键盘：Ctrl+J / Esc 逐层优雅收口 / 弹出菜单 ↑↓Enter / Ctrl+Z */
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
+      e.preventDefault();
+      if (state.scene === "collapsed") agentDockCollapsed.click();
+      else collapseToDock();
+      return;
+    }
+
+    if (state.openMenuId && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter")) {
+      if (document.activeElement !== composerInput) {
+        e.preventDefault();
+        if (e.key === "ArrowDown") moveMenuFocus(1);
+        else if (e.key === "ArrowUp") moveMenuFocus(-1);
+        else triggerMenuFocusItem();
+        return;
+      }
+    }
+
+    if (e.key === "Escape") {
+      // 严格逐层收口：菜单 -> 互斥抽屉 -> 大编辑区 -> 右栏 -> 单处浮框 -> 轻舱收成墨条
+      if (state.openMenuId) {
+        closeAllMenus();
+      } else if (state.activeDrawer) {
+        state.activeDrawer = null;
+        renderPulseRail();
+        renderDrawer();
+      } else if (state.expandedEditor) {
+        state.expandedEditor = false;
+        renderComposerAndFooter();
+      } else if (rightPanel.classList.contains("open")) {
+        rightPanel.classList.remove("open");
+        $("chapterPlotBtn").classList.remove("active");
+      } else if (state.scene === "selection") {
+        state.collapsedFrom = "idle";
+        setScene("collapsed");
+      } else if (state.scene !== "collapsed") {
+        collapseToDock();
+      }
+    }
+  });
+
+  $("undoDismissBtn").onclick = () => undoBanner.classList.remove("visible");
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".popover-menu") && !e.target.closest(".tool-btn") && !e.target.closest("#sessionMenuBtn") && !e.target.closest("#batchMenuBtn") && !e.target.closest("#histSwitchSessBtn")) {
+      closeAllMenus();
+    }
+  });
+
+  /* 验收钩子 */
+  window.__nbSeatA = {
+    setScene,
+    setCollapsedKind,
+    openDrawer(name) {
+      state.activeDrawer = name;
+      renderPulseRail();
+      renderDrawer();
+      setTimeout(() => { syncManuscriptBottomPadding(); ensureSpotVisible(state.activeSpotId, false); }, 230);
+    },
+    openPopover(id) {
+      const map = { modeMenu: renderModeMenu, modelMenu: renderModelMenu, presetMenu: renderPresetMenu, mentionMenu: renderMentionMenu, batchMenu: renderBatchMenu };
+      if (map[id]) togglePopover(id, map[id]);
+    },
+    openRightPanel,
+    acceptSpot: acceptSpotWithMotion,
+    setTheme(mode) {
+      document.documentElement.dataset.nbAppearance = mode;
+      $("themeIconSun").style.display = mode === "dark" ? "none" : "block";
+      $("themeIconMoon").style.display = mode === "dark" ? "block" : "none";
+    },
+    setWidth(w) {
+      appFrame.dataset.width = String(w);
+      document.querySelectorAll(".width-btn").forEach((b) => b.classList.toggle("active", b.dataset.w === String(w)));
+      setTimeout(() => { syncManuscriptBottomPadding(); ensureSpotVisible(state.activeSpotId, false); }, 260);
+    },
+    pauseStream() { stopStreamingTimers(); },
+    hoverSpot(sid) { state.hoveredSpotId = sid; renderManuscript(); },
+    getState() { return { scene: state.scene, collapsedFrom: state.collapsedFrom, activeDrawer: state.activeDrawer, expandedEditor: state.expandedEditor, openMenuId: state.openMenuId, activeSpotId: state.activeSpotId }; }
+  };
+
+  // 默认落在「对照态」，一眼验证 R7 最核心的两项打磨（顶栏减负 + 稿纸末行 0 裁切）
+  setScene("diff");
+})();
+</script>
+</body>
+</html>

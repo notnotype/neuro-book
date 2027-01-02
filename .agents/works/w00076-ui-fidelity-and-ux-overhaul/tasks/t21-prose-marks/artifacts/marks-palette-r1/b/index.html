@@ -1,0 +1,3008 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>正文标记的配色 — NeuroBook</title>
+<link rel="icon" href="data:,">
+<style>
+/* ===== 基础令牌：严格对齐 nbook 主题，亮纸 #fffef8，暗纸按 vars.css / colorways.ts ===== */
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", var(--font-ui);
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --bg-main: #edeae2;
+  --bg-sidebar: #f5f2eb;
+  --bg-panel: #fdfbf7;
+  --paper: #fffef8;
+  --bg-subtle: #f1ede4;
+  --bg-input: #ffffff;
+  --bg-hover: #e6e1d7;
+
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #605b52;
+  --text-inverse: #fffef8;
+
+  --border-color: #dcd6ca;
+  --border-strong: #c3bcb0;
+  --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --outline: color-mix(in srgb, var(--text-main) 15%, transparent);
+  --wash: color-mix(in srgb, var(--text-main) 5.5%, transparent);
+  --wash2: color-mix(in srgb, var(--text-main) 10%, transparent);
+
+  --accent-main: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.11);
+  --accent-text: #235370;
+  --ok: #256d3d;
+  --warn: #a84e10;
+  --danger: #b4372d;
+  --shadow-color: #352f27;
+  --scrim: rgba(38, 33, 25, 0.22);
+
+  --island: 0 0 0 1px var(--border-color), 0 1px 3px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+  --card: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
+  --lift: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 13%, transparent);
+  --pop: 0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+         0 2px 6px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+         0 14px 32px -6px color-mix(in srgb, var(--shadow-color) 24%, transparent);
+  --float: 0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 22%, transparent),
+           0 24px 72px -12px color-mix(in srgb, var(--shadow-color) 32%, transparent);
+  --focus: 0 0 0 2px color-mix(in srgb, var(--accent-main) 82%, transparent);
+
+  --fast: 90ms;
+  --base: 140ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+  color-scheme: light;
+
+  /* 正文标记运行时色板变量（由 JS 按预设+浓淡+自定义实时写入） */
+  --mk-per: #c84a52; --mk-per-a: 25%;
+  --mk-pla: #247696; --mk-pla-a: 20%;
+  --mk-org: #665db8; --mk-org-a: 18%;
+  --mk-obj: #b88218; --mk-obj-a: 20%;
+  --mk-spe: #3f8758; --mk-spe-a: 18%;
+  --mk-oth: #7d7569; --mk-oth-a: 14%;
+  --mk-dlg: #1d5d56;
+  --mk-seed: #245a7a;
+  --mk-sec: #a64c12;
+  --mk-rep: #7c6f60;
+  --mk-sel: rgba(43, 95, 126, 0.22);
+  --mk-rest-dim: 0.72;
+}
+
+:root[data-dark] {
+  --bg-main: #181614;
+  --bg-sidebar: #201d1a;
+  --bg-panel: #26231f;
+  --paper: #26231f;
+  --bg-subtle: #221f1c;
+  --bg-input: #302c27;
+  --bg-hover: #332f2a;
+
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #a49c91;
+  --text-inverse: #181614;
+
+  --border-color: #38332d;
+  --border-strong: #4b453e;
+  --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --outline: color-mix(in srgb, var(--text-main) 16%, transparent);
+  --wash: color-mix(in srgb, var(--text-main) 7%, transparent);
+  --wash2: color-mix(in srgb, var(--text-main) 12%, transparent);
+
+  --accent-main: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --accent-text: #7eb5d6;
+  --ok: #52bd77;
+  --warn: #e3a247;
+  --danger: #ed877c;
+  --shadow-color: #000000;
+  --scrim: rgba(0, 0, 0, 0.46);
+
+  --island: 0 0 0 1px var(--border-color), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --card: 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --lift: 0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent), 0 1px 3px rgba(0, 0, 0, 0.45);
+  --pop: 0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent),
+         0 14px 36px -6px rgba(0, 0, 0, 0.65);
+  --float: 0 0 0 1px color-mix(in srgb, var(--text-main) 12%, transparent),
+           0 28px 80px -10px rgba(0, 0, 0, 0.72);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font: 14px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+h1, h2, h3, h4, p { margin: 0; }
+svg.i { width: 1em; height: 1em; flex: none; fill: none; display: block; }
+:focus { outline: 0; }
+:is(button, input, [tabindex]):focus-visible { box-shadow: var(--focus); }
+[hidden] { display: none !important; }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ===== 顶部演示条（产品之外） ===== */
+#demo {
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px;
+  background: #282522;
+  color: #dcd6cb;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  z-index: 120;
+}
+#demo .dg { display: flex; align-items: center; gap: 2px; flex: none; }
+#demo .dlb { color: #9c9487; font-weight: 500; margin-right: 4px; }
+#demo button {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  line-height: 24px;
+  color: #dcd6cb;
+  transition: background-color var(--fast), color var(--fast);
+}
+#demo button:hover { background: #3f3b36; color: #fff; }
+#demo button[aria-pressed="true"] { background: #f2ede3; color: #1f1d1a; font-weight: 500; }
+#demo .dsep { width: 1px; height: 14px; background: #3f3a34; flex: none; }
+#demo .dend { margin-left: auto; }
+#demo .dtag {
+  display: inline-flex; align-items: center; gap: 4px;
+  color: #b5ab9c; font-size: 11.5px; margin-right: 2px;
+}
+
+/* ===== 应用主壳 ===== */
+#app {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* 顶栏（直接落窗体底，无底边横线） */
+#top {
+  height: 44px;
+  flex: none;
+  padding: 0 10px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.tg { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.tg.end { justify-content: flex-end; }
+.tb {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex: none;
+  transition: background-color var(--fast), color var(--fast), box-shadow var(--fast);
+}
+.tb:hover { background: var(--wash); color: var(--text-main); }
+.tb[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); }
+.tb.ic { width: 28px; padding: 0; justify-content: center; }
+.tb svg { font-size: 14px; }
+
+.bookbtn {
+  height: 30px;
+  padding: 0 10px 0 7px;
+  gap: 8px;
+  font: 600 14.5px var(--font-prose);
+  color: var(--text-main);
+}
+.bookspine {
+  width: 14px; height: 19px; border-radius: 2px 3px 3px 2px;
+  background: #274469;
+  box-shadow: inset 2px 0 0 rgba(0,0,0,0.22), inset 0 0 0 1px rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.22);
+  position: relative; flex: none;
+}
+.bookspine::after {
+  content: ""; position: absolute; inset: 3px 2px 3px 4px;
+  border: 1px solid #d9b978; border-radius: 1px; opacity: 0.85;
+}
+
+/* 场景切换：无底槽浮起 ViewSwitch */
+.vs { display: flex; gap: 2px; }
+.vs .tb { font-size: 13px; padding: 0 10px; gap: 5px; }
+.vs .tb[aria-checked="true"] {
+  background: var(--bg-panel);
+  box-shadow: var(--lift);
+  color: var(--text-main);
+  text-shadow: 0.25px 0 0 currentColor;
+}
+.vs .tb[aria-checked="true"] svg { color: var(--accent-main); }
+
+.gapx { width: 8px; flex: none; }
+
+/* 工作台主体：岛间缝 5px */
+#ws {
+  flex: 1;
+  min-height: 0;
+  padding: 0 5px 5px;
+  display: flex;
+  gap: 5px;
+  position: relative;
+}
+.isl {
+  background: var(--bg-sidebar);
+  border-radius: 12px;
+  box-shadow: var(--island);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ===== 左岛：目录 ===== */
+#dir {
+  width: 236px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  transition: width 220ms var(--ease), margin-left 220ms var(--ease), opacity 180ms;
+}
+#ws.noside #dir {
+  width: 0;
+  margin-left: -5px;
+  opacity: 0;
+  pointer-events: none;
+}
+.ph {
+  height: 46px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px 0 16px;
+}
+.ph h2 { font: 600 16px/1 var(--font-prose); margin-right: 6px; }
+.ph small { font-size: 12px; color: var(--text-muted); margin-right: auto; }
+.ib {
+  width: 27px; height: 27px; border-radius: 7px;
+  display: inline-grid; place-items: center;
+  color: var(--text-secondary); font-size: 15px; flex: none;
+  transition: background-color var(--fast), color var(--fast);
+}
+.ib:hover, .ib[aria-expanded="true"] { background: var(--wash2); color: var(--text-main); }
+.ib[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); }
+
+#dsc {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 9px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) 14%, transparent) transparent;
+}
+.vol-h {
+  display: flex; align-items: baseline; justify-content: space-between;
+  padding: 10px 7px 6px;
+}
+.vol-h b { font: 600 13.5px var(--font-prose); color: var(--text-main); }
+.vol-h span { font-size: 11.5px; color: var(--text-muted); }
+
+.cc {
+  width: 100%;
+  text-align: left;
+  padding: 7px 11px;
+  border-radius: 10px;
+  margin-bottom: 3px;
+  transition: background-color var(--fast), box-shadow var(--fast);
+}
+.cc:hover { background: var(--wash); }
+.cc[aria-current="true"] {
+  background: var(--paper);
+  box-shadow: var(--card);
+  padding: 9px 11px 10px;
+  margin-bottom: 7px;
+}
+.cc-top { display: flex; align-items: baseline; gap: 8px; }
+.cc-no { font: 500 12px var(--font-prose); color: var(--text-muted); width: 18px; flex: none; }
+.cc-t { flex: 1; font-size: 13.5px; font-weight: 500; color: var(--text-main); }
+.cc[aria-current="true"] .cc-t { font-weight: 600; }
+.cc-meta {
+  display: flex; align-items: center; gap: 8px;
+  margin: 2px 0 0 26px; font-size: 11.5px; color: var(--text-muted);
+}
+.cc-beats {
+  margin: 8px 0 0; padding: 0; list-style: none;
+  display: grid; gap: 3px;
+  min-width: 0;
+}
+.cc-beats li {
+  display: flex; align-items: center; gap: 7px;
+  min-width: 0;
+  font-size: 12px; line-height: 1.5; color: var(--text-secondary);
+}
+.cc-beats li::before {
+  content: ""; width: 5px; height: 5px; border-radius: 50%; flex: none;
+  background: var(--accent-main); opacity: 0.8;
+}
+.cc-beats li.todo::before {
+  background: none; box-shadow: inset 0 0 0 1.2px var(--text-muted);
+}
+.cc-beats li span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.dir-ft {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* ===== 中岛：稿纸 ===== */
+#main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+
+/* 标签栏：选中标签与稿纸连成一张纸 */
+.strip {
+  height: 42px;
+  flex: none;
+  background: var(--bg-sidebar);
+  display: flex;
+  align-items: flex-end;
+  padding: 0 8px 0 10px;
+  gap: 3px;
+}
+.strip .opn { align-self: center; margin-right: 4px; }
+#ws:not(.noside) .strip .opn { display: none; }
+
+.tab {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px 9px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  position: relative;
+  max-width: 210px;
+  transition: background-color var(--fast), color var(--fast);
+}
+.tab:hover:not([aria-selected="true"]) { background: var(--wash); color: var(--text-main); }
+.tab[aria-selected="true"] {
+  background: var(--paper);
+  color: var(--text-main);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+.tab[aria-selected="true"]::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 4px;
+  background: var(--paper);
+}
+.tab svg { font-size: 14px; color: var(--accent-main); opacity: 0.85; }
+
+.strip-rt {
+  margin-left: auto;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 标签栏「A」按钮：干净的字符图标，下方一条极轻的双色墨水线提示当前配色 */
+.abtn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  position: relative;
+  transition: background-color var(--fast), color var(--fast);
+}
+.abtn:hover, .abtn[aria-expanded="true"] { background: var(--wash2); color: var(--text-main); }
+.abtn .aglyph {
+  font: 600 14.5px/1 var(--font-prose);
+  position: relative;
+  padding-bottom: 2px;
+}
+.abtn .aglyph::after {
+  content: "";
+  position: absolute;
+  left: -1px; right: -1px; bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--mk-per) 0 54%, var(--mk-dlg) 54% 100%);
+  opacity: 0.9;
+}
+.abtn .apname {
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 28px;
+  text-align: left;
+}
+.abtn.off { opacity: 0.5; }
+
+/* 稿纸滚动区与正文 */
+#paper {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+  background: var(--paper);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) 14%, transparent) transparent;
+}
+#paper.cvd-deutan { filter: url(#cvd-deutan-filter); }
+
+#sheetp {
+  position: relative;
+  width: min(588px, calc(100% - 72px));
+  margin: 0 auto;
+  padding: 46px 0 110px;
+}
+
+#prose {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-prose);
+  font-size: 17px;
+  line-height: 2.02;
+  color: var(--text-main);
+  caret-color: var(--accent-main);
+  outline: none;
+}
+#prose p {
+  margin: 0 0 0.78em;
+  overflow-wrap: anywhere;
+  text-indent: 2em;
+}
+#prose p.first { text-indent: 2em; }
+#prose p.dlg-line { text-indent: 1.5em; }
+#prose ruby rt {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+#prose ::selection, #prose::selection {
+  background: var(--mk-sel);
+}
+
+/* 对话着色：只换引号里的字，不换引号，不动 DOM 零换行变化 */
+::highlight(dlg) { color: var(--mk-dlg); }
+::highlight(fake-sel) { background-color: var(--mk-sel); }
+
+/* ===== 正文底层标记（圆角 5、高 23px，绝不动形状） ===== */
+#mk {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+#mk i {
+  position: absolute;
+  display: block;
+  transition: opacity 150ms ease, background-color 150ms ease;
+}
+#mk .w {
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--h) var(--ha), transparent);
+  opacity: var(--mk-rest-dim);
+}
+#mk .w.on { opacity: 1; }
+#mk i.sel0 { opacity: 0 !important; }
+
+/* 重复用词点线：行中线下 9.5px，点距 5px */
+#mk .rp {
+  height: 3px;
+  background: radial-gradient(circle at 1.5px 1.5px, var(--mk-rep) 1.15px, transparent 1.5px) 0 0 / 5px 3px repeat-x;
+  opacity: 0.56;
+}
+#mk .rp.on { opacity: 0.95; }
+
+.k-per { --h: var(--mk-per); --ha: var(--mk-per-a); }
+.k-pla { --h: var(--mk-pla); --ha: var(--mk-pla-a); }
+.k-org { --h: var(--mk-org); --ha: var(--mk-org-a); }
+.k-obj { --h: var(--mk-obj); --ha: var(--mk-obj-a); }
+.k-spe { --h: var(--mk-spe); --ha: var(--mk-spe-a); }
+.k-oth { --h: var(--mk-oth); --ha: var(--mk-oth-a); }
+
+/* ===== 行下小字层：伏笔实线 + 小字、知情虚线 + 小字（常显，当前段足色、其余柔和） ===== */
+#inl {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+  transition: opacity 150ms;
+}
+#ws.norem #inl { opacity: 0; visibility: hidden; }
+#inl > div { opacity: 0.78; transition: opacity 150ms; }
+#inl > div.on { opacity: 1; }
+#inl i {
+  position: absolute;
+  height: 0;
+  border-bottom: 1.5px solid var(--mk-seed);
+  opacity: 0.62;
+  transition: opacity 150ms, border-color 150ms;
+}
+#inl i.nk {
+  border-bottom: 1.5px dashed var(--mk-sec);
+  opacity: 0.7;
+}
+#inl .on > i { opacity: 0.95; }
+#inl i.sel0 { opacity: 0 !important; }
+#inl button {
+  position: absolute;
+  height: 15px;
+  padding: 0 3px;
+  margin-left: -3px;
+  border-radius: 4px;
+  font: 500 11.5px/15px var(--font-ui);
+  color: var(--mk-seed);
+  white-space: nowrap;
+  pointer-events: auto;
+  transition: color 150ms, background-color var(--fast);
+}
+#inl .nk button { color: var(--mk-sec); }
+#inl button:hover { background: color-mix(in srgb, currentColor 11%, var(--paper)); }
+
+/* ===== 标签栏「A」快速弹层 ===== */
+#mp {
+  position: fixed;
+  z-index: 70;
+  width: 344px;
+  border-radius: 13px;
+  background: var(--bg-panel);
+  box-shadow: var(--pop);
+  padding: 8px;
+  font-size: 13px;
+  transform-origin: top right;
+  animation: popIn 130ms var(--ease);
+}
+@keyframes popIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+}
+.mp-hd {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 8px 0 10px;
+}
+.mp-hd b { font: 600 14.5px var(--font-prose); color: var(--text-main); }
+.mp-hd .sw { margin-left: auto; }
+
+/* 开关 */
+.sw {
+  width: 34px; height: 20px; border-radius: 99px;
+  background: color-mix(in srgb, var(--text-main) 24%, transparent);
+  position: relative; flex: none;
+  transition: background-color var(--base);
+}
+.sw::after {
+  content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.28);
+  transition: transform var(--base);
+}
+.sw[aria-checked="true"] { background: var(--accent-main); }
+.sw[aria-checked="true"]::after { transform: translateX(14px); }
+
+/* A 弹层里的一行预设快切：四张纸面微缩卡，非小圆点！ */
+.mp-sec-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.mp-sec-label .lk {
+  font-size: 11.5px;
+  color: var(--accent-text);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.mp-sec-label .lk:hover { background: var(--wash); }
+
+.mp-presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 0 6px 6px;
+}
+.mp-pcard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px 6px 5px;
+  border-radius: 9px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--outline);
+  text-align: left;
+  transition: box-shadow var(--fast), background-color var(--fast);
+}
+.mp-pcard:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 34%, transparent);
+}
+.mp-pcard[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--accent-main), 0 1px 3px color-mix(in srgb, var(--accent-main) 14%, transparent);
+}
+.mp-mini {
+  font: 500 11.5px/1.45 var(--font-prose);
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+}
+.mp-mini .mb {
+  padding: 1px 2.5px;
+  border-radius: 3px;
+}
+.mp-mini .mq { margin-left: -0.35em; }
+.mp-mini .md { font-weight: 500; }
+.mp-mini-sub {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 4px;
+  margin-top: 2px;
+}
+.mp-mini-sub i { height: 4px; border-radius: 2px; display: block; }
+.mp-pname {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 1px;
+}
+.mp-pcard[aria-checked="true"] .mp-pname { color: var(--accent-text); font-weight: 600; }
+
+/* A 弹层里用户自建预设或自定义态条 */
+.mp-custom-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0 6px 6px;
+}
+.mp-chip {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--outline);
+  color: var(--text-secondary);
+}
+.mp-chip:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 32%, transparent); color: var(--text-main); }
+.mp-chip[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--accent-main);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+.mp-chip .swatch2 {
+  width: 12px; height: 8px; border-radius: 2.5px; display: inline-block; flex: none;
+}
+
+/* 浓淡滑杆（弹层和设置页共用风格） */
+.mp-slider {
+  padding: 5px 10px 8px;
+}
+.sl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+.sl-head .val { font-size: 12px; color: var(--text-muted); }
+.sl-wrap { position: relative; display: flex; align-items: center; height: 20px; }
+input[type="range"].nb-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-main) 15%, transparent);
+  cursor: pointer;
+}
+input[type="range"].nb-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px; height: 15px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1.5px solid var(--accent-main);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+  transition: transform var(--fast);
+}
+input[type="range"].nb-range::-webkit-slider-thumb:hover { transform: scale(1.1); }
+.sl-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.sl-ticks button {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+.sl-ticks button:hover { color: var(--text-main); background: var(--wash); }
+.sl-ticks button.at { color: var(--accent-text); font-weight: 500; }
+
+.mp-div { height: 1px; background: var(--divider); margin: 4px 10px; }
+
+/* A 弹层开关行 */
+.mp-row {
+  position: relative;
+  border-radius: 8px;
+}
+.mp-row:hover { background: var(--wash); }
+.mp-row > button:first-child {
+  display: grid;
+  grid-template-columns: 58px 1fr auto;
+  align-items: center;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  text-align: left;
+  border-radius: 8px;
+}
+.mp-row.off .mp-gl { opacity: 0.34; }
+.mp-row.off .mp-nm, .mp-row.off .mp-cnt { color: var(--text-muted); }
+.mp-gl { font: 500 13.5px/20px var(--font-prose); white-space: nowrap; }
+.mp-gl .gb {
+  padding: 1.5px 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--mk-per) var(--mk-per-a), transparent);
+}
+.mp-gl .gd { color: var(--mk-dlg); }
+.mp-gl .gr {
+  padding-bottom: 2px;
+  background: radial-gradient(circle at 1.5px 1.5px, var(--mk-rep) 1.15px, transparent 1.5px) 0 100% / 5px 3px repeat-x;
+}
+.mp-gl .gs {
+  border-bottom: 1.5px solid var(--mk-seed);
+  padding-bottom: 1px;
+}
+.mp-cnt { font-size: 12px; color: var(--text-muted); }
+.mp-only {
+  position: absolute;
+  right: 54px; top: 5px;
+  height: 24px; padding: 0 7px; border-radius: 6px;
+  font-size: 11.5px; color: var(--text-secondary);
+  opacity: 0;
+  transition: opacity var(--fast), background-color var(--fast);
+}
+.mp-row:hover .mp-only, .mp-only:focus-visible, .mp-only[aria-pressed="true"] { opacity: 1; }
+.mp-only:hover { background: var(--wash2); color: var(--text-main); }
+.mp-only[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); }
+
+.mp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-main);
+  margin-top: 2px;
+}
+.mp-foot:hover { background: var(--wash); }
+.mp-foot svg { font-size: 14px; color: var(--text-muted); }
+.mp-foot .arr { margin-left: auto; font-size: 13px; }
+
+/* ===== 软件设置窗口（含「正文配色」页） ===== */
+#scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--scrim);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 150ms, visibility 150ms;
+}
+#scrim.on { opacity: 1; visibility: visible; }
+
+#win {
+  position: fixed;
+  z-index: 90;
+  left: 50%;
+  top: calc(50% + 14px);
+  transform: translate(-50%, -50%);
+  width: min(980px, calc(100vw - 32px));
+  height: min(740px, calc(100vh - 68px));
+  border-radius: 14px;
+  background: var(--bg-sidebar);
+  box-shadow: var(--float);
+  display: flex;
+  overflow: hidden;
+  animation: winIn 170ms var(--ease);
+}
+@keyframes winIn {
+  from { opacity: 0; transform: translate(-50%, -49%) scale(0.985); }
+}
+
+.wn {
+  width: 204px;
+  flex: none;
+  background: var(--bg-main);
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+.wn-hd {
+  padding: 2px 9px 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.wn-hd b { font-size: 13.5px; font-weight: 600; }
+.wn-hd small { font-size: 11.5px; color: var(--text-muted); }
+
+.wn button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-align: left;
+  flex: none;
+  transition: background-color var(--fast), color var(--fast);
+}
+.wn button:hover { background: var(--wash); color: var(--text-main); }
+.wn button[aria-current="page"] {
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-weight: 500;
+}
+.wn .tl {
+  width: 22px; height: 22px; border-radius: 6px;
+  display: grid; place-items: center;
+  color: #fff; font-size: 12.5px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 84%, #fff), var(--c));
+  flex: none;
+}
+.wn button[aria-current="page"] .tl { background: rgba(255,255,255,0.2); color: var(--text-inverse); }
+.wn .gp { height: 10px; flex: none; }
+
+.wcol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.whead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 12px 28px;
+  background: var(--bg-sidebar);
+}
+.whead h2 {
+  font: 600 20px/1.3 var(--font-prose);
+  color: var(--text-main);
+}
+.whead .mode-sw {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+.wpg {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 28px 36px 28px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) 15%, transparent) transparent;
+}
+.wclose {
+  width: 28px; height: 28px;
+  margin-left: 6px;
+}
+.pill-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  transition: background-color var(--fast), color var(--fast), box-shadow var(--fast);
+}
+.pill-btn:hover { background: var(--wash); color: var(--text-main); }
+.pill-btn[aria-pressed="true"] {
+  background: var(--bg-panel);
+  box-shadow: var(--lift);
+  color: var(--text-main);
+  font-weight: 500;
+}
+.pill-btn svg { font-size: 13.5px; }
+
+/* 设置分组（标题在卡外，不卡片套卡片） */
+.ssec { margin-top: 22px; }
+.ssec:first-of-type { margin-top: 0; }
+.ssec-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 9px;
+  min-height: 24px;
+}
+.ssec-hd h3 { font-size: 13.5px; font-weight: 600; color: var(--text-main); }
+.ssec-hd .sub { font-size: 12px; color: var(--text-muted); }
+.ssec-hd .acts { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+
+.btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: var(--bg-panel);
+  box-shadow: var(--lift);
+  color: var(--text-main);
+  white-space: nowrap;
+  transition: background-color var(--fast);
+}
+.btn:hover { background: var(--bg-hover); }
+.btn.p {
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  box-shadow: none;
+}
+.btn.p:hover { background: color-mix(in srgb, var(--accent-main) 88%, var(--text-main)); }
+.btn.ghost { background: none; box-shadow: none; color: var(--text-secondary); }
+.btn.ghost:hover { background: var(--wash); color: var(--text-main); }
+.btn.sm { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
+.btn.danger { color: var(--danger); }
+
+/* 实时纸面样张（设置页首屏） */
+.specimen-stage {
+  background: var(--paper);
+  border-radius: 12px;
+  box-shadow: var(--card);
+  padding: 18px 22px 20px;
+  position: relative;
+}
+.spec-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  min-height: 26px;
+}
+.spec-badge {
+  font-size: 12px;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.spec-badge b { font-weight: 600; color: var(--text-main); }
+.spec-badge .dot-mod {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent-main);
+}
+.spec-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.spec-copy {
+  font-family: var(--font-prose);
+  font-size: 15.5px;
+  line-height: 2.25;
+  color: var(--text-main);
+}
+.spec-copy .sp-para {
+  margin-bottom: 4px;
+  transition: opacity 150ms;
+}
+.spec-copy .sp-para.rest .sp-mk { opacity: var(--mk-rest-dim); }
+.spec-copy .sp-para.rest .sp-note { opacity: 0.72; }
+.spec-copy .sp-tag {
+  display: inline-block;
+  font: 400 11px/1 var(--font-ui);
+  color: var(--text-muted);
+  margin-right: 8px;
+  vertical-align: 1px;
+  user-select: none;
+}
+
+/* 样张里的可点词（样式与真实正文一致，圆角 5） */
+.sp-mk {
+  padding: 2px 1px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: opacity 150ms, background-color 150ms;
+}
+.sp-mk:hover { filter: brightness(0.95); }
+.sp-mk.sel-hide { background: var(--mk-sel) !important; border-radius: 2px; }
+.sp-dlg { color: var(--mk-dlg); cursor: pointer; }
+.sp-dlg.sel-hide { background: var(--mk-sel); }
+.sp-rep {
+  cursor: pointer;
+  padding-bottom: 2px;
+  background: radial-gradient(circle at 1.5px 1.5px, var(--mk-rep) 1.15px, transparent 1.5px) 0 100% / 5px 3px repeat-x;
+}
+.sp-ann {
+  position: relative;
+  display: inline;
+  cursor: pointer;
+}
+.sp-ann.seed { border-bottom: 1.5px solid color-mix(in srgb, var(--mk-seed) 85%, transparent); padding-bottom: 1px; }
+.sp-ann.sec { border-bottom: 1.5px dashed color-mix(in srgb, var(--mk-sec) 85%, transparent); padding-bottom: 1px; }
+.sp-note {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 1px);
+  font: 500 11px/14px var(--font-ui);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.sp-ann.seed .sp-note { color: var(--mk-seed); }
+.sp-ann.sec .sp-note { color: var(--mk-sec); }
+
+.spec-hint {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* 四套预设：2×2 真实纸面标本卡 */
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.pcard {
+  background: var(--paper);
+  border-radius: 11px;
+  padding: 13px 15px 15px;
+  text-align: left;
+  box-shadow: inset 0 0 0 1px var(--outline), 0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  transition: box-shadow var(--fast);
+}
+.pcard:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 34%, transparent), 0 2px 6px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+}
+.pcard[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.8px var(--accent-main), 0 2px 8px color-mix(in srgb, var(--accent-main) 14%, transparent);
+}
+.pcard-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.pcard-hd b { font: 600 15px var(--font-prose); color: var(--text-main); }
+.pcard-hd small { font-size: 12px; color: var(--text-muted); flex: 1; }
+.pcard-chk {
+  width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center;
+  color: transparent; flex: none;
+  font-size: 12px;
+}
+.pcard[aria-checked="true"] .pcard-chk {
+  background: var(--accent-main);
+  color: var(--text-inverse);
+}
+
+/* 预设卡里的真实排版句子预览 */
+.pcard-sample {
+  font: 13.5px/2.05 var(--font-prose);
+  color: var(--text-main);
+  padding-bottom: 10px;
+}
+.pcard-sample .pm {
+  padding: 1.5px 2px;
+  border-radius: 4px;
+}
+.pcard-sample .pd { font-weight: 400; }
+.pcard-sample .pa {
+  position: relative;
+  padding-bottom: 1px;
+}
+.pcard-sample .pa span {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 1px);
+  font: 500 10.5px/13px var(--font-ui);
+  white-space: nowrap;
+}
+
+/* 用户自建预设卡 */
+.user-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.pcard-del {
+  position: absolute;
+  right: 36px;
+  top: 10px;
+  width: 24px; height: 24px;
+  border-radius: 6px;
+  display: grid; place-items: center;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity var(--fast), background-color var(--fast), color var(--fast);
+}
+.pcard:hover .pcard-del, .pcard-del:focus-visible { opacity: 1; }
+.pcard-del:hover { background: var(--wash2); color: var(--danger); }
+
+/* 白色分组卡（对齐 ide-settings） */
+.cd {
+  background: var(--bg-panel);
+  border-radius: 12px;
+  box-shadow: var(--card);
+  padding: 4px 0;
+}
+.srow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  min-height: 46px;
+  position: relative;
+}
+.srow + .srow::before {
+  content: "";
+  position: absolute;
+  left: 18px; right: 18px; top: 0;
+  height: 1px;
+  background: var(--divider);
+}
+.srow-l { font-size: 13.5px; color: var(--text-main); }
+.srow-l small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+.srow-c { display: flex; align-items: center; gap: 8px; }
+
+/* ChoiceGroup（独立选块，无灰底槽） */
+.cg { display: flex; gap: 6px; flex-wrap: wrap; }
+.cg button {
+  height: 29px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  box-shadow: inset 0 0 0 1px var(--outline);
+  white-space: nowrap;
+  transition: background-color var(--fast), color var(--fast), box-shadow var(--fast);
+}
+.cg button:hover { background: var(--wash); color: var(--text-main); }
+.cg button[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--accent-main);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+/* 逐类调色行 */
+.crow {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 18px;
+  min-height: 46px;
+  position: relative;
+  transition: background-color 180ms;
+}
+.crow + .crow::before {
+  content: "";
+  position: absolute;
+  left: 18px; right: 18px; top: 0;
+  height: 1px;
+  background: var(--divider);
+}
+.crow.flash { background: var(--accent-bg); }
+.crow-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--text-main);
+}
+.crow-tier {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--wash);
+}
+.crow-demo {
+  font: 14.5px/1.6 var(--font-prose);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.crow-demo .sample-pill {
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.crow-demo .cr-pill {
+  font: 400 11.5px/1 var(--font-ui);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.crow-demo .cr-pill.warn { color: var(--warn); font-weight: 500; }
+
+.crow-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.crow-reset {
+  width: 34px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--accent-text);
+  visibility: hidden;
+  padding: 2px 0;
+  border-radius: 4px;
+}
+.crow.mod .crow-reset { visibility: visible; }
+.crow-reset:hover { text-decoration: underline; text-underline-offset: 3px; }
+.crow.mod::after {
+  content: "";
+  position: absolute;
+  left: 7px; top: 50%; transform: translateY(-50%);
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--accent-main);
+}
+
+.swatch-btn {
+  height: 28px;
+  padding: 0 8px 0 6px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--outline);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  transition: box-shadow var(--fast);
+}
+.swatch-btn:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 32%, transparent); }
+.swatch-btn .chip {
+  width: 15px; height: 15px; border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12);
+  flex: none;
+}
+
+/* 就地调色弹层 */
+#cpick {
+  position: fixed;
+  z-index: 110;
+  width: 248px;
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: var(--pop);
+  padding: 12px 13px;
+  animation: popIn 110ms var(--ease);
+}
+.cp-title {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12.5px; font-weight: 600; margin-bottom: 9px;
+}
+.cp-title span { font-weight: 400; font-size: 11.5px; color: var(--text-muted); }
+.cp-swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
+  margin-bottom: 11px;
+}
+.cp-swatches button {
+  width: 28px; height: 28px; border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12);
+  position: relative;
+}
+.cp-swatches button[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--accent-main);
+}
+.cp-custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--divider);
+}
+.cp-custom input[type="color"] {
+  width: 30px; height: 28px; border: 0; padding: 0; background: none; cursor: pointer; border-radius: 6px;
+}
+.cp-custom input[type="text"] {
+  flex: 1; min-width: 0; height: 28px; padding: 0 8px;
+  border: 0; border-radius: 7px;
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--outline);
+  font: 12px var(--font-mono);
+}
+.cp-cr {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cp-cr.warn { color: var(--warn); }
+
+/* 存为自己的一套对话框 */
+#save-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  background: var(--scrim);
+  display: grid;
+  place-items: center;
+}
+.save-dlg {
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  border-radius: 14px;
+  background: var(--bg-panel);
+  box-shadow: var(--float);
+  padding: 20px 22px 18px;
+}
+.save-dlg h3 { font: 600 17px var(--font-prose); margin-bottom: 5px; }
+.save-dlg p { font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px; }
+.save-dlg input {
+  width: 100%; height: 34px; padding: 0 11px; border: 0; border-radius: 8px;
+  background: var(--bg-input); box-shadow: inset 0 0 0 1px var(--outline);
+  font-size: 13.5px;
+}
+.save-dlg input:focus { box-shadow: var(--focus); }
+.save-dlg .err { height: 18px; font-size: 12px; color: var(--danger); margin-top: 5px; }
+.save-dlg .ft { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+
+/* 其他设置页的极简占位 */
+.other-page {
+  padding: 28px 24px;
+  background: var(--bg-panel);
+  border-radius: 12px;
+  box-shadow: var(--card);
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+.other-page b { color: var(--text-main); display: block; margin-bottom: 4px; font-size: 14.5px; }
+
+/* 轻提示 */
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 8px);
+  background: var(--text-main);
+  color: var(--text-inverse);
+  font-size: 12.5px;
+  padding: 8px 15px;
+  border-radius: 9px;
+  z-index: 140;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms, transform 150ms;
+}
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* 窄屏适配（1180 宽完全舒展） */
+@media (max-width: 1220px) {
+  #dir { width: 212px; }
+  #sheetp { width: min(560px, calc(100% - 48px)); }
+  .vs .tb { padding: 0 8px; }
+  #demo { gap: 10px; }
+}
+@media (max-width: 960px) {
+  .preset-grid, .user-presets { grid-template-columns: 1fr; }
+  .wn { width: 176px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<!-- 内联图标集与红绿色弱校验滤镜（零联网） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="cvd-deutan-filter">
+      <feColorMatrix type="matrix" values="
+        0.367322 0.860646 -0.227968 0 0
+        0.280085 0.672501  0.047413 0 0
+       -0.011820 0.042940  0.968881 0 0
+        0        0         0        1 0"/>
+    </filter>
+  </defs>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-feather" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.67 19a2 2 0 0 0 1.42-.59l6.15-6.17a6 6 0 0 0-8.49-8.49L5.59 9.91A2 2 0 0 0 5 11.33V18a1 1 0 0 0 1 1zM16 8L2 22m15.5-7H9"/></symbol>
+  <symbol id="i-book-marked" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 2v8l3-3 3 3V2M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><rect width="6" height="6" x="16" y="16" rx="1" stroke="currentColor" stroke-width="2"/><rect width="6" height="6" x="2" y="16" rx="1" stroke="currentColor" stroke-width="2"/><rect width="6" height="6" x="9" y="2" rx="1" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-width="2" d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3m-7-4V8"/></symbol>
+  <symbol id="i-columns-3" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-width="2" d="M9 3v18m6-18v18"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="i-highlighter" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 11-6 6v3h9l3-3m7-5-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12.5A9 9 0 1 1 11.5 3a6 6 0 0 0 9.5 9.5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4A1.75 1.75 0 0 1 12 22z"/><circle cx="13.5" cy="6.5" r=".7" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".7" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".7" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".7" fill="currentColor"/></symbol>
+  <symbol id="i-pen-tool" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m12 19 7-7 3 3-7 7-3-3z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5zM2 2l7.6 7.6"/><circle cx="11" cy="11" r="2" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-width="2" d="M9 3v18"/></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M14 2v6h6M16 13H8m8 4H8m2-8H8"/></symbol>
+  <symbol id="i-columns-2" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-width="2" d="M12 3v18"/></symbol>
+  <symbol id="i-message-square-text" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8m-8 4h5"/></symbol>
+  <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 3v5h5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14m-7-7h14"/></symbol>
+  <symbol id="i-trash-2" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m-6 5v6m4-6v6"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m16 6 4 14M12 6v14M8 8v12M4 4v16"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path stroke="currentColor" stroke-width="2" d="m3.3 7 8.7 5 8.7-5M12 22V12"/></symbol>
+  <symbol id="i-puzzle" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.315 8.685a.98.98 0 0 1 .837-.276c.47.07.802.48.968.925a2.501 2.501 0 1 0 3.214-3.214c-.446-.166-.855-.497-.925-.968a.979.979 0 0 1 .276-.837l1.61-1.61a2.404 2.404 0 0 1 1.705-.707 2.402 2.402 0 0 1 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 5H3m9 14H3M14 3v4m2 10v4m5-9h-9m9 7h-5m5-14h-7m-6 5v4m0-2H3"/></symbol>
+</svg>
+
+<!-- 演示条（产品之外） -->
+<div id="demo" role="toolbar" aria-label="演示控制条"></div>
+
+<!-- 产品壳 -->
+<div id="app">
+  <header id="top"></header>
+  <div id="ws">
+    <nav class="isl" id="dir" aria-label="目录"></nav>
+    <main class="isl" id="main">
+      <div class="strip" id="strip" role="tablist"></div>
+      <div id="paper">
+        <div id="sheetp">
+          <div id="mk" aria-hidden="true"></div>
+          <div id="prose" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="正文"></div>
+          <div id="inl" aria-hidden="false"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- 浮层：A 弹层、设置窗口、调色器、存为一套 -->
+<div id="scrim"></div>
+<div id="win" role="dialog" aria-modal="true" aria-label="软件设置" hidden></div>
+<div id="save-ov" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const ic = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /* =========================================================================
+   * 色彩科学工具：实时计算文字对比度（支持 alpha 合成）
+   * ========================================================================= */
+  const PAPER = { light: '#fffef8', dark: '#26231f' };
+  const INK = { light: '#1f1d1a', dark: '#ede7dc' };
+
+  function hexToRgb(hex) {
+    const h = hex.replace('#', '');
+    if (h.length !== 6) return [128, 128, 128];
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function blend(fgHex, bgHex, alpha) {
+    const f = hexToRgb(fgHex), b = hexToRgb(bgHex);
+    return f.map((v, i) => Math.round(v * alpha + b[i] * (1 - alpha)));
+  }
+  function relLum([r, g, b]) {
+    const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  }
+  function contrastRatio(rgb1, rgb2) {
+    const l1 = relLum(rgb1), l2 = relLum(rgb2);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+  function rgbaFromHex(hex, a) {
+    const [r, g, b] = hexToRgb(hex);
+    return `rgba(${r},${g},${b},${a.toFixed(3)})`;
+  }
+
+  /* =========================================================================
+   * 四套内置预设：气质迥异、主次清晰、全部经过亮暗 AAA(>=7) / AA(>=4.5) 与色弱校验
+   * ========================================================================= */
+  const BUILTIN = [
+    {
+      id: 'yancai',
+      name: '砚彩',
+      note: '钢笔彩墨，各司其职',
+      light: {
+        a: { per: 0.25, pla: 0.20, org: 0.18, obj: 0.20, spe: 0.18, oth: 0.16 },
+        per: '#c84a52', pla: '#247696', org: '#665db8', obj: '#b88218', spe: '#3f8758', oth: '#7d7569',
+        dlg: '#1d5d56', seed: '#245a7a', sec: '#a64c12', rep: '#7c6f60', sel: '#2b5f7e'
+      },
+      dark: {
+        a: { per: 0.38, pla: 0.32, org: 0.29, obj: 0.28, spe: 0.28, oth: 0.25 },
+        per: '#ba4352', pla: '#297d9e', org: '#645eb5', obj: '#9e721e', spe: '#3a8054', oth: '#756e64',
+        dlg: '#88c9bc', seed: '#7db6d8', sec: '#e39c4b', rep: '#b5a898', sel: '#6da4c4'
+      }
+    },
+    {
+      id: 'qianla',
+      name: '铅蜡',
+      note: '素笺铅灰，唯人名蜡红',
+      light: {
+        a: { per: 0.28, pla: 0.17, org: 0.15, obj: 0.15, spe: 0.14, oth: 0.13 },
+        per: '#b8322c', pla: '#516575', org: '#6b6e75', obj: '#877964', spe: '#736b62', oth: '#85817a',
+        dlg: '#2c4866', seed: '#30587d', sec: '#9c4824', rep: '#78726a', sel: '#30587d'
+      },
+      dark: {
+        a: { per: 0.42, pla: 0.28, org: 0.24, obj: 0.23, spe: 0.22, oth: 0.20 },
+        per: '#b83530', pla: '#536c80', org: '#686d75', obj: '#7d705c', spe: '#6c645b', oth: '#6b6862',
+        dlg: '#93b6d9', seed: '#82b1db', sec: '#df8e62', rep: '#ada69c', sel: '#82b1db'
+      }
+    },
+    {
+      id: 'shuangyin',
+      name: '双印',
+      note: '朱蓝双色套印，冷暖二分',
+      light: {
+        a: { per: 0.27, pla: 0.22, org: 0.18, obj: 0.18, spe: 0.19, oth: 0.14 },
+        per: '#c64c30', pla: '#225e8c', org: '#4b799c', obj: '#b57a44', spe: '#c46c4a', oth: '#6e7b85',
+        dlg: '#7d3528', seed: '#20557d', sec: '#a33c24', rep: '#7d685e', sel: '#225e8c'
+      },
+      dark: {
+        a: { per: 0.39, pla: 0.34, org: 0.29, obj: 0.28, spe: 0.28, oth: 0.23 },
+        per: '#b8462e', pla: '#266b9e', org: '#4b799c', obj: '#9c6a3b', spe: '#ad5e40', oth: '#616e78',
+        dlg: '#e29b86', seed: '#77b4df', sec: '#e6856c', rep: '#b5a096', sel: '#61a3d1'
+      }
+    },
+    {
+      id: 'jiaoyang',
+      name: '校样',
+      note: '清朗编校清样，边界利落',
+      light: {
+        a: { per: 0.25, pla: 0.22, org: 0.19, obj: 0.21, spe: 0.19, oth: 0.14 },
+        per: '#7346a8', pla: '#48853a', org: '#2d68a6', obj: '#b07f14', spe: '#ba5638', oth: '#6b737a',
+        dlg: '#244e82', seed: '#1d6b66', sec: '#a84910', rep: '#6e747a', sel: '#2d68a6'
+      },
+      dark: {
+        a: { per: 0.38, pla: 0.32, org: 0.30, obj: 0.28, spe: 0.28, oth: 0.23 },
+        per: '#7b50b5', pla: '#458239', org: '#356da8', obj: '#96701a', spe: '#a85037', oth: '#636b73',
+        dlg: '#8cb8eb', seed: '#6bc4bc', sec: '#e6964c', rep: '#a6aeb5', sel: '#7aa4eb'
+      }
+    }
+  ];
+
+  /* 供逐类取色器使用的克制文具/印刷推荐色板 */
+  const SWATCH_LIB = {
+    bgLight: ['#c84a52', '#b83a34', '#c64c30', '#7346a8', '#247696', '#225e8c', '#48853a', '#3f8758', '#665db8', '#b88218', '#b57a44', '#7d7569'],
+    bgDark:  ['#ba4352', '#b53b37', '#b8462e', '#7b50b5', '#297d9e', '#266b9e', '#458239', '#3a8054', '#645eb5', '#9e721e', '#9c6a3b', '#756e64'],
+    fgLight: ['#1d5d56', '#294d72', '#7d3528', '#244e82', '#245a7a', '#1d6b66', '#5e4380', '#8f4b18', '#a64c12', '#a33c24', '#4d5c38', '#5c554c'],
+    fgDark:  ['#88c9bc', '#8fb7df', '#e29b86', '#8cb8eb', '#7db6d8', '#6bc4bc', '#c4a6eb', '#e39c4b', '#df8e62', '#e6856c', '#98c78a', '#b5a898']
+  };
+
+  const ROLE_META = [
+    { key: 'per', label: '人物', tier: '主', group: 'noun', sample: '星瑕', kind: 'bg' },
+    { key: 'pla', label: '地点', tier: '次', group: 'noun', sample: '街角蛋糕店', kind: 'bg' },
+    { key: 'org', label: '组织', tier: '次', group: 'noun', sample: '对策委员会', kind: 'bg' },
+    { key: 'obj', label: '物品', tier: '辅', group: 'noun', sample: '那张卡', kind: 'bg' },
+    { key: 'spe', label: '物种', tier: '辅', group: 'noun', sample: '星灵', kind: 'bg' },
+    { key: 'oth', label: '其他', tier: '末', group: 'noun', sample: '认知滤镜', kind: 'bg' },
+    { key: 'dlg', label: '对话字色', tier: '', group: 'other', sample: '“以后想买什么就买。”', kind: 'fg' },
+    { key: 'seed', label: '伏笔小字与线', tier: '', group: 'other', sample: '埋下，第 3 章回收', kind: 'ann-seed' },
+    { key: 'sec', label: '知情小字与线', tier: '', group: 'other', sample: '星瑾以为哥哥不想回家', kind: 'ann-sec' },
+    { key: 'rep', label: '重复用词点线', tier: '', group: 'other', sample: '忽然', kind: 'rep' },
+    { key: 'sel', label: '选区底色', tier: '', group: 'other', sample: '选中的文字', kind: 'sel' }
+  ];
+
+  /* =========================================================================
+   * 真实小说样本数据（第 1 章、第 2 章、密集段）
+   * ========================================================================= */
+  const ENTITIES = [
+    { n: '星瑕', k: 'per', a: [] },
+    { n: '星瑾', k: 'per', a: [] },
+    { n: '彗', k: 'per', a: [] },
+    { n: '沈砚', k: 'per', a: [] },
+    { n: '周明远', k: 'per', a: [] },
+    { n: '街角蛋糕店', k: 'pla', a: ['蛋糕店'] },
+    { n: '星家', k: 'pla', a: [] },
+    { n: '蓝星', k: 'pla', a: [] },
+    { n: '旧钟楼', k: 'pla', a: [] },
+    { n: '青石巷', k: 'pla', a: [] },
+    { n: '对策委员会', k: 'org', a: [] },
+    { n: '魔法少女部', k: 'org', a: [] },
+    { n: '联邦', k: 'org', a: [] },
+    { n: '星辉议会', k: 'org', a: [] },
+    { n: '魔偶', k: 'obj', a: [] },
+    { n: '《如何做个好哥哥》', k: 'obj', a: [] },
+    { n: '那张卡', k: 'obj', a: [] },
+    { n: '银怀表', k: 'obj', a: [] },
+    { n: '星灵', k: 'spe', a: [] },
+    { n: '旧纪魔兽', k: 'spe', a: [] },
+    { n: '夜栖鸟', k: 'spe', a: [] },
+    { n: '认知滤镜', k: 'oth', a: ['滤镜'] },
+    { n: '星辉契约', k: 'oth', a: [] }
+  ];
+  const NOT_NAME = ['联邦币'];
+  const STOP = new Set('没有 一个 这个 那个 自己 什么 他们 她们 我们 你们 这样 那样 因为 所以 但是 可以 已经 还是 就是 不是 怎么 时候 现在 起来 出来 下来 一下 这么 那么 不再 有人 的话 只是'.split(' '));
+
+  const CHAPTERS = {
+    1: {
+      id: 1, no: '01', vol: '第一卷 · 伪装日常', title: '好哥哥真难当',
+      beats: [
+        ['早餐，煎蛋和热牛奶', true],
+        ['星瑾说过不吃煎蛋', true],
+        ['回房松开认知滤镜，变回原身', true],
+        ['在阳台读《如何做个好哥哥》', true],
+        ['问彗怎么做一个好姐姐', true]
+      ],
+      defaultPara: 2,
+      paras: [
+        '锅里的蛋煎得有点焦。<ruby>星瑕<rt>xīng xiá</rt></ruby>把边上那圈黑的切掉，装进星瑾的盘子，又倒了一杯热牛奶放在旁边。',
+        '“吃完再走，今天降温。”',
+        '星瑾坐下来，看了一眼盘子，没动筷子。“我说过不吃煎蛋。”',
+        '“上周你还说想吃。”',
+        '“上周是上周。”她把牛奶喝了一半，拎起书包往门口走，“晚上不用等我。”',
+        '门关得不重，屋里却忽然静了。星瑕站在桌边，看着那只没动过的煎蛋。屋里忽然只剩冰箱的嗡鸣，她忽然想起三年前离开星家那天也是这样。',
+        '哥哥真难当啊。',
+        '等楼道里的脚步声走远，星瑕回到自己房间，反锁上门，松开了维持一早上的认知滤镜。镜子里那个瘦高的少年像水面一样晃了晃，散开了。银白的长发垂到腰际，肩膀窄了一圈，睡衣的袖子长出一截。',
+        '维持哥哥的样子不难，难在一刻也不能松。一早上下来，魔力又少了一点。',
+        '书桌上放着一本《如何做个好哥哥》，书脊还是新的。星瑕把它抱到阳台，在藤椅上坐下。风把几缕银白的头发吹到书页上，她拨开，翻到折了角的那一页：',
+        '“第三条：不要和青春期的妹妹讲道理。”',
+        '手机震了一下，是银行的月度提醒：账户余额 41,800 联邦币。做魔法少女那几年赚的钱，大半砸进了研究，剩下这些，过日子够用。',
+        '她想了想，点开和彗的对话框。“问你个事。怎么做一个好姐姐？”',
+        '彗回得很快：“？你不是哥哥吗”',
+        '“你就按姐姐说。”'
+      ],
+      notes: [
+        { k: 'seed', q: '我说过不吃煎蛋', text: '埋下，第 2 章提到' },
+        { k: 'sec', q: '晚上不用等我', text: '星瑾以为哥哥那几年不想回家' },
+        { k: 'sec', q: '银白的长发垂到腰际', text: '星瑾还不知道哥哥就是星瑕' }
+      ]
+    },
+    2: {
+      id: 2, no: '02', vol: '第一卷 · 伪装日常', title: '用钱说话',
+      beats: [
+        ['用钱说话：给星瑾两万零花钱、订蛋糕', false],
+        ['办了一张卡，存进两万给星瑾当零花钱', true],
+        ['订了星瑾小时候最喜欢的蛋糕店的草莓蛋糕', true],
+        ['回家前变回哥哥的样子', true],
+        ['星瑾没碰那张卡，说“你走的那几年”', true]
+      ],
+      defaultPara: 3,
+      paras: [
+        '<ruby>星瑕<rt>xīng xiá</rt></ruby>决定从第二条开始。用钱说话，这条最简单。',
+        '下午她出了一趟门。先去银行办了一张卡，存进两万联邦币，又绕到街角那家蛋糕店。那是星瑾小时候最喜欢的店，橱窗换过了，招牌还是原来那块。她订了一个草莓蛋糕，店员问要不要写字，她想了半天，写了“给星瑾”。',
+        '回家前，她在楼道的镜子里把淡金色的长发拢进帽子，重新罩上滤镜。哥哥的样子回来了。',
+        '晚上七点，星瑾进门，看见桌上的蛋糕，和压在蛋糕旁边的那张卡。',
+        '“这是什么？”',
+        '“零花钱。”星瑕说，“以后想买什么就买，不够再跟我说。”',
+        '星瑾没去碰那张卡。她看着蛋糕上的字，看了很久。',
+        '“你以为钱能买到什么？”',
+        '“我不是——”',
+        '“你走的那几年，一个电话都没有。”她的声音很平，“现在回来了，给我两万块，就当什么都没发生过？”',
+        '她回了房间，门又关上了。蛋糕在桌上放到半夜，奶油塌了一角。屋里忽然冷了下来，星瑕忽然觉得桌上的卡刺眼，忽然连那块招牌的样子也记不清了。',
+        '星瑕坐在餐桌边，手机亮了一下，是消费提醒：余额 19,800。',
+        '她这才想起来，蛋糕店的价目表，她根本没看。'
+      ],
+      notes: [
+        { k: 'seed', q: '淡金色的长发拢进帽子', text: '埋下' },
+        { k: 'seed', q: '压在蛋糕旁边的那张卡', text: '埋下，第 3 章回收' },
+        { k: 'seed', q: '星瑾没去碰那张卡', text: '提到，第 3 章回收' },
+        { k: 'sec', q: '你走的那几年，一个电话都没有', text: '星瑾以为哥哥那几年不想回家，也不想管她' }
+      ]
+    },
+    4: {
+      id: 4, no: '04', vol: '第二卷 · 穹顶之下', title: '家长会与旧账（密集段）',
+      beats: [
+        ['星瑕罩好认知滤镜去开家长会', true],
+        ['走廊里撞见魔法少女部旧部下沈砚', true],
+        ['联邦档案与星灵异动被重提', true],
+        ['彗把魔偶派到了青石巷口', true]
+      ],
+      defaultPara: 3,
+      paras: [
+        '家长会定在周五下午。<ruby>星瑕<rt>xīng xiá</rt></ruby>提前一小时罩好认知滤镜，站在星家的玄关里，把《如何做个好哥哥》压回桌角，又摸了摸口袋里的银怀表。',
+        '“你真要去？”彗的消息跳出来，“魔偶借你一只，替你坐着。旧钟楼那边今早刚报了旧纪魔兽的残迹，星灵都惊动了。”',
+        '“不用魔偶。”星瑕回她，“是星瑾的家长会，不是对策委员会的听证会，也不是星辉议会的述职。”',
+        '走廊尽头忽然静了下来。沈砚站在三楼窗边，臂弯里搭着魔法少女部的灰大衣，目光先落到星瑕袖口，又扫过她手里那张卡。“您是星瑾的家长？联邦的档案里，星家只剩两个人，一个是星瑾，一个是星瑕。”',
+        '星瑕忽然停住脚，指节微微收紧。三年前签下星辉契约时，周明远就是这样把尾音压低；如今沈砚站在蓝星最普通的教学楼里，语调竟和当年在青石巷拦住夜栖鸟时一模一样。',
+        '“档案该更新了。”星瑕说，声音很平，“街角蛋糕店都换过两回橱窗了，对策委员会倒还翻着旧账。”',
+        '“对策委员会只认印章。”沈砚笑了笑，忽然抬手敲了敲银怀表，“蓝星表层风平浪静，星辉议会却在查旧钟楼的星灵波动。他们怀疑那只逃出去的魔偶，正藏在星家。”',
+        '认知滤镜在眉心微微发烫。星瑕数着呼吸，一下，两下。教室门忽然开了，星瑾探出头，看看星瑕，又看看沈砚。',
+        '“哥哥，你们认识？”',
+        '“不认识。”星瑕说。',
+        '“认识。”沈砚说。',
+        '星瑾没再问。她把成绩单塞给星瑕，转身回了教室。手机在掌心震了一下，是彗发来的消息：“魔偶已经过了青石巷，就在旧钟楼后面候着。你若拆了认知滤镜，十秒就能换位。”'
+      ],
+      notes: [
+        { k: 'seed', q: '旧纪魔兽的残迹', text: '埋下，第 7 章回收' },
+        { k: 'sec', q: '一个是星瑾，一个是星瑕', text: '沈砚已认出身份，别让星瑾听见' },
+        { k: 'sec', q: '哥哥，你们认识', text: '星瑾还不知道哥哥就是星瑕' },
+        { k: 'seed', q: '魔偶已经过了青石巷', text: '提到，第 5 章回收' }
+      ]
+    }
+  };
+
+  /* =========================================================================
+   * 应用状态与持久化
+   * ========================================================================= */
+  const LS_KEY = 'nb-w76-palette-b-v1';
+  function defaultState() {
+    return {
+      dark: false,
+      chap: 2,
+      sideOpen: true,
+      remOn: true,
+      mkAll: true,
+      toggles: { nm: true, dl: true, rp: true, rem: true },
+      only: null,
+      presetId: 'yancai',
+      density: 100,       // 60 ~ 140
+      restDim: 0.72,      // 1 | 0.72 | 0.48
+      overrides: { light: {}, dark: {} },
+      userPresets: [],    // [{ id, name, baseId, light, dark, density }]
+      curPara: 3,
+      winOpen: false,
+      winPage: 'palette',
+      mpOpen: false,
+      demoSel: false,
+      specSel: false,
+      cvd: false
+    };
+  }
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return defaultState();
+      const s = JSON.parse(raw);
+      return Object.assign(defaultState(), s, {
+        toggles: Object.assign({ nm: true, dl: true, rp: true, rem: true }, s.toggles || {}),
+        overrides: Object.assign({ light: {}, dark: {} }, s.overrides || {}),
+        userPresets: Array.isArray(s.userPresets) ? s.userPresets : []
+      });
+    } catch { return defaultState(); }
+  }
+  function saveState() {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({
+        dark: S.dark, chap: S.chap, sideOpen: S.sideOpen, remOn: S.remOn, mkAll: S.mkAll,
+        toggles: S.toggles, presetId: S.presetId, density: S.density, restDim: S.restDim,
+        overrides: S.overrides, userPresets: S.userPresets
+      }));
+    } catch {}
+  }
+
+  let S = loadState();
+  let ML = [];
+  let pickerState = null;
+
+  function allPresets() { return [...BUILTIN, ...S.userPresets]; }
+  function basePreset(id = S.presetId) { return allPresets().find(p => p.id === id) || BUILTIN[0]; }
+  function modeKey() { return S.dark ? 'dark' : 'light'; }
+  function hasOverrides(mode) {
+    if (mode) return Object.keys(S.overrides[mode] || {}).length > 0;
+    return Object.keys(S.overrides.light).length > 0 || Object.keys(S.overrides.dark).length > 0;
+  }
+
+  /* 计算某个预设在指定明暗模式下的生效色板 */
+  function resolvePalette(preset, mode, overridesObj, densityPct = S.density) {
+    const src = preset[mode];
+    const ov = overridesObj || {};
+    const k = densityPct / 100;
+    const out = { a: {} };
+    for (const r of ROLE_META) {
+      out[r.key] = ov[r.key] || src[r.key];
+      if (r.kind === 'bg') {
+        const baseA = src.a[r.key];
+        const maxA = mode === 'dark' ? 0.54 : 0.42;
+        out.a[r.key] = clamp(baseA * k, 0.06, maxA);
+      }
+    }
+    return out;
+  }
+
+  function currentPalette(mode = modeKey()) {
+    return resolvePalette(basePreset(), mode, S.overrides[mode], S.density);
+  }
+
+  function applyThemeVars() {
+    document.documentElement.toggleAttribute('data-dark', S.dark);
+    const pal = currentPalette();
+    const st = document.documentElement.style;
+    for (const k of ['per', 'pla', 'org', 'obj', 'spe', 'oth']) {
+      st.setProperty(`--mk-${k}`, pal[k]);
+      st.setProperty(`--mk-${k}-a`, `${(pal.a[k] * 100).toFixed(1)}%`);
+    }
+    st.setProperty('--mk-dlg', pal.dlg);
+    st.setProperty('--mk-seed', pal.seed);
+    st.setProperty('--mk-sec', pal.sec);
+    st.setProperty('--mk-rep', pal.rep);
+    st.setProperty('--mk-sel', rgbaFromHex(pal.sel, S.dark ? 0.33 : 0.22));
+    st.setProperty('--mk-rest-dim', String(S.restDim));
+    $('#paper').classList.toggle('cvd-deutan', S.cvd);
+  }
+
+  /* =========================================================================
+   * 扫描正文区间（零 DOM 修改，完全支持 <ruby> 节点，只匹配正文 textNode）
+   * ========================================================================= */
+  const wseg = globalThis.Intl?.Segmenter ? new Intl.Segmenter('zh', { granularity: 'word' }) : null;
+
+  function getProseText(p) {
+    let s = '';
+    const walk = node => {
+      for (const ch of node.childNodes) {
+        if (ch.nodeType === 3) s += ch.data;
+        else if (ch.nodeType === 1 && ch.tagName !== 'RT' && ch.tagName !== 'RP') walk(ch);
+      }
+    };
+    walk(p);
+    return s;
+  }
+
+  function makeProseRange(p, a, b) {
+    const r = document.createRange();
+    let s = 0, started = false, done = false;
+    const walk = node => {
+      for (const ch of node.childNodes) {
+        if (done) return;
+        if (ch.nodeType === 3) {
+          const len = ch.data.length;
+          if (!started && s + len > a) { r.setStart(ch, a - s); started = true; }
+          if (started && s + len >= b) { r.setEnd(ch, b - s); done = true; return; }
+          s += len;
+        } else if (ch.nodeType === 1 && ch.tagName !== 'RT' && ch.tagName !== 'RP') {
+          walk(ch);
+        }
+      }
+    };
+    walk(p);
+    return done ? r : null;
+  }
+
+  function scanProse() {
+    const ps = [...$('#prose').children];
+    const wordMap = new Map();
+    for (const e of ENTITIES) {
+      wordMap.set(e.n, e);
+      for (const al of e.a) wordMap.set(al, e);
+    }
+    const keys = [...wordMap.keys()].sort((a, b) => b.length - a.length);
+    const out = [], toks = [];
+    let base = 0;
+
+    ps.forEach((pEl, pi) => {
+      const t = getProseText(pEl);
+      const nh = [], dq = [];
+      const rx = /“([^”]*)(”|$)/g;
+      let m;
+      while ((m = rx.exec(t))) {
+        if (m[1]) {
+          dq.push([m.index + 1, m.index + 1 + m[1].length]);
+          out.push({ k: 'dl', p: pi, a: m.index + 1, b: m.index + 1 + m[1].length, t: m[1] });
+        }
+      }
+      for (let i = 0; i < t.length; i++) {
+        const bad = NOT_NAME.find(w => t.startsWith(w, i));
+        if (bad) { i += bad.length - 1; continue; }
+        const w = keys.find(w => t.startsWith(w, i));
+        if (w) {
+          const item = { k: 'nm', p: pi, a: i, b: i + w.length, t: w, e: wordMap.get(w) };
+          out.push(item); nh.push(item);
+          i += w.length - 1;
+        }
+      }
+      const free = (a, b) => !nh.some(x => x.a < b && x.b > a);
+      if (wseg) {
+        for (const seg of wseg.segment(t)) {
+          const w = seg.segment;
+          if (seg.isWordLike && w.length > 1 && /^[\u4e00-\u9fff]+$/.test(w) && free(seg.index, seg.index + w.length) && !STOP.has(w) && !/^(.)\1$/.test(w)) {
+            toks.push({ t: w, o: base + seg.index, p: pi, a: seg.index, b: seg.index + w.length });
+          }
+        }
+      }
+      base += t.length;
+    });
+
+    const by = {};
+    toks.sort((a, b) => a.o - b.o).forEach(k => {
+      const l = (by[k.t] ??= []);
+      l.push(k);
+      const near = l.filter(x => k.o - x.o <= 160);
+      if (near.length >= 3) out.push({ k: 'rp', p: k.p, a: k.a, b: k.b, t: k.t });
+    });
+
+    ML = out;
+  }
+
+  function isKindVisible(k) {
+    if (!S.mkAll) return false;
+    if (S.only && S.only !== k) return false;
+    return !!S.toggles[k];
+  }
+
+  function getActiveSelectionRange() {
+    if (S.demoSel) {
+      const ps = [...$('#prose').children];
+      const pi = Math.min(S.curPara, ps.length - 1);
+      const p = ps[pi];
+      if (!p) return null;
+      const t = getProseText(p);
+      return makeProseRange(p, 0, Math.min(t.length, 24));
+    }
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    const r = sel.getRangeAt(0);
+    return $('#prose').contains(r.commonAncestorContainer) ? r : null;
+  }
+
+  function rangeOverlaps(a, b) {
+    if (!a || !b) return false;
+    try {
+      return a.compareBoundaryPoints(Range.END_TO_START, b) < 0 && a.compareBoundaryPoints(Range.START_TO_END, b) > 0;
+    } catch { return false; }
+  }
+
+  function paintMarks() {
+    const pr = $('#prose');
+    const L = $('#mk');
+    const o = $('#sheetp').getBoundingClientRect();
+    const ps = [...pr.children];
+    const selR = getActiveSelectionRange();
+
+    L.innerHTML = '';
+    const dlgHighlight = globalThis.CSS?.highlights ? new Highlight() : null;
+    if (dlgHighlight) dlgHighlight.priority = -1;
+
+    for (const m of ML) {
+      const p = ps[m.p];
+      if (!p) continue;
+      m.R = makeProseRange(p, m.a, m.b);
+      if (!m.R) continue;
+      if (!isKindVisible(m.k)) continue;
+      if (m.k === 'dl') {
+        if (dlgHighlight) dlgHighlight.add(m.R);
+        continue;
+      }
+      const hiddenBySel = rangeOverlaps(selR, m.R);
+      const rects = [...m.R.getClientRects()].filter(r => r.width > 1);
+      for (const r of rects) {
+        const el = document.createElement('i');
+        const mid = (r.top + r.bottom) / 2 - o.top;
+        const isBg = m.k === 'nm';
+        el.className = (isBg ? `w k-${m.e.k}` : 'rp') + (m.p === S.curPara ? ' on' : '') + (hiddenBySel ? ' sel0' : '');
+        el.style.cssText = `left:${(r.left - o.left).toFixed(1)}px;width:${r.width.toFixed(1)}px;top:${(isBg ? mid - 11.5 : mid + 9.5).toFixed(1)}px;${isBg ? 'height:23px;' : ''}`;
+        L.append(el);
+      }
+    }
+
+    if (globalThis.CSS?.highlights) {
+      if (dlgHighlight && dlgHighlight.size > 0) CSS.highlights.set('dlg', dlgHighlight);
+      else CSS.highlights.delete('dlg');
+
+      if (S.demoSel && selR) {
+        const fh = new Highlight(selR);
+        fh.priority = 2;
+        CSS.highlights.set('fake-sel', fh);
+      } else {
+        CSS.highlights.delete('fake-sel');
+      }
+    }
+
+    paintNotes(selR);
+  }
+
+  function paintNotes(selR) {
+    const inl = $('#inl');
+    const pr = $('#prose');
+    const o = $('#sheetp').getBoundingClientRect();
+    const ch = CHAPTERS[S.chap];
+    const showRem = S.remOn && isKindVisible('rem');
+    $('#ws').classList.toggle('norem', !showRem);
+    inl.innerHTML = '';
+    if (!showRem) return;
+
+    const ps = [...pr.children];
+    const rows = {};
+
+    (ch.notes || []).forEach((n, idx) => {
+      let r = null, pi = -1;
+      for (let i = 0; i < ps.length; i++) {
+        const t = getProseText(ps[i]);
+        const pos = t.indexOf(n.q);
+        if (pos >= 0) { r = makeProseRange(ps[i], pos, pos + n.q.length); pi = i; break; }
+      }
+      if (!r) return;
+      const rects = [...r.getClientRects()].filter(x => x.width > 1);
+      if (!rects.length) return;
+      const hiddenBySel = rangeOverlaps(selR, r);
+      const g = document.createElement('div');
+      g.className = (n.k === 'sec' ? 'nk ' : '') + (pi === S.curPara ? 'on' : '');
+      for (const x of rects) {
+        const line = document.createElement('i');
+        line.className = (n.k === 'sec' ? 'nk' : '') + (hiddenBySel ? ' sel0' : '');
+        line.style.cssText = `left:${(x.left - o.left).toFixed(1)}px;top:${((x.top + x.bottom) / 2 - o.top + 10.5).toFixed(1)}px;width:${x.width.toFixed(1)}px`;
+        g.append(line);
+      }
+      const z = rects.at(-1);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = n.text;
+      btn.dataset.a = 'noteclick';
+      btn.dataset.v = idx;
+      g.append(btn);
+      inl.append(g);
+
+      const y = Math.round((z.top + z.bottom) / 2 - o.top + 12);
+      btn.style.top = y + 'px';
+      (rows[y] ??= []).push({ b: btn, x: z.left - o.left, w: btn.offsetWidth });
+    });
+
+    const maxW = pr.offsetWidth;
+    for (const l of Object.values(rows)) {
+      l.sort((a, b) => a.x - b.x);
+      let cursor = 0;
+      for (const it of l) {
+        it.x = Math.max(it.x, cursor);
+        cursor = it.x + it.w + 8;
+      }
+      let right = maxW + 4;
+      for (const it of [...l].reverse()) {
+        it.x = Math.min(it.x, right - it.w);
+        right = it.x - 8;
+      }
+      for (const it of l) it.b.style.left = Math.max(0, it.x) + 'px';
+    }
+  }
+
+  /* =========================================================================
+   * 渲染工作台外壳：演示条、顶栏、目录、标签栏、正文
+   * ========================================================================= */
+  function renderDemo() {
+    const db = (a, t, on, v = '') =>
+      `<button type="button" data-a="${a}" ${v !== '' ? `data-v="${v}"` : ''} ${on != null ? `aria-pressed="${!!on}"` : ''}>${t}</button>`;
+    const curName = basePreset().name;
+    $('#demo').innerHTML = `
+      <span class="dtag">演示条</span>
+      <div class="dg"><span class="dlb">样本</span>${db('chap', '第 1 章', S.chap === 1, 1)}${db('chap', '第 2 章', S.chap === 2, 2)}${db('chap', '密集段', S.chap === 4, 4)}</div>
+      <span class="dsep"></span>
+      <div class="dg"><span class="dlb">预设</span>${BUILTIN.map(p => db('preset', p.name, S.presetId === p.id && !hasOverrides(), p.id)).join('')}${S.userPresets.map(p => db('preset', p.name, S.presetId === p.id && !hasOverrides(), p.id)).join('')}</div>
+      <span class="dsep"></span>
+      <div class="dg"><span class="dlb">浓淡</span>${db('dens', '淡', S.density === 70, 70)}${db('dens', '适中', S.density === 100, 100)}${db('dens', '浓', S.density === 135, 135)}</div>
+      <span class="dsep"></span>
+      <div class="dg">${db('dark', '亮色', !S.dark, '0')}${db('dark', '暗色', S.dark, '1')}</div>
+      <span class="dsep"></span>
+      <div class="dg">${db('togglemp', 'A 弹层', S.mpOpen)}${db('openwin', '设置 · 正文配色', S.winOpen)}${db('demosel', '模拟选中', S.demoSel)}${db('cvd', '绿弱校验', S.cvd)}</div>
+      <div class="dg dend">${db('resetall', '复位', null)}</div>
+    `;
+  }
+
+  function renderTop() {
+    const scenes = [['writing', '写作', 'feather'], ['canon', '设定', 'book-marked'], ['cause', '因果', 'network'], ['arrange', '编排', 'columns-3'], ['agent', 'Agent', 'sparkles']];
+    $('#top').innerHTML = `
+      <div class="tg">
+        <button class="tb ic" data-a="toggleside" aria-label="切换目录" title="切换目录">${ic('menu')}</button>
+        <button class="tb bookbtn" data-a="noop" title="《星瑕》"><i class="bookspine"></i><span>星瑕</span></button>
+      </div>
+      <div class="vs" role="radiogroup" aria-label="工作场景">
+        ${scenes.map(([k, t, i]) => `<button class="tb" role="radio" aria-checked="${k === 'writing'}" data-a="scene" data-v="${k}">${ic(i)}${t}</button>`).join('')}
+      </div>
+      <div class="tg end">
+        <button class="tb" data-a="togglerem" aria-pressed="${S.remOn}" title="开关行下写作提醒">${ic('highlighter')}<span>写作提醒</span></button>
+        <span class="gapx"></span>
+        <button class="tb ic" data-a="toggledark" aria-label="切换明暗" title="切换明暗">${ic(S.dark ? 'sun' : 'moon')}</button>
+        <button class="tb ic" data-a="openwin" aria-pressed="${S.winOpen}" aria-label="软件设置" title="软件设置 · 正文配色">${ic('settings')}</button>
+      </div>
+    `;
+  }
+
+  function renderDir() {
+    $('#ws').classList.toggle('noside', !S.sideOpen);
+    const chList = [CHAPTERS[1], CHAPTERS[2], CHAPTERS[4]];
+    const v1 = chList.slice(0, 2), v2 = chList.slice(2);
+    const cardHtml = c => {
+      const cur = c.id === S.chap;
+      const wCount = c.paras.join('').replace(/<[^>]+>/g, '').length;
+      return `<button class="cc" data-a="chap" data-v="${c.id}" aria-current="${cur}">
+        <div class="cc-top"><span class="cc-no num">${c.no}</span><span class="cc-t ell">${esc(c.title)}</span></div>
+        <div class="cc-meta num"><span>${wCount} 字</span><span>·</span><span>${c.beats.length} 拍</span></div>
+        ${cur ? `<ul class="cc-beats">${c.beats.map(([t, d]) => `<li class="${d ? '' : 'todo'}"><span>${esc(t)}</span></li>`).join('')}</ul>` : ''}
+      </button>`;
+    };
+    const totalW = chList.reduce((a, c) => a + c.paras.join('').replace(/<[^>]+>/g, '').length, 0);
+    $('#dir').innerHTML = `
+      <div class="ph">
+        <h2>目录</h2>
+        <small class="num">3 章</small>
+        <button class="ib" data-a="toggleside" aria-label="收起目录" title="收起目录">${ic('panel-left')}</button>
+      </div>
+      <div id="dsc">
+        <div class="vol-h"><b>第一卷 · 伪装日常</b><span class="num">2 章</span></div>
+        ${v1.map(cardHtml).join('')}
+        <div class="vol-h"><b>第二卷 · 穹顶之下</b><span class="num">密集样本</span></div>
+        ${v2.map(cardHtml).join('')}
+      </div>
+      <div class="dir-ft num"><span>全书 ${totalW} 字</span><span>今日 335 字</span></div>
+    `;
+  }
+
+  function renderStrip() {
+    const chList = [CHAPTERS[1], CHAPTERS[2], CHAPTERS[4]];
+    const pName = hasOverrides() ? '自定义' : basePreset().name;
+    $('#strip').innerHTML = `
+      <button class="ib opn" data-a="toggleside" aria-label="展开目录" title="展开目录">${ic('panel-left')}</button>
+      ${chList.map(c => `<button class="tab" role="tab" aria-selected="${c.id === S.chap}" data-a="chap" data-v="${c.id}">${ic('file-text')}<span class="ell">${esc(c.title)}</span></button>`).join('')}
+      <div class="strip-rt">
+        <button class="abtn ${S.mkAll ? '' : 'off'}" id="abtn" data-a="togglemp" aria-haspopup="dialog" aria-expanded="${S.mpOpen}" title="正文标记与配色">
+          <span class="aglyph">A</span><span class="apname">${esc(pName)}</span>
+        </button>
+        <button class="ib" data-a="noop" aria-label="左右分屏" title="左右分屏">${ic('columns-2')}</button>
+        <button class="ib" data-a="noop" aria-label="批注" title="批注">${ic('message-square-text')}</button>
+        <button class="ib" data-a="openwin" aria-label="正文配色设置" title="打开正文配色设置">${ic('ellipsis')}</button>
+      </div>
+    `;
+  }
+
+  function renderProse() {
+    const ch = CHAPTERS[S.chap];
+    const pr = $('#prose');
+    pr.innerHTML = ch.paras.map((html, i) => {
+      const isDlg = html.startsWith('“');
+      return `<p class="${i === 0 ? 'first' : ''} ${isDlg ? 'dlg-line' : ''}" data-p="${i}">${html}</p>`;
+    }).join('');
+    S.curPara = clamp(ch.defaultPara, 0, ch.paras.length - 1);
+    scanProse();
+    paintMarks();
+  }
+
+  /* =========================================================================
+   * 标签栏「A」快速弹层
+   * ========================================================================= */
+  function presetMiniCard(p, selected) {
+    const pal = resolvePalette(p, modeKey(), null, S.density);
+    const perBg = rgbaFromHex(pal.per, pal.a.per);
+    const plaBg = rgbaFromHex(pal.pla, Math.min(0.65, pal.a.pla * 1.45));
+    const orgBg = rgbaFromHex(pal.org, Math.min(0.6, pal.a.org * 1.45));
+    return `<button type="button" class="mp-pcard" role="radio" aria-checked="${selected}" data-a="preset" data-v="${p.id}">
+      <div class="mp-mini"><span class="mb" style="background:${perBg}">星瑕</span><span class="mq">“<span class="md" style="color:${pal.dlg}">钱</span>”</span></div>
+      <div class="mp-mini-sub"><i style="width:42%;background:${plaBg}"></i><i style="width:28%;background:${orgBg}"></i><i style="width:20%;background:${pal.seed};opacity:.78"></i></div>
+      <div class="mp-pname"><span>${esc(p.name)}</span></div>
+    </button>`;
+  }
+
+  function renderMp() {
+    let el = $('#mp');
+    if (!S.mpOpen) {
+      el?.remove();
+      $('#abtn')?.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'mp';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-label', '正文标记与配色');
+      document.body.append(el);
+    }
+    const counts = { nm: 0, dl: 0, rp: 0, rem: (CHAPTERS[S.chap].notes || []).length };
+    for (const m of ML) if (m.k in counts) counts[m.k]++;
+
+    const mod = hasOverrides();
+    const rows = [
+      { k: 'nm', t: '设定名词', g: '<span class="gb">星瑾</span>', c: `${counts.nm} 处` },
+      { k: 'dl', t: '对话', g: '“<span class="gd">你好</span>”', c: `${counts.dl} 处` },
+      { k: 'rp', t: '重复用词', g: '<span class="gr">忽然</span>', c: `${counts.rp} 处` },
+      { k: 'rem', t: '写作提醒', g: '<span class="gs">埋下</span>', c: `${counts.rem} 条` }
+    ];
+
+    const customChips = [];
+    for (const up of S.userPresets) {
+      const pal = resolvePalette(up, modeKey(), null, S.density);
+      const sel = S.presetId === up.id && !mod;
+      customChips.push(`<button type="button" class="mp-chip" role="radio" aria-checked="${sel}" data-a="preset" data-v="${up.id}">
+        <span class="swatch2" style="background:linear-gradient(90deg,${rgbaFromHex(pal.per, 0.55)} 0 55%,${pal.dlg} 55% 100%)"></span>${esc(up.name)}
+      </button>`);
+    }
+    if (mod) {
+      const pal = currentPalette();
+      customChips.push(`<button type="button" class="mp-chip" role="radio" aria-checked="true" data-a="openwin">
+        <span class="swatch2" style="background:linear-gradient(90deg,${rgbaFromHex(pal.per, 0.55)} 0 55%,${pal.dlg} 55% 100%)"></span>自己的（基于${esc(basePreset().name)}）
+      </button>`);
+    }
+
+    el.innerHTML = `
+      <div class="mp-hd">
+        <b>正文标记</b>
+        <button type="button" class="sw" role="switch" aria-checked="${S.mkAll}" aria-label="显示正文标记" data-a="mkall"></button>
+      </div>
+      <div class="mp-sec-label">
+        <span>配色预设</span>
+        ${mod ? `<button type="button" class="lk" data-a="resetov">还原为${esc(basePreset().name)}</button>` : `<span>${S.dark ? '暗色' : '亮色'}纸面</span>`}
+      </div>
+      <div class="mp-presets" role="radiogroup" aria-label="快捷切换配色预设">
+        ${BUILTIN.map(p => presetMiniCard(p, S.presetId === p.id && !mod)).join('')}
+      </div>
+      ${customChips.length ? `<div class="mp-custom-row" role="radiogroup" aria-label="自建配色">${customChips.join('')}</div>` : ''}
+      <div class="mp-slider">
+        <div class="sl-head"><span>底色浓淡</span><span class="val num">${S.density}%</span></div>
+        <div class="sl-wrap"><input type="range" class="nb-range" min="60" max="140" step="5" value="${S.density}" data-i="density" aria-label="底色浓淡"></div>
+        <div class="sl-ticks">
+          <button type="button" class="${S.density === 70 ? 'at' : ''}" data-a="dens" data-v="70">淡</button>
+          <button type="button" class="${S.density === 100 ? 'at' : ''}" data-a="dens" data-v="100">适中</button>
+          <button type="button" class="${S.density === 135 ? 'at' : ''}" data-a="dens" data-v="135">浓</button>
+        </div>
+      </div>
+      <div class="mp-div"></div>
+      ${rows.map(r => {
+        const on = isKindVisible(r.k);
+        return `<div class="mp-row ${on ? '' : 'off'}">
+          <button type="button" data-a="mktog" data-v="${r.k}" aria-pressed="${on}">
+            <span class="mp-gl">${r.g}</span>
+            <span class="mp-nm">${r.t}</span>
+            <span class="mp-cnt num">${on ? r.c : '已隐藏'}</span>
+          </button>
+          <button type="button" class="mp-only" data-a="mkonly" data-v="${r.k}" aria-pressed="${S.only === r.k}">只看</button>
+        </div>`;
+      }).join('')}
+      <div class="mp-div"></div>
+      <button type="button" class="mp-foot" data-a="openwin">
+        ${ic('palette')}<span>配色与详细设置…</span><span class="arr">${ic('chevron-right')}</span>
+      </button>
+    `;
+
+    const at = $('#abtn');
+    if (at) {
+      at.setAttribute('aria-expanded', 'true');
+      const r = at.getBoundingClientRect();
+      el.style.left = clamp(r.right - 344, 8, innerWidth - 352) + 'px';
+      el.style.top = (r.bottom + 6) + 'px';
+    }
+  }
+
+  /* =========================================================================
+   * 软件设置窗口 · 正文配色页
+   * ========================================================================= */
+  function presetSpecimenCard(p, selected, deletable = false) {
+    const mode = modeKey();
+    const pal = resolvePalette(p, mode, null, S.density);
+    const bg = k => rgbaFromHex(pal[k], pal.a[k]);
+    return `<div style="position:relative">
+      <button type="button" class="pcard" style="width:100%" role="radio" aria-checked="${selected}" data-a="preset" data-v="${p.id}">
+        <div class="pcard-hd">
+          <b>${esc(p.name)}</b>
+          <small class="ell">${esc(p.note || '自存方案')}</small>
+          <span class="pcard-chk">${ic('check')}</span>
+        </div>
+        <div class="pcard-sample">
+          <div><span class="pm" style="background:${bg('per')}">星瑕</span>绕去<span class="pm" style="background:${bg('pla')}">蛋糕店</span>，放下<span class="pm" style="background:${bg('obj')}">那张卡</span>，避开<span class="pm" style="background:${bg('org')}">对策委员会</span>。</div>
+          <div>“<span class="pd" style="color:${pal.dlg}"><span class="pa" style="border-bottom:1.5px solid ${pal.seed}">想买什么就买<span style="color:${pal.seed}">埋下，第 3 章</span></span>。</span>”<span class="pm" style="background:${bg('per')}">星瑾</span><span class="pa" style="border-bottom:1.5px dashed ${pal.sec}">神情冷淡<span style="color:${pal.sec}">以为不想回家</span></span>。</div>
+        </div>
+      </button>
+      ${deletable ? `<button type="button" class="pcard-del" data-a="delpreset" data-v="${p.id}" aria-label="删除 ${esc(p.name)}" title="删除这套配色">${ic('trash-2')}</button>` : ''}
+    </div>`;
+  }
+
+  function contrastLabel(role, hex, pal, mode) {
+    const paperRgb = hexToRgb(PAPER[mode]);
+    const inkRgb = hexToRgb(INK[mode]);
+    if (role.kind === 'bg') {
+      const mixed = blend(hex, PAPER[mode], pal.a[role.key]);
+      const c = contrastRatio(inkRgb, mixed);
+      const ok = c >= 7;
+      return { text: `字墨对比 ${c.toFixed(1)}:1`, ok, tip: ok ? '符合 >= 7:1' : '低于 7:1，建议调轻或换色' };
+    }
+    if (role.kind === 'fg' || role.kind === 'ann-seed' || role.kind === 'ann-sec') {
+      const c = contrastRatio(hexToRgb(hex), paperRgb);
+      const ok = c >= 4.5;
+      return { text: `对纸面 ${c.toFixed(1)}:1`, ok, tip: ok ? '符合 >= 4.5:1' : '低于 4.5:1，偏淡' };
+    }
+    if (role.kind === 'sel') {
+      const mixed = blend(hex, PAPER[mode], mode === 'dark' ? 0.33 : 0.22);
+      const c = contrastRatio(inkRgb, mixed);
+      return { text: `选中对比 ${c.toFixed(1)}:1`, ok: c >= 7, tip: '' };
+    }
+    return { text: '行下点线', ok: true, tip: '' };
+  }
+
+  function colorRowHtml(r, pal, basePal, mode) {
+    const hex = pal[r.key];
+    const isMod = !!(S.overrides[mode] && S.overrides[mode][r.key]);
+    const cr = contrastLabel(r, hex, pal, mode);
+
+    let demoHtml = '';
+    if (r.kind === 'bg') {
+      demoHtml = `<span class="sample-pill" style="background:${rgbaFromHex(hex, pal.a[r.key])}">${r.sample}</span>`;
+    } else if (r.kind === 'fg') {
+      demoHtml = `<span style="margin-left:-0.45em">“<span style="color:${hex}">${r.sample.slice(1, -1)}</span>”</span>`;
+    } else if (r.kind === 'ann-seed') {
+      demoHtml = `<span style="border-bottom:1.5px solid ${hex};padding-bottom:1px">那张卡</span> <span style="font:500 11.5px var(--font-ui);color:${hex}">${r.sample}</span>`;
+    } else if (r.kind === 'ann-sec') {
+      demoHtml = `<span style="border-bottom:1.5px dashed ${hex};padding-bottom:1px">你走的那几年</span> <span style="font:500 11.5px var(--font-ui);color:${hex}">${r.sample}</span>`;
+    } else if (r.kind === 'rep') {
+      demoHtml = `<span style="padding-bottom:3px;background:radial-gradient(circle at 1.5px 1.5px,${hex} 1.15px,transparent 1.5px) 0 100%/5px 3px repeat-x">${r.sample}</span>`;
+    } else if (r.kind === 'sel') {
+      demoHtml = `<span class="sample-pill" style="background:${rgbaFromHex(hex, mode === 'dark' ? 0.33 : 0.22)};border-radius:3px">${r.sample}</span>`;
+    }
+
+    return `<div class="crow ${isMod ? 'mod' : ''}" id="crow-${r.key}">
+      <div class="crow-name"><span>${r.label}</span>${r.tier ? `<span class="crow-tier">${r.tier}</span>` : ''}</div>
+      <div class="crow-demo">${demoHtml}<span class="cr-pill num ${cr.ok ? '' : 'warn'}" title="${cr.tip}">${cr.text}${cr.ok ? '' : ' · 偏低'}</span></div>
+      <div class="crow-ops">
+        <button type="button" class="crow-reset" data-a="resetone" data-v="${r.key}" title="还原为 ${esc(basePreset().name)} 的颜色">还原</button>
+        <button type="button" class="swatch-btn" data-a="pickcolor" data-v="${r.key}" aria-label="修改${r.label}颜色">
+          <span class="chip" style="background:${hex}"></span><span>${hex.toUpperCase()}</span>
+        </button>
+      </div>
+    </div>`;
+  }
+
+  function renderSettings() {
+    const win = $('#win');
+    $('#scrim').classList.toggle('on', S.winOpen);
+    win.hidden = !S.winOpen;
+    if (!S.winOpen) { closePicker(); return; }
+
+    const nav = [
+      ['look', '外观', 'palette', '#4a7fb5'],
+      ['write', '写作与编辑', 'pen-tool', '#57534c'],
+      ['palette', '正文配色', 'highlighter', '#b35c44'],
+      ['shelf', '书架与新作品', 'library', '#8c7250'],
+      0,
+      ['models', '服务商与模型', 'box', '#7b6fa8'],
+      ['plug', '插件', 'puzzle', '#9a7a3e']
+    ];
+
+    const mode = modeKey();
+    const base = basePreset();
+    const pal = currentPalette(mode);
+    const mod = hasOverrides();
+    const modCurMode = hasOverrides(mode);
+
+    const bgStyle = k => `background:${rgbaFromHex(pal[k], pal.a[k])}`;
+    const selCls = S.specSel ? 'sel-hide' : '';
+
+    const palettePage = `
+      <!-- 实时纸面样张 -->
+      <section class="ssec">
+        <div class="specimen-stage">
+          <div class="spec-bar">
+            <span class="spec-badge">
+              ${mod ? '<i class="dot-mod"></i>' : ''}
+              <b>${mod ? '自己的' : esc(base.name)}</b>
+              <span>${mod ? `基于 ${esc(base.name)} 改动` : (S.userPresets.some(u => u.id === base.id) ? '自存方案' : esc(base.note))}</span>
+            </span>
+            <div class="spec-tools">
+              <button type="button" class="btn sm ghost" data-a="specsel" aria-pressed="${S.specSel}">${S.specSel ? '取消选中演示' : '看选中效果'}</button>
+              ${mod ? `<button type="button" class="btn sm" data-a="resetov">${ic('rotate-ccw')}还原</button><button type="button" class="btn sm p" data-a="opensave">${ic('plus')}存为一套…</button>` : `<button type="button" class="btn sm" data-a="opensave">${ic('plus')}存为新一套…</button>`}
+            </div>
+          </div>
+          <div class="spec-copy">
+            <div class="sp-para">
+              <span class="sp-tag">当前段</span><span class="sp-mk ${selCls}" style="${bgStyle('per')}" data-a="jumpcolor" data-v="per">星瑕</span>罩好<span class="sp-mk ${selCls}" style="${bgStyle('oth')}" data-a="jumpcolor" data-v="oth">认知滤镜</span>，绕去<span class="sp-mk" style="${bgStyle('pla')}" data-a="jumpcolor" data-v="pla">街角蛋糕店</span>，又想起<span class="sp-mk" style="${bgStyle('org')}" data-a="jumpcolor" data-v="org">对策委员会</span>在查<span class="sp-mk" style="${bgStyle('spe')}" data-a="jumpcolor" data-v="spe">星灵</span>与<span class="sp-mk" style="${bgStyle('obj')}" data-a="jumpcolor" data-v="obj">魔偶</span>。
+            </div>
+            <div class="sp-para">
+              <span class="sp-tag">对话</span>“<span class="sp-dlg ${selCls}" data-a="jumpcolor" data-v="dlg">以后想买什么就买。</span>”<span class="sp-mk" style="${bgStyle('per')}" data-a="jumpcolor" data-v="per">星瑾</span><span class="sp-rep" data-a="jumpcolor" data-v="rep">忽然</span>停住，<span class="sp-ann seed" data-a="jumpcolor" data-v="seed">没去碰那张卡<span class="sp-note">埋下，第 3 章回收</span></span>。
+            </div>
+            <div class="sp-para rest" style="margin-top:16px">
+              <span class="sp-tag">其余段</span>“<span class="sp-dlg" data-a="jumpcolor" data-v="dlg"><span class="sp-ann sec" data-a="jumpcolor" data-v="sec">你走的那几年，一个电话都没有<span class="sp-note">星瑾以为哥哥不想回家</span></span>。</span>”<span class="sp-mk" style="${bgStyle('per')}" data-a="jumpcolor" data-v="per">星瑕</span>把<span class="sp-mk" style="${bgStyle('obj')}" data-a="jumpcolor" data-v="obj">银怀表</span>收进袖口。
+            </div>
+          </div>
+          <div class="spec-hint">
+            <span>点上面任意标记词，直接调这一类的颜色</span>
+            <span>当前调整：${S.dark ? '暗色纸面（#26231f）' : '亮色纸面（#fffef8）'}</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 四套预设 -->
+      <section class="ssec">
+        <div class="ssec-hd">
+          <h3>预设方案</h3>
+          <span class="sub">每套自带亮暗两组色值，人物最醒目，其余依次退后</span>
+        </div>
+        <div class="preset-grid" role="radiogroup" aria-label="内置配色预设">
+          ${BUILTIN.map(p => presetSpecimenCard(p, S.presetId === p.id && !mod, false)).join('')}
+        </div>
+        ${S.userPresets.length ? `
+          <div class="ssec-hd" style="margin-top:16px">
+            <h3>我存的</h3>
+            <span class="sub">${S.userPresets.length} 套</span>
+          </div>
+          <div class="user-presets" role="radiogroup" aria-label="自存配色方案">
+            ${S.userPresets.map(p => presetSpecimenCard(p, S.presetId === p.id && !mod, true)).join('')}
+          </div>
+        ` : ''}
+      </section>
+
+      <!-- 浓淡与段落层次 -->
+      <section class="ssec">
+        <div class="ssec-hd"><h3>浓淡与层次</h3></div>
+        <div class="cd">
+          <div class="srow">
+            <div class="srow-l">底色浓淡<small>整体调节设定名词底色深浅，仍保持文字对比不低于 7:1</small></div>
+            <div class="srow-c" style="width:240px;flex-direction:column;align-items:stretch;gap:2px">
+              <div class="sl-head" style="margin-bottom:2px"><span>${S.density <= 80 ? '偏淡' : S.density >= 120 ? '偏浓' : '适中'}</span><span class="val num">${S.density}%</span></div>
+              <input type="range" class="nb-range" min="60" max="140" step="5" value="${S.density}" data-i="density" aria-label="底色浓淡">
+              <div class="sl-ticks">
+                <button type="button" class="${S.density === 70 ? 'at' : ''}" data-a="dens" data-v="70">淡</button>
+                <button type="button" class="${S.density === 100 ? 'at' : ''}" data-a="dens" data-v="100">适中</button>
+                <button type="button" class="${S.density === 135 ? 'at' : ''}" data-a="dens" data-v="135">浓</button>
+              </div>
+            </div>
+          </div>
+          <div class="srow">
+            <div class="srow-l">非光标所在段<small>正在写的那一段保持足色，其余段落自动轻一档</small></div>
+            <div class="srow-c">
+              <div class="cg" role="radiogroup" aria-label="非光标所在段浓淡">
+                <button type="button" role="radio" aria-checked="${S.restDim === 1}" data-a="restdim" data-v="1">同样浓</button>
+                <button type="button" role="radio" aria-checked="${S.restDim === 0.72}" data-a="restdim" data-v="0.72">柔和退轻</button>
+                <button type="button" role="radio" aria-checked="${S.restDim === 0.48}" data-a="restdim" data-v="0.48">明显退后</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 逐类改色：设定名词 -->
+      <section class="ssec">
+        <div class="ssec-hd">
+          <h3>设定名词底色</h3>
+          <span class="sub">改任意一类即转为“自己的”，可单项还原</span>
+          <div class="acts">${modCurMode ? `<button type="button" class="btn sm ghost" data-a="resetmode">还原当前明暗改动</button>` : ''}</div>
+        </div>
+        <div class="cd">
+          ${ROLE_META.filter(r => r.group === 'noun').map(r => colorRowHtml(r, pal, base[mode], mode)).join('')}
+        </div>
+      </section>
+
+      <!-- 逐类改色：对话、行下小字与选区 -->
+      <section class="ssec">
+        <div class="ssec-hd">
+          <h3>对话、行下小字与选区</h3>
+          <span class="sub">对话只改引号内的字，引号随正文；选中时标记自动让位</span>
+        </div>
+        <div class="cd">
+          ${ROLE_META.filter(r => r.group === 'other').map(r => colorRowHtml(r, pal, base[mode], mode)).join('')}
+        </div>
+      </section>
+    `;
+
+    const otherPage = `
+      <div class="other-page">
+        <b>此页沿用现有设置组件</b>
+        本原型只聚焦「正文配色」页面与标签栏「A」弹层的配色交互；点左侧「正文配色」回到本页。
+      </div>
+    `;
+
+    const curTitle = nav.find(x => x && x[0] === S.winPage)?.[1] || '设置';
+    const scrollPrev = $('#wpg')?.scrollTop || 0;
+    win.innerHTML = `
+      <nav class="wn" aria-label="软件设置目录">
+        <div class="wn-hd"><b>软件设置</b><small>所有作品共用</small></div>
+        ${nav.map(x => !x ? '<div class="gp"></div>' : `<button type="button" data-a="winpage" data-v="${x[0]}" ${S.winPage === x[0] ? 'aria-current="page"' : ''}><i class="tl" style="--c:${x[3]}">${ic(x[2])}</i><span>${x[1]}</span></button>`).join('')}
+      </nav>
+      <div class="wcol">
+        <div class="whead">
+          <h2>${esc(curTitle)}</h2>
+          ${S.winPage === 'palette' ? `<div class="mode-sw" role="group" aria-label="预览明暗">
+            <button type="button" class="pill-btn" aria-pressed="${!S.dark}" data-a="dark" data-v="0">${ic('sun')}亮色</button>
+            <button type="button" class="pill-btn" aria-pressed="${S.dark}" data-a="dark" data-v="1">${ic('moon')}暗色</button>
+          </div>` : ''}
+          <button type="button" class="ib wclose" data-a="closewin" aria-label="关闭软件设置">${ic('x')}</button>
+        </div>
+        <div class="wpg" id="wpg">${S.winPage === 'palette' ? palettePage : otherPage}</div>
+      </div>
+    `;
+    if ($('#wpg')) $('#wpg').scrollTop = scrollPrev;
+  }
+
+  /* =========================================================================
+   * 就地调色弹层（点击任意类别的色块打开）
+   * ========================================================================= */
+  function closePicker() {
+    $('#cpick')?.remove();
+    pickerState = null;
+  }
+
+  function openPicker(roleKey, anchorEl) {
+    if (pickerState && pickerState.roleKey === roleKey) { closePicker(); return; }
+    closePicker();
+    const role = ROLE_META.find(r => r.key === roleKey);
+    const mode = modeKey();
+    const pal = currentPalette(mode);
+    const curHex = pal[roleKey];
+    const swatches = role.kind === 'bg' || role.kind === 'sel'
+      ? (mode === 'dark' ? SWATCH_LIB.bgDark : SWATCH_LIB.bgLight)
+      : (mode === 'dark' ? SWATCH_LIB.fgDark : SWATCH_LIB.fgLight);
+
+    const el = document.createElement('div');
+    el.id = 'cpick';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', `调整${role.label}颜色`);
+    pickerState = { roleKey, el };
+
+    const updateInner = hex => {
+      const tempPal = Object.assign({}, pal, { [roleKey]: hex });
+      const cr = contrastLabel(role, hex, tempPal, mode);
+      el.innerHTML = `
+        <div class="cp-title"><b>${role.label}</b><span>${mode === 'dark' ? '暗色' : '亮色'}</span></div>
+        <div class="cp-swatches" role="radiogroup" aria-label="推荐墨水色">
+          ${swatches.map(c => `<button type="button" role="radio" aria-checked="${c.toLowerCase() === hex.toLowerCase()}" style="background:${c}" data-a="setcol" data-v="${c}" aria-label="${c}"></button>`).join('')}
+        </div>
+        <div class="cp-custom">
+          <input type="color" value="${hex}" data-i="colnative" aria-label="自由取色">
+          <input type="text" value="${hex.toUpperCase()}" maxlength="7" data-i="colhex" aria-label="十六进制色值">
+        </div>
+        <div class="cp-cr num ${cr.ok ? '' : 'warn'}"><span>${cr.text}</span><span>${cr.ok ? '可读性通过' : '建议调轻或换色'}</span></div>
+      `;
+    };
+    updateInner(curHex);
+    document.body.append(el);
+
+    const r = anchorEl.getBoundingClientRect();
+    const w = 248, h = el.offsetHeight;
+    el.style.left = clamp(r.right - w, 10, innerWidth - w - 10) + 'px';
+    el.style.top = (r.bottom + 6 + h > innerHeight - 10 ? Math.max(10, r.top - h - 6) : r.bottom + 6) + 'px';
+  }
+
+  function applyCustomColor(roleKey, hex) {
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+    const mode = modeKey();
+    const baseHex = basePreset()[mode][roleKey];
+    if (hex.toLowerCase() === baseHex.toLowerCase()) delete S.overrides[mode][roleKey];
+    else S.overrides[mode][roleKey] = hex.toLowerCase();
+    syncAll();
+    const anchor = $(`#crow-${roleKey} .swatch-btn`);
+    if (pickerState && anchor) {
+      const role = ROLE_META.find(r => r.key === roleKey);
+      const pal = currentPalette(mode);
+      const cr = contrastLabel(role, hex, pal, mode);
+      const crEl = $('#cpick .cp-cr');
+      if (crEl) {
+        crEl.className = `cp-cr num ${cr.ok ? '' : 'warn'}`;
+        crEl.innerHTML = `<span>${cr.text}</span><span>${cr.ok ? '可读性通过' : '建议调轻或换色'}</span>`;
+      }
+      $$('#cpick .cp-swatches button').forEach(b => b.setAttribute('aria-checked', b.dataset.v.toLowerCase() === hex.toLowerCase()));
+    }
+  }
+
+  /* =========================================================================
+   * 存为自己的一套弹窗
+   * ========================================================================= */
+  function openSaveDialog() {
+    closePicker();
+    const ov = $('#save-ov');
+    const suggest = `我的配色 ${S.userPresets.length + 1}`;
+    ov.hidden = false;
+    ov.innerHTML = `
+      <div class="save-dlg" role="dialog" aria-modal="true" aria-label="存为自己的一套配色">
+        <h3>存为自己的一套</h3>
+        <p>会同时保存当前的亮色、暗色色板与浓淡（${S.density}%），之后可在预设和标签栏“A”里随时切换。</p>
+        <input id="save-name" value="${esc(suggest)}" maxlength="12" placeholder="起一个简短的名字，如：青瓷、夜雨" aria-label="配色名称">
+        <div class="err" id="save-err"></div>
+        <div class="ft">
+          <button type="button" class="btn" data-a="closesave">取消</button>
+          <button type="button" class="btn p" data-a="dosave">保存</button>
+        </div>
+      </div>
+    `;
+    const inp = $('#save-name');
+    inp.focus(); inp.select();
+  }
+
+  function closeSaveDialog() {
+    const ov = $('#save-ov');
+    ov.hidden = true;
+    ov.innerHTML = '';
+  }
+
+  function commitSavePreset() {
+    const name = ($('#save-name')?.value || '').trim();
+    const err = $('#save-err');
+    if (!name) { err.textContent = '请先起一个名字'; $('#save-name').focus(); return; }
+    if (allPresets().some(p => p.name === name)) { err.textContent = '已有同名的配色方案'; $('#save-name').focus(); return; }
+    const base = basePreset();
+    const cloneSide = m => {
+      const src = base[m];
+      const ov = S.overrides[m] || {};
+      const res = { a: { ...src.a } };
+      for (const r of ROLE_META) res[r.key] = ov[r.key] || src[r.key];
+      return res;
+    };
+    const np = {
+      id: 'user_' + Date.now(),
+      name,
+      note: `基于${base.name}微调`,
+      light: cloneSide('light'),
+      dark: cloneSide('dark')
+    };
+    S.userPresets.push(np);
+    S.presetId = np.id;
+    S.overrides = { light: {}, dark: {} };
+    closeSaveDialog();
+    syncAll();
+    toast(`已保存配色「${name}」`);
+  }
+
+  /* =========================================================================
+   * 轻提示与统一刷新
+   * ========================================================================= */
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('on'), 2200);
+  }
+
+  function syncAll() {
+    applyThemeVars();
+    saveState();
+    renderDemo();
+    renderTop();
+    renderStrip();
+    paintMarks();
+    renderMp();
+    renderSettings();
+  }
+
+  /* =========================================================================
+   * 动作路由与事件监听
+   * ========================================================================= */
+  const ACTIONS = {
+    chap(v) {
+      S.chap = +v;
+      S.demoSel = false;
+      renderDir();
+      renderStrip();
+      renderProse();
+      renderDemo();
+      renderMp();
+      saveState();
+      $('#paper').scrollTop = 0;
+    },
+    preset(v) {
+      S.presetId = v;
+      S.overrides = { light: {}, dark: {} };
+      closePicker();
+      syncAll();
+    },
+    dens(v) {
+      S.density = +v;
+      syncAll();
+    },
+    restdim(v) {
+      S.restDim = parseFloat(v);
+      syncAll();
+    },
+    dark(v) {
+      S.dark = v === '1';
+      closePicker();
+      syncAll();
+    },
+    toggledark() {
+      S.dark = !S.dark;
+      closePicker();
+      syncAll();
+    },
+    toggleside() {
+      S.sideOpen = !S.sideOpen;
+      renderDir();
+      renderStrip();
+      saveState();
+      setTimeout(paintMarks, 230);
+    },
+    togglerem() {
+      S.remOn = !S.remOn;
+      syncAll();
+    },
+    togglemp() {
+      S.mpOpen = !S.mpOpen;
+      if (S.mpOpen) S.winOpen = false;
+      closePicker();
+      renderDemo();
+      renderSettings();
+      renderMp();
+    },
+    mkall() {
+      S.mkAll = !S.mkAll;
+      syncAll();
+    },
+    mktog(v) {
+      if (!S.mkAll) S.mkAll = true;
+      if (S.only) S.only = S.only === v ? null : v;
+      else S.toggles[v] = !S.toggles[v];
+      syncAll();
+    },
+    mkonly(v) {
+      S.mkAll = true;
+      S.only = S.only === v ? null : v;
+      if (S.only) S.toggles[v] = true;
+      syncAll();
+    },
+    openwin() {
+      S.mpOpen = false;
+      S.winOpen = true;
+      S.winPage = 'palette';
+      renderDemo();
+      renderMp();
+      renderTop();
+      renderSettings();
+    },
+    closewin() {
+      S.winOpen = false;
+      closePicker();
+      renderDemo();
+      renderTop();
+      renderSettings();
+    },
+    winpage(v) {
+      S.winPage = v;
+      closePicker();
+      renderSettings();
+    },
+    demosel() {
+      S.demoSel = !S.demoSel;
+      paintMarks();
+      renderDemo();
+    },
+    specsel() {
+      S.specSel = !S.specSel;
+      renderSettings();
+    },
+    cvd() {
+      S.cvd = !S.cvd;
+      applyThemeVars();
+      renderDemo();
+      toast(S.cvd ? '已开启绿弱（Deuteranopia）模拟，可观察人物与地点区分度' : '已恢复正常色觉视图');
+    },
+    pickcolor(v, el) {
+      openPicker(v, el);
+    },
+    setcol(v) {
+      if (!pickerState) return;
+      const key = pickerState.roleKey;
+      const hexInp = $('#cpick input[type="text"]');
+      const natInp = $('#cpick input[type="color"]');
+      if (hexInp) hexInp.value = v.toUpperCase();
+      if (natInp) natInp.value = v;
+      applyCustomColor(key, v);
+    },
+    jumpcolor(v) {
+      const row = $(`#crow-${v}`);
+      if (!row) return;
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.add('flash');
+      setTimeout(() => row.classList.remove('flash'), 900);
+      setTimeout(() => {
+        const btn = $('.swatch-btn', row);
+        if (btn) openPicker(v, btn);
+      }, 220);
+    },
+    resetone(v) {
+      const mode = modeKey();
+      delete S.overrides[mode][v];
+      closePicker();
+      syncAll();
+    },
+    resetmode() {
+      S.overrides[modeKey()] = {};
+      closePicker();
+      syncAll();
+      toast(`已还原当前${S.dark ? '暗色' : '亮色'}改动`);
+    },
+    resetov() {
+      S.overrides = { light: {}, dark: {} };
+      closePicker();
+      syncAll();
+      toast(`已还原为「${basePreset().name}」`);
+    },
+    opensave() { openSaveDialog(); },
+    closesave() { closeSaveDialog(); },
+    dosave() { commitSavePreset(); },
+    delpreset(v) {
+      const idx = S.userPresets.findIndex(p => p.id === v);
+      if (idx < 0) return;
+      const name = S.userPresets[idx].name;
+      S.userPresets.splice(idx, 1);
+      if (S.presetId === v) S.presetId = 'yancai';
+      syncAll();
+      toast(`已删除「${name}」`);
+    },
+    noteclick(v) {
+      const n = (CHAPTERS[S.chap].notes || [])[+v];
+      if (n) toast(`${n.k === 'sec' ? '人物知情' : '伏笔提醒'}：${n.text}`);
+    },
+    scene(v) {
+      if (v !== 'writing') toast('本原型聚焦写作场景的正文标记配色');
+    },
+    noop() {},
+    resetall() {
+      localStorage.removeItem(LS_KEY);
+      S = defaultState();
+      closePicker();
+      closeSaveDialog();
+      applyThemeVars();
+      renderDemo();
+      renderTop();
+      renderDir();
+      renderStrip();
+      renderProse();
+      renderMp();
+      renderSettings();
+      toast('已复位到初始状态');
+    }
+  };
+
+  document.addEventListener('click', ev => {
+    const t = ev.target.closest('[data-a]');
+    if (!t) {
+      if ($('#mp') && !ev.target.closest('#mp, #abtn, #demo')) { S.mpOpen = false; renderMp(); renderDemo(); }
+      if (pickerState && !ev.target.closest('#cpick, .swatch-btn')) closePicker();
+      return;
+    }
+    if (pickerState && !ev.target.closest('#cpick, .swatch-btn')) closePicker();
+    ACTIONS[t.dataset.a]?.(t.dataset.v, t);
+  });
+
+  $('#scrim').addEventListener('pointerdown', () => ACTIONS.closewin());
+  $('#save-ov').addEventListener('pointerdown', ev => { if (ev.target.id === 'save-ov') closeSaveDialog(); });
+
+  document.addEventListener('input', ev => {
+    const kind = ev.target.dataset.i;
+    if (kind === 'density') {
+      S.density = +ev.target.value;
+      applyThemeVars();
+      saveState();
+      paintMarks();
+      renderDemo();
+      $$('.sl-head .val').forEach(e => e.textContent = `${S.density}%`);
+      // 同步设置页里的样张与对比度读数（不重建滑杆自身避免失焦）
+      if (S.winOpen) {
+        const pal = currentPalette();
+        const mode = modeKey();
+        $$('.specimen-stage .sp-mk').forEach(el => {
+          const k = el.dataset.v;
+          if (k && pal[k]) el.style.background = rgbaFromHex(pal[k], pal.a[k]);
+        });
+        for (const r of ROLE_META) {
+          if (r.kind !== 'bg') continue;
+          const cr = contrastLabel(r, pal[r.key], pal, mode);
+          const pill = $(`#crow-${r.key} .cr-pill`);
+          const sample = $(`#crow-${r.key} .sample-pill`);
+          if (pill) { pill.textContent = `${cr.text}${cr.ok ? '' : ' · 偏低'}`; pill.classList.toggle('warn', !cr.ok); }
+          if (sample) sample.style.background = rgbaFromHex(pal[r.key], pal.a[r.key]);
+        }
+      }
+    } else if (kind === 'colnative' && pickerState) {
+      const hex = ev.target.value;
+      const t = $('#cpick input[type="text"]');
+      if (t) t.value = hex.toUpperCase();
+      applyCustomColor(pickerState.roleKey, hex);
+    } else if (kind === 'colhex' && pickerState) {
+      let v = ev.target.value.trim();
+      if (v && !v.startsWith('#')) v = '#' + v;
+      if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+        const c = $('#cpick input[type="color"]');
+        if (c) c.value = v;
+        applyCustomColor(pickerState.roleKey, v);
+      }
+    }
+  });
+
+  /* 点击正文任意段落切换光标所在段；选区变化时让位 */
+  const pr = $('#prose');
+  pr.addEventListener('pointerdown', ev => {
+    const p = ev.target.closest('p[data-p]');
+    if (p) {
+      S.curPara = +p.dataset.p;
+      if (S.demoSel) { S.demoSel = false; renderDemo(); }
+      requestAnimationFrame(paintMarks);
+    }
+  });
+  document.addEventListener('selectionchange', () => {
+    const sel = getSelection();
+    if (sel && sel.rangeCount && pr.contains(sel.focusNode)) {
+      const p = (sel.focusNode.nodeType === 3 ? sel.focusNode.parentElement : sel.focusNode).closest('p[data-p]');
+      if (p) S.curPara = +p.dataset.p;
+      paintMarks();
+    }
+  });
+  pr.addEventListener('input', () => { scanProse(); paintMarks(); });
+
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') {
+      if (!$('#save-ov').hidden) { closeSaveDialog(); return; }
+      if (pickerState) { closePicker(); return; }
+      if (S.mpOpen) { S.mpOpen = false; renderMp(); renderDemo(); return; }
+      if (S.winOpen) { ACTIONS.closewin(); return; }
+    }
+    if (ev.key === 'Enter' && ev.target.id === 'save-name') {
+      ev.preventDefault();
+      commitSavePreset();
+    }
+  });
+
+  new ResizeObserver(() => {
+    paintMarks();
+    if (S.mpOpen) renderMp();
+  }).observe($('#paper'));
+
+  /* 初始化渲染 */
+  applyThemeVars();
+  renderDemo();
+  renderTop();
+  renderDir();
+  renderStrip();
+  renderProse();
+  renderMp();
+  renderSettings();
+})();
+</script>
+</body>
+</html>

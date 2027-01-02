@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "scene-actions-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "场景按钮的位置：定稿",
+    "state": "open",
+    "entry": "app/index.html",
+    "contentHash": "526e1b4ff6df9eec88a6f021e399ddcc59cb7b47c7f5cc4bbb285650eb9b8358",
+    "files": [
+        "app/index.html",
+        "app/notes.md"
+    ],
+    "questions": [],
+    "publishedAt": "2027-01-01T07:47:03.711Z"
+}

@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r7",
+    "answerId": "20261231T023214293Z-2da90ea8",
+    "artifactVersion": 1,
+    "contentHash": "c58effb8b6cbb785a9562d2cf7f747e1df736628b32fb0bbcf3bb5ab58147169",
+    "submittedAt": "2026-12-31T02:32:03.812Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-plot-panel-7": "no"
+    },
+    "comments": {
+        "t20-plot-panel-7": "你这个整理中，用户看不到进度的话，会很慌的呀，他会以为这个页面卡住了。\n上面第一卷这一行小字，要不要放大一点？\n\n还有第三章这个地方，我给你截个图，感觉这里有一点别扭。 [图 1]"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261231T023214293Z-2da90ea8/1.png",
+            "questionId": "t20-plot-panel-7",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 7159,
+            "width": 457,
+            "height": 95
+        }
+    ]
+}

@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r6",
+    "answerId": "20270101T154337991Z-05978fea",
+    "artifactVersion": 1,
+    "contentHash": "7eabfaffb00bf285b977af3431e60f14e1fb1287e8c72d74124879e63f8bd094",
+    "submittedAt": "2027-01-01T15:43:29.701Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-ia6-pick": "a"
+    },
+    "comments": {
+        "t20-ia6-pick": "选假，然后接着去打磨这个假，包括它的交互、动画等等，还有UI排版之类的。"
+    },
+    "note": null
+}

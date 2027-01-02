@@ -1,0 +1,16 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "rewrite-presets-r1",
+    "ackId": "20261231T024756380Z-15ef903a",
+    "answers": [
+        "20261231T024625397Z-63c9009a"
+    ],
+    "through": "20261231T024625397Z-63c9009a",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/README.md",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t20-writing-scene-polish/feedback.md"
+    ],
+    "ackedAt": "2026-12-31T02:47:56.380Z"
+}

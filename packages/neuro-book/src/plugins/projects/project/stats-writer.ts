@@ -201,5 +201,6 @@ function sameSnapshot(left: ProjectStatsSnapshot, right: ProjectStatsSnapshot): 
         && left.unreadable === right.unreadable
         && left.today.date === right.today.date
         && left.today.baseline === right.today.baseline
+        && left.wordRules === right.wordRules
         && sameLast(left.last, right.last);
 }

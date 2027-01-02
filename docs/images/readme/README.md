@@ -10,7 +10,7 @@
 bun install
 bun run --cwd packages/neuro-book build
 bun docs/images/readme/capture.ts        # 全部界面图，亮暗各一套
-bun docs/images/readme/hero/render.ts    # 四张 Hero，用上一步的 workbench 与 world-engine
+bun docs/images/readme/hero/render.ts    # 四张 Hero 封面（hero-desk-*），用上一步的新版写作景 workbench
 ```
 
 需要 Chrome（或 Chromium）与 `ffmpeg`。[`capture.ts`](capture.ts) 起生产构建的后端，作品是仓库自带的样本《星瑕》，状态根与作品都在系统临时目录里，拍完删掉，不碰用户自己的数据。模型的回复是写在脚本里的，不联网、不花钱；读写作品的工具调用是真的。
@@ -41,13 +41,14 @@ bun docs/images/readme/hero/render.ts    # 四张 Hero，用上一步的 workben
 | `agent`、`codex` | WebP，2240×1520 与 2480×1680 | Agent 景里和星璃聊剧情；Codex 视图读一章 | “能动手的 Agent”一节，左右并排 |
 | `roleplay` | WebP，2880×1720 | 扮演场景与右侧“此刻” | “扮演剧场”一节 |
 | `bookshelf` | WebP，2880×1040 | 书房：今日字数、最近写到、作品卡片（“放在”一行的临时目录换成 `~/NeuroBook`） | “书房与开书”一节 |
-| `workbench`、`world-engine` | WebP，2880×1720 | 写作景加“本章剧情”；人物档案卡 | 只给 Hero 用 |
+| `workbench`、`world-engine` | WebP，2880×1720 | 写作景加“本章剧情”；人物档案卡 | `workbench` 用于 Hero 封面；`world-engine` 用于核心体验网格 |
 
 其余图片：
 
 | 文件 | 来源 | 用在哪里 |
 | --- | --- | --- |
-| `hero-zh.webp`、`hero-en.webp` 与各自的 `-dark` | [`hero/template.html`](hero/template.html) 经 [`hero/render.ts`](hero/render.ts) 渲染，2560×1280 | 根 README 首屏；`hero-zh.webp` 也用在 npm 页面 |
+| `hero-desk-zh.webp`、`hero-desk-en.webp` 与各自的 `-dark` | [`hero/template.html`](hero/template.html) 经 [`hero/render.ts`](hero/render.ts) 渲染，2400×1260 | 根 README 首屏封面 |
+| `hero-zh.webp`、`hero-en.webp` 与各自的 `-dark` | 旧版 2560×1280 横幅 | 已发布的 npm 页面与历史外链仍在引用，别删 |
 | `neurobook-lockup-horizontal-badge.svg` | 品牌成品，应用图标加字标 | 浅色底的 README 顶栏与 npm 页面 |
 | `neurobook-lockup-horizontal-reversed.svg` | 品牌成品，标志加字标 | 深色底的 README 顶栏 |
 | `neurobook-lockup-horizontal-color.svg` | 品牌成品 | 已发布的旧 npm 页面还在引用，别删 |

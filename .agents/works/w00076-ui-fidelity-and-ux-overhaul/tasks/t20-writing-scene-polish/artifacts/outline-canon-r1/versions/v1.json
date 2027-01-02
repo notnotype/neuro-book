@@ -1,0 +1,57 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "outline-canon-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "细纲页（以读为主）与独立设定页签 R1（三席盲评）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "eb299ab978671b0912dea9b95cae0144a435439ca0251101767f91cd44b0b712",
+    "files": [
+        "a/index.html",
+        "b/index.html",
+        "c/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-oc1-pick",
+            "type": "single",
+            "label": "「细纲」以读为主重设计 + 独立「设定」页签（R1），选哪一套？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：手稿清读纸页 + 词条博物签（编号场记感 + 分类博物卡）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：清净读本（读/注双态）+ 随手设定词典（默认零打扰通读 + 紧凑词典）"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：剧本分场卷轴 + 场景要素图谱（小圆章场眉 + 折叠书签夹页 + 关键属性高亮卡）"
+                },
+                {
+                    "value": "mix",
+                    "label": "细纲和设定各挑一席融合（附言里写挑哪块）"
+                },
+                {
+                    "value": "no",
+                    "label": "都不满意（附言里写）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T15:28:08.521Z"
+}

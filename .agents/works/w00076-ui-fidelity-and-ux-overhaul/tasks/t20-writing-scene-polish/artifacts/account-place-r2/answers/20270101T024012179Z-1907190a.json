@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "account-place-r2",
+    "answerId": "20270101T024012179Z-1907190a",
+    "artifactVersion": 1,
+    "contentHash": "5991b98568d003c05547d49d834ddb1c53ca1814a7f12aca8279af6f9df1a8f6",
+    "submittedAt": "2027-01-01T02:40:08.059Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-acc2-place": "__other__"
+    },
+    "comments": {
+        "t20-acc2-place": "算了， IDE模式还是不动吧。然后，这个场景模式还是放到最底细栏吧。我觉得场景模式可以把底部面板加起来，因为我感觉它还是挺有用的。而且基本不占什么空间，默认基本上都是收起来的。"
+    },
+    "note": null
+}

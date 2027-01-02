@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r12",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "本章剧情 · 写和条目分开",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d2ebe2516c936a7e4d67130bb643890e997cfa645336a967ffc18abd784d1c11",
+    "files": [
+        "a/index.html",
+        "a/notes.md",
+        "b/index.html",
+        "b/notes.md",
+        "c/index.html",
+        "c/notes.md",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-12",
+            "type": "single",
+            "label": "写的和整理好的分成两个地方，用哪种分法？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：写是一页，条目是一页，像翻手账"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：上面条目，下面一块随手记，能拉高"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：写在中间的大稿纸上，右边只放条目（推荐）"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着要，或还要改，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T06:14:48.440Z"
+}

@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "account-place-r1",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "头像和设置放哪里",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "642fd5938b7eb7aeca14b4d76e4962e89700e7ba5c0a5a6213b1f236678ceb98",
+    "files": [
+        "app/index.html",
+        "index.html",
+        "notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-acc1-place",
+            "type": "single",
+            "label": "头像和设置放哪里？",
+            "options": [
+                {
+                    "value": "b",
+                    "label": "左下角，靠边一条窄栏（推荐）"
+                },
+                {
+                    "value": "a",
+                    "label": "左上角，书名前面"
+                },
+                {
+                    "value": "c",
+                    "label": "最底下加一条细栏"
+                },
+                {
+                    "value": "base",
+                    "label": "还是右上角"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T02:15:25.017Z"
+}

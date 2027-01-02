@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t21-prose-marks",
+    "artifactId": "marks-palette-r2",
+    "answerId": "20261231T075711581Z-90942b6c",
+    "artifactVersion": 1,
+    "contentHash": "98c6d9fe0734be792286b2759fb3b7d4ae38592087d18d6e0ade1ce44b54bbd6",
+    "submittedAt": "2026-12-31T07:57:10.727Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t21-palette2-default": "m2-xuanying",
+        "t21-palette2-keep-both": "both"
+    },
+    "comments": {
+        "t21-palette2-presets": "你这几种我感觉都不太清楚，特别是你这个太淡了。特别是在暗色模式下，设定文字颜色和普通文字颜色根本没有区别，我感觉看不出区别。所以我觉得你这几种黑色感觉都比较不行。还有，你还是可以加一个选项：对于不同类型的设定，用不同颜色的文字。这个选项可以加上。"
+    },
+    "note": null
+}

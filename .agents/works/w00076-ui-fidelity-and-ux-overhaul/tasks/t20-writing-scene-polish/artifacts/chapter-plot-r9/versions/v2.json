@@ -1,0 +1,52 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r9",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "本章剧情 · 顶头一行",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "5fe03db5d71b3b1009a53c9235bfd6a3b2b7b1e37b0c69abe16be54575edf591",
+    "files": [
+        "flow/index.html",
+        "flow/notes.md",
+        "index.html",
+        "v1/index.html",
+        "v1/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-9",
+            "type": "single",
+            "label": "顶头只留一行了，用哪种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "一：最上面写章名，和左边“目录”同一种头，下面是页签"
+                },
+                {
+                    "value": "b",
+                    "label": "二：页签当头，章名写在纸上，像翻开稿纸看到的章题（推荐）"
+                },
+                {
+                    "value": "no",
+                    "label": "还是不行，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T04:58:21.988Z"
+}

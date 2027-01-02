@@ -1,0 +1,162 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "writing-flow-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "写作流程",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "21d44402995d4c37bc61b610252dfed8b1d8b102991922d7cd5a1f3dd777d03c",
+    "files": [
+        "index.html",
+        "rewrite-b/data.js",
+        "rewrite-b/index.html",
+        "rewrite-b/topic3.css",
+        "rewrite-b/topic3.js"
+    ],
+    "questions": [
+        {
+            "id": "t20-wf1-versions",
+            "type": "single",
+            "label": "一、写出来的几版，放哪儿挑？",
+            "options": [
+                {
+                    "value": "c",
+                    "label": "右边多一页“稿子”（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "稿纸顶上一条"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-wf1-ledger",
+            "type": "single",
+            "label": "二、记账单放哪儿？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "右边一张单子（推荐）"
+                },
+                {
+                    "value": "c",
+                    "label": "记在正文旁边，章尾一起点头"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-wf1-rewrite",
+            "type": "single",
+            "label": "三、改了节拍只重写那一段，在哪儿操作？",
+            "options": [
+                {
+                    "value": "b",
+                    "label": "就在那一段上（推荐）"
+                },
+                {
+                    "value": "a",
+                    "label": "稿纸顶上一条"
+                },
+                {
+                    "value": "no",
+                    "label": "都不好，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t20-wf1-keep",
+            "type": "multi",
+            "label": "看完效果，哪些要做？",
+            "options": [
+                {
+                    "value": "ver",
+                    "label": "翻版本、用了还能换"
+                },
+                {
+                    "value": "mix",
+                    "label": "挑一段拼过来"
+                },
+                {
+                    "value": "brief",
+                    "label": "写前交代一句"
+                },
+                {
+                    "value": "style",
+                    "label": "全书文风"
+                },
+                {
+                    "value": "ledger",
+                    "label": "记账单"
+                },
+                {
+                    "value": "extract",
+                    "label": "从正文补节拍"
+                },
+                {
+                    "value": "check",
+                    "label": "查毛病"
+                },
+                {
+                    "value": "part",
+                    "label": "只重写那一段"
+                },
+                {
+                    "value": "until",
+                    "label": "只写到某一条"
+                },
+                {
+                    "value": "ideas",
+                    "label": "没头绪时给方向"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T03:38:02.090Z"
+}

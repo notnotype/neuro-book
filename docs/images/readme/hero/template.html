@@ -2,126 +2,291 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>NeuroBook README Hero Banner</title>
+<title>NeuroBook README Hero Cover</title>
 <!--
-  根 README 首屏的 2:1 横幅，由同目录 render.ts 渲染成四张 WebP（?lang=zh|en&theme=light|dark）。
-  画面只讲一件事：标题里“一行字”下面的墨线向右穿过稿纸，出来以后成了分章、会分叉的故事时间线。
-  底色与纸色取自应用的缺省主题“米黄”（packages/neuro-book/src/plugins/workbench/shared/home-themes.ts），朱红取自品牌标志。
+  根 README 首屏的精装书扉页构图封面（2400×1260 WebP），由同目录 render.ts 渲染四张（?lang=zh|en&theme=light|dark）。
+  浅色取温润宣纸底配柔暖纸影，暗色取松烟深墨底配微暖书灯光晕；
+  顶部以朱砂小书印章、渐隐细线与居中宋体/衬线主标题起笔，下方克制落款 `From words to world.`，
+  中央无裁切承托新版写作场景（workbench.webp / workbench-dark.webp），底部四项微注收尾。
 -->
 <style>
   @font-face {
     font-family: "NB Fraunces";
     src: url("../../../../packages/nb-ui/themes/nbook/assets/fonts/fraunces-latin.woff2") format("woff2");
     font-weight: 300 800;
+    font-style: normal;
     font-display: block;
   }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
+
   :root {
-    --desk: #e6e1d5;
-    --desk-lit: #f1ede3;
-    --paper: #fffdf7;
-    --ink: #1f1c17;
-    --ink-soft: #4a463f;
-    --ink-muted: #666158;
-    --crimson: #871222;
-    --edge: rgba(74, 58, 28, 0.16);
-    --shadow: 0 30px 60px -22px rgba(74, 58, 28, 0.42), 0 6px 16px -6px rgba(74, 58, 28, 0.18);
+    --desk: #F3EFE6;
+    --desk-glow: #FAF7F0;
+    --desk-edge: #E9E2D4;
+    --paper: #FFFDF7;
+    --ink: #221C16;
+    --ink-soft: #5C5145;
+    --ink-muted: #7C7062;
+    --tagline: #7A5445;
+    --seal-bg: #9C3A2E;
+    --seal-ink: #FAF5EC;
+    --rule: rgba(110, 92, 72, 0.28);
+    --frame-edge: rgba(66, 52, 34, 0.14);
+    --shadow-main:
+      0 26px 64px -18px rgba(58, 43, 24, 0.23),
+      0 8px 22px -8px rgba(58, 43, 24, 0.12),
+      0 0 0 1px var(--frame-edge);
   }
+
   html[data-theme="dark"] {
-    --desk: #12110e;
-    --desk-lit: #1f1d18;
-    --paper: #23221d;
-    --ink: #ece7dc;
-    --ink-soft: #c4bfb4;
-    --ink-muted: #a09b90;
-    --crimson: #e2697a;
-    --edge: rgba(236, 231, 220, 0.14);
-    --shadow: 0 30px 70px -18px rgba(0, 0, 0, 0.8), 0 8px 20px -6px rgba(0, 0, 0, 0.5);
+    --desk: #161512;
+    --desk-glow: #24211C;
+    --desk-edge: #100F0D;
+    --paper: #23221D;
+    --ink: #F1EBE0;
+    --ink-soft: #C2B9AC;
+    --ink-muted: #8F877B;
+    --tagline: #C59B8B;
+    --seal-bg: #B54A3B;
+    --seal-ink: #F8F3EA;
+    --rule: rgba(215, 200, 178, 0.22);
+    --frame-edge: rgba(240, 232, 218, 0.12);
+    --shadow-main:
+      0 32px 76px -16px rgba(0, 0, 0, 0.80),
+      0 10px 26px -8px rgba(0, 0, 0, 0.52),
+      0 0 0 1px var(--frame-edge);
   }
-  html, body { width: 1280px; height: 640px; overflow: hidden; }
+
+  html, body {
+    width: 1200px;
+    height: 630px;
+    overflow: hidden;
+  }
+
   body {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 40px 20px;
     color: var(--ink);
-    background: radial-gradient(70% 90% at 66% 34%, var(--desk-lit), transparent 78%), var(--desk);
+    background:
+      radial-gradient(62% 52% at 50% 8%, var(--desk-glow) 0%, transparent 72%),
+      radial-gradient(88% 72% at 50% 100%, var(--desk-edge) 0%, transparent 75%),
+      var(--desk);
     font-family: "Source Han Sans CN", "Noto Sans CJK SC", "Noto Sans", sans-serif;
+    font-style: normal;
     -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
   }
 
-  .copy { position: absolute; left: 64px; top: 172px; width: 470px; z-index: 3; }
-  h1 { font-family: "NB Fraunces", "Source Han Serif CN", "Noto Serif CJK SC", serif; font-weight: 700; text-wrap: nowrap; }
-  html[data-lang="zh"] h1 { font-size: 57px; line-height: 1.36; letter-spacing: -0.01em; }
-  html[data-lang="en"] h1 { font-size: 82px; line-height: 1.08; letter-spacing: -0.03em; }
-  h1 em { font-style: normal; color: var(--crimson); }
-  .lede { margin-top: 34px; max-width: 410px; font-size: 18px; line-height: 1.75; color: var(--ink-soft); text-wrap: pretty; }
-  html[data-lang="en"] .lede { font-size: 18.5px; line-height: 1.55; }
+  .header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    width: 100%;
+  }
 
-  .sheet { position: absolute; overflow: hidden; background: var(--paper); border: 1px solid var(--edge); border-radius: 12px; box-shadow: var(--shadow); }
-  .sheet img { position: absolute; display: block; max-width: none; }
-  /* 稿纸：从右边出画，像摊在桌上的一页。 */
-  .manuscript { left: 574px; top: 34px; width: 740px; height: 452px; z-index: 1; }
-  .manuscript img { width: 1000px; left: -8px; top: 0; }
-  /* 人物档案卡：压在稿纸左下角。 */
-  .dossier { left: 506px; top: 352px; width: 643px; height: 156px; z-index: 2; }
-  .dossier img { width: 820px; left: -166px; top: -70px; }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    color: var(--ink-muted);
+    line-height: 1;
+  }
 
-  svg { position: absolute; inset: 0; width: 1280px; height: 640px; overflow: visible; }
-  .thread { fill: none; stroke: var(--crimson); stroke-width: 3; stroke-linecap: round; }
-  .branch { stroke-width: 2; stroke-dasharray: 1 7; }
-  .beat { fill: var(--desk); stroke: var(--crimson); stroke-width: 3; }
-  .mark { fill: var(--ink-muted); font-size: 13.5px; }
-  html[data-lang="en"] .mark { font-size: 13px; }
+  .seal {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--seal-bg);
+    color: var(--seal-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+
+  .seal svg {
+    width: 10px;
+    height: 10px;
+    display: block;
+  }
+
+  .eyebrow .brand {
+    font-weight: 600;
+    color: var(--ink-soft);
+    letter-spacing: 0.18em;
+  }
+
+  .eyebrow .dot {
+    opacity: 0.45;
+  }
+
+  .title-row {
+    margin-top: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    width: 100%;
+    max-width: 980px;
+  }
+
+  .rule {
+    width: 56px;
+    height: 1px;
+    flex: none;
+  }
+
+  .rule-left {
+    background: linear-gradient(90deg, transparent 0%, var(--rule) 100%);
+  }
+
+  .rule-right {
+    background: linear-gradient(90deg, var(--rule) 0%, transparent 100%);
+  }
+
+  h1 {
+    font-style: normal;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  html[data-lang="zh"] h1 {
+    font-family: "FZXiaoBiaoSong-B05", "Source Han Serif CN", "Noto Serif CJK SC", serif;
+    font-size: 31px;
+    font-weight: 400;
+    line-height: 1.18;
+    letter-spacing: 0.04em;
+  }
+
+  html[data-lang="en"] h1 {
+    font-family: "NB Fraunces", Georgia, serif;
+    font-size: 31px;
+    font-weight: 600;
+    line-height: 1.16;
+    letter-spacing: -0.015em;
+  }
+
+  .tagline {
+    margin-top: 6px;
+    font-family: "NB Fraunces", Georgia, serif;
+    font-size: 13.5px;
+    font-weight: 400;
+    font-style: normal;
+    letter-spacing: 0.055em;
+    color: var(--tagline);
+    line-height: 1.25;
+  }
+
+  .stage {
+    width: 764px;
+    height: 456px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--paper);
+    box-shadow: var(--shadow-main);
+    flex: none;
+  }
+
+  .stage img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+  }
+
+  .colophon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--ink-muted);
+    letter-spacing: 0.08em;
+    line-height: 1;
+  }
+
+  html[data-lang="en"] .colophon {
+    letter-spacing: 0.05em;
+  }
+
+  .colophon .sep {
+    opacity: 0.45;
+  }
 </style>
 </head>
 <body>
-  <svg id="thread" aria-hidden="true"></svg>
-  <section class="copy">
-    <h1 id="headline"></h1>
-    <p id="lede" class="lede"></p>
-  </section>
-  <figure class="sheet manuscript"><img id="manuscript" alt="" /></figure>
-  <figure class="sheet dossier"><img id="dossier" alt="" /></figure>
+  <header class="header">
+    <div class="eyebrow">
+      <span class="seal" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none">
+          <path d="M2.5 3.5C4.5 3.5 6.5 4.1 8 5.2C9.5 4.1 11.5 3.5 13.5 3.5V12.2C11.5 12.2 9.5 12.7 8 13.7C6.5 12.7 4.5 12.2 2.5 12.2V3.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+          <path d="M8 5.2V13.7" stroke="currentColor" stroke-width="1.2"/>
+        </svg>
+      </span>
+      <span class="brand">NEUROBOOK</span>
+      <span class="dot">·</span>
+      <span id="eyebrow-sub"></span>
+    </div>
+
+    <div class="title-row">
+      <span class="rule rule-left" aria-hidden="true"></span>
+      <h1 id="headline"></h1>
+      <span class="rule rule-right" aria-hidden="true"></span>
+    </div>
+
+    <p class="tagline">From words to world.</p>
+  </header>
+
+  <figure class="stage">
+    <img id="manuscript" alt="" />
+  </figure>
+
+  <footer class="colophon" id="colophon"></footer>
+
   <script>
     const COPY = {
       zh: {
-        headline: "每一个世界，<br />都从<em>一行字</em>开始。",
-        lede: "写长篇小说的创作 IDE。正文、设定、剧情和 AI，在同一部作品里。",
-        chapters: ["第 1 章", "第 2 章", "第 3 章", "第 4 章"],
-        branch: "重来的那个晚上",
+        eyebrow: "长篇小说创作 IDE",
+        headline: "把一整部长篇，装进一张干净的书桌",
+        colophon: ["暖纸高亮", "本章剧情", "世界引擎", "一键 IDE"],
       },
       en: {
-        headline: "From <em>words</em><br />to world.",
-        lede: "An IDE for writing long novels. Your manuscript, canon, plot, and AI, all in the same book.",
-        chapters: ["Ch. 1", "Ch. 2", "Ch. 3", "Ch. 4"],
-        branch: "That night, again",
+        eyebrow: "LONG-FORM FICTION IDE",
+        headline: "One quiet desk for your entire novel.",
+        colophon: ["Living Prose", "Chapter Plot", "World Engine", "Instant IDE"],
       },
     };
+
     const params = new URLSearchParams(location.search);
     const lang = params.get("lang") === "en" ? "en" : "zh";
     const dark = params.get("theme") === "dark";
     document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
     document.documentElement.dataset.lang = lang;
     document.documentElement.dataset.theme = dark ? "dark" : "light";
+
     const copy = COPY[lang];
-    document.getElementById("headline").innerHTML = copy.headline;
-    document.getElementById("lede").textContent = copy.lede;
+    document.getElementById("eyebrow-sub").textContent = copy.eyebrow;
+    document.getElementById("headline").textContent = copy.headline;
+    document.getElementById("colophon").innerHTML = copy.colophon
+      .map((item, index) => (index > 0 ? `<span class="sep">·</span><span>${item}</span>` : `<span>${item}</span>`))
+      .join("");
+
     const suffix = dark ? "-dark" : "";
     document.getElementById("manuscript").src = `../workbench${suffix}.webp`;
-    document.getElementById("dossier").src = `../world-engine${suffix}.webp`;
 
-    // 墨线的起点跟着标题里那几个字走，所以要等字体到齐再量。render.ts 等 data-ready 才截图。
     document.fonts.ready.then(() => {
-      const word = document.querySelector("h1 em").getBoundingClientRect();
-      const from = word.left;
-      const under = word.bottom - (lang === "zh" ? 6 : 2);
-      const base = 580;
-      const beats = [790, 920, 1050, 1180];
-      const line = (x, y, text, anchor = "middle") => `<text class="mark" x="${x}" y="${y}" text-anchor="${anchor}">${text}</text>`;
-      document.getElementById("thread").innerHTML = `
-        <path class="thread" d="M${from} ${under} H620" />
-        <path class="thread" d="M640 500 C640 552 668 ${base} 720 ${base} H1290" />
-        <path class="thread branch" d="M1050 ${base} C1080 ${base} 1084 618 1116 618 H1130" />
-        ${beats.map((x, index) => `<circle class="beat" cx="${x}" cy="${base}" r="5.5" />${line(x, base - 16, copy.chapters[index])}`).join("")}
-        ${line(1140, 623, copy.branch, "start")}`;
       document.documentElement.dataset.ready = "";
     });
   </script>

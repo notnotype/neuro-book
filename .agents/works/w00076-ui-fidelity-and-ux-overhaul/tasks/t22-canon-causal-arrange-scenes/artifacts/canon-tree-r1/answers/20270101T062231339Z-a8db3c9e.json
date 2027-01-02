@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "canon-tree-r1",
+    "answerId": "20270101T062231339Z-a8db3c9e",
+    "artifactVersion": 1,
+    "contentHash": "36d15e7b51b856cf6047b86cc93efb1638579553783ed688c0d6b842d0bb7d8a",
+    "submittedAt": "2027-01-01T06:22:27.393Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t22-tree-filter": "side",
+        "t22-tree-look": "inline"
+    },
+    "comments": {
+        "t22-tree-look": "两个筛选组件。都丑，而且都没有对齐。\n---\n他们两个还有一点地方有问题：新增表单这个地方，还有右键上下文菜单这个地方，调一下。主要是我们现在要注意交互，到时实装的时候，就用实装的那个地方改一下就行。\n---\n你觉得这里是不是要做这种视图？我们目前是按照层级结构排列的，也就是说，组织下面可能有属于这个组织的一些条目。\n\n要不要做那种视图？比如按类别分类的视图，或者等等。还有用户的收藏、用户近期访问的一些条目等等这方面。\n---\n还有下面这个定位、紧凑、全收这3个功能，我觉得可以有，要保留。\n---\n最后是搜索。怎么搜索要好用，也要好看"
+    },
+    "note": null
+}

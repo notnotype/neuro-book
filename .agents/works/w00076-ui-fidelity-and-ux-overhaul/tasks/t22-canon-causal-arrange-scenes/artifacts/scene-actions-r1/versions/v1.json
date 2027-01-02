@@ -1,0 +1,49 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "scene-actions-r1",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "右上角的按钮搬回场景里",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "ca372be3e2fa396678c82dbbcd7790a6c68d64f9dbe24df3966c0e0ea0ff0628",
+    "files": [
+        "b/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t22-actions-place",
+            "type": "single",
+            "label": "按钮搬到这些位置，行吗？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "就放这里（推荐）"
+                },
+                {
+                    "value": "some",
+                    "label": "有的要换，附言里写"
+                },
+                {
+                    "value": "no",
+                    "label": "都不对，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "yes"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-01T07:27:30.407Z"
+}

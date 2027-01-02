@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>本章剧情 · 能拖的卡</title>
+<script src="/_nbdev/libs/tailwind.js"></script><link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css"><script src="/_nbdev/libs/icons.js" defer></script>
+<style>html,body{margin:0;background:var(--bg-main);color:var(--text-main);font-family:"Noto Sans CJK SC","Source Han Sans CN",sans-serif}
+main{max-width:1680px;margin:0 auto;padding:12px 16px 32px;display:flex;flex-direction:column;gap:28px}
+section{display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .14s,color .14s,box-shadow .14s}
+.tab:hover{background:var(--bg-hover);color:var(--text-main)}
+.tab[aria-selected=true]{background:var(--bg-panel);color:var(--text-main);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.stage{position:relative;height:max(820px,calc(100vh - 190px));border-radius:12px;overflow:hidden;background:var(--bg-panel)}
+.pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.pane[data-on=true]{visibility:visible;pointer-events:auto}
+.pane>[data-nbdev-embed]{width:100%;height:100%}
+.pane iframe{width:100%!important;height:100%!important;border:0!important;display:block}
+table{border-collapse:collapse;font-size:13px;line-height:1.7}td{padding:6px 20px 6px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}</style></head><body class="antialiased"><main>
+<section data-nbdev-question="t20-plot-panel-14" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:就照这份做真机（推荐）|tweak:大体可以，还有几处要改，附言里写|no:不对，附言里写" data-nbdev-recommend="ok">
+<h2>两张能拖的卡：“本章剧情”就照这份做吗？</h2><p data-nbdev-desc>直接用手拖：①抓住右栏里纸卡的边往旁边拖，像翻页一样翻到草稿，拖一半松手会弹回；②抓住露出来的那一角往下拖，变成上面条目、下面草稿，中间能调高低；③抓住卡头拖到中间稿纸上，松手就浮着，然后在稿纸上打几行字试试边写边看。浮着的卡双击卡头收成一条，拖回右栏归位。深色条最左边几档能直接跳到每种摆法。</p>
+<div class="tabs" role="tablist"><button type="button" class="tab" role="tab" aria-selected="true">新稿</button></div><div class="stage"><div class="pane" data-on="true"><div data-nbdev-embed="v1/index.html" data-height="900" data-title="新稿"></div></div></div></section>
+<details data-nbdev-archive><summary>附：修了哪些毛病，还差什么</summary><table><tr><td>选条目的字想复制，结果把整行拖起来了</td><td>修了，只有行首圆点能拖着换次序。</td></tr><tr><td>整理到一半点停下，原来的条目全没了</td><td>修了，会恢复原样。</td></tr><tr><td>换章以后，草稿或报错串到别的章</td><td>修了。</td></tr><tr><td>连点两次翻页又翻回来；菜单开着翻页，菜单悬在半空</td><td>修了。</td></tr><tr><td>在正文里打字，右栏跟着闪</td><td>修了。</td></tr><tr><td>还不行的</td><td>两张卡不能同时各浮各的，要一起浮就浮整叠；窗口很窄、浮卡又拉得很大时，让不开正在写的那行，只能变淡。</td></tr><tr><td>真机</td><td>浮动、上下摆、归位都用现成的 nb-layout，不另做一套。</td></tr></table></details></main><script>const tabs=[...document.querySelectorAll(".tab")],panes=[...document.querySelectorAll(".pane")];
+const show=i=>{tabs.forEach((t,k)=>t.setAttribute("aria-selected",k===i));panes.forEach((p,k)=>p.dataset.on=k===i)};
+tabs.forEach((t,i)=>t.addEventListener("click",()=>show(i)));</script></body></html>

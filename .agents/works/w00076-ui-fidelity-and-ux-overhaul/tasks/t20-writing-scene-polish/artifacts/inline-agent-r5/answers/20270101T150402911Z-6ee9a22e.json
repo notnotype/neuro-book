@@ -1,0 +1,39 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-r5",
+    "answerId": "20270101T150402911Z-6ee9a22e",
+    "artifactVersion": 1,
+    "contentHash": "6331a1af1c3a18e6b09c89007485cb075c293b4bc2827d82e78029f96e883fe6",
+    "submittedAt": "2027-01-01T15:04:02.229Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {},
+    "comments": {
+        "t20-ia5-pick": "[图 1]这个入口是收起来的，这里感觉让用户不是很想点，或者说这个地方有一点低级，并没有那么精致。\n收起悬浮舱，这个地方让我感觉好像它是能拖拉拽的，但实际上这里是要靠点击才能收起。\n\n[图 2]这个地方信息量有点太多了。我不是让你削减它，而是要让它有一个好的引导。具体怎么做，你要拉远看一看，从整体的角度看一下。这个地方它是一个Agent，后面跑的是一个Agent哟。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20270101T150402911Z-6ee9a22e/1.png",
+            "questionId": "t20-ia5-pick",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 9526,
+            "width": 373,
+            "height": 78
+        },
+        {
+            "key": "20270101T150402911Z-6ee9a22e/2.png",
+            "questionId": "t20-ia5-pick",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 101740,
+            "width": 983,
+            "height": 510
+        }
+    ]
+}

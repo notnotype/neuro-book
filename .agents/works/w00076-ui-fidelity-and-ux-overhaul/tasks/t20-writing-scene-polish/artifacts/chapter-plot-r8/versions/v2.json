@@ -1,0 +1,88 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "chapter-plot-r8",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "本章剧情 · 进度与顶头",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "e99261dca8701f76cec41803b16e4b95c4c93712c0925b08c8afd7ea93c6a5a9",
+    "files": [
+        "flow/index.html",
+        "flow/notes.md",
+        "index.html",
+        "v1/index.html",
+        "v1/notes.md"
+    ],
+    "questions": [
+        {
+            "id": "t20-plot-panel-8-head",
+            "type": "single",
+            "label": "最上面两行，用哪种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：卷名在上，章名在下，换章时高度不变（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：章名在上，箭头夹着“第几章”；长名会被截断"
+                },
+                {
+                    "value": "c",
+                    "label": "丙：章名在上靠左，箭头挪到卷名那行；长名会折成两行"
+                },
+                {
+                    "value": "no",
+                    "label": "都别扭，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 2,
+                "reason": "closed"
+            }
+        },
+        {
+            "id": "t20-plot-panel-8-wait",
+            "type": "single",
+            "label": "整理时的进度，用哪种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲：像墨慢慢渗开，正在整理的那一行有底色（推荐）"
+                },
+                {
+                    "value": "b",
+                    "label": "乙：字被轻轻点亮，行尾写“理清中”"
+                },
+                {
+                    "value": "no",
+                    "label": "还是会慌，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-31T03:03:32.644Z"
+}

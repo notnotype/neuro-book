@@ -1,0 +1,814 @@
+/* ==========================================================================
+   题目三（改了再写）样式扩展 · 席位 乙
+   原则：锁死底稿所有已有组件样式，增量生长在预留槽位与节拍/粗纲交互上；
+   无左竖色条、无卡片套卡片、无灰底槽分段条、无胶囊堆、无中文斜体。
+   ========================================================================== */
+
+:root {
+  /* 绿笔对照令牌：仅用于改已有句子，绝不用于新写正文 */
+  --t3-add-text: #1c5f34;
+  --t3-add-bg: rgba(39, 105, 60, 0.095);
+  --t3-del-text: color-mix(in srgb, #a8352b 72%, var(--text-muted));
+  --t3-del-bg: rgba(168, 53, 43, 0.065);
+  --t3-del-line: rgba(168, 53, 43, 0.46);
+
+  /* 圈选范围柔框 */
+  --t3-scope-bg: color-mix(in srgb, var(--accent-main) 4.8%, var(--bg-panel));
+  --t3-scope-ring: color-mix(in srgb, var(--accent-main) 28%, transparent);
+  --t3-diff-bg: color-mix(in srgb, var(--status-success) 3.2%, var(--bg-panel));
+  --t3-diff-ring: color-mix(in srgb, var(--status-success) 26%, transparent);
+  --t3-hover-ring: color-mix(in srgb, var(--accent-main) 20%, transparent);
+}
+
+html[data-appearance="dark"] {
+  --t3-add-text: #86d49f;
+  --t3-add-bg: rgba(116, 196, 142, 0.13);
+  --t3-del-text: color-mix(in srgb, #ee8f84 72%, var(--text-muted));
+  --t3-del-bg: rgba(238, 143, 132, 0.10);
+  --t3-del-line: rgba(238, 143, 132, 0.52);
+
+  --t3-scope-bg: color-mix(in srgb, var(--accent-main) 7%, var(--bg-panel));
+  --t3-scope-ring: color-mix(in srgb, var(--accent-main) 34%, transparent);
+  --t3-diff-bg: color-mix(in srgb, var(--status-success) 5%, var(--bg-panel));
+  --t3-diff-ring: color-mix(in srgb, var(--status-success) 30%, transparent);
+  --t3-hover-ring: color-mix(in srgb, var(--accent-main) 26%, transparent);
+}
+
+/* ==========================================================================
+   1. 右岛「节拍」页：原地编辑、已改状态、悬停轻动作、停笔分界线
+   ========================================================================== */
+.cp-beat.t3-beat-modified .cp-beat-dot {
+  background: var(--status-warning);
+  border-color: var(--status-warning);
+  box-shadow: 0 0 0 3px var(--status-warning-bg);
+}
+
+.cp-beat.t3-beat-in-cut .cp-beat-dot {
+  border-color: var(--accent-main);
+  background: color-mix(in srgb, var(--accent-main) 24%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+
+.cp-beat.t3-beat-beyond-cut {
+  opacity: 0.48;
+  transition: opacity var(--motion-fast);
+}
+.cp-beat.t3-beat-beyond-cut:hover {
+  opacity: 0.82;
+}
+
+.cp-beat-text.t3-editable {
+  cursor: text;
+  border-radius: 5px;
+  transition: background var(--motion-fast);
+}
+.cp-beat-text.t3-editable:hover {
+  background: color-mix(in srgb, var(--text-main) 4%, transparent);
+}
+
+/* 原地编辑输入框：与原文字等宽等行高，不撑大卡片 */
+.t3-beat-editor {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-main);
+  background: var(--bg-subtle);
+  border: 1px solid color-mix(in srgb, var(--accent-main) 42%, var(--border-color));
+  border-radius: 6px;
+  padding: 2px 6px;
+  resize: none;
+  outline: none;
+  overflow: hidden;
+}
+
+/* 悬停动作（仅未改节拍悬停时浮出，平时完全隐藏，0 遮字） */
+.t3-beat-action {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--bg-panel);
+  box-shadow: -14px 0 12px var(--bg-panel), 0 0 0 1px var(--border-color);
+  color: var(--text-secondary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast), background var(--motion-fast), color var(--motion-fast);
+}
+.cp-beat:hover .t3-beat-action,
+.t3-beat-action:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.t3-beat-action:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.t3-beat-action--cut {
+  color: var(--accent-text);
+  box-shadow: -14px 0 12px var(--bg-panel), 0 0 0 1px color-mix(in srgb, var(--accent-main) 26%, transparent);
+}
+.t3-beat-action--cut:hover {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+/* 已改节拍的「重写这段」放在行下标签排最右端（绝不覆盖第一行任何汉字！） */
+.t3-beat-mod-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--status-warning);
+  background: var(--status-warning-bg);
+  transition: background var(--motion-fast);
+}
+.t3-beat-mod-btn:hover {
+  background: color-mix(in srgb, var(--status-warning) 20%, transparent);
+}
+
+/* 「只写到某一条」停笔分界线：夹在节拍间，绝对单行不折行 */
+.t3-cut-marker {
+  list-style: none;
+  padding: 7px 14px;
+  background: color-mix(in srgb, var(--accent-main) 4.5%, var(--bg-panel));
+  border-top: 1px dashed color-mix(in srgb, var(--accent-main) 42%, transparent);
+  border-bottom: 1px solid var(--cp-line);
+}
+.t3-cut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 22px;
+  flex-wrap: nowrap;
+}
+.t3-cut-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--accent-text);
+  font-weight: 500;
+  white-space: nowrap;
+  min-width: 0;
+}
+.t3-cut-words-btn {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.t3-cut-words-btn:hover {
+  background: var(--wash-hover);
+  color: var(--text-main);
+}
+.t3-cut-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
+}
+.t3-text-link {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 2px 4px;
+  border-radius: 5px;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.t3-text-link:hover {
+  background: var(--wash-hover);
+  color: var(--text-main);
+}
+.t3-text-link--accent {
+  color: var(--accent-text);
+}
+.t3-text-link--accent:hover {
+  background: var(--accent-bg);
+}
+.t3-text-link--warn {
+  color: var(--status-warning);
+}
+.t3-cut-note-wrap {
+  margin-top: 6px;
+}
+.t3-mini-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  outline: none;
+  transition: border-color var(--motion-fast);
+}
+.t3-mini-input:focus {
+  border-color: var(--accent-main);
+}
+.t3-mini-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.78;
+}
+
+/* 底栏扩展按钮样式（严格保持 46px 高度不涨） */
+.cp-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--radius-btn);
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.cp-btn-ghost:hover {
+  background: var(--wash-hover);
+  color: var(--text-main);
+}
+.cp-btn-primary:disabled,
+.cp-btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cp-dock-dot.is-danger { background: var(--status-danger); }
+
+/* 互斥提示浮条（仅在行内改稿冲突时出现于右岛底栏正上方） */
+.t3-conflict-banner {
+  margin: 0 10px 6px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-popover);
+  border: 1px solid color-mix(in srgb, var(--status-warning) 30%, var(--border-color));
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.t3-conflict-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* ==========================================================================
+   2. 中岛稿纸：原句失联顶栏、段落范围圈选、流式重写、绿笔新旧对照
+   ========================================================================== */
+.t3-prose-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  padding: 6px 20px;
+  background: color-mix(in srgb, var(--status-warning) 7%, var(--bg-panel));
+  border-bottom: 1px solid color-mix(in srgb, var(--status-warning) 20%, transparent);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  flex: none;
+}
+.t3-prose-banner-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 圈选模式下的正文相邻段落可点击扩展提示 */
+.prose-article.t3-picking-mode p.t3-pickable {
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background var(--motion-fast), box-shadow var(--motion-fast);
+}
+.prose-article.t3-picking-mode p.t3-pickable:hover {
+  background: color-mix(in srgb, var(--accent-main) 5%, transparent);
+  box-shadow: 0 0 0 1px dashed var(--t3-hover-ring);
+}
+
+/* 范围圈选 / 绿笔对照区：外扩 16px 让正文 578px 版心对齐线 0px 偏移，四边柔框、无左粗色条 */
+.t3-zone {
+  margin: 14px -16px 18px;
+  padding: 10px 16px 14px;
+  border-radius: 12px;
+  background: var(--t3-scope-bg);
+  box-shadow: inset 0 0 0 1px var(--t3-scope-ring);
+  transition: background 180ms ease, box-shadow 180ms ease;
+}
+.t3-zone.is-diff {
+  background: var(--t3-diff-bg);
+  box-shadow: inset 0 0 0 1px var(--t3-diff-ring);
+}
+.t3-zone.is-inline-demo {
+  background: color-mix(in srgb, var(--status-warning) 4.5%, var(--bg-panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 26%, transparent);
+}
+
+.t3-zone-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  user-select: none;
+}
+.t3-zone-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.t3-zone-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-main);
+  flex: none;
+}
+.t3-zone.is-diff .t3-zone-dot { background: var(--status-success); }
+.t3-zone.is-error .t3-zone-dot { background: var(--status-danger); }
+.t3-zone.is-streaming .t3-zone-dot {
+  background: var(--accent-main);
+  animation: t3Pulse 1.1s ease-in-out infinite;
+}
+@keyframes t3Pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.85); }
+}
+
+.t3-zone-adjust {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.t3-adj-btn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--bg-panel) 85%, transparent);
+  box-shadow: 0 0 0 1px var(--border-color);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.t3-adj-btn:hover:not(:disabled) {
+  background: var(--bg-panel);
+  color: var(--text-main);
+}
+.t3-adj-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* 正在重写时，旧段落柔和淡退，新文字逐字浮现 */
+.t3-zone-old.is-dimmed p {
+  opacity: 0.42;
+  transition: opacity 200ms ease;
+}
+.t3-zone-stream {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--status-success) 32%, transparent);
+  color: var(--t3-add-text);
+}
+.t3-zone-stream p:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  background: var(--status-success);
+  vertical-align: text-bottom;
+  animation: caretBlink 0.9s steps(2) infinite;
+}
+
+/* 绿笔新旧对照排版（与正文 17px / 1.8 / 首行 2em 一致） */
+.t3-diff-del {
+  color: var(--t3-del-text);
+  background: var(--t3-del-bg);
+  text-decoration: line-through;
+  text-decoration-color: var(--t3-del-line);
+  text-decoration-thickness: 1.2px;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.t3-diff-add {
+  color: var(--t3-add-text);
+  background: var(--t3-add-bg);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+/* 圈选/对照块底缘集成操作带（无嵌套白卡阴影、单行固定 42px 高，不压字、不抢底边半圆拉手） */
+.t3-zone-bar {
+  margin: 12px -16px -14px;
+  height: 44px;
+  padding: 0 14px 0 16px;
+  border-top: 1px solid var(--cp-line);
+  border-radius: 0 0 12px 12px;
+  background: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  user-select: none;
+}
+.t3-zone-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.t3-zone-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.t3-bar-input {
+  flex: 1 1 auto;
+  min-width: 120px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-subtle) 65%, transparent);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  outline: none;
+}
+.t3-bar-input:focus {
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 45%, transparent);
+}
+.t3-bar-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+.t3-bar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t3-bar-status--danger { color: var(--status-danger); }
+.t3-bar-status--warn { color: var(--status-warning); }
+
+.t3-ver-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.t3-ver-pager button {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-secondary);
+}
+.t3-ver-pager button:hover {
+  background: var(--wash-hover);
+  color: var(--text-main);
+}
+
+/* 「只写到某一条」流式完成后正文尾端极轻状态签（平常墨色正文，绝不用大框） */
+.t3-partial-tail {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   3. 右岛「粗纲」页下方：没头绪时给几个方向（平级白纸卡，绝不嵌套）
+   ========================================================================== */
+#slot-plot-card-below {
+  margin-top: 10px;
+}
+
+.t3-dir-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 4px 4px 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.t3-dir-nudge-text {
+  min-width: 0;
+}
+
+.t3-dir-card .cp-sheet-head {
+  height: 38px;
+}
+.t3-dir-head-sub {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.t3-dir-list {
+  list-style: none;
+}
+.t3-dir-item {
+  position: relative;
+  padding: 9px 14px 10px;
+  transition: background var(--motion-fast);
+}
+.t3-dir-item + .t3-dir-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: var(--cp-line);
+}
+.t3-dir-item:hover {
+  background: color-mix(in srgb, var(--bg-hover) 45%, transparent);
+}
+.t3-dir-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.t3-dir-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-main);
+}
+.t3-dir-item-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-top: -1px;
+}
+.t3-dir-use-btn {
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: var(--accent-bg);
+  white-space: nowrap;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.t3-dir-use-btn:hover {
+  background: var(--accent-main);
+  color: var(--text-inverse);
+}
+.t3-dir-replace-btn {
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  white-space: nowrap;
+}
+.t3-dir-replace-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.t3-dir-item-summary {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.54;
+  color: var(--text-secondary);
+}
+.t3-dir-item-hooks {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.t3-dir-refine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--cp-line);
+  background: color-mix(in srgb, var(--bg-subtle) 38%, var(--bg-panel));
+}
+
+/* 流式写新稿时自动隐藏空章占位提示语 */
+.prose-article.t3-hide-empty .prose-empty {
+  display: none;
+}
+
+/* 加载中与错误态：稳住纸卡高度，零跳动 */
+.t3-dir-state-box {
+  min-height: 184px;
+  padding: 26px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.t3-ink-bar {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+.t3-ink-bar::after {
+  content: "";
+  display: block;
+  width: 42%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent-main), transparent);
+  animation: t3InkSlide 1.3s ease-in-out infinite;
+}
+@keyframes t3InkSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+/* 粗纲填入后的纸面柔光 */
+.cp-draft-area.t3-draft-flash {
+  animation: t3DraftGlow 1.2s ease;
+}
+@keyframes t3DraftGlow {
+  0% { background: color-mix(in srgb, var(--accent-main) 10%, transparent); }
+  100% { background: transparent; }
+}
+
+/* ==========================================================================
+   4. 角落演示条（落在最底细栏正中空白处，虚线工程感，明显不是产品 UI）
+   ========================================================================== */
+.t3-demo-dock {
+  position: fixed;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 950;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 5px 0 8px;
+  border-radius: 6px;
+  border: 1px dashed color-mix(in srgb, var(--text-main) 28%, transparent);
+  background: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  backdrop-filter: blur(8px);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+  user-select: none;
+}
+.t3-demo-tag {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--status-warning);
+  padding-right: 5px;
+  margin-right: 2px;
+  border-right: 1px dashed color-mix(in srgb, var(--text-main) 20%, transparent);
+}
+.t3-demo-btn {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.t3-demo-btn:hover {
+  background: var(--wash-hover);
+  color: var(--text-main);
+}
+.t3-demo-btn.is-active {
+  background: var(--text-main);
+  color: var(--bg-panel);
+  font-weight: 600;
+}
+.t3-demo-more-wrap {
+  position: relative;
+}
+.t3-demo-popover {
+  position: absolute;
+  bottom: 28px;
+  right: 0;
+  width: 210px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--text-main) 24%, transparent);
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-popover);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-ui);
+}
+.t3-demo-popover.is-open { display: flex; }
+.t3-demo-pop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+.t3-demo-pop-item:hover {
+  background: var(--wash-hover);
+  color: var(--text-main);
+}
+.t3-demo-pop-item.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.t3-demo-pop-sep {
+  height: 1px;
+  background: var(--cp-line);
+  margin: 3px 6px;
+}
+
+/* 轻量弹窗：去设置提示（演示用） */
+.t3-toast {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 980;
+  padding: 7px 14px;
+  border-radius: 9px;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: var(--elevation-popover);
+  font-size: 12.5px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+.t3-toast.is-open { display: inline-flex; }
