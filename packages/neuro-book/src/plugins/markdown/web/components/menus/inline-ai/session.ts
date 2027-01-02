@@ -1620,17 +1620,6 @@ export function createInlineAiSession(options: {
         }
         return talk.said.value.findLast((item) => item.task === "chat" || (item.reply !== null && item.reply.trim() !== "" && item.places.every((place) => place.text === null))) ?? null;
     });
-    const activeThinking = computed<InlineSaid | null>(() => {
-        if (talk === null) return null;
-        const writingNow = talk.said.value.findLast((item) => item.state === "writing");
-        if (writingNow !== undefined) return writingNow;
-        const runningId = active()?.message.id ?? lastEditRunId.value ?? activeChatId.value;
-        if (runningId !== null) {
-            const found = talk.said.value.find((item) => item.id === runningId);
-            if (found !== undefined) return found;
-        }
-        return talk.said.value.findLast((item) => (item.thinking !== null && item.thinking !== "") || (item.reply !== null && item.reply !== "")) ?? null;
-    });
     /** 当前流式请求是否已经开始吐出正文草稿或纯回复字（用于思考结束后平滑收折默认滚动思考窗）。 */
     const streamingOutputReady = computed<boolean>(() => {
         if (talk === null) return false;
@@ -1665,7 +1654,6 @@ export function createInlineAiSession(options: {
         currentId,
         talk,
         activeChat,
-        activeThinking,
         streamingOutputReady,
         runStartedAt,
         /** 正在写的那句话；没有为 null。 */

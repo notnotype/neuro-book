@@ -27,7 +27,7 @@ import {TalkLog} from "./backend/talk-log";
 import {LEGACY_TALKS_RECORD} from "./backend/talks";
 import {descriptor} from "./plugin";
 import {INLINE_PROFILE, inlineAiKey} from "./shared/contracts";
-import type {InlineAiService, InlineDelivery, InlineRequest, InlineSaid, InlineTalk} from "./shared/contracts";
+import type {InlineAiService, InlineDelivery, InlineRequest, InlineSaid, InlineTalk, InlineTalkState} from "./shared/contracts";
 import {inlineAiBrowserPlugin} from "./web/plugin";
 import {openTalk} from "./web/talk";
 import type {TalkRemote} from "./web/talk";
@@ -1152,5 +1152,128 @@ describe("R7 全能力底座：8 种任务、模型覆写、思考流、引用�
         await waitUntil("before.length < at 触发自愈 reload", () => reloadCount === 3 && talk.said.value[0]?.thinking === "第一段思考，第二段思考");
         onDelta!({kind: "thinking", id: "msg-r1", at: 11, text: "，第三段"});
         expect(talk.said.value[0]?.thinking).toBe("第一段思考，第二段思考，第三段");
+    });
+
+    test("openTalk 并发乱序 resync：慢返回的旧 revision 快照不覆盖更新的 changed，同 revision 合并也不回退已到达 delta", async () => {
+        let onChanged: ((event: {talk: InlineTalkState}) => void) | null = null;
+        let onDelta: ((event: {kind: "place" | "thinking" | "reply"; id: string; key?: string; at: number; text: string}) => void) | null = null;
+        let talkCallCount = 0;
+        let pendingTalk: ReturnType<typeof Promise.withResolvers<InlineTalkState>> | null = null;
+        const makeItem = (patch: Partial<InlineSaid> = {}): InlineSaid => ({
+            id: "msg-race",
+            window: "win-race",
+            address: "project://a.md",
+            text: "问剧情",
+            task: "chat",
+            delivery: "followup",
+            state: "writing",
+            failure: null,
+            places: [],
+            reply: null,
+            thinking: null,
+            thinkingMs: null,
+            createdAt: 1,
+            ...patch,
+        });
+        const baseState: InlineTalkState = {
+            revision: 1,
+            running: false,
+            said: [],
+            sessionId: "sess-race",
+            title: "",
+            override: {model: null, effort: null},
+            resolved: null,
+        };
+        let nextSnapshot: InlineTalkState = baseState;
+        const fakeRemote = {
+            talk: async () => {
+                talkCallCount += 1;
+                if (pendingTalk !== null) {
+                    const gate = pendingTalk;
+                    pendingTalk = null;
+                    return {ok: true as const, value: await gate.promise};
+                }
+                return {ok: true as const, value: nextSnapshot};
+            },
+            say: async () => ({ok: true as const, value: {ok: true as const}}),
+            take: async () => ({ok: true as const, value: {ok: true}}),
+            revise: async () => ({ok: true as const, value: {ok: true}}),
+            stop: async () => ({ok: true as const, value: {ok: true}}),
+            resume: async () => ({ok: true as const, value: {ok: true}}),
+            renew: async () => ({ok: true as const, value: {ok: true}}),
+            configure: async () => ({ok: true as const, value: baseState}),
+            sessions: async () => ({ok: true as const, value: []}),
+            switch: async () => ({ok: true as const, value: {ok: true}}),
+            promote: async () => ({ok: true as const, value: {ok: true as const, sessionId: "p1"}}),
+            events: {
+                changed: {
+                    subscribe: async (_input: unknown, handler: NonNullable<typeof onChanged>) => {
+                        onChanged = handler;
+                        return () => undefined;
+                    },
+                },
+                delta: {
+                    subscribe: async (_input: unknown, handler: NonNullable<typeof onDelta>) => {
+                        onDelta = handler;
+                        return () => undefined;
+                    },
+                },
+            },
+        } as unknown as TalkRemote;
+
+        const controller = new AbortController();
+        cleanups.push(async () => controller.abort());
+        const talk = openTalk(fakeRemote, null, controller.signal, "win-race");
+        await waitUntil("初始加载完成", () => talkCallCount === 1);
+
+        // 场景 1：漏片触发 resync 飞行中，changed 先把状态推进到 revision=3 (done)；随后慢返回的 revision=2 (writing) 绝不倒灌
+        const slowResync = Promise.withResolvers<InlineTalkState>();
+        pendingTalk = slowResync;
+        onDelta!({kind: "thinking", id: "msg-race", at: 0, text: "早到片段"});
+        await waitUntil("resync 请求已发出", () => talkCallCount === 2);
+
+        onChanged!({
+            talk: {
+                ...baseState,
+                revision: 3,
+                running: false,
+                said: [makeItem({state: "done", thinking: "完整思考", thinkingMs: 900, reply: "最终回答"})],
+            },
+        });
+        expect(talk.running.value).toBe(false);
+        expect(talk.said.value[0]?.state).toBe("done");
+
+        slowResync.resolve({
+            ...baseState,
+            revision: 2,
+            running: true,
+            said: [makeItem({state: "writing", thinking: "旧思考"})],
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(talk.running.value).toBe(false);
+        expect(talk.said.value[0]?.state).toBe("done");
+        expect(talk.said.value[0]?.reply).toBe("最终回答");
+
+        // 场景 2：同 revision 飞行中收到更新 delta 且同时再遇漏片，合并保留更长文本且自动续排下一轮 resync
+        const item2 = makeItem({id: "msg-race-2", state: "writing", thinking: "甲"});
+        onChanged!({talk: {...baseState, revision: 4, running: true, said: [item2]}});
+        const sameRevGate = Promise.withResolvers<InlineTalkState>();
+        pendingTalk = sameRevGate;
+        onDelta!({kind: "thinking", id: "msg-race-2", at: 5, text: "缺片"});
+        await waitUntil("第 2 次 resync 已发出", () => talkCallCount === 3);
+
+        // 飞行期间按顺序来了合法增量使本地推进到 "甲乙丙"，同时另一通道又发来错位片触发 resyncPending
+        onDelta!({kind: "thinking", id: "msg-race-2", at: 1, text: "乙丙"});
+        expect(talk.said.value[0]?.thinking).toBe("甲乙丙");
+        nextSnapshot = {...baseState, revision: 4, running: true, said: [{...item2, thinking: "甲乙丙丁戊"}]};
+        onDelta!({kind: "thinking", id: "msg-race-2", at: 8, text: "续排片"});
+
+        // 旧同版本快照只含 "甲乙"，合并时不得把本地 "甲乙丙" 写短，且结束后自动续排第 4 次拉取补齐 "甲乙丙丁戊"
+        sameRevGate.resolve({...baseState, revision: 4, running: true, said: [{...item2, thinking: "甲乙"}]});
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(talk.said.value[0]?.thinking).toBe("甲乙丙");
+        await waitUntil("resyncPending 续排拉取补齐", () => talkCallCount === 4 && talk.said.value[0]?.thinking === "甲乙丙丁戊");
     });
 });

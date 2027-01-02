@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
  * 内嵌在每轮回答正上方的轻量思考块（同名 .md）：
- * - 发出第 0 秒即展示呼吸读秒，首片思考到达立即原地展开 3–4 行顶部渐隐滚动视口（useStreamScroll 跟底）；
- * - 反闪退：思考内容至少完整停留 600ms 后才平滑折为单行 `已思考 X.Xs ⌄`（用户手动点开或上滚则钉住不自动折）；
+ * - 发出第 0 秒即展示呼吸读秒，首片思考到达立即原地展开 3–4 行顶部渐隐滚动视口（自动跟底、用户上滚即暂停并钉住不折）；
+ * - 反闪退：思考内容至少完整停留 600ms 后才平滑折为单行 `已思考 X.Xs ⌄`（收折动画期间锁住当前视图形态，零高度跳闪）；
  * - 展开全文复用 `Collapsible` + `MarkdownDisplay`，纯左缩进无 `border-left`，与下方回答同屏共生。
  */
 import {MarkdownDisplay} from "@notnotype/nb-markdown/display";
 import {Collapsible} from "@notnotype/nb-ui/components";
-import {useStreamScroll} from "@notnotype/nb-ui/composables";
 import {computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 
 import {usePluginText} from "nbook/shared/use-plugin-text";
@@ -16,6 +15,8 @@ import type zhCN from "../../../../locales/zh-CN.json";
 
 /** 思考视口最短停留时间，防止 Gemini 等摘要突发模型在 0.8s 吐字时一闪而逝。 */
 const MIN_DWELL_MS = 600;
+/** 距底不超过该像素仍视为贴底跟随。 */
+const BOTTOM_THRESHOLD = 12;
 
 const props = withDefaults(defineProps<{
     thinking: string | null;
@@ -66,6 +67,10 @@ watch(
 const manualOpen = ref(false);
 const pinnedOpen = ref(false);
 const dwelling = ref(false);
+const liveScrollerRef = useTemplateRef<HTMLElement>("liveScroller");
+const liveFadeTop = ref(false);
+const liveFollowing = ref(true);
+let lastScrollTop = 0;
 let shownLiveSince: number | null = null;
 let dwellTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -79,13 +84,22 @@ function clearDwell(): void {
 watch(
     [isThinkingPhase, hasThinking],
     ([active, has]) => {
-        if (active && has) {
+        if (!has) {
+            clearDwell();
+            dwelling.value = false;
+            shownLiveSince = null;
+            if (!manualOpen.value) pinnedOpen.value = false;
+            liveFollowing.value = true;
+            liveFadeTop.value = false;
+            return;
+        }
+        if (active) {
             clearDwell();
             dwelling.value = false;
             if (shownLiveSince === null) shownLiveSince = performance.now();
             return;
         }
-        if (!active && has && shownLiveSince !== null) {
+        if (shownLiveSince !== null) {
             const elapsed = performance.now() - shownLiveSince;
             const remain = Math.max(0, MIN_DWELL_MS - elapsed);
             shownLiveSince = null;
@@ -108,44 +122,59 @@ const liveViewportActive = computed(() =>
 
 const panelOpen = computed(() => hasThinking.value && (manualOpen.value || liveViewportActive.value));
 
-const liveScrollerRef = useTemplateRef<HTMLElement>("liveScroller");
-const liveContentRef = useTemplateRef<HTMLElement>("liveContent");
-const liveFadeTop = ref(false);
-const liveScroll = useStreamScroll({
-    scroller: liveScrollerRef,
-    content: liveContentRef,
-    onNearTop: () => undefined,
-});
+/** 在 Collapsible 关闭动画期间锁住最后展示的视图形态，防止自动收折瞬间抢先挂载全文 MarkdownDisplay 引起高度跳闪。 */
+const shownMode = ref<"live" | "full">("live");
+watch(
+    [panelOpen, manualOpen],
+    ([open, manual]) => {
+        if (open) shownMode.value = manual ? "full" : "live";
+    },
+    {immediate: true, flush: "sync"},
+);
 
 function updateLiveFadeTop(): void {
     const el = liveScrollerRef.value;
     liveFadeTop.value = el !== null && el.scrollTop > 2;
 }
 
-// 用户主动上滚浏览思考前文时钉住视口，防止 600ms 到点或首字到达时把正在读的思考强行收折。
-watch(liveScroll.following, (following) => {
-    if (!following && liveViewportActive.value) {
-        pinnedOpen.value = true;
+function scrollLiveToBottom(): void {
+    const el = liveScrollerRef.value;
+    if (el === null) return;
+    el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    lastScrollTop = el.scrollTop;
+    updateLiveFadeTop();
+}
+
+/** 实时视口为动态挂载节点，直接通过原生 @scroll 追踪上滚：离开底部超过阈值即暂停自动跟底并钉住展开态，滚回底部恢复跟底。 */
+function onLiveScroll(): void {
+    const el = liveScrollerRef.value;
+    if (el === null) return;
+    const top = el.scrollTop;
+    const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    const distance = maxTop - top;
+    updateLiveFadeTop();
+    if (distance <= BOTTOM_THRESHOLD) {
+        liveFollowing.value = true;
+    } else if (top !== lastScrollTop) {
+        liveFollowing.value = false;
+        if (liveViewportActive.value) pinnedOpen.value = true;
     }
-});
+    lastScrollTop = top;
+}
 
 watch(thinkingBody, () => {
-    if (liveViewportActive.value && liveScroll.following.value) {
-        void nextTick(() => {
-            liveScroll.scrollToLatest();
-            updateLiveFadeTop();
-        });
+    if (liveViewportActive.value && liveFollowing.value) {
+        void nextTick(scrollLiveToBottom);
     }
 }, {flush: "post"});
 
 watch(liveViewportActive, (open) => {
     if (open) {
-        void nextTick(() => {
-            liveScroll.scrollToLatest();
-            updateLiveFadeTop();
-        });
+        liveFollowing.value = true;
+        void nextTick(scrollLiveToBottom);
     } else {
         liveFadeTop.value = false;
+        lastScrollTop = 0;
     }
 });
 
@@ -203,7 +232,7 @@ onBeforeUnmount(() => {
         </button>
 
         <Collapsible :open="panelOpen">
-            <div v-if="liveViewportActive" class="markdown-ai-thinking__live-shell">
+            <div v-if="shownMode === 'live' && hasThinking" class="markdown-ai-thinking__live-shell">
                 <div
                     ref="liveScroller"
                     class="markdown-ai-thinking__live-viewport"
@@ -212,14 +241,12 @@ onBeforeUnmount(() => {
                     tabindex="0"
                     :aria-label="text('ai.thinking.expandFull')"
                     data-inline-ai-thinking-live
-                    @scroll.passive="updateLiveFadeTop"
+                    @scroll.passive="onLiveScroll"
                     @click="expandFromViewport"
                     @keydown.enter.prevent="expandFromViewport"
                     @keydown.space.prevent="expandFromViewport"
                 >
-                    <div ref="liveContent">
-                        <p class="markdown-ai-thinking__live-text">{{ thinkingBody }}</p>
-                    </div>
+                    <p class="markdown-ai-thinking__live-text">{{ thinkingBody }}</p>
                 </div>
             </div>
             <div v-else-if="hasThinking" class="markdown-ai-thinking__full" data-inline-ai-thinking-full>

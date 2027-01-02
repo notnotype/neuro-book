@@ -3103,4 +3103,78 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         expect(session.activeChat.value?.reply).toBe("这一章写了星瑕推门进屋后的对峙。");
         expect(body(editor)).toBe("星瑕推开了门。");
     });
+
+    it("思考实时滚动视口动态挂载：用户上滚暂停跟底并钉住不自动收折，对照轮收折时不抢先切全文视图", async () => {
+        const {generations} = harness("星瑕办了一张两万的卡，顺手订了草莓蛋糕。\n");
+        await click("[data-inline-ai-dock]");
+        await write(input(), "分析这一章的叙事张力");
+        key(input(), {key: "Enter"});
+        await flushPromises();
+
+        // 1) 首片思考到达后动态挂载实时视口，模拟溢出滚动容器并让其贴底
+        generations[0]!.thinking("第一段分析：星瑕用办卡和买蛋糕来弥补多年缺席。");
+        await flushPromises();
+        const liveEl = find("[data-inline-ai-thinking-live]");
+        let mockScrollHeight = 260;
+        Object.defineProperty(liveEl, "clientHeight", {configurable: true, get: () => 76});
+        Object.defineProperty(liveEl, "scrollHeight", {configurable: true, get: () => mockScrollHeight});
+        generations[0]!.thinking("第二段分析：星瑾的冷淡其实是未说出口的委屈。");
+        await flushPromises();
+        expect(liveEl.scrollTop).toBe(184);
+
+        // 2) 用户主动向上滚动查看前文：暂停自动跟底并钉住展开态
+        liveEl.scrollTop = 30;
+        liveEl.dispatchEvent(new Event("scroll"));
+        await flushPromises();
+        mockScrollHeight = 320;
+        generations[0]!.thinking("第三段分析：后续可借蛋糕盒小票埋下伏笔。");
+        await flushPromises();
+        expect(liveEl.scrollTop).toBe(30);
+
+        // 3) 第 1 轮输出完成；发第 2 轮（不滚动）作为真实 600ms 时间栅栏验证第 1 轮保持钉住不折
+        generations[0]!.finish({
+            outcome: "text",
+            texts: [null],
+            reply: "本章核心张力在于补偿方式与真实心结的错位。",
+            thinking: "第一段分析：星瑕用办卡和买蛋糕来弥补多年缺席。第二段分析：星瑾的冷淡其实是未说出口的委屈。第三段分析：后续可借蛋糕盒小票埋下伏笔。",
+            thinkingMs: 900,
+        });
+        await flushPromises();
+
+        await write(input(), "简短总结一句");
+        key(input(), {key: "Enter"});
+        await flushPromises();
+        generations[1]!.thinking("只需一句极短总结。");
+        await flushPromises();
+        generations[1]!.finish({
+            outcome: "text",
+            texts: [null],
+            reply: "一笔钱和一只蛋糕，照出了兄妹俩多年的隔阂。",
+            thinking: "只需一句极短总结。",
+            thinkingMs: 400,
+        });
+        await flushPromises();
+
+        // 等第 2 轮完整经过 600ms 反闪退后自动收折
+        await waitUntil(
+            "第 2 轮自动收折且未误挂载全文区",
+            () => {
+                const turns = document.querySelectorAll("[data-inline-ai-turn]");
+                return turns.length === 2
+                    && turns[1]!.querySelector("[data-inline-ai-thinking-live]") === null
+                    && turns[1]!.querySelector("[data-inline-ai-thinking-full]") === null;
+            },
+            {timeout: 2000},
+        );
+
+        // 第 1 轮因用户上滚被钉住，此时早已超过 600ms 仍保持实时视口可见且停留在用户所滚位置
+        const firstTurn = document.querySelectorAll("[data-inline-ai-turn]")[0]!;
+        expect(firstTurn.querySelector("[data-inline-ai-thinking-live]")).not.toBeNull();
+        expect(firstTurn.querySelector("[data-inline-ai-thinking-live]")!.scrollTop).toBe(30);
+
+        // 用户主动点击第 1 轮思考开关后正常收折
+        (firstTurn.querySelector("[data-inline-ai-thinking-toggle]") as HTMLButtonElement).click();
+        await flushPromises();
+        expect(firstTurn.querySelector("[data-inline-ai-thinking-live]")).toBeNull();
+    });
 });

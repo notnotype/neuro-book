@@ -182,7 +182,11 @@ async function copyText(id: string, body: string): Promise<void> {
                             :text="replyTextOf(item)"
                             :streaming="item.state === 'writing' && editedPlacesOf(item).length === 0"
                         />
-                        <div v-if="item.state !== 'writing'" class="markdown-ai-thread__answer-actions" :data-has-status="item.state !== 'done' ? '' : undefined">
+                        <div
+                            v-if="item.state !== 'writing'"
+                            class="markdown-ai-thread__answer-actions"
+                            :data-has-flow="item.state !== 'done' || editedPlacesOf(item).length > 0 ? '' : undefined"
+                        >
                             <span v-if="item.state !== 'done'" class="markdown-ai-thread__status" :data-state="item.state">
                                 {{ statusNoteOf(item) }}
                             </span>
@@ -270,9 +274,9 @@ async function copyText(id: string, body: string): Promise<void> {
 .markdown-ai-thread__list {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 20px;
     margin: 0;
-    padding: 8px 10px 8px 14px;
+    padding: 8px 10px 22px 14px;
     list-style: none;
 }
 
@@ -332,16 +336,17 @@ async function copyText(id: string, body: string): Promise<void> {
     --markdown-block-gap: 6px;
 }
 
+/* 复制钮落于回答底缘外侧的轮间距沟槽中，静息零额外空行，悬停时绝不遮挡末行正文 */
 .markdown-ai-thread__answer-actions {
     position: absolute;
+    top: calc(100% + 1px);
     right: 0;
-    bottom: -2px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
 }
 
-.markdown-ai-thread__answer-actions[data-has-status] {
+.markdown-ai-thread__answer-actions[data-has-flow] {
     position: static;
     margin-top: 2px;
 }
@@ -351,10 +356,10 @@ async function copyText(id: string, body: string): Promise<void> {
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+    background: transparent;
     color: var(--text-muted);
     opacity: 0;
     cursor: pointer;

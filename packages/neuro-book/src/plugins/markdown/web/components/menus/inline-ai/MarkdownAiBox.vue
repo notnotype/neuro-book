@@ -1001,7 +1001,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                 <!-- ⑤ 空态 / 对话态：无历史单会话时显轻盈静息标识，有历史或多会话时自动显露完整切换与新开话题 -->
                 <template v-else>
                     <template v-if="hasSessionControls">
-                        <span class="i-lucide-sparkles markdown-ai-box__crest-icon" :data-streaming="isChatStreaming ? '' : undefined" aria-hidden="true" />
+                        <span class="i-lucide-sparkles markdown-ai-box__crest-icon" aria-hidden="true" />
                         <DropdownMenu
                             :items="sessionMenuItems"
                             side="bottom"
@@ -1033,7 +1033,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                         </Tooltip>
                     </template>
                     <span v-else class="markdown-ai-box__crest" data-inline-ai-crest>
-                        <span class="i-lucide-sparkles markdown-ai-box__crest-icon" :data-streaming="isChatStreaming ? '' : undefined" aria-hidden="true" />
+                        <span class="i-lucide-sparkles markdown-ai-box__crest-icon" aria-hidden="true" />
                         <span class="markdown-ai-box__crest-label">{{ text("ai.session.current") }}</span>
                     </span>
                 </template>
@@ -1906,11 +1906,6 @@ function spotStatusLabel(spot: InlineSpot): string {
     width: 13px;
     height: 13px;
     color: var(--cabin-terracotta);
-}
-
-.markdown-ai-box__crest-icon[data-streaming] {
-    color: var(--status-info);
-    animation: markdown-ai-orb-pulse calc(var(--motion-layout) * 3) var(--ease-loop) infinite;
 }
 
 .markdown-ai-box__crest-label {
@@ -2786,7 +2781,6 @@ function spotStatusLabel(spot: InlineSpot): string {
 
 @media (prefers-reduced-motion: reduce) {
     .markdown-ai-box__orb[data-tone="streaming"],
-    .markdown-ai-box__crest-icon[data-streaming],
     .markdown-ai-box__bead[data-state="writing"] {
         animation: none;
     }
