@@ -145,6 +145,8 @@
         },
         "rail": {
             "generatingAt": "Editing {{current}}/{{total}}",
+            "thinkingNow": "Thinking…",
+            "replying": "Replying…",
             "pendingDiff": "{{count}} edits to review",
             "loadedComments": "{{count}} comments loaded",
             "selectedPlaces": "{{count}} passages selected",
@@ -152,6 +154,8 @@
             "notes": "Notes",
             "tuneNotes": "Edit notes",
             "thinkingSeconds": "Thinking {{seconds}}s",
+            "thought": "Thinking",
+            "thoughtSeconds": "Thought {{seconds}}s",
             "queue": "Queue {{count}}",
             "rush": "Finish now",
             "rushHint": "Skip typing animation and show full result",
@@ -178,6 +182,9 @@
             "replyTitle": "Assistant reply",
             "replyStreaming": "Writing reply…",
             "replyEmpty": "No reply yet."
+        },
+        "thinking": {
+            "expandFull": "Expand"
         },
         "history": {
             "titleWithSession": "History · {{title}}",

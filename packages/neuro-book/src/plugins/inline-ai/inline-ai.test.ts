@@ -22,7 +22,7 @@ import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import type {StorageService} from "nbook/shared/storage";
 
 import {inlineAiBackendPlugin} from "./backend/plugin";
-import {extractSummary, messagePrompt, readPlaces} from "./backend/prompt";
+import {extractReply, extractSummary, messagePrompt, readPlaces} from "./backend/prompt";
 import {TalkLog} from "./backend/talk-log";
 import {LEGACY_TALKS_RECORD} from "./backend/talks";
 import {descriptor} from "./plugin";
@@ -854,5 +854,138 @@ describe("R7 全能力底座：8 种任务、模型覆写、思考流、引用�
 
         const overrideResolved = picker.resolveFor({taskRole: "fast", override: {model: "local/big", effort: "high"}});
         expect(overrideResolved).toMatchObject({model: "local/big", effort: "high", effortSource: "session"});
+    });
+
+    test("意图分流护栏：续写/改写档位下输入提问走 <reply> 纯回复通道、0 处正文改动，随后追问可自然切回写入正文", async () => {
+        // 1) extractReply & readPlaces 单元边界：完整、空格容错、流式未闭合与半截标签（含 `</reply ` 带空格闭合前缀与大写 `<EDIT`），且有 <reply> 时绝不误当 single-place 正文稿
+        expect(extractReply("<reply>这一章写了兄妹因两万块产生隔阂。</reply >")).toEqual({
+            cleaned: "",
+            reply: "这一章写了兄妹因两万块产生隔阂。",
+            hasReplyTag: true,
+        });
+        expect(extractReply("<reply>正在流式回答</rep")).toEqual({
+            cleaned: "",
+            reply: "正在流式回答",
+            hasReplyTag: true,
+        });
+        expect(extractReply("<reply>正在流式回答</reply ")).toEqual({
+            cleaned: "",
+            reply: "正在流式回答",
+            hasReplyTag: true,
+        });
+        expect(extractReply("<reply>先说明思路<EDIT id=\"a1\">新稿</edit>")).toEqual({
+            cleaned: '<EDIT id="a1">新稿</edit>',
+            reply: "先说明思路",
+            hasReplyTag: true,
+        });
+        expect(extractSummary('<summary>已收紧节奏<EDIT id="a1">新稿</edit>')).toEqual({
+            cleaned: '<EDIT id="a1">新稿</edit>',
+            summary: "已收紧节奏",
+        });
+        expect(readPlaces("<reply>这一章写了兄妹因两万块产生隔阂。</reply>", ["a1"]).size).toBe(0);
+
+        // 2) continue 档下问“这一章写了什么？”：流式实时推向 reply、不判失败、places 全为 null
+        const {talk} = await opened();
+        endpoint.script({
+            thinking: ["作者是在问本章内容概述，", "不是要求续写正文，直接用 reply 回答。"],
+            chunks: ["<rep", "ly>这一章写了星瑕办卡买蛋糕", "，却引发了星瑾的质问。</rep", "ly>"],
+        });
+        const seenReplies: string[] = [];
+        const {watch} = await import("vue");
+        const stopWatch = watch(talk.said, () => {
+            const currentReply = said(talk, askChapter.id)?.reply;
+            if (currentReply) seenReplies.push(currentReply);
+        }, {flush: "sync"});
+        const askChapter = message(ask("这一章写了什么？", [place("c1", "", {before: "星瑕决定从第二条开始。"})], {task: "continue", after: "星瑾没去碰那张卡。"}));
+        await tell(talk, askChapter, "prompt");
+        await settled(talk, askChapter.id);
+        stopWatch();
+
+        expect(said(talk, askChapter.id)).toMatchObject({
+            state: "done",
+            failure: null,
+            task: "continue",
+            reply: "这一章写了星瑕办卡买蛋糕，却引发了星瑾的质问。",
+            thinking: "作者是在问本章内容概述，不是要求续写正文，直接用 reply 回答。",
+            places: [{key: "c1", text: null, cut: false}],
+        });
+        expect(seenReplies.some((text) => text.includes("这一章写了星瑕办卡买蛋糕"))).toBe(true);
+        expect(endpoint.requests[asked]!.system).toContain("<reply>");
+        expect(sent(0)).toContain("若上述作者输入属于提问");
+
+        // 3) rewrite 选区档位下问“这段节奏怎么样？”→ 纯回复 0 处改稿；下一轮追问“好，按你说的改”→ 正常输出 <edit> 写入正文
+        endpoint.script("<reply>节奏偏赶，建议在放卡后留一拍沉默。</reply>", edit(["r1", "星瑾没去碰那张卡，视线停在蛋糕盒的丝带上。"]));
+        const askPace = message(ask("这段节奏怎么样？", [place("r1", "星瑾没去碰那张卡。")], {task: "rewrite"}));
+        await tell(talk, askPace, "prompt");
+        await settled(talk, askPace.id);
+        expect(said(talk, askPace.id)).toMatchObject({
+            state: "done",
+            failure: null,
+            reply: "节奏偏赶，建议在放卡后留一拍沉默。",
+            places: [{key: "r1", text: null}],
+        });
+
+        const followWrite = message(ask("好，按你说的改", [place("r1", "星瑾没去碰那张卡。")], {task: "rewrite"}));
+        await tell(talk, followWrite, "prompt");
+        await settled(talk, followWrite.id);
+        expect(said(talk, followWrite.id)).toMatchObject({
+            state: "done",
+            failure: null,
+            places: [{key: "r1", text: "星瑾没去碰那张卡，视线停在蛋糕盒的丝带上。"}],
+        });
+    });
+
+    test("TalkLog 回归：chat 跨 chunk 半截 <reply> 不泄漏不锁死、非 chat 重试清空旧 reply、modelFailed 与日志重放一致", () => {
+        // 1) chat 档跨 chunk `<rep` + `ly>` 与带空格闭合前缀 `</reply `：首片不泄漏 `<rep`，后续增量持续推进
+        const chatPayload = {id: "said-chat-half", window: "win-1", address: "project://a.md", request: ask("总结本章", [], {task: "chat"})};
+        const chatLog = new TalkLog();
+        chatLog.apply({type: "inputQueued", at: 100, data: {id: "in-c1", input: {text: "总结本章", payload: chatPayload}, mode: "followup"}});
+        chatLog.apply({type: "runStarted", at: 101, data: {}});
+        chatLog.apply({type: "input", at: 102, data: {queued: "in-c1"}});
+        chatLog.apply({type: "modelStarted", at: 103, data: {purpose: "turn", request: 1}});
+
+        expect(chatLog.delta(1, "\n<rep")).toEqual([]);
+        expect(chatLog.said()[0]!.reply).toBeNull();
+        expect(chatLog.delta(1, "ly>这一章写了兄妹隔阂")).toEqual([{kind: "reply", id: "said-chat-half", at: 0, text: "这一章写了兄妹隔阂"}]);
+        expect(chatLog.delta(1, "，后续暗埋伏笔。</reply ")).toEqual([{kind: "reply", id: "said-chat-half", at: 9, text: "，后续暗埋伏笔。"}]);
+        expect(chatLog.delta(1, ">")).toEqual([]);
+        expect(chatLog.said()[0]!.reply).toBe("这一章写了兄妹隔阂，后续暗埋伏笔。");
+
+        // 2) 非 chat 档（continue）重试：首轮经 `<reply>` 写出半截后 modelFailed，二轮 modelStarted 必须清空旧 reply，不锁死流式也不误触发输出就绪
+        const contPayload = {id: "said-cont-retry", window: "win-1", address: "project://a.md", request: ask("这一章写了什么？", [place("c1", "", {before: "前文"})], {task: "continue"})};
+        const contEvents = [
+            {type: "inputQueued", at: 200, data: {id: "in-e1", input: {text: "这一章写了什么？", payload: contPayload}, mode: "followup"}},
+            {type: "runStarted", at: 201, data: {}},
+            {type: "input", at: 202, data: {queued: "in-e1"}},
+            {type: "modelStarted", at: 203, data: {purpose: "turn", request: 1}},
+        ] as const;
+
+        const retryEdit = new TalkLog();
+        for (const event of contEvents) retryEdit.apply(event);
+        retryEdit.delta(1, "<reply>旧半截回答");
+        expect(retryEdit.said()[0]!.reply).toBe("旧半截回答");
+        retryEdit.apply({type: "modelFailed", at: 210, data: {request: 1, partial: [{kind: "text", text: "<reply>旧半截回答"}]}});
+        retryEdit.apply({type: "modelStarted", at: 220, data: {purpose: "turn", request: 2}});
+        expect(retryEdit.said()[0]).toMatchObject({reply: null, thinking: null, thinkingMs: null});
+        expect(retryEdit.delta(2, "<reply>全新回答内容</reply>")).toEqual([{kind: "reply", id: "said-cont-retry", at: 0, text: "全新回答内容"}]);
+        retryEdit.apply({type: "assistant", at: 250, data: {request: 2, content: [{kind: "text", text: "<reply>全新回答内容</reply>"}], stopReason: "stop", model: "local/big"}});
+        retryEdit.apply({type: "runEnded", at: 251, data: {reason: "completed"}});
+        expect(retryEdit.said()[0]).toMatchObject({state: "done", reply: "全新回答内容", places: [{key: "c1", text: null}]});
+
+        // 3) 非 chat 档流式产出半截 `<reply>` 后断网失败（无 partial）：实时态清空旧 reply，与从头重放日志 100% 一致
+        const failTail = [
+            {type: "modelFailed", at: 215, data: {request: 1}},
+            {type: "runEnded", at: 216, data: {reason: "error", error: {kind: "network"}}},
+        ] as const;
+        const liveFail = new TalkLog();
+        for (const event of contEvents) liveFail.apply(event);
+        liveFail.delta(1, "<reply>断网前的半截回答");
+        expect(liveFail.said()[0]!.reply).toBe("断网前的半截回答");
+        for (const event of failTail) liveFail.apply(event);
+
+        const replayedFail = new TalkLog();
+        for (const event of [...contEvents, ...failTail]) replayedFail.apply(event);
+        expect(liveFail.said()).toEqual(replayedFail.said());
+        expect(liveFail.said()[0]).toMatchObject({state: "failed", failure: "network", reply: null});
     });
 });

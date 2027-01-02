@@ -168,7 +168,11 @@ interface Run {
     /** 画好、加进版本里的几处。 */
     readonly drawn: ReadonlySet<number>;
 }
-type InlineResult = {readonly outcome: "text"; readonly texts: ReadonlyArray<Draft | null>} | {readonly outcome: "failed"; readonly reason: InlineFailure} | {readonly outcome: "aborted"};
+type InlineResult =
+    | {readonly outcome: "text"; readonly texts: ReadonlyArray<Draft | null>}
+    | {readonly outcome: "reply"; readonly text: string}
+    | {readonly outcome: "failed"; readonly reason: InlineFailure}
+    | {readonly outcome: "aborted"};
 type Live = {-readonly [Key in keyof Run]: Run[Key]} & {ids: number[]; latest: string[]; drawn: Set<number>};
 
 type KeptSpot = Spot & {readonly place: InlineDraftPlace; readonly rejected: readonly number[]};
@@ -754,6 +758,7 @@ export function createInlineAiSession(options: {
         const busy = talk.running.value || runs.value.length > 0;
         const delivery: InlineDelivery = !busy ? "prompt" : next ? "followup" : "steer";
         activeChatId.value = messageId;
+        lastEditRunId.value = null;
         runStartedAt.value = performance.now();
         instruction.value = "";
         failure.value = null;
@@ -1030,18 +1035,32 @@ export function createInlineAiSession(options: {
             const grown = latest.findLastIndex((text, at) => text.length > (run.latest[at] ?? "").length);
             if (grown >= 0) run.last = grown;
             run.latest = latest;
+            const hasAnyPlace = latest.some((text) => text.trim() !== "");
+            const hasReply = said.reply !== null && said.reply.trim() !== "";
+            // 非 chat 档位下模型经 `<reply>` 通道直接回答作者：立即绑定到舱内回复区实时流式展示，不写正文。
+            if (!hasAnyPlace && hasReply) {
+                activeChatId.value = run.message.id;
+            }
             if (said.state === "queued" || said.state === "held") {
                 run.state = "waiting";
                 continue;
             }
             run.state = "writing";
             if (run.result !== null || said.state === "writing") continue;
-            run.result = said.state === "done"
-                ? {outcome: "text", texts: run.message.request.places.map(({key}) => {
+            if (said.state === "done") {
+                const placeTexts = run.message.request.places.map(({key}) => {
                     const place = said.places.find((item) => item.key === key);
                     return place === undefined || place.text === null ? null : {text: place.text, cut: place.cut};
-                })}
-                : said.state === "stopped" ? {outcome: "aborted"} : {outcome: "failed", reason: said.failure ?? "provider"};
+                });
+                if (placeTexts.every((item) => item === null) && hasReply) {
+                    run.result = {outcome: "reply", text: said.reply!};
+                    activeChatId.value = run.message.id;
+                } else {
+                    run.result = {outcome: "text", texts: placeTexts};
+                }
+            } else {
+                run.result = said.state === "stopped" ? {outcome: "aborted"} : {outcome: "failed", reason: said.failure ?? "provider"};
+            }
             run.tail = run.latest.slice(run.index).reduce((sum, text) => sum + text.length, 0) - run.shown;
         }
         touch();
@@ -1108,6 +1127,9 @@ export function createInlineAiSession(options: {
         if (run === null || run.begun) return;
         const id = run.ids[run.index];
         if (id === undefined || !spots.value.some((item) => item.id === id)) return;
+        // 插入类草稿在思考阶段或尚未吐出任何正文字前不在正文提前撑出空行绿光标，避免纯 `<reply>` 问答惊扰正文。
+        const target = views.value.find((item) => item.id === id);
+        if (target?.kind === "insert" && (run.latest[run.index] ?? "") === "" && run.result === null) return;
         run.begun = true;
         run.shown = 0;
         if (!pinned) currentId.value = id;
@@ -1144,6 +1166,19 @@ export function createInlineAiSession(options: {
         const editor = options.editor();
         if (run === null || editor === null || run.state !== "writing") return;
         const {result} = run;
+        if (result !== null && result.outcome === "reply") {
+            // 纯 `<reply>` 回复：0 处正文改动，恢复各处草稿为原态、不触发空改稿对照态，回复留于轻舱供阅读和继续追问。
+            for (const id of run.ids) {
+                if (spots.value.some((item) => item.id === id)) back(editor, id);
+            }
+            unsay(run);
+            arrange(editor);
+            pinned = false;
+            settlePhase(editor);
+            remember(editor);
+            advance();
+            return;
+        }
         if (result !== null && result.outcome !== "text") {
             if (result.outcome === "failed") failure.value = result.reason;
             settle(editor, run);
@@ -1223,6 +1258,10 @@ export function createInlineAiSession(options: {
         }
         if (run.result?.outcome === "text") {
             rush();
+            return;
+        }
+        if (run.result?.outcome === "reply") {
+            advance();
             return;
         }
         void talk?.stop();
@@ -1579,16 +1618,26 @@ export function createInlineAiSession(options: {
             const found = talk.said.value.find((item) => item.id === activeChatId.value);
             if (found !== undefined) return found;
         }
-        return talk.said.value.findLast((item) => item.task === "chat") ?? null;
+        return talk.said.value.findLast((item) => item.task === "chat" || (item.reply !== null && item.reply.trim() !== "" && item.places.every((place) => place.text === null))) ?? null;
     });
     const activeThinking = computed<InlineSaid | null>(() => {
         if (talk === null) return null;
+        const writingNow = talk.said.value.findLast((item) => item.state === "writing");
+        if (writingNow !== undefined) return writingNow;
         const runningId = active()?.message.id ?? lastEditRunId.value ?? activeChatId.value;
         if (runningId !== null) {
             const found = talk.said.value.find((item) => item.id === runningId);
             if (found !== undefined) return found;
         }
         return talk.said.value.findLast((item) => (item.thinking !== null && item.thinking !== "") || (item.reply !== null && item.reply !== "")) ?? null;
+    });
+    /** 当前流式请求是否已经开始吐出正文草稿或纯回复字（用于思考结束后平滑收折默认滚动思考窗）。 */
+    const streamingOutputReady = computed<boolean>(() => {
+        if (talk === null) return false;
+        const writingNow = talk.said.value.findLast((item) => item.state === "writing");
+        if (writingNow === undefined) return false;
+        if (writingNow.reply !== null && writingNow.reply.trim() !== "") return true;
+        return writingNow.places.some((place) => place.text !== null && place.text.trim() !== "");
     });
 
     const stateOf = (item: Spot): InlineSpot["state"] => {
@@ -1617,6 +1666,7 @@ export function createInlineAiSession(options: {
         talk,
         activeChat,
         activeThinking,
+        streamingOutputReady,
         runStartedAt,
         /** 正在写的那句话；没有为 null。 */
         asking: computed(() => active()?.message.request.instruction ?? null),

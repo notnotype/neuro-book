@@ -145,6 +145,8 @@
         },
         "rail": {
             "generatingAt": "正在改第 {{current}}/{{total}} 处",
+            "thinkingNow": "正在思考…",
+            "replying": "正在回复…",
             "pendingDiff": "{{count}} 处改稿待收",
             "loadedComments": "已载入 {{count}} 条批注",
             "selectedPlaces": "已圈选 {{count}} 处",
@@ -152,6 +154,8 @@
             "notes": "说明",
             "tuneNotes": "微调意见",
             "thinkingSeconds": "思考 {{seconds}}s",
+            "thought": "思考过程",
+            "thoughtSeconds": "已思考 {{seconds}}s",
             "queue": "队列 {{count}}",
             "rush": "一键出完",
             "rushHint": "跳过逐字打出，立刻显示完整结果",
@@ -178,6 +182,9 @@
             "replyTitle": "写作助手回复",
             "replyStreaming": "正在整理回复…",
             "replyEmpty": "还没有对话回复。"
+        },
+        "thinking": {
+            "expandFull": "展开全文"
         },
         "history": {
             "titleWithSession": "历史对话 · {{title}}",
