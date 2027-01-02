@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t20-writing-scene-polish",
+    "artifactId": "inline-agent-palette-r1",
+    "answerId": "20270102T070721744Z-1fcf0b78",
+    "artifactVersion": 1,
+    "contentHash": "52408cd8e29d32678161b565f457d516b5c64923d38d56133378655297f05afb",
+    "submittedAt": "2027-01-02T07:07:20.911Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t20-ia-palette-pick": "b"
+    },
+    "comments": {},
+    "note": null
+}
