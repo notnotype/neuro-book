@@ -3032,7 +3032,7 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         expect(body(editor)).toBe(beforeBody);
         expect(added(editor)).toEqual([]);
         expect(document.querySelector("[data-inline-ai-review]")).toBeNull();
-        await waitUntil("反闪退满 600ms 后自动收折思考视口", () => document.querySelector("[data-inline-ai-thinking-live]") === null, {timeout: 2000});
+        await waitUntil("反闪退满 600ms 后自动收折思考视口", () => document.querySelector("[data-inline-ai-thinking-live]") === null, {timeoutMs: 2000});
         expect(find("[data-inline-ai-thinking-toggle]").textContent).toContain("已思考 1.2s");
         expect(find("[data-inline-ai-reply]").textContent).toContain("仍介意当年的疏离");
 
@@ -3197,7 +3197,7 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
                     && turns[1]!.querySelector("[data-inline-ai-thinking-live]") === null
                     && turns[1]!.querySelector("[data-inline-ai-thinking-full]") === null;
             },
-            {timeout: 2000},
+            {timeoutMs: 2000},
         );
 
         // 第 1 轮因用户上滚被钉住，此时早已超过 600ms 仍保持实时视口可见且停留在用户所滚位置
