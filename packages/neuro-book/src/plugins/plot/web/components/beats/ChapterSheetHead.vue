@@ -111,22 +111,22 @@ const props = withDefaults(defineProps<{
     gap: 2px;
 }
 
-/* 手稿清读纸页头：保持 44px 跨页同高同基线，16px 衬线主标题与淡墨计数紧邻左排，左右各缩进 18px 的极淡底线与正文左缘齐平；浮窗态保留 [data-window-drag] 右端窗口按钮位。 */
+/* 手稿清读纸页头：保持 44px 跨页同高同基线，16px 衬线主标题与淡墨计数紧邻左排，左右各缩进 16px 的极淡底线与正文左缘齐平；浮窗态保留 [data-window-drag] 右端窗口按钮位。 */
 .csh[data-variant="script"] {
     height: 44px;
     align-items: center;
-    padding-inline-start: 18px;
+    padding-inline-start: 16px;
 }
 
 .csh[data-variant="script"]:not([data-window-drag]) {
-    padding-inline-end: 18px;
+    padding-inline-end: 16px;
 }
 
 .csh[data-variant="script"]::after {
     position: absolute;
-    right: 18px;
+    right: 16px;
     bottom: 0;
-    left: 18px;
+    left: 16px;
     height: 1px;
     background: var(--cp-rule);
     content: "";
@@ -147,6 +147,7 @@ const props = withDefaults(defineProps<{
 
 .csh[data-variant="script"] .csh-count {
     color: var(--cp-faint);
+    font-size: var(--text-xs);
 }
 
 .csh[data-variant="script"] .csh-count > .cp-fade-leave-active {

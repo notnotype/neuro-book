@@ -1149,10 +1149,10 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
                             <span v-if="next !== null && 'icon' in next" :key="next.id" class="cp-dock__write">
                                 <ChapterPrewrite v-if="writeActions.includes('write')" v-model="prewrite" v-model:open="prewriteOpen" v-model:polish="session.polish.value" :dock="dockBar" :blocked="readonlyReason" @start="startWrite('write')" />
                                 <span class="cp-dock__split">
+                                    <button type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cp-dock__go--main': !prewriteOpen, 'cp-dock__go--icon': prewriteOpen}" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
                                     <DropdownMenu v-if="writeWays.length > 0" :items="writeWays" align="end" @select="(way: string) => startWrite(way as WriteAction)">
                                         <button type="button" class="cp-dock__ways cp-hit nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="text('cheat.write.ways')" :aria-label="text('cheat.write.ways')" data-cheat-write-ways><span class="i-lucide-chevron-down" aria-hidden="true" /></button>
                                     </DropdownMenu>
-                                    <button type="button" class="cp-dock__go nb-ui-focus-ring" :class="{'cp-dock__go--main': !prewriteOpen, 'cp-dock__go--icon': prewriteOpen}" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" :data-cheat-next="next.id" @click="next.run()"><span :class="next.icon" aria-hidden="true" />{{ next.label }}</button>
                                 </span>
                             </span>
                             <button v-else-if="next !== null && 'primary' in next && next.primary" :key="next.id" type="button" class="cp-dock__go ccv-go-primary nb-ui-focus-ring" :disabled="readonlyReason !== null" :title="readonlyReason ?? undefined" data-cheat-split="split" @click="(event) => event.detail <= 1 && next?.run()">{{ next.label }}</button>

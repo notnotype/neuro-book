@@ -137,11 +137,11 @@ function onBody(): void {
 
 <style scoped>
 .cns {
-    padding: 7px 10px;
+    padding: 6px 10px;
     border: 1px solid var(--cp-note-line);
     border-radius: var(--radius-control);
     background: var(--cp-note);
-    font-size: 11px;
+    font-size: var(--text-xs);
     outline: none;
     scroll-margin-block: 14px;
     transition: background-color var(--motion-fast), border-color var(--motion-fast);

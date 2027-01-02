@@ -356,15 +356,16 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 </template>
 
 <style scoped>
-/* 统一纸页 18px 页边距并截断外层 16px/24px 字体泄漏：卡头底线、卷首红线、场眉、节拍与页尾四线严格齐平。 */
+/* 统一纸页 16px 紧凑页边距并截断外层 16px/24px 字体泄漏：卡头底线、卷首红线、场眉、节拍与页尾四线严格齐平；显式使用整数 var(--text-sm) 与 auto 抗锯齿避免跨平台细字发虚。 */
 .cop {
-    padding: 0 18px 16px;
-    font-size: 13.5px;
-    line-height: 1.5;
+    padding: 0 16px 12px;
+    font-size: var(--text-sm);
+    line-height: 1.48;
+    -webkit-font-smoothing: auto;
 }
 
 .cop-top {
-    padding-top: 12px;
+    padding-top: 8px;
 }
 
 /* 卷首暖杏/赤陶「不能说破」卡片：无 border-left 色条，圆角柔底支撑首屏暖色视觉锚点。 */
@@ -372,8 +373,8 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     border-radius: var(--radius-control);
     background: var(--cp-guard-bg);
     color: var(--cp-guard-ink);
-    font-size: 12px;
-    line-height: 1.5;
+    font-size: var(--text-xs);
+    line-height: 1.45;
 }
 
 .cop-avoid__trigger,
@@ -381,8 +382,8 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     display: flex;
     width: 100%;
     align-items: flex-start;
-    gap: 7px;
-    padding: 8px 10px;
+    gap: 6px;
+    padding: 6px 10px;
     border-radius: var(--radius-control);
     color: inherit;
     font: inherit;
@@ -437,15 +438,15 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     position: relative;
 }
 
-/* 场次之间仅置一道极轻柔的内缩淡线（贴齐甲稿第二场上方呼吸感） */
+/* 场次之间紧致呼吸：单道极轻柔内缩淡线，杜绝多组场景间大片空白。 */
 .cop-group {
     position: relative;
-    margin-top: 14px;
+    margin-top: 10px;
 }
 
 .cop-group + .cop-group {
-    margin-top: 18px;
-    padding-top: 16px;
+    margin-top: 12px;
+    padding-top: 11px;
     border-top: 1px solid var(--cp-rule);
 }
 
@@ -453,13 +454,13 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     transition: transform var(--motion-move) var(--ease-layout);
 }
 
-/* 统一场次眉标：衬线场名 + 第四阶淡墨场序与副行 */
+/* 统一场次眉标：衬线场名 + 清晰整数次信息，与首条节拍紧致衔接 */
 .cop-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 8px;
+    margin-bottom: 5px;
 }
 
 .cop-head__main {
@@ -467,29 +468,29 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     min-width: 0;
     flex: 1;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
 }
 
 .cop-head__title-row {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 7px;
+    gap: 6px;
 }
 
 .cop-head__index {
     color: var(--cp-faint);
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.03em;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.02em;
 }
 
 .cop-head__title {
     margin: 0;
     color: var(--text-main);
     font-family: var(--cp-serif);
-    font-size: 14.5px;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: var(--weight-strong);
     line-height: 1.35;
     overflow-wrap: anywhere;
 }
@@ -498,16 +499,16 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     margin: 0;
     color: var(--text-secondary);
     font-family: var(--cp-serif);
-    font-size: 12.5px;
-    font-weight: 500;
-    line-height: 1.4;
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    line-height: 1.38;
     overflow-wrap: anywhere;
 }
 
 .cop-head__tag {
     color: var(--status-warning);
-    font-size: 11px;
-    font-weight: 500;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
 }
 
 .cop-head__meta {
@@ -516,7 +517,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     align-items: baseline;
     gap: 4px;
     color: var(--cp-faint);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     line-height: 1.4;
 }
 
@@ -550,12 +551,12 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
     color: var(--text-main);
 }
 
-/* 清朗编号节拍列表：零彩点、零整行灰按钮、正文自由划选、沉实清晰墨色 */
+/* 紧凑清朗编号节拍列表：整数 14px + 450/Medium 提实跨平台墨色分量，紧致单行间距与舒朗多行可读兼得。 */
 .cop-beats {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -563,7 +564,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 
 .cop-beat {
     position: relative;
-    padding: 2.5px 0;
+    padding: 2px 0;
     border-radius: 6px;
     transition: background-color var(--motion-fast);
 }
@@ -582,28 +583,31 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 .cop-beat__num {
     color: var(--cp-faint);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-medium);
     user-select: none;
 }
 
 .cop-beat[data-written] .cop-beat__num {
-    color: color-mix(in srgb, var(--status-success) 75%, var(--text-muted));
+    color: color-mix(in srgb, var(--status-success) 82%, var(--text-muted));
 }
 
 .cop-beat[data-hub] .cop-beat__num {
     color: var(--text-main);
-    font-weight: 600;
+    font-weight: var(--weight-strong);
 }
 
 .cop-beat[data-lost] .cop-beat__num {
     color: var(--status-danger);
 }
 
+/* 整数 var(--text-sm)（14px）避免 1×/1.25×/1.5× 屏半像素削细；450 字重在 macOS PingFang / Linux Noto 激活稳实中黑，在 Windows 微软雅黑安全回落 400 不跳粗 700。 */
 .cop-beat__text {
     color: var(--text-main);
-    font-size: 13.5px;
-    line-height: 1.64;
+    font-size: var(--text-sm);
+    font-weight: 450;
+    line-height: 1.48;
     overflow-wrap: anywhere;
     user-select: text;
 }
@@ -697,31 +701,31 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 
 /* 旁批缩进对齐编号正文 */
 .cop-notes[data-at="beat"] {
-    margin-top: 4px;
+    margin-top: 3px;
     padding-inline-start: 28px;
 }
 
 .cop-notes[data-at="group"] {
-    padding-top: 4px;
+    padding-top: 3px;
 }
 
-/* 场尾本场记账：淡墨一行微注，展开底为柔米纸 */
+/* 场尾本场记账：清晰整数淡墨一行微注，展开底为柔米纸 */
 .cop-ledger-wrap {
-    margin-top: 6px;
+    margin-top: 3px;
     padding-inline-start: 28px;
-    line-height: 1.45;
+    line-height: 1.4;
 }
 
 .cop-ledger-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     margin-inline-start: -5px;
     padding: 2px 5px;
     border-radius: 5px;
     color: var(--cp-faint);
-    font-size: 11.5px;
-    line-height: 1.45;
+    font-size: var(--text-xs);
+    line-height: 1.4;
     text-align: start;
     transition: color var(--motion-fast), background-color var(--motion-fast);
 }
@@ -829,7 +833,7 @@ const footWriting = computed(() => fresh.value.foot.some((draft) => draft.on.kin
 
 /* 纸页尾：整章旁批与轻量新建入口，无通栏顶线 */
 .cop-foot {
-    margin-top: 10px;
+    margin-top: 8px;
 }
 
 .cop-foot__notes {
