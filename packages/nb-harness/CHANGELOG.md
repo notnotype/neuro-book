@@ -23,6 +23,7 @@
 
 ### 修复
 
+- `ompCall` 对主对话（`purpose: "turn"`）按 `meta.session` 稳定传递 `promptCacheKey`、`sessionId` 与带 LRU 上限及在途引用计数的会话级 `providerSessionState`（淘汰跳过在途会话、会话关闭与显式释放延迟到在途结束后安全调用 `.close?.()`），并隔离非主对话侧请求防止污染主对话状态，修复 Codex / OpenAI Responses 会话头每步随机突变、`x-codex-turn-state` 丢失及 Antigravity `agentId`/`trajectoryId`/`lastGoodEndpoint` 漂移；`generic-endpoint` 走 `openai-responses` 时在未配置同名头前提下补发 `session_id` / `conversation_id`，走 `openai-completions` 时对 OpenAI GPT-5+ / GPT-6+ / Codex 系列开启 `supportsPromptCacheKey`；适配器默认显式传 `statefulResponses: false`（不静默开启 OpenAI `store: true` / `previous_response_id` 与 Anthropic 服务端消息线程）。
 - 账上没钱的 `quota`（402、403，或 OMP 认得出是余额用完的 429）不再标成可重发；按时间恢复的额度与普通限流照旧。Anthropic 的 400 `credit balance is too low`、智谱的 429“余额不足”、Moonshot 的 429 停用、SiliconFlow 的 403 `balance is insufficient` 也归 `quota`、不可重发；OpenAI 按分钟的限流后面推销绑卡的那种改归 `rate_limit`。
 - 没有用量记录的回复与失败的请求（`complete` 为 `false` 又全是 0）不再当成“用了 0”：上下文估算照内容算、接着往前找，累计花费不把它们计进 `unpriced`。
 - `OmpTransport.maxHttpAttempts` 在 `openai-responses` 与 `anthropic-messages` 协议上同样按上限截断内层 HTTP 重发，不再只对 `openai-completions` 生效。
