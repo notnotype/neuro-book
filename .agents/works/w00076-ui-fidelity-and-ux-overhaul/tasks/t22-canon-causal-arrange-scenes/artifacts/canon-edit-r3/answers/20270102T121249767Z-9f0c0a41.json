@@ -1,0 +1,41 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "canon-edit-r3",
+    "answerId": "20270102T121249767Z-9f0c0a41",
+    "artifactVersion": 1,
+    "contentHash": "164d403935f0d8613c8d977bbcf8c271a3d861be43d174b19a0fb48870bd034a",
+    "submittedAt": "2027-01-02T12:12:49.432Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t22-canon-r3-verdict": "redo"
+    },
+    "comments": {
+        "t22-canon-r3-verdict": "其实这里最关键的就是这个地方。 [图 1]你看我给你的这张图，是目前已经时装了的现状。\n\n你这里有一个问题：你无法看到AI摘要和用户视图，还有原始文字。我那边的原始文字是MDX的，你这里是原始JSON，所以你这里就搞错了。\n\n这里最关键的一点是，我们给了用户或者Agent一个自由搭建表单的方法。但是他们自己搭建起来不是很好看，所以我们这里就要让它变得好看一点，这个是最关键的。\n\n\n最后原来的这个地方 [图 2]  也要改。你可以先去调研一下，这个剧情系统是个什么样的。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20270102T121249767Z-9f0c0a41/1.png",
+            "questionId": "t22-canon-r3-verdict",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 92183,
+            "width": 1516,
+            "height": 881
+        },
+        {
+            "key": "20270102T121249767Z-9f0c0a41/2.png",
+            "questionId": "t22-canon-r3-verdict",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 61265,
+            "width": 1536,
+            "height": 757
+        }
+    ]
+}
