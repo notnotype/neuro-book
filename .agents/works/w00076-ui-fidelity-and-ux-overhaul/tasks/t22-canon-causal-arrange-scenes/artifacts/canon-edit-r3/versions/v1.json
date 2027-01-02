@@ -1,0 +1,49 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t22-canon-causal-arrange-scenes",
+    "artifactId": "canon-edit-r3",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "设定场景中间区域 · R3 融合体验版",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "164d403935f0d8613c8d977bbcf8c271a3d861be43d174b19a0fb48870bd034a",
+    "files": [
+        "app/index.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t22-canon-r3-verdict",
+            "type": "single",
+            "label": "这份设定中间区域融合体验版，可以定稿吗？",
+            "options": [
+                {
+                    "value": "pass",
+                    "label": "过关，以此定稿（推荐）"
+                },
+                {
+                    "value": "trim",
+                    "label": "方向对，要删减或微调几处，附言里写"
+                },
+                {
+                    "value": "redo",
+                    "label": "还不满意，附言里写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "pass"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2027-01-02T09:58:41.423Z"
+}

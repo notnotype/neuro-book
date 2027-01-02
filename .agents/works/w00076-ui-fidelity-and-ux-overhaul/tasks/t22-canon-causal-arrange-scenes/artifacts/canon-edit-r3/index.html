@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设定场景中间区域 · R3 融合体验版</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+html, body {
+  margin: 0;
+  background: var(--bg-main, #edeae2);
+  color: var(--text-main, #1f1d1a);
+  font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans CN", sans-serif;
+}
+main {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 12px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage {
+  position: relative;
+  height: max(860px, calc(100vh - 160px));
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-panel, #fdfbf7);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .08);
+}
+.stage > [data-nbdev-embed] {
+  width: 100%;
+  height: 100%;
+}
+.stage iframe {
+  width: 100% !important;
+  height: 100% !important;
+  border: 0 !important;
+  display: block;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.65;
+}
+th, td {
+  padding: 6px 14px 6px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-color, #dcd6ca);
+}
+th {
+  color: var(--text-secondary, #4d4942);
+  font-weight: 600;
+}
+td:first-child {
+  white-space: nowrap;
+  font-weight: 600;
+}
+</style>
+</head>
+<body class="antialiased">
+<main>
+
+<details data-nbdev-archive>
+  <summary>融合取舍说明（为什么丙好看、怎么拉回现版骨架）</summary>
+  <table>
+    <thead>
+      <tr><th>部件</th><th>来源与取舍</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>全宽双列骨架</td><td>守现版全宽铺展 + 乙的宽屏双列纸卡网格（首屏同看人物/数值/技能/物品栏）；NBLayout 分屏窄宽自动折单列，模块导航条严格单行收进「更多」。</td></tr>
+      <tr><td>透亮材质与小圆章</td><td>取丙的三层明暗（浅米案面托透亮纯白纸卡 + 轻影细边）与 24px 矿物色彩色小圆章，去掉现版同色灰黄发闷与土黄方章；卡片内零嵌套卡片。</td></tr>
+      <tr><td>一体式档案抬头</td><td>守现版整体档案抬头 + 藏书票印章 + 贯通一体 5 格状态带（配丙的小圆点与粗体数字），不拆成丙的 5 张独立白小卡。</td></tr>
+      <tr><td>核心交互与全量体验</td><td>全字段原地改 + 数字直改目标数补差额 + Ctrl+Z + 切标签保草稿 + 没填项折叠 Tab 连填 + 填新地名顺手新建 + 页内三页签历史对比 + AI 核对联动「待处理」 + 秘密页 5 态原地改 + 图鉴墙剧情独立分区 + NBLayout 真分屏与跨场景一键返回。最底细栏右侧可切异常保护态与 AI 出错态。</td></tr>
+    </tbody>
+  </table>
+</details>
+
+<section
+  data-nbdev-question="t22-canon-r3-verdict"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="pass:过关，以此定稿（推荐）|trim:方向对，要删减或微调几处，附言里写|redo:还不满意，附言里写"
+  data-nbdev-recommend="pass">
+  <h2>这份设定中间区域融合体验版，可以定稿吗？</h2>
+  <p data-nbdev-desc>可以直接在下面完整试玩：改魔力数字再 Ctrl+Z、展开「刻薄的亲戚」未填项 Tab 连填、切「星瑾」核对 AI 记账与点「第 2 章改过」看原文返回、点「历史/对比」、右键标签「向右拆分」、点左栏「世界观图鉴墙」与「哥哥就是星瑕」。觉得哪些功能多余要砍，直接写在附言或聊天里。</p>
+  <div class="stage">
+    <div data-nbdev-embed="app/index.html" data-height="900" data-title="设定场景中间区域 · R3 融合体验版"></div>
+  </div>
+</section>
+
+</main>
+</body>
+</html>
