@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * 渲染根 README（中、英 × 浅、深）的四张 2:1 Hero Banner（2560×1280 WebP）。
+ * 渲染根 README（中、英 × 浅、深）的四张封面图（2400×1260 WebP）。
  * 用法：在仓库根目录运行 `bun docs/images/readme/hero/render.ts`
  */
 
@@ -16,10 +16,10 @@ const README_IMG_DIR = resolve(HERO_DIR, "..");
 const TEMPLATE_URL = pathToFileURL(join(HERO_DIR, "template.html")).href;
 
 const VARIANTS = [
-    {lang: "zh", theme: "light", output: "hero-zh.webp"},
-    {lang: "zh", theme: "dark", output: "hero-zh-dark.webp"},
-    {lang: "en", theme: "light", output: "hero-en.webp"},
-    {lang: "en", theme: "dark", output: "hero-en-dark.webp"},
+    {lang: "zh", theme: "light", output: "hero-desk-zh.webp"},
+    {lang: "zh", theme: "dark", output: "hero-desk-zh-dark.webp"},
+    {lang: "en", theme: "light", output: "hero-desk-en.webp"},
+    {lang: "en", theme: "dark", output: "hero-desk-en-dark.webp"},
 ] as const;
 
 function findBrowserExecutable(): string | undefined {
@@ -39,7 +39,7 @@ const browser = await chromium.launch(executablePath ? {executablePath} : {});
 
 try {
     const context = await browser.newContext({
-        viewport: {width: 1280, height: 640},
+        viewport: {width: 1200, height: 630},
         deviceScaleFactor: 2,
     });
     const page = await context.newPage();
@@ -59,7 +59,6 @@ try {
                 }),
             );
         });
-        // 墨线在字体到齐以后才量、才画。
         await page.locator("html[data-ready]").waitFor({state: "attached"});
 
         const pngPath = join(scratch, `${v.output}.png`);
@@ -67,7 +66,7 @@ try {
         await page.screenshot({path: pngPath, type: "png"});
 
         const enc = Bun.spawn(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", pngPath, "-c:v", "libwebp", "-quality", "90", "-compression_level", "6", webpPath],
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", pngPath, "-c:v", "libwebp", "-quality", "92", "-compression_level", "6", webpPath],
             {stderr: "pipe"},
         );
         const code = await enc.exited;
