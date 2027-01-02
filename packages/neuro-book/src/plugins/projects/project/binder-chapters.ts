@@ -115,9 +115,21 @@ export async function readBinderChapterIds(projectRoot: string): Promise<BinderC
         return {status: "invalid", detail: `无法查看 ${BINDER_DIR}：${code ?? String(error)}`};
     }
 
+    const manifestPath = join(binderDirectory, BINDER_MANIFEST);
+    // 先经 `lstat` 拒绝符号链接（Windows 下 `O_NOFOLLOW` 不可用）；POSIX 下随后的 `open` 仍带 `O_NOFOLLOW` 防 TOCTOU。
+    try {
+        const manifestInfo = await lstat(manifestPath);
+        if (manifestInfo.isSymbolicLink()) return {status: "empty", chapters: []};
+        if (!manifestInfo.isFile()) return {status: "invalid", detail: `${BINDER_MANIFEST_PATH} 不是普通文件`};
+    } catch (error) {
+        const code = errnoOf(error);
+        if (code === "ENOENT" || code === "ENOTDIR") return {status: "empty", chapters: []};
+        return {status: "invalid", detail: `无法查看 ${BINDER_MANIFEST_PATH}：${code ?? String(error)}`};
+    }
+
     let handle: FileHandle;
     try {
-        handle = await open(join(binderDirectory, BINDER_MANIFEST), OPEN_FLAGS);
+        handle = await open(manifestPath, OPEN_FLAGS);
     } catch (error) {
         const code = errnoOf(error);
         if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP") return {status: "empty", chapters: []};

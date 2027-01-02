@@ -410,7 +410,8 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
             // 活页夹内子目录改名或移出：重扫得出新数字；仍在活页夹内时最近编辑先跟到新地址，重扫后核对它还计入。
             rescan = true;
             if (lastInside && last !== null) {
-                if (to.startsWith(BINDER_PREFIX)) {
+                const toRelative = binderRelativePath(to);
+                if (toRelative !== null && binderPathVisible(toRelative)) {
                     const address = `project://${to}${(current as string).slice(from.length)}`;
                     last = parseResource(address).ok ? {...last, address} : null;
                 } else {
@@ -470,7 +471,10 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
                 entries = await readdir(join(root, BINDER_DIR, directory), {withFileTypes: true});
             } catch (error) {
                 const code = errnoOf(error);
-                if (directory === "" && (code === "ENOENT" || code === "ENOTDIR")) return found;
+                if (directory === "" && (code === "ENOENT" || code === "ENOTDIR")) {
+                    found.listedChapters.clear();
+                    return found;
+                }
                 if (directory === "") throw error;
                 record({level: "warn", event: "projects.stats.directory-unreadable", message: "统计时读不出子目录，其中的文件不计入", data: {path: `${BINDER_PREFIX}${directory}`, code}});
                 continue;
@@ -479,8 +483,12 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
             for (const entry of entries) {
                 if (entry.name.startsWith(".")) continue;
                 const relative = directory === "" ? entry.name : `${directory}/${entry.name}`;
-                if (entry.isDirectory()) directories.push(relative);
-                else if (entry.isFile() && entry.name.endsWith(".md")) binderFiles.push(relative);
+                if (entry.isDirectory()) {
+                    // 名字本身占着章节文件格式的目录不递归进入，与 `canon`/`export`/`search` 保持一致。
+                    if (chapterOfFile(entry.name) === null) directories.push(relative);
+                } else if (entry.isFile() && entry.name.endsWith(".md")) {
+                    binderFiles.push(relative);
+                }
             }
         }
 

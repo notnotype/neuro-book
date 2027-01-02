@@ -193,7 +193,7 @@ describe("Spec projects 输出 16、验收 16：口径", () => {
         });
     });
 
-    it("尚无 manuscripts.binder/ 或 binder.xml 时统计为 0 字 0 篇，不把 reference/ 与设定库算成正文", async () => {
+    it("尚无 manuscripts.binder/ 或 binder.xml 时统计为 0 字 0 篇，不把 reference/ 与设定库算成正文；符号链接 binder.xml 同样不跟随", async () => {
         const created = await scene({
             "reference/长篇参考.md": hanzi(50_000),
             "lorebook.content/人物/index.md": hanzi(5_000),
@@ -201,6 +201,24 @@ describe("Spec projects 输出 16、验收 16：口径", () => {
         });
         const {tracker} = track(created);
         expect(await completed(tracker)).toMatchObject({words: 0, files: 0, unreadable: 0, today: {date: "2026-10-10", baseline: 0}, last: null});
+
+        const linked = await scene({
+            "external-binder.xml": binderXml([1]),
+            [chapterPath(1, "第一章")]: hanzi(100),
+        });
+        await symlink(join(linked.project, "external-binder.xml"), join(linked.project, "manuscripts.binder", "binder.xml"));
+        const linkedTracked = track(linked);
+        expect(await completed(linkedTracked.tracker)).toMatchObject({words: 0, files: 0, unreadable: 0});
+    });
+
+    it("活页夹内名字本身匹配章节格式的目录不递归进入（与 canon/export/search 一致）", async () => {
+        const created = await scene({
+            "manuscripts.binder/binder.xml": binderXml([1, 2]),
+            [chapterPath(1, "第一章")]: hanzi(10),
+            "manuscripts.binder/00009-目录.md/00002-第二章.md": hanzi(50),
+        });
+        const {tracker} = track(created);
+        expect(await completed(tracker)).toMatchObject({words: 10, files: 1, unreadable: 0});
     });
 
     it("binder.xml 损坏时记诊断并保留上一次有效统计，不产生巨额负净增；修好后自动恢复", async () => {

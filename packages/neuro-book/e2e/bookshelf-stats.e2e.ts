@@ -107,6 +107,8 @@ test("写过字、关掉窗口并等作品停止后，书架显示字数、片�
     await expect(desk).toContainText("字");
     const book = page.locator("[data-book-card]", {hasText: "长夜行"});
     await expect(book).toContainText("统计于");
+    await expect(book).toContainText("19 字");
+    await expect(book).not.toContainText("万字");
     await expect(book).toContainText("2 篇");
 
     await desk.locator("[data-continue]").click();
