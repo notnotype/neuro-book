@@ -2,272 +2,273 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>NeuroBook README Hero Banner</title>
+<title>NeuroBook README Hero Cover</title>
 <!--
-  根 README 首屏的 2:1 横幅，由同目录 render.ts 渲染成四张 WebP（?lang=zh|en&theme=light|dark，2560×1280）。
-  左栏展示编辑部主标题与精炼副标，右栏无遮挡呈现新版写作场景（新版顶栏、卡片目录、暖白稿纸与实体高亮、伏笔行下底注、右侧「本章剧情」五页签面板），
-  底边与窗口左右对齐铺开章节主线与分叉世界线。底色与纸色取自应用缺省主题“米黄”，朱红取自品牌标志。
+  根 README 首屏的精装书扉页构图封面（2400×1260 WebP），由同目录 render.ts 渲染四张（?lang=zh|en&theme=light|dark）。
+  浅色取温润宣纸底配柔暖纸影，暗色取松烟深墨底配微暖书灯光晕；
+  顶部以朱砂小书印章、渐隐细线与居中宋体/衬线主标题起笔，下方克制落款 `From words to world.`，
+  中央无裁切承托新版写作场景（workbench.webp / workbench-dark.webp），底部四项微注收尾。
 -->
 <style>
   @font-face {
     font-family: "NB Fraunces";
     src: url("../../../../packages/nb-ui/themes/nbook/assets/fonts/fraunces-latin.woff2") format("woff2");
     font-weight: 300 800;
+    font-style: normal;
     font-display: block;
   }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
+
   :root {
-    --desk: #e9e4d9;
-    --desk-lit: #f5f2e9;
-    --desk-shade: #ded8ca;
-    --paper: #fffdf7;
-    --ink: #1e1b16;
-    --ink-soft: #4c473f;
-    --ink-muted: #706a5f;
-    --crimson: #8b1826;
-    --crimson-halo: rgba(139, 24, 38, 0.14);
-    --edge: rgba(64, 50, 26, 0.15);
-    --shadow-main: 0 28px 60px -20px rgba(58, 44, 20, 0.30), 0 8px 20px -8px rgba(58, 44, 20, 0.13), 0 0 0 1px var(--edge);
-  }
-  html[data-theme="dark"] {
-    --desk: #12110e;
-    --desk-lit: #201e19;
-    --desk-shade: #0c0b09;
-    --paper: #23221d;
-    --ink: #efeae0;
-    --ink-soft: #bfb9ad;
-    --ink-muted: #8c867b;
-    --crimson: #e36e7f;
-    --crimson-halo: rgba(227, 110, 127, 0.18);
-    --edge: rgba(239, 234, 224, 0.13);
-    --shadow-main: 0 32px 72px -18px rgba(0, 0, 0, 0.78), 0 10px 24px -8px rgba(0, 0, 0, 0.50), 0 0 0 1px var(--edge);
+    --desk: #F3EFE6;
+    --desk-glow: #FAF7F0;
+    --desk-edge: #E9E2D4;
+    --paper: #FFFDF7;
+    --ink: #221C16;
+    --ink-soft: #5C5145;
+    --ink-muted: #7C7062;
+    --tagline: #7A5445;
+    --seal-bg: #9C3A2E;
+    --seal-ink: #FAF5EC;
+    --rule: rgba(110, 92, 72, 0.28);
+    --frame-edge: rgba(66, 52, 34, 0.14);
+    --shadow-main:
+      0 26px 64px -18px rgba(58, 43, 24, 0.23),
+      0 8px 22px -8px rgba(58, 43, 24, 0.12),
+      0 0 0 1px var(--frame-edge);
   }
 
-  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  html[data-theme="dark"] {
+    --desk: #161512;
+    --desk-glow: #24211C;
+    --desk-edge: #100F0D;
+    --paper: #23221D;
+    --ink: #F1EBE0;
+    --ink-soft: #C2B9AC;
+    --ink-muted: #8F877B;
+    --tagline: #C59B8B;
+    --seal-bg: #B54A3B;
+    --seal-ink: #F8F3EA;
+    --rule: rgba(215, 200, 178, 0.22);
+    --frame-edge: rgba(240, 232, 218, 0.12);
+    --shadow-main:
+      0 32px 76px -16px rgba(0, 0, 0, 0.80),
+      0 10px 26px -8px rgba(0, 0, 0, 0.52),
+      0 0 0 1px var(--frame-edge);
+  }
+
+  html, body {
+    width: 1200px;
+    height: 630px;
+    overflow: hidden;
+  }
+
   body {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 40px 20px;
     color: var(--ink);
     background:
-      radial-gradient(64% 88% at 72% 38%, var(--desk-lit) 0%, transparent 74%),
-      radial-gradient(48% 70% at 14% 88%, var(--desk-shade) 0%, transparent 70%),
+      radial-gradient(62% 52% at 50% 8%, var(--desk-glow) 0%, transparent 72%),
+      radial-gradient(88% 72% at 50% 100%, var(--desk-edge) 0%, transparent 75%),
       var(--desk);
     font-family: "Source Han Sans CN", "Noto Sans CJK SC", "Noto Sans", sans-serif;
+    font-style: normal;
     -webkit-font-smoothing: antialiased;
     text-rendering: geometricPrecision;
   }
 
-  .copy {
-    position: absolute;
-    left: 48px;
-    top: 126px;
-    width: 376px;
-    z-index: 3;
+  .header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    width: 100%;
   }
+
   .eyebrow {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 500;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.16em;
     color: var(--ink-muted);
-    margin-bottom: 22px;
-  }
-  .eyebrow .star {
-    width: 11px;
-    height: 11px;
-    flex: none;
-    color: var(--crimson);
-  }
-  .eyebrow .dot { opacity: 0.5; }
-
-  h1 {
-    font-family: "NB Fraunces", "Source Han Serif CN", "Noto Serif CJK SC", serif;
-    font-weight: 700;
-    color: var(--ink);
-    text-wrap: nowrap;
-  }
-  html[data-lang="zh"] h1 {
-    font-size: 46px;
-    line-height: 1.36;
-    letter-spacing: -0.015em;
-  }
-  html[data-lang="en"] h1 {
-    font-size: 64px;
-    line-height: 1.08;
-    letter-spacing: -0.03em;
-  }
-  h1 em {
-    position: relative;
-    display: inline-block;
-    font-style: normal;
-    color: var(--crimson);
-  }
-  h1 em::after {
-    content: "";
-    position: absolute;
-    left: 1px;
-    right: 1px;
-    bottom: -2px;
-    height: 2.5px;
-    border-radius: 2px;
-    background: var(--crimson);
-    opacity: 0.85;
-  }
-  html[data-lang="en"] h1 em::after {
-    bottom: -3px;
-    height: 3px;
+    line-height: 1;
   }
 
-  .lede {
-    margin-top: 26px;
-    max-width: 368px;
-    font-size: 15px;
-    line-height: 1.78;
-    color: var(--ink-soft);
-  }
-  html[data-lang="en"] .lede {
-    font-size: 15px;
-    line-height: 1.66;
-    max-width: 374px;
-  }
-
-  .colophon {
-    position: absolute;
-    left: 48px;
-    top: 570px;
+  .seal {
+    width: 16px;
     height: 16px;
+    border-radius: 4px;
+    background: var(--seal-bg);
+    color: var(--seal-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+
+  .seal svg {
+    width: 10px;
+    height: 10px;
+    display: block;
+  }
+
+  .eyebrow .brand {
+    font-weight: 600;
+    color: var(--ink-soft);
+    letter-spacing: 0.18em;
+  }
+
+  .eyebrow .dot {
+    opacity: 0.45;
+  }
+
+  .title-row {
+    margin-top: 7px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 12.5px;
-    line-height: 16px;
-    color: var(--ink-muted);
-    letter-spacing: 0.02em;
-    z-index: 3;
+    justify-content: center;
+    gap: 18px;
+    width: 100%;
+    max-width: 980px;
   }
-  .colophon .sep { opacity: 0.45; }
 
-  .stage-main {
-    position: absolute;
-    left: 444px;
-    top: 26px;
-    width: 810px;
-    height: 484px;
-    border-radius: 13px;
+  .rule {
+    width: 56px;
+    height: 1px;
+    flex: none;
+  }
+
+  .rule-left {
+    background: linear-gradient(90deg, transparent 0%, var(--rule) 100%);
+  }
+
+  .rule-right {
+    background: linear-gradient(90deg, var(--rule) 0%, transparent 100%);
+  }
+
+  h1 {
+    font-style: normal;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  html[data-lang="zh"] h1 {
+    font-family: "FZXiaoBiaoSong-B05", "Source Han Serif CN", "Noto Serif CJK SC", serif;
+    font-size: 31px;
+    font-weight: 400;
+    line-height: 1.18;
+    letter-spacing: 0.04em;
+  }
+
+  html[data-lang="en"] h1 {
+    font-family: "NB Fraunces", Georgia, serif;
+    font-size: 31px;
+    font-weight: 600;
+    line-height: 1.16;
+    letter-spacing: -0.015em;
+  }
+
+  .tagline {
+    margin-top: 6px;
+    font-family: "NB Fraunces", Georgia, serif;
+    font-size: 13.5px;
+    font-weight: 400;
+    font-style: normal;
+    letter-spacing: 0.055em;
+    color: var(--tagline);
+    line-height: 1.25;
+  }
+
+  .stage {
+    width: 764px;
+    height: 456px;
+    border-radius: 12px;
     overflow: hidden;
     background: var(--paper);
     box-shadow: var(--shadow-main);
-    z-index: 2;
-  }
-  .stage-main img {
-    display: block;
-    width: 810px;
-    height: 484px;
-    object-fit: cover;
-    object-position: left top;
+    flex: none;
   }
 
-  svg.worldline {
-    position: absolute;
-    inset: 0;
-    width: 1280px;
-    height: 640px;
-    pointer-events: none;
-    z-index: 3;
+  .stage img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
   }
-  .wl-axis {
-    fill: none;
-    stroke: var(--crimson);
-    stroke-width: 2.25;
-    stroke-linecap: round;
-    opacity: 0.85;
+
+  .colophon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--ink-muted);
+    letter-spacing: 0.08em;
+    line-height: 1;
   }
-  .wl-axis-future {
-    fill: none;
-    stroke: var(--crimson);
-    stroke-width: 2;
-    stroke-linecap: round;
-    opacity: 0.30;
+
+  html[data-lang="en"] .colophon {
+    letter-spacing: 0.05em;
   }
-  .wl-branch {
-    fill: none;
-    stroke: var(--crimson);
-    stroke-width: 1.75;
-    stroke-dasharray: 2 5.5;
-    stroke-linecap: round;
-    opacity: 0.78;
-  }
-  .wl-node {
-    fill: var(--desk);
-    stroke: var(--crimson);
-    stroke-width: 2.25;
-  }
-  .wl-node-active-halo { fill: var(--crimson-halo); }
-  .wl-node-active { fill: var(--crimson); }
-  .wl-node-future {
-    fill: var(--desk);
-    stroke: var(--crimson);
-    stroke-width: 1.8;
+
+  .colophon .sep {
     opacity: 0.45;
-  }
-  .wl-label {
-    fill: var(--ink-muted);
-    font-size: 12.5px;
-    font-family: "Source Han Sans CN", "Noto Sans CJK SC", "Noto Sans", sans-serif;
-  }
-  .wl-label-active {
-    fill: var(--crimson);
-    font-size: 12.5px;
-    font-weight: 600;
-    font-family: "Source Han Sans CN", "Noto Sans CJK SC", "Noto Sans", sans-serif;
-  }
-  .wl-branch-label {
-    fill: var(--ink-muted);
-    font-size: 12px;
-    font-family: "Source Han Sans CN", "Noto Sans CJK SC", "Noto Sans", sans-serif;
   }
 </style>
 </head>
 <body>
-  <section class="copy">
+  <header class="header">
     <div class="eyebrow">
-      <svg class="star" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 1 Q14.6 9.4 23 12 Q14.6 14.6 12 23 Q9.4 14.6 1 12 Q9.4 9.4 12 1 Z" fill="currentColor"/>
-      </svg>
-      <span>NEUROBOOK</span>
+      <span class="seal" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none">
+          <path d="M2.5 3.5C4.5 3.5 6.5 4.1 8 5.2C9.5 4.1 11.5 3.5 13.5 3.5V12.2C11.5 12.2 9.5 12.7 8 13.7C6.5 12.7 4.5 12.2 2.5 12.2V3.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+          <path d="M8 5.2V13.7" stroke="currentColor" stroke-width="1.2"/>
+        </svg>
+      </span>
+      <span class="brand">NEUROBOOK</span>
       <span class="dot">·</span>
       <span id="eyebrow-sub"></span>
     </div>
-    <h1 id="headline"></h1>
-    <p id="lede" class="lede"></p>
-  </section>
 
-  <div class="colophon" id="colophon"></div>
+    <div class="title-row">
+      <span class="rule rule-left" aria-hidden="true"></span>
+      <h1 id="headline"></h1>
+      <span class="rule rule-right" aria-hidden="true"></span>
+    </div>
 
-  <figure class="stage-main"><img id="manuscript" alt="" /></figure>
+    <p class="tagline">From words to world.</p>
+  </header>
 
-  <svg class="worldline" id="worldline" aria-hidden="true"></svg>
+  <figure class="stage">
+    <img id="manuscript" alt="" />
+  </figure>
+
+  <footer class="colophon" id="colophon"></footer>
 
   <script>
     const COPY = {
       zh: {
         eyebrow: "长篇小说创作 IDE",
-        headline: "每一个世界，<br />都从<em>一行字</em>开始。",
-        lede: "正文、设定、剧情与 AI，在同一部作品里。<br />改一处剧情，人物、伏笔与时间线跟着重算。",
-        colophon: ["本地 Markdown", "亮暗多主题", "开源"],
-        chapters: ["第 1 章", "第 2 章 · 用钱说话", "第 3 章", "第 4 章", "第 5 章"],
-        branch: "重来的那个晚上",
+        headline: "把一整部长篇，装进一张干净的书桌",
+        colophon: ["暖纸高亮", "本章剧情", "世界引擎", "一键 IDE"],
       },
       en: {
         eyebrow: "LONG-FORM FICTION IDE",
-        headline: "From <em>words</em><br />to world.",
-        lede: "Manuscript, canon, plot, and AI in one book.<br />Change one scene—characters and timelines follow.",
-        colophon: ["Local Markdown", "Light & Dark", "Open Source"],
-        chapters: ["Ch. 1", "Ch. 2 · Money Talks", "Ch. 3", "Ch. 4", "Ch. 5"],
-        branch: "That night, again",
+        headline: "One quiet desk for your entire novel.",
+        colophon: ["Living Prose", "Chapter Plot", "World Engine", "Instant IDE"],
       },
     };
+
     const params = new URLSearchParams(location.search);
     const lang = params.get("lang") === "en" ? "en" : "zh";
     const dark = params.get("theme") === "dark";
@@ -277,38 +278,13 @@
 
     const copy = COPY[lang];
     document.getElementById("eyebrow-sub").textContent = copy.eyebrow;
-    document.getElementById("headline").innerHTML = copy.headline;
-    document.getElementById("lede").innerHTML = copy.lede;
+    document.getElementById("headline").textContent = copy.headline;
     document.getElementById("colophon").innerHTML = copy.colophon
       .map((item, index) => (index > 0 ? `<span class="sep">·</span><span>${item}</span>` : `<span>${item}</span>`))
       .join("");
 
     const suffix = dark ? "-dark" : "";
     document.getElementById("manuscript").src = `../workbench${suffix}.webp`;
-
-    // 底部世界线与右侧写作舞台左右边界（444..1254）严格对齐，第 2 章高亮呼应正打开的章节。
-    const y = 578;
-    const xs = [480, 648, 862, 1024, 1192];
-    const branchX = xs[2];
-    const branchY = 612;
-    document.getElementById("worldline").innerHTML = `
-      <path class="wl-axis" d="M444 ${y} H${xs[2]}" />
-      <path class="wl-axis-future" d="M${xs[2]} ${y} H1254" />
-      <path class="wl-branch" d="M${branchX} ${y} C${branchX + 28} ${y} ${branchX + 34} ${branchY} ${branchX + 66} ${branchY} H${branchX + 94}" />
-      <circle class="wl-node" cx="${xs[0]}" cy="${y}" r="4.5" />
-      <text class="wl-label" x="${xs[0]}" y="${y - 14}" text-anchor="middle">${copy.chapters[0]}</text>
-      <circle class="wl-node-active-halo" cx="${xs[1]}" cy="${y}" r="10.5" />
-      <circle class="wl-node-active" cx="${xs[1]}" cy="${y}" r="5" />
-      <text class="wl-label-active" x="${xs[1]}" y="${y - 14}" text-anchor="middle">${copy.chapters[1]}</text>
-      <circle class="wl-node" cx="${xs[2]}" cy="${y}" r="4.5" />
-      <text class="wl-label" x="${xs[2]}" y="${y - 14}" text-anchor="middle">${copy.chapters[2]}</text>
-      <circle class="wl-node-future" cx="${xs[3]}" cy="${y}" r="4" />
-      <text class="wl-label" x="${xs[3]}" y="${y - 14}" text-anchor="middle">${copy.chapters[3]}</text>
-      <circle class="wl-node-future" cx="${xs[4]}" cy="${y}" r="4" />
-      <text class="wl-label" x="${xs[4]}" y="${y - 14}" text-anchor="middle">${copy.chapters[4]}</text>
-      <circle class="wl-node" cx="${branchX + 98}" cy="${branchY}" r="3.5" />
-      <text class="wl-branch-label" x="${branchX + 109}" y="${branchY + 4}" text-anchor="start">${copy.branch}</text>
-    `;
 
     document.fonts.ready.then(() => {
       document.documentElement.dataset.ready = "";
