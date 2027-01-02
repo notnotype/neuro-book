@@ -3065,7 +3065,7 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
             ...baseTalk,
             stop: async () => {
                 stopCalls += 1;
-                await baseTalk.stop();
+                return await baseTalk.stop();
             },
         };
         const service: InlineAiService = {
@@ -3085,7 +3085,7 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
             service,
             chapter: shallowRef(null),
             address: () => BASE,
-            labels: () => ({source: "原文", draft: "新稿", accept: "保留", reject: "退回"}),
+            labels: () => ({keepOriginal: "保留原文", takeChange: "采用新稿"}),
             onBlocked: () => undefined,
         }))!;
         cleanups.push(() => scope.stop());
