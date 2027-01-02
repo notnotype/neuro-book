@@ -2649,9 +2649,9 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
     };
 
     it("生成中收起为松烟墨底条活态，微型停下按钮可直接中止生成", async () => {
-        const {editor, generations} = harness("雨停了。\n\n他掏钱。\n");
+        const {generations} = harness("雨停了。\n\n他掏钱。\n");
         await click("[data-inline-ai-dock]");
-        await click("[data-inline-ai-guide-chip='continue']");
+        await write(input(), "接着往下写一段");
         await click("[data-inline-ai-submit]");
         expect(generations).toHaveLength(1);
         await click("[data-inline-ai-collapse]");
@@ -2916,5 +2916,72 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         await click("[data-inline-ai-cancel]");
         await flushPromises();
         expect(getAvoidZones().some((zone) => zone.top === 210 && zone.width === 480)).toBe(false);
+    });
+
+    it("底栏重排与防打字滚底回归：无空态引导芯片、无双续写、对照态打字切发送印章、停底打开与连续打字 0px 滚动正文", async () => {
+        const longText = `${Array.from({length: 30}, (_, index) => `第${index + 1}段正文内容，星瑕站在窗边看着远处的雨幕慢慢停歇。`).join("\n\n")}\n`;
+        const {editor, generations} = harness(longText);
+        const scroller = document.querySelector<HTMLElement>("body > div")!;
+        Object.defineProperty(scroller, "clientHeight", {configurable: true, value: 400});
+        Object.defineProperty(scroller, "scrollHeight", {configurable: true, value: 2400});
+        let scrollCalls = 0;
+        scroller.scrollTo = ((...args: unknown[]) => {
+            scrollCalls += 1;
+            const first = args[0] as ScrollToOptions | number | undefined;
+            if (typeof first === "object" && first !== null && typeof first.top === "number") scroller.scrollTop = first.top;
+            else if (typeof args[1] === "number") scroller.scrollTop = args[1];
+        }) as typeof scroller.scrollTo;
+
+        // 滚到顶部（0）并把光标放在章末，验证展开底条与连续输入文字都不应滚正文
+        editor.commands.setTextSelection(editor.state.doc.content.size);
+        scroller.scrollTop = 0;
+        await click("[data-inline-ai-dock]");
+        expect(scrollCalls).toBe(0);
+        expect(scroller.scrollTop).toBe(0);
+
+        // 确认空态引导芯片整行已移除，且底栏左右无双“续写”（任务切换与紧凑发送印章成组在右侧）
+        expect(document.querySelector("[data-inline-ai-guide]")).toBeNull();
+        const rightGroup = find(".markdown-ai-box__footer-right");
+        const taskBtn = rightGroup.querySelector<HTMLButtonElement>("[data-inline-ai-task]");
+        const submitBtn = rightGroup.querySelector<HTMLButtonElement>("[data-inline-ai-submit]");
+        expect(taskBtn).not.toBeNull();
+        expect(submitBtn).not.toBeNull();
+        expect(submitBtn!.textContent?.trim()).toBe("");
+        expect(submitBtn!.getAttribute("aria-label")).toContain("续写");
+
+        // 连续输入多行文字、触发原生 input 冒泡、删除文字、切换任务：全程 scrollTo 调用为 0
+        const pm = input();
+        await write(pm, "第一行要求\n第二行补充细节");
+        pm.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        await write(pm, "");
+        pm.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        await openDropdown("[data-inline-ai-task]");
+        await clickMenuItem("对话");
+        await write(pm, "测试提问");
+        pm.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        expect(scrollCalls).toBe(0);
+        expect(scroller.scrollTop).toBe(0);
+
+        // 对照态：空输入仅摆对照操作（无任务切换），输入追问后切换为任务切换 + 赤陶发送印章（保留次级退回与收下，收起新稿/换一版），清空立即恢复完整对照操作
+        await click("[data-inline-ai-collapse]");
+        select(editor, "第1段正文内容");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish(written("第1段改写内容"));
+        await flushPromises();
+        expect(document.querySelector("[data-inline-ai-task]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-accept]")).not.toBeNull();
+        expect(document.querySelector("[data-inline-ai-plain]")).not.toBeNull();
+        await write(refine(), "再收紧一点");
+        expect(document.querySelector("[data-inline-ai-task]")).not.toBeNull();
+        expect(document.querySelector("[data-inline-ai-send]")).not.toBeNull();
+        expect(document.querySelector("[data-inline-ai-plain]")).toBeNull();
+        await write(refine(), "");
+        expect(document.querySelector("[data-inline-ai-task]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-accept]")).not.toBeNull();
+        expect(document.querySelector("[data-inline-ai-plain]")).not.toBeNull();
     });
 });

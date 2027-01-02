@@ -362,16 +362,20 @@ watch(() => (phase.value === "streaming" ? view.value : null), (now) => {
     if (now !== null && (now.text !== "" || now.kind === "insert") && chasing && chase === null) follow();
 }, {flush: "post"});
 
-// 圈选变化、抽屉开合、大编辑框切换或窗口宽度变化导致轻舱高度变化时，始终确保被改段落末行距轻舱上缘留足安全距（≥34px，0px 遮挡）。
+// 仅在对照态（或有显式圈选切处时）随圈选切换与轻舱高度变化保距（≥34px，0px 遮挡）；prompt 态打字增高绝不擅自滚正文。
 watch(
     [
         () => (listed.value && !minimized.value ? currentId.value : null),
-        () => (listed.value && !minimized.value ? dockBox.value?.height ?? 0 : 0),
-        activeDrawer,
-        expanded,
+        () => (listed.value && !minimized.value && phase.value === "review" ? dockBox.value?.height ?? 0 : 0),
+        () => (phase.value === "review" ? activeDrawer.value : null),
+        () => (phase.value === "review" ? expanded.value : false),
     ],
-    async ([id]) => {
+    async ([id], [beforeId]) => {
         if (id === null || (phase.value === "streaming" && !chasing)) return;
+        if (phase.value === "prompt") {
+            const spot = spots.value.find((item) => item.id === id);
+            if (id === beforeId || spot === undefined || spot.quote === "") return;
+        }
         origin = null;
         await nextTick();
         float.value?.follow();
@@ -1084,13 +1088,14 @@ defineExpose({
     bottom: 14px;
     max-width: calc(100% - 28px);
     transform: translateX(-50%);
+    transform-origin: center bottom;
     pointer-events: auto;
 }
 
 .markdown-inline-ai-dock-enter-active {
     transition:
-        opacity var(--motion-base) var(--ease-layout),
-        transform var(--motion-move) var(--ease-spring);
+        opacity var(--motion-base) var(--ease-layout) calc(var(--motion-move) * 0.34),
+        transform var(--motion-move) var(--ease-layout) calc(var(--motion-move) * 0.34);
     will-change: transform, opacity;
 }
 
@@ -1098,14 +1103,18 @@ defineExpose({
     pointer-events: none;
     transition:
         opacity var(--motion-fast) var(--ease-dialog-leave),
-        transform var(--motion-base) var(--ease-dialog-leave);
+        transform var(--motion-fast) var(--ease-dialog-leave);
     will-change: transform, opacity;
 }
 
-.markdown-inline-ai-dock-enter-from,
+.markdown-inline-ai-dock-enter-from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px) scale(0.97);
+}
+
 .markdown-inline-ai-dock-leave-to {
     opacity: 0;
-    transform: translateX(-50%) translateY(8px) scale(0.96);
+    transform: translateX(-50%) translateY(-4px) scale(0.96);
 }
 
 .markdown-inline-ai__undo {

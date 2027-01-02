@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 稿纸上的单层呼吸式 Agent 轻舱与单处选区轻浮条（同名 .md）：
- * - 停底轻舱：Zone 1 单行活态脉搏轨 + 严格互斥抽屉 + Zone 2 PromptEditor 与空态 4 引导 + Zone 3 统一 28px 底工具栏；
- * - 单处浮条：原文摘录头栏（记录 / 换话题 / 落底 / ×）+ PromptEditor + 底部任务 / 存为批注 / 预设 / 转交搭子 / 改这句；
+ * - 停底轻舱：Zone 1 单行活态脉搏轨 + 严格互斥抽屉 + Zone 2 PromptEditor + Zone 3 统一 28px 底工具栏（左模型与工具、右意图与执行）；
+ * - 单处浮条：原文摘录头栏（记录 / 换话题 / 落底 / ×）+ PromptEditor + 底部存为批注 / 预设 / 转交搭子 + 任务 / 发送印章；
  * - 严格复用 `AgentRoleModelPicker`、`DropdownMenu`、`Tooltip`、`Button`、`IconButton`、`AgentQueuedMessages` 与 `PromptEditor`。
  */
 import {AgentQueuedMessages, AgentRoleModelPicker, useAgentText} from "@notnotype/nb-agent-ui/vue";
@@ -229,7 +229,7 @@ const activeSpots = computed(() => props.spots.filter((spot) => spot.quote !== "
 const activeSpot = computed(() => props.spots.find((spot) => spot.id === props.current) ?? ready.value[0] ?? props.spots[0] ?? null);
 const rewriting = computed(() => (props.phase === "prompt" ? isEditTask(props.task) : props.draft?.kind !== "insert"));
 const showNoModelGuide = computed(() => props.docked && props.picker?.needsModel.value === true && props.phase === "prompt" && cited.value.length === 0 && !props.running);
-const showGuideStrip = computed(() => props.docked && props.phase === "prompt" && cited.value.length === 0 && !typed.value && !props.running && !showNoModelGuide.value && props.beat === null);
+const sendShortcutHint = computed(() => (expanded.value ? `${props.modKey}↵` : "Enter"));
 
 const sayable = computed(() => {
     if (props.tooLong || props.tooMany) return false;
@@ -749,7 +749,7 @@ const railDivided = computed(() => drawerOpen.value || props.phase !== "prompt" 
 /** 单会话且尚无历史轮次时不暴露无意义下拉与新建钮；有历史或多会话时自动显露。 */
 const hasSessionControls = computed(() => props.sessions.length > 1 || past.value.length > 0 || props.activeChat !== null);
 /** 空态顶栏右侧收起钮左侧是否存在其他按钮，决定是否显示竖隔线。 */
-const hasEmptyRailTools = computed(() => (props.comments > 0 && !showGuideStrip.value) || props.activeChat !== null || queue.value.length > 0 || past.value.length > 0);
+const hasEmptyRailTools = computed(() => props.comments > 0 || props.activeChat !== null || queue.value.length > 0 || past.value.length > 0);
 const isMultiline = computed(() => input.value.includes("\n"));
 
 function toggleDrawer(name: InlineDrawer): void {
@@ -783,26 +783,6 @@ watch(activeDrawer, async (now, before) => {
         if (drawerBodyRef.value !== null) playContentEnter(drawerBodyRef.value);
     }
 });
-
-// ── 4 快速引导 chip（空态） ──
-
-function applyGuide(kind: "ask" | "audit" | "continue" | "annotations"): void {
-    if (kind === "annotations") {
-        emit("comments");
-        return;
-    }
-    if (kind === "ask") {
-        emit("selectTask", "chat");
-        replaceInput(text("ai.guide.askPrompt"));
-    } else if (kind === "audit") {
-        emit("selectTask", "rewrite");
-        replaceInput(text("ai.guide.auditPrompt"));
-    } else {
-        emit("selectTask", "continue");
-        replaceInput(text("ai.guide.continuePrompt"));
-    }
-    void nextTick(focus);
-}
 
 // ── 焦点、预设填充与按键 ──
 
@@ -1274,14 +1254,14 @@ function spotStatusLabel(spot: InlineSpot): string {
 
                 <template v-else>
                     <button
-                        v-if="props.comments > 0 && !showGuideStrip"
+                        v-if="props.comments > 0"
                         type="button"
                         class="markdown-ai-box__rail-btn nb-ui-focus-ring"
                         data-inline-ai-switch-comments
                         @click="emit('comments')"
                     >
-                        <span class="markdown-ai-box__guide-dot" aria-hidden="true" />
-                        <span class="markdown-ai-box__tabular">{{ text("ai.guide.comments", {count: props.comments}) }}</span>
+                        <span class="markdown-ai-box__comment-dot" aria-hidden="true" />
+                        <span class="markdown-ai-box__tabular">{{ text("ai.rail.loadComments", {count: props.comments}) }}</span>
                     </button>
                     <button
                         v-if="props.activeChat !== null"
@@ -1469,7 +1449,7 @@ function spotStatusLabel(spot: InlineSpot): string {
             </div>
         </div>
 
-        <!-- ==================== Zone 2: 主输入区（PromptEditor + ⤢ 一键放大 + 空态 4 引导） ==================== -->
+        <!-- ==================== Zone 2: 主输入区（PromptEditor + ⤢ 一键放大） ==================== -->
         <template v-else>
             <p v-if="batchNotice !== ''" class="markdown-ai-box__batch" role="status" :data-inline-ai-overflow="props.overflow > 0 ? '' : undefined" :data-inline-ai-overlap="props.overlapDeferred > 0 ? '' : undefined">{{ batchNotice }}</p>
             <p v-if="props.beat !== null" class="markdown-ai-box__beat">{{ props.beat }}</p>
@@ -1510,33 +1490,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                         />
                     </Tooltip>
                 </div>
-
-                <!-- 空态 4 快速引导 chips（仅无选区无输入无批注载入时显现） -->
-                <div v-if="showGuideStrip" class="markdown-ai-box__guide" data-inline-ai-guide>
-                    <button type="button" class="markdown-ai-box__guide-chip nb-ui-focus-ring" data-inline-ai-guide-chip="ask" @click="applyGuide('ask')">
-                        <span class="i-lucide-message-circle markdown-ai-box__guide-icon" aria-hidden="true" />
-                        <span>{{ text("ai.guide.ask") }}</span>
-                    </button>
-                    <button type="button" class="markdown-ai-box__guide-chip nb-ui-focus-ring" data-inline-ai-guide-chip="audit" @click="applyGuide('audit')">
-                        <span class="i-lucide-sparkles markdown-ai-box__guide-icon" aria-hidden="true" />
-                        <span>{{ text("ai.guide.audit") }}</span>
-                    </button>
-                    <button type="button" class="markdown-ai-box__guide-chip nb-ui-focus-ring" data-inline-ai-guide-chip="continue" @click="applyGuide('continue')">
-                        <span class="i-lucide-pen-line markdown-ai-box__guide-icon" aria-hidden="true" />
-                        <span>{{ text("ai.guide.continue") }}</span>
-                    </button>
-                    <button
-                        v-if="props.comments > 0"
-                        type="button"
-                        class="markdown-ai-box__guide-chip nb-ui-focus-ring"
-                        data-inline-ai-switch-comments
-                        data-inline-ai-guide-chip="annotations"
-                        @click="applyGuide('annotations')"
-                    >
-                        <span class="markdown-ai-box__guide-dot" aria-hidden="true" />
-                        <span>{{ text("ai.guide.comments", {count: props.comments}) }}</span>
-                    </button>
-                </div>
             </div>
 
             <!-- 状态/异常提示行 -->
@@ -1552,34 +1505,10 @@ function spotStatusLabel(spot: InlineSpot): string {
             </p>
             <MarkdownAiFailure v-if="props.failure !== null" class="markdown-ai-box__failure" :failure="props.failure" @settings="emit('settings', props.failure)" />
 
-            <!-- ==================== Zone 3: 克制底工具栏（28px 统一行高，0px 悬停挪位，唯一实底主钮） ==================== -->
+            <!-- ==================== Zone 3: 底工具栏（左模型与工具、右意图与执行，28px 统一行高） ==================== -->
             <footer class="markdown-ai-box__footer" data-inline-ai-footer>
                 <div class="markdown-ai-box__footer-left">
-                    <!-- 7 种任务类型下拉（共用 DropdownMenu） -->
-                    <DropdownMenu
-                        :items="taskMenuItems"
-                        side="top"
-                        align="start"
-                        :side-offset="6"
-                        menu-class="min-w-[228px]"
-                        @select="onSelectTask"
-                    >
-                        <button type="button" class="markdown-ai-box__tool-btn is-task nb-ui-focus-ring" data-inline-ai-task>
-                            <span :class="activeTaskMeta.icon" class="markdown-ai-box__tool-icon" aria-hidden="true" />
-                            <span>{{ text(`ai.mode.${activeTaskMeta.id}.label`) }}</span>
-                            <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                        </button>
-                    </DropdownMenu>
-
-                    <!-- 单处浮条：存为批注 -->
-                    <Tooltip v-if="!props.docked && props.phase === 'prompt' && rewriting" :text="text('ai.float.saveCommentHint')" side="top">
-                        <button type="button" class="markdown-ai-box__tool-btn nb-ui-focus-ring" data-inline-ai-save-comment @click="emit('saveComment')">
-                            <span class="i-lucide-message-square-plus markdown-ai-box__tool-icon" aria-hidden="true" />
-                            <span>{{ text("ai.float.saveComment") }}</span>
-                        </button>
-                    </Tooltip>
-
-                    <!-- 共用模型 + 思考深度选择器（停底态直接嵌入 AgentRoleModelPicker align="start"） -->
+                    <!-- 共用模型 + 思考深度选择器（停底态直接嵌入 AgentRoleModelPicker align="start"，左缘齐平 14px 线） -->
                     <div v-if="props.docked && showModelPicker" class="markdown-ai-box__model-slot" data-inline-ai-model-picker>
                         <AgentRoleModelPicker
                             :roles="pickerRoles"
@@ -1606,7 +1535,15 @@ function spotStatusLabel(spot: InlineSpot): string {
                         />
                     </div>
 
-                    <span v-if="props.docked" class="markdown-ai-box__footer-sep" aria-hidden="true" />
+                    <span v-if="props.docked && showModelPicker" class="markdown-ai-box__footer-sep" aria-hidden="true" />
+
+                    <!-- 单处浮条：存为批注 -->
+                    <Tooltip v-if="!props.docked && props.phase === 'prompt' && rewriting" :text="text('ai.float.saveCommentHint')" side="top">
+                        <button type="button" class="markdown-ai-box__tool-btn nb-ui-focus-ring" data-inline-ai-save-comment @click="emit('saveComment')">
+                            <span class="i-lucide-message-square-plus markdown-ai-box__tool-icon" aria-hidden="true" />
+                            <span>{{ text("ai.float.saveComment") }}</span>
+                        </button>
+                    </Tooltip>
 
                     <!-- `@` 引用与技能触发按钮 -->
                     <Tooltip v-if="props.docked" :text="text('ai.mention.triggerHint')" side="top">
@@ -1663,7 +1600,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                 </div>
 
                 <div class="markdown-ai-box__footer-right">
-                    <!-- ① 生成态（无打字优先停下，有打字转为补充/稍后发送） -->
+                    <!-- ① 生成态（无打字优先停下，有打字转为紧凑赤陶入队发送印章） -->
                     <template v-if="props.phase === 'streaming' || isChatStreaming">
                         <span class="markdown-ai-box__whisper markdown-ai-box__hide-narrow">{{ text("ai.footer.queueWhisper", {mod: props.modKey}) }}</span>
                         <Button
@@ -1677,33 +1614,24 @@ function spotStatusLabel(spot: InlineSpot): string {
                         >
                             {{ text("ai.stop") }}
                         </Button>
-                        <Button
-                            v-else
-                            size="sm"
-                            variant="primary"
-                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
-                            :disabled="!sayable"
-                            data-inline-ai-send
-                            @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
-                        >
-                            <span>{{ text("ai.footer.enqueue") }}</span>
-                            <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
-                        </Button>
+                        <Tooltip v-else :text="`${text('ai.footer.enqueue')} (${sendShortcutHint})`" side="top">
+                            <button
+                                type="button"
+                                class="markdown-ai-box__send-seal nb-ui-focus-ring"
+                                :disabled="!sayable"
+                                :aria-label="text('ai.footer.enqueue')"
+                                data-inline-ai-send
+                                @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
+                            >
+                                <span class="i-lucide-arrow-up markdown-ai-box__send-icon" aria-hidden="true" />
+                            </button>
+                        </Tooltip>
                     </template>
 
-                    <!-- ② 对照态 -->
+                    <!-- ② 对照态：追问输入为空只放对照操作（解放左侧模型名）；打字追问或有退回引用时切为任务切换 + 赤陶发送印章（保留版本翻页与次级收下） -->
                     <template v-else-if="props.draft !== null">
-                        <span v-if="ready.length > 4" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.places.label')" data-inline-ai-place-pager>
-                            <Tooltip :text="text('ai.places.previous')" side="top">
-                                <IconButton size="xs" icon-class="i-lucide-chevron-left" :aria-label="text('ai.places.previous')" data-inline-ai-prev @click="emit('move', -1)" />
-                            </Tooltip>
-                            <span class="markdown-ai-box__tabular">{{ readyIndex }}/{{ ready.length }}</span>
-                            <Tooltip :text="text('ai.places.next')" side="top">
-                                <IconButton size="xs" icon-class="i-lucide-chevron-right" :aria-label="text('ai.places.next')" data-inline-ai-next @click="emit('move', 1)" />
-                            </Tooltip>
-                        </span>
-                        <template v-if="!props.draft.missing">
-                            <span v-if="props.draft.versions > 1" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.version', {at: props.draft.version, total: props.draft.versions})">
+                        <template v-if="sayable">
+                            <span v-if="!props.draft.missing && props.draft.versions > 1" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.version', {at: props.draft.version, total: props.draft.versions})">
                                 <Tooltip :text="text('ai.previous')" side="top">
                                     <IconButton size="xs" icon-class="i-lucide-chevron-left" :aria-label="text('ai.previous')" :disabled="props.draft.version <= 1" @click="emit('step', -1)" />
                                 </Tooltip>
@@ -1712,57 +1640,17 @@ function spotStatusLabel(spot: InlineSpot): string {
                                     <IconButton size="xs" icon-class="i-lucide-chevron-right" :aria-label="text('ai.next')" :disabled="props.draft.version >= props.draft.versions" @click="emit('step', 1)" />
                                 </Tooltip>
                             </span>
-                            <Tooltip v-if="props.draft.kind === 'insert' || props.draft.total > 0" :text="text('ai.showPlain')" side="top">
-                                <button
-                                    type="button"
-                                    class="markdown-ai-box__tool-btn nb-ui-focus-ring"
-                                    :class="{'is-active': props.draft.plain}"
-                                    :aria-pressed="props.draft.plain"
-                                    :aria-label="text('ai.showPlain')"
-                                    data-inline-ai-plain
-                                    @click="emit('plain', !props.draft.plain)"
-                                >
-                                    <span class="i-lucide-eye markdown-ai-box__tool-icon" aria-hidden="true" />
-                                    <span class="markdown-ai-box__hide-medium">{{ text("ai.showPlainShort") }}</span>
-                                </button>
-                            </Tooltip>
-                            <Tooltip :text="text('ai.again')" side="top">
-                                <button
-                                    type="button"
-                                    class="markdown-ai-box__tool-btn is-icon nb-ui-focus-ring"
-                                    :aria-label="text('ai.again')"
-                                    data-inline-ai-again
-                                    @click="emit('again')"
-                                >
-                                    <span class="i-lucide-refresh-cw markdown-ai-box__tool-icon" aria-hidden="true" />
-                                </button>
-                            </Tooltip>
-                        </template>
-
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            class="markdown-ai-box__action-btn"
-                            data-inline-ai-reject
-                            @click="emit('reject')"
-                        >
-                            {{ text("ai.reject") }}
-                        </Button>
-
-                        <!-- 若用户在对照态输入了新微调要求，唯一实底主钮让给“接着改”，收下与多处批量菜单退成次级操作 -->
-                        <template v-if="sayable">
                             <Button
-                                v-if="props.draft.missing"
                                 size="sm"
                                 variant="secondary"
                                 class="markdown-ai-box__action-btn"
-                                data-inline-ai-write
-                                @click="emit('again')"
+                                data-inline-ai-reject
+                                @click="emit('reject')"
                             >
-                                {{ text("ai.writeMissing") }}
+                                {{ text("ai.reject") }}
                             </Button>
                             <Button
-                                v-else
+                                v-if="!props.draft.missing"
                                 size="sm"
                                 variant="secondary"
                                 class="markdown-ai-box__action-btn"
@@ -1781,137 +1669,226 @@ function spotStatusLabel(spot: InlineSpot): string {
                                 menu-class="min-w-[168px]"
                                 @select="onBatchSelect"
                             >
-                                <button
-                                    type="button"
-                                    class="markdown-ai-box__tool-btn is-outlined is-icon nb-ui-focus-ring"
-                                    :aria-label="text('ai.footer.batchHint')"
-                                    data-inline-ai-batch
-                                >
-                                    <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                                </button>
-                            </DropdownMenu>
-                            <Button
-                                size="sm"
-                                variant="primary"
-                                class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
-                                data-inline-ai-send
-                                @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
-                            >
-                                <span>{{ text("ai.refineSend") }}</span>
-                                <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
-                            </Button>
-                        </template>
-                        <div v-else-if="props.draft.missing && ready.length > 1" class="markdown-ai-box__split">
-                            <button
-                                type="button"
-                                class="markdown-ai-box__split-main nb-ui-focus-ring"
-                                data-inline-ai-write
-                                @click="emit('again')"
-                            >
-                                <span>{{ text("ai.writeMissing") }}</span>
-                            </button>
-                            <DropdownMenu
-                                :items="batchMenuItems"
-                                side="top"
-                                align="end"
-                                :side-offset="6"
-                                menu-class="min-w-[168px]"
-                                @select="onBatchSelect"
-                            >
                                 <Tooltip :text="text('ai.footer.batchHint')" side="top">
                                     <button
                                         type="button"
-                                        class="markdown-ai-box__split-caret nb-ui-focus-ring"
+                                        class="markdown-ai-box__tool-btn is-outlined is-icon nb-ui-focus-ring"
                                         :aria-label="text('ai.footer.batchHint')"
                                         data-inline-ai-batch
                                     >
-                                        <span class="i-lucide-chevron-down" aria-hidden="true" />
+                                        <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
                                     </button>
                                 </Tooltip>
                             </DropdownMenu>
-                        </div>
-                        <Button
-                            v-else-if="props.draft.missing"
-                            size="sm"
-                            variant="primary"
-                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
-                            data-inline-ai-write
-                            @click="emit('again')"
-                        >
-                            {{ text("ai.writeMissing") }}
-                        </Button>
-                        <!-- 多处对照态：一体式“收下第 N 处 ↵ | ▾”拆分按钮（批量菜单复用 DropdownMenu） -->
-                        <div v-else-if="ready.length > 1" class="markdown-ai-box__split" :data-disabled="!takable ? '' : undefined">
-                            <button
-                                type="button"
-                                class="markdown-ai-box__split-main nb-ui-focus-ring"
+                            <DropdownMenu
+                                :items="taskMenuItems"
+                                side="top"
+                                align="end"
+                                :side-offset="6"
+                                menu-class="min-w-[228px]"
+                                @select="onSelectTask"
+                            >
+                                <button type="button" class="markdown-ai-box__task-chip nb-ui-focus-ring" data-inline-ai-task>
+                                    <span :class="activeTaskMeta.icon" class="markdown-ai-box__tool-icon" aria-hidden="true" />
+                                    <span>{{ text(`ai.mode.${activeTaskMeta.id}.label`) }}</span>
+                                    <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                                </button>
+                            </DropdownMenu>
+                            <Tooltip :text="`${text('ai.refineSend')} (${sendShortcutHint})`" side="top">
+                                <button
+                                    type="button"
+                                    class="markdown-ai-box__send-seal nb-ui-focus-ring"
+                                    :aria-label="text('ai.refineSend')"
+                                    data-inline-ai-send
+                                    @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
+                                >
+                                    <span class="i-lucide-arrow-up markdown-ai-box__send-icon" aria-hidden="true" />
+                                </button>
+                            </Tooltip>
+                        </template>
+                        <template v-else>
+                            <span v-if="ready.length > 4" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.places.label')" data-inline-ai-place-pager>
+                                <Tooltip :text="text('ai.places.previous')" side="top">
+                                    <IconButton size="xs" icon-class="i-lucide-chevron-left" :aria-label="text('ai.places.previous')" data-inline-ai-prev @click="emit('move', -1)" />
+                                </Tooltip>
+                                <span class="markdown-ai-box__tabular">{{ readyIndex }}/{{ ready.length }}</span>
+                                <Tooltip :text="text('ai.places.next')" side="top">
+                                    <IconButton size="xs" icon-class="i-lucide-chevron-right" :aria-label="text('ai.places.next')" data-inline-ai-next @click="emit('move', 1)" />
+                                </Tooltip>
+                            </span>
+                            <template v-if="!props.draft.missing">
+                                <span v-if="props.draft.versions > 1" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.version', {at: props.draft.version, total: props.draft.versions})">
+                                    <Tooltip :text="text('ai.previous')" side="top">
+                                        <IconButton size="xs" icon-class="i-lucide-chevron-left" :aria-label="text('ai.previous')" :disabled="props.draft.version <= 1" @click="emit('step', -1)" />
+                                    </Tooltip>
+                                    <span class="markdown-ai-box__tabular" data-inline-ai-version>{{ props.draft.version }}/{{ props.draft.versions }}</span>
+                                    <Tooltip :text="text('ai.next')" side="top">
+                                        <IconButton size="xs" icon-class="i-lucide-chevron-right" :aria-label="text('ai.next')" :disabled="props.draft.version >= props.draft.versions" @click="emit('step', 1)" />
+                                    </Tooltip>
+                                </span>
+                                <Tooltip v-if="props.draft.kind === 'insert' || props.draft.total > 0" :text="text('ai.showPlain')" side="top">
+                                    <button
+                                        type="button"
+                                        class="markdown-ai-box__tool-btn nb-ui-focus-ring"
+                                        :class="{'is-active': props.draft.plain}"
+                                        :aria-pressed="props.draft.plain"
+                                        :aria-label="text('ai.showPlain')"
+                                        data-inline-ai-plain
+                                        @click="emit('plain', !props.draft.plain)"
+                                    >
+                                        <span class="i-lucide-eye markdown-ai-box__tool-icon" aria-hidden="true" />
+                                        <span class="markdown-ai-box__hide-medium">{{ text("ai.showPlainShort") }}</span>
+                                    </button>
+                                </Tooltip>
+                                <Tooltip :text="text('ai.again')" side="top">
+                                    <button
+                                        type="button"
+                                        class="markdown-ai-box__tool-btn is-icon nb-ui-focus-ring"
+                                        :aria-label="text('ai.again')"
+                                        data-inline-ai-again
+                                        @click="emit('again')"
+                                    >
+                                        <span class="i-lucide-refresh-cw markdown-ai-box__tool-icon" aria-hidden="true" />
+                                    </button>
+                                </Tooltip>
+                            </template>
+
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                class="markdown-ai-box__action-btn"
+                                data-inline-ai-reject
+                                @click="emit('reject')"
+                            >
+                                {{ text("ai.reject") }}
+                            </Button>
+
+                            <div v-if="props.draft.missing && ready.length > 1" class="markdown-ai-box__split">
+                                <button
+                                    type="button"
+                                    class="markdown-ai-box__split-main nb-ui-focus-ring"
+                                    data-inline-ai-write
+                                    @click="emit('again')"
+                                >
+                                    <span>{{ text("ai.writeMissing") }}</span>
+                                </button>
+                                <DropdownMenu
+                                    :items="batchMenuItems"
+                                    side="top"
+                                    align="end"
+                                    :side-offset="6"
+                                    menu-class="min-w-[168px]"
+                                    @select="onBatchSelect"
+                                >
+                                    <Tooltip :text="text('ai.footer.batchHint')" side="top">
+                                        <button
+                                            type="button"
+                                            class="markdown-ai-box__split-caret nb-ui-focus-ring"
+                                            :aria-label="text('ai.footer.batchHint')"
+                                            data-inline-ai-batch
+                                        >
+                                            <span class="i-lucide-chevron-down" aria-hidden="true" />
+                                        </button>
+                                    </Tooltip>
+                                </DropdownMenu>
+                            </div>
+                            <Button
+                                v-else-if="props.draft.missing"
+                                size="sm"
+                                variant="primary"
+                                class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
+                                data-inline-ai-write
+                                @click="emit('again')"
+                            >
+                                {{ text("ai.writeMissing") }}
+                            </Button>
+                            <!-- 多处对照态：一体式“收下第 N 处 ↵ | ▾”拆分按钮（批量菜单复用 DropdownMenu） -->
+                            <div v-else-if="ready.length > 1" class="markdown-ai-box__split" :data-disabled="!takable ? '' : undefined">
+                                <button
+                                    type="button"
+                                    class="markdown-ai-box__split-main nb-ui-focus-ring"
+                                    :disabled="!takable"
+                                    data-inline-ai-accept
+                                    @click="emit('accept')"
+                                >
+                                    <span>{{ acceptLabel }}</span>
+                                    <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
+                                </button>
+                                <DropdownMenu
+                                    :items="batchMenuItems"
+                                    side="top"
+                                    align="end"
+                                    :side-offset="6"
+                                    menu-class="min-w-[168px]"
+                                    @select="onBatchSelect"
+                                >
+                                    <Tooltip :text="text('ai.footer.batchHint')" side="top">
+                                        <button
+                                            type="button"
+                                            class="markdown-ai-box__split-caret nb-ui-focus-ring"
+                                            :aria-label="text('ai.footer.batchHint')"
+                                            data-inline-ai-batch
+                                        >
+                                            <span class="i-lucide-chevron-down" aria-hidden="true" />
+                                        </button>
+                                    </Tooltip>
+                                </DropdownMenu>
+                            </div>
+                            <Button
+                                v-else
+                                size="sm"
+                                variant="primary"
+                                class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
                                 :disabled="!takable"
                                 data-inline-ai-accept
                                 @click="emit('accept')"
                             >
                                 <span>{{ acceptLabel }}</span>
                                 <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
-                            </button>
-                            <DropdownMenu
-                                :items="batchMenuItems"
-                                side="top"
-                                align="end"
-                                :side-offset="6"
-                                menu-class="min-w-[168px]"
-                                @select="onBatchSelect"
-                            >
-                                <Tooltip :text="text('ai.footer.batchHint')" side="top">
-                                    <button
-                                        type="button"
-                                        class="markdown-ai-box__split-caret nb-ui-focus-ring"
-                                        :aria-label="text('ai.footer.batchHint')"
-                                        data-inline-ai-batch
-                                    >
-                                        <span class="i-lucide-chevron-down" aria-hidden="true" />
-                                    </button>
-                                </Tooltip>
-                            </DropdownMenu>
-                        </div>
-                        <Button
-                            v-else
-                            size="sm"
-                            variant="primary"
-                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
-                            :disabled="!takable"
-                            data-inline-ai-accept
-                            @click="emit('accept')"
-                        >
-                            <span>{{ acceptLabel }}</span>
-                            <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
-                        </Button>
+                            </Button>
+                        </template>
                     </template>
 
-                    <!-- ③ 提示词 / 批注 / 对话输入态：唯一实底主按钮 -->
+                    <!-- ③ 提示词 / 批注 / 对话输入态：右侧意图（轻盈任务切换）与执行（赤陶发送印章）成组，彻底消灭双「续写」 -->
                     <template v-else>
                         <span v-if="expanded" class="markdown-ai-box__whisper markdown-ai-box__hide-narrow">{{ text("ai.footer.expandedSendWhisper", {mod: props.modKey}) }}</span>
-                        <Button
-                            v-if="!sayable && hasHeldQueue"
-                            size="sm"
-                            variant="primary"
-                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
-                            data-inline-ai-resume
-                            @click="emit('resume')"
+                        <DropdownMenu
+                            :items="taskMenuItems"
+                            side="top"
+                            align="end"
+                            :side-offset="6"
+                            menu-class="min-w-[228px]"
+                            @select="onSelectTask"
                         >
-                            <span>{{ text("ai.footer.resumeQueue") }}</span>
-                            <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
-                        </Button>
-                        <Button
-                            v-else
-                            size="sm"
-                            variant="primary"
-                            class="markdown-ai-box__action-btn markdown-ai-box__primary-btn"
-                            :disabled="!sayable"
-                            data-inline-ai-submit
-                            @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
-                        >
-                            <span>{{ primarySendLabel }}</span>
-                            <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
-                        </Button>
+                            <button type="button" class="markdown-ai-box__task-chip nb-ui-focus-ring" data-inline-ai-task>
+                                <span :class="activeTaskMeta.icon" class="markdown-ai-box__tool-icon" aria-hidden="true" />
+                                <span>{{ text(`ai.mode.${activeTaskMeta.id}.label`) }}</span>
+                                <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                            </button>
+                        </DropdownMenu>
+                        <Tooltip v-if="!sayable && hasHeldQueue" :text="`${text('ai.footer.resumeQueue')} (Enter)`" side="top">
+                            <button
+                                type="button"
+                                class="markdown-ai-box__send-seal nb-ui-focus-ring"
+                                :aria-label="text('ai.footer.resumeQueue')"
+                                data-inline-ai-resume
+                                @click="emit('resume')"
+                            >
+                                <span class="i-lucide-play markdown-ai-box__send-icon" aria-hidden="true" />
+                            </button>
+                        </Tooltip>
+                        <Tooltip v-else :text="`${primarySendLabel} (${sendShortcutHint})`" side="top">
+                            <button
+                                type="button"
+                                class="markdown-ai-box__send-seal nb-ui-focus-ring"
+                                :disabled="!sayable"
+                                :aria-label="primarySendLabel"
+                                data-inline-ai-submit
+                                @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
+                            >
+                                <span class="i-lucide-arrow-up markdown-ai-box__send-icon" aria-hidden="true" />
+                            </button>
+                        </Tooltip>
                     </template>
                 </div>
             </footer>
@@ -1930,9 +1907,6 @@ function spotStatusLabel(spot: InlineSpot): string {
     --cabin-primary-fg: var(--text-inverse);
     --cabin-primary-shadow: 0 1px 3px color-mix(in srgb, var(--status-danger) 26%, transparent);
     --cabin-drawer-bg: color-mix(in srgb, var(--bg-subtle) 92%, var(--bg-main));
-    --cabin-chip-bg: color-mix(in srgb, var(--shadow-color) 6.5%, transparent);
-    --cabin-task-bg: color-mix(in srgb, var(--bg-main) 72%, var(--bg-hover));
-    --cabin-task-hover: color-mix(in srgb, var(--bg-hover) 88%, var(--border-color));
     --cabin-bead-bg: color-mix(in srgb, var(--shadow-color) 7.5%, transparent);
 
     display: flex;
@@ -1951,9 +1925,6 @@ function spotStatusLabel(spot: InlineSpot): string {
     --cabin-primary-fg: var(--text-inverse);
     --cabin-primary-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 36%, transparent);
     --cabin-drawer-bg: color-mix(in srgb, var(--bg-panel) 78%, var(--bg-input));
-    --cabin-chip-bg: color-mix(in srgb, var(--text-main) 6.5%, transparent);
-    --cabin-task-bg: color-mix(in srgb, var(--text-main) 8.5%, transparent);
-    --cabin-task-hover: color-mix(in srgb, var(--text-main) 13%, transparent);
     --cabin-bead-bg: color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 
@@ -2504,8 +2475,8 @@ function spotStatusLabel(spot: InlineSpot): string {
 .markdown-ai-box__composer {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 4px 10px 6px 14px;
+    gap: 2px;
+    padding: 2px 10px 4px 14px;
 }
 
 .markdown-ai-box__input-row {
@@ -2564,63 +2535,27 @@ function spotStatusLabel(spot: InlineSpot): string {
     }
 }
 
-/* 空态 4 快速引导 chips（去实线框，24px 轻盈化） */
-.markdown-ai-box__guide {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding-top: 4px;
-}
-
-.markdown-ai-box__guide-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 24px;
-    padding: 0 8px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-tag);
-    background: var(--cabin-chip-bg);
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout);
-}
-
-.markdown-ai-box__guide-chip:hover {
-    background: var(--cabin-terracotta-soft);
-    color: var(--cabin-terracotta);
-}
-
-.markdown-ai-box__guide-icon {
-    width: 12px;
-    height: 12px;
-    opacity: 0.72;
-}
-
-.markdown-ai-box__guide-dot {
+.markdown-ai-box__comment-dot {
     width: 5px;
     height: 5px;
     border-radius: var(--radius-pill);
     background: var(--status-warning-accent);
 }
 
-/* ── Zone 3: 底工具栏（去顶线，首钮左缘严格齐平 14px 线，右侧齐平 10px 线） ── */
+/* ── Zone 3: 底工具栏（去顶线，左模型与工具齐平 14px 线，右意图与执行齐平 10px 线） ── */
 .markdown-ai-box__footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: 38px;
+    min-height: 36px;
     padding: 4px 10px 8px 14px;
 }
 
 .markdown-ai-box__footer-left {
     display: flex;
     min-width: 0;
+    flex: 1 1 auto;
     align-items: center;
     gap: 4px;
 }
@@ -2666,16 +2601,73 @@ function spotStatusLabel(spot: InlineSpot): string {
     color: var(--text-main);
 }
 
-/* 任务下拉按钮（乙套温润亚麻浅底，左缘与顶栏/正文/引导芯片精准齐平 14px 线） */
-.markdown-ai-box__tool-btn.is-task {
+/* 右侧轻盈任务切换钮（对标 AgentConversationComposer .acv-composer__chip，去重灰框，常态透明底、悬停浮出淡暖晕） */
+.markdown-ai-box__task-chip {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    height: var(--control-h-sm);
     padding: 0 7px;
-    background-color: var(--cabin-task-bg);
-    color: var(--text-main);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
     font-weight: var(--weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
 }
 
-.markdown-ai-box__tool-btn.is-task:hover {
-    background-color: var(--cabin-task-hover);
+.markdown-ai-box__task-chip:hover,
+.markdown-ai-box__task-chip[aria-expanded="true"] {
+    background-color: color-mix(in srgb, var(--text-main) 6.5%, transparent);
+    color: var(--text-main);
+}
+
+/* 右侧紧凑赤陶发送印章钮（28×28，对标 AgentConversationComposer .acv-composer__primary，彻底消灭文字重复） */
+.markdown-ai-box__send-seal {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h-sm);
+    height: var(--control-h-sm);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-button-sm);
+    background: var(--cabin-primary-bg);
+    box-shadow: var(--cabin-primary-shadow);
+    color: var(--cabin-primary-fg);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.markdown-ai-box__send-seal:hover:not(:disabled) {
+    background: var(--cabin-primary-hover);
+}
+
+.markdown-ai-box__send-seal:active:not(:disabled) {
+    transform: scale(0.95);
+}
+
+.markdown-ai-box__send-seal:disabled {
+    background: color-mix(in srgb, var(--text-main) 5.5%, transparent);
+    box-shadow: none;
+    color: var(--text-muted);
+    cursor: default;
+}
+
+.markdown-ai-box__send-icon {
+    width: 14px;
+    height: 14px;
 }
 
 .markdown-ai-box__tool-btn.is-outlined {
@@ -2939,12 +2931,14 @@ function spotStatusLabel(spot: InlineSpot): string {
     .markdown-ai-box__editor-wrap,
     .markdown-ai-box__expand-btn,
     .markdown-ai-box__bead,
+    .markdown-ai-box__send-seal,
     .markdown-ai-box__rail-btn.is-flash,
     .markdown-ai-box__chevron {
         transition: none;
     }
 
-    .markdown-ai-box__bead:active {
+    .markdown-ai-box__bead:active,
+    .markdown-ai-box__send-seal:active:not(:disabled) {
         transform: none;
     }
 }

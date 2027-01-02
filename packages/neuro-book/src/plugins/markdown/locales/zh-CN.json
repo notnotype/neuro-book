@@ -158,6 +158,7 @@
             "reply": "Agent 回复",
             "history": "记录 {{count}}",
             "newTopic": "换话题",
+            "loadComments": "载入 {{count}} 条待改批注",
             "collapseHint": "收起到底条 (Esc)"
         },
         "session": {
@@ -193,15 +194,6 @@
             "desc": "行内改写与对话至少需要启用一个模型。在设置里填入密钥即可直接开始，密钥仅存于本机。",
             "retry": "重新检测",
             "setup": "去设置模型"
-        },
-        "guide": {
-            "ask": "问这章",
-            "audit": "审改全章",
-            "continue": "光标处续写",
-            "comments": "载入 {{count}} 条待改批注",
-            "askPrompt": "这一章的节奏和人物反应自然吗？",
-            "auditPrompt": "通读这一章，找出节奏拖沓或情绪太直白的句子帮我局部精修",
-            "continuePrompt": "接着当前光标处往下续写一段"
         },
         "editor": {
             "expand": "展开多行大编辑区",

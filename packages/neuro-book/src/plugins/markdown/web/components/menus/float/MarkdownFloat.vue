@@ -183,7 +183,9 @@ function place(opened = false, shifted = false): void {
         const top = dockTop(area, height);
         placed = {anchor, area, height, scrollTop: scroller.scrollTop};
         setAway(outOfSight(anchor.text, dockClear(area, height)));
-        if (opened) bringIn();
+        // 仅存在显式圈选或处于对照态时在刚打开时滚入目标；空态/续写/对话刚展开绝不擅自拉动正文滚动条。
+        const hasExplicitTarget = props.target !== null && (props.target.from !== props.target.to || props.reviewing);
+        if (opened && hasExplicitTarget) bringIn();
         // 高度变了时底边不动、往上长；底下多出、少了一条时滑过去。
         frame.value.toggleAttribute("data-gliding", shifted);
         emit("dock", {...span, top, height, areaHeight: area.height});
@@ -366,12 +368,17 @@ function onMousedown(event: MouseEvent): void {
     if (event.target instanceof Element && event.target.closest(FOCUSABLE) !== null) return;
     event.preventDefault();
 }
+
+/** 仅单处浮条贴着的那一段滚出视野时，继续打字才把正文滚回来；停底轻舱打字绝不滚正文。 */
+function onInput(): void {
+    if (!props.docked && away.value) reveal();
+}
 </script>
 
 <template>
     <div ref="clip" class="markdown-float-clip">
         <Transition name="markdown-float">
-            <div v-if="props.mode !== null" ref="frame" class="markdown-float" :data-mode="props.mode" :data-side="props.docked && props.mode === 'card' ? 'docked' : side" :data-away="props.mode === 'card' && !props.docked && away ? '' : undefined" :data-nudged="nudged ? '' : undefined" data-markdown-float @mousedown="onMousedown" @input="reveal">
+            <div v-if="props.mode !== null" ref="frame" class="markdown-float" :data-mode="props.mode" :data-side="props.docked && props.mode === 'card' ? 'docked' : side" :data-away="props.mode === 'card' && !props.docked && away ? '' : undefined" :data-nudged="nudged ? '' : undefined" data-markdown-float @mousedown="onMousedown" @input="onInput">
                 <Transition name="markdown-float-layer">
                     <div v-if="props.mode === 'menu'" key="menu" ref="menuLayer" class="markdown-float__menu">
                         <slot name="menu" :room="room" />
@@ -521,24 +528,28 @@ function onMousedown(event: MouseEvent): void {
 }
 
 .markdown-float[data-side="docked"].markdown-float-enter-active {
-    transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-move) var(--ease-spring);
+    transition:
+        opacity var(--motion-base) var(--ease-layout) calc(var(--motion-move) * 0.14),
+        transform var(--motion-move) var(--ease-layout) calc(var(--motion-move) * 0.14);
     will-change: transform, opacity;
 }
 
 .markdown-float[data-side="docked"].markdown-float-leave-active {
     pointer-events: none;
-    transition: opacity var(--motion-base) var(--ease-dialog-leave), transform var(--motion-base) var(--ease-dialog-leave);
+    transition:
+        opacity var(--motion-base) var(--ease-dialog-leave),
+        transform var(--motion-base) var(--ease-dialog-leave);
     will-change: transform, opacity;
 }
 
 .markdown-float[data-side="docked"].markdown-float-enter-from {
     opacity: 0;
-    transform: translateY(12px) scale(0.975);
+    transform: translateY(10px) scale(0.97);
 }
 
 .markdown-float[data-side="docked"].markdown-float-leave-to {
     opacity: 0;
-    transform: translateY(10px) scale(0.98);
+    transform: translateY(8px) scale(0.97);
 }
 
 .markdown-float__menu,
