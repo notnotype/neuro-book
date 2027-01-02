@@ -117,7 +117,7 @@ const dy = computed<{readonly at: number; readonly by: number}>((before) => {
         <ChapterCard v-else-if="props.card === 'beats' || props.card === 'outline'" :card="props.card">
             <template #sheet="{attrs}">
                 <ChapterSheetHead v-if="props.card === 'beats'" v-bind="attrs" :heading="text('cheat.items')" :chapter="nameOn(chapter.id)" :count="beatsCount" />
-                <ChapterSheetHead v-else v-bind="attrs" :heading="text('cheat.tabOutline')" :chapter="nameOn(showing)" :count="outlineCount" />
+                <ChapterSheetHead v-else v-bind="attrs" variant="script" :heading="text('cheat.tabOutline')" :chapter="nameOn(showing)" :count="outlineCount" />
             </template>
             <Transition name="nb-ui-expand">
                 <div v-if="props.card === 'beats' && strip !== null" class="nb-ui-expand"><div><ChapterSplitStrip :code="strip" :on-draft="false" :retry-disabled="readonlyReason !== null" @back="plot.go({to: 'draft', quote: null})" @retry="split.start(split.plan.value.pending === 0)" @note="noteSelf()" @models="props.onOpenModels()" @dismiss="split.fold()" /></div></div>

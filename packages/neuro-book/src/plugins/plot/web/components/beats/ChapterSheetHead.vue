@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 纸卡的头（同名 .md）：粗纲、节拍、细纲三张同高 44px、同字体同基线，只写这一页叫什么和有多少。 */
+/** 纸卡的头（同名 .md）：粗纲、节拍、稿子沿用 44px 单行头；细纲手稿纸页（`variant="script"`）采用主标题与淡墨计数紧邻左排、右端动作+提手、左右内缩 18px 细底线。 */
 import "./chapter-plot.css";
 
 defineOptions({name: "ChapterSheetHead"});
@@ -13,25 +13,49 @@ const props = withDefaults(defineProps<{
     count?: string | null;
     /** 按住能拿出去单独摆：露出提手，悬停写这一句。 */
     dragHint?: string | null;
-}>(), {chapter: null, count: null, dragHint: null});
+    /** `script` 为手稿清读纸页头：主标题 16px 与计数紧邻左排、内缩底线、右侧挂动作与提手。 */
+    variant?: "default" | "script";
+}>(), {chapter: null, count: null, dragHint: null, variant: "default"});
 </script>
 
 <template>
-    <header class="csh cp-scope" :title="props.dragHint ?? undefined" data-cheat-head>
-        <h2 class="csh-heading" data-cheat-heading>{{ props.heading }}</h2>
-        <span class="csh-chapter"><Transition name="cp-fade"><span v-if="props.chapter !== null" :key="props.chapter" class="cp-head__chapter" :title="props.chapter" data-cheat-head-chapter>{{ props.chapter }}</span></Transition></span>
-        <span class="csh-count" :title="props.count ?? undefined" data-cheat-sheet-count><Transition name="cp-fade"><span v-if="props.count !== null" :key="props.count" class="csh-count__text">{{ props.count }}</span></Transition></span>
-        <span v-if="props.dragHint !== null" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" />
+    <header class="csh cp-scope" :data-variant="props.variant" :title="props.dragHint ?? undefined" data-cheat-head>
+        <div class="csh-main">
+            <h2 class="csh-heading" data-cheat-heading>{{ props.heading }}</h2>
+            <span v-if="props.variant === 'default' || props.chapter !== null" class="csh-chapter">
+                <Transition name="cp-fade">
+                    <span v-if="props.chapter !== null" :key="props.chapter" class="cp-head__chapter" :title="props.chapter" data-cheat-head-chapter>{{ props.chapter }}</span>
+                </Transition>
+            </span>
+            <span class="csh-count" :title="props.count ?? undefined" data-cheat-sheet-count>
+                <Transition name="cp-fade">
+                    <span v-if="props.count !== null" :key="props.count" class="csh-count__text">{{ props.count }}</span>
+                </Transition>
+            </span>
+        </div>
+        <div v-if="$slots.actions !== undefined || props.dragHint !== null" class="csh-end">
+            <slot name="actions" />
+            <span v-if="props.dragHint !== null" class="cp-grip i-lucide-grip-vertical" aria-hidden="true" />
+        </div>
     </header>
 </template>
 
 <style scoped>
 .csh {
+    position: relative;
     display: flex;
     height: 44px;
     align-items: center;
     gap: 8px;
     padding: 0 12px 0 14px;
+}
+
+.csh-main {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
 }
 
 .csh-heading {
@@ -72,10 +96,65 @@ const props = withDefaults(defineProps<{
     right: 0;
 }
 
+.csh-end {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: auto;
+}
+
+/* 手稿清读纸页头：保持 44px 跨页同高同基线，16px 衬线主标题与淡墨计数紧邻左排，左右各缩进 18px 的极淡底线与正文左缘齐平。 */
+.csh[data-variant="script"] {
+    height: 44px;
+    align-items: center;
+    padding: 0 18px;
+}
+
+.csh[data-variant="script"]::after {
+    position: absolute;
+    right: 18px;
+    bottom: 0;
+    left: 18px;
+    height: 1px;
+    background: var(--cp-rule);
+    content: "";
+}
+
+.csh[data-variant="script"] .csh-main {
+    align-items: baseline;
+    gap: 8px;
+}
+
+.csh[data-variant="script"] .csh-heading {
+    font: 600 16px/21.6px var(--cp-serif);
+}
+
+.csh[data-variant="script"] .csh-chapter {
+    flex: 0 1 auto;
+}
+
+.csh[data-variant="script"] .csh-count {
+    color: var(--cp-faint);
+}
+
+.csh[data-variant="script"] .cp-grip {
+    color: var(--cp-faint);
+}
+
 @container chapter-plot (max-width: 280px) {
     .csh {
         gap: 6px;
         padding: 0 10px 0 12px;
+    }
+
+    .csh[data-variant="script"] {
+        padding: 0 11px;
+    }
+
+    .csh[data-variant="script"]::after {
+        right: 11px;
+        left: 11px;
     }
 
     .csh-count {

@@ -34,14 +34,14 @@ export const EXCLUDED_CANON_KINDS: ReadonlySet<string> = new Set([
 /** 建正文词表时也跳过目标与剧情线，避免长句子名称或“做个好哥哥”之类子串抢占真实书名/词条。 */
 const SCAN_SKIP_KINDS: ReadonlySet<string> = new Set([ENTRY_TYPES.goal, "剧情线"]);
 
-/** 种类展示先后：内建世界观 4 类 + 概念/世界规则 + 作者自定义 + 底稿。 */
+/** 种类展示先后：高频四类（地点/物品/组织/世界规则）在前，其次物种/概念/自定义/底稿，440px 下外露全部·地点·物品·组织·规则。 */
 const KIND_ORDER: readonly string[] = [
     ENTRY_KINDS.place,
     ENTRY_KINDS.item,
     ENTRY_KINDS.organization,
+    "世界规则",
     ENTRY_KINDS.species,
     "概念",
-    "世界规则",
     "底稿",
 ];
 

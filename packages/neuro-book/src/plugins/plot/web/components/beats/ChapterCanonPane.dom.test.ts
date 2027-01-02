@@ -275,13 +275,19 @@ describe("ChapterOutlinePane 手稿清读纸页", () => {
         });
         cleanups.push(() => wrapper.unmount());
 
-        // 连续编号 01、02，正文不是 button
+        // 连续编号 01、02，正文不是 button；中文书卷场序「第一场」「第二场」
         expect(wrapper.findAll(".cop-beat__num").map((el) => el.text())).toEqual(["01", "02"]);
+        expect(wrapper.findAll(".cop-head__index").map((el) => el.text())).toEqual(["第一场", "第二场"]);
         expect(wrapper.get('[data-cheat-outline-beat="b1"] .cop-beat__text').element.closest("button")).toBeNull();
         // 重点拍显示星标 ✦
         expect(wrapper.get('[data-cheat-outline-beat="b2"]').text()).toContain("✦");
-        // 全章去重守密只在卷首渲染一次
+        // 全章去重守密收束在全部场次之后、整章旁批之前，且只渲染一次
         expect(wrapper.findAll("[data-cheat-guarded]")).toHaveLength(1);
+        const groupsEl = wrapper.get(".cop-groups").element;
+        const secretsEl = wrapper.get("[data-cheat-secrets]").element;
+        const footEl = wrapper.get("[data-cheat-outline-foot]").element;
+        expect(groupsEl.compareDocumentPosition(secretsEl)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(secretsEl.compareDocumentPosition(footEl)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
         expect(wrapper.get("[data-cheat-guarded]").text()).toContain("1 个秘密");
         await wrapper.get("[data-cheat-guarded]").trigger("click");
         expect(wrapper.get("[data-cheat-guarded-list]").text()).toContain("父母没有死");
@@ -294,5 +300,46 @@ describe("ChapterOutlinePane 手稿清读纸页", () => {
         // 点击「改拍」按钮才触发 open-beat
         await wrapper.get('[data-cheat-outline-beat="b2"] [data-cheat-open-beat]').trigger("click");
         expect(openedBeats).toEqual(["b2"]);
+    });
+
+    it("P1-3：命名场中仅含单条无在场人物的伏笔预叙拍时，场眉不挂橙标，预叙微注落在该拍行尾", () => {
+        const outline = {
+            chapter: "1",
+            notes: [],
+            unplaced: [],
+            groups: [
+                {
+                    key: "scene:p5:1", kind: "scene", scene: "p5", title: "第 1 章早餐", continued: false, time: "foreshadow",
+                    places: [], present: [], notes: [], knowing: [],
+                    beats: [
+                        {beat: "c34", text: "星瑾说过不吃煎蛋", state: "written", idea: false, held: false, place: null, present: [], seeds: [{foreshadow: "f1", role: "plant", note: null}], reveals: [], patches: [], learns: [], causes: [], notes: []},
+                    ],
+                },
+                {
+                    key: "scene:p5:2", kind: "scene", scene: "p5", title: "第 1 章早餐", continued: true, time: null,
+                    places: [], present: [{who: "e1", label: null, as: null}], notes: [], knowing: [],
+                    beats: [
+                        {beat: "c18", text: "早餐，星瑾还在生气，出门上学", state: "written", idea: false, held: false, place: null, present: ["e1"], seeds: [], reveals: [], patches: [], learns: [], causes: [], notes: []},
+                    ],
+                },
+            ],
+        } as unknown as ChapterOutline;
+        const wrapper = mount(ChapterOutlinePane, {
+            props: {
+                outline,
+                nameOf: (id: string) => ({e1: "星瑕", f1: "星瑾不吃煎蛋"}[id] ?? null),
+                people: new Map(),
+                items: [],
+                notes: stubNotes,
+                cards: new Map(),
+            },
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        expect(wrapper.find(".cop-head__tag").exists()).toBe(false);
+        expect(wrapper.get('[data-cheat-outline-beat="c34"] .cop-beat__time').text()).toBe("预叙");
+        expect(wrapper.get(".cop-head__continued").text()).toContain("续 · 第 1 章早餐");
     });
 });

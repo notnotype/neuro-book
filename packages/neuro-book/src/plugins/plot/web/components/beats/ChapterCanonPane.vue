@@ -434,17 +434,17 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
 </template>
 
 <style scoped>
-/* 温和博物种类色点与正文设定词暖赭洗底：全部由 nb-ui L1 语义变量派生，零字面色，任意主题与明暗双态自动适配。 */
+/* 温和博物种类色点与正文设定词暖赭洗底：全部由 nb-ui L1 语义变量经 oklch / srgb 派生，零字面色，亮暗双态均保彩度不撞色。 */
 .ccp {
-    --ccp-kind-place: color-mix(in srgb, var(--status-success) 82%, var(--text-secondary));
-    --ccp-kind-item: color-mix(in srgb, var(--status-warning) 85%, var(--accent-main));
-    --ccp-kind-org: color-mix(in srgb, var(--status-info) 78%, var(--text-secondary));
-    --ccp-kind-species: color-mix(in srgb, var(--status-info) 48%, var(--status-danger));
-    --ccp-kind-concept: color-mix(in srgb, var(--status-warning) 55%, var(--text-secondary));
-    --ccp-kind-rule: color-mix(in srgb, var(--status-danger) 85%, var(--text-main));
+    --ccp-kind-place: color-mix(in oklch, var(--status-success) 82%, var(--text-secondary));
+    --ccp-kind-item: var(--status-warning);
+    --ccp-kind-org: color-mix(in oklch, var(--status-info) 78%, var(--accent-main));
+    --ccp-kind-species: color-mix(in oklch, var(--accent-main) 50%, var(--status-danger));
+    --ccp-kind-concept: color-mix(in oklch, var(--status-warning) 36%, var(--text-muted));
+    --ccp-kind-rule: color-mix(in oklch, var(--status-danger) 88%, var(--text-main));
     --ccp-kind-manuscript: var(--text-muted);
-    --ccp-prose-bg: color-mix(in srgb, var(--status-warning) 13%, transparent);
-    --ccp-prose-bg-hover: color-mix(in srgb, var(--status-warning) 22%, transparent);
+    --ccp-prose-bg: color-mix(in srgb, var(--status-warning) 12%, transparent);
+    --ccp-prose-bg-hover: color-mix(in srgb, var(--status-warning) 21%, transparent);
 }
 
 .ccp-state {
@@ -499,7 +499,7 @@ const restCard = (entry: CanonSpecimen): RenderCard => ({entry, prose: null, sou
     background: var(--surface-elevated, var(--bg-panel));
     color: var(--text-main);
     font-weight: 600;
-    box-shadow: var(--elevation-paper);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent), 0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
 .ccp-filter-btn--more {

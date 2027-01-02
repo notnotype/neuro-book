@@ -342,7 +342,8 @@ describe("跟着正文走", () => {
         for (const pane of ["draft", "beats", "outline"] as const) {
             await shown.go(pane);
             const head = shown.wrapper.get(`[data-cheat-${pane}-sheet] [data-cheat-head]`);
-            expect([head.find("button").exists(), head.find("[data-cheat-head-chapter]").exists()], pane).toEqual([false, false]);
+            // 细纲卡头右端有快捷「记整章旁批」图标钮（非换章入口），三页均无换章按钮与章名。
+            expect([head.find("button:not([data-cheat-outline-head-note])").exists(), head.find("[data-cheat-head-chapter]").exists()], pane).toEqual([false, false]);
         }
         shown.activeDocument.value = chapterFile("1");
         await waitUntil("细纲换到第 1 章", () => at(shown) === "1" && shown.wrapper.findAll("[data-cheat-outline-beat]").length === 1, WAIT);

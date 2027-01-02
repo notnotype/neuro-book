@@ -98,7 +98,7 @@ function onBody(): void {
 <template>
     <div ref="root" class="cns" tabindex="-1" :data-editing="editing ? '' : undefined" :data-withheld="props.card?.kept != null ? '' : undefined" :data-note="props.card?.id ?? ''">
         <p class="cns-head">
-            <span class="cns-pen i-lucide-pen-line" aria-hidden="true" /><b>{{ text("cheat.note.title") }}</b>
+            <b>{{ text("cheat.note.slipTitle") }}</b>
             <span v-if="props.card?.kept != null" class="cns-kept" :title="props.card.kept.why" data-note-kept><span class="i-lucide-eye-off" aria-hidden="true" />{{ text("cheat.note.kept") }}</span>
             <span v-if="props.card?.origin != null || props.whole" class="cns-origin" :title="props.card?.origin ?? undefined">{{ props.card?.origin ?? text("cheat.note.whole") }}</span>
             <span v-if="!editing" class="cns-acts">
@@ -137,19 +137,19 @@ function onBody(): void {
 
 <style scoped>
 .cns {
-    padding: 7px 10px 8px;
+    padding: 7px 10px;
+    border: 1px solid var(--cp-note-line);
     border-radius: var(--radius-control);
     background: var(--cp-note);
-    box-shadow: inset 0 0 0 1px var(--cp-note-line);
     font-size: 11px;
     outline: none;
     scroll-margin-block: 14px;
-    transition: background-color var(--motion-fast);
+    transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
 
 .cns[data-withheld] {
+    border-color: color-mix(in srgb, var(--status-danger) 28%, var(--border-color));
     background: color-mix(in srgb, var(--status-danger) 7%, var(--cp-note));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-danger) 24%, transparent);
 }
 
 .cns:hover {
@@ -166,7 +166,7 @@ function onBody(): void {
     align-items: center;
     gap: 5px;
     margin-bottom: 3px;
-    color: var(--text-muted);
+    color: var(--cp-faint);
 }
 
 .cns-head > b {
@@ -174,16 +174,9 @@ function onBody(): void {
     font-weight: 500;
 }
 
-.cns-pen {
-    width: 11px;
-    height: 11px;
-    flex: none;
-    opacity: 0.75;
-}
-
 .cns-origin {
     min-width: 0;
-    color: var(--text-muted);
+    color: var(--cp-faint);
     font-size: 10.5px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -215,7 +208,7 @@ function onBody(): void {
     flex: none;
     gap: 2px;
     margin-inline-start: auto;
-    opacity: 0;
+    opacity: 0.65;
     transition: opacity var(--motion-fast);
 }
 
