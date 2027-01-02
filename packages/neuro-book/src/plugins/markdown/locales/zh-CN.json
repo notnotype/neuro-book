@@ -60,7 +60,7 @@
         "placeholderChat": "直接问这章的剧情、人物动机或伏笔，不会改动正文…",
         "placeholderBridge": "交代前后两段之间想怎么过渡，回车补写…",
         "placeholderEmpty": "交代写作助手做什么，输入 @ 引用设定或 $ 调技能…",
-        "placeholderExpanded": "大编辑区：回车换行，Ctrl+回车发送。输入 @ 引用设定或 $ 调技能…",
+        "placeholderExpanded": "大编辑区：回车换行，{{mod}}↵ 发送。输入 @ 引用设定或 $ 调技能…",
         "placeholderReviewAt": "不满意就再说一句，或点下方「预设」微调第 {{number}} 处…",
         "presetsHint": "常用改写预设（点选只填字，不直接发送）",
         "cancel": "取消",
@@ -138,7 +138,7 @@
             "generating": "正在写…",
             "generatingAt": "正在改第 {{current}}/{{total}} 处…",
             "queued": "队列 {{count}}",
-            "pendingDiff": "{{count}} 处绿笔待收",
+            "pendingDiff": "{{count}} 处改稿待收",
             "pendingAnnotations": "{{count}} 条批注待改",
             "stopHint": "停止生成并保留已写内容",
             "ariaGenerating": "展开写作助手查看生成进度"
@@ -157,21 +157,18 @@
             "rushHint": "跳过逐字打出，立刻显示完整结果",
             "reply": "Agent 回复",
             "history": "记录 {{count}}",
-            "openRight": "打开到右栏",
-            "openRightHint": "在右侧对话面板承接本会话",
             "newTopic": "换话题",
-            "collapseHint": "收起为松烟墨底条 (Esc)"
+            "collapseHint": "收起到底条 (Esc)"
         },
         "session": {
-            "current": "当前行内会话",
-            "untitled": "未命名会话",
-            "newHint": "新建行内会话",
+            "current": "写作助手",
+            "untitled": "未命名话题",
+            "newHint": "新开话题",
             "turns": "{{count}} 轮"
         },
         "drawer": {
-            "collapse": "收起",
-            "placesCommentsTitle": "先标后改 · 原地微调各处意见（不动原文批注）",
-            "placesOverviewTitle": "多处执行总览 · 悬停高亮正文，点击直达对应段落",
+            "placesCommentsTitle": "批注微调",
+            "placesOverviewTitle": "改稿处览",
             "thinkingTitle": "思考与修改说明",
             "thinkingWaiting": "模型正在思考这一轮改法…",
             "thinkingEmpty": "本轮模型未返回单独的思考过程或修改说明。",
@@ -220,10 +217,10 @@
             "skillsEmpty": "暂无可用技能"
         },
         "footer": {
-            "queueWhisper": "↵ 补充 · ⌃↵ 稍后",
-            "expandedSendWhisper": "⌃↵ 发送",
-            "enqueue": "加入队列 ↵",
-            "resumeQueue": "继续执行 ↵",
+            "queueWhisper": "↵ 补充 · {{mod}}↵ 稍后",
+            "expandedSendWhisper": "{{mod}}↵ 发送",
+            "enqueue": "加入队列",
+            "resumeQueue": "继续执行",
             "batchHint": "全部收下或全部退回"
         },
         "float": {

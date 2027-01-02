@@ -5,7 +5,7 @@
 
 # MarkdownAiSaid
 
-行内轻舱与单处选区浮条共用的多行完整历史抽屉（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md)）：取消旧版单行截断，多行展示每轮提问、回复或改稿摘要、发送时间、状态标签与正文摘录，支持一键复制（使用 `Button` + 剪贴板，不消费已停用的 `CopyButton`）、切会话与新建话题。
+行内轻舱与单处选区浮条共用的多行完整历史抽屉（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md)）：取消旧版单行截断，多行展示每轮提问、回复或改稿摘要、发送时间、异常状态标签（仅 `stopped` / `failed` 显现，已完成态不刷屏）与纯缩进楷体正文摘录，支持一键复制（使用 `Button` + 剪贴板，不消费已停用的 `CopyButton`）、切会话与新开话题。
 
 ## 数据
 
@@ -26,7 +26,6 @@ interface MarkdownAiSaidProps {
 type MarkdownAiSaidEmits = {
     (event: "renew"): void;
     (event: "switchSession", sessionId: string): void;
-    (event: "close"): void;
 };
 ```
 

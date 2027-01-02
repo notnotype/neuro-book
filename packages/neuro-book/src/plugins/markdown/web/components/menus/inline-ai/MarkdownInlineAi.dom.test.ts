@@ -244,8 +244,14 @@ async function pickMenu(label: string): Promise<void> {
 /** 圈着的几处在正文里的号，按正文的先后；`current` 是正看着的那一处。 */
 const numbers = (): string[] => [...document.querySelectorAll<HTMLElement>(".nb-inline-draft-number")].map((element) => element.dataset.number!);
 const current = (): string | undefined => document.querySelector<HTMLElement>('.nb-inline-draft-number[data-current="true"]')?.dataset.number;
-/** 从框里一处一处跳到第 `number` 处。 */
+/** 从框里跳到第 `number` 处（≤4 处直接点顶栏进度珠，>4 处亦支持翻页钮）。 */
 const goTo = async (number: string): Promise<void> => {
+    const bead = document.querySelector<HTMLElement>(`[data-inline-ai-bead="${number}"]`);
+    if (bead !== null) {
+        bead.click();
+        await flushPromises();
+        return;
+    }
     for (let step = 0; current() !== number; step += 1) {
         if (step > 10) throw new Error(`跳不到第 ${number} 处`);
         await click("[data-inline-ai-next]");
@@ -2780,11 +2786,13 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         ]);
     });
 
-    it("单处选区轻浮条支持「落底」与「存为批注」，空态支持「打开到右栏」升格会话", async () => {
-        const {editor, executed} = harness("他掏出一叠钱。\n\n后来下雨了。\n", {commands: ["nbook.agent.focus-session"]});
+    it("单处选区轻浮条支持「落底」与「存为批注」、空态隐藏无意义下拉与「打开到右栏」、对照态减负", async () => {
+        const {editor, generations} = harness("他掏出一叠钱。\n\n后来下雨了。\n", {commands: ["nbook.agent.reference-files"]});
         select(editor, "他掏出一叠钱。");
         await pressJ(editor);
         expect(document.querySelector('[data-markdown-float][data-side="docked"]')).toBeNull();
+        // 单处浮条无历史时不显示「换话题」
+        expect(document.querySelector("[data-inline-ai-renew]")).toBeNull();
         await write(input(), "这里补个停顿");
         await click("[data-inline-ai-save-comment]");
         expect(listComments(editor.state.doc).map((c) => c.body)).toEqual(["这里补个停顿"]);
@@ -2797,14 +2805,27 @@ describe("R7 呼吸式 Agent 轻舱新能力", () => {
         await click("[data-inline-ai-dock-down]");
         expect(document.querySelector('[data-markdown-float][data-side="docked"]')).not.toBeNull();
 
-        // 空态点击“打开到右栏”调用 promote 并跳转 nbook.agent.focus-session
+        // 空态无历史单会话：显轻盈星辉标识「写作助手」，无无效会话下拉与 +，也无「打开到右栏」
         await click("[data-inline-ai-collapse]");
         editor.commands.setTextSelection(1);
         await click("[data-inline-ai-dock]");
         await click("[data-inline-ai-switch-continue]");
-        await click("[data-inline-ai-promote]");
-        await waitUntil("执行右栏聚焦命令", () => executed.some((item) => item.command === "nbook.agent.focus-session"));
-        expect(executed.at(-1)).toEqual({command: "nbook.agent.focus-session", args: {sessionId: expect.any(String)}});
+        expect(document.querySelector("[data-inline-ai-promote]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-crest]")?.textContent).toContain("写作助手");
+        expect(document.querySelector("[data-inline-ai-session-menu]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-new-session]")).toBeNull();
+
+        // 对照态（≤4 处）：隐去转交搭子钮，不重复摆 < 1/2 >
+        await click("[data-inline-ai-collapse]");
+        select(editor, "他掏出一叠钱。");
+        await pressJ(editor);
+        select(editor, "后来下雨了。");
+        await pressJ(editor);
+        await click("[data-inline-ai-submit]");
+        generations[0]!.finish({outcome: "text", texts: [{text: "他慌忙掏出一叠钱。", cut: false}, {text: "后来下起细雨。", cut: false}]});
+        await flushPromises();
+        expect(document.querySelector("[data-inline-ai-handoff]")).toBeNull();
+        expect(document.querySelector("[data-inline-ai-place-pager]")).toBeNull();
     });
 
     it("P1 回归：抽屉切换/收起清理悬停高亮、收起态正文 Esc 透传不误弹、对话流式收起显生成中带停下钮、missing 拆分按钮类名正确", async () => {

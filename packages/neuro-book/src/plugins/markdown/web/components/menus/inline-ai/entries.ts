@@ -7,8 +7,6 @@ import type {InlinePresetId} from "./presets";
 export const INLINE_AI_KEY = "Mod+J";
 /** 把文件作为引用放进写作搭子（对话）的输入框并聚焦，不发送。没有对话插件时没有这条命令，“转交”就不出现。 */
 export const HANDOFF_COMMAND = "nbook.agent.reference-files";
-/** 在右侧对话面板打开并聚焦指定会话（`talk.promote()` 后调用）。 */
-export const FOCUS_SESSION_COMMAND = "nbook.agent.focus-session";
 
 export type InlineAiAction = "rewrite" | "handoff" | InlinePresetId;
 

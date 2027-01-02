@@ -124,8 +124,8 @@ const props = withDefaults(defineProps<{
     sessions?: readonly InlineSessionSummary[];
     /** 是否支持“转交写作搭子”命令。 */
     canHandoff?: boolean;
-    /** 是否支持“打开到右栏”命令。 */
-    canPromote?: boolean;
+    /** 平台修饰键前缀（如 `Ctrl+` 或 `⌘`），统一快捷键提示。 */
+    modKey?: string;
     /** 当前编辑文档地址（解析相对 `@` 引用用）。 */
     address?: string | null;
 }>(), {
@@ -139,7 +139,7 @@ const props = withDefaults(defineProps<{
     sessionTitle: "",
     sessions: () => [],
     canHandoff: false,
-    canPromote: false,
+    modKey: "Ctrl+",
     address: null,
 });
 
@@ -167,7 +167,6 @@ const emit = defineEmits<{
     renew: [];
     switchSession: [sessionId: string];
     refreshSessions: [];
-    promote: [];
     selectTask: [task: InlineSelectableTask];
     configureModel: [patch: {readonly model?: string | null; readonly effort?: string | null}];
     comments: [];
@@ -251,9 +250,8 @@ const placeholder = computed(() => {
             : text("ai.talk.refine");
     }
     if (props.beat !== null || props.task === "beat") return text("ai.placeholderBeat");
-    if (props.task === "chat") {
-        return expanded.value ? text("ai.placeholderExpanded") : text("ai.placeholderChat");
-    }
+    if (expanded.value) return text("ai.placeholderExpanded", {mod: props.modKey});
+    if (props.task === "chat") return text("ai.placeholderChat");
     if (fromComments.value) return text("ai.placeholderComments");
     if (cited.value.length > 1) return text("ai.placeholderMany");
     if (cited.value.length === 1) return text("ai.placeholder");
@@ -741,6 +739,13 @@ function dispatchSend(next: boolean): void {
 // ── 互斥抽屉切换动效 ──
 
 const drawerOpen = computed(() => activeDrawer.value !== null && !showNoModelGuide.value);
+/** 空态且无展开抽屉时顶栏与输入区融为一体不画线；批注/生成/对照/抽屉态才画渐隐发丝线。 */
+const railDivided = computed(() => drawerOpen.value || props.phase !== "prompt" || cited.value.length > 0 || showNoModelGuide.value);
+/** 单会话且尚无历史轮次时不暴露无意义下拉与新建钮；有历史或多会话时自动显露。 */
+const hasSessionControls = computed(() => props.sessions.length > 1 || past.value.length > 0 || props.activeChat !== null);
+/** 空态顶栏右侧收起钮左侧是否存在其他按钮，决定是否显示竖隔线。 */
+const hasEmptyRailTools = computed(() => (props.comments > 0 && !showGuideStrip.value) || props.activeChat !== null || queue.value.length > 0 || past.value.length > 0);
+const isMultiline = computed(() => input.value.includes("\n"));
 
 function toggleDrawer(name: InlineDrawer): void {
     activeDrawer.value = activeDrawer.value === name ? null : name;
@@ -945,6 +950,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                     <span>{{ text("ai.rail.history", {count: past.length}) }}</span>
                 </button>
                 <button
+                    v-if="past.length > 0"
                     type="button"
                     class="markdown-ai-box__rail-btn nb-ui-focus-ring"
                     :disabled="props.running || queue.length > 0"
@@ -975,8 +981,8 @@ function spotStatusLabel(spot: InlineSpot): string {
             </div>
         </header>
 
-        <!-- ==================== Zone 1: 停底轻舱单行活态脉搏轨（38px，全态统一三区节律） ==================== -->
-        <header v-else class="markdown-ai-box__rail" data-inline-ai-rail>
+        <!-- ==================== Zone 1: 停底轻舱单行活态脉搏轨（34px，全态统一三区节律） ==================== -->
+        <header v-else class="markdown-ai-box__rail" :data-divided="railDivided ? '' : undefined" data-inline-ai-rail>
             <div class="markdown-ai-box__rail-left">
                 <!-- ① 未接模型前置引导态 -->
                 <template v-if="showNoModelGuide">
@@ -1056,38 +1062,44 @@ function spotStatusLabel(spot: InlineSpot): string {
                     </div>
                 </template>
 
-                <!-- ⑤ 空态 / 对话态 -->
+                <!-- ⑤ 空态 / 对话态：无历史单会话时显轻盈静息标识，有历史或多会话时自动显露完整切换与新开话题 -->
                 <template v-else>
-                    <span class="markdown-ai-box__orb" :data-tone="isChatStreaming ? 'streaming' : 'accent'" aria-hidden="true" />
-                    <DropdownMenu
-                        :items="sessionMenuItems"
-                        side="bottom"
-                        align="start"
-                        :side-offset="6"
-                        menu-class="w-[256px]"
-                        :disabled="props.running || queue.length > 0"
-                        @update:open="onSessionMenuOpen"
-                        @select="onSelectSession"
-                    >
-                        <button
-                            type="button"
-                            class="markdown-ai-box__rail-btn markdown-ai-box__session-trigger nb-ui-focus-ring"
-                            data-inline-ai-session-menu
-                        >
-                            <span class="markdown-ai-box__session-name">{{ props.sessionTitle || text("ai.session.current") }}</span>
-                            <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
-                        </button>
-                    </DropdownMenu>
-                    <Tooltip :text="text('ai.session.newHint')" side="top">
-                        <IconButton
-                            size="xs"
-                            icon-class="i-lucide-plus"
+                    <template v-if="hasSessionControls">
+                        <span class="i-lucide-sparkles markdown-ai-box__crest-icon" :data-streaming="isChatStreaming ? '' : undefined" aria-hidden="true" />
+                        <DropdownMenu
+                            :items="sessionMenuItems"
+                            side="bottom"
+                            align="start"
+                            :side-offset="6"
+                            menu-class="w-[256px]"
                             :disabled="props.running || queue.length > 0"
-                            :aria-label="text('ai.session.newHint')"
-                            data-inline-ai-new-session
-                            @click="emit('renew')"
-                        />
-                    </Tooltip>
+                            @update:open="onSessionMenuOpen"
+                            @select="onSelectSession"
+                        >
+                            <button
+                                type="button"
+                                class="markdown-ai-box__rail-btn markdown-ai-box__session-trigger nb-ui-focus-ring"
+                                data-inline-ai-session-menu
+                            >
+                                <span class="markdown-ai-box__session-name">{{ props.sessionTitle || text("ai.session.current") }}</span>
+                                <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
+                            </button>
+                        </DropdownMenu>
+                        <Tooltip :text="text('ai.session.newHint')" side="top">
+                            <IconButton
+                                size="xs"
+                                icon-class="i-lucide-plus"
+                                :disabled="props.running || queue.length > 0"
+                                :aria-label="text('ai.session.newHint')"
+                                data-inline-ai-new-session
+                                @click="emit('renew')"
+                            />
+                        </Tooltip>
+                    </template>
+                    <span v-else class="markdown-ai-box__crest" data-inline-ai-crest>
+                        <span class="i-lucide-sparkles markdown-ai-box__crest-icon" :data-streaming="isChatStreaming ? '' : undefined" aria-hidden="true" />
+                        <span class="markdown-ai-box__crest-label">{{ text("ai.session.current") }}</span>
+                    </span>
                 </template>
             </div>
 
@@ -1144,6 +1156,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                             {{ text("ai.rail.rush") }}
                         </button>
                     </Tooltip>
+                    <span class="markdown-ai-box__rail-sep" aria-hidden="true" />
                     <Tooltip :text="text('ai.rail.collapseHint')" side="top">
                         <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
                     </Tooltip>
@@ -1197,6 +1210,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                         <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
                         <span class="markdown-ai-box__tabular">{{ text("ai.rail.history", {count: past.length}) }}</span>
                     </button>
+                    <span class="markdown-ai-box__rail-sep" aria-hidden="true" />
                     <Tooltip :text="text('ai.rail.collapseHint')" side="top">
                         <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
                     </Tooltip>
@@ -1247,6 +1261,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                         <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
                         <span class="markdown-ai-box__tabular">{{ text("ai.rail.history", {count: past.length}) }}</span>
                     </button>
+                    <span class="markdown-ai-box__rail-sep" aria-hidden="true" />
                     <Tooltip :text="text('ai.rail.collapseHint')" side="top">
                         <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
                     </Tooltip>
@@ -1299,17 +1314,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                         <span class="i-lucide-history markdown-ai-box__rail-icon" aria-hidden="true" />
                         <span class="markdown-ai-box__tabular">{{ text("ai.rail.history", {count: past.length}) }}</span>
                     </button>
-                    <Tooltip v-if="props.canPromote" :text="text('ai.rail.openRightHint')" side="top">
-                        <button
-                            type="button"
-                            class="markdown-ai-box__rail-btn markdown-ai-box__hide-narrow nb-ui-focus-ring"
-                            data-inline-ai-promote
-                            @click="emit('promote')"
-                        >
-                            <span class="i-lucide-external-link markdown-ai-box__rail-icon" aria-hidden="true" />
-                            <span>{{ text("ai.rail.openRight") }}</span>
-                        </button>
-                    </Tooltip>
+                    <span v-if="hasEmptyRailTools" class="markdown-ai-box__rail-sep" aria-hidden="true" />
                     <Tooltip :text="text('ai.rail.collapseHint')" side="top">
                         <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="text('ai.handle.close')" data-inline-ai-collapse @click="emit('collapse')" />
                     </Tooltip>
@@ -1328,7 +1333,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                                 <span class="markdown-ai-box__drawer-title">
                                     {{ props.phase === "prompt" && fromComments ? text("ai.drawer.placesCommentsTitle") : text("ai.drawer.placesOverviewTitle") }}
                                 </span>
-                                <Button size="xs" variant="ghost" @click="activeDrawer = null">{{ text("ai.drawer.collapse") }}</Button>
                             </header>
                             <div class="markdown-ai-box__drawer-content">
                                 <div
@@ -1383,7 +1387,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                                     <span v-if="effectiveModelName" class="markdown-ai-box__drawer-sub">· {{ effectiveModelName }}</span>
                                     <span v-if="thinkingSeconds > 0" class="markdown-ai-box__drawer-sub markdown-ai-box__tabular">({{ thinkingSeconds.toFixed(1) }}s)</span>
                                 </span>
-                                <Button size="xs" variant="ghost" @click="activeDrawer = null">{{ text("ai.drawer.collapse") }}</Button>
                             </header>
                             <div class="markdown-ai-box__drawer-content">
                                 <p v-if="summaryBody !== ''" class="markdown-ai-box__summary-text">{{ summaryBody }}</p>
@@ -1400,7 +1403,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                                 <span class="markdown-ai-box__drawer-title">
                                     {{ hasHeldQueue ? text("ai.drawer.queuePausedTitle", {count: queue.length}) : text("ai.drawer.queueTitle", {count: queue.length}) }}
                                 </span>
-                                <Button size="xs" variant="ghost" @click="activeDrawer = null">{{ text("ai.drawer.collapse") }}</Button>
                             </header>
                             <div class="markdown-ai-box__drawer-content">
                                 <AgentQueuedMessages
@@ -1423,7 +1425,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                             :active-session-id="props.sessionId"
                             @renew="emit('renew')"
                             @switch-session="(id) => emit('switchSession', id)"
-                            @close="activeDrawer = null"
                         />
 
                         <!-- 5. 对话模式舱内回复 -->
@@ -1437,7 +1438,6 @@ function spotStatusLabel(spot: InlineSpot): string {
                                     <Button v-if="(props.activeChat?.reply ?? '').trim() !== ''" size="xs" variant="ghost" @click="void copyReply()">
                                         {{ replyCopied ? text("ai.lost.copied") : text("ai.history.copy") }}
                                     </Button>
-                                    <Button size="xs" variant="ghost" @click="activeDrawer = null">{{ text("ai.drawer.collapse") }}</Button>
                                 </div>
                             </header>
                             <div class="markdown-ai-box__drawer-content">
@@ -1482,7 +1482,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                             :resolve-menu="resolvePromptMenu"
                             :placeholder="placeholder"
                             :aria-label="placeholder"
-                            :min-height="34"
+                            :min-height="32"
                             :max-height="120"
                             @change="onPromptChange"
                             @submit="onPromptSubmit"
@@ -1492,12 +1492,14 @@ function spotStatusLabel(spot: InlineSpot): string {
                     </div>
                     <Tooltip v-if="props.docked" :text="expanded ? text('ai.editor.collapse') : text('ai.editor.expand')" side="top">
                         <IconButton
-                            size="sm"
+                            size="xs"
                             :icon-class="expanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
                             :variant="expanded ? 'secondary' : 'default'"
                             :aria-pressed="expanded"
                             :aria-label="expanded ? text('ai.editor.collapse') : text('ai.editor.expand')"
                             class="markdown-ai-box__expand-btn"
+                            :data-typed="typed ? '' : undefined"
+                            :data-active="expanded || isMultiline ? '' : undefined"
                             data-inline-ai-expand
                             @click="expanded = !expanded"
                         />
@@ -1507,11 +1509,11 @@ function spotStatusLabel(spot: InlineSpot): string {
                 <!-- 空态 4 快速引导 chips（仅无选区无输入无批注载入时显现） -->
                 <div v-if="showGuideStrip" class="markdown-ai-box__guide" data-inline-ai-guide>
                     <button type="button" class="markdown-ai-box__guide-chip nb-ui-focus-ring" data-inline-ai-guide-chip="ask" @click="applyGuide('ask')">
-                        <span class="i-lucide-message-square markdown-ai-box__guide-icon" aria-hidden="true" />
+                        <span class="i-lucide-message-circle markdown-ai-box__guide-icon" aria-hidden="true" />
                         <span>{{ text("ai.guide.ask") }}</span>
                     </button>
                     <button type="button" class="markdown-ai-box__guide-chip nb-ui-focus-ring" data-inline-ai-guide-chip="audit" @click="applyGuide('audit')">
-                        <span class="i-lucide-pencil markdown-ai-box__guide-icon" aria-hidden="true" />
+                        <span class="i-lucide-sparkles markdown-ai-box__guide-icon" aria-hidden="true" />
                         <span>{{ text("ai.guide.audit") }}</span>
                     </button>
                     <button type="button" class="markdown-ai-box__guide-chip nb-ui-focus-ring" data-inline-ai-guide-chip="continue" @click="applyGuide('continue')">
@@ -1557,7 +1559,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                         menu-class="min-w-[228px]"
                         @select="onSelectTask"
                     >
-                        <button type="button" class="markdown-ai-box__tool-btn is-outlined nb-ui-focus-ring" data-inline-ai-task>
+                        <button type="button" class="markdown-ai-box__tool-btn is-task nb-ui-focus-ring" data-inline-ai-task>
                             <span :class="activeTaskMeta.icon" class="markdown-ai-box__tool-icon" aria-hidden="true" />
                             <span>{{ text(`ai.mode.${activeTaskMeta.id}.label`) }}</span>
                             <span class="i-lucide-chevron-down markdown-ai-box__chevron" aria-hidden="true" />
@@ -1599,6 +1601,8 @@ function spotStatusLabel(spot: InlineSpot): string {
                         />
                     </div>
 
+                    <span v-if="props.docked" class="markdown-ai-box__footer-sep" aria-hidden="true" />
+
                     <!-- `@` 引用与技能触发按钮 -->
                     <Tooltip v-if="props.docked" :text="text('ai.mention.triggerHint')" side="top">
                         <button
@@ -1637,8 +1641,8 @@ function spotStatusLabel(spot: InlineSpot): string {
                         </button>
                     </DropdownMenu>
 
-                    <!-- 转交写作搭子按钮 -->
-                    <Tooltip v-if="props.canHandoff" :text="text('ai.handoffHint')" side="top">
+                    <!-- 转交写作搭子按钮（对照态隐去减负，聚焦定稿与微调） -->
+                    <Tooltip v-if="props.canHandoff && props.draft === null" :text="text('ai.handoffHint')" side="top">
                         <button
                             type="button"
                             class="markdown-ai-box__tool-btn nb-ui-focus-ring"
@@ -1647,7 +1651,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                             data-inline-ai-handoff
                             @click="emit('handoff')"
                         >
-                            <span class="i-lucide-send markdown-ai-box__tool-icon" aria-hidden="true" />
+                            <span class="i-lucide-arrow-up-right markdown-ai-box__tool-icon" aria-hidden="true" />
                             <span v-if="!props.docked">{{ text("ai.handoffShort") }}</span>
                         </button>
                     </Tooltip>
@@ -1656,7 +1660,7 @@ function spotStatusLabel(spot: InlineSpot): string {
                 <div class="markdown-ai-box__footer-right">
                     <!-- ① 生成态（无打字优先停下，有打字转为补充/稍后发送） -->
                     <template v-if="props.phase === 'streaming' || isChatStreaming">
-                        <span class="markdown-ai-box__whisper markdown-ai-box__hide-narrow">{{ text("ai.footer.queueWhisper") }}</span>
+                        <span class="markdown-ai-box__whisper markdown-ai-box__hide-narrow">{{ text("ai.footer.queueWhisper", {mod: props.modKey}) }}</span>
                         <Button
                             v-if="showStop"
                             size="sm"
@@ -1677,13 +1681,14 @@ function spotStatusLabel(spot: InlineSpot): string {
                             data-inline-ai-send
                             @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
                         >
-                            {{ text("ai.footer.enqueue") }}
+                            <span>{{ text("ai.footer.enqueue") }}</span>
+                            <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
                         </Button>
                     </template>
 
                     <!-- ② 对照态 -->
                     <template v-else-if="props.draft !== null">
-                        <span v-if="ready.length > 1" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.places.label')" data-inline-ai-place-pager>
+                        <span v-if="ready.length > 4" class="markdown-ai-box__pager" role="group" :aria-label="text('ai.places.label')" data-inline-ai-place-pager>
                             <Tooltip :text="text('ai.places.previous')" side="top">
                                 <IconButton size="xs" icon-class="i-lucide-chevron-left" :aria-label="text('ai.places.previous')" data-inline-ai-prev @click="emit('move', -1)" />
                             </Tooltip>
@@ -1787,7 +1792,8 @@ function spotStatusLabel(spot: InlineSpot): string {
                                 data-inline-ai-send
                                 @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
                             >
-                                {{ text("ai.refineSend") }} ↵
+                                <span>{{ text("ai.refineSend") }}</span>
+                                <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
                             </Button>
                         </template>
                         <div v-else-if="props.draft.missing && ready.length > 1" class="markdown-ai-box__split">
@@ -1838,7 +1844,8 @@ function spotStatusLabel(spot: InlineSpot): string {
                                 data-inline-ai-accept
                                 @click="emit('accept')"
                             >
-                                <span>{{ acceptLabel }} ↵</span>
+                                <span>{{ acceptLabel }}</span>
+                                <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
                             </button>
                             <DropdownMenu
                                 :items="batchMenuItems"
@@ -1869,13 +1876,14 @@ function spotStatusLabel(spot: InlineSpot): string {
                             data-inline-ai-accept
                             @click="emit('accept')"
                         >
-                            {{ acceptLabel }} ↵
+                            <span>{{ acceptLabel }}</span>
+                            <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
                         </Button>
                     </template>
 
                     <!-- ③ 提示词 / 批注 / 对话输入态：唯一实底主按钮 -->
                     <template v-else>
-                        <span v-if="expanded" class="markdown-ai-box__whisper markdown-ai-box__hide-narrow">{{ text("ai.footer.expandedSendWhisper") }}</span>
+                        <span v-if="expanded" class="markdown-ai-box__whisper markdown-ai-box__hide-narrow">{{ text("ai.footer.expandedSendWhisper", {mod: props.modKey}) }}</span>
                         <Button
                             v-if="!sayable && hasHeldQueue"
                             size="sm"
@@ -1884,7 +1892,8 @@ function spotStatusLabel(spot: InlineSpot): string {
                             data-inline-ai-resume
                             @click="emit('resume')"
                         >
-                            {{ text("ai.footer.resumeQueue") }}
+                            <span>{{ text("ai.footer.resumeQueue") }}</span>
+                            <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
                         </Button>
                         <Button
                             v-else
@@ -1895,7 +1904,8 @@ function spotStatusLabel(spot: InlineSpot): string {
                             data-inline-ai-submit
                             @click="(event: MouseEvent) => dispatchSend(event.ctrlKey || event.metaKey)"
                         >
-                            {{ primarySendLabel }} ↵
+                            <span>{{ primarySendLabel }}</span>
+                            <span class="markdown-ai-box__enter-hint" aria-hidden="true">↵</span>
                         </Button>
                     </template>
                 </div>
@@ -1921,24 +1931,43 @@ function spotStatusLabel(spot: InlineSpot): string {
     font-variant-numeric: tabular-nums;
 }
 
-/* ── Zone 1: 活态脉搏轨 & 单处浮条头栏 ── */
+/* ── Zone 1: 活态脉搏轨 & 单处浮条头栏（统一 14px/10px 对齐网，无通栏硬线） ── */
 .markdown-ai-box__rail,
 .markdown-ai-box__float-head {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    border-bottom: 1px solid var(--divider);
+}
+
+.markdown-ai-box__rail[data-divided]::after,
+.markdown-ai-box__float-head::after,
+.markdown-ai-box__drawer-shell::after {
+    position: absolute;
+    right: 14px;
+    bottom: 0;
+    left: 14px;
+    height: 1px;
+    background: linear-gradient(
+        to right,
+        transparent,
+        color-mix(in srgb, var(--divider) 78%, transparent) 12%,
+        color-mix(in srgb, var(--divider) 78%, transparent) 88%,
+        transparent
+    );
+    content: "";
+    pointer-events: none;
 }
 
 .markdown-ai-box__rail {
-    min-height: 38px;
-    padding: 5px 8px 5px 12px;
+    min-height: 34px;
+    padding: 6px 10px 4px 14px;
 }
 
 .markdown-ai-box__float-head {
-    min-height: 33px;
-    padding: 0 8px 0 12px;
+    min-height: 34px;
+    padding: 4px 10px 4px 14px;
     font-size: var(--text-xs);
 }
 
@@ -1956,6 +1985,40 @@ function spotStatusLabel(spot: InlineSpot): string {
     flex-shrink: 0;
     align-items: center;
     gap: 3px;
+}
+
+.markdown-ai-box__rail-sep {
+    flex-shrink: 0;
+    width: 1px;
+    height: 12px;
+    margin-inline: 2px;
+    background: color-mix(in srgb, var(--text-main) 10%, transparent);
+}
+
+.markdown-ai-box__crest {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.markdown-ai-box__crest-icon {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+    color: color-mix(in srgb, var(--accent-main) 78%, var(--text-secondary));
+}
+
+.markdown-ai-box__crest-icon[data-streaming] {
+    color: var(--status-info);
+    animation: markdown-ai-orb-pulse calc(var(--motion-layout) * 3) var(--ease-loop) infinite;
+}
+
+.markdown-ai-box__crest-label {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
 }
 
 .markdown-ai-box__float-snippet {
@@ -2058,18 +2121,23 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__chevron {
-    width: 11px;
-    height: 11px;
+    width: 10px;
+    height: 10px;
     flex-shrink: 0;
-    transition: transform var(--motion-base) var(--ease-layout);
+    opacity: 0.55;
+    transition:
+        transform var(--motion-base) var(--ease-layout),
+        opacity var(--motion-fast) var(--ease-layout);
 }
 
 .markdown-ai-box__rail-btn.is-active .markdown-ai-box__chevron {
+    opacity: 1;
     transform: rotate(180deg);
 }
 
 .markdown-ai-box__session-trigger {
     max-width: 186px;
+    margin-inline-start: -4px;
 }
 
 .markdown-ai-box__session-name {
@@ -2080,7 +2148,7 @@ function spotStatusLabel(spot: InlineSpot): string {
     white-space: nowrap;
 }
 
-/* ── 进度珠 ── */
+/* ── 进度珠（20px 精收，实心青黛选中态） ── */
 .markdown-ai-box__beads {
     display: inline-flex;
     align-items: center;
@@ -2092,9 +2160,9 @@ function spotStatusLabel(spot: InlineSpot): string {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    min-width: 22px;
-    height: 22px;
-    padding: 0 6px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
     border-radius: var(--radius-tag);
     background: color-mix(in srgb, var(--text-main) 5%, transparent);
     color: var(--text-secondary);
@@ -2126,14 +2194,14 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__bead[data-selected] {
-    background: var(--accent-bg);
-    box-shadow: 0 0 0 1.5px var(--accent-main);
-    color: var(--accent-text);
+    background: var(--accent-main);
+    box-shadow: none;
+    color: var(--text-inverse);
 }
 
 /* ── 互斥抽屉区 ── */
 .markdown-ai-box__drawer-shell {
-    border-bottom: 1px solid var(--divider);
+    position: relative;
     background: var(--surface-subtle-on-paper);
 }
 
@@ -2157,7 +2225,8 @@ function spotStatusLabel(spot: InlineSpot): string {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 7px 12px 5px;
+    min-height: 28px;
+    padding: 6px 10px 4px 14px;
     background: var(--surface-subtle-on-paper);
     color: var(--text-muted);
     font-size: var(--text-2xs);
@@ -2184,7 +2253,7 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__drawer-content {
-    padding: 2px 12px 10px;
+    padding: 2px 10px 10px 14px;
 }
 
 .markdown-ai-box__drawer-empty {
@@ -2246,9 +2315,9 @@ function spotStatusLabel(spot: InlineSpot): string {
     align-items: center;
     gap: 5px;
     padding: 3px 7px;
-    border: 1px dashed color-mix(in srgb, var(--text-main) 18%, transparent);
+    border: 1px solid transparent;
     border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--bg-input) 88%, transparent);
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
     transition:
         border-color var(--motion-fast) var(--ease-layout),
         background-color var(--motion-fast) var(--ease-layout),
@@ -2256,15 +2325,13 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__place-note-wrap:hover {
-    border-color: var(--control-outline-hover);
-    background: var(--bg-input);
+    background: color-mix(in srgb, var(--text-main) 6.5%, transparent);
 }
 
 .markdown-ai-box__place-note-wrap:focus-within {
-    border-style: solid;
-    border-color: var(--accent-main);
+    border-color: color-mix(in srgb, var(--accent-main) 46%, var(--border-color));
     background: var(--bg-input);
-    box-shadow: 0 0 0 2px var(--accent-bg);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 10%, transparent);
 }
 
 .markdown-ai-box__place-note-icon {
@@ -2381,11 +2448,11 @@ function spotStatusLabel(spot: InlineSpot): string {
     gap: 6px;
 }
 
-/* ── Zone 2: 主输入区 ── */
+/* ── Zone 2: 主输入区（14px 左对齐 / 10px 右对齐，⤢ 静息淡隐） ── */
 .markdown-ai-box__batch,
 .markdown-ai-box__beat {
     margin: 0;
-    padding: 6px 12px 0;
+    padding: 6px 10px 0 14px;
     color: var(--text-secondary);
     font-size: var(--text-xs);
     line-height: 1.5;
@@ -2394,8 +2461,8 @@ function spotStatusLabel(spot: InlineSpot): string {
 .markdown-ai-box__composer {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 6px 10px 6px 12px;
+    gap: 4px;
+    padding: 4px 10px 6px 14px;
 }
 
 .markdown-ai-box__input-row {
@@ -2407,7 +2474,7 @@ function spotStatusLabel(spot: InlineSpot): string {
 .markdown-ai-box__editor-wrap {
     flex: 1;
     min-width: 0;
-    min-height: 36px;
+    min-height: 32px;
     transition: height var(--motion-move) var(--ease-layout);
 }
 
@@ -2416,52 +2483,73 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__editor-wrap :deep(.prompt-editor__prosemirror) {
-    padding: 4px 0;
+    padding: 3px 0;
     font-size: var(--text-sm);
-    line-height: 1.5;
+    line-height: 1.55;
+}
+
+.markdown-ai-box__editor-wrap :deep(.prompt-editor__prosemirror p.is-editor-empty:first-child::before) {
+    color: color-mix(in srgb, var(--text-muted) 76%, transparent);
 }
 
 .markdown-ai-box__expand-btn {
     flex-shrink: 0;
-    margin-top: 2px;
+    margin-top: 4px;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
-/* 空态 4 快速引导 chips */
+.markdown-ai-box__expand-btn[data-typed] {
+    opacity: 0.5;
+}
+
+.markdown-ai-box:hover .markdown-ai-box__expand-btn,
+.markdown-ai-box__expand-btn:focus-visible,
+.markdown-ai-box__expand-btn[data-active] {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .markdown-ai-box__expand-btn {
+        opacity: 1;
+    }
+}
+
+/* 空态 4 快速引导 chips（去实线框，24px 轻盈化） */
 .markdown-ai-box__guide {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    padding-top: 2px;
+    padding-top: 4px;
 }
 
 .markdown-ai-box__guide-chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 26px;
-    padding: 0 9px;
-    border: 1px solid color-mix(in srgb, var(--text-main) 8%, transparent);
-    border-radius: var(--radius-button-sm);
-    background: color-mix(in srgb, var(--bg-subtle) 85%, var(--bg-panel));
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);
     cursor: pointer;
     transition:
         background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        border-color var(--motion-fast) var(--ease-layout);
+        color var(--motion-fast) var(--ease-layout);
 }
 
 .markdown-ai-box__guide-chip:hover {
-    border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
-    background: var(--bg-panel);
-    color: var(--text-main);
+    background: color-mix(in srgb, var(--accent-main) 9%, transparent);
+    color: var(--accent-text);
 }
 
 .markdown-ai-box__guide-icon {
-    width: 13px;
-    height: 13px;
+    width: 12px;
+    height: 12px;
+    opacity: 0.72;
 }
 
 .markdown-ai-box__guide-dot {
@@ -2471,42 +2559,49 @@ function spotStatusLabel(spot: InlineSpot): string {
     background: var(--status-warning-accent);
 }
 
-/* ── Zone 3: 底工具栏（28px 统一行高，0px 悬停挪位，至多 1 枚实底主按钮） ── */
+/* ── Zone 3: 底工具栏（去顶线，统一 28px 行高与 14px/10px 视觉对齐网） ── */
 .markdown-ai-box__footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
-    min-height: 40px;
-    padding: 5px 8px 7px;
-    border-top: 1px solid color-mix(in srgb, var(--divider) 70%, transparent);
+    gap: 6px;
+    min-height: 38px;
+    padding: 4px 10px 8px;
 }
 
 .markdown-ai-box__footer-left {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
 }
 
 .markdown-ai-box__footer-right {
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
     margin-inline-start: auto;
+}
+
+.markdown-ai-box__footer-sep {
+    flex-shrink: 0;
+    width: 1px;
+    height: 13px;
+    margin-inline: 2px;
+    background: color-mix(in srgb, var(--text-main) 10%, transparent);
 }
 
 .markdown-ai-box__tool-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
     min-width: var(--control-h-sm);
     height: var(--control-h-sm);
-    padding: 0 5px;
+    padding: 0 6px;
     border: 1px solid transparent;
-    border-radius: var(--radius-button-sm);
+    border-radius: var(--radius-control);
     color: var(--text-secondary);
     font-size: var(--text-xs);
     white-space: nowrap;
@@ -2520,6 +2615,18 @@ function spotStatusLabel(spot: InlineSpot): string {
 .markdown-ai-box__tool-btn:hover {
     background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-main);
+}
+
+/* 任务下拉按钮去重硬框：4.5% 极柔底色 + 左内距 3px（加 1px 透明边）让图标左缘精准落在 14px 对齐线 */
+.markdown-ai-box__tool-btn.is-task {
+    padding: 0 6px 0 3px;
+    background-color: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+    color: var(--text-main);
+    font-weight: var(--weight-medium);
+}
+
+.markdown-ai-box__tool-btn.is-task:hover {
+    background-color: color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 
 .markdown-ai-box__tool-btn.is-outlined {
@@ -2540,9 +2647,14 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box__tool-btn.is-icon {
-    min-width: 24px;
-    width: 24px;
+    min-width: var(--control-h-sm);
+    width: var(--control-h-sm);
     padding: 0;
+    color: var(--text-muted);
+}
+
+.markdown-ai-box__tool-btn.is-icon:hover {
+    color: var(--text-main);
 }
 
 .markdown-ai-box__tool-icon {
@@ -2555,6 +2667,17 @@ function spotStatusLabel(spot: InlineSpot): string {
     display: inline-flex;
     min-width: 0;
     align-items: center;
+}
+
+.markdown-ai-box__model-slot :deep(.acv-role-picker__trigger) {
+    border-color: color-mix(in srgb, var(--border-color) 62%, transparent);
+    background: color-mix(in srgb, var(--text-main) 3.5%, transparent);
+}
+
+.markdown-ai-box__model-slot :deep(.acv-role-picker__trigger:hover:not(:disabled)),
+.markdown-ai-box__model-slot :deep(.acv-role-picker__trigger[aria-expanded="true"]) {
+    border-color: color-mix(in srgb, var(--border-strong) 82%, transparent);
+    background: color-mix(in srgb, var(--text-main) 6.5%, transparent);
 }
 
 .markdown-ai-box__whisper {
@@ -2582,11 +2705,25 @@ function spotStatusLabel(spot: InlineSpot): string {
     white-space: nowrap;
 }
 
-/* 一体式“收下第 N 处 ↵ | ▾”拆分主按钮 */
+.markdown-ai-box__action-btn:disabled {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    box-shadow: none;
+    color: var(--text-muted);
+    opacity: 1;
+}
+
+.markdown-ai-box__enter-hint {
+    margin-inline-start: 2px;
+    font-size: var(--text-2xs);
+    opacity: 0.68;
+}
+
+/* 一体式“收下第 N 处 ↵ | ▾”拆分主按钮（与退回按钮统一 7px 圆角，内线替代硬 border-left） */
 .markdown-ai-box__split {
     display: inline-flex;
     align-items: stretch;
-    border-radius: var(--radius-button-md);
+    border-radius: var(--radius-button-sm);
     background: var(--accent-main);
     box-shadow: var(--button-primary-shadow);
     color: var(--text-inverse);
@@ -2599,10 +2736,10 @@ function spotStatusLabel(spot: InlineSpot): string {
 .markdown-ai-box__split-main {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     height: var(--control-h-sm);
-    padding: 0 7px 0 8px;
-    border-radius: var(--radius-button-md) 0 0 var(--radius-button-md);
+    padding: 0 8px 0 9px;
+    border-radius: var(--radius-button-sm) 0 0 var(--radius-button-sm);
     color: inherit;
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
@@ -2625,8 +2762,8 @@ function spotStatusLabel(spot: InlineSpot): string {
     justify-content: center;
     width: 22px;
     height: var(--control-h-sm);
-    border-left: 1px solid color-mix(in srgb, var(--text-inverse) 22%, transparent);
-    border-radius: 0 var(--radius-button-md) var(--radius-button-md) 0;
+    border-radius: 0 var(--radius-button-sm) var(--radius-button-sm) 0;
+    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--text-inverse) 24%, transparent);
     color: inherit;
     font-size: var(--text-2xs);
     cursor: pointer;
@@ -2637,12 +2774,12 @@ function spotStatusLabel(spot: InlineSpot): string {
     background: color-mix(in srgb, var(--text-inverse) 14%, transparent);
 }
 
-/* ── 状态与错误提示 ── */
+/* ── 状态与错误提示（对齐 14px 网格） ── */
 .markdown-ai-box__stat {
     display: flex;
     gap: 10px;
     margin: 0;
-    padding: 0 12px 6px;
+    padding: 0 10px 6px 14px;
     color: var(--text-muted);
     font-size: var(--text-xs);
     line-height: 1.5;
@@ -2656,8 +2793,8 @@ function spotStatusLabel(spot: InlineSpot): string {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 10px 6px;
-    padding: 5px 10px;
+    margin: 0 14px 6px;
+    padding: 6px 10px;
     border-radius: var(--radius-button-sm);
     background: var(--status-danger-bg);
     color: var(--status-danger);
@@ -2672,8 +2809,8 @@ function spotStatusLabel(spot: InlineSpot): string {
 }
 
 .markdown-ai-box > .markdown-ai-box__failure {
-    margin: 0 10px 6px;
-    padding: 5px 8px;
+    margin: 0 14px 6px;
+    padding: 6px 10px;
     border-radius: var(--radius-button-sm);
 }
 

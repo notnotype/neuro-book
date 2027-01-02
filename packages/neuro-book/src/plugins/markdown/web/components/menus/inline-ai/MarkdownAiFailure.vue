@@ -31,7 +31,7 @@ const message = computed(() => (props.failure === null ? "" : text(`ai.failure.$
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 10px 7px 37px;
+    padding: 6px 12px;
     background: color-mix(in srgb, var(--status-danger) 8%, transparent);
     color: var(--status-danger);
     font-size: var(--text-xs);
